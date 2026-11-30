@@ -28,6 +28,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/internal/resident"
@@ -533,34 +534,8 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if !info.Available {
 		return nil, reason.New(connect.CodeFailedPrecondition, "agent_unavailable", unavailable(req.Agent, info), "agent", req.Agent)
 	}
-	// The client's model, effort and mode, else the machine's defaults;
-	// what neither sets follows the agent's own configuration. A DSH
-	// session's permission preset not chosen for it is its project's, when
-	// the project has one (SetProjectPermission), before the machine's.
-	set := s.defaults(req.Agent)
-	projectMode := ""
-	if req.Agent == dshAgent || req.Agent == "antigravity" && hasMode(info, proj.DSHPreset) {
-		// Antigravity takes it where it has a mode of that name (the three
-		// presets DSH and it share, 工单 #111); one of DSH's own presets is
-		// no reason to refuse its sessions, which then start with the
-		// machine's default for it.
-		projectMode = proj.DSHPreset
-	}
-	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
-	if req.Agent == "antigravity" {
-		// Aide's gate is its only enforcement: no mode is the default it
-		// advertises (workspace-write), recorded as the session's mode.
-		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
-	}
-	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
-		// Its models are its sessions' catalogs, not the machine's list (工单 #197): an effort none told of yet
-		// is the agent's to refuse, at the start, not Aide's to call one it takes none of.
-		info.SomeEfforts = true
-	}
-	if err := checkSettings(req.Agent, info, req.Model, req.Effort, cmp.Or(set.Model, info.Own.Model)); err != nil {
-		return nil, err
-	}
-	if err := checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode)); err != nil {
+	set, err := s.startSettings(req, proj, prov, info, false)
+	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
@@ -657,6 +632,50 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// startSettings is what a session of req in proj runs with, refusing a
+// model, effort or mode the agent does not offer here. The client's model,
+// effort and mode, else the machine's defaults; what neither sets follows
+// the agent's own configuration. A DSH session's permission preset not
+// chosen for it is its project's, when the project has one
+// (SetProjectPermission), before the machine's. later: the session starts
+// later (an automation's, checked as it is saved, 工单 #189), so what an
+// ACP agent tells only once a session of it ran here, its modes and its
+// models' efforts, is not refused while not told yet.
+func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Project, prov provider.Provider, info provider.Info, later bool) (provider.Settings, error) {
+	set := s.defaults(req.Agent)
+	projectMode := ""
+	if req.Agent == dshAgent || req.Agent == "antigravity" && hasMode(info, proj.DSHPreset) {
+		// Antigravity takes it where it has a mode of that name (the three
+		// presets DSH and it share, 工单 #111); one of DSH's own presets is
+		// no reason to refuse its sessions, which then start with the
+		// machine's default for it.
+		projectMode = proj.DSHPreset
+	}
+	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
+	if req.Agent == "antigravity" {
+		// Aide's gate is its only enforcement: no mode is the default it
+		// advertises (workspace-write), recorded as the session's mode.
+		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
+	}
+	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
+		// Its models are its sessions' catalogs, not the machine's list (工单 #197): an effort none told of yet
+		// is the agent's to refuse, at the start, not Aide's to call one it takes none of.
+		info.SomeEfforts = true
+	}
+	_, isACP := prov.(*acp.Provider)
+	untold := later && isACP
+	if untold && len(info.Models) == 0 {
+		info.SomeEfforts = true
+	}
+	if err := checkSettings(req.Agent, info, req.Model, req.Effort, cmp.Or(set.Model, info.Own.Model)); err != nil {
+		return set, err
+	}
+	if untold && len(info.Modes) == 0 {
+		return set, nil
+	}
+	return set, checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode))
 }
 
 func (s *Sessions) activeFor(clientID string) int {

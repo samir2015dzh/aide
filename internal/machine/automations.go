@@ -1,8 +1,8 @@
 package machine
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,6 +61,11 @@ type automations struct {
 	// now and loc are the clock and time zone (tests set them).
 	now func() time.Time
 	loc *time.Location
+	// local is the machine's zone as last loaded, by the name it was
+	// loaded by (zmu).
+	zmu       sync.Mutex
+	localName string
+	local     *time.Location
 }
 
 func (a *automations) kicker() chan struct{} {
@@ -75,11 +80,48 @@ func (a *automations) clock() time.Time {
 	return time.Now()
 }
 
+// zone is the machine's time zone now. time.Local is read once, as aided
+// starts: the zone $TZ names, else the one /etc/localtime links to, is
+// loaded again when that changes, so the scheduler and the zone the list
+// names agree with the computer's; time.Local where neither names one.
 func (a *automations) zone() *time.Location {
 	if a.loc != nil {
 		return a.loc
 	}
-	return time.Local
+	name := localZoneName()
+	a.zmu.Lock()
+	defer a.zmu.Unlock()
+	if a.local != nil && a.localName == name {
+		return a.local
+	}
+	loc := time.Local
+	if name != "" {
+		if l, err := time.LoadLocation(name); err == nil {
+			loc = l
+		}
+	}
+	a.localName, a.local = name, loc
+	return loc
+}
+
+// localZoneName is the IANA name of the zone the computer is in now, as
+// time.Local reads it: $TZ's ("" is UTC), else what /etc/localtime links
+// to; "" when neither names one.
+func localZoneName() string {
+	if tz, ok := os.LookupEnv("TZ"); ok {
+		tz = strings.TrimPrefix(tz, ":")
+		if !filepath.IsAbs(tz) {
+			return cmp.Or(tz, "UTC")
+		}
+		_, after, _ := strings.Cut(filepath.ToSlash(tz), "zoneinfo/")
+		return after
+	}
+	if dest, err := os.Readlink("/etc/localtime"); err == nil {
+		if _, after, ok := strings.Cut(dest, "zoneinfo/"); ok {
+			return after
+		}
+	}
+	return ""
 }
 
 func (s *adminService) ListAutomations(ctx context.Context, _ *machinev1.ListAutomationsRequest) (*machinev1.ListAutomationsResponse, error) {
@@ -138,20 +180,12 @@ func (n *Machine) Automations() (*machinev1.ListAutomationsResponse, error) {
 	return &machinev1.ListAutomationsResponse{Automations: list, TimeZone: name, UtcOffsetSeconds: int32(offset)}, nil
 }
 
-// zoneName is loc's IANA name where it can be found (TZ, or what
-// /etc/localtime links to), else its abbreviation at t; and its offset at t.
+// zoneName is loc's IANA name where it has one (zone loads the machine's
+// by it), else its abbreviation at t; and its offset at t.
 func zoneName(loc *time.Location, t time.Time) (string, int) {
 	abbr, offset := t.In(loc).Zone()
 	if name := loc.String(); name != "Local" && name != "" {
 		return name, offset
-	}
-	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); tz != "" && !filepath.IsAbs(tz) {
-		return tz, offset
-	}
-	if dest, err := os.Readlink("/etc/localtime"); err == nil {
-		if _, after, ok := strings.Cut(dest, "zoneinfo/"); ok && after != "" {
-			return after, offset
-		}
 	}
 	return abbr, offset
 }
@@ -187,7 +221,19 @@ func (n *Machine) checkAutomation(a *machinev1.Automation) error {
 	if !proj.AllowsAgent(a.Agent) {
 		return cerr(connect.CodeInvalidArgument, "project %q is not set up for agent %q (it is for: %s)", a.ProjectId, a.Agent, strings.Join(proj.Agents, ", "))
 	}
-	return nil
+	// What its sessions' start would refuse whenever it runs, refused now: a
+	// model, effort or mode the agent does not offer here, and a macro or
+	// session reference that does not hold. Not what may change by then (the
+	// agent unavailable or paused now; what an ACP agent tells only once a
+	// session of it ran here).
+	if info := n.sessions.info(a.Agent); info.Available {
+		req := &sessionv1.StartSessionRequest{ProjectId: a.ProjectId, Agent: a.Agent, Model: a.Model, Effort: a.Effort, Mode: a.Mode}
+		if _, err := n.sessions.startSettings(req, proj, n.provider(a.Agent), info, true); err != nil {
+			return err
+		}
+	}
+	_, err = n.sessions.expandPrompt(&Principal{Kind: PrincipalOwner}, a.Prompt)
+	return err
 }
 
 func checkSchedule(s *machinev1.AutomationSchedule) error {
@@ -317,10 +363,7 @@ func (n *Machine) SaveAutomation(in *machinev1.Automation) (*machinev1.Automatio
 	}
 	n.audit.Log(AuditRecord{Kind: "automation." + action, Subject: "owner", Action: a.AutomationId + " " + a.Agent + " " + a.ProjectId, Decision: "allow",
 		Detail: fmt.Sprintf("name=%q enabled=%v schedule=%s prompt_sha=%s", a.Name, a.Enabled, scheduleText(a.Schedule), sha(a.Prompt))})
-	select {
-	case n.autos.kicker() <- struct{}{}:
-	default:
-	}
+	n.kickAutomations()
 	return proto.CloneOf(a), nil
 }
 
@@ -397,13 +440,22 @@ func (n *Machine) RunAutomation(ctx context.Context, id string) (*machinev1.RunA
 	}
 	n.markBusy(id, true)
 	n.autos.mu.Unlock()
+	defer n.kickAutomations() // a scheduled run that came due meanwhile is judged now
 	defer n.markBusy(id, false)
-	s, run := n.startAutomation(ctx, a, n.autos.clock(), true)
+	s, run, err := n.startAutomation(ctx, a, n.autos.clock(), true)
 	saved := n.recordRun(id, run)
-	if run.Outcome == machinev1.AutomationRun_OUTCOME_FAILED {
-		return &machinev1.RunAutomationResponse{Automation: saved}, connect.NewError(connect.CodeFailedPrecondition, errors.New(run.Error))
+	if err != nil { // as the start said it: unavailable, refused, …
+		return &machinev1.RunAutomationResponse{Automation: saved}, err
 	}
 	return &machinev1.RunAutomationResponse{Automation: saved, Session: s}, nil
+}
+
+// kickAutomations has the scheduler look again now.
+func (n *Machine) kickAutomations() {
+	select {
+	case n.autos.kicker() <- struct{}{}:
+	default:
+	}
 }
 
 // markBusy marks (or clears) an automation whose session is being
@@ -421,8 +473,9 @@ func (n *Machine) markBusy(id string, on bool) {
 	n.autos.busy[id] = true
 }
 
-// startAutomation starts a's session as the owner would, and says how it went.
-func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, at time.Time, manual bool) (*sessionv1.Session, *machinev1.AutomationRun) {
+// startAutomation starts a's session as the owner would, and says how it
+// went, with the start's error when it failed.
+func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, at time.Time, manual bool) (*sessionv1.Session, *machinev1.AutomationRun, error) {
 	run := &machinev1.AutomationRun{At: timestamppb.New(at), Manual: manual}
 	req := &sessionv1.StartSessionRequest{ProjectId: a.ProjectId, Agent: a.Agent, Model: a.Model, Effort: a.Effort, Mode: a.Mode,
 		Prompt: a.Prompt, Title: automationTitlePrefix + a.Name}
@@ -439,11 +492,11 @@ func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, 
 		run.Error = connectMessage(err)
 		n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Action: a.AutomationId, Decision: "fail", Reason: run.Error, Detail: fmt.Sprintf("%s name=%q", how, a.Name)})
 		n.log.Warn("an automation's session did not start", "automation", a.AutomationId, "err", err)
-		return nil, run
+		return nil, run, err
 	}
 	run.Outcome, run.SessionId = machinev1.AutomationRun_OUTCOME_STARTED, s.SessionId
 	n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Session: s.SessionId, Action: a.AutomationId, Decision: "allow", Detail: fmt.Sprintf("%s name=%q", how, a.Name)})
-	return s, run
+	return s, run, nil
 }
 
 // recordRun keeps run as id's last; the automation as kept then.
@@ -473,15 +526,29 @@ func (n *Machine) recordRun(id string, run *machinev1.AutomationRun) *machinev1.
 // the next ones, skips those whose last session is at work, and starts
 // the others' sessions. It returns when they have started (or failed to).
 func (n *Machine) automationTick(ctx context.Context, now time.Time) {
+	for _, d := range n.dueAutomations(now) {
+		n.startDue(ctx, d, now)
+	}
+}
+
+// dueRun is a run the scheduler found due, and the next it planned then.
+type dueRun struct {
+	id   string
+	next *timestamppb.Timestamp
+}
+
+// dueAutomations records the runs missed or skipped at now, plans the
+// next ones, and marks busy and says those due.
+func (n *Machine) dueAutomations(now time.Time) []dueRun {
 	n.autos.mu.Lock()
+	defer n.autos.mu.Unlock()
 	list, err := n.loadAutomations()
 	if err != nil {
-		n.autos.mu.Unlock()
 		n.log.Warn("reading the automations", "err", err)
-		return
+		return nil
 	}
 	loc := n.autos.zone()
-	var due []*machinev1.Automation
+	var due []dueRun
 	changed := false
 	for _, a := range list {
 		if !a.Enabled {
@@ -498,7 +565,12 @@ func (n *Machine) automationTick(ctx context.Context, now time.Time) {
 				Error: "it was due while aided was not running here (or the computer slept); it is not caught up"}
 			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
 			n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Action: a.AutomationId, Decision: "missed", Detail: fmt.Sprintf("due=%s", next.Format(time.RFC3339))})
-		case n.autos.busy[a.AutomationId] || n.sessionAtWork(a.LastSessionId):
+		case n.autos.busy[a.AutomationId]:
+			// A run now is starting its session: this one waits for it (its
+			// end kicks the scheduler), to be skipped for that session, not
+			// recorded with the session before's and then over by that run.
+			continue
+		case n.sessionAtWork(a.LastSessionId):
 			a.LastRun = &machinev1.AutomationRun{At: timestamppb.New(now), Outcome: machinev1.AutomationRun_OUTCOME_SKIPPED, SessionId: a.LastSessionId,
 				Error: "the session of its run before was still at work: one run at a time"}
 			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
@@ -506,7 +578,7 @@ func (n *Machine) automationTick(ctx context.Context, now time.Time) {
 		default:
 			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
 			n.markBusy(a.AutomationId, true)
-			due = append(due, proto.CloneOf(a))
+			due = append(due, dueRun{a.AutomationId, a.NextRunAt})
 		}
 		changed = true
 	}
@@ -515,12 +587,25 @@ func (n *Machine) automationTick(ctx context.Context, now time.Time) {
 			n.log.Warn("keeping the automations", "err", err)
 		}
 	}
-	n.autos.mu.Unlock()
-	for _, a := range due {
-		_, run := n.startAutomation(ctx, a, now, false)
-		n.recordRun(a.AutomationId, run)
-		n.markBusy(a.AutomationId, false)
+	return due
+}
+
+// startDue starts d's session, as the automation is kept now: not when it
+// was deleted, turned off or rescheduled since it was found due.
+func (n *Machine) startDue(ctx context.Context, d dueRun, now time.Time) {
+	defer n.markBusy(d.id, false)
+	n.autos.mu.Lock()
+	list, err := n.loadAutomations()
+	var a *machinev1.Automation
+	if i := findAutomation(list, d.id); err == nil && i >= 0 && list[i].Enabled && proto.Equal(list[i].NextRunAt, d.next) {
+		a = list[i]
 	}
+	n.autos.mu.Unlock()
+	if a == nil {
+		return
+	}
+	_, run, _ := n.startAutomation(ctx, a, now, false)
+	n.recordRun(d.id, run)
 }
 
 // automationLoop runs the scheduler until ctx ends: at each minute, and

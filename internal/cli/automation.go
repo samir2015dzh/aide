@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -100,10 +101,10 @@ func scheduleWords(s *machinev1.AutomationSchedule) string {
 	return "-"
 }
 
-func automationView(e *localv1.AutomationEntry, zone string) *automationJSON {
+func automationView(e *localv1.AutomationEntry, zone machineZone) *automationJSON {
 	au := e.Automation
 	v := &automationJSON{ID: au.AutomationId, Machine: e.MachineName, MachineID: e.MachineId, Name: au.Name, Project: au.ProjectId, Agent: au.Agent,
-		Model: au.Model, Effort: au.Effort, Mode: au.Mode, Prompt: au.Prompt, TimeZone: zone, Enabled: au.Enabled,
+		Model: au.Model, Effort: au.Effort, Mode: au.Mode, Prompt: au.Prompt, TimeZone: zone.name, Enabled: au.Enabled,
 		Schedule:  scheduleJSON{Kind: scheduleKind(au.Schedule.GetKind()), Hour: au.Schedule.GetHour(), Minute: au.Schedule.GetMinute(), Weekday: au.Schedule.GetWeekday(), Text: scheduleWords(au.Schedule)},
 		CreatedAt: tsJSON(au.CreatedAt), UpdatedAt: tsJSON(au.UpdatedAt), LastSessionID: au.LastSessionId, NextRunAt: tsJSON(au.NextRunAt)}
 	if r := au.LastRun; r != nil {
@@ -116,25 +117,55 @@ func runOutcome(o machinev1.AutomationRun_Outcome) string {
 	return strings.ToLower(strings.TrimPrefix(o.String(), "OUTCOME_"))
 }
 
+// machineZone is a machine's local time zone, which its automations'
+// schedules are in: its name as the machine gave it, and loc, where its
+// times are read here (by the name where this computer knows the zone,
+// else by the offset the machine has now); loc nil when not known.
+type machineZone struct {
+	name string
+	loc  *time.Location
+}
+
+func zoneOf(z *localv1.AutomationZone) machineZone {
+	if z == nil {
+		return machineZone{}
+	}
+	// Only an IANA name ("Asia/Shanghai"): an abbreviation is ambiguous.
+	if strings.Contains(z.TimeZone, "/") {
+		if loc, err := time.LoadLocation(z.TimeZone); err == nil {
+			return machineZone{z.TimeZone, loc}
+		}
+	}
+	return machineZone{z.TimeZone, time.FixedZone(z.TimeZone, int(z.UtcOffsetSeconds))}
+}
+
+// text is the zone's name, or that it is not known.
+func (z machineZone) text() string {
+	if z.loc == nil {
+		return "time zone not known"
+	}
+	return z.name
+}
+
 // automationList lists them (on one machine when machineFlag names one).
-func automationList(ctx context.Context, c localv1connect.LocalServiceClient, machineFlag string) (*localv1.ListAutomationsResponse, map[string]string, error) {
+func automationList(ctx context.Context, c localv1connect.LocalServiceClient, machineFlag string) (*localv1.ListAutomationsResponse, map[string]machineZone, error) {
 	res, err := c.ListAutomations(ctx, &localv1.ListAutomationsRequest{MachineId: machineFlag})
 	if err != nil {
 		return nil, nil, err
 	}
-	zones := map[string]string{}
+	zones := map[string]machineZone{}
 	for _, z := range res.Zones {
-		zones[z.MachineId] = z.TimeZone
+		zones[z.MachineId] = zoneOf(z)
 	}
 	return res, zones, nil
 }
 
 // findAutomation is the automation named by its id, or by its name when
 // only one has it.
-func findAutomation(ctx context.Context, c localv1connect.LocalServiceClient, ref string) (*localv1.AutomationEntry, string, error) {
+func findAutomation(ctx context.Context, c localv1connect.LocalServiceClient, ref string) (*localv1.AutomationEntry, machineZone, error) {
 	res, zones, err := automationList(ctx, c, "")
 	if err != nil {
-		return nil, "", err
+		return nil, machineZone{}, err
 	}
 	var named []*localv1.AutomationEntry
 	for _, e := range res.Automations {
@@ -153,9 +184,9 @@ func findAutomation(ctx context.Context, c localv1connect.LocalServiceClient, re
 		if len(res.Unreachable) > 0 {
 			hint = "it may be on a machine that can't be reached now; " + hint
 		}
-		return nil, "", &exitError{code: exitUsage, kind: "not_found", err: fmt.Errorf("no automation %q", ref), hint: hint}
+		return nil, machineZone{}, &exitError{code: exitUsage, kind: "not_found", err: fmt.Errorf("no automation %q", ref), hint: hint}
 	}
-	return nil, "", &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("%d automations are named %q", len(named), ref), hint: "name it by its id"}
+	return nil, machineZone{}, &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("%d automations are named %q", len(named), ref), hint: "name it by its id"}
 }
 
 func (a *app) automationListCmd() *cobra.Command {
@@ -193,8 +224,9 @@ func (a *app) automationListCmd() *cobra.Command {
 					if au.Enabled {
 						on = "on"
 					}
+					z := zones[e.MachineId]
 					fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s (%s)\t%s\t%s\t%s\n", au.AutomationId, au.Name, e.MachineName, au.ProjectId, au.Agent,
-						scheduleWords(au.Schedule), zones[e.MachineId], on, lastRunText(au.LastRun), whenText(au.NextRunAt.AsTime(), au.NextRunAt != nil))
+						scheduleWords(au.Schedule), z.text(), on, lastRunText(au.LastRun, z), whenText(au.NextRunAt.AsTime(), au.NextRunAt != nil, z))
 				}
 				tw.Flush()
 			}
@@ -222,18 +254,20 @@ func unreachableView(us []*localv1.Unreachable) []unreachableJSON {
 	return out
 }
 
-func whenText(t time.Time, ok bool) string {
+// whenText is t on the machine's clock, as its schedule is, its zone said;
+// in UTC when the machine's zone is not known.
+func whenText(t time.Time, ok bool, z machineZone) string {
 	if !ok {
 		return "-"
 	}
-	return t.Local().Format("2006-01-02 15:04")
+	return t.In(cmp.Or(z.loc, time.UTC)).Format("2006-01-02 15:04 MST")
 }
 
-func lastRunText(r *machinev1.AutomationRun) string {
+func lastRunText(r *machinev1.AutomationRun, z machineZone) string {
 	if r == nil {
 		return "-"
 	}
-	s := whenText(r.At.AsTime(), true) + " " + runOutcome(r.Outcome)
+	s := whenText(r.At.AsTime(), true, z) + " " + runOutcome(r.Outcome)
 	if r.SessionId != "" && r.Outcome == machinev1.AutomationRun_OUTCOME_STARTED {
 		s += " " + r.SessionId
 	}
@@ -314,7 +348,7 @@ session of the run before is still at work is skipped.`,
 			if err != nil {
 				return err
 			}
-			au, target, zone := &machinev1.Automation{Agent: agent, Schedule: &machinev1.AutomationSchedule{}}, "", ""
+			au, target, zone := &machinev1.Automation{Agent: agent, Schedule: &machinev1.AutomationSchedule{}}, "", machineZone{}
 			if !create {
 				e, z, err := findAutomation(ctx, c, args[0])
 				if err != nil {
@@ -354,7 +388,7 @@ session of the run before is still at work is skipped.`,
 				if !ok || k == 0 {
 					return fail(exitUsage, "--schedule %q: hourly, daily, weekdays or weekly", kind)
 				}
-				au.Schedule = &machinev1.AutomationSchedule{Kind: machinev1.AutomationSchedule_Kind(k), Hour: au.Schedule.GetHour(), Minute: au.Schedule.GetMinute()}
+				au.Schedule = &machinev1.AutomationSchedule{Kind: machinev1.AutomationSchedule_Kind(k), Hour: au.Schedule.GetHour(), Minute: au.Schedule.GetMinute(), Weekday: au.Schedule.GetWeekday()}
 				if au.Schedule.Kind == machinev1.AutomationSchedule_KIND_HOURLY {
 					au.Schedule.Hour = 0
 				}
@@ -446,17 +480,17 @@ func placeOf(ctx context.Context, c localv1connect.LocalServiceClient, project, 
 	return "", "", fail(exitUsage, "more than one machine has project %q: give it as machine/%s", p, p)
 }
 
-// automationFailed is a refusal of the machine's, said as usage when it is
-// what was given.
+// automationFailed is a refusal of the machine's, in its words, with the
+// exit code and kind its code means (a session that could not start
+// because the agent is unavailable is not a usage error).
 func (a *app) automationFailed(cmd *cobra.Command, err error) error {
-	switch connect.CodeOf(err) {
-	case connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodeFailedPrecondition:
-		return &exitError{code: exitUsage, err: connectMessage(err)}
+	if connect.CodeOf(err) == connect.CodeUnknown {
+		return err
 	}
-	return err
+	return &exitError{code: exitCode(err), kind: errorKind(err), err: connectMessage(err)}
 }
 
-func (a *app) printAutomation(cmd *cobra.Command, e *localv1.AutomationEntry, zone string, created bool) error {
+func (a *app) printAutomation(cmd *cobra.Command, e *localv1.AutomationEntry, zone machineZone, created bool) error {
 	w := cmd.OutOrStdout()
 	if a.output == "json" {
 		return a.report(w, nil, field{"automation", automationView(e, zone)})
@@ -469,13 +503,13 @@ func (a *app) printAutomation(cmd *cobra.Command, e *localv1.AutomationEntry, zo
 	return nil
 }
 
-func writeAutomation(w io.Writer, e *localv1.AutomationEntry, zone string) {
+func writeAutomation(w io.Writer, e *localv1.AutomationEntry, zone machineZone) {
 	au := e.Automation
 	on := "off"
 	if au.Enabled {
-		on = "on, next run " + whenText(au.NextRunAt.AsTime(), au.NextRunAt != nil)
+		on = "on, next run " + whenText(au.NextRunAt.AsTime(), au.NextRunAt != nil, zone)
 	}
-	fmt.Fprintf(w, "automation %s %q in %s/%s with %s: %s (%s), %s\n", au.AutomationId, au.Name, e.MachineName, au.ProjectId, au.Agent, scheduleWords(au.Schedule), zone, on)
+	fmt.Fprintf(w, "automation %s %q in %s/%s with %s: %s (%s), %s\n", au.AutomationId, au.Name, e.MachineName, au.ProjectId, au.Agent, scheduleWords(au.Schedule), zone.text(), on)
 }
 
 func (a *app) automationDeleteCmd() *cobra.Command {
