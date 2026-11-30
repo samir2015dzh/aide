@@ -140,3 +140,39 @@ func TestAntigravityUsageOlderServer(t *testing.T) {
 		t.Fatalf("left: %v", left)
 	}
 }
+
+// TestAntigravityClientName (工单 #187): as the owner set, Aide tells
+// Antigravity's server it is T3 Code — at its check, for its models — and
+// what it found of its models as Aide is asked again; a name it does not
+// take, or another agent, is refused.
+func TestAntigravityClientName(t *testing.T) {
+	t.Setenv("GEMINI_HOME", t.TempDir())
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_OPTIONS", "1")
+	t.Setenv("FAKE_ACP_MODELS", "small")
+	names := filepath.Join(t.TempDir(), "names")
+	t.Setenv("FAKE_ACP_CLIENT_LOG", names)
+	p := &Provider{Agent: antigravityAgent("darwin"), Binary: fakeBin}
+	told := func() string { b, _ := os.ReadFile(names); return strings.Join(strings.Fields(string(b)), ",") }
+	p.Discover(context.Background())
+	if got := told(); got != "aide,aide" { // its check's handshake, its models'
+		t.Fatalf("told %q", got)
+	}
+	if err := p.SetClientName("t3-code"); err != nil {
+		t.Fatal(err)
+	}
+	p.Discover(context.Background()) // not on purpose: its models asked again all the same
+	if got := told(); got != "aide,aide,t3-code,t3-code" {
+		t.Fatalf("told %q", got)
+	}
+	if err := p.SetClientName("zed"); err == nil {
+		t.Fatal("a name it does not take")
+	}
+	other := &Provider{Agent: Agent{Name: "gemini"}, Binary: fakeBin}
+	if err := other.SetClientName("t3-code"); err == nil {
+		t.Fatal("another agent took a name")
+	}
+	if err := p.SetClientName(""); err != nil || p.clientName() != "aide" {
+		t.Fatalf("back to Aide's own: %v %q", err, p.clientName())
+	}
+}

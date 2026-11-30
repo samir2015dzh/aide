@@ -1157,6 +1157,7 @@ type AdminCommand struct {
 	//	*AdminCommand_SetProjectName
 	//	*AdminCommand_SetProjectPermission
 	//	*AdminCommand_SetAgentCategory
+	//	*AdminCommand_SetAgentClientName
 	Command       isAdminCommand_Command `protobuf_oneof:"command"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1335,6 +1336,15 @@ func (x *AdminCommand) GetSetAgentCategory() *SetAgentCategory {
 	return nil
 }
 
+func (x *AdminCommand) GetSetAgentClientName() *SetAgentClientName {
+	if x != nil {
+		if x, ok := x.Command.(*AdminCommand_SetAgentClientName); ok {
+			return x.SetAgentClientName
+		}
+	}
+	return nil
+}
+
 type isAdminCommand_Command interface {
 	isAdminCommand_Command()
 }
@@ -1387,6 +1397,10 @@ type AdminCommand_SetAgentCategory struct {
 	SetAgentCategory *SetAgentCategory `protobuf:"bytes,24,opt,name=set_agent_category,json=setAgentCategory,proto3,oneof"`
 }
 
+type AdminCommand_SetAgentClientName struct {
+	SetAgentClientName *SetAgentClientName `protobuf:"bytes,25,opt,name=set_agent_client_name,json=setAgentClientName,proto3,oneof"`
+}
+
 func (*AdminCommand_AddProject) isAdminCommand_Command() {}
 
 func (*AdminCommand_RemoveProject) isAdminCommand_Command() {}
@@ -1410,6 +1424,8 @@ func (*AdminCommand_SetProjectName) isAdminCommand_Command() {}
 func (*AdminCommand_SetProjectPermission) isAdminCommand_Command() {}
 
 func (*AdminCommand_SetAgentCategory) isAdminCommand_Command() {}
+
+func (*AdminCommand_SetAgentClientName) isAdminCommand_Command() {}
 
 type AddProject struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -1725,6 +1741,64 @@ func (x *SetAgentCategory) GetCategory() string {
 	return ""
 }
 
+// SetAgentClientName sets the name Aide gives a coding agent for itself
+// (ACP initialize's clientInfo.name; 工单 #187): a setting, as hiding one
+// is. Antigravity's server offers its models other than Gemini only to the
+// clients it lists by name; the owner may have Aide connect to it as T3
+// Code, as T3 Code itself does. It grants and takes away nothing.
+type SetAgentClientName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Agent string                 `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
+	// "" (Aide's own name) or one the agent takes ("t3-code": Antigravity).
+	ClientName    string `protobuf:"bytes,2,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAgentClientName) Reset() {
+	*x = SetAgentClientName{}
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAgentClientName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAgentClientName) ProtoMessage() {}
+
+func (x *SetAgentClientName) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAgentClientName.ProtoReflect.Descriptor instead.
+func (*SetAgentClientName) Descriptor() ([]byte, []int) {
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SetAgentClientName) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *SetAgentClientName) GetClientName() string {
+	if x != nil {
+		return x.ClientName
+	}
+	return ""
+}
+
 // SetProjectName gives a project the name the owner's screens show it by,
 // in place of its id (a folder's name such as "project", which the owner
 // did not choose and the id cannot change): a setting, as hiding an agent
@@ -1740,7 +1814,7 @@ type SetProjectName struct {
 
 func (x *SetProjectName) Reset() {
 	*x = SetProjectName{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[16]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1752,7 +1826,7 @@ func (x *SetProjectName) String() string {
 func (*SetProjectName) ProtoMessage() {}
 
 func (x *SetProjectName) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[16]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1765,7 +1839,7 @@ func (x *SetProjectName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectName.ProtoReflect.Descriptor instead.
 func (*SetProjectName) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{16}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetProjectName) GetProjectId() string {
@@ -1798,7 +1872,7 @@ type SetProjectPermission struct {
 
 func (x *SetProjectPermission) Reset() {
 	*x = SetProjectPermission{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[17]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1810,7 +1884,7 @@ func (x *SetProjectPermission) String() string {
 func (*SetProjectPermission) ProtoMessage() {}
 
 func (x *SetProjectPermission) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[17]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +1897,7 @@ func (x *SetProjectPermission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectPermission.ProtoReflect.Descriptor instead.
 func (*SetProjectPermission) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{17}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetProjectPermission) GetProjectId() string {
@@ -1854,7 +1928,7 @@ type SetWorkspaceRoots struct {
 
 func (x *SetWorkspaceRoots) Reset() {
 	*x = SetWorkspaceRoots{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[18]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1866,7 +1940,7 @@ func (x *SetWorkspaceRoots) String() string {
 func (*SetWorkspaceRoots) ProtoMessage() {}
 
 func (x *SetWorkspaceRoots) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[18]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1879,7 +1953,7 @@ func (x *SetWorkspaceRoots) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkspaceRoots.ProtoReflect.Descriptor instead.
 func (*SetWorkspaceRoots) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{18}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetWorkspaceRoots) GetRoots() []string {
@@ -1900,7 +1974,7 @@ type SetName struct {
 
 func (x *SetName) Reset() {
 	*x = SetName{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[19]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1912,7 +1986,7 @@ func (x *SetName) String() string {
 func (*SetName) ProtoMessage() {}
 
 func (x *SetName) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[19]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1925,7 +1999,7 @@ func (x *SetName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetName.ProtoReflect.Descriptor instead.
 func (*SetName) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{19}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetName) GetName() string {
@@ -1944,7 +2018,7 @@ type SetPaused struct {
 
 func (x *SetPaused) Reset() {
 	*x = SetPaused{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[20]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1956,7 +2030,7 @@ func (x *SetPaused) String() string {
 func (*SetPaused) ProtoMessage() {}
 
 func (x *SetPaused) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[20]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1969,7 +2043,7 @@ func (x *SetPaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPaused.ProtoReflect.Descriptor instead.
 func (*SetPaused) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{20}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetPaused) GetPaused() bool {
@@ -1994,7 +2068,7 @@ type SetHer struct {
 
 func (x *SetHer) Reset() {
 	*x = SetHer{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[21]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2006,7 +2080,7 @@ func (x *SetHer) String() string {
 func (*SetHer) ProtoMessage() {}
 
 func (x *SetHer) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[21]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2019,7 +2093,7 @@ func (x *SetHer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHer.ProtoReflect.Descriptor instead.
 func (*SetHer) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{21}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SetHer) GetEnabled() bool {
@@ -2057,7 +2131,7 @@ type AgentDefaults struct {
 
 func (x *AgentDefaults) Reset() {
 	*x = AgentDefaults{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[22]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2069,7 +2143,7 @@ func (x *AgentDefaults) String() string {
 func (*AgentDefaults) ProtoMessage() {}
 
 func (x *AgentDefaults) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[22]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2082,7 +2156,7 @@ func (x *AgentDefaults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentDefaults.ProtoReflect.Descriptor instead.
 func (*AgentDefaults) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{22}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AgentDefaults) GetAgent() string {
@@ -2151,7 +2225,7 @@ type Persona struct {
 
 func (x *Persona) Reset() {
 	*x = Persona{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[23]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2163,7 +2237,7 @@ func (x *Persona) String() string {
 func (*Persona) ProtoMessage() {}
 
 func (x *Persona) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[23]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2176,7 +2250,7 @@ func (x *Persona) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Persona.ProtoReflect.Descriptor instead.
 func (*Persona) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{23}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Persona) GetPersonaId() string {
@@ -2281,7 +2355,7 @@ type RevocationList struct {
 
 func (x *RevocationList) Reset() {
 	*x = RevocationList{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[24]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2367,7 @@ func (x *RevocationList) String() string {
 func (*RevocationList) ProtoMessage() {}
 
 func (x *RevocationList) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[24]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2306,7 +2380,7 @@ func (x *RevocationList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevocationList.ProtoReflect.Descriptor instead.
 func (*RevocationList) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{24}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RevocationList) GetOwnerId() string {
@@ -2365,7 +2439,7 @@ type Credentials struct {
 
 func (x *Credentials) Reset() {
 	*x = Credentials{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[25]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2377,7 +2451,7 @@ func (x *Credentials) String() string {
 func (*Credentials) ProtoMessage() {}
 
 func (x *Credentials) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[25]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2390,7 +2464,7 @@ func (x *Credentials) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credentials.ProtoReflect.Descriptor instead.
 func (*Credentials) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{25}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *Credentials) GetRootChain() *RootChain {
@@ -2487,7 +2561,7 @@ type ContactCard struct {
 
 func (x *ContactCard) Reset() {
 	*x = ContactCard{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[26]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2499,7 +2573,7 @@ func (x *ContactCard) String() string {
 func (*ContactCard) ProtoMessage() {}
 
 func (x *ContactCard) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[26]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2512,7 +2586,7 @@ func (x *ContactCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContactCard.ProtoReflect.Descriptor instead.
 func (*ContactCard) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{26}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ContactCard) GetOwnerId() string {
@@ -2598,7 +2672,7 @@ type InboxRegistration struct {
 
 func (x *InboxRegistration) Reset() {
 	*x = InboxRegistration{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[27]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2610,7 +2684,7 @@ func (x *InboxRegistration) String() string {
 func (*InboxRegistration) ProtoMessage() {}
 
 func (x *InboxRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[27]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2623,7 +2697,7 @@ func (x *InboxRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxRegistration.ProtoReflect.Descriptor instead.
 func (*InboxRegistration) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{27}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *InboxRegistration) GetOwnerId() string {
@@ -2683,7 +2757,7 @@ type Contact struct {
 
 func (x *Contact) Reset() {
 	*x = Contact{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[28]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2695,7 +2769,7 @@ func (x *Contact) String() string {
 func (*Contact) ProtoMessage() {}
 
 func (x *Contact) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[28]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2708,7 +2782,7 @@ func (x *Contact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Contact.ProtoReflect.Descriptor instead.
 func (*Contact) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{28}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Contact) GetCard() *Signed {
@@ -2757,7 +2831,7 @@ type BoundaryPolicy struct {
 
 func (x *BoundaryPolicy) Reset() {
 	*x = BoundaryPolicy{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[29]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2769,7 +2843,7 @@ func (x *BoundaryPolicy) String() string {
 func (*BoundaryPolicy) ProtoMessage() {}
 
 func (x *BoundaryPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[29]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2782,7 +2856,7 @@ func (x *BoundaryPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoundaryPolicy.ProtoReflect.Descriptor instead.
 func (*BoundaryPolicy) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{29}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *BoundaryPolicy) GetOwnerId() string {
@@ -2823,7 +2897,7 @@ type BoundaryRule struct {
 
 func (x *BoundaryRule) Reset() {
 	*x = BoundaryRule{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[30]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2835,7 +2909,7 @@ func (x *BoundaryRule) String() string {
 func (*BoundaryRule) ProtoMessage() {}
 
 func (x *BoundaryRule) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[30]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2848,7 +2922,7 @@ func (x *BoundaryRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BoundaryRule.ProtoReflect.Descriptor instead.
 func (*BoundaryRule) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{30}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *BoundaryRule) GetCategory() string {
@@ -2890,7 +2964,7 @@ type RoomCharter struct {
 
 func (x *RoomCharter) Reset() {
 	*x = RoomCharter{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[31]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2902,7 +2976,7 @@ func (x *RoomCharter) String() string {
 func (*RoomCharter) ProtoMessage() {}
 
 func (x *RoomCharter) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[31]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2915,7 +2989,7 @@ func (x *RoomCharter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomCharter.ProtoReflect.Descriptor instead.
 func (*RoomCharter) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{31}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RoomCharter) GetOwnerId() string {
@@ -2964,7 +3038,7 @@ type RoomCharterMember struct {
 
 func (x *RoomCharterMember) Reset() {
 	*x = RoomCharterMember{}
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[32]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2976,7 +3050,7 @@ func (x *RoomCharterMember) String() string {
 func (*RoomCharterMember) ProtoMessage() {}
 
 func (x *RoomCharterMember) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_identity_v1_identity_proto_msgTypes[32]
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2989,7 +3063,7 @@ func (x *RoomCharterMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomCharterMember.ProtoReflect.Descriptor instead.
 func (*RoomCharterMember) Descriptor() ([]byte, []int) {
-	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{32}
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RoomCharterMember) GetMachineId() string {
@@ -3097,7 +3171,7 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"public_key\x18\x02 \x01(\fR\tpublicKey\x12\x18\n" +
 	"\asubject\x18\x03 \x01(\tR\asubject\x129\n" +
 	"\vdevice_cert\x18\x04 \x01(\v2\x18.aide.identity.v1.SignedR\n" +
-	"deviceCert\"\x8b\t\n" +
+	"deviceCert\"\xe6\t\n" +
 	"\fAdminCommand\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
 	"\n" +
@@ -3119,7 +3193,8 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\x10set_agent_paused\x18\x15 \x01(\v2 .aide.identity.v1.SetAgentPausedH\x00R\x0esetAgentPaused\x12L\n" +
 	"\x10set_project_name\x18\x16 \x01(\v2 .aide.identity.v1.SetProjectNameH\x00R\x0esetProjectName\x12^\n" +
 	"\x16set_project_permission\x18\x17 \x01(\v2&.aide.identity.v1.SetProjectPermissionH\x00R\x14setProjectPermission\x12R\n" +
-	"\x12set_agent_category\x18\x18 \x01(\v2\".aide.identity.v1.SetAgentCategoryH\x00R\x10setAgentCategoryB\t\n" +
+	"\x12set_agent_category\x18\x18 \x01(\v2\".aide.identity.v1.SetAgentCategoryH\x00R\x10setAgentCategory\x12Y\n" +
+	"\x15set_agent_client_name\x18\x19 \x01(\v2$.aide.identity.v1.SetAgentClientNameH\x00R\x12setAgentClientNameB\t\n" +
 	"\acommandJ\x04\b\f\x10\rJ\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x0erename_machineR\x16set_her_assistant_modeR\x19set_her_command_connector\"\xde\x01\n" +
 	"\n" +
 	"AddProject\x12\x1d\n" +
@@ -3142,7 +3217,11 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\tresume_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bresumeAt\"D\n" +
 	"\x10SetAgentCategory\x12\x14\n" +
 	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x1a\n" +
-	"\bcategory\x18\x02 \x01(\tR\bcategory\"C\n" +
+	"\bcategory\x18\x02 \x01(\tR\bcategory\"K\n" +
+	"\x12SetAgentClientName\x12\x14\n" +
+	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x1f\n" +
+	"\vclient_name\x18\x02 \x01(\tR\n" +
+	"clientName\"C\n" +
 	"\x0eSetProjectName\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
@@ -3277,7 +3356,7 @@ func file_aide_identity_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_aide_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_aide_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_aide_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_aide_identity_v1_identity_proto_goTypes = []any{
 	(SignatureAlgorithm)(0),       // 0: aide.identity.v1.SignatureAlgorithm
 	(Workspace)(0),                // 1: aide.identity.v1.Workspace
@@ -3299,77 +3378,79 @@ var file_aide_identity_v1_identity_proto_goTypes = []any{
 	(*SetAgentHidden)(nil),        // 17: aide.identity.v1.SetAgentHidden
 	(*SetAgentPaused)(nil),        // 18: aide.identity.v1.SetAgentPaused
 	(*SetAgentCategory)(nil),      // 19: aide.identity.v1.SetAgentCategory
-	(*SetProjectName)(nil),        // 20: aide.identity.v1.SetProjectName
-	(*SetProjectPermission)(nil),  // 21: aide.identity.v1.SetProjectPermission
-	(*SetWorkspaceRoots)(nil),     // 22: aide.identity.v1.SetWorkspaceRoots
-	(*SetName)(nil),               // 23: aide.identity.v1.SetName
-	(*SetPaused)(nil),             // 24: aide.identity.v1.SetPaused
-	(*SetHer)(nil),                // 25: aide.identity.v1.SetHer
-	(*AgentDefaults)(nil),         // 26: aide.identity.v1.AgentDefaults
-	(*Persona)(nil),               // 27: aide.identity.v1.Persona
-	(*RevocationList)(nil),        // 28: aide.identity.v1.RevocationList
-	(*Credentials)(nil),           // 29: aide.identity.v1.Credentials
-	(*ContactCard)(nil),           // 30: aide.identity.v1.ContactCard
-	(*InboxRegistration)(nil),     // 31: aide.identity.v1.InboxRegistration
-	(*Contact)(nil),               // 32: aide.identity.v1.Contact
-	(*BoundaryPolicy)(nil),        // 33: aide.identity.v1.BoundaryPolicy
-	(*BoundaryRule)(nil),          // 34: aide.identity.v1.BoundaryRule
-	(*RoomCharter)(nil),           // 35: aide.identity.v1.RoomCharter
-	(*RoomCharterMember)(nil),     // 36: aide.identity.v1.RoomCharterMember
-	nil,                           // 37: aide.identity.v1.RevocationList.MinGrantVersionsEntry
-	(*timestamppb.Timestamp)(nil), // 38: google.protobuf.Timestamp
+	(*SetAgentClientName)(nil),    // 20: aide.identity.v1.SetAgentClientName
+	(*SetProjectName)(nil),        // 21: aide.identity.v1.SetProjectName
+	(*SetProjectPermission)(nil),  // 22: aide.identity.v1.SetProjectPermission
+	(*SetWorkspaceRoots)(nil),     // 23: aide.identity.v1.SetWorkspaceRoots
+	(*SetName)(nil),               // 24: aide.identity.v1.SetName
+	(*SetPaused)(nil),             // 25: aide.identity.v1.SetPaused
+	(*SetHer)(nil),                // 26: aide.identity.v1.SetHer
+	(*AgentDefaults)(nil),         // 27: aide.identity.v1.AgentDefaults
+	(*Persona)(nil),               // 28: aide.identity.v1.Persona
+	(*RevocationList)(nil),        // 29: aide.identity.v1.RevocationList
+	(*Credentials)(nil),           // 30: aide.identity.v1.Credentials
+	(*ContactCard)(nil),           // 31: aide.identity.v1.ContactCard
+	(*InboxRegistration)(nil),     // 32: aide.identity.v1.InboxRegistration
+	(*Contact)(nil),               // 33: aide.identity.v1.Contact
+	(*BoundaryPolicy)(nil),        // 34: aide.identity.v1.BoundaryPolicy
+	(*BoundaryRule)(nil),          // 35: aide.identity.v1.BoundaryRule
+	(*RoomCharter)(nil),           // 36: aide.identity.v1.RoomCharter
+	(*RoomCharterMember)(nil),     // 37: aide.identity.v1.RoomCharterMember
+	nil,                           // 38: aide.identity.v1.RevocationList.MinGrantVersionsEntry
+	(*timestamppb.Timestamp)(nil), // 39: google.protobuf.Timestamp
 }
 var file_aide_identity_v1_identity_proto_depIdxs = []int32{
 	0,  // 0: aide.identity.v1.Signed.alg:type_name -> aide.identity.v1.SignatureAlgorithm
 	5,  // 1: aide.identity.v1.RootCert.root_keys:type_name -> aide.identity.v1.RootKey
-	38, // 2: aide.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 2: aide.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
 	4,  // 3: aide.identity.v1.RootChain.certs:type_name -> aide.identity.v1.Signed
-	38, // 4: aide.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
-	38, // 5: aide.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	38, // 6: aide.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 4: aide.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 5: aide.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 6: aide.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
 	2,  // 7: aide.identity.v1.Grant.task_visibility:type_name -> aide.identity.v1.TaskVisibility
-	38, // 8: aide.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
-	38, // 9: aide.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	38, // 10: aide.identity.v1.Grant.first_issued_at:type_name -> google.protobuf.Timestamp
-	38, // 11: aide.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 8: aide.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
+	39, // 9: aide.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 10: aide.identity.v1.Grant.first_issued_at:type_name -> google.protobuf.Timestamp
+	39, // 11: aide.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
 	4,  // 12: aide.identity.v1.EraseAck.device_cert:type_name -> aide.identity.v1.Signed
-	38, // 13: aide.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 13: aide.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
 	15, // 14: aide.identity.v1.AdminCommand.add_project:type_name -> aide.identity.v1.AddProject
 	16, // 15: aide.identity.v1.AdminCommand.remove_project:type_name -> aide.identity.v1.RemoveProject
-	24, // 16: aide.identity.v1.AdminCommand.set_paused:type_name -> aide.identity.v1.SetPaused
-	23, // 17: aide.identity.v1.AdminCommand.set_name:type_name -> aide.identity.v1.SetName
-	26, // 18: aide.identity.v1.AdminCommand.set_agent_defaults:type_name -> aide.identity.v1.AgentDefaults
-	25, // 19: aide.identity.v1.AdminCommand.set_her:type_name -> aide.identity.v1.SetHer
-	22, // 20: aide.identity.v1.AdminCommand.set_workspace_roots:type_name -> aide.identity.v1.SetWorkspaceRoots
+	25, // 16: aide.identity.v1.AdminCommand.set_paused:type_name -> aide.identity.v1.SetPaused
+	24, // 17: aide.identity.v1.AdminCommand.set_name:type_name -> aide.identity.v1.SetName
+	27, // 18: aide.identity.v1.AdminCommand.set_agent_defaults:type_name -> aide.identity.v1.AgentDefaults
+	26, // 19: aide.identity.v1.AdminCommand.set_her:type_name -> aide.identity.v1.SetHer
+	23, // 20: aide.identity.v1.AdminCommand.set_workspace_roots:type_name -> aide.identity.v1.SetWorkspaceRoots
 	17, // 21: aide.identity.v1.AdminCommand.set_agent_hidden:type_name -> aide.identity.v1.SetAgentHidden
 	18, // 22: aide.identity.v1.AdminCommand.set_agent_paused:type_name -> aide.identity.v1.SetAgentPaused
-	20, // 23: aide.identity.v1.AdminCommand.set_project_name:type_name -> aide.identity.v1.SetProjectName
-	21, // 24: aide.identity.v1.AdminCommand.set_project_permission:type_name -> aide.identity.v1.SetProjectPermission
+	21, // 23: aide.identity.v1.AdminCommand.set_project_name:type_name -> aide.identity.v1.SetProjectName
+	22, // 24: aide.identity.v1.AdminCommand.set_project_permission:type_name -> aide.identity.v1.SetProjectPermission
 	19, // 25: aide.identity.v1.AdminCommand.set_agent_category:type_name -> aide.identity.v1.SetAgentCategory
-	1,  // 26: aide.identity.v1.AddProject.workspace:type_name -> aide.identity.v1.Workspace
-	38, // 27: aide.identity.v1.SetAgentPaused.resume_at:type_name -> google.protobuf.Timestamp
-	3,  // 28: aide.identity.v1.AgentDefaults.speed:type_name -> aide.identity.v1.AgentSpeed
-	38, // 29: aide.identity.v1.Persona.updated_at:type_name -> google.protobuf.Timestamp
-	37, // 30: aide.identity.v1.RevocationList.min_grant_versions:type_name -> aide.identity.v1.RevocationList.MinGrantVersionsEntry
-	7,  // 31: aide.identity.v1.Credentials.root_chain:type_name -> aide.identity.v1.RootChain
-	4,  // 32: aide.identity.v1.Credentials.machine_cert:type_name -> aide.identity.v1.Signed
-	4,  // 33: aide.identity.v1.Credentials.grant:type_name -> aide.identity.v1.Signed
-	4,  // 34: aide.identity.v1.Credentials.device_cert:type_name -> aide.identity.v1.Signed
-	38, // 35: aide.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
-	38, // 36: aide.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	4,  // 37: aide.identity.v1.Contact.card:type_name -> aide.identity.v1.Signed
-	4,  // 38: aide.identity.v1.Contact.device_cert:type_name -> aide.identity.v1.Signed
-	4,  // 39: aide.identity.v1.Contact.machine_cert:type_name -> aide.identity.v1.Signed
-	4,  // 40: aide.identity.v1.Contact.registration:type_name -> aide.identity.v1.Signed
-	34, // 41: aide.identity.v1.BoundaryPolicy.rules:type_name -> aide.identity.v1.BoundaryRule
-	38, // 42: aide.identity.v1.BoundaryPolicy.issued_at:type_name -> google.protobuf.Timestamp
-	36, // 43: aide.identity.v1.RoomCharter.members:type_name -> aide.identity.v1.RoomCharterMember
-	38, // 44: aide.identity.v1.RoomCharter.issued_at:type_name -> google.protobuf.Timestamp
-	45, // [45:45] is the sub-list for method output_type
-	45, // [45:45] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	20, // 26: aide.identity.v1.AdminCommand.set_agent_client_name:type_name -> aide.identity.v1.SetAgentClientName
+	1,  // 27: aide.identity.v1.AddProject.workspace:type_name -> aide.identity.v1.Workspace
+	39, // 28: aide.identity.v1.SetAgentPaused.resume_at:type_name -> google.protobuf.Timestamp
+	3,  // 29: aide.identity.v1.AgentDefaults.speed:type_name -> aide.identity.v1.AgentSpeed
+	39, // 30: aide.identity.v1.Persona.updated_at:type_name -> google.protobuf.Timestamp
+	38, // 31: aide.identity.v1.RevocationList.min_grant_versions:type_name -> aide.identity.v1.RevocationList.MinGrantVersionsEntry
+	7,  // 32: aide.identity.v1.Credentials.root_chain:type_name -> aide.identity.v1.RootChain
+	4,  // 33: aide.identity.v1.Credentials.machine_cert:type_name -> aide.identity.v1.Signed
+	4,  // 34: aide.identity.v1.Credentials.grant:type_name -> aide.identity.v1.Signed
+	4,  // 35: aide.identity.v1.Credentials.device_cert:type_name -> aide.identity.v1.Signed
+	39, // 36: aide.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
+	39, // 37: aide.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	4,  // 38: aide.identity.v1.Contact.card:type_name -> aide.identity.v1.Signed
+	4,  // 39: aide.identity.v1.Contact.device_cert:type_name -> aide.identity.v1.Signed
+	4,  // 40: aide.identity.v1.Contact.machine_cert:type_name -> aide.identity.v1.Signed
+	4,  // 41: aide.identity.v1.Contact.registration:type_name -> aide.identity.v1.Signed
+	35, // 42: aide.identity.v1.BoundaryPolicy.rules:type_name -> aide.identity.v1.BoundaryRule
+	39, // 43: aide.identity.v1.BoundaryPolicy.issued_at:type_name -> google.protobuf.Timestamp
+	37, // 44: aide.identity.v1.RoomCharter.members:type_name -> aide.identity.v1.RoomCharterMember
+	39, // 45: aide.identity.v1.RoomCharter.issued_at:type_name -> google.protobuf.Timestamp
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_aide_identity_v1_identity_proto_init() }
@@ -3390,8 +3471,9 @@ func file_aide_identity_v1_identity_proto_init() {
 		(*AdminCommand_SetProjectName)(nil),
 		(*AdminCommand_SetProjectPermission)(nil),
 		(*AdminCommand_SetAgentCategory)(nil),
+		(*AdminCommand_SetAgentClientName)(nil),
 	}
-	file_aide_identity_v1_identity_proto_msgTypes[25].OneofWrappers = []any{
+	file_aide_identity_v1_identity_proto_msgTypes[26].OneofWrappers = []any{
 		(*Credentials_MachineCert)(nil),
 		(*Credentials_Grant)(nil),
 		(*Credentials_DeviceCert)(nil),
@@ -3402,7 +3484,7 @@ func file_aide_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_identity_v1_identity_proto_rawDesc), len(file_aide_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

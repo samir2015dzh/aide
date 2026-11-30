@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file aide/identity/v1/identity.proto.
  */
 export const file_aide_identity_v1_identity: GenFile = /*@__PURE__*/
-  fileDesc("Ch9haWRlL2lkZW50aXR5L3YxL2lkZW50aXR5LnByb3RvEhBhaWRlLmlkZW50aXR5LnYxIoEBCgZTaWduZWQSDAoEdHlwZRgBIAEoCRIMCgRib2R5GAIgASgMEhUKDXNpZ25lcl9rZXlfaWQYAyABKAkSMQoDYWxnGAQgASgOMiQuYWlkZS5pZGVudGl0eS52MS5TaWduYXR1cmVBbGdvcml0aG0SEQoJc2lnbmF0dXJlGAUgASgMIj4KB1Jvb3RLZXkSEgoKcHVibGljX2tleRgBIAEoDBINCgVsYWJlbBgCIAEoCRIQCghwbGF0Zm9ybRgDIAEoCSKlAQoIUm9vdENlcnQSEAoIb3duZXJfaWQYASABKAkSLAoJcm9vdF9rZXlzGAMgAygLMhkuYWlkZS5pZGVudGl0eS52MS5Sb290S2V5Eg8KB3ZlcnNpb24YBCABKAQSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEoECAIQA1ITcmVjb3ZlcnlfcHVibGljX2tleSI0CglSb290Q2hhaW4SJwoFY2VydHMYASADKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZCJ8Cg9Pd25lckRldmljZUNlcnQSEAoIb3duZXJfaWQYASABKAkSGQoRZGV2aWNlX3B1YmxpY19rZXkYAiABKAwSDQoFbGFiZWwYAyABKAkSLQoJaXNzdWVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLNAQoQUHVzaFJlZ2lzdHJhdGlvbhIQCghvd25lcl9pZBgBIAEoCRIZChFkZXZpY2VfcHVibGljX2tleRgCIAEoDBINCgV0b2tlbhgDIAEoCRITCgtlbnZpcm9ubWVudBgEIAEoCRIZChFub3RpY2VfcHVibGljX2tleRgFIAEoDBINCgVraW5kcxgGIAMoCRItCglpc3N1ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3NlcnZpY2UYCCABKAkiqQEKC01hY2hpbmVDZXJ0EhAKCG93bmVyX2lkGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSGgoSbWFjaGluZV9wdWJsaWNfa2V5GAMgASgMEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNZGV2aWNlX2tleV9pZBgGIAEoCUoECAQQBVIMbWFjaGluZV9uYW1lIuIECgVHcmFudBIQCghvd25lcl9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRIPCgd2ZXJzaW9uGAMgASgEEhEKCWNsaWVudF9pZBgEIAEoCRIZChFjbGllbnRfcHVibGljX2tleRgFIAEoDBIUCgxjbGllbnRfbGFiZWwYBiABKAkSEwoLbWFjaGluZV9pZHMYByADKAkSEwoLcHJvamVjdF9pZHMYCCADKAkSDgoGYWdlbnRzGAkgAygJEjkKD3Rhc2tfdmlzaWJpbGl0eRgLIAEoDjIgLmFpZGUuaWRlbnRpdHkudjEuVGFza1Zpc2liaWxpdHkSHwoXbWF4X2NvbmN1cnJlbnRfc2Vzc2lvbnMYDCABKA0SLgoKbm90X2JlZm9yZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJY3VzdG9kaWFuGA8gASgJEhMKC2NsaWVudF9pY29uGBAgASgJEhQKDGNsaWVudF9pbWFnZRgRIAEoDBIWCg5oZXJfbWFjaGluZV9pZBgSIAEoCRIUCgxtYWNoaW5lX2V4ZWMYEyABKAgSMwoPZmlyc3RfaXNzdWVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9jbGllbnRfY2F0ZWdvcnkYFSABKAkSIgoaY2xpZW50X2NhdGVnb3J5X21hY2hpbmVfaWQYFiABKAlKBAgKEAtSBnByZXNldCJrCgpFcmFzZU9yZGVyEhAKCG93bmVyX2lkGAEgASgJEhAKCGVyYXNlX2lkGAIgASgJEi0KCWlzc3VlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCYnkYBCABKAkicAoIRXJhc2VBY2sSEAoIZXJhc2VfaWQYASABKAkSEgoKcHVibGljX2tleRgCIAEoDBIPCgdzdWJqZWN0GAMgASgJEi0KC2RldmljZV9jZXJ0GAQgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWQipwcKDEFkbWluQ29tbWFuZBIQCghvd25lcl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJEhkKEXRhcmdldF9tYWNoaW5lX2lkGAMgASgJEi4KCmV4cGlyZXNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKC2FkZF9wcm9qZWN0GAogASgLMhwuYWlkZS5pZGVudGl0eS52MS5BZGRQcm9qZWN0SAASOQoOcmVtb3ZlX3Byb2plY3QYCyABKAsyHy5haWRlLmlkZW50aXR5LnYxLlJlbW92ZVByb2plY3RIABIxCgpzZXRfcGF1c2VkGA0gASgLMhsuYWlkZS5pZGVudGl0eS52MS5TZXRQYXVzZWRIABItCghzZXRfbmFtZRgOIAEoCzIZLmFpZGUuaWRlbnRpdHkudjEuU2V0TmFtZUgAEj0KEnNldF9hZ2VudF9kZWZhdWx0cxgPIAEoCzIfLmFpZGUuaWRlbnRpdHkudjEuQWdlbnREZWZhdWx0c0gAEisKB3NldF9oZXIYECABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNldEhlckgAEkIKE3NldF93b3Jrc3BhY2Vfcm9vdHMYEyABKAsyIy5haWRlLmlkZW50aXR5LnYxLlNldFdvcmtzcGFjZVJvb3RzSAASPAoQc2V0X2FnZW50X2hpZGRlbhgUIAEoCzIgLmFpZGUuaWRlbnRpdHkudjEuU2V0QWdlbnRIaWRkZW5IABI8ChBzZXRfYWdlbnRfcGF1c2VkGBUgASgLMiAuYWlkZS5pZGVudGl0eS52MS5TZXRBZ2VudFBhdXNlZEgAEjwKEHNldF9wcm9qZWN0X25hbWUYFiABKAsyIC5haWRlLmlkZW50aXR5LnYxLlNldFByb2plY3ROYW1lSAASSAoWc2V0X3Byb2plY3RfcGVybWlzc2lvbhgXIAEoCzImLmFpZGUuaWRlbnRpdHkudjEuU2V0UHJvamVjdFBlcm1pc3Npb25IABJAChJzZXRfYWdlbnRfY2F0ZWdvcnkYGCABKAsyIi5haWRlLmlkZW50aXR5LnYxLlNldEFnZW50Q2F0ZWdvcnlIAEIJCgdjb21tYW5kSgQIDBANSgQIERASSgQIEhATUg5yZW5hbWVfbWFjaGluZVIWc2V0X2hlcl9hc3Npc3RhbnRfbW9kZVIZc2V0X2hlcl9jb21tYW5kX2Nvbm5lY3RvciKdAQoKQWRkUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkSGAoQZGVmYXVsdF9iYXNlX3JlZhgDIAEoCRIuCgl3b3Jrc3BhY2UYBCABKA4yGy5haWRlLmlkZW50aXR5LnYxLldvcmtzcGFjZRITCgtkZXNjcmlwdGlvbhgFIAEoCRIOCgZhZ2VudHMYBiADKAkiIwoNUmVtb3ZlUHJvamVjdBISCgpwcm9qZWN0X2lkGAEgASgJIi8KDlNldEFnZW50SGlkZGVuEg0KBWFnZW50GAEgASgJEg4KBmhpZGRlbhgCIAEoCCJeCg5TZXRBZ2VudFBhdXNlZBINCgVhZ2VudBgBIAEoCRIOCgZwYXVzZWQYAiABKAgSLQoJcmVzdW1lX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIzChBTZXRBZ2VudENhdGVnb3J5Eg0KBWFnZW50GAEgASgJEhAKCGNhdGVnb3J5GAIgASgJIjIKDlNldFByb2plY3ROYW1lEhIKCnByb2plY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCSI+ChRTZXRQcm9qZWN0UGVybWlzc2lvbhISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmRzaF9wcmVzZXQYAiABKAkiIgoRU2V0V29ya3NwYWNlUm9vdHMSDQoFcm9vdHMYASADKAkiFwoHU2V0TmFtZRIMCgRuYW1lGAEgASgJIhsKCVNldFBhdXNlZBIOCgZwYXVzZWQYASABKAgiKAoGU2V0SGVyEg8KB2VuYWJsZWQYASABKAgSDQoFZXJhc2UYAiABKAgieAoNQWdlbnREZWZhdWx0cxINCgVhZ2VudBgBIAEoCRINCgVtb2RlbBgCIAEoCRIOCgZlZmZvcnQYAyABKAkSKwoFc3BlZWQYBCABKA4yHC5haWRlLmlkZW50aXR5LnYxLkFnZW50U3BlZWQSDAoEbW9kZRgFIAEoCSLwAQoHUGVyc29uYRISCgpwZXJzb25hX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRISCgptYWNoaW5lX2lkGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSDQoFYWdlbnQYByABKAkSDQoFbW9kZWwYCCABKAkSDgoGZWZmb3J0GAkgASgJEgwKBG1vZGUYCiABKAkSEgoKc2Vzc2lvbl9pZBgLIAEoCRIuCgp1cGRhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKEAgoOUmV2b2NhdGlvbkxpc3QSEAoIb3duZXJfaWQYASABKAkSGQoRcmV2b2tlZF9ncmFudF9pZHMYAiADKAkSGwoTcmV2b2tlZF9tYWNoaW5lX2lkcxgDIAMoCRJSChJtaW5fZ3JhbnRfdmVyc2lvbnMYBCADKAsyNi5haWRlLmlkZW50aXR5LnYxLlJldm9jYXRpb25MaXN0Lk1pbkdyYW50VmVyc2lvbnNFbnRyeRIbChNyZXZva2VkX2RldmljZV9rZXlzGAUgAygJGjcKFU1pbkdyYW50VmVyc2lvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAQ6AjgBIv4BCgtDcmVkZW50aWFscxIvCgpyb290X2NoYWluGAUgASgLMhsuYWlkZS5pZGVudGl0eS52MS5Sb290Q2hhaW4SFAoMbWFjaGluZV9uYW1lGAYgASgJEjAKDG1hY2hpbmVfY2VydBgCIAEoCzIYLmFpZGUuaWRlbnRpdHkudjEuU2lnbmVkSAASKQoFZ3JhbnQYAyABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZEgAEi8KC2RldmljZV9jZXJ0GAQgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWRIAEIJCgdzdWJqZWN0SgQIARACUglyb290X2NlcnQixwEKC0NvbnRhY3RDYXJkEhAKCG93bmVyX2lkGAEgASgJEhEKCWNsaWVudF9pZBgCIAEoCRIZChFjbGllbnRfcHVibGljX2tleRgDIAEoDBIMCgRuYW1lGAQgASgJEgwKBGtpbmQYBSABKAkSLQoJaXNzdWVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghjYXRlZ29yeRgHIAEoCRIbChNjYXRlZ29yeV9tYWNoaW5lX2lkGAggASgJIqMBChFJbmJveFJlZ2lzdHJhdGlvbhIQCghvd25lcl9pZBgBIAEoCRINCgVpbmJveBgCIAEoCRIYChBpbmJveF9wdWJsaWNfa2V5GAMgASgMEhYKDnRha2VzX21lc3NhZ2VzGAQgASgJEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEdGllchgGIAEoCSLAAQoHQ29udGFjdBImCgRjYXJkGAEgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWQSLQoLZGV2aWNlX2NlcnQYAiABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZBIuCgxtYWNoaW5lX2NlcnQYAyABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZBIuCgxyZWdpc3RyYXRpb24YBCABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZCKAAQoOQm91bmRhcnlQb2xpY3kSEAoIb3duZXJfaWQYASABKAkSLQoFcnVsZXMYAiADKAsyHi5haWRlLmlkZW50aXR5LnYxLkJvdW5kYXJ5UnVsZRItCglpc3N1ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIksKDEJvdW5kYXJ5UnVsZRIQCghjYXRlZ29yeRgBIAEoCRIQCghwYXR0ZXJucxgCIAMoCRIXCg9yZWNpcGllbnRfa2luZHMYAyADKAkirgEKC1Jvb21DaGFydGVyEhAKCG93bmVyX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFwoPaG9zdF9tYWNoaW5lX2lkGAMgASgJEjQKB21lbWJlcnMYBCADKAsyIy5haWRlLmlkZW50aXR5LnYxLlJvb21DaGFydGVyTWVtYmVyEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSgoRUm9vbUNoYXJ0ZXJNZW1iZXISEgoKbWFjaGluZV9pZBgBIAEoCRINCgVhZ2VudBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJKmQKElNpZ25hdHVyZUFsZ29yaXRobRIjCh9TSUdOQVRVUkVfQUxHT1JJVEhNX1VOU1BFQ0lGSUVEEAASKQolU0lHTkFUVVJFX0FMR09SSVRITV9FQ0RTQV9QMjU2X1NIQTI1NhABKlYKCVdvcmtzcGFjZRIZChVXT1JLU1BBQ0VfVU5TUEVDSUZJRUQQABIWChJXT1JLU1BBQ0VfV09SS1RSRUUQARIWChJXT1JLU1BBQ0VfSU5fUExBQ0UQAipjCg5UYXNrVmlzaWJpbGl0eRIfChtUQVNLX1ZJU0lCSUxJVFlfVU5TUEVDSUZJRUQQABIXChNUQVNLX1ZJU0lCSUxJVFlfT1dOEAESFwoTVEFTS19WSVNJQklMSVRZX0FMTBACKlkKCkFnZW50U3BlZWQSGwoXQUdFTlRfU1BFRURfVU5TUEVDSUZJRUQQABIYChRBR0VOVF9TUEVFRF9TVEFOREFSRBABEhQKEEFHRU5UX1NQRUVEX0ZBU1QQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Ch9haWRlL2lkZW50aXR5L3YxL2lkZW50aXR5LnByb3RvEhBhaWRlLmlkZW50aXR5LnYxIoEBCgZTaWduZWQSDAoEdHlwZRgBIAEoCRIMCgRib2R5GAIgASgMEhUKDXNpZ25lcl9rZXlfaWQYAyABKAkSMQoDYWxnGAQgASgOMiQuYWlkZS5pZGVudGl0eS52MS5TaWduYXR1cmVBbGdvcml0aG0SEQoJc2lnbmF0dXJlGAUgASgMIj4KB1Jvb3RLZXkSEgoKcHVibGljX2tleRgBIAEoDBINCgVsYWJlbBgCIAEoCRIQCghwbGF0Zm9ybRgDIAEoCSKlAQoIUm9vdENlcnQSEAoIb3duZXJfaWQYASABKAkSLAoJcm9vdF9rZXlzGAMgAygLMhkuYWlkZS5pZGVudGl0eS52MS5Sb290S2V5Eg8KB3ZlcnNpb24YBCABKAQSLQoJaXNzdWVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEoECAIQA1ITcmVjb3ZlcnlfcHVibGljX2tleSI0CglSb290Q2hhaW4SJwoFY2VydHMYASADKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZCJ8Cg9Pd25lckRldmljZUNlcnQSEAoIb3duZXJfaWQYASABKAkSGQoRZGV2aWNlX3B1YmxpY19rZXkYAiABKAwSDQoFbGFiZWwYAyABKAkSLQoJaXNzdWVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLNAQoQUHVzaFJlZ2lzdHJhdGlvbhIQCghvd25lcl9pZBgBIAEoCRIZChFkZXZpY2VfcHVibGljX2tleRgCIAEoDBINCgV0b2tlbhgDIAEoCRITCgtlbnZpcm9ubWVudBgEIAEoCRIZChFub3RpY2VfcHVibGljX2tleRgFIAEoDBINCgVraW5kcxgGIAMoCRItCglpc3N1ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3NlcnZpY2UYCCABKAkiqQEKC01hY2hpbmVDZXJ0EhAKCG93bmVyX2lkGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSGgoSbWFjaGluZV9wdWJsaWNfa2V5GAMgASgMEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNZGV2aWNlX2tleV9pZBgGIAEoCUoECAQQBVIMbWFjaGluZV9uYW1lIuIECgVHcmFudBIQCghvd25lcl9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRIPCgd2ZXJzaW9uGAMgASgEEhEKCWNsaWVudF9pZBgEIAEoCRIZChFjbGllbnRfcHVibGljX2tleRgFIAEoDBIUCgxjbGllbnRfbGFiZWwYBiABKAkSEwoLbWFjaGluZV9pZHMYByADKAkSEwoLcHJvamVjdF9pZHMYCCADKAkSDgoGYWdlbnRzGAkgAygJEjkKD3Rhc2tfdmlzaWJpbGl0eRgLIAEoDjIgLmFpZGUuaWRlbnRpdHkudjEuVGFza1Zpc2liaWxpdHkSHwoXbWF4X2NvbmN1cnJlbnRfc2Vzc2lvbnMYDCABKA0SLgoKbm90X2JlZm9yZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJY3VzdG9kaWFuGA8gASgJEhMKC2NsaWVudF9pY29uGBAgASgJEhQKDGNsaWVudF9pbWFnZRgRIAEoDBIWCg5oZXJfbWFjaGluZV9pZBgSIAEoCRIUCgxtYWNoaW5lX2V4ZWMYEyABKAgSMwoPZmlyc3RfaXNzdWVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg9jbGllbnRfY2F0ZWdvcnkYFSABKAkSIgoaY2xpZW50X2NhdGVnb3J5X21hY2hpbmVfaWQYFiABKAlKBAgKEAtSBnByZXNldCJrCgpFcmFzZU9yZGVyEhAKCG93bmVyX2lkGAEgASgJEhAKCGVyYXNlX2lkGAIgASgJEi0KCWlzc3VlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCYnkYBCABKAkicAoIRXJhc2VBY2sSEAoIZXJhc2VfaWQYASABKAkSEgoKcHVibGljX2tleRgCIAEoDBIPCgdzdWJqZWN0GAMgASgJEi0KC2RldmljZV9jZXJ0GAQgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWQi7gcKDEFkbWluQ29tbWFuZBIQCghvd25lcl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJEhkKEXRhcmdldF9tYWNoaW5lX2lkGAMgASgJEi4KCmV4cGlyZXNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKC2FkZF9wcm9qZWN0GAogASgLMhwuYWlkZS5pZGVudGl0eS52MS5BZGRQcm9qZWN0SAASOQoOcmVtb3ZlX3Byb2plY3QYCyABKAsyHy5haWRlLmlkZW50aXR5LnYxLlJlbW92ZVByb2plY3RIABIxCgpzZXRfcGF1c2VkGA0gASgLMhsuYWlkZS5pZGVudGl0eS52MS5TZXRQYXVzZWRIABItCghzZXRfbmFtZRgOIAEoCzIZLmFpZGUuaWRlbnRpdHkudjEuU2V0TmFtZUgAEj0KEnNldF9hZ2VudF9kZWZhdWx0cxgPIAEoCzIfLmFpZGUuaWRlbnRpdHkudjEuQWdlbnREZWZhdWx0c0gAEisKB3NldF9oZXIYECABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNldEhlckgAEkIKE3NldF93b3Jrc3BhY2Vfcm9vdHMYEyABKAsyIy5haWRlLmlkZW50aXR5LnYxLlNldFdvcmtzcGFjZVJvb3RzSAASPAoQc2V0X2FnZW50X2hpZGRlbhgUIAEoCzIgLmFpZGUuaWRlbnRpdHkudjEuU2V0QWdlbnRIaWRkZW5IABI8ChBzZXRfYWdlbnRfcGF1c2VkGBUgASgLMiAuYWlkZS5pZGVudGl0eS52MS5TZXRBZ2VudFBhdXNlZEgAEjwKEHNldF9wcm9qZWN0X25hbWUYFiABKAsyIC5haWRlLmlkZW50aXR5LnYxLlNldFByb2plY3ROYW1lSAASSAoWc2V0X3Byb2plY3RfcGVybWlzc2lvbhgXIAEoCzImLmFpZGUuaWRlbnRpdHkudjEuU2V0UHJvamVjdFBlcm1pc3Npb25IABJAChJzZXRfYWdlbnRfY2F0ZWdvcnkYGCABKAsyIi5haWRlLmlkZW50aXR5LnYxLlNldEFnZW50Q2F0ZWdvcnlIABJFChVzZXRfYWdlbnRfY2xpZW50X25hbWUYGSABKAsyJC5haWRlLmlkZW50aXR5LnYxLlNldEFnZW50Q2xpZW50TmFtZUgAQgkKB2NvbW1hbmRKBAgMEA1KBAgREBJKBAgSEBNSDnJlbmFtZV9tYWNoaW5lUhZzZXRfaGVyX2Fzc2lzdGFudF9tb2RlUhlzZXRfaGVyX2NvbW1hbmRfY29ubmVjdG9yIp0BCgpBZGRQcm9qZWN0EhIKCnByb2plY3RfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIYChBkZWZhdWx0X2Jhc2VfcmVmGAMgASgJEi4KCXdvcmtzcGFjZRgEIAEoDjIbLmFpZGUuaWRlbnRpdHkudjEuV29ya3NwYWNlEhMKC2Rlc2NyaXB0aW9uGAUgASgJEg4KBmFnZW50cxgGIAMoCSIjCg1SZW1vdmVQcm9qZWN0EhIKCnByb2plY3RfaWQYASABKAkiLwoOU2V0QWdlbnRIaWRkZW4SDQoFYWdlbnQYASABKAkSDgoGaGlkZGVuGAIgASgIIl4KDlNldEFnZW50UGF1c2VkEg0KBWFnZW50GAEgASgJEg4KBnBhdXNlZBgCIAEoCBItCglyZXN1bWVfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjMKEFNldEFnZW50Q2F0ZWdvcnkSDQoFYWdlbnQYASABKAkSEAoIY2F0ZWdvcnkYAiABKAkiOAoSU2V0QWdlbnRDbGllbnROYW1lEg0KBWFnZW50GAEgASgJEhMKC2NsaWVudF9uYW1lGAIgASgJIjIKDlNldFByb2plY3ROYW1lEhIKCnByb2plY3RfaWQYASABKAkSDAoEbmFtZRgCIAEoCSI+ChRTZXRQcm9qZWN0UGVybWlzc2lvbhISCgpwcm9qZWN0X2lkGAEgASgJEhIKCmRzaF9wcmVzZXQYAiABKAkiIgoRU2V0V29ya3NwYWNlUm9vdHMSDQoFcm9vdHMYASADKAkiFwoHU2V0TmFtZRIMCgRuYW1lGAEgASgJIhsKCVNldFBhdXNlZBIOCgZwYXVzZWQYASABKAgiKAoGU2V0SGVyEg8KB2VuYWJsZWQYASABKAgSDQoFZXJhc2UYAiABKAgieAoNQWdlbnREZWZhdWx0cxINCgVhZ2VudBgBIAEoCRINCgVtb2RlbBgCIAEoCRIOCgZlZmZvcnQYAyABKAkSKwoFc3BlZWQYBCABKA4yHC5haWRlLmlkZW50aXR5LnYxLkFnZW50U3BlZWQSDAoEbW9kZRgFIAEoCSLwAQoHUGVyc29uYRISCgpwZXJzb25hX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRISCgptYWNoaW5lX2lkGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSDQoFYWdlbnQYByABKAkSDQoFbW9kZWwYCCABKAkSDgoGZWZmb3J0GAkgASgJEgwKBG1vZGUYCiABKAkSEgoKc2Vzc2lvbl9pZBgLIAEoCRIuCgp1cGRhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKEAgoOUmV2b2NhdGlvbkxpc3QSEAoIb3duZXJfaWQYASABKAkSGQoRcmV2b2tlZF9ncmFudF9pZHMYAiADKAkSGwoTcmV2b2tlZF9tYWNoaW5lX2lkcxgDIAMoCRJSChJtaW5fZ3JhbnRfdmVyc2lvbnMYBCADKAsyNi5haWRlLmlkZW50aXR5LnYxLlJldm9jYXRpb25MaXN0Lk1pbkdyYW50VmVyc2lvbnNFbnRyeRIbChNyZXZva2VkX2RldmljZV9rZXlzGAUgAygJGjcKFU1pbkdyYW50VmVyc2lvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAQ6AjgBIv4BCgtDcmVkZW50aWFscxIvCgpyb290X2NoYWluGAUgASgLMhsuYWlkZS5pZGVudGl0eS52MS5Sb290Q2hhaW4SFAoMbWFjaGluZV9uYW1lGAYgASgJEjAKDG1hY2hpbmVfY2VydBgCIAEoCzIYLmFpZGUuaWRlbnRpdHkudjEuU2lnbmVkSAASKQoFZ3JhbnQYAyABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZEgAEi8KC2RldmljZV9jZXJ0GAQgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWRIAEIJCgdzdWJqZWN0SgQIARACUglyb290X2NlcnQixwEKC0NvbnRhY3RDYXJkEhAKCG93bmVyX2lkGAEgASgJEhEKCWNsaWVudF9pZBgCIAEoCRIZChFjbGllbnRfcHVibGljX2tleRgDIAEoDBIMCgRuYW1lGAQgASgJEgwKBGtpbmQYBSABKAkSLQoJaXNzdWVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghjYXRlZ29yeRgHIAEoCRIbChNjYXRlZ29yeV9tYWNoaW5lX2lkGAggASgJIqMBChFJbmJveFJlZ2lzdHJhdGlvbhIQCghvd25lcl9pZBgBIAEoCRINCgVpbmJveBgCIAEoCRIYChBpbmJveF9wdWJsaWNfa2V5GAMgASgMEhYKDnRha2VzX21lc3NhZ2VzGAQgASgJEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEdGllchgGIAEoCSLAAQoHQ29udGFjdBImCgRjYXJkGAEgASgLMhguYWlkZS5pZGVudGl0eS52MS5TaWduZWQSLQoLZGV2aWNlX2NlcnQYAiABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZBIuCgxtYWNoaW5lX2NlcnQYAyABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZBIuCgxyZWdpc3RyYXRpb24YBCABKAsyGC5haWRlLmlkZW50aXR5LnYxLlNpZ25lZCKAAQoOQm91bmRhcnlQb2xpY3kSEAoIb3duZXJfaWQYASABKAkSLQoFcnVsZXMYAiADKAsyHi5haWRlLmlkZW50aXR5LnYxLkJvdW5kYXJ5UnVsZRItCglpc3N1ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIksKDEJvdW5kYXJ5UnVsZRIQCghjYXRlZ29yeRgBIAEoCRIQCghwYXR0ZXJucxgCIAMoCRIXCg9yZWNpcGllbnRfa2luZHMYAyADKAkirgEKC1Jvb21DaGFydGVyEhAKCG93bmVyX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFwoPaG9zdF9tYWNoaW5lX2lkGAMgASgJEjQKB21lbWJlcnMYBCADKAsyIy5haWRlLmlkZW50aXR5LnYxLlJvb21DaGFydGVyTWVtYmVyEi0KCWlzc3VlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiSgoRUm9vbUNoYXJ0ZXJNZW1iZXISEgoKbWFjaGluZV9pZBgBIAEoCRINCgVhZ2VudBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJKmQKElNpZ25hdHVyZUFsZ29yaXRobRIjCh9TSUdOQVRVUkVfQUxHT1JJVEhNX1VOU1BFQ0lGSUVEEAASKQolU0lHTkFUVVJFX0FMR09SSVRITV9FQ0RTQV9QMjU2X1NIQTI1NhABKlYKCVdvcmtzcGFjZRIZChVXT1JLU1BBQ0VfVU5TUEVDSUZJRUQQABIWChJXT1JLU1BBQ0VfV09SS1RSRUUQARIWChJXT1JLU1BBQ0VfSU5fUExBQ0UQAipjCg5UYXNrVmlzaWJpbGl0eRIfChtUQVNLX1ZJU0lCSUxJVFlfVU5TUEVDSUZJRUQQABIXChNUQVNLX1ZJU0lCSUxJVFlfT1dOEAESFwoTVEFTS19WSVNJQklMSVRZX0FMTBACKlkKCkFnZW50U3BlZWQSGwoXQUdFTlRfU1BFRURfVU5TUEVDSUZJRUQQABIYChRBR0VOVF9TUEVFRF9TVEFOREFSRBABEhQKEEFHRU5UX1NQRUVEX0ZBU1QQAmIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * Signed wraps a serialized message together with a signature over
@@ -642,6 +642,12 @@ export type AdminCommand = Message<"aide.identity.v1.AdminCommand"> & {
      */
     value: SetAgentCategory;
     case: "setAgentCategory";
+  } | {
+    /**
+     * @generated from field: aide.identity.v1.SetAgentClientName set_agent_client_name = 25;
+     */
+    value: SetAgentClientName;
+    case: "setAgentClientName";
   } | { case: undefined; value?: undefined };
 };
 
@@ -815,6 +821,36 @@ export const SetAgentCategorySchema: GenMessage<SetAgentCategory> = /*@__PURE__*
   messageDesc(file_aide_identity_v1_identity, 15);
 
 /**
+ * SetAgentClientName sets the name Aide gives a coding agent for itself
+ * (ACP initialize's clientInfo.name; 工单 #187): a setting, as hiding one
+ * is. Antigravity's server offers its models other than Gemini only to the
+ * clients it lists by name; the owner may have Aide connect to it as T3
+ * Code, as T3 Code itself does. It grants and takes away nothing.
+ *
+ * @generated from message aide.identity.v1.SetAgentClientName
+ */
+export type SetAgentClientName = Message<"aide.identity.v1.SetAgentClientName"> & {
+  /**
+   * @generated from field: string agent = 1;
+   */
+  agent: string;
+
+  /**
+   * "" (Aide's own name) or one the agent takes ("t3-code": Antigravity).
+   *
+   * @generated from field: string client_name = 2;
+   */
+  clientName: string;
+};
+
+/**
+ * Describes the message aide.identity.v1.SetAgentClientName.
+ * Use `create(SetAgentClientNameSchema)` to create a new message.
+ */
+export const SetAgentClientNameSchema: GenMessage<SetAgentClientName> = /*@__PURE__*/
+  messageDesc(file_aide_identity_v1_identity, 16);
+
+/**
  * SetProjectName gives a project the name the owner's screens show it by,
  * in place of its id (a folder's name such as "project", which the owner
  * did not choose and the id cannot change): a setting, as hiding an agent
@@ -841,7 +877,7 @@ export type SetProjectName = Message<"aide.identity.v1.SetProjectName"> & {
  * Use `create(SetProjectNameSchema)` to create a new message.
  */
 export const SetProjectNameSchema: GenMessage<SetProjectName> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 16);
+  messageDesc(file_aide_identity_v1_identity, 17);
 
 /**
  * SetProjectPermission sets the DSH permission preset (DSH's own: read-only,
@@ -871,7 +907,7 @@ export type SetProjectPermission = Message<"aide.identity.v1.SetProjectPermissio
  * Use `create(SetProjectPermissionSchema)` to create a new message.
  */
 export const SetProjectPermissionSchema: GenMessage<SetProjectPermission> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 17);
+  messageDesc(file_aide_identity_v1_identity, 18);
 
 /**
  * SetWorkspaceRoots sets the folders the machine's owner devices may browse,
@@ -895,7 +931,7 @@ export type SetWorkspaceRoots = Message<"aide.identity.v1.SetWorkspaceRoots"> & 
  * Use `create(SetWorkspaceRootsSchema)` to create a new message.
  */
 export const SetWorkspaceRootsSchema: GenMessage<SetWorkspaceRoots> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 18);
+  messageDesc(file_aide_identity_v1_identity, 19);
 
 /**
  * The machine's name, as people and agents call it (agents address
@@ -915,7 +951,7 @@ export type SetName = Message<"aide.identity.v1.SetName"> & {
  * Use `create(SetNameSchema)` to create a new message.
  */
 export const SetNameSchema: GenMessage<SetName> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 19);
+  messageDesc(file_aide_identity_v1_identity, 20);
 
 /**
  * @generated from message aide.identity.v1.SetPaused
@@ -932,7 +968,7 @@ export type SetPaused = Message<"aide.identity.v1.SetPaused"> & {
  * Use `create(SetPausedSchema)` to create a new message.
  */
 export const SetPausedSchema: GenMessage<SetPaused> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 20);
+  messageDesc(file_aide_identity_v1_identity, 21);
 
 /**
  * SetHer turns Her on or off for the machine: on, its
@@ -961,7 +997,7 @@ export type SetHer = Message<"aide.identity.v1.SetHer"> & {
  * Use `create(SetHerSchema)` to create a new message.
  */
 export const SetHerSchema: GenMessage<SetHer> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 21);
+  messageDesc(file_aide_identity_v1_identity, 22);
 
 /**
  * AgentDefaults is what a coding agent's sessions on the machine run with
@@ -1011,7 +1047,7 @@ export type AgentDefaults = Message<"aide.identity.v1.AgentDefaults"> & {
  * Use `create(AgentDefaultsSchema)` to create a new message.
  */
 export const AgentDefaultsSchema: GenMessage<AgentDefaults> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 22);
+  messageDesc(file_aide_identity_v1_identity, 23);
 
 /**
  * Persona is a contact (docs/personas.md): a name the owner hands work to,
@@ -1099,7 +1135,7 @@ export type Persona = Message<"aide.identity.v1.Persona"> & {
  * Use `create(PersonaSchema)` to create a new message.
  */
 export const PersonaSchema: GenMessage<Persona> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 23);
+  messageDesc(file_aide_identity_v1_identity, 24);
 
 /**
  * RevocationList only ever reduces permissions, so machines accept it from the
@@ -1143,7 +1179,7 @@ export type RevocationList = Message<"aide.identity.v1.RevocationList"> & {
  * Use `create(RevocationListSchema)` to create a new message.
  */
 export const RevocationListSchema: GenMessage<RevocationList> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 24);
+  messageDesc(file_aide_identity_v1_identity, 25);
 
 /**
  * Credentials are embedded in the E2E TLS certificate extension and in the
@@ -1195,7 +1231,7 @@ export type Credentials = Message<"aide.identity.v1.Credentials"> & {
  * Use `create(CredentialsSchema)` to create a new message.
  */
 export const CredentialsSchema: GenMessage<Credentials> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 25);
+  messageDesc(file_aide_identity_v1_identity, 26);
 
 /**
  * ContactCard names one of the owner's agents, for the others to write to
@@ -1258,7 +1294,7 @@ export type ContactCard = Message<"aide.identity.v1.ContactCard"> & {
  * Use `create(ContactCardSchema)` to create a new message.
  */
 export const ContactCardSchema: GenMessage<ContactCard> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 26);
+  messageDesc(file_aide_identity_v1_identity, 27);
 
 /**
  * InboxRegistration is an inbox's key, signed by the inbox's identity key
@@ -1318,7 +1354,7 @@ export type InboxRegistration = Message<"aide.identity.v1.InboxRegistration"> & 
  * Use `create(InboxRegistrationSchema)` to create a new message.
  */
 export const InboxRegistrationSchema: GenMessage<InboxRegistration> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 27);
+  messageDesc(file_aide_identity_v1_identity, 28);
 
 /**
  * Contact is one of the owner's inboxes as a sender checks it: an agent's
@@ -1354,7 +1390,7 @@ export type Contact = Message<"aide.identity.v1.Contact"> & {
  * Use `create(ContactSchema)` to create a new message.
  */
 export const ContactSchema: GenMessage<Contact> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 28);
+  messageDesc(file_aide_identity_v1_identity, 29);
 
 /**
  * BoundaryPolicy is the owner's information boundary for messages between
@@ -1389,7 +1425,7 @@ export type BoundaryPolicy = Message<"aide.identity.v1.BoundaryPolicy"> & {
  * Use `create(BoundaryPolicySchema)` to create a new message.
  */
 export const BoundaryPolicySchema: GenMessage<BoundaryPolicy> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 29);
+  messageDesc(file_aide_identity_v1_identity, 30);
 
 /**
  * @generated from message aide.identity.v1.BoundaryRule
@@ -1425,7 +1461,7 @@ export type BoundaryRule = Message<"aide.identity.v1.BoundaryRule"> & {
  * Use `create(BoundaryRuleSchema)` to create a new message.
  */
 export const BoundaryRuleSchema: GenMessage<BoundaryRule> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 30);
+  messageDesc(file_aide_identity_v1_identity, 31);
 
 /**
  * RoomCharter is what the owner allows a room (ROOMS-DESIGN-2026-11-22):
@@ -1468,7 +1504,7 @@ export type RoomCharter = Message<"aide.identity.v1.RoomCharter"> & {
  * Use `create(RoomCharterSchema)` to create a new message.
  */
 export const RoomCharterSchema: GenMessage<RoomCharter> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 31);
+  messageDesc(file_aide_identity_v1_identity, 32);
 
 /**
  * @generated from message aide.identity.v1.RoomCharterMember
@@ -1495,7 +1531,7 @@ export type RoomCharterMember = Message<"aide.identity.v1.RoomCharterMember"> & 
  * Use `create(RoomCharterMemberSchema)` to create a new message.
  */
 export const RoomCharterMemberSchema: GenMessage<RoomCharterMember> = /*@__PURE__*/
-  messageDesc(file_aide_identity_v1_identity, 32);
+  messageDesc(file_aide_identity_v1_identity, 33);
 
 /**
  * @generated from enum aide.identity.v1.SignatureAlgorithm

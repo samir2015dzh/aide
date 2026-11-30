@@ -341,9 +341,18 @@ func handle(m msg) {
 					Form *struct{} `json:"form"`
 				} `json:"elicitation"`
 			} `json:"clientCapabilities"`
+			ClientInfo struct {
+				Name string `json:"name"`
+			} `json:"clientInfo"`
 		}
 		json.Unmarshal(m.Params, &ip)
 		canElicit = ip.ClientCapabilities.Elicitation.Form != nil
+		if path := os.Getenv("FAKE_ACP_CLIENT_LOG"); path != "" { // the name the client gave itself (工单 #187)
+			if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				fmt.Fprintln(f, ip.ClientInfo.Name)
+				f.Close()
+			}
+		}
 		caps := map[string]any{"loadSession": resume == "load"}
 		sessionCaps := map[string]any{}
 		if resume == "resume" {

@@ -30,7 +30,7 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer) e
 	done := make(chan error, 1)
 	go func() {
 		res, err := s.call(ctx, "initialize", map[string]any{"protocolVersion": 1,
-			"clientInfo": map[string]any{"name": "aide", "version": "0.1.0"}, "clientCapabilities": map[string]any{}})
+			"clientInfo": map[string]any{"name": p.clientName(), "version": "0.1.0"}, "clientCapabilities": map[string]any{}})
 		if err == nil {
 			var init struct {
 				AuthMethods []struct {

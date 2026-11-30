@@ -371,6 +371,25 @@ func (l *localService) SetAgentCategory(ctx context.Context, req *localv1.SetAge
 	return &localv1.SetAgentCategoryResponse{}, err
 }
 
+// SetAgentClientName sets the name Aide gives a coding agent on a machine
+// for itself (工单 #187).
+func (l *localService) SetAgentClientName(ctx context.Context, req *localv1.SetAgentClientNameRequest) (*localv1.SetAgentClientNameResponse, error) {
+	if req.Agent == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which coding agent?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetAgentClientName{SetAgentClientName: &identityv1.SetAgentClientName{Agent: req.Agent, ClientName: req.ClientName}}
+			})
+		}
+		return &localv1.SetAgentClientNameResponse{}, err
+	}
+	err := l.o().SetAgentClientName(ctx, req.MachineId, req.Agent, req.ClientName)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetAgentClientNameResponse{}, err
+}
+
 // SetAgentPaused pauses a coding agent on a machine, or resumes it.
 func (l *localService) SetAgentPaused(ctx context.Context, req *localv1.SetAgentPausedRequest) (*localv1.SetAgentPausedResponse, error) {
 	if req.Agent == "" {

@@ -88,6 +88,9 @@ service LocalService {
   // Files a coding agent a machine lists as a kind, or back to told from
   // what it is (SetAgentCategory).
   rpc SetAgentCategory(SetAgentCategoryRequest) returns (SetAgentCategoryResponse);
+  // The name Aide gives a coding agent on a machine for itself (工单 #187,
+  // aide.identity.v1.SetAgentClientName).
+  rpc SetAgentClientName(SetAgentClientNameRequest) returns (SetAgentClientNameResponse);
   // A machine's git repositories under its home folder, for Add a Project.
   rpc ListMachineRepos(ListMachineReposRequest) returns (ListMachineReposResponse);
   // The folders in one of a machine's folders, for Add a Project.
@@ -786,6 +789,15 @@ message SetAgentCategoryRequest {
 }
 
 message SetAgentCategoryResponse {}
+
+message SetAgentClientNameRequest {
+  string machine_id = 1;
+  string agent = 2;
+  // "" (Aide's own) or "t3-code" (Antigravity).
+  string client_name = 3;
+}
+
+message SetAgentClientNameResponse {}
 
 message CheckAgentsResponse {}
 
