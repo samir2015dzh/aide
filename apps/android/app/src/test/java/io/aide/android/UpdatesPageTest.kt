@@ -70,6 +70,11 @@ class UpdatesPageTest {
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        // Each test from a phone that doesn't let Aide install apps yet and has no APK cached: what a test before
+        // allowed or downloaded is not this one's (the order tests run in is not theirs to choose).
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(false)
+        File(context.cacheDir, "update").deleteRecursively()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = synchronized(files) { files[request.path.orEmpty()] } ?: MockResponse().setResponseCode(404)
         }
