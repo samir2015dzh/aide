@@ -91,7 +91,7 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, state, disabled = false, why, chips, plus, mentions, sendLabel, attach, commands,
+  value, onChange, onSend, placeholder, state, disabled = false, why, chips, telemetry, plus, mentions, sendLabel, attach, commands,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -102,8 +102,10 @@ export function Composer({
   disabled?: boolean;
   /** A line over the box: why it can't send, or what the next message does (a new conversation…). */
   why?: { text: string; tone?: "warn" | "quiet"; action?: { label: string; run: () => void } };
-  /** The choices the message goes with, under the box on the right (project, model and effort, mode…). */
+  /** The choices the message goes with, integrated as quiet ghost micro-buttons in the bar. */
   chips?: ReactNode;
+  /** Live context window, tok/s throughput, and remaining plan quota telemetry under the box. */
+  telemetry?: ReactNode;
   plus?: PlusItem[];
   /** Rooms: whom it wakes, above the line. */
   mentions?: ReactNode;
@@ -339,15 +341,18 @@ export function Composer({
                 onChange={(e) => (attach.add([...(e.target.files ?? [])]), (e.target.value = ""))}
               />
             ))}
+          {chips && <div className="composer-params">{chips}</div>}
           <span className="composer-gap" />
-          {dictation && (
-            <button type="button" className="composer-round composer-mic" aria-label={t("composer.dictate")} title={t("composer.dictate")} onClick={listen} disabled={disabled}>
-              <Icon name="mic" />
+          <div className="composer-acts">
+            {dictation && (
+              <button type="button" className="composer-round composer-mic" aria-label={t("composer.dictate")} title={t("composer.dictate")} onClick={listen} disabled={disabled}>
+                <Icon name="mic" />
+              </button>
+            )}
+            <button type="submit" className="composer-round composer-send" disabled={!can} aria-label={sendLabel ?? t("composer.send")} title={sendLabel ?? t("composer.send")}>
+              {busy ? <span className="busy" aria-hidden="true"><i /></span> : <Icon name="arrowUp" />}
             </button>
-          )}
-          <button type="submit" className="composer-round composer-send" disabled={!can} aria-label={sendLabel ?? t("composer.send")} title={sendLabel ?? t("composer.send")}>
-            {busy ? <span className="busy" aria-hidden="true"><i /></span> : <Icon name="arrowUp" />}
-          </button>
+          </div>
         </div>
       </div>
       <div className="composer-foot">
@@ -374,7 +379,7 @@ export function Composer({
             </>
           )}
         </div>
-        {chips && <div className="composer-params">{chips}</div>}
+        {telemetry}
       </div>
     </form>
   );

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Icon } from "../icons";
 import { overviewMarks } from "../Sidebar";
 import { useStore } from "../store";
 import { useTeam } from "../team";
@@ -25,24 +26,36 @@ export function Tiles({ now }: { now: Date }) {
   return (
     <div className="ov-tiles" role="group" aria-label={t("tiles.label")}>
       <button type="button" className={`ov-tile need ${waits > 0 ? "on" : ""}`} onClick={() => goSection("ov-attention", () => goSection("ov-working"))}>
-        <b>{waits}</b>
-        <span>{t("tiles.needYou")}</span>
+        <span className="ov-tile-ic" aria-hidden="true"><Icon name="bell" /></span>
+        <span className="ov-tile-body">
+          <b>{waits}</b>
+          <span>{t("tiles.needYou")}</span>
+        </span>
       </button>
       <button type="button" className="ov-tile done" onClick={() => goSection("ov-finished", () => st.set({ selection: { kind: "tasks" } }))}>
-        <b>{team.finished.length}</b>
-        <span>{t("tiles.done")}</span>
+        <span className="ov-tile-ic" aria-hidden="true"><Icon name="check" /></span>
+        <span className="ov-tile-body">
+          <b>{team.finished.length}</b>
+          <span>{t("tiles.done")}</span>
+        </span>
       </button>
-      <button type="button" className="ov-tile run" onClick={() => goSection("ov-working", () => st.set({ selection: { kind: "tasks" } }))}>
-        <b>{team.running.length}</b>
-        <span>{t("tiles.running")}</span>
+      <button type="button" className={`ov-tile run ${team.running.length > 0 ? "on" : ""}`} onClick={() => goSection("ov-working", () => st.set({ selection: { kind: "tasks" } }))}>
+        <span className="ov-tile-ic" aria-hidden="true"><Icon name="bolt" /></span>
+        <span className="ov-tile-body">
+          <b>{team.running.length}</b>
+          <span>{t("tiles.running")}</span>
+        </span>
       </button>
       <button type="button" className="ov-tile mach" onClick={() => window.aide?.openSettings("machines")}>
-        <b>
-          {online}
-          <small>/{st.machines.length}</small>
-        </b>
-        {/* One number and one label, as the three beside it (工单 #140 P19): the offline ones said in the label. */}
-        <span>{offline > 0 ? t("tiles.machinesOffline", { count: offline }) : t("tiles.machines")}</span>
+        <span className="ov-tile-ic" aria-hidden="true"><Icon name="laptop" /></span>
+        <span className="ov-tile-body">
+          <b>
+            {online}
+            <small>/{st.machines.length}</small>
+          </b>
+          {/* One number and one label, as the three beside it (工单 #140 P19): the offline ones said in the label. */}
+          <span>{offline > 0 ? t("tiles.machinesOffline", { count: offline }) : t("tiles.machines")}</span>
+        </span>
       </button>
     </div>
   );

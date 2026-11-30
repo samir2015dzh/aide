@@ -1,0 +1,201 @@
+import type { AgentStatus } from "@aide/proto/machine";
+import type { Session, SessionEvent } from "@aide/proto/session";
+
+export type QuotaReading = {
+  key: string;
+  prefix: string;
+  usedPct: number;
+  remainingPct: number;
+  tone: "ok" | "warn" | "bad";
+};
+
+export type TelemetrySnapshot = {
+  contextUsed: number;
+  contextMax: number;
+  contextRatio: number;
+  tokPerSec: number;
+  quotas: QuotaReading[];
+};
+
+export type StreamRateState = {
+  turnSeq: bigint;
+  startMs: number;
+  baseChars: number;
+  lastChars: number;
+  lastRate: number;
+};
+
+/** Short model group name ("Gemini Models" -> "Gemini", "Claude and GPT models" -> "Claude/GPT"). */
+export function shortUsageGroup(label: string): string {
+  return label
+    .replace(/\s+models?$/i, "")
+    .replace(/\s+and\s+/gi, "/")
+    .trim();
+}
+
+/** Compact token formatting without middle-dot separators (e.g. 950 -> "950", 38420 -> "38.4K", 1250000 -> "1.25M"). */
+export function formatCompactTokens(tokens: number): string {
+  if (!Number.isFinite(tokens) || tokens <= 0) return "0";
+  if (tokens >= 1_000_000) {
+    const v = tokens / 1_000_000;
+    return `${v >= 10 ? v.toFixed(1) : Number(v.toFixed(2))}M`;
+  }
+  if (tokens >= 1_000) {
+    const v = tokens / 1_000;
+    return `${v >= 100 ? Math.round(v) : Number(v.toFixed(1))}K`;
+  }
+  return String(Math.round(tokens));
+}
+
+export function formatTokPerSec(rate: number): string {
+  if (!Number.isFinite(rate) || rate <= 0) return "";
+  return rate >= 100 ? String(Math.round(rate)) : rate.toFixed(1);
+}
+
+function tsMs(ts: { seconds: bigint; nanos: number } | undefined): number {
+  if (!ts) return 0;
+  return Number(ts.seconds) * 1000 + Math.round(ts.nanos / 1_000_000);
+}
+
+/** Resolves the effective model's context window from AgentStatus + catalog models (or [1m] suffix when known). */
+export function resolveContextWindow(agent: AgentStatus | undefined, modelId = "", sessionModel = ""): number {
+  if (!agent) return /\[1m\]$/i.test(modelId || sessionModel) ? 1_000_000 : 0;
+  let models = agent.models ?? [];
+  let fallbackOwn = agent.own?.model ?? "";
+  if (models.length === 0 && agent.modelCatalogs?.length) {
+    const known = agent.modelCatalogs.filter((c) => c.state === "known" && c.models.length > 0);
+    if (known.length > 0) {
+      const latest = known.reduce((x, y) => (y.observedAtUnixMs > x.observedAtUnixMs ? y : x));
+      models = latest.models;
+      if (!fallbackOwn) fallbackOwn = latest.defaultModel || latest.currentModel || "";
+    }
+  }
+  const target = modelId || sessionModel || agent.defaults?.model || fallbackOwn || "";
+  if (target) {
+    const found = models.find((m) => m.id === target || m.resolved === target);
+    if (found && found.contextWindow > 0) return found.contextWindow;
+  } else if (models.length > 0 && models[0].contextWindow > 0) {
+    return models[0].contextWindow;
+  }
+  if (/\[1m\]$/i.test(target)) return 1_000_000;
+  return 0;
+}
+
+/**
+ * Pure, zero-timer calculation of context usage, output throughput (tok/s), and remaining plan quotas.
+ * Never ticks on an interval, so idle pages incur zero DOM mutations.
+ */
+export function computeTelemetry({
+  agent,
+  modelId = "",
+  session,
+  events,
+  draft = "",
+  streamState,
+  nowMs,
+  windowLabel,
+}: {
+  agent?: AgentStatus;
+  modelId?: string;
+  session?: Session;
+  events?: readonly SessionEvent[];
+  draft?: string;
+  streamState?: StreamRateState;
+  nowMs?: number;
+  windowLabel: (key: string) => string;
+}): TelemetrySnapshot {
+  const contextMax = resolveContextWindow(agent, modelId, session?.model ?? "");
+
+  let contextUsed = 0;
+  let tokPerSec = 0;
+
+  if (events && events.length > 0) {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const ev = events[i];
+      if (ev.kind.case !== "turnCompleted") continue;
+      const u = ev.kind.value.usage;
+      const inTok = Number(u?.inputTokens ?? 0n);
+      const outTok = Number(u?.outputTokens ?? 0n);
+      if (inTok + outTok > 0 && contextUsed === 0) {
+        contextUsed = inTok + outTok;
+      }
+      if (outTok > 0 && tokPerSec === 0) {
+        const endMs = tsMs(ev.ts);
+        let startMs = 0;
+        for (let j = i - 1; j >= 0; j--) {
+          if (events[j].kind.case === "turnStarted") {
+            startMs = tsMs(events[j].ts);
+            break;
+          }
+        }
+        const dtSec = endMs > startMs ? (endMs - startMs) / 1000 : 0;
+        if (dtSec >= 0.15) tokPerSec = outTok / dtSec;
+      }
+      if (contextUsed > 0 && tokPerSec > 0) break;
+    }
+
+    if (draft.length > 0 && streamState) {
+      let activeTurnSeq = 0n;
+      for (let i = events.length - 1; i >= 0; i--) {
+        if (events[i].kind.case === "turnStarted") {
+          activeTurnSeq = events[i].seq;
+          break;
+        }
+      }
+      const at = nowMs ?? Date.now();
+      if (streamState.turnSeq !== activeTurnSeq || streamState.startMs === 0 || draft.length < streamState.baseChars) {
+        streamState.turnSeq = activeTurnSeq;
+        streamState.startMs = at;
+        streamState.baseChars = draft.length;
+        streamState.lastChars = draft.length;
+        streamState.lastRate = 0;
+      } else if (draft.length !== streamState.lastChars) {
+        streamState.lastChars = draft.length;
+        const dtSec = (at - streamState.startMs) / 1000;
+        const deltaChars = draft.length - streamState.baseChars;
+        if (dtSec >= 0.2 && deltaChars > 0) {
+          streamState.lastRate = deltaChars / 3.6 / dtSec;
+        }
+      }
+      if (streamState.lastRate > 0) tokPerSec = streamState.lastRate;
+    }
+  }
+
+  const progUsage = session?.progress?.usage;
+  if (contextUsed === 0 && progUsage) {
+    const total = Number(progUsage.inputTokens + progUsage.outputTokens);
+    if (total > 0) contextUsed = total;
+  }
+  if (tokPerSec === 0 && progUsage && (session?.progress?.turnCount ?? 0) === 1) {
+    const outTok = Number(progUsage.outputTokens);
+    const startMs = tsMs(session?.createdAt);
+    const endMs = tsMs(session?.updatedAt);
+    const dtSec = endMs > startMs ? (endMs - startMs) / 1000 : 0;
+    if (outTok > 0 && dtSec >= 0.5 && dtSec <= 600) {
+      tokPerSec = outTok / dtSec;
+    }
+  }
+
+  const contextRatio = contextMax > 0 && contextUsed > 0 ? Math.min(1, contextUsed / contextMax) : 0;
+
+  const rawWindows = agent?.usage?.windows ?? [];
+  const activeHint = (modelId || session?.model || agent?.defaults?.model || agent?.own?.model || "").toLowerCase();
+  const sortedWindows = [...rawWindows].sort((x, y) => {
+    const xg = shortUsageGroup(x.label).toLowerCase();
+    const yg = shortUsageGroup(y.label).toLowerCase();
+    const xMatch = xg && activeHint && xg.split("/").some((p) => activeHint.includes(p.trim())) ? 1 : 0;
+    const yMatch = yg && activeHint && yg.split("/").some((p) => activeHint.includes(p.trim())) ? 1 : 0;
+    return yMatch - xMatch;
+  });
+  const quotas: QuotaReading[] = sortedWindows.slice(0, 2).map((w, idx) => {
+    const usedPct = Math.max(0, Math.min(100, Math.round(w.utilization)));
+    const remainingPct = Math.max(0, 100 - usedPct);
+    const grp = shortUsageGroup(w.label);
+    const win = windowLabel(w.key);
+    const prefix = [grp, win].filter(Boolean).join(" ");
+    const tone: QuotaReading["tone"] = remainingPct <= 10 ? "bad" : remainingPct <= 25 ? "warn" : "ok";
+    return { key: `${w.key}:${w.label}:${idx}`, prefix, usedPct, remainingPct, tone };
+  });
+
+  return { contextUsed, contextMax, contextRatio, tokPerSec, quotas };
+}
