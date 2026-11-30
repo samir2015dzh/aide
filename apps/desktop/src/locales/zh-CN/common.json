@@ -777,7 +777,16 @@
     "unreadable": "这个版本的格式还读不了",
     "unreadableNote": "Antigravity 这个版本存对话的格式，Aide 还读不了，所以只列出它，不显示内容（以免出乱码）。原因：{{why}}",
     "fromTranscript": "读自它的明文记录",
-    "readOnly": "只读。Antigravity 应用里的对话没法在 Aide 里接着聊：Aide 跟 Antigravity 的会话走它的 ACP 服务，那边的对话存在另一处，接不上。要接着聊，请回 Antigravity 应用里。",
-    "turns_other": "{{count}} 条消息"
+    "readOnly": "只读。Antigravity 应用里的对话没法在 Aide 里直接接着聊：Aide 跟 Antigravity 的会话走它的 ACP 服务，那边的对话存在另一处，接不上。要接着聊，用下面的远程控制，或回 Antigravity 应用里。",
+    "turns_other": "{{count}} 条消息",
+    "rcTitle": "在 Antigravity 远程控制里接着聊",
+    "rcNote": "远程控制是 Antigravity 自己的功能：在浏览器里接着操作这台机器上应用里的对话。要先在这台机器的 Antigravity 应用里打开它（在应用自己的设置里，Application 一栏的 Enable Remote Control），浏览器里用同一个 Google 账号登录。",
+    "rcOpen": "在 Antigravity 远程控制里打开",
+    "rcDirect": "直达这条对话（远程控制里的这台机器：{{instance}}）",
+    "rcForget": "换一台",
+    "rcPasteNote": "想以后一点直达这条对话：在远程控制里选好这台机器（{{name}}）后，把浏览器地址栏的链接粘贴到这里，Aide 会记住。",
+    "rcPastePlaceholder": "https://antigravity.google.com/r/…",
+    "rcSave": "记住",
+    "rcBad": "这不像远程控制里某台机器的链接：应该是 https://antigravity.google.com/r/… 开头。"
   }
 }

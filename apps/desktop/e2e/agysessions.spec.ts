@@ -4,7 +4,7 @@ import { launch, snap } from "./app";
 // The Antigravity app's own conversations (工单 #184, docs/antigravity-sessions.md), on Antigravity's bot page: read
 // from the app's own files on the machine, listed by their title in the app, opened read only there. One only in the
 // app's plain log is read from that; one an older version keeps encrypted is listed, saying it can't be read yet, its
-// content not shown.
+// content not shown. From one, Antigravity's own Remote Control opens (工单 #186).
 
 test("the Antigravity app's conversations: listed by title, opened read only, the unreadable said so", async () => {
   const { app, page } = await launch();
@@ -30,9 +30,30 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   const opened = page.locator(".own-session");
   await expect(opened.locator(".dsh-msg.user").filter({ hasText: "登录按钮太小了" })).toBeVisible();
   await expect(opened.getByText("已经放大到 44px。")).toBeVisible();
-  await expect(opened).toContainText("没法在 Aide 里接着聊");
-  await expect(opened.getByRole("textbox")).toHaveCount(0);
+  await expect(opened).toContainText("没法在 Aide 里直接接着聊");
   await snap(page, "184-open");
+
+  // 工单 #186: going on with it in Antigravity's own Remote Control — its dashboard first; the machine's address
+  // pasted once, then straight into this conversation. Aide only opens the browser.
+  await app.evaluate(({ shell }) => {
+    (globalThis as unknown as { opened: string[] }).opened = [];
+    shell.openExternal = async (u: string) => void (globalThis as unknown as { opened: string[] }).opened.push(u);
+  });
+  const opens = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+  const rc = opened.getByRole("region", { name: "在 Antigravity 远程控制里接着聊" });
+  await expect(rc).toContainText("Enable Remote Control");
+  await rc.getByRole("button", { name: "在 Antigravity 远程控制里打开" }).click();
+  await expect.poll(opens).toEqual(["https://antigravity.google.com"]);
+  const paste = rc.getByRole("textbox");
+  await paste.fill("https://example.com/r/nope");
+  await rc.getByRole("button", { name: "记住" }).click();
+  await expect(rc.getByRole("alert")).toContainText("https://antigravity.google.com/r/");
+  await paste.fill("https://antigravity.google.com/r/inst-42?p=c%2Fother");
+  await rc.getByRole("button", { name: "记住" }).click();
+  await expect(rc).toContainText("inst-42");
+  await snap(page, "186-remote-control");
+  await rc.getByRole("button", { name: "在 Antigravity 远程控制里打开" }).click();
+  await expect.poll(opens).toEqual(["https://antigravity.google.com", "https://antigravity.google.com/r/inst-42?p=c%2F6a1f0c3e-2b4d-4e5f-8a9b-0c1d2e3f4a5b"]);
 
   await opened.getByRole("button", { name: "返回对话" }).click();
   await bot.getByRole("button", { name: /全部对话/ }).click();

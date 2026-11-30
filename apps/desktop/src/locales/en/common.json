@@ -795,8 +795,17 @@
     "unreadable": "this version's format can't be read yet",
     "unreadableNote": "Aide can't read the way this version of Antigravity keeps its conversations yet, so it is only listed, its content not shown (rather than shown garbled). Why: {{why}}",
     "fromTranscript": "read from its plain log",
-    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, go back to the Antigravity app.",
+    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide itself: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, use Remote Control below, or the Antigravity app.",
     "turns_one": "{{count}} message",
-    "turns_other": "{{count}} messages"
+    "turns_other": "{{count}} messages",
+    "rcTitle": "Go on in Antigravity Remote Control",
+    "rcNote": "Remote Control is Antigravity's own: it drives the app's conversations on this machine from a browser. Turn it on in the Antigravity app on this machine first (in the app's own settings, Enable Remote Control under Application), and sign in to the browser with the same Google account.",
+    "rcOpen": "Open in Antigravity Remote Control",
+    "rcDirect": "Straight into this conversation (this machine in Remote Control: {{instance}})",
+    "rcForget": "Another machine",
+    "rcPasteNote": "To go straight into a conversation next time: once this machine ({{name}}) is picked in Remote Control, paste the browser's address here; Aide remembers it.",
+    "rcPastePlaceholder": "https://antigravity.google.com/r/…",
+    "rcSave": "Remember",
+    "rcBad": "That isn't a Remote Control machine's address: it starts https://antigravity.google.com/r/…"
   }
 }
