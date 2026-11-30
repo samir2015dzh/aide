@@ -1,4 +1,18 @@
 {
+  "0.2.22": {
+      "improvements": [
+          "Reasoning effort on Android: sessions for Antigravity and other agents can now pick a thinking level on the phone (same data as the desktop, and the choice actually takes effect). The composer's project, model, effort and permission controls are now compact icons that open a full-text option sheet with the current choice ticked.",
+          "Personal-agent conversations are recognisable now: entries show the conversation title and last activity, can be archived, and can be permanently deleted from the archive. Desktop and phone both open the most recently active conversation by default, so the two no longer land on different threads.",
+          "Claude Code sessions can use all of its own permission modes, including Auto. The mode shown is the one actually in effect; the project permission is the ceiling, and anything above it is refused with the reason shown in place rather than silently downgraded."
+      ],
+      "fixes": [
+          "Antigravity status no longer flaps between disconnected and back: check timeouts are wider and a single unanswered check no longer marks it unusable. The status line shows when it was last checked and why, and every change is logged.",
+          "When Antigravity's backend loses a session mid-turn, “Requested entity was not found” is no longer stored as a normal reply: the turn is marked failed with the step it stopped at, and one-tap retry continues the same conversation.",
+          "Archived conversations can now be permanently deleted on desktop and Android, with a confirmation and the result shown in the list itself.",
+          "Upgrade safety: audited for issues of the same class as the 0.2.20 database migration incident, and CI now runs cross-version upgrade tests so old-version upgrades are exercised before release.",
+          "A round of detail fixes for the previous release's new features (session changes view, scheduled tasks, linked pull requests)."
+      ]
+  },
   "0.2.21": {
       "improvements": [
           "Antigravity reasoning effort is now selectable in Aide: each model's effort levels appear next to the model picker, and the session runs at the level you choose."
