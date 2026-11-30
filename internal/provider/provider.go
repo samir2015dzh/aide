@@ -291,6 +291,10 @@ type Event struct {
 	Model, Effort string
 	// EventRef of a new ACP session: what it offers.
 	Offers *Offers
+	// EventRef: the mode the agent says it now runs in, when it differs
+	// from the session's (Claude Code in one of its own modes, 工单 #200);
+	// it is the session's mode from then on.
+	Mode string
 
 	Text string // AgentMessage, AgentDraft, TurnCompleted (result), Error
 
@@ -357,8 +361,12 @@ type StartSpec struct {
 	// for this session only (Claude Code and Codex; Speed: Codex).
 	Effort string
 	Speed  identityv1.AgentSpeed
-	// Mode, like Model, is the session mode (ACP agents).
+	// Mode, like Model, is the session mode (ACP agents, Claude Code).
 	Mode string
+	// Ceiling is the preset Aide's gate holds the session to whatever its
+	// Mode (one of the presets; "": none), for an agent that decides its
+	// own calls in its own modes (Claude Code, 工单 #200).
+	Ceiling string
 	// ResumeRef resumes a previous provider session (Claude session id or
 	// Codex thread id) instead of starting a new one.
 	ResumeRef string

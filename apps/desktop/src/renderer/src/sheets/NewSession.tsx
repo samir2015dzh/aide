@@ -201,7 +201,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
               <div className="frow">
                 <label className="fl" htmlFor="ns-mode">{t("newSession.mode")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x) }))]} />
+                  <Picker className="psel" label={t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x), disabled: !permission.within(x.id) }))]} />
                 </span>
               </div>
             )}

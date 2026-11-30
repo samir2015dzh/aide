@@ -302,8 +302,17 @@
     "workspace-write": "Changes in the workspace",
     "danger-full-access": "Full access"
   },
+  "claudeMode": {
+    "default": "Manual (asks for each step)",
+    "acceptEdits": "Accept edits",
+    "plan": "Plan mode",
+    "auto": "Auto mode",
+    "dontAsk": "Don’t ask (refuses what it would ask)",
+    "bypassPermissions": "Bypass permissions"
+  },
   "permission": {
     "projectDefault": "Project's default: {{preset}}",
-    "above": "Above the DSH permission project “{{project}}” sets (“{{preset}}”): this task runs with “{{mode}}”, as you chose"
+    "above": "Above the DSH permission project “{{project}}” sets (“{{preset}}”): this task runs with “{{mode}}”, as you chose",
+    "aboveCeiling": "Project “{{project}}” holds Claude Code to “{{preset}}”, and “{{mode}}” goes past it: the session won’t start so. Choose a mode within it, or raise the project’s permission"
   }
 }

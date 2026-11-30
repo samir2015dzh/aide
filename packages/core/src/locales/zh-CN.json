@@ -293,8 +293,17 @@
     "workspace-write": "工作区内修改",
     "danger-full-access": "完全权限"
   },
+  "claudeMode": {
+    "default": "手动（逐项询问）",
+    "acceptEdits": "自动接受编辑",
+    "plan": "计划模式",
+    "auto": "自动模式",
+    "dontAsk": "不询问（要问的一律拒绝）",
+    "bypassPermissions": "跳过权限检查"
+  },
   "permission": {
     "projectDefault": "项目默认：{{preset}}",
-    "above": "比项目「{{project}}」定的 DSH 权限「{{preset}}」高：这次会按你选的「{{mode}}」来"
+    "above": "比项目「{{project}}」定的 DSH 权限「{{preset}}」高：这次会按你选的「{{mode}}」来",
+    "aboveCeiling": "项目「{{project}}」给 Claude Code 定的权限上限是「{{preset}}」，「{{mode}}」越过了它：这样开不了会话。请改选上限以内的模式，或在项目里放宽权限"
   }
 }

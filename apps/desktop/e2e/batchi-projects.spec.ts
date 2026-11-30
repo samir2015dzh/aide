@@ -35,7 +35,7 @@ test("the roster by machine; a project's menu in plain words; DSH's permission s
     "改名…",
     expect.stringMatching(/^(✓ )?每个任务用一份副本：互不干扰，干完再合回来$/),
     expect.stringMatching(/^(✓ )?直接在这个文件夹里干活：改动立即生效，没有副本$/),
-    "DSH 的默认权限（派活时可以逐次改）： (off)",
+    "项目权限：DSH 的默认（派活时可以逐次改），也是 Claude Code 的上限： (off)",
     "仅可查看",
     "工作区内修改",
     "完全权限",

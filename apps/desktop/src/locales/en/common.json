@@ -722,7 +722,7 @@
     "sentFiles": "Files sent with it",
     "notChosenHow": "{{agent}} doesn’t let Aide choose {{what}}: it runs as its own settings say; to change it, change it in {{agent}}’s own settings",
     "effortNotThisModel": "The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it",
-    "claudeAskMode": "Claude Code’s own ask-each-time mode isn’t one Aide can approve for: to approve each step, use it in Claude Code itself",
+    "claudeModesNote": "Claude Code’s own modes run as it runs them; what it asks you comes up here as a question. Auto needs your Claude account and model to have it: where they don’t, Claude Code runs in another mode, and the session shows the one it runs in",
     "defaultModeIs": "Default · {{mode}}",
     "telemetry": {
       "label": "Usage telemetry",

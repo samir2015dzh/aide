@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp"
+	"github.com/samir2015dzh/aide/internal/provider/claude"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 // A coding agent's defaults on this machine are what its sessions run with
@@ -208,6 +211,39 @@ const dshAgent = "deepseek"
 // hasMode is whether the agent offers mode here.
 func hasMode(i provider.Info, mode string) bool {
 	return slices.ContainsFunc(i.Modes, func(m provider.Mode) bool { return m.ID == mode })
+}
+
+// claudeCeiling is the preset a Claude Code session in proj is held to
+// whatever its mode (工单 #200): the project's permission preset, when it
+// is one of the three; "" for none, or another agent.
+func claudeCeiling(agent string, proj *Project) string {
+	if agent != "claude" || proj == nil || claude.Tier(proj.DSHPreset) != proj.DSHPreset {
+		return ""
+	}
+	return proj.DSHPreset
+}
+
+// checkCeiling refuses a Claude Code mode that goes past its project's
+// preset (工单 #200: the project's is the ceiling, and a session is never
+// quietly started in less than was chosen), naming both and the way out.
+func checkCeiling(agent string, proj *Project, mode string) error {
+	c := claudeCeiling(agent, proj)
+	if claude.Within(mode, c) {
+		return nil
+	}
+	return reason.New(connect.CodeFailedPrecondition, "mode_above_project",
+		fmt.Sprintf("project %q holds Claude Code sessions to %s, and mode %q goes past it: choose a mode within it (%s), or raise the project's permission", proj.ID, c, cmp.Or(mode, claude.DefaultMode), strings.Join(modesWithin(c), ", ")),
+		"project", proj.ID, "ceiling", c, "mode", cmp.Or(mode, claude.DefaultMode))
+}
+
+// modesWithin are Claude Code's modes within ceiling.
+func modesWithin(ceiling string) (ids []string) {
+	for _, m := range claude.Modes() {
+		if claude.Within(m.ID, ceiling) {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }
 
 func checkMode(agent string, i provider.Info, mode string) error {

@@ -110,7 +110,7 @@
     "inPlaceItem": "直接在这个文件夹里干活：改动立即生效，没有副本",
     "agentsHead": "给哪些 Agent 用：",
     "removeProject": "从 Aide 里移除这个项目（文件夹和里面的文件不动）",
-    "permissionHead": "DSH 的默认权限（派活时可以逐次改）：",
+    "permissionHead": "项目权限：DSH 的默认（派活时可以逐次改），也是 Claude Code 的上限：",
     "permissionOwn": "不指定：按 DSH 自己的设置",
     "permissionTag": "DSH：{{preset}}",
     "worktree": "每个任务一份副本",

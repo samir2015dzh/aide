@@ -654,6 +654,12 @@ func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Proje
 		// machine's default for it.
 		projectMode = proj.DSHPreset
 	}
+	ceiling := claudeCeiling(req.Agent, proj)
+	if ceiling != "" {
+		// A Claude Code session is held to its project's preset (工单 #200),
+		// which it starts in when none is chosen for it, as DSH's do.
+		projectMode = ceiling
+	}
 	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
 	if req.Agent == "antigravity" {
 		// Aide's gate is its only enforcement: no mode is the default it
@@ -676,7 +682,10 @@ func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Proje
 	if untold && len(info.Modes) == 0 {
 		return set, nil
 	}
-	return set, checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode))
+	if err := checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode)); err != nil {
+		return set, err
+	}
+	return set, checkCeiling(req.Agent, proj, set.Mode)
 }
 
 func (s *Sessions) activeFor(clientID string) int {
@@ -1698,6 +1707,11 @@ func (s *Sessions) SetMode(ctx context.Context, p *Principal, id, mode string) (
 	if err := checkMode(r.Agent, s.info(r.Agent), mode); err != nil {
 		return nil, err
 	}
+	if proj, err := s.st.Project(r.ProjectID); err == nil {
+		if err := checkCeiling(r.Agent, proj, mode); err != nil {
+			return nil, err
+		}
+	}
 	l.mu.Lock()
 	ps, from := l.sess, l.row.Mode
 	l.mu.Unlock()
@@ -2253,6 +2267,8 @@ func (s *Sessions) prepare(l *live) {
 	}
 	spec.Instructions = workspacePrompt(proj.Path)
 	spec.Project = proj.ID
+	// Held to its project's preset as it is now (工单 #200), resumed too.
+	spec.Ceiling = claudeCeiling(l.row.Agent, proj)
 	if s.requester != nil {
 		spec.Requester = s.requester(l.row.CreatedBy)
 	}
@@ -2432,9 +2448,20 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		if e.Model != "" {
 			l.row.AgentModel, l.row.AgentEffort = e.Model, e.Effort
 		}
+		// The mode the agent says it runs in is the session's (工单 #200):
+		// what it says it runs with is what runs, never a choice it did not
+		// take.
+		from := l.row.Mode
+		if e.Mode != "" {
+			l.row.Mode = e.Mode
+		}
 		row := snapshotRow(l.row)
 		l.mu.Unlock()
 		s.w.put(writeOp{row: row})
+		if e.Mode != "" && e.Mode != from {
+			s.audit.Log(AuditRecord{Kind: "session.mode", Subject: row.Agent, Session: row.ID, Decision: "allow", Detail: fmt.Sprintf("from=%s to=%s reported=true", cmp.Or(from, "default"), e.Mode)})
+			s.log.Info("the agent runs in another mode", "session", row.ID, "from", from, "to", e.Mode)
+		}
 		if e.Offers != nil && s.offered != nil {
 			s.offered(row.Agent, *e.Offers)
 		}

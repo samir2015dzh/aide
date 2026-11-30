@@ -606,9 +606,10 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const ownMode = a?.own?.mode ? modeLabel(b.agent, a.modes.find((x) => x.id === a.own?.mode) ?? { id: a.own.mode }) : "";
   const modes: PickerOption<string>[] = [
     { value: "", label: permission.defaultLabel ?? (ownMode ? t("composer.defaultModeIs", { mode: ownMode }) : t("composer.defaultMode")) },
-    ...(a?.modes ?? []).map((x) => ({ value: x.id, label: modeLabel(b.agent, x) })),
-    // Claude Code's own ask-each-time mode is not one Aide offers (工单 #180 C): said where the modes are, with where to get it.
-    ...(b.agent === "claude" ? [{ value: "\0ask", label: t("composer.claudeAskMode"), disabled: true }] : []),
+    // One past the project's preset can't be chosen for Claude Code (工单 #200): the line over the box says why.
+    ...(a?.modes ?? []).map((x) => ({ value: x.id, label: modeLabel(b.agent, x), disabled: !permission.within(x.id) })),
+    // Claude Code's own modes, auto among them (工单 #200): how they run here, and where auto can't, said where they are.
+    ...(b.agent === "claude" ? [{ value: "\0note", label: t("composer.claudeModesNote"), disabled: true }] : []),
   ];
   // The same four, in the same order, for every coding agent (工单 #140 P11: three on one page, four on another), each
   // saying what it is; what an agent does not let Aide choose shows as its own default, not as a missing slot.

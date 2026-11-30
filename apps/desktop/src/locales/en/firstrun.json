@@ -111,7 +111,7 @@
     "inPlaceItem": "Work Right in This Folder: Changes Apply at Once, No Copy",
     "agentsHead": "Which Agents Can Use It:",
     "removeProject": "Remove from Aide (the Folder and Its Files Stay)",
-    "permissionHead": "DSH’s Default Permission (Can Be Changed per Task):",
+    "permissionHead": "The project’s permission: DSH’s default (each task can change it), and Claude Code’s ceiling:",
     "permissionOwn": "Not Set: DSH’s Own Setting",
     "permissionTag": "DSH: {{preset}}",
     "worktree": "A copy per task",
