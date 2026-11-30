@@ -340,6 +340,8 @@ data class SessionUsage(
     @Serializable(with = Int64::class) val outputTokens: Long = 0,
     val costUsd: Double = 0.0,
     val costEstimated: Boolean = false,
+    /** How full the context is (the latest request's prompt); 0: the agent doesn't say. Not a sum, unlike the tokens above. */
+    @Serializable(with = Int64::class) val contextTokens: Long = 0,
 )
 
 @Serializable

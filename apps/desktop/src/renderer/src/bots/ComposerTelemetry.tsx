@@ -52,7 +52,8 @@ export function ComposerTelemetry({
 
   const r = 4.5;
   const c = 2 * Math.PI * r;
-  const ringRatio = snap.contextMax > 0 ? snap.contextRatio : snap.contextUsed > 0 ? 0.28 : 0;
+  // No arc without both readings: how full the context is is then unknown.
+  const ringRatio = snap.contextRatio;
   const ringTone = snap.contextRatio >= 0.9 ? "bad" : snap.contextRatio >= 0.75 ? "warn" : "ok";
   const contextText =
     snap.contextUsed > 0 && snap.contextMax > 0

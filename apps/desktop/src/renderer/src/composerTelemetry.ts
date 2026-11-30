@@ -10,6 +10,7 @@ export type QuotaReading = {
 };
 
 export type TelemetrySnapshot = {
+  /** How full the context is (the latest request's prompt, as the agent says); 0: not said. */
   contextUsed: number;
   contextMax: number;
   contextRatio: number;
@@ -106,20 +107,21 @@ export function computeTelemetry({
 }): TelemetrySnapshot {
   const contextMax = resolveContextWindow(agent, modelId, session?.model ?? "");
 
+  // A turn's input/output add up every model request of the turn (and the session's, every turn):
+  // they are not how full the context is. Only contextTokens is; without it the meter has no reading.
   let contextUsed = 0;
   let tokPerSec = 0;
+  let rateDone = false;
 
   if (events && events.length > 0) {
     for (let i = events.length - 1; i >= 0; i--) {
       const ev = events[i];
       if (ev.kind.case !== "turnCompleted") continue;
       const u = ev.kind.value.usage;
-      const inTok = Number(u?.inputTokens ?? 0n);
+      if (contextUsed === 0) contextUsed = Number(u?.contextTokens ?? 0n);
       const outTok = Number(u?.outputTokens ?? 0n);
-      if (inTok + outTok > 0 && contextUsed === 0) {
-        contextUsed = inTok + outTok;
-      }
-      if (outTok > 0 && tokPerSec === 0) {
+      if (outTok > 0 && !rateDone) {
+        rateDone = true; // the latest turn's rate, or none: never an older turn's
         const endMs = tsMs(ev.ts);
         let startMs = 0;
         for (let j = i - 1; j >= 0; j--) {
@@ -128,13 +130,17 @@ export function computeTelemetry({
             break;
           }
         }
-        const dtSec = endMs > startMs ? (endMs - startMs) / 1000 : 0;
+        // No start among the loaded events: no rate (not one measured from 1970).
+        const dtSec = startMs > 0 && endMs > startMs ? (endMs - startMs) / 1000 : 0;
         if (dtSec >= 0.15) tokPerSec = outTok / dtSec;
       }
-      if (contextUsed > 0 && tokPerSec > 0) break;
+      if (contextUsed > 0 && rateDone) break;
     }
 
-    if (draft.length > 0 && streamState) {
+    if (draft.length === 0 && streamState) {
+      // Between replies (a tool runs): the next draft is a new reply, measured from its own start.
+      streamState.startMs = 0;
+    } else if (draft.length > 0 && streamState) {
       let activeTurnSeq = 0n;
       for (let i = events.length - 1; i >= 0; i--) {
         if (events[i].kind.case === "turnStarted") {
@@ -143,7 +149,8 @@ export function computeTelemetry({
         }
       }
       const at = nowMs ?? Date.now();
-      if (streamState.turnSeq !== activeTurnSeq || streamState.startMs === 0 || draft.length < streamState.baseChars) {
+      // A new turn, or a new reply in the turn (the draft restarted: seen empty, or shorter than it was).
+      if (streamState.turnSeq !== activeTurnSeq || streamState.startMs === 0 || draft.length < streamState.lastChars) {
         streamState.turnSeq = activeTurnSeq;
         streamState.startMs = at;
         streamState.baseChars = draft.length;
@@ -162,10 +169,8 @@ export function computeTelemetry({
   }
 
   const progUsage = session?.progress?.usage;
-  if (contextUsed === 0 && progUsage) {
-    const total = Number(progUsage.inputTokens + progUsage.outputTokens);
-    if (total > 0) contextUsed = total;
-  }
+  // The session's latest turn's (progress.usage's tokens are the session's sum: never the context).
+  if (contextUsed === 0 && progUsage) contextUsed = Number(progUsage.contextTokens ?? 0n);
   if (tokPerSec === 0 && progUsage && (session?.progress?.turnCount ?? 0) === 1) {
     const outTok = Number(progUsage.outputTokens);
     const startMs = tsMs(session?.createdAt);
