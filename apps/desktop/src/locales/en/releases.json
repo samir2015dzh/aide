@@ -1,4 +1,19 @@
 {
+  "0.2.18": {
+      "improvements": [
+        "Sessions can now rewind and fork: jump back to an earlier checkpoint and continue, or fork a new session from any checkpoint.",
+        "Pasting a long text into the composer now turns it into a file attachment automatically instead of flooding the input.",
+        "Connecting Antigravity now offers a one-click sign-in path instead of sending you hunting for the sign-in entry inside the app.",
+        "Antigravity's own conversations can now be viewed read-only inside Aide, without switching back to the Antigravity app.",
+        "Antigravity usage is now shown, and an exhausted quota is recognised and reported as such instead of surfacing as a generic failure.",
+        "The conversation page gains an 'Open in remote control' action that jumps straight to Antigravity's remote control page."
+      ],
+      "fixes": [
+        "Transient failures are retried automatically: brief network hiccups and expired leases no longer kill a turn; stale leases are reclaimed, and turns or tool calls that stop responding hit a timeout instead of hanging forever.",
+        "Streaming failures now say what kind of failure they are, and the session can be retried or switched to another model instead of ending on a generic error.",
+        "Checkpoint tracking now covers apply_patch edits, so rewind and fork checkpoints are complete."
+      ]
+    },
   "0.2.17": {
     "improvements": [
       "External Claude Code sessions can now be continued inside Aide: open one from the session list and keep chatting — new messages are written back to Claude Code's own record, so both sides show the same conversation. If no project matches, Aide explains why and offers to add the folder as a project and continue."
