@@ -420,13 +420,13 @@ func TestCheckpointsACPApplyPatchRollback(t *testing.T) {
 			if _, ok := read("added.txt"); ok {
 				t.Error("added.txt should be gone after the rollback")
 			}
-			if got, _ := read("keep.txt"); got != "old\n" {
+			if got, _ := read("keep.txt"); lf(got) != "old\n" {
 				t.Errorf("keep.txt after the rollback: %q, want its old content", got)
 			}
-			if got, ok := read("gone.txt"); !ok || got != "bye\n" {
+			if got, ok := read("gone.txt"); !ok || lf(got) != "bye\n" {
 				t.Errorf("gone.txt after the rollback: %q %v, want it back", got, ok)
 			}
-			if got, ok := read("from.txt"); !ok || got != "moved\n" {
+			if got, ok := read("from.txt"); !ok || lf(got) != "moved\n" {
 				t.Errorf("from.txt after the rollback: %q %v, want it back at its source", got, ok)
 			}
 			if _, ok := read("sub/to.txt"); ok {
@@ -487,3 +487,7 @@ func TestCheckpointsAgeIsWriteTime(t *testing.T) {
 		t.Fatalf("legacy prune: removed %d, %v", removed, err)
 	}
 }
+
+// lf reads a file restored by git as written: on Windows git checks text out
+// with CRLF line endings (core.autocrlf), which is no difference in content.
+func lf(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
