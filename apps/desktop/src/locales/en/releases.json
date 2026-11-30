@@ -1,4 +1,12 @@
 {
+  "0.2.21": {
+      "improvements": [
+          "Antigravity reasoning effort is now selectable in Aide: each model's effort levels appear next to the model picker, and the session runs at the level you choose."
+      ],
+      "fixes": [
+          "Urgent fix: after upgrading from 0.2.19 or earlier to 0.2.20, some machines could not start as a machine and reported “migration 25: table sent_messages already exists” on every launch — one database migration in 0.2.20 had been inserted out of its published order. This release restores the published migration order; affected databases recover automatically on upgrade, with no manual repair needed. All three local stores also gained an append-only guard for published migrations."
+      ]
+  },
   "0.2.20": {
       "improvements": [
           "Sessions gain a Changes view: see what a turn changed file by file, annotate any line (annotations can be edited, deleted and marked resolved), and send all unresolved annotations to the agent as one message. After the agent edits, annotations re-anchor to the original line text; ones that no longer match are marked outdated instead of being lost.",
