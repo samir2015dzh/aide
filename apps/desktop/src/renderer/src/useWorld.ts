@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyWatch, emptyWorld, mergeSessions, type World } from "@aide/core";
-import { SessionView } from "@aide/proto/session";
+import { SessionView, type Session } from "@aide/proto/session";
 import { keepWatching } from "../../shared/watchLink";
 import { local } from "./api";
 
@@ -19,7 +19,7 @@ export type WorldState = World & {
   loadingOlder: boolean;
 };
 
-export function useWorld(): WorldState & { loadOlder: () => void; refreshStatus: () => Promise<void> } {
+export function useWorld(): WorldState & { loadOlder: () => void; refreshStatus: () => Promise<void>; noteSession: (session: Session) => void } {
   const [state, setState] = useState<WorldState>({ ...emptyWorld, down: false, loadingOlder: false });
   const current = useRef(state);
   current.current = state;
@@ -70,5 +70,12 @@ export function useWorld(): WorldState & { loadOlder: () => void; refreshStatus:
     }
   }, []);
 
-  return useMemo(() => ({ ...state, loadOlder, refreshStatus }), [state, loadOlder, refreshStatus]);
+  const noteSession = useCallback((session: Session) => {
+    setState((s) => {
+      const sessions = mergeSessions(s.sessions, [session]);
+      return sessions === s.sessions ? s : { ...s, sessions };
+    });
+  }, []);
+
+  return useMemo(() => ({ ...state, loadOlder, refreshStatus, noteSession }), [state, loadOlder, refreshStatus, noteSession]);
 }

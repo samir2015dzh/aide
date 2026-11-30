@@ -137,7 +137,6 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
           shareWorkspace,
         })
       ).session;
-      await st.refresh();
       if (forked) {
         if (s.createdBy === "owner") {
           try {
@@ -147,7 +146,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
           }
         }
         st.show(t("actions.forked", { title: displayTitle(forked) }));
-        st.select(forked.sessionId);
+        st.select(forked.sessionId, forked);
       }
     } catch (e) {
       st.show(errorText(e));
@@ -1199,7 +1198,6 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
     setBusy(true);
     try {
       const to = (await local.rescueSession({ sessionId: s.sessionId, idempotencyKey: crypto.randomUUID() })).session;
-      await st.refresh();
       if (to) {
         if (s.createdBy === "owner") {
           try {
@@ -1209,7 +1207,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
           }
         }
         st.show(t("chat.rescuedToast", { title: displayTitle(to) }));
-        st.select(to.sessionId);
+        st.select(to.sessionId, to);
       }
     } catch (e) {
       st.show(errorText(e));
@@ -1228,7 +1226,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
       const to = (await local.startSession({ machineId: s.machineId, session: { idempotencyKey: crypto.randomUUID(), agent: s.agent, projectId: s.projectId, prompt, model } })).session;
       if (to) {
         st.show(tc("composer.newBecause", { what: tc("composer.param.model") }));
-        st.select(to.sessionId);
+        st.select(to.sessionId, to);
       }
     } catch (e) {
       st.show(errorText(e));
@@ -1513,7 +1511,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
             // Without storage the bot page goes on in the one last active: this one.
           }
           st.show(tc("composer.newBecause", { what: whatChanged }));
-          st.select(to.sessionId);
+          st.select(to.sessionId, to);
         }
       } else {
         desktopOutbox().enqueue(s.sessionId, text, attachments, s.progress?.lastEventSeq);

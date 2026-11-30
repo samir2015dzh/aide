@@ -133,7 +133,7 @@ export type Store = Data &
     moreSessions: boolean;
     loadOlderSessions: () => void;
     set: (patch: Partial<UI>) => void;
-    select: (id: string) => void;
+    select: (id: string, session?: Session) => void;
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -291,7 +291,13 @@ export function AideProvider({ children }: { children: ReactNode }) {
     [refresh, show],
   );
 
-  const select = useCallback((id: string) => setUI((u) => ({ ...u, selection: { kind: "session", id } })), []);
+  const select = useCallback(
+    (id: string, session?: Session) => {
+      if (session) world.noteSession(session);
+      setUI((u) => ({ ...u, selection: { kind: "session", id } }));
+    },
+    [world.noteSession],
+  );
 
   const store = useMemo<Store>(
     () => ({
