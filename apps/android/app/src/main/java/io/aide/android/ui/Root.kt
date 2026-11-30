@@ -188,7 +188,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             when (currentTab) {
                 Tab.Home -> SessionsTab(model) { stack.add(Route.Session(it)) }
                 Tab.Bots -> BotsTab(model, openRoom = { stack.add(Route.Room(it.hostMachineId, it.roomId)) }, newRoom = { stack.add(Route.NewRoom) }) { stack.add(Route.Bot(it)) }
-                Tab.Devices -> DevicesTab(model) { stack.add(Route.Session(it)) }
+                Tab.Devices -> DevicesTab(model, openSettings = { stack.add(Route.BotSettings(it)) }) { stack.add(Route.Session(it)) }
                 Tab.Settings -> SettingsTab(model)
             }
         }

@@ -11,13 +11,8 @@ import { grantLabel, machineName, sessionMenu } from "../Sidebar";
 import { useNow, useStore, type Store } from "../store";
 import { liveOnMap, sessionKeys } from "./Map";
 
-/** Questions first, then failures, then the turns in progress; oldest first within each. */
-function order(s: Session): number {
-  return s.status === SessionStatus.WAITING_INPUT ? 0 : isFailed(s) ? 1 : 2;
-}
-
 /**
- * "Working Now": a card per live session with what matters about it: which
+ * "Working Now": a card per running session (oldest first) with what matters about it: which
  * session, its status, how long its turn has worked, who started it, and
  * where (machine / project). pick, a node clicked on the map, narrows the
  * cards to the sessions through it; the heading names it and each card marks
@@ -26,11 +21,10 @@ function order(s: Session): number {
 export function Working({ pick, onClear }: { pick: string; onClear: () => void }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const live = st.sessions.filter(liveOnMap);
-  const running = live.filter(isActive).length;
-  const cards = live
-    .filter((s) => !pick || sessionKeys(s).includes(pick))
-    .sort((a, b) => order(a) - order(b) || createdDate(a).getTime() - createdDate(b).getTime());
+  // Those that ask or failed are in "Needs You" above (工单 #193): said there, not here again.
+  const live = st.sessions.filter((s) => liveOnMap(s) && isActive(s));
+  const running = live.length;
+  const cards = live.filter((s) => !pick || sessionKeys(s).includes(pick)).sort((a, b) => createdDate(a).getTime() - createdDate(b).getTime());
   return (
     <section aria-label={t("working.title")}>
       <div className="sec-h">

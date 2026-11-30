@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Client, Machine } from "@aide/proto/local";
 import { AgentLoginState } from "@aide/proto/machine";
 import { agentName, AgentLogo } from "@aide/ui";
-import { agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
+import { agentEntry, agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
 import { Install } from "./dsh/DSHSessions";
 import { local } from "./api";
 import { GrantAvatar } from "./components";
@@ -20,45 +20,44 @@ import "./connections.css";
 // why, where to fix it, and when it was checked; a finding the machine has
 // not confirmed lately says it is unknown rather than pass for now.
 
-export function ConnectionsCard({ m, only, bare }: { m: Machine; only?: (r: ConnRow) => boolean; bare?: (r: ConnRow) => boolean }) {
-  const { t } = useTranslation("common");
-  const st = useStore();
+/**
+ * What an agent's connection rows add under the Connect guide's status line (工单 #193), which says its main row's name,
+ * state and when it was checked: of that row only what it adds (DSH's models, signing it in from Aide), then its other
+ * rows (Claude Desktop, DSH's plugin) by their short names. Nothing to add, nothing shown.
+ */
+export function AgentConnection({ m, agent }: { m: Machine; agent: string }) {
   const now = useNow(30_000);
-  const c = machineConnections(m, now);
-  const rows = only ? c.rows.filter(only) : c.rows;
-  // Coding agents connected to Aide from this machine with a grant of their own (DSH on …): they follow the machine, not the account.
-  const grants = only ? [] : (grantsByCategory(st.clients, st.machines).local.get(m.machineId) ?? []);
-  if (only && rows.length === 0) return null;
+  const e = agentEntry(machineConnections(m, now), agent);
+  if (!e) return null;
   const recheck = () => void local.checkAgents({ machineId: m.local ? "" : m.machineId, onPurpose: true }).catch(() => {});
+  const others = e.rows.filter((r) => r !== e.main);
+  // Its own fixes are the guide's list; signing it in from Aide is a button only this row has.
+  const login = e.main.fix === "claudeLogin" || e.main.fix === "agentLogin";
+  // What it lacks is the status line again, except how a sign-in from Aide goes or went, and a finding gone stale.
+  const signing = m.status?.agents.find((a) => a.name === agent)?.login?.state;
+  const lacks = (login && !!signing && signing !== AgentLoginState.SUCCEEDED) || (e.main.state === "unknown" && !e.main.presence) ? e.main.lacks : undefined;
+  if (!e.main.note && !lacks && !login && others.length === 0) return null;
   return (
-    <div className="conn" role="region" aria-label={t("conn.title")}>
-      {!only && (
-        <div className="conn-head">
-          <b>{t("conn.title")}</b>
-          <span>{t("conn.followsMachine")}</span>
+    <div className="cg-conn">
+      {e.main.note && <p className="conn-note">{e.main.note}</p>}
+      {lacks && <p className="conn-lacks">{lacks}</p>}
+      {login && <Fix r={e.main} m={m} recheck={recheck} />}
+      {others.length > 0 && (
+        <div className="fgroup">
+          {others.map((r) => (
+            <ConnRowView key={r.id} r={r} m={m} recheck={recheck} logo={false} part when={false} />
+          ))}
         </div>
-      )}
-      <div className="fgroup">
-        {rows.length === 0 && <div className="frow muted">{m.online || m.local ? t("conn.noneYet") : t("conn.offline")}</div>}
-        {rows.map((r) => (
-          <ConnRowView key={r.id} r={r} m={m} recheck={recheck} bare={bare?.(r)} />
-        ))}
-        {grants.map((g) => (
-          <GrantRow key={g.clientId} g={g} />
-        ))}
-      </div>
-      {!only && (
-        <p className="set-note">
-          {t("conn.personalNote")}{" "}
-          {(m.online || m.local) && <button className="link" onClick={recheck}>{t("conn.recheck")}</button>}
-        </p>
       )}
     </div>
   );
 }
 
-/** One connection row: what it is, its state, what that means, its fix, and when it was checked. */
-export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = false }: { r: ConnRow; m: Machine; recheck: () => void; logo?: boolean; bare?: boolean; part?: boolean }) {
+/**
+ * One connection row: what it is, its state, what that means, its fix, and when it was checked (when: unless the page
+ * says that once for all its rows, 工单 #193).
+ */
+export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = false, when = true }: { r: ConnRow; m: Machine; recheck: () => void; logo?: boolean; bare?: boolean; part?: boolean; when?: boolean }) {
   const { t } = useTranslation("common");
   const now = useNow(30_000);
   return (
@@ -85,7 +84,7 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
         {r.note && <p className="conn-note">{r.note}</p>}
         {r.lacks && <p className="conn-lacks">{r.lacks}</p>}
         <Fix r={r} m={m} recheck={recheck} />
-        <small className="conn-when">{r.checkedAt ? t("conn.checkedAt", { when: agoText(r.checkedAt, now) }) : r.state === "checking" ? "" : t("conn.neverChecked")}</small>
+        {when && <small className="conn-when">{r.checkedAt ? t("conn.checkedAt", { when: agoText(r.checkedAt, now) }) : r.state === "checking" ? "" : t("conn.neverChecked")}</small>}
       </div>
     </div>
   );

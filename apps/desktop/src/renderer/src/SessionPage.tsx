@@ -26,8 +26,9 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const st = useStore();
   const { events, draft } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
+  // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
   const { card } = layoutOf({ ...st, listed });
-  const info = card !== "hidden";
+  const info = !listed && card !== "hidden";
   const [settings, setSettings] = useState(false);
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
   const [changesOf, setChangesOf] = useState("");
@@ -74,7 +75,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           <Icon name="gear" />
         </button>
         {/* A toolbar button as the sidebar's toggle is, highlighted while the list shows. */}
-        <button
+        {!listed && <button
           className={`tb ${info ? "on" : ""}`}
           title={t(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={t("page.info")}
@@ -82,9 +83,9 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           onClick={() => setCard(st, !info, listed)}
         >
           <Icon name="sidebar" className="flip" />
-        </button>
+        </button>}
       </div>
-      <div className={`dwrap ${card === "docked" ? "dock" : ""}`}>
+      <div className={`dwrap ${info && card === "docked" ? "dock" : ""}`}>
         <div className="dmain">
           <Chat key={s.sessionId} s={s} events={events} draft={draft} />
           {changes && <Changes key={s.sessionId} s={s} />}

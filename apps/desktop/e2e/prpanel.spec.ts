@@ -28,7 +28,7 @@ test("the pull request's failed checks first and its review comments, each hande
   const { app, page } = await launch();
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "修登录页");
-  const section = (await settings(page)).getByRole("complementary", { name: "拉取请求" });
+  const section = (await settings(page)).getByRole("complementary", { name: "更多" });
   // GitHub is asked only once the owner asks.
   const ghLog = () => {
     try {
@@ -70,7 +70,7 @@ test("the pull request's failed checks first and its review comments, each hande
   await snap(page, "190-fix-sent");
 
   // The comment chosen, quoted with its file:line and link.
-  await (await settings(page)).getByRole("complementary", { name: "拉取请求" }).getByRole("button", { name: /#7 Fix the login page/ }).click();
+  await (await settings(page)).getByRole("complementary", { name: "更多" }).getByRole("button", { name: /#7 Fix the login page/ }).click();
   const again = page.getByRole("dialog", { name: "拉取请求 #7" });
   await again.getByRole("checkbox").check();
   await again.getByRole("button", { name: "把选中的意见交给 agent（1）" }).click();
@@ -102,7 +102,7 @@ test("「让 agent 开 PR」: the message shown to edit first; sending pushes th
     }
   };
   expect(pushed()).toBe(false);
-  const section = (await settings(page)).getByRole("complementary", { name: "拉取请求" });
+  const section = (await settings(page)).getByRole("complementary", { name: "更多" });
   await section.getByRole("button", { name: "查看拉取请求" }).click();
   await expect(section).toContainText("这个分支还没有拉取请求。", { timeout: 30_000 });
   await section.getByRole("button", { name: "让 agent 开 PR" }).click();

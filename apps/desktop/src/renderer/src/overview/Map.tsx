@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import type { Client, Machine, QueryWorkResponse } from "@aide/proto/local";
+import type { Client, Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
-import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, longLived, machineConnections, monthDay, projectTitle, sameDay, todayStats, tokensText, usageYear } from "@aide/core";
+import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, longLived, machineConnections, monthDay, projectTitle, sameDay, todayStats } from "@aide/core";
 import { AgentLogo, agentName, kindNamed, Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt } from "../components";
@@ -183,7 +183,7 @@ export function sessionKeys(s: Session): string[] {
  * Working Now narrows to the sessions through it), onPick toggles it ("" for
  * none).
  */
-export function LinkMap({ pick, onPick, now, usage }: { pick: string; onPick: (key: string) => void; now: Date; usage: QueryWorkResponse | null }) {
+export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: string) => void; now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const live = useMemo(() => st.sessions.filter(liveOnMap), [st.sessions]);
@@ -316,7 +316,7 @@ export function LinkMap({ pick, onPick, now, usage }: { pick: string; onPick: (k
     <div className={`lmap ${lit ? "focus" : ""}`}>
       <div className="lmap-top">
         <b>{t("map.title")}</b>
-        <Today now={now} usage={usage} running={running.length > 0} />
+        <Today now={now} running={running.length > 0} />
       </div>
       <div className="lmap-box" ref={box} style={{ height: L.H * scale }}>
         <div className="lmap-stage" style={{ width: W, height: L.H, transform: `scale(${scale})` }}>
@@ -556,12 +556,11 @@ function Node({ n, className, pinned, label, onFocus, onClick, onMenu, children 
   );
 }
 
-/** The map's headline: today's sessions, how they ended, and the tokens they used; the dot beats while one runs. */
-function Today({ now, usage, running }: { now: Date; usage: QueryWorkResponse | null; running: boolean }) {
+/** The map's headline: today's sessions and how they ended; the dot beats while one runs. Today's tokens are Usage's to say (工单 #193). */
+function Today({ now, running }: { now: Date; running: boolean }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const n = todayStats(st.sessions, now);
-  const tokens = useMemo(() => (usage ? usageYear(usage, now).today : null), [usage, now]);
   return (
     <span className={`lmap-pill ${running ? "" : "quiet"}`} role="status" aria-label={t("map.today")}>
       <i />
@@ -572,7 +571,6 @@ function Today({ now, usage, running }: { now: Date; usage: QueryWorkResponse | 
         values={{ done: n.done, failed: n.failed }}
         components={{ b: <b />, bad: <b className={n.failed ? "bad" : ""} /> }}
       />
-      {tokens !== null && <> · <b>{tokensText(tokens)}</b> tokens</>}
     </span>
   );
 }

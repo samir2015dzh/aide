@@ -51,6 +51,8 @@
 .ag-page{display:flex;flex-direction:column;gap:13px}
 .ag-page .ag-group{margin:8px 14px 6px}
 .ag-page .ag-add{margin-top:8px}
+/* Adding a project and, on a bot's settings, changing which it may use: side by side, apart (工单 #193). */
+.ag-adds{display:flex;flex-wrap:wrap;column-gap:20px}
 .ag-hero{display:flex;align-items:center;gap:13px}
 .ag-hero .ag-text b{font-size:15px}
 .ag-set{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 8px 5px 12px;font-size:12.5px}

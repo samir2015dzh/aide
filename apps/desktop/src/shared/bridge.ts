@@ -19,6 +19,8 @@ export type Command =
   | "dsh"
   /** The Claude desktop app's Claude Code sessions (an Agent page's link). */
   | "claude"
+  /** A bot's settings page, by its roster key (工单 #193: a machine's agent page links to them). */
+  | `botSettings:${string}`
   /** A room's page, from its notification (工单 #69): "room:<host machine>/<room>". */
   | `room:${string}`;
 
@@ -66,7 +68,7 @@ export type Bridge = {
   /** Whether this window has the focus: now, and whenever it changes. */
   onWindowFocus(cb: (focused: boolean) => void): () => void;
   /** Shows the main window with its session list narrowed to a grant (its client id) or a machine; on a session; or on DeepSeek Harness's own sessions. */
-  showInMain(filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true }): void;
+  showInMain(filter: { grant: string } | { machine: string } | { session: string } | { dsh: true } | { claude: true } | { botSettings: string }): void;
   /** Shows the main window joining the owner as a trusted device (a machine only becoming one). */
   showUpgrade(): void;
   /** Windows: shows the app menu at x, y (the window's menu bar stays hidden). */

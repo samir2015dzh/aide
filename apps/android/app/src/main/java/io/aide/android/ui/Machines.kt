@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -45,7 +44,6 @@ import io.aide.android.model.instantOrNull
 import io.aide.android.model.machineKind
 import io.aide.android.model.partTitle
 import io.aide.android.model.pausedUntil
-import io.aide.android.model.usageResetAt
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -117,11 +115,11 @@ private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT
 /**
  * What a coding agent's bot page keeps of it (工单 #57, from the machine page's entry, 工单 #53): what its state means,
  * its parts (Claude Desktop and the command line, DSH's bridge plugin) and its account (DSH's DeepSeek), said quietly
- * without a second state; signing it in from here (工单 #51); its pause and Manage — paused, no new session starts
- * with it there, those under way run on, nothing is removed.
+ * without a second state; signing it in from here (工单 #51); whether it is paused, and the way to its bot's settings,
+ * where pausing and hiding it live (工单 #193: one home; checking again is the machine's, once, under its agents).
  */
 @Composable
-internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}) {
+internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}, openSettings: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val now = Instant.now()
     Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -153,8 +151,7 @@ internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSess
         if (e.login) ClaudeLogin(model, m)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(e.checkedAt?.let { t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测") } ?: "", style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.weight(1f))
-            if (m.online) PlainButton(onClick = { scope.launch { model.recheck(m.machineId) } }) { Text(t("Check again", "重新检测")) }
-            e.status?.let { a -> if (m.online) ManageMenu(model, m, a) }
+            PlainButton(onClick = openSettings, contentPadding = PaddingValues(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Text(t("Settings", "设置")) }
         }
     }
 }
@@ -239,31 +236,5 @@ private fun PauseLine(a: AgentStatus) {
         a.pause != null && until != null -> Text(t("Paused · resumes ${whenFormat.format(until)}", "已暂停 · ${whenFormat.format(until)} 自动恢复"), style = MaterialTheme.typography.bodySmall, color = Warning)
         a.pause != null -> Text(t("Paused", "已暂停"), style = MaterialTheme.typography.bodySmall, color = Warning)
         else -> instantOrNull(a.autoResumedAt)?.let { Text(t("Last resumed by itself at ${whenFormat.format(it)}", "上次于 ${whenFormat.format(it)} 到点自动恢复"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-/** Pause (until resumed, or until Claude's usage resets where the machine read when), resume, or hide it. */
-@Composable
-private fun ManageMenu(model: AppModel, m: Machine, a: AgentStatus) {
-    val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
-    Box {
-        PlainButton(onClick = { asking = true }, contentPadding = PaddingValues(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Text(t("Manage", "管理")) }
-        fun act(block: suspend () -> Unit) {
-            asking = false
-            scope.launch { block() }
-        }
-        IosMenu(asking, { asking = false }, buildList {
-            if (a.pause != null) {
-                add(MenuEntry(t("Resume", "恢复")) { act { model.setAgentPaused(m.machineId, a.name, false) } })
-            } else {
-                add(MenuEntry(t("Pause until I resume it", "暂停，直到我恢复")) { act { model.setAgentPaused(m.machineId, a.name, true) } })
-                usageResetAt(a, Instant.now())?.let { r ->
-                    add(MenuEntry(t("Pause until usage resets (${whenFormat.format(r)})", "暂停到额度重置（${whenFormat.format(r)}）")) { act { model.setAgentPaused(m.machineId, a.name, true, r.toString()) } })
-                }
-            }
-            // Hiding is separate from pausing: it only takes the entry out of the list (desktop: Hide from the List).
-            add(MenuEntry(t("Hide from the list", "从列表中隐藏")) { act { model.setAgentHidden(m.machineId, a.name, true) } })
-        })
     }
 }

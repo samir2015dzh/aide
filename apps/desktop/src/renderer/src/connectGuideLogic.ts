@@ -100,16 +100,12 @@ export function fixes(line: Line, d: Detected, seen = false): string[] {
 export const installs: Partial<Record<Line, string>> = { antigravity: "antigravity-acp" };
 
 /**
- * "Before you start", as keys of the connect texts. Antigravity's say how each thing stands on the machine now (工单 #133
- * P05: "signed in" stated outright beside "not detected"), and keep apart its server, which Aide installs, and its
- * sign-in, which only its owner can give.
+ * "Before you start", as keys of the connect texts: what must be there before the guide can help, the same whatever
+ * the machine says now (工单 #193: how it stands is the status line's to say, once). Antigravity's keep apart its server,
+ * which Aide installs, and its sign-in, which only its owner can give.
  */
-export function needs(line: Line, d: Detected, seen = false): string[] {
-  if (line === "antigravity") {
-    const server = d === "missing" || d === "appOnly" ? "needServerMissing" : d === "broken" ? "needServerBroken" : d === "offline" || d === "checking" ? "needServer" : "needServerOk";
-    const signIn = d === "ready" ? "needSignInOk" : d === "signIn" ? (seen ? "needSignInSeen" : "needSignInMissing") : d === "unconfirmed" ? "needSignInUnconfirmed" : d === "offline" || d === "checking" ? "needSignIn" : "needSignInLater";
-    return [`antigravity.${server}`, `antigravity.${signIn}`];
-  }
+export function needs(line: Line): string[] {
+  if (line === "antigravity") return ["antigravity.needServer", "antigravity.needSignIn"];
   return line === "codex" || line === "custom" ? [`${line}.need1`, `${line}.need2`] : [`${line}.need1`, `${line}.need2`, `${line}.need3`];
 }
 

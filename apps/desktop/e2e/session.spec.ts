@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cli, fixture, launch, onWindows, snap, thisComputer, sessionList, navTo } from "./app";
+import { cli, fixture, launch, onWindows, snap, thisComputer, sessionList, navTo, openFromSearch } from "./app";
 
 // The session page: the conversation, the changes, the info panel, and the
 // control area where the owner answers the agent or stops it.
@@ -168,7 +168,10 @@ test("the session's review opens from under its card, as Markdown, with the sugg
   await page.setViewportSize({ width: 1440, height: 800 });
   await open(page, "写 hello");
   await settings(page);
-  const review = page.getByRole("complementary", { name: "复盘" });
+  // Its links are rows under one heading (工单 #193), not a section each.
+  const review = page.getByRole("complementary", { name: "更多" });
+  await expect(page.getByRole("complementary", { name: "复盘" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "拉取请求" })).toHaveCount(0);
   await review.getByRole("button", { name: "复盘这个任务" }).click();
   // The machine's review of the session's events, as it goes into a delivery record.
   const dialog = page.getByRole("dialog", { name: "复盘" });
@@ -191,6 +194,16 @@ test("the session's settings are in a menu with what a glance needs; its list is
   const card = page.getByRole("complementary", { name: "任务信息" });
   const list = page.getByRole("complementary", { name: "会话列表" });
   const toggle = page.getByRole("button", { name: "会话列表", exact: true });
+  // Opened from the task column, the sessions to switch to are that column: no second list on the right, nor its
+  // toggle or its 新会话 (工单 #193).
+  await expect(page.getByRole("list", { name: "任务" })).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await expect(toggle).toHaveCount(0);
+  await snap(page, "session-task-column");
+  // Opened from anywhere else (the search), the list is beside it.
+  await navTo(page, /^概览/);
+  await openFromSearch(page, "写 hello");
+  await expect(page.getByRole("heading", { name: "写 hello" })).toBeVisible();
   await expect(list).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   // The settings show only when asked for (工单 #90).
@@ -263,8 +276,8 @@ test("the session's settings are in a menu with what a glance needs; its list is
   const log = (await page.getByRole("log", { name: "对话" }).boundingBox())!;
   expect(log.x + log.width).toBeLessThanOrEqual(c.x);
 
-  // The toggle is a toolbar button the size of the list's view options, highlighted only while the info shows.
-  const left = (await page.getByRole("button", { name: "视图选项" }).boundingBox())!;
+  // The toggle is a toolbar button the size of the settings' gear beside it, highlighted only while the info shows.
+  const left = (await page.getByRole("button", { name: "会话设置" }).boundingBox())!;
   const right = (await toggle.boundingBox())!;
   expect([right.width, right.height]).toEqual([left.width, left.height]);
   const fill = () => toggle.evaluate((el) => getComputedStyle(el).backgroundColor);

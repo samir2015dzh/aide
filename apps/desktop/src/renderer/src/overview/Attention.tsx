@@ -1,14 +1,14 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
-import { dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure } from "@aide/core";
+import { dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, teamState } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
 import { archive, senderLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
-import { QuickAnswer, useTeam } from "../team";
+import { QuickAnswer } from "../team";
 
 const day = 86_400_000;
 
@@ -21,6 +21,18 @@ export function expiringClients(st: Store, now: Date): Client[] {
 }
 
 /**
+ * What waits on the owner, as "Needs You" lists it: machines kept from working, sessions that ask or whose turn failed,
+ * grants about to expire (a machine only, its own health and sessions). Its count is the overview's tile and the
+ * sidebar's mark (工单 #193): one number for one list.
+ */
+export function needsYou(st: Store, now: Date) {
+  const team = teamState(st.sessions);
+  const expiring = st.status?.machineOnly ? [] : expiringClients(st, now);
+  const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
+  return { sick, waiting: team.waiting, failed: team.failed, expiring, count: sick.length + team.waiting.length + team.failed.length + expiring.length };
+}
+
+/**
  * "Needs You": what waits on the owner. Machines kept from working first;
  * then the sessions that ask a question, answered here when one click can
  * (docs/her-team.md §14.4), and those whose turn failed; then grants about
@@ -30,10 +42,7 @@ export function expiringClients(st: Store, now: Date): Client[] {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const owner = !st.status?.machineOnly;
-  const expiring = owner ? expiringClients(st, now) : [];
-  const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
-  const team = useTeam();
+  const { sick, waiting, failed, expiring, count } = needsYou(st, now);
   // A failed session being retried or archived: its buttons wait for the answer, so a second click sends nothing.
   // inflight is checked at the click, before React shows busy.
   const inflight = useRef(new Set<string>());
@@ -47,7 +56,6 @@ export function Attention({ now }: { now: Date }) {
       setBusy(new Set(inflight.current));
     });
   };
-  const count = sick.length + team.waiting.length + team.failed.length + expiring.length;
   if (count === 0) return null;
   return (
     <section id="ov-attention" aria-label={t("attention.title")}>
@@ -62,7 +70,7 @@ export function Attention({ now }: { now: Date }) {
             )}
           </Row>
         ))}
-        {team.waiting.map((s) => {
+        {waiting.map((s) => {
           const q = pendingQuestion(s);
           const words = q?.items.map((i) => i.text || i.header).filter(Boolean).join(" ");
           return (
@@ -72,7 +80,7 @@ export function Attention({ now }: { now: Date }) {
             </Row>
           );
         })}
-        {team.failed.map((s) => {
+        {failed.map((s) => {
           const canRetry = s.createdBy === "owner" && (!s.progress?.lastFailure || retryableFailure(s.progress.lastFailure.kind));
           const pending = busy.has(s.sessionId);
           return (

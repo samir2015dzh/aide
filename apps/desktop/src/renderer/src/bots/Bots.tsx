@@ -659,7 +659,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
             <span className="muted">{t("conv.startedAt", { when: listTime(new Date(Number(current.createdAt?.seconds ?? 0n) * 1000), now) })}</span>
           </>
         ) : (
-          <span className="conv-head-k">{t(convs.open.length ? "conv.nextIsNew" : "conv.firstIsNew")}</span>
+          <span className="conv-head-k">{t(convs.open.length || convs.archived.length ? "conv.nextIsNew" : "conv.firstIsNew")}</span>
         )}
         <button
           ref={allBtnRef}
@@ -746,9 +746,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               <div className="conv-count-hint">{t("conv.countHint", { shown: shownCount, total: totalConvs, detail: countDetail })}</div>
             )}
           </div>
-        ) : (
-          <div className="bot-empty">{t("bots.noWork", { name: b.name })}</div>
-        )}
+        ) : null /* No conversation yet: the line above says so, once (工单 #193); its other work is in the list. */}
       </div>
       <Composer
         value={text}

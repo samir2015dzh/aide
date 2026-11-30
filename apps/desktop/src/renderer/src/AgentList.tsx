@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
 import { AgentProblem, type ACPRegistryEntry, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
-import { withCatalogModels, agentEntry, agoText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type MachineConnections } from "@aide/core";
+import { withCatalogModels, agentEntry, agoText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type ConnRow, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
@@ -67,6 +67,23 @@ function BrokenState({ a }: { a: AgentStatus }) {
   );
 }
 
+/** A connection row says more than its entry's state and when it was checked: a note, what it lacks, or a fix here. */
+function adds(r: ConnRow, m: Machine): boolean {
+  if (r.note || r.lacks) return true;
+  switch (r.fix) {
+    case "prepareBridge":
+    case "installBridge":
+    case "claudeCLI":
+    case "claudeLogin":
+    case "agentLogin":
+      return true;
+    case "signIn":
+      return r.id === "claude-desktop" && m.local;
+    default:
+      return false;
+  }
+}
+
 /** Claude Code and Codex first, then the order Aide lists them in. */
 const order = (name: string) => codingAgentIds.indexOf(name);
 
@@ -109,15 +126,20 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
   const details = (name: string, why = false) => {
     const e = entry(name);
     // An agent that can't run says why in its own words above (whyBroken): its one row doesn't say it again. Claude's
-    // rows always say which part they are (Claude Desktop, the command line), even with the command line alone.
+    // command line alone is its one row too (工单 #193): the entry's state above is its state.
     const rows = why && e?.rows.length === 1 ? [{ ...e.rows[0], lacks: undefined }] : e?.rows;
-    return e && rows ? (
+    if (!e || !rows) return null;
+    const bare = rows.length === 1;
+    // A bare row with nothing but when it was checked adds nothing to the entry (工单 #193): not shown.
+    if (bare && !adds(rows[0], m)) return null;
+    return (
       <div className="ag-conn">
-        {rows.map((r) => (
-          <ConnRowView key={r.id} r={r} m={m} recheck={recheck} logo={false} bare={rows.length === 1 && name !== "claude"} part />
+        {/* When the machine checked them, once for the entry: on its last row. */}
+        {rows.map((r, i) => (
+          <ConnRowView key={r.id} r={r} m={m} recheck={recheck} logo={false} bare={bare} part when={i === rows.length - 1} />
         ))}
       </div>
-    ) : null;
+    );
   };
   // Its one state in the words every page uses (工单 #56: the roster, Hand Work To, the counts, the map).
   const stateOf = (name: string) => {
@@ -390,9 +412,11 @@ const logins: Record<string, { key: TerminalCommand; text: string }> = {
  * An agent's page on a machine, opened from its row: signing in when it
  * isn't, the model, reasoning effort, (Codex) speed and (ACP agents) mode its
  * sessions run with when the agent starting one names no model, and the
- * projects it may work in.
+ * projects it may work in. home: those are set on its bot's settings (工单 #193:
+ * one home for each control), so the machine's page says how it stands there and
+ * links to them instead.
  */
-export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: string; bare?: boolean }) {
+export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent: string; bare?: boolean; home?: { name: string; open: () => void } }) {
   const { t } = useTranslation("firstrun");
   const st = useStore();
   const a = m.status?.agents.find((x) => x.name === agent);
@@ -447,6 +471,12 @@ export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: strin
               </span>
             ))}
           </span>
+          {/* Which program the machine runs: what this page is for once its settings live on its bot's (工单 #193). */}
+          {home && a?.binary && (
+            <span className="mono ag-path" title={a.binary}>
+              {shortPath(a.binary)}
+            </span>
+          )}
         </span>
       </div>}
       {a && broken(a) && <p className="ag-why">{whyBroken(a, t)}</p>}
@@ -480,9 +510,18 @@ export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: strin
           )}
         </div>
       )}
-      {a && (withCatalogModels(a).models.length > 0 || a.modes.length > 0) && <Defaults a={withCatalogModels(a)} m={m} />}
-      {a && a.modelCatalogs.length > 0 && <ModelCatalogs a={a} />}
-      <section aria-label={t("prepare.projectsHead")}>
+      {home && (
+        <div className="fgroup">
+          <button className="frow act" onClick={home.open}>
+            {t("prepare.changeIn", { bot: home.name })}
+            <Icon name="chevR" className="sm chev" />
+          </button>
+        </div>
+      )}
+      {home && <p className="ag-note">{t("prepare.changeInNote")}</p>}
+      {a && !home && (withCatalogModels(a).models.length > 0 || a.modes.length > 0) && <Defaults a={withCatalogModels(a)} m={m} />}
+      {a && !home && a.modelCatalogs.length > 0 && <ModelCatalogs a={a} />}
+      {!home && <section aria-label={t("prepare.projectsHead")}>
         <div className="ag-group">{t("prepare.projectsHead")}</div>
         {mine.length > 0 && (
           <div className="ag-prjs">
@@ -491,12 +530,21 @@ export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: strin
             ))}
           </div>
         )}
-        <button className="ag-add" onClick={add} disabled={busy || (!m.online && !m.local)}>
-          <Icon name="plus" />
-          {busy ? t("prepare.adding") : t("prepare.addProject")}
-        </button>
-      </section>
-      {a && !bare && <PauseSection a={a} m={m} />}
+        <div className="ag-adds">
+          <button className="ag-add" onClick={add} disabled={busy || (!m.online && !m.local)}>
+            <Icon name="plus" />
+            {busy ? t("prepare.adding") : t("prepare.addProject")}
+          </button>
+          {/* On its bot's settings, which of the machine's projects it may use is changed here too, with its list. */}
+          {bare && (
+            <button className="ag-add" onClick={() => st.set({ sheet: { kind: "agentScope", machineId: m.machineId, agent } })}>
+              <Icon name="edit" />
+              {t("prepare.changeScope")}
+            </button>
+          )}
+        </div>
+      </section>}
+      {a && !bare && !home && <PauseSection a={a} m={m} />}
       {/* The owner's say over a listing they don't trust (SetAgentHidden): hiding only, as nothing here can be edited. */}
       {/* The Claude app's own sessions, and DSH's (those opened in DSH Desktop), are on their bot's page (工单 #76). */}
       {!bare && (agent === "claude" || agent === "deepseek") && (
@@ -511,7 +559,7 @@ export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: strin
         </section>
       )}
       {/* The owner's say over a listing they don't trust (SetAgentHidden): hiding only, as nothing here can be edited. */}
-      {a && !a.hidden && !bare && (
+      {a && !a.hidden && !bare && !home && (
         <section className="ag-hide" aria-label={t("prepare.hide")}>
           <div className="fgroup">
             <button className="frow act danger" onClick={() => void st.run(() => local.setAgentHidden({ machineId: m.machineId, agent, hidden: true }))}>

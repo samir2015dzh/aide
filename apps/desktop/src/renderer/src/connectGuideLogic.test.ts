@@ -110,16 +110,10 @@ test("#122 onboarding prompts include keepalive, 3-platform inbox watching, and 
   assert.ok(enConnect.assistants.connectedBody.includes("keepalive") && enConnect.assistants.connectedBody.includes("inbox watching"));
 });
 
-test("needs: Antigravity's say how its server and sign-in stand now, the sign-in apart as its owner's (工单 #133)", () => {
-  assert.deepEqual(needs("antigravity", "missing"), ["antigravity.needServerMissing", "antigravity.needSignInLater"]);
-  assert.deepEqual(needs("antigravity", "appOnly"), ["antigravity.needServerMissing", "antigravity.needSignInLater"]);
-  assert.deepEqual(needs("antigravity", "broken"), ["antigravity.needServerBroken", "antigravity.needSignInLater"]);
-  assert.deepEqual(needs("antigravity", "signIn"), ["antigravity.needServerOk", "antigravity.needSignInMissing"]);
-  assert.deepEqual(needs("antigravity", "unconfirmed"), ["antigravity.needServerOk", "antigravity.needSignInUnconfirmed"]);
-  assert.deepEqual(needs("antigravity", "ready"), ["antigravity.needServerOk", "antigravity.needSignInOk"]);
-  assert.deepEqual(needs("antigravity", "checking"), ["antigravity.needServer", "antigravity.needSignIn"]);
-  assert.deepEqual(needs("codex", "missing"), ["codex.need1", "codex.need2"]);
-  assert.deepEqual(needs("deepseek", "ready"), ["deepseek.need1", "deepseek.need2", "deepseek.need3"]);
+test("needs: what must be there first, the same whatever the machine says now; Antigravity's sign-in apart as its owner's (工单 #133, #193)", () => {
+  assert.deepEqual(needs("antigravity"), ["antigravity.needServer", "antigravity.needSignIn"]);
+  assert.deepEqual(needs("codex"), ["codex.need1", "codex.need2"]);
+  assert.deepEqual(needs("deepseek"), ["deepseek.need1", "deepseek.need2", "deepseek.need3"]);
   assert.deepEqual(installs, { antigravity: "antigravity-acp" });
 });
 
@@ -133,6 +127,4 @@ test("signed out by its last run: said so, and a test run comes first", () => {
   assert.equal(stateKey("signIn", seen, "antigravity"), "state.signInSeen");
   assert.deepEqual(fixes("antigravity", "signIn", true), ["fix.retest", "antigravity.fixSignIn", "fix.checkAgain"]);
   assert.deepEqual(fixes("antigravity", "signIn"), ["antigravity.fixSignIn", "fix.checkAgain"]);
-  assert.deepEqual(needs("antigravity", "signIn", true), ["antigravity.needServerOk", "antigravity.needSignInSeen"]);
-  assert.deepEqual(needs("antigravity", "unconfirmed"), ["antigravity.needServerOk", "antigravity.needSignInUnconfirmed"]);
 });

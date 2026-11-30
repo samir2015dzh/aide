@@ -100,12 +100,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        val working = all.inProgress.size
-        // Fluent Home tab (工单 #106): overview, needs you, and live task feed on the default opening screen.
-        PageTitle(t("Home", "首页"), collapsed = list.collapsed(), summary = listOfNotNull(
-            all.needsYou.size.takeIf { it > 0 }?.let { t("$it need you", "$it 个等你处理") },
-            t("$working at work", "$working 个进行中"),
-        ).joinToString(" · "))
+        // Fluent Home tab (工单 #106): overview, needs you, and live task feed on the default opening screen. Its
+        // counts are the Overview's tiles, said there once (工单 #193): no summary under the title repeats them.
+        PageTitle(t("Home", "首页"), collapsed = list.collapsed())
         SyncLine(model)
         MachineFilter(world, picked) { picked = it }
         // Pulled down: read again now (the Watch keeps the list current otherwise).

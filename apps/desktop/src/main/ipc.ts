@@ -44,8 +44,8 @@ const terminalCommands: Record<TerminalCommand, string> = {
 export function registerIPC() {
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
   ipcMain.on("room-open", (e, id: unknown) => trusted(e) && setRoomOpen(typeof id === "string" ? id : ""));
-  // From the settings window: the main window's search, narrowed to a grant or a machine; a session; DSH's own sessions; the Claude app's.
-  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; dsh?: unknown; claude?: unknown }) => {
+  // From the settings window: the main window's search, narrowed to a grant or a machine; a session; DSH's own sessions; the Claude app's; a bot's settings.
+  ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; dsh?: unknown; claude?: unknown; botSettings?: unknown }) => {
     if (!trusted(e) || typeof f !== "object" || f === null) return;
     const c: Command | undefined =
       typeof f.grant === "string"
@@ -58,7 +58,9 @@ export function registerIPC() {
               ? "dsh"
               : f.claude === true
                 ? "claude"
-                : undefined;
+                : typeof f.botSettings === "string"
+                  ? `botSettings:${f.botSettings}`
+                  : undefined;
     if (!c) return;
     command(c);
   });

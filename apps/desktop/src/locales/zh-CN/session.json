@@ -163,7 +163,8 @@
     "modeMenu": "权限档",
     "modeHint": "会话运行中也能改：下一次工具调用起按新档判",
     "modeFixed": "DSH 在开会话时选定权限档，之后不能改：要换档请开新会话",
-    "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它"
+    "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它",
+    "more": "更多"
   },
   "insights": {
     "title": "复盘",
@@ -174,7 +175,6 @@
   },
   "checkpoints": {
     "title": "检查点",
-    "loading": "正在读取检查点…",
     "disabled": "当前项目未启用检查点",
     "empty": "尚无检查点，每轮结束后自动保存",
     "turn": "第 {{turn}} 轮",
@@ -228,7 +228,6 @@
     "gone": "现在取不到这张图片（机器不在线，或已不再保存它）"
   },
   "pr": {
-    "title": "拉取请求",
     "show": "查看拉取请求",
     "loading": "正在用这台机器的 gh 查看 GitHub…",
     "ghMissing": "这台机器上找不到 GitHub CLI（gh）：在那台机器上安装 gh，再运行 gh auth login 登录。",

@@ -202,7 +202,10 @@
       "qoder": "Qoder’s coding agent command line (qodercli).",
       "codebuddy": "Tencent Cloud’s official CodeBuddy Code coding agent.",
       "grok": "xAI’s official Grok coding agent command line."
-    }
+    },
+    "changeIn": "Change in {{bot}} Settings",
+    "changeScope": "Change What It Can Use",
+    "changeInNote": "Its default model, projects, pausing and hiding are changed there."
   },
   "erased": {
     "done": "Aide erased everything",

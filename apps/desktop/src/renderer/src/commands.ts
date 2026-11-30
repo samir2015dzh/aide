@@ -30,7 +30,7 @@ export function useCommands(listed = false) {
           answerable: pendingQuestion(s) !== undefined,
           archivable: isArchivable(s),
           archived: s.status === SessionStatus.ARCHIVED,
-          inspector: layoutOf({ ...st, listed }).card !== "hidden",
+          inspector: !listed && layoutOf({ ...st, listed }).card !== "hidden",
           grant: s.createdBy,
           grantLabel: grantLabel(st, s),
           project: s.projectId,
@@ -68,7 +68,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
     case "nextActive":
       return next(st, isActive);
     case "toggleInspector":
-      return s && setCard(st, layoutOf({ ...st, listed }).card === "hidden", listed);
+      // With the task column beside the session there is no list on the right to show (工单 #193).
+      return s && !listed && setCard(st, layoutOf({ ...st, listed }).card === "hidden", listed);
     case "toggleSidebar":
       return setSidebar(st, layoutOf({ ...st, listed }).sidebar === "hidden");
     case "newGrant":
@@ -102,6 +103,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
   switch (verb) {
     case "open":
       return open(st, arg);
+    case "botSettings":
+      return st.set({ selection: { kind: "bot", key: arg, pane: "settings" } });
   }
 }
 

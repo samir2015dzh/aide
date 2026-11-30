@@ -12,7 +12,7 @@ import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
 import { local } from "./api";
 import { Icon } from "./icons";
-import { expiringClients } from "./overview/Attention";
+import { needsYou } from "./overview/Attention";
 import { keys } from "./platform";
 import { useNow, useStore, type Store } from "./store";
 import { ConnectLink, StateText, useStateView } from "./components";
@@ -140,10 +140,9 @@ export function TaskColumn() {
   );
 }
 
-/** What the overview's marks say: something needs the owner, and how many sessions run. */
+/** What the overview's marks say: how many things need the owner (as many as "Needs You" lists), and how many sessions run. */
 export function overviewMarks(st: Store, now: Date) {
-  const team = teamState(st.sessions);
-  return { waits: team.waiting.length + expiringClients(st, now).length, running: team.running.length };
+  return { waits: needsYou(st, now).count, running: teamState(st.sessions).running.length };
 }
 
 /** A small ring that turns: something is at work. */

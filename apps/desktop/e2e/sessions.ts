@@ -27,3 +27,16 @@ export async function sessionList(page: Page): Promise<Locator> {
   await list.waitFor();
   return list;
 }
+
+/**
+ * Opens a session from the ⌘K palette, so no task column stands beside it and the session's own list on the right does
+ * (工单 #193: with the task column there, that list is not shown again).
+ */
+export async function openFromSearch(page: Page, title: string): Promise<void> {
+  await page.locator(".side-top").getByRole("button", { name: /^(搜索|Search)$/ }).first().click();
+  const palette = page.getByRole("dialog", { name: /^(搜索任务|Search Tasks)$/ });
+  await palette.getByRole("textbox").first().fill(title);
+  await palette.getByRole("option", { selected: true }).filter({ hasText: title }).waitFor();
+  await page.keyboard.press("Enter");
+  await palette.waitFor({ state: "detached" });
+}
