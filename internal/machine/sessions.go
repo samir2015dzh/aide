@@ -2741,7 +2741,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		}
 	}
 	tc := &sessionv1.TurnCompleted{Turn: turn, Result: e.Text, IsError: e.IsError,
-		Usage: &sessionv1.Usage{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens, CostUsd: costUSD, CostEstimated: costEstimated},
+		Usage: &sessionv1.Usage{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens, CostUsd: costUSD, CostEstimated: costEstimated,
+			ContextTokens: e.Usage.ContextTokens},
 		Shown: s.keepShown(id, workDir, shown)}
 	if e.IsError {
 		f := e.Failure
@@ -2813,6 +2814,9 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	p.Usage.CostUsd += tc.Usage.CostUsd
 	if tc.Usage.CostEstimated {
 		p.Usage.CostEstimated = true
+	}
+	if tc.Usage.ContextTokens > 0 { // the latest, not a sum; a turn that says none leaves the context as it was
+		p.Usage.ContextTokens = tc.Usage.ContextTokens
 	}
 	p.LastFailure = tc.Failure
 	l.row.Result = e.Text

@@ -275,6 +275,10 @@ type Usage struct {
 	InputTokens  uint64
 	OutputTokens uint64
 	CostUSD      float64
+	// ContextTokens is how full the context is: the prompt of the turn's
+	// last model request (cached tokens included); 0 when the agent does
+	// not say. Not a sum: the turn's input counts every request.
+	ContextTokens uint64
 }
 
 // Event is a normalized provider event.

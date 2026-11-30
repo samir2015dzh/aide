@@ -1391,6 +1391,11 @@ type Usage struct {
 	// True when cost_usd was estimated from open model pricing data (工单 #114)
 	// rather than reported by the agent; UI must label it as an estimate.
 	CostEstimated bool `protobuf:"varint,4,opt,name=cost_estimated,json=costEstimated,proto3" json:"cost_estimated,omitempty"`
+	// How full the agent's context is: the prompt of the turn's last model
+	// request (cached tokens included), what a context meter shows; 0 when
+	// the agent does not say. Not a sum like the fields above: in
+	// SessionProgress.usage it is the latest turn's that said it.
+	ContextTokens uint64 `protobuf:"varint,5,opt,name=context_tokens,json=contextTokens,proto3" json:"context_tokens,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1451,6 +1456,13 @@ func (x *Usage) GetCostEstimated() bool {
 		return x.CostEstimated
 	}
 	return false
+}
+
+func (x *Usage) GetContextTokens() uint64 {
+	if x != nil {
+		return x.ContextTokens
+	}
+	return 0
 }
 
 type SessionProgress struct {
@@ -7160,12 +7172,13 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\n" +
 	"insertions\x18\x02 \x01(\rR\n" +
 	"insertions\x12\x1c\n" +
-	"\tdeletions\x18\x03 \x01(\rR\tdeletions\"\x91\x01\n" +
+	"\tdeletions\x18\x03 \x01(\rR\tdeletions\"\xb8\x01\n" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x04R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x04R\foutputTokens\x12\x19\n" +
 	"\bcost_usd\x18\x03 \x01(\x01R\acostUsd\x12%\n" +
-	"\x0ecost_estimated\x18\x04 \x01(\bR\rcostEstimated\"\xae\x04\n" +
+	"\x0ecost_estimated\x18\x04 \x01(\bR\rcostEstimated\x12%\n" +
+	"\x0econtext_tokens\x18\x05 \x01(\x04R\rcontextTokens\"\xae\x04\n" +
 	"\x0fSessionProgress\x12\x1d\n" +
 	"\n" +
 	"turn_count\x18\x01 \x01(\rR\tturnCount\x12\x14\n" +

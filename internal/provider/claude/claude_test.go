@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -192,6 +193,43 @@ func TestSteerAfterLastToolIsOneTurn(t *testing.T) {
 	}
 	if err := s.Steer(context.Background(), provider.Input{Text: "late"}); err == nil {
 		t.Fatal("steer between turns must fail")
+	}
+}
+
+// A turn's result adds up all its model requests; how full the context is
+// comes from the main conversation's last request alone (input and cache),
+// not a subagent's and not the sum.
+func TestTurnContextIsLastRequest(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	say := func(in, create, read int, parent string) string {
+		return fmt.Sprintf(`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"x"}],"usage":{"input_tokens":%d,"cache_creation_input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":7}},"parent_tool_use_id":%s}'`, in, create, read, parent) + "\n"
+	}
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		say(5, 1000, 60000, "null") + say(3, 200, 61000, "null") + say(9, 9000, 0, `"toolu_1"`) +
+		`echo '{"type":"result","subtype":"success","result":"x","usage":{"input_tokens":17,"cache_creation_input_tokens":10200,"cache_read_input_tokens":121000,"output_tokens":21}}'` + "\nsleep 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for {
+		select {
+		case e := <-s.Events():
+			if e.Kind != provider.EventTurnCompleted {
+				continue
+			}
+			if e.Usage.InputTokens != 131217 || e.Usage.ContextTokens != 61203 {
+				t.Fatalf("usage %+v", e.Usage)
+			}
+			return
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out")
+		}
 	}
 }
 

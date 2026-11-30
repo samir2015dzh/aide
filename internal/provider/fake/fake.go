@@ -8,7 +8,8 @@
 //	write <path> <text> edit tool call that writes a file (through the gate)
 //	shell <command>     shell tool call (through the gate; not executed)
 //	run <command>|<out> shell tool call that printed out (not executed)
-//	tokens <in> <out>   the turn's usage (default 10 and 5)
+//	tokens <in> <out> [<ctx>]  the turn's usage (default 10 and 5), and how
+//	                    full the context is (default 0: not said)
 //	sleep <duration>    pause
 //	fail <text>         end the turn with an error
 //	fail-times <n> <t>  end the turn with error t the first n times this
@@ -375,10 +376,12 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 			s.emit(provider.Event{Kind: provider.EventToolResult, CallID: id, Summary: strings.ReplaceAll(out, `\n`, "\n")})
 		case "tokens":
 			in, out, _ := strings.Cut(arg, " ")
+			out, full, _ := strings.Cut(out, " ")
 			i, _ := strconv.ParseUint(in, 10, 64)
 			o, _ := strconv.ParseUint(out, 10, 64)
+			c, _ := strconv.ParseUint(full, 10, 64)
 			s.mu.Lock()
-			s.usage = provider.Usage{InputTokens: i, OutputTokens: o}
+			s.usage = provider.Usage{InputTokens: i, OutputTokens: o, ContextTokens: c}
 			s.mu.Unlock()
 		case "sleep":
 			d, _ := time.ParseDuration(arg)

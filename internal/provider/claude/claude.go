@@ -489,6 +489,10 @@ type session struct {
 	inTurn     bool
 	sent, seen int
 	held       *provider.Event
+	// ctxTokens is the prompt of the main conversation's last model request
+	// since the last result: how full the context is (a result's usage
+	// adds up all of the turn's requests).
+	ctxTokens uint64
 	// asks are AskUserQuestion permission requests waiting for an answer,
 	// by request id; askCalls are their tool calls (no tool events: the
 	// question is the event).
@@ -717,8 +721,20 @@ func (s *session) read() {
 		case "assistant":
 			var m struct {
 				Content []content `json:"content"`
+				Usage   *struct {
+					InputTokens uint64 `json:"input_tokens"`
+					CacheCreate uint64 `json:"cache_creation_input_tokens"`
+					CacheRead   uint64 `json:"cache_read_input_tokens"`
+				} `json:"usage"`
 			}
 			json.Unmarshal(l.Message, &m)
+			if u := m.Usage; u != nil && l.ParentToolID == "" { // a subagent's requests have their own context
+				if n := u.InputTokens + u.CacheCreate + u.CacheRead; n > 0 {
+					s.mu.Lock()
+					s.ctxTokens = n
+					s.mu.Unlock()
+				}
+			}
 			for _, c := range m.Content {
 				if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
 					s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: c.Text})
@@ -761,6 +777,7 @@ func (s *session) read() {
 				}
 			}
 			s.mu.Lock()
+			e.Usage.ContextTokens, s.ctxTokens = s.ctxTokens, 0
 			if s.held != nil {
 				e.Usage = addUsage(s.held.Usage, e.Usage)
 			}
@@ -778,8 +795,11 @@ func (s *session) read() {
 	})
 }
 
+// addUsage adds b, the later result's usage, to a; the context is the
+// later one's (a's when b's says none).
 func addUsage(a, b provider.Usage) provider.Usage {
-	return provider.Usage{InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens, CostUSD: a.CostUSD + b.CostUSD}
+	return provider.Usage{InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens, CostUSD: a.CostUSD + b.CostUSD,
+		ContextTokens: cmp.Or(b.ContextTokens, a.ContextTokens)}
 }
 
 // ResultFailure classifies a result line (nil: the turn succeeded). The
