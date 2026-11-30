@@ -80,3 +80,41 @@ export function freshFiles<T extends PendingFile>(have: readonly T[], add: reado
   const seen = new Set(have.map(key));
   return add.filter((f) => !seen.has(key(f)) && (seen.add(key(f)), true));
 }
+
+/**
+ * A long paste goes as a text file (工单 #182, after upstream 96adf583): words of more than 5000 characters pasted at
+ * once into a box that takes files become pasted-text.txt, so the message stays short to read; up to 20000 they can be
+ * put back as words. A box that does not take files keeps every paste as words.
+ */
+export const pasteFileOver = 5000;
+export const pasteTextMax = 20000;
+export const pastedName = "pasted-text.txt";
+export const pastedType = "text/plain";
+
+/** Whether words pasted at once go as a file. */
+export function longPaste(text: string): boolean {
+  return text.length > pasteFileOver;
+}
+
+/** Whether a pasted file can still be put back as words (not too long for the box). */
+export function pastedAsText(text: string): boolean {
+  return text.length <= pasteTextMax;
+}
+
+/** The box's words with the pasted words put back at their end, on a line of their own. */
+export function withPasted(value: string, text: string): string {
+  return value === "" || value.endsWith("\n") ? value + text : `${value}\n${text}`;
+}
+
+/**
+ * The name for words pasted as a file: pasted-text.txt, then pasted-text-2.txt and on for other words; null when the
+ * same words are already there (pasted twice, they go once).
+ */
+export function pastedFileName(have: readonly { name: string; pasted?: string }[], text: string): string | null {
+  if (have.some((f) => f.pasted === text)) return null;
+  const names = new Set(have.map((f) => f.name));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? pastedName : pastedName.replace(/\.txt$/, `-${n}.txt`);
+    if (!names.has(name)) return name;
+  }
+}

@@ -69,7 +69,7 @@ var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": t
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
 // side (a parallel subtest starts only when the serial ones are done).
-var clipboardSpecs = map[string]bool{"health": true, "session": true, "settings": true, "sheets": true}
+var clipboardSpecs = map[string]bool{"health": true, "longpaste": true, "session": true, "settings": true, "sheets": true}
 
 // TestDesktop runs the desktop app's end-to-end tests: Playwright drives
 // the real Electron app (apps/desktop/e2e) against sessions in every state
