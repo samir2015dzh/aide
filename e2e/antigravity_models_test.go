@@ -229,3 +229,49 @@ func TestAntigravityFirstClassDispatch(t *testing.T) {
 		t.Fatalf("expected invalid mode to fail, got: %+v", r)
 	}
 }
+
+// 工单 #197: Antigravity's models with thinking levels take a reasoning effort from Aide. A session started with one is
+// not refused for the machine having no list of its models (they are its sessions' catalogs), the agent sets it, and
+// the catalog its session left tells the model's efforts, so the desktop offers them.
+func TestAntigravityReasoningEffort(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	home := t.TempDir()
+	os.Mkdir(filepath.Join(home, "antigravity-acp"), 0o700)
+	os.WriteFile(filepath.Join(home, "antigravity-acp", "settings.json"), []byte(`{"auth":{"type":"oauth-personal"}}`), 0o600)
+	w := newOwnerMac(t, []string{"GEMINI_HOME=" + home, "FAKE_ACP_STATE=" + t.TempDir(), "AIDE_ANTIGRAVITY_BIN=" + filepath.Join(binaries(t), "fakeacp"),
+		"FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=gemini-3.5-flash,gemini-4-carbon", "FAKE_ACP_EFFORTS=gemini-3.5-flash=low|high;gemini-4-carbon=low|medium|high"},
+		&localv1.GrantSpec{Agents: []string{"antigravity"}})
+	s, r := w.startSession(time.Minute, "--agent", "antigravity", "--model", "gemini-4-carbon", "--effort", "medium", "--wait", "--prompt", "say thought")
+	if r.code != 0 || s.Status != "idle" {
+		t.Fatalf("a session with an effort: %+v", r)
+	}
+	r = w.cli(30*time.Second, "agent", "list", "--agent", "antigravity", "-o", "json")
+	var doc struct {
+		Agents []struct {
+			Catalogs []struct {
+				Scope  string
+				Models []struct {
+					ID      string
+					Efforts []string
+				}
+			} `json:"model_catalogs"`
+		}
+	}
+	if r.code != 0 || json.Unmarshal([]byte(r.stdout), &doc) != nil || len(doc.Agents) != 1 {
+		t.Fatalf("list: %+v", r)
+	}
+	for _, c := range doc.Agents[0].Catalogs {
+		if !strings.HasSuffix(c.Scope, "/"+s.SessionID) {
+			continue
+		}
+		for _, m := range c.Models {
+			if m.ID == "gemini-4-carbon" && strings.Join(m.Efforts, ",") == "low,medium,high" {
+				return
+			}
+		}
+		t.Fatalf("its session's catalog: %+v", c)
+	}
+	t.Fatalf("no catalog of its session: %s", r.stdout)
+}

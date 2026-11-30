@@ -548,6 +548,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		// advertises (workspace-write), recorded as the session's mode.
 		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
 	}
+	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
+		// Its models are its sessions' catalogs, not the machine's list (工单 #197): an effort none told of yet
+		// is the agent's to refuse, at the start, not Aide's to call one it takes none of.
+		info.SomeEfforts = true
+	}
 	if err := checkSettings(req.Agent, info, req.Model, req.Effort, cmp.Or(set.Model, info.Own.Model)); err != nil {
 		return nil, err
 	}

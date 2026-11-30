@@ -96,6 +96,12 @@ func (p *Provider) saveCatalog(key string, c provider.ModelCatalog) {
 		if c.Source == "acp_update" {
 			c.DefaultModel = old.value.DefaultModel
 		}
+		// An update tells the levels of the session's model only (工单 #197): those known before stay.
+		for i, m := range c.Models {
+			if k := slices.IndexFunc(old.value.Models, func(x provider.Model) bool { return x.ID == m.ID }); len(m.Efforts) == 0 && k >= 0 {
+				c.Models[i].Efforts = old.value.Models[k].Efforts
+			}
+		}
 		// Failed refreshes retain the last observation, explicitly expired.
 		if c.State != "known" && old.known {
 			c.Models, c.DefaultModel, c.CurrentModel = old.value.Models, old.value.DefaultModel, old.value.CurrentModel
@@ -166,9 +172,93 @@ func modelOptions(data json.RawMessage) ([]provider.Model, string, string) {
 			}
 		}
 		walk(choices, "")
+		addLevels(models, current, data)
 		return models, current, "known"
 	}
 	return nil, "", "unknown"
+}
+
+// thinkingLevels are the levels a model family may be split into, in the order Antigravity's server lists them
+// (config_options._LEVEL_ORDER): least thinking first.
+var thinkingLevels = []string{"minimal", "low", "medium", "high", "xhigh", "extra_high", "max"}
+
+// legacyLevels are the concrete ids whose spelling does not say their level, as Antigravity's server maps them
+// (model_selection._CCPA_LEGACY_VARIANTS): id to family and level.
+var legacyLevels = map[string][2]string{
+	"gemini-3.5-flash-extra-low": {"gemini-3.5-flash", "low"},
+	"gemini-3.5-flash-low":       {"gemini-3.5-flash", "medium"},
+	"gemini-3-flash-agent":       {"gemini-3.5-flash", "high"},
+	"gemini-3.1-pro-low":         {"gemini-3.1-pro", "low"},
+	"gemini-pro-agent":           {"gemini-3.1-pro", "high"},
+}
+
+// levelOf is a concrete model id's family and thinking level ("gemini-4-carbon-high": "gemini-4-carbon", "high"),
+// as Antigravity's server reads it; ok false when the id names none.
+func levelOf(id string) (family, level string, ok bool) {
+	if l, ok := legacyLevels[id]; ok {
+		return l[0], l[1], true
+	}
+	i := strings.LastIndex(strings.TrimSuffix(id, "-effort"), "-")
+	if i <= 0 {
+		return "", "", false
+	}
+	family, level = id[:i], strings.TrimSuffix(id, "-effort")[i+1:]
+	return family, level, slices.Contains(thinkingLevels, level)
+}
+
+// addLevels gives each model its reasoning efforts (工单 #197). Antigravity offers a family of thinking-level
+// variants as one model plus a thought_level option, and that option for the session's current model only; but the
+// same answer's superseded models field lists every concrete variant, from which its server groups them: a
+// family's levels are those of its variants listed, when there are two or more. The current model's option, where
+// there is one, is the agent's own word and stands.
+func addLevels(models []provider.Model, current string, data json.RawMessage) {
+	var r struct {
+		ConfigOptions []struct {
+			ID, Category string
+			Options      []modelChoice `json:"options"`
+		} `json:"configOptions"`
+		Models *struct {
+			AvailableModels []struct {
+				ModelID string `json:"modelId"`
+			} `json:"availableModels"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(data, &r) != nil {
+		return
+	}
+	offered := map[string]bool{}
+	levels := map[string][]string{}
+	if r.Models != nil {
+		for _, m := range r.Models.AvailableModels {
+			offered[m.ModelID] = true
+		}
+		for _, m := range r.Models.AvailableModels {
+			if f, l, ok := levelOf(m.ModelID); ok && !slices.Contains(levels[f], l) {
+				levels[f] = append(levels[f], l)
+			}
+		}
+	}
+	var own []string
+	for _, o := range r.ConfigOptions {
+		if o.Category == "thought_level" || o.ID == "thinking_level" {
+			for _, c := range o.Options {
+				if c.Value != "" {
+					own = append(own, c.Value)
+				}
+			}
+		}
+	}
+	for i, m := range models {
+		switch ls := levels[m.ID]; {
+		case m.ID == current && len(own) > 0:
+			models[i].Efforts = own
+		case len(ls) >= 2 && !offered[m.ID]: // one variant is no choice; a family named as a model is ambiguous
+			slices.SortStableFunc(ls, func(a, b string) int {
+				return slices.Index(thinkingLevels, a) - slices.Index(thinkingLevels, b)
+			})
+			models[i].Efforts = ls
+		}
+	}
 }
 
 func (p *Provider) observeModels(key, scope, source string, data json.RawMessage, initial bool) {
