@@ -43,13 +43,13 @@ func TestAntigravityBackendErrorFailsTheTurn(t *testing.T) {
 	if _, err := h.s.Send(context.Background(), h.p, broke, "say back again", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the retried turn answered", func() bool {
+	// Its reply comes before the turn ends, which is when the failure goes: both, in one wait.
+	waitFor(t, "the retried turn answered and ended without a failure", func() bool {
 		all := h.saidAll(broke)
-		return len(all) > 0 && all[len(all)-1] == "back again"
+		s, err := h.s.Get(h.p, broke)
+		return len(all) > 0 && all[len(all)-1] == "back again" && err == nil &&
+			s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.GetProgress().GetLastFailure() == nil
 	})
-	if s, _ := h.s.Get(h.p, broke); s.GetProgress().GetLastFailure() != nil {
-		t.Fatalf("after the retry: %+v", s.GetProgress().GetLastFailure())
-	}
 
 	if f := failure(h.startAntigravity("nothing here")); f.GetKind() != sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR ||
 		!strings.Contains(f.GetMessage(), "without a reply or any action") {
