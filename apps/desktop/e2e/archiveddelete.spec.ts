@@ -30,7 +30,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await box.fill("say 要删的测试对话");
   await box.press("Enter");
   await expect(current).toHaveCount(1, { timeout: 30_000 });
-  await expect(current).not.toContainText("进行中", { timeout: 60_000 });
+  await expect(current.locator(".conv-current-top .sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
   const goneTitle = (await current.locator(".conv-current-top b").textContent())!;
   await current.getByRole("button", { name: "归档" }).click();
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
@@ -39,7 +39,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await box.fill("say 留着的对话");
   await box.press("Enter");
   await expect(current).not.toContainText(goneTitle, { timeout: 30_000 });
-  await expect(current).not.toContainText("进行中", { timeout: 60_000 });
+  await expect(current.locator(".conv-current-top .sdot.d")).toHaveCount(1, { timeout: 60_000 }); // idle: the turn done (queued or starting don't say 进行中 either)
   const keptTitle = (await current.locator(".conv-current-top b").textContent())!;
 
   await allBtn.click();
