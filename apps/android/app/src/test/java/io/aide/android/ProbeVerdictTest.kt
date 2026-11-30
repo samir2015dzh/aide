@@ -1,5 +1,6 @@
 package io.aide.android
 
+import io.aide.android.api.AgentCheckFailure
 import io.aide.android.api.AgentStatus
 import io.aide.android.api.Machine
 import io.aide.android.api.MachineStatus
@@ -30,6 +31,19 @@ class ProbeVerdictTest {
         assertTrue(silent.lacks.orEmpty(), silent.lacks.orEmpty().contains("不一定是它坏了"))
         val failing = row(AgentStatus("antigravity", available = false, problem = "AGENT_PROBLEM_FAILED", detail = "initialize: it ended before answering", checkedAt = now.toString()))
         assertEquals("运行不了" to "initialize: it ended before answering", failing.text to failing.lacks)
+    }
+
+    // 工单 #201: "运行不了" says what it rests on (what its check found, when, how many in a row); a check with no
+    // answer held while it worked leaves it as it was, and says so.
+    @Test fun aFailedCheckSaysWhyAndWhen() {
+        val f = AgentCheckFailure(reason = "initialize: it ended before answering (exit status 1)", at = now.toString(), inARow = 1, problem = "AGENT_PROBLEM_FAILED")
+        val failing = row(AgentStatus("antigravity", available = false, problem = "AGENT_PROBLEM_FAILED", detail = f.reason, lastFailure = f, checkedAt = now.toString()))
+        assertEquals("运行不了", failing.text)
+        assertTrue(failing.lacks.orEmpty(), failing.lacks.orEmpty().startsWith("最近一次检查（") && failing.lacks.orEmpty().contains(f.reason) && failing.lacks.orEmpty().contains("连续 1 次"))
+        val held = row(AgentStatus("antigravity", available = true, loggedIn = true, version = "1.2.3", checkedAt = now.toString(),
+            lastFailure = AgentCheckFailure(reason = "no answer to ACP's handshake within 45s", at = now.toString(), inARow = 1, problem = "AGENT_PROBLEM_TIMED_OUT", held = true)))
+        assertEquals(ConnState.OK to "可以用 · 1.2.3", held.state to held.text)
+        assertTrue(held.lacks.orEmpty(), held.lacks.orEmpty().contains("单次没回应不算运行不了"))
     }
 
     @Test fun aFoundAgentWithoutItsVersionSaysItIsUnknown() {

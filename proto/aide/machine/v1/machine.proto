@@ -417,6 +417,11 @@ message AgentStatus {
   // The environment variable that names the agent's folder
   // ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_HOME").
   string account_variable = 36;
+  // Its last check that failed, while no check has answered since (工单
+  // #201): why, when, how many in a row. Unavailable, this is what that
+  // rests on; available (held), a check with no answer that does not
+  // count yet: the agent shows as its last check that answered found it.
+  AgentCheckFailure last_failure = 37;
 }
 
 // AgentAccount is one account of a coding agent on a machine (工单 #191):
@@ -2095,4 +2100,18 @@ enum RoomMemberProblem {
   ROOM_MEMBER_PROBLEM_AGENT_UNCONFIRMED = 10;
   // The coding agent, or its machine, is paused by the owner.
   ROOM_MEMBER_PROBLEM_AGENT_PAUSED = 11;
+}
+
+// AgentCheckFailure is a check of a coding agent that failed (工单 #201).
+message AgentCheckFailure {
+  // What it found: what the agent printed, or that it gave no answer in
+  // how long.
+  string reason = 1;
+  google.protobuf.Timestamp at = 2;
+  // Checks that failed in a row, this one included.
+  uint32 in_a_row = 3;
+  AgentProblem problem = 4;
+  // Not counted yet: a check with no answer while the agent worked at its
+  // last check; it shows unavailable only after a few in a row.
+  bool held = 5;
 }

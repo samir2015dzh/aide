@@ -798,3 +798,31 @@ func TestDesktopAppScriptHoweverPacked(t *testing.T) {
 		}
 	})
 }
+
+// A check waits for an ACP server's cold start (工单 #201: 15–20 s on a busy
+// machine, where the 20 s bound it had made an answer that came late a
+// "no answer"): it allows more than twice that, a start within it answers,
+// and one past it says how long it was waited for.
+func TestCheckWaitsForAColdStart(t *testing.T) {
+	if checkTimeout < 40*time.Second {
+		t.Fatalf("a check waits %s: an ACP server's cold start takes up to 20 s", checkTimeout)
+	}
+	start := filepath.Join(t.TempDir(), "start")
+	t.Setenv("FAKE_ACP_START", start)
+	t.Setenv("AIDE_ACP_CHECK_TIMEOUT", "2s") // the bound, scaled down
+	p := &Provider{Agent: Agent{Name: "fake", Command: "fakeacp"}, Binary: fakeBin}
+	os.WriteFile(start, []byte("sleep 1s"), 0o600)
+	if info := p.Discover(provider.OnPurpose(context.Background())); !info.Available {
+		t.Fatalf("a cold start within the bound: %+v", info)
+	}
+	os.WriteFile(start, []byte("sleep 5s"), 0o600)
+	info := p.Discover(provider.OnPurpose(context.Background()))
+	if info.Available || info.Problem != provider.ProblemTimedOut || info.Detail != "no answer to ACP's handshake within 2s" {
+		t.Fatalf("one past it: %+v", info)
+	}
+	os.WriteFile(start, []byte("fail cannot open its database"), 0o600)
+	info = p.Discover(context.Background())
+	if info.Available || info.Problem != provider.ProblemFailed || !strings.Contains(info.Detail, "cannot open its database") {
+		t.Fatalf("one that ends before answering: %+v", info)
+	}
+}

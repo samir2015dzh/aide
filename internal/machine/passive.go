@@ -74,7 +74,8 @@ func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) (in
 			info.LoggedIn, info.LoginUnconfirmed, info.SignInSeen = seen.In, false, &seen
 		}
 	}
-	return info, c
+	// One check alone does not decide what shows (工单 #201, agentsteady.go).
+	return n.steadied(c, info, onPurpose), c
 }
 
 // keptFor is what was kept for key (accountKey: an agent's name, or its

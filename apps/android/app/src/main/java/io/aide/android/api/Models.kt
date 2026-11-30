@@ -63,6 +63,10 @@ data class LostSpan(val from: String = "", val to: String = "")
 @Serializable
 data class SignInSeen(val signedIn: Boolean = false, val at: String = "", val why: String = "")
 
+/** A check of an agent that failed (工单 #201): what it found, when (RFC 3339), how many in a row; held: not counted yet. */
+@Serializable
+data class AgentCheckFailure(val reason: String = "", val at: String = "", val inARow: Int = 0, val problem: String = "", val held: Boolean = false)
+
 @Serializable
 data class AgentStatus(
     val name: String = "",
@@ -92,6 +96,8 @@ data class AgentStatus(
     val update: AgentUpdate? = null,
     /** What its sign-in rests on when its last run here decided it (工单 #180); null when its own check did. */
     val signInSeen: SignInSeen? = null,
+    /** Its last failed check while none answered since (工单 #201): what its state rests on; null none. */
+    val lastFailure: AgentCheckFailure? = null,
     /** Why it is not available: an AgentProblem name ("AGENT_PROBLEM_NOT_FOUND", …); "" when it is. */
     val problem: String = "",
     /** When the check the rest says came from ended (RFC 3339); "" never checked. */

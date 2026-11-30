@@ -133,6 +133,7 @@ type Machine struct {
 	updating    map[string]bool             // agents whose CLI updater runs now
 	paused      bool
 	infos       map[string]provider.Info // what the last check of each coding agent found
+	runs        map[string]*checkRun     // each agent's checks that failed in a row (agentsteady.go)
 	dshBridge   *machinev1.DSHBridge     // the DSH bridge plugin, as the last check of DSH found it
 	logins      map[string]*agentLogin   // sign-ins started from Aide (agentlogin.go)
 	hidden      map[string]hiddenAgent   // the coding agents the owner hid (hiddenagents.go)
@@ -696,6 +697,8 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			}
 			a.Update = n.updateOfLocked(name, i.Version)
 			a.SignInSeen = signInSeenProto(i.SignInSeen)
+			// What its state rests on when a check failed (工单 #201).
+			a.LastFailure = n.checkFailureLocked(name)
 			a.Usage = n.agentUsage[name] // asked at its check (工单 #143); Claude Code's below
 			if name == "claude" {
 				a.Usage = n.usage // the last reading; a refresh is kicked below
@@ -728,6 +731,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 		a.Pause, a.AutoResumedAt = n.pauseOfLocked(name)
 		a.Category, a.ClientName = n.categories[name], n.clientNames[name]
 		a.SignInSeen = signInSeenProto(i.SignInSeen)
+		a.LastFailure = n.checkFailureLocked(name)
 		n.agentModels(a, i)
 		st.Agents = append(st.Agents, a)
 	}

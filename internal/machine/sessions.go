@@ -2399,6 +2399,11 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 		}
 		s.log.Warn("agent process exited during a turn", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
 		s.interruptTurn(l, ps, &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: msg})
+	} else if mine {
+		// Ended on its own between turns: the next message resumes it
+		// ("agent started" resumed=true), said here so the log tells why
+		// (工单 #201).
+		s.log.Info("agent process ended while idle", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
 	}
 	s.dispatch()
 }
@@ -2692,6 +2697,9 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 		in += "m"
 	}
 	msg := fmt.Sprintf("%s (retrying in %s, %d of %d)", strings.TrimSpace(f.Message), in, n+1, budget)
+	// Its process goes and the retry resumes it ("agent started" resumed=true):
+	// said here, so the log tells why it started again (工单 #201).
+	s.log.Warn("turn retries by itself", "session", l.id, "kind", f.Kind.String(), "wait", wait, "retry", n+1, "of", budget, "err", strings.TrimSpace(f.Message))
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg, Failure: pf}}})
@@ -3257,6 +3265,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 						l.sess = nil
 					}
 					l.mu.Unlock()
+					s.log.Info("idle agent process let go", "session", l.id, "pid", ps.Pgid(), "idle", now.Sub(idleSince).Round(time.Second))
 					go ps.Close()
 				}
 			}

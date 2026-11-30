@@ -151,6 +151,7 @@ func (p *Provider) discoverByHandshake(ctx context.Context, info provider.Info) 
 	}
 	p.greeted.mu.Unlock()
 	g, err := Greeting{}, error(nil)
+	start := time.Now()
 	if kept != nil && !provider.IsOnPurpose(ctx) {
 		g = *kept
 	} else {
@@ -164,7 +165,15 @@ func (p *Provider) discoverByHandshake(ctx context.Context, info provider.Info) 
 	}
 	switch {
 	case err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded):
-		info.Problem = provider.ProblemTimedOut // the check had no answer: not that it fails
+		// The check had no answer: not that it fails. How long it waited is
+		// its evidence (工单 #201), never what the process said as it was
+		// stopped.
+		info.Problem = provider.ProblemTimedOut
+		waited := time.Since(start)
+		if d, ok := ctx.Deadline(); ok {
+			waited = d.Sub(start) // to its bound, not to the stopped process's end
+		}
+		info.Detail = fmt.Sprintf("no answer to ACP's handshake within %s", waited.Round(time.Second))
 	case err != nil:
 		info.Problem, info.Detail = provider.ProblemFailed, err.Error()
 	default:

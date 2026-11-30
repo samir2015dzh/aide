@@ -336,6 +336,23 @@ func scriptThere(script string) bool {
 
 var versionRE = regexp.MustCompile(`\d+\.\d+\.\d+[-\w.]*`)
 
+// checkTimeout bounds a check's start of the agent (its handshake; its
+// models' probe, apart). An ACP server's cold start took 15–20 s on a busy
+// machine (工单 #201: Antigravity's, every session), so the 20 s this was
+// sat right on it, and a check that only got its answer late said the
+// agent did not answer: shown unavailable, then available at the next
+// check. 45 s leaves more than twice that.
+const checkTimeout = 45 * time.Second
+
+// CheckTimeout is checkTimeout, or what $AIDE_ACP_CHECK_TIMEOUT says
+// (tests and development: a check that times out without waiting 45 s).
+func CheckTimeout() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("AIDE_ACP_CHECK_TIMEOUT")); err == nil && d > 0 {
+		return d
+	}
+	return checkTimeout
+}
+
 func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info := provider.Info{Name: p.Name()}
 	bin, pre, env := p.command()
@@ -350,7 +367,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	}
 	info.Binary = bin
 	outer := ctx // the plan usage ask has a bound of its own (agyusage.go)
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, CheckTimeout())
 	defer cancel()
 	env = append(p.probeEnv(), env...)
 	// Here and runs: it answers ACP's initialize, which names its version
@@ -386,7 +403,11 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 			info.LoggedIn, info.LoginUnconfirmed = false, true
 		}
 		info.Modes, info.Own.Mode = slices.Clone(antigravityModes), antigravityDefaultMode
-		p.discoverModels(ctx, bin, pre, env)
+		// Its models start it a second time: a bound of their own, not
+		// what the handshake left of the check's (工单 #201).
+		mctx, mcancel := context.WithTimeout(outer, CheckTimeout())
+		p.discoverModels(mctx, bin, pre, env)
+		mcancel()
 		// Its plan usage, when the check asks it on purpose and it is signed
 		// in (工单 #185).
 		if provider.AsksUsage(outer) && provider.IsOnPurpose(outer) && info.LoggedIn {
