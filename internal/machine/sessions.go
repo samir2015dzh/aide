@@ -539,7 +539,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	// the project has one (SetProjectPermission), before the machine's.
 	set := s.defaults(req.Agent)
 	projectMode := ""
-	if req.Agent == dshAgent || req.Agent == "antigravity" {
+	if req.Agent == dshAgent || req.Agent == "antigravity" && hasMode(info, proj.DSHPreset) {
+		// Antigravity takes it where it has a mode of that name (the three
+		// presets DSH and it share, 工单 #111); one of DSH's own presets is
+		// no reason to refuse its sessions, which then start with the
+		// machine's default for it.
 		projectMode = proj.DSHPreset
 	}
 	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
@@ -1529,9 +1533,18 @@ func (s *Sessions) archiveInAgent(ctx context.Context, r *sessionRow, archived b
 	if !ok || r.ProviderRef == "" {
 		return
 	}
+	// In the account the session started with (工单 #191), as it resumes.
+	var env []string
+	if s.accountEnv != nil {
+		var err error
+		if env, err = s.accountEnv(r.Agent, r.Account); err != nil {
+			s.log.Warn("archiving in the agent's apps", "session", r.ID, "archived", archived, "err", err)
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if err := a.Archive(ctx, r.ProviderRef, archived); err != nil {
+	if err := a.Archive(ctx, r.ProviderRef, archived, env); err != nil {
 		s.log.Warn("archiving in the agent's apps", "session", r.ID, "archived", archived, "err", err)
 	}
 }

@@ -160,8 +160,10 @@ func appServer(ctx context.Context, env []string, bin string, do func(call func(
 // Archive archives (or unarchives) a session's thread in Codex, so the
 // Codex apps list only the threads of sessions still in use. Codex refuses
 // to archive a thread twice, or to unarchive one that is not archived:
-// either way the thread is already as asked.
-func (p *Provider) Archive(ctx context.Context, ref string, archived bool) error {
+// either way the thread is already as asked. It asks the Codex of the
+// thread's account (env), not the one active now: another's has no such
+// thread, and would answer that it is already so.
+func (p *Provider) Archive(ctx context.Context, ref string, archived bool, env []string) error {
 	bin := p.binary()
 	if bin == "" {
 		return errors.New("codex not found")
@@ -170,7 +172,7 @@ func (p *Provider) Archive(ctx context.Context, ref string, archived bool) error
 	if archived {
 		method = "thread/archive"
 	}
-	return appServer(ctx, p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar), bin, func(call func(string, any, any) error) error {
+	return appServer(ctx, append(provider.ProbeEnv(p.PathEnv), env...), bin, func(call func(string, any, any) error) error {
 		err := call(method, map[string]any{"threadId": ref}, &struct{}{})
 		if alreadySo(err) {
 			return nil

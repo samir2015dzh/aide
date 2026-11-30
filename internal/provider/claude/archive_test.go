@@ -22,7 +22,7 @@ func TestDesktopArchive(t *testing.T) {
 	if got := p.Archived([]string{"abc", "zzz"}); len(got) != 1 || got["abc"] {
 		t.Fatalf("before: %v", got)
 	}
-	if err := p.Archive(context.Background(), "abc", true); err != nil {
+	if err := p.Archive(context.Background(), "abc", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.Archived([]string{"abc"}); !got["abc"] {
@@ -38,11 +38,11 @@ func TestDesktopArchive(t *testing.T) {
 	if !json.Valid(idx) || !contains(string(idx), "local_abc") {
 		t.Fatalf("index: %s", idx)
 	}
-	p.Archive(context.Background(), "abc", false)
+	p.Archive(context.Background(), "abc", false, nil)
 	if got := p.Archived([]string{"abc"}); got["abc"] {
 		t.Fatalf("unarchived: %v", got)
 	}
-	if err := p.Archive(context.Background(), "not-listed", true); err != nil {
+	if err := p.Archive(context.Background(), "not-listed", true, nil); err != nil {
 		t.Fatal(err)
 	}
 }

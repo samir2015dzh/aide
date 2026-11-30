@@ -39,3 +39,24 @@ func TestAccountFolderReachesItsCheck(t *testing.T) {
 		t.Fatalf("what it ran: %q", got)
 	}
 }
+
+// TestArchiveInTheThreadsAccount (工单 #191): a thread is archived by the Codex of the account its session started
+// with (env), not of the account active now; with none, the system default's.
+func TestArchiveInTheThreadsAccount(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script stands in for codex")
+	}
+	dir := t.TempDir()
+	seen := filepath.Join(dir, "seen")
+	bin := filepath.Join(dir, "codex")
+	os.WriteFile(bin, []byte("#!/bin/sh\necho \"$1 ${CODEX_HOME:-none}\" >> "+seen+"\nexit 1\n"), 0o755)
+	t.Setenv("CODEX_HOME", "")
+	p := &Provider{Binary: bin}
+	p.SetHome(filepath.Join(dir, "active"))
+	p.Archive(context.Background(), "t1", true, []string{"CODEX_HOME=" + filepath.Join(dir, "its")})
+	p.Archive(context.Background(), "t2", true, nil)
+	b, _ := os.ReadFile(seen)
+	if got := strings.TrimSpace(string(b)); got != "app-server "+filepath.Join(dir, "its")+"\napp-server none" {
+		t.Fatalf("what it ran: %q", got)
+	}
+}

@@ -96,7 +96,7 @@ func TestCodexThreadTitleAndArchive(t *testing.T) {
 	<-s.Done()
 
 	for _, archived := range []bool{true, true, false, false, true} {
-		if err := p.Archive(ctx, tr.ref, archived); err != nil {
+		if err := p.Archive(ctx, tr.ref, archived, nil); err != nil {
 			t.Fatalf("archive %v: %v", archived, err)
 		}
 	}

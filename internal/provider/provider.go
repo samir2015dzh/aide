@@ -455,7 +455,11 @@ type Backgrounder interface {
 // a session there too keeps those lists to the sessions still in use
 // (Codex). ref is the session's provider reference.
 type Archiver interface {
-	Archive(ctx context.Context, ref string, archived bool) error
+	// Archive archives (or unarchives) the conversation ref. env is what
+	// the account the conversation is in gives its processes (its folder,
+	// as its sessions are given it, 工单 #191); nil: the system default,
+	// whatever account is active now.
+	Archive(ctx context.Context, ref string, archived bool, env []string) error
 }
 
 // ArchiveReader is an Archiver whose apps keep whether each conversation is

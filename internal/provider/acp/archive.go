@@ -9,7 +9,7 @@ import (
 
 // Archive archives (or unarchives) a DSH session Aide runs in DSH Desktop's
 // sidebar too (工单 #67); other ACP agents keep no such list.
-func (p *Provider) Archive(_ context.Context, ref string, archived bool) error {
+func (p *Provider) Archive(_ context.Context, ref string, archived bool, _ []string) error {
 	if p.Agent.Name != "deepseek" {
 		return nil
 	}

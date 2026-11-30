@@ -205,6 +205,11 @@ const dshAgent = "deepseek"
 // checkMode refuses a session mode the agent does not offer here (an ACP
 // agent's, as its last new session here offered them), naming the ones it
 // does.
+// hasMode is whether the agent offers mode here.
+func hasMode(i provider.Info, mode string) bool {
+	return slices.ContainsFunc(i.Modes, func(m provider.Mode) bool { return m.ID == mode })
+}
+
 func checkMode(agent string, i provider.Info, mode string) error {
 	if mode == "" || slices.ContainsFunc(i.Modes, func(m provider.Mode) bool { return m.ID == mode }) {
 		return nil

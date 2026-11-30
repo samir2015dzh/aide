@@ -535,6 +535,9 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if c2.DshPreset == "" {
 			return "project " + c2.ProjectId + ": DSH sessions start with DSH's own permission preset", nil
 		}
+		if hasMode(n.sessions.info("antigravity"), c2.DshPreset) {
+			return "project " + c2.ProjectId + ": DSH and Antigravity sessions start with " + c2.DshPreset, nil
+		}
 		return "project " + c2.ProjectId + ": DSH sessions start with " + c2.DshPreset, nil
 	case *identityv1.AdminCommand_SetAgentClientName:
 		if err := n.setAgentClientName(c.SetAgentClientName); err != nil {

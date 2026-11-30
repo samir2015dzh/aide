@@ -3,6 +3,7 @@ package machine
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -355,5 +356,35 @@ func TestAntigravityStartWithoutModeTakesAdvertisedDefault(t *testing.T) {
 	})
 	if got := r.spec(0).Mode; got != "workspace-write" {
 		t.Fatalf("mode passed to the agent: %q", got)
+	}
+}
+
+// A project's DSH preset is an Antigravity session's mode where Antigravity
+// has a mode of that name (工单 #111); one of DSH's own presets does not
+// refuse its sessions, which start with the machine's default for it.
+func TestAntigravityProjectPresetOnlyWhereItHasTheMode(t *testing.T) {
+	for _, tc := range []struct{ preset, want string }{
+		{"read-only", "read-only"},
+		{"plan", "workspace-write"}, // a DSH preset Antigravity has not
+		{"", "workspace-write"},
+	} {
+		t.Run(cmp.Or(tc.preset, "none"), func(t *testing.T) {
+			r := &modesRecorder{}
+			h := newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"antigravity": r})
+			if _, err := h.n.st.SetProjectDSHPreset("demo", tc.preset); err != nil {
+				t.Fatal(err)
+			}
+			s, err := h.s.Start(context.Background(), h.p, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "antigravity", Prompt: "say ok"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "session idle", func() bool {
+				v, err := h.s.Get(h.p, s.SessionId)
+				return err == nil && v.Status == idle
+			})
+			if got := r.spec(0).Mode; got != tc.want {
+				t.Fatalf("mode passed to the agent: %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
