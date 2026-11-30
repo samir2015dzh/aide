@@ -168,10 +168,19 @@ test("Antigravity's line installs its ACP server with one button, and says what 
     await expect(status).not.toContainText("还没登录");
     await expect(install).toHaveCount(0);
     await expect(before).toContainText("已装好 Google 官方的 Antigravity ACP 服务");
-    await expect(before).toContainText("已在 Antigravity 应用里登录过的，不用再登录");
     await expect(before).toContainText("开始测试任务");
+    await expect(before).toContainText("点「登录 Antigravity」"); // 工单 #183: a button, not a terminal
     await expect(main.getByRole("button", { name: "在终端运行" })).toHaveCount(0);
     await snap(settings, "connect-133-antigravity-installed");
+    // 工单 #183: its sign-in from Aide is one button; here its server (the scripted one) offers no such sign-in, and the
+    // row says what came of it in its words, to try again.
+    // One entry for it (工单 #137): on its connection row, as on the machine's page.
+    const signIn = main.getByRole("button", { name: "登录 Antigravity" });
+    await expect(signIn).toBeVisible();
+    await expect(main.getByText(/会在那台电脑的浏览器里打开 Google 账号授权页/)).toBeVisible();
+    await signIn.click();
+    await expect(main.getByText(/上次登录没完成：.*oauth-personal/).first()).toBeVisible({ timeout: 30_000 });
+    await snap(settings, "183-antigravity-login-button");
   } finally {
     await app.close();
   }

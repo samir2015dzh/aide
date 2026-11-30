@@ -1,8 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
-import { FailureKind } from "@aide/proto/session";
-import { dateOf, displayTitle, failureLine, isArchivable, pendingQuestion } from "@aide/core";
+import { dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
@@ -12,15 +11,6 @@ import { useStore, type Store } from "../store";
 import { QuickAnswer, useTeam } from "../team";
 
 const day = 86_400_000;
-
-const retryableKinds = new Set([
-  FailureKind.RATE_LIMIT,
-  FailureKind.PROVIDER_ERROR,
-  FailureKind.NETWORK,
-  FailureKind.AGENT_CRASHED,
-  FailureKind.STALLED,
-  FailureKind.TIMEOUT,
-]);
 
 /** Grants that run out within a week. */
 export function expiringClients(st: Store, now: Date): Client[] {
@@ -83,7 +73,7 @@ export function Attention({ now }: { now: Date }) {
           );
         })}
         {team.failed.map((s) => {
-          const canRetry = s.createdBy === "owner" && (!s.progress?.lastFailure || retryableKinds.has(s.progress.lastFailure.kind));
+          const canRetry = s.createdBy === "owner" && (!s.progress?.lastFailure || retryableFailure(s.progress.lastFailure.kind));
           const pending = busy.has(s.sessionId);
           return (
             <Row key={s.sessionId} icon="alert" tint="r" title={displayTitle(s)} detail={`${senderLine(st, s)} · ${failureLine(s) || i18n.t("common:team.lastTurnFailed")}`}>

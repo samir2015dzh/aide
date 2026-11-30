@@ -466,6 +466,10 @@ message AgentLogin {
   // The code the owner pasted from the page that address leads to has been
   // given to the sign-in; it is checking it.
   bool code_sent = 6;
+  // It finishes in the browser and takes no code back (工单 #183:
+  // Antigravity's, whose ACP server talks on its stdin): the address is
+  // opened in a browser on that machine, where the page comes back to it.
+  bool no_code = 7;
 }
 
 enum AgentLoginState {

@@ -23,6 +23,20 @@ function machine(agents: object[], over: Partial<Machine> = {}): Machine {
 }
 
 describe("connections", () => {
+  // 工单 #183: Antigravity signs in from Aide: not signed in (or unconfirmed), its row offers it; under way, it says so.
+  test("Antigravity's row offers its sign-in from Aide", () => {
+    const row = (o: object) => machineConnections(machine([{ name: "antigravity", available: true, capabilities: { loginInAide: true }, ...o }]), now).rows[0];
+    expect(row({ loggedIn: false }).fix).toBe("agentLogin");
+    expect(row({ loginUnconfirmed: true }).fix).toBe("agentLogin");
+    const waiting = row({ login: { state: AgentLoginState.WAITING } });
+    expect([waiting.state, waiting.text, waiting.fix]).toEqual(["checking", "正在登录…", "agentLogin"]);
+    expect(row({ loggedIn: true }).fix).toBeUndefined();
+    // One that ended without it signed in says how, first.
+    expect(row({ loginUnconfirmed: true, login: { state: AgentLoginState.FAILED, detail: "not offered" } }).lacks).toBe("上次登录没完成：not offered。可以再试一次。");
+    // Without the capability (an older machine), as before.
+    expect(machineConnections(machine([{ name: "antigravity", available: true, loggedIn: false }]), now).rows[0].fix).toBe("signIn");
+  });
+
   // 工单 #180: signed out by what its last run said, the row says so in its words, and that a test run checks again.
   test("an agent signed out by its last run says why", () => {
     const seen = machineConnections(machine([{ name: "antigravity", available: true, loggedIn: false, signInSeen: { signedIn: false, why: "authentication required" } }]), now).rows[0];

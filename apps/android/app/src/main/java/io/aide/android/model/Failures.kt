@@ -19,6 +19,7 @@ private fun headlineOrNull(kind: String, agent: String, provider: String): Strin
     return when (kind) {
         "FAILURE_KIND_AUTH" -> t("$agent isn’t signed in", "$agent 未登录")
         "FAILURE_KIND_MISSING_CREDENTIALS" -> if (p) t("$agent has no $provider API key yet", "$agent 还没配 $provider 的密钥") else t("$agent has no API key for its model service", "$agent 还没配模型服务的密钥")
+        "FAILURE_KIND_SETTINGS_INVALID" -> t("$agent didn’t start: a settings file is invalid", "$agent 的设置文件有误，没有启动")
         "FAILURE_KIND_QUOTA" -> if (p) t("$agent is out of $provider quota", "$agent 在 $provider 的额度已用完") else t("$agent is out of quota", "$agent 的额度已用完")
         "FAILURE_KIND_RATE_LIMIT" -> if (p) t("$agent was rate limited by $provider", "$agent 被 $provider 限流了") else t("$agent was rate limited", "$agent 触发了限流")
         "FAILURE_KIND_PROVIDER_ERROR" -> if (p) t("$agent’s $provider service failed", "$agent 用的 $provider 服务出错") else t("$agent’s model service failed", "$agent 的模型服务出错")
@@ -41,6 +42,7 @@ private fun headlineOrNull(kind: String, agent: String, provider: String): Strin
 
 /** What the owner can do about it, "" when there is nothing of theirs to do; one not told apart: the original is in Details. */
 fun failureAdvice(kind: String, agent: String, provider: String = ""): String = when (kind) {
+    "FAILURE_KIND_SETTINGS_INVALID" -> t("$agent skipped an invalid settings file on that machine (Details name it), so it refused to start. Fix that file there, then send a message again.", "$agent 跳过了那台机器上一个无效的设置文件（详情里写着是哪个），所以拒绝启动。在那台机器上修好这个文件，再发一条消息即可。")
     "FAILURE_KIND_MISSING_CREDENTIALS" -> if (provider.isNotEmpty()) t("Add the $provider API key in $agent’s model settings, then send another message to go on.", "在 $agent 的模型设置里填好 $provider 的密钥，再发一条消息就能接着做。")
     else t("Add the API key in $agent’s model settings, then send another message to go on.", "在 $agent 的模型设置里填好密钥，再发一条消息就能接着做。")
     "FAILURE_KIND_AUTH" -> t("Run the matching CLI once on that machine as the same user to sign in.", "请在该机器上以同一系统用户运行一次对应的 CLI 完成登录。")

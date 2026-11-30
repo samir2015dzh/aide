@@ -38,7 +38,7 @@ export type ConnState = "ok" | "partial" | "missing" | "unknown" | "checking";
 export type Presence = "online" | "signedIn" | "unconfirmed" | "signedOut" | "checking" | "unknown";
 
 /** What a fix takes the owner to. */
-export type ConnFix = "prepareBridge" | "installBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "signIn" | "install";
+export type ConnFix = "prepareBridge" | "installBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "agentLogin" | "signIn" | "install";
 
 export type ConnRow = {
   /** "claude-desktop", "claude-cli", "deepseek", "deepseek-bridge", or the agent's name. */
@@ -226,17 +226,7 @@ function claudeRows(a: AgentStatus): ConnRow[] {
   } else if (a.available) {
     cli.state = "missing";
     cli.text = t("conn.signedOut");
-    const ended = a.login?.state;
-    cli.lacks =
-      ended === AgentLoginState.FAILED
-        ? t("conn.loginFailed", { why: a.login?.detail || t("conn.loginNoReason") })
-        : ended === AgentLoginState.TIMED_OUT
-          ? t("conn.loginTimedOut")
-          : ended === AgentLoginState.CANCELLED
-            ? t("conn.loginCancelled")
-            : d?.signedIn
-              ? t("conn.cliSignedOutDesktopIn")
-              : t("conn.cliSignedOut");
+    cli.lacks = loginEnded(a) ?? (d?.signedIn ? t("conn.cliSignedOutDesktopIn") : t("conn.cliSignedOut"));
     cli.fix = "claudeLogin";
   } else if (a.problem === AgentProblem.APP_WITHOUT_CLI) {
     cli.state = "missing";
@@ -333,6 +323,20 @@ function dshRows(a: AgentStatus): ConnRow[] {
   return rows;
 }
 
+/** How its last sign-in from Aide ended, when it ended without it signed in; undefined otherwise. */
+function loginEnded(a: AgentStatus): string | undefined {
+  switch (a.login?.state) {
+    case AgentLoginState.FAILED:
+      return t("conn.loginFailed", { why: a.login?.detail || t("conn.loginNoReason") });
+    case AgentLoginState.TIMED_OUT:
+      return t("conn.loginTimedOut");
+    case AgentLoginState.CANCELLED:
+      return t("conn.loginCancelled");
+    default:
+      return undefined;
+  }
+}
+
 function agentRow(a: AgentStatus): ConnRow {
   const checkedAt = checkedDate(a);
   const r: ConnRow = { id: a.name, agent: a.name, title: codingAgentTitle(a.name), state: "ok", text: "", checkedAt };
@@ -340,12 +344,17 @@ function agentRow(a: AgentStatus): ConnRow {
   if (!a.available) {
     return { ...r, state: "missing", text: a.problem === AgentProblem.NOT_FOUND ? t("conn.notInstalled") : t("conn.broken"), lacks: a.detail || undefined, fix: "install" };
   }
+  // Signing in from Aide (工单 #183: Antigravity's ACP server): under way, it says so; not signed in, the row offers it.
+  const inAide = !!a.capabilities?.loginInAide && a.name !== "claude";
+  if (inAide && !a.loggedIn && a.login?.state === AgentLoginState.WAITING) return { ...r, state: "checking", text: t("conn.loginWaiting"), lacks: t("conn.loginBrowserHint"), fix: "agentLogin" };
+  const loginFix: ConnFix | undefined = inAide ? "agentLogin" : undefined;
+  const ended = inAide ? loginEnded(a) : undefined; // its sign-in from Aide just ended without it: said first
   // Its check cannot tell (工单 #112: an ACP agent's sign-in shows only in a session): unconfirmed, never signed in on a guess.
-  if (!a.loggedIn && a.loginUnconfirmed) return { ...r, state: "unknown", presence: "unconfirmed", text: t("conn.unconfirmed"), lacks: t("conn.agentUnconfirmed", { agent: r.title }) };
+  if (!a.loggedIn && a.loginUnconfirmed) return { ...r, state: "unknown", presence: "unconfirmed", text: t("conn.unconfirmed"), lacks: ended ?? t("conn.agentUnconfirmed", { agent: r.title }), fix: loginFix };
   // Signed out by what its last run said (工单 #180): said so, with its words, and that a test run checks again.
   const seen = !a.loggedIn && a.signInSeen && !a.signInSeen.signedIn ? a.signInSeen : undefined;
-  if (seen) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: t("conn.agentSignedOutSeen", { agent: r.title, why: seen.why || "—" }), fix: "signIn" };
-  if (!a.loggedIn) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: t("conn.agentSignedOut", { agent: r.title }), fix: "signIn" };
+  if (seen) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: ended ?? t("conn.agentSignedOutSeen", { agent: r.title, why: seen.why || "—" }), fix: loginFix ?? "signIn" };
+  if (!a.loggedIn) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: ended ?? t("conn.agentSignedOut", { agent: r.title }), fix: loginFix ?? "signIn" };
   return { ...r, text: a.version ? t("conn.readyVersion", { version: a.version }) : t("conn.ready") };
 }
 

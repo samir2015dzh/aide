@@ -7,6 +7,7 @@ import {
   agoText, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn, failureAdvice, failureHeadline, groupSteps, isActive, isArchivable, isFailed,
   interrupter, isInterruption, isInterruptible, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText, type OutboxMessage, type Step,
+  modelSwitchHelps, retryableFailure, withContext,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
 import { local } from "../api";
@@ -22,7 +23,8 @@ import { modelOptions } from "../modelOptions";
 import { Picker } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SessionParams, sessionCommands } from "./compose";
-import { confirmRollback, interrupt } from "./actions";
+import { confirmFork, confirmRollback, interrupt } from "./actions";
+import { usePrefill } from "./prefill";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
 import { partialOutput, useToolOutput } from "./output";
@@ -60,6 +62,9 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const agentCaps = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent)?.capabilities;
   const canRollback = agentCaps ? agentCaps.rollback : true;
   const rollable = canRollback && s.workspace !== Workspace.IN_PLACE && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
+  // Each turn's prompt can also fork a new session from before it, the session left as it is: any time, even while a
+  // turn runs (from the turns completed), as a fork starts a fresh conversation of its own (not in place: no snapshots).
+  const forkable = s.workspace !== Workspace.IN_PLACE;
   // The session's current failure is told once, at the end; the rows leave it out.
   const failure = s.progress?.lastFailure;
   const current = isFailed(s) ? failure : undefined;
@@ -98,9 +103,11 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
           )
         }
         row={(r) => {
-          const to = rollable ? points.get(r.it.seq) : undefined;
-          const rollback = to !== undefined && to < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), to, lastTurn) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} />;
+          const at = points.get(r.it.seq);
+          const prompt = r.it.kind === "user" ? r.it.text : "";
+          const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt) : undefined;
+          const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt) : undefined;
+          return <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} />;
         }}
         foot={
           <>
@@ -414,9 +421,12 @@ function draws(it: Step, previous: Date | undefined, current: Failure | undefine
   }
 }
 
-/** starter: who started the session ("owner" or a client id). rollback: rolls back to before this turn's prompt, once confirmed. */
+/**
+ * starter: who started the session ("owner" or a client id). rollback: rolls back to before this turn's prompt, once
+ * confirmed. fork: forks a new session from before it.
+ */
 type RowProps = {
-  it: Step; rowKey: string; end: boolean; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void;
+  it: Step; rowKey: string; end: boolean; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void; fork?: () => void;
 };
 
 /**
@@ -429,7 +439,7 @@ const Row = memo(
   (a, b) =>
     sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
     a.clients === b.clients && a.grant === b.grant && a.starter === b.starter && a.previous?.getTime() === b.previous?.getTime() &&
-    !a.rollback === !b.rollback,
+    !a.rollback === !b.rollback && !a.fork === !b.fork,
 );
 
 function sameStep(a: Step, b: Step): boolean {
@@ -450,7 +460,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, previous, rollback }: RowProps) {
+function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, previous, rollback, fork }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -465,7 +475,7 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
           : it.from === "owner"
             ? t("chat.fromYou")
             : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} rollback={rollback} files={it.attachments} />;
+      return <UserBubble text={it.text} at={it.at} by={by} rollback={rollback} fork={fork} files={it.attachments} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -534,13 +544,13 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
 
 /** What was sent to the agent, on the right; no name (the info card says who). On hover, when it was sent, and Copy. */
 /** by: who wrote it, when that isn't who the conversation belongs to. */
-export function UserBubble({ text, at, by, rollback, files = [] }: { text: string; at?: Date; by?: string; rollback?: () => void; files?: AttachmentInfo[] }) {
+export function UserBubble({ text, at, by, rollback, fork, files = [] }: { text: string; at?: Date; by?: string; rollback?: () => void; fork?: () => void; files?: AttachmentInfo[] }) {
   return (
     <div className="um">
       {by && <div className="um-by">{by}</div>}
       {files.length > 0 && <SentFiles files={files} />}
       {text !== "" && <div className="bub sel-text">{text}</div>}
-      <Copy text={text} at={at} rollback={rollback} />
+      <Copy text={text} at={at} rollback={rollback} fork={fork} />
     </div>
   );
 }
@@ -637,8 +647,8 @@ export function TimeLine({ at, previous }: { at: Date | undefined; previous: Dat
   return text ? <div className="tdiv">{text}</div> : null;
 }
 
-/** Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back to before it. */
-function Copy({ text, at, rollback }: { text: string; at?: Date; rollback?: () => void }) {
+/** Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back to before it and forking from there. */
+function Copy({ text, at, rollback, fork }: { text: string; at?: Date; rollback?: () => void; fork?: () => void }) {
   const { t } = useTranslation("session");
   const [done, setDone] = useState(false);
   return (
@@ -647,6 +657,11 @@ function Copy({ text, at, rollback }: { text: string; at?: Date; rollback?: () =
       {rollback && (
         <button className="tb" aria-label={t("actions.rollback")} title={t("actions.rollback")} onClick={rollback}>
           <Icon name="undo" className="sm" />
+        </button>
+      )}
+      {fork && (
+        <button className="tb" aria-label={t("actions.fork")} title={t("actions.fork")} onClick={fork}>
+          <Icon name="branch" className="sm" />
         </button>
       )}
       <button
@@ -795,6 +810,34 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
   // Not signed in: Claude Code is signed in from here, on its machine, while it still is not (工单 #51, #108).
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const login = kind === FailureKind.AUTH && m && codingBotState(m, s.agent, new Date())?.fix === "claudeLogin";
+  // 工单 #182: what the owner can do from here — go on again where it can get past (a short note, as the Overview's
+  // retry), or on another model, which is a new conversation (工单 #67 rule 4) carrying this one's context.
+  const tc = useTranslation("common").t;
+  const [busy, setBusy] = useState(false);
+  const mine = s.createdBy === "owner" && !!m && (m.online || m.local) && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
+  const a = m?.status?.agents.find((x) => x.name === s.agent);
+  const runs = listedModel(s.model, a?.models ?? []);
+  const others = modelOptions(tc, a, runs).filter((o) => o && o.value !== "" && o.value !== runs);
+  const canSwitch = mine && modelSwitchHelps(kind) && others.length > 0 && (!a?.capabilities || a.capabilities.selectModel);
+  const retry = () => {
+    setBusy(true);
+    void st.run(() => local.sendMessage({ sessionId: s.sessionId, text: t("chat.retryPrompt"), attachments: [] }), t("chat.retried")).finally(() => setBusy(false));
+  };
+  const onModel = async (model: string) => {
+    setBusy(true);
+    try {
+      const prompt = withContext(s, displayTitle(s), t("chat.retryPrompt"));
+      const to = (await local.startSession({ machineId: s.machineId, session: { idempotencyKey: crypto.randomUUID(), agent: s.agent, projectId: s.projectId, prompt, model } })).session;
+      if (to) {
+        st.show(tc("composer.newBecause", { what: tc("composer.param.model") }));
+        st.select(to.sessionId);
+      }
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <FailCard
       headline={failureHeadline(kind, agent, failure?.provider)}
@@ -803,6 +846,12 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
       actions={
         <>
           {login && <ClaudeLogin m={m} waiting={claudeLoginWaiting(m)} />}
+          {mine && retryableFailure(kind) && (
+            <button className="link" data-testid="failure-retry" disabled={busy} onClick={retry}>{t("chat.retry")}</button>
+          )}
+          {canSwitch && (
+            <Picker chip size="sm" label={t("chat.tryAnotherModel")} placeholder={t("chat.tryAnotherModel")} value="" options={others} onChange={(v) => void onModel(v)} disabled={busy} />
+          )}
           {isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}
         </>
       }
@@ -912,6 +961,8 @@ function MessageBox({ s, onHeight }: { s: Session; onHeight: (h: number) => void
   const st = useStore();
   const [text, setText] = useState("");
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
+  // After a rollback, the first discarded turn's message, to edit and send again.
+  usePrefill(s.sessionId, setText);
   const attach = useAttachments();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

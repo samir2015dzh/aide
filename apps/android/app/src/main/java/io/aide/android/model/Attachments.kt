@@ -74,6 +74,61 @@ fun <T> admitAttachments(have: List<T>, add: List<T>, of: (T) -> PendingFile): P
     return take to refused
 }
 
+/**
+ * A long paste goes as a text file (工单 #182, as the desktop's longPaste in packages/core attachments.ts): words of
+ * more than 5000 characters pasted at once into a box that takes files become pasted-text.txt; up to 20000 they can be
+ * put back as words. A box that does not take files keeps every paste as words.
+ */
+const val PASTE_FILE_OVER = 5000
+const val PASTE_TEXT_MAX = 20000
+const val PASTED_NAME = "pasted-text.txt"
+const val PASTED_TYPE = "text/plain"
+
+/** Whether words pasted at once go as a file. */
+fun longPaste(text: String): Boolean = text.length > PASTE_FILE_OVER
+
+/** Whether a pasted file can still be put back as words (not too long for the box). */
+fun pastedAsText(text: String): Boolean = text.length <= PASTE_TEXT_MAX
+
+/** The box's words with the pasted words put back at their end, on a line of their own. */
+fun withPasted(value: String, text: String): String =
+    if (value.isEmpty() || value.endsWith("\n")) value + text else "$value\n$text"
+
+/**
+ * The name for words pasted as a file, given the files there (name, and the words of those that were pastes):
+ * pasted-text.txt, then pasted-text-2.txt and on for other words; null when the same words are already there.
+ */
+fun pastedFileName(have: List<Pair<String, String?>>, text: String): String? {
+    if (have.any { it.second == text }) return null
+    val names = have.map { it.first }.toSet()
+    var n = 1
+    while (true) {
+        val name = if (n == 1) PASTED_NAME else PASTED_NAME.removeSuffix(".txt") + "-$n.txt"
+        if (name !in names) return name
+        n++
+    }
+}
+
+/** A long paste found in an edit of the box: the words that stay in it, and the words pasted. */
+data class LongPaste(val rest: String, val text: String)
+
+/**
+ * Whether going from old to new words pasted more than 5000 characters at once (the field gives only its new words):
+ * what was put in is what lies between the words both share at their start and at their end. Typing and deleting put
+ * in a character or none, so never count; a paste over a selection replaces it, and the selection is gone from rest.
+ */
+fun longPasteIn(old: String, new: String): LongPaste? {
+    if (new.length <= PASTE_FILE_OVER) return null
+    val most = minOf(old.length, new.length)
+    var start = 0
+    while (start < most && old[start] == new[start]) start++
+    var end = 0
+    while (end < most - start && old[old.length - 1 - end] == new[new.length - 1 - end]) end++
+    val put = new.substring(start, new.length - end)
+    if (!longPaste(put)) return null
+    return LongPaste(new.substring(0, start) + new.substring(new.length - end), put)
+}
+
 /** A project's sessions, as the session page's switcher shows them (工单 #90). */
 data class ProjectSessions(val projectId: String, val sessions: List<Session>)
 

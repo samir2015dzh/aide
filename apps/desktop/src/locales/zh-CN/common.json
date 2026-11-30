@@ -384,7 +384,9 @@
     "aideClientOnline": "现在连着你的账号",
     "aideClientSeen": "上次连上：{{when}}",
     "aideClientNever": "还没连上过",
-    "aideClientNote": "这台机器上的 Aide 命令行以「{{label}}」登录你的账号：它是这台设备的连接，不是 Agent，不会出现在 Bot 名册里。"
+    "aideClientNote": "这台机器上的 Aide 命令行以「{{label}}」登录你的账号：它是这台设备的连接，不是 Agent，不会出现在 Bot 名册里。",
+    "loginAgentOn": "登录 {{agent}}",
+    "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。"
   },
   "category": {
     "label": "类别",
@@ -677,6 +679,8 @@
     "commands": "命令",
     "attached": "已附上",
     "removeFile": "移除 {{name}}",
+    "pasted": "{{n}} 个字符",
+    "asText": "转为文本",
     "attach": {
       "image": "图片",
       "file": "文件",

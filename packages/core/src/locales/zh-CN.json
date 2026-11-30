@@ -68,7 +68,9 @@
     "baseRefUnavailable": "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（机器会从那里拉取），再在这个任务里发一条消息，重试原来的请求。",
     "missingCredentials": "在 {{agent}} 的模型设置里填好密钥。",
     "missingCredentials_provider": "在 {{agent}} 的模型设置里填好 {{provider}} 的密钥。",
-    "details": "详情里有原文。"
+    "details": "详情里有原文。",
+    "settingsInvalid": "{{agent}} 跳过了那台机器上一个无效的设置文件（详情里写着是哪个文件），其中的权限规则、沙箱和钩子都不会生效，所以它拒绝启动会话。在那台机器上修好这个文件，再发一条消息即可。",
+    "authAntigravity": "Antigravity ACP 服务在那台机器上没登录（反重力应用里的登录不会带给它）。点机器页或连接页里的「登录 Antigravity」，在浏览器里用 Google 账号授权，再发一条消息即可继续。"
   },
   "headline": {
     "auth": "{{agent}} 未登录",
@@ -93,7 +95,8 @@
     "network_provider": "{{agent}} 连不上 {{provider}}",
     "rateLimit_provider": "{{agent}} 被 {{provider}} 限流了",
     "quota_provider": "{{agent}} 在 {{provider}} 的额度已用完",
-    "providerError_provider": "{{agent}} 用的 {{provider}} 服务出错"
+    "providerError_provider": "{{agent}} 用的 {{provider}} 服务出错",
+    "settingsInvalid": "{{agent}} 的设置文件有误，没有启动"
   },
   "notice": {
     "startedBody": "{{grant}} 发起 · {{project}} · {{agent}}",
@@ -244,7 +247,8 @@
     "dshModelGroup": "{{provider}}：{{models}}",
     "listSeparator": "、",
     "andMore": " 等 {{count}} 个",
-    "agentSignedOutSeen": "{{agent}} 上次在 Aide 里运行时说它没登录（{{why}}）：可以在连接页点「运行测试」再验一次。"
+    "agentSignedOutSeen": "{{agent}} 上次在 Aide 里运行时说它没登录（{{why}}）：可以在连接页点「运行测试」再验一次。",
+    "loginBrowserHint": "正在登录：在这台电脑的浏览器里完成 Google 账号授权，完成后 Aide 会自己确认。15 分钟内有效。"
   },
   "roster": {
     "online": "在线",

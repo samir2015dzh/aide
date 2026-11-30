@@ -71,6 +71,8 @@ export type Sheet =
    * erase it too, given to run, or a line that it stays while the machine is offline.
    */
   | { kind: "confirm"; title: string; message: string; button: string; run: (eraseHer: boolean) => Promise<unknown>; done?: string; herData?: { name: string; offline: boolean } }
+  /** Forking a session from the end of a turn (0: its base), its first message prefilled to edit. */
+  | { kind: "fork"; sessionId: string; turn: number; prompt: string }
   /** Erase Everything (docs/erase-everything.md). */
   | { kind: "erase" }
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */

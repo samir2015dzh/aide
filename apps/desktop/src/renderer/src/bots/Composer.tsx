@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { admitAttachments, attachmentKind, attachmentNote, freshFiles, pasteAttaches, sizeText, type AttachmentKind } from "@aide/core";
+import {
+  admitAttachments, attachmentKind, attachmentNote, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
+} from "@aide/core";
 import { Icon } from "../icons";
 import "./composer.css";
 
@@ -18,13 +20,15 @@ export type PlusItem = { id: string; label: string; icon?: string; run: () => vo
 /** A command typed after /: its name (what is typed) and what it does. */
 export type SlashCommand = { id: string; name: string; label: string; run: () => void };
 
-/** A file about to go with the message. */
-export type Draft = { id: string; file: File; kind: AttachmentKind; url?: string };
+/** A file about to go with the message; pasted: the words it was made of, when it is a long paste (工单 #182). */
+export type Draft = { id: string; file: File; kind: AttachmentKind; url?: string; pasted?: string };
 
 /** The files about to go with a message (useAttachments): the page sends them and clears them once sent. */
 export type Attachments = {
   files: Draft[];
   add: (files: File[]) => void;
+  /** Words pasted at once that go as a text file (工单 #182): the same words pasted again go once. */
+  addText: (text: string) => void;
   remove: (id: string) => void;
   clear: () => void;
   /** Why some were not added, in words naming their kind (shown in the box until the next change). */
@@ -46,6 +50,19 @@ export function useAttachments(): Attachments {
       const kind = attachmentKind({ name: file.name, type: file.type });
       return { id: crypto.randomUUID(), file, kind, url: kind === "image" ? URL.createObjectURL(file) : undefined };
     });
+    live.current = [...live.current, ...drafts];
+    setFiles((x) => [...x, ...drafts]);
+    setRefused(refused);
+  }, []);
+  // Its own name for each paste (pasted-text.txt, pasted-text-2.txt…), so two pastes of the same size both go.
+  const addText = useCallback((text: string) => {
+    const name = pastedFileName(live.current.map((d) => ({ name: d.file.name, pasted: d.pasted })), text);
+    if (name === null) return;
+    const file = new File([text], name, { type: pastedType });
+    const have = live.current.map((d) => ({ name: d.file.name, type: d.file.type, size: d.file.size }));
+    const { take, refused } = admitAttachments(have, [{ name, type: pastedType, size: file.size }]);
+    const drafts: Draft[] = take.map(() => ({ id: crypto.randomUUID(), file, kind: "file", pasted: text }));
+    live.current = [...live.current, ...drafts];
     setFiles((x) => [...x, ...drafts]);
     setRefused(refused);
   }, []);
@@ -62,7 +79,7 @@ export function useAttachments(): Attachments {
     setFiles([]);
     setRefused([]);
   }, []);
-  return { files, add, remove, clear, refused };
+  return { files, add, addText, remove, clear, refused };
 }
 
 /** The files as a message carries them (aide.session.v1.Attachment). */
@@ -143,11 +160,25 @@ export function Composer({
   };
   // A paste attaches a screenshot, a picture or files copied; words copied with a picture of them (a spreadsheet's
   // cells) paste as the words (工单 #143).
+  // Words of more than 5000 characters pasted at once go as a text file (工单 #182).
   const paste = (e: ClipboardEvent) => {
+    if (!attach) return;
     const fs = [...e.clipboardData.files];
-    if (!attach || !pasteAttaches(e.clipboardData.getData("text/plain"), fs.length, fs.map((f) => window.aide?.pathForFile(f) ?? ""))) return;
-    e.preventDefault();
-    attach.add(fs);
+    const text = e.clipboardData.getData("text/plain");
+    if (pasteAttaches(text, fs.length, fs.map((f) => window.aide?.pathForFile(f) ?? ""))) {
+      e.preventDefault();
+      attach.add(fs);
+    } else if (longPaste(text)) {
+      e.preventDefault();
+      attach.addText(text);
+    }
+  };
+  // A long paste put back as words, at the end of what is written (工单 #182).
+  const asText = (d: Draft) => {
+    if (d.pasted === undefined) return;
+    attach?.remove(d.id);
+    onChange(withPasted(value, d.pasted));
+    area.current?.focus();
   };
   // Files dragged anywhere over the window come to this box (工单 #143): it says it takes them while they are over,
   // and takes them where they are let go.
@@ -219,7 +250,19 @@ export function Composer({
                   {!d.url && (
                     <span className="composer-file-t">
                       <b>{d.file.name}</b>
-                      <span>{t(`composer.attach.${d.kind}`)} · {sizeText(d.file.size)}</span>
+                      {d.pasted !== undefined ? (
+                        <span>
+                          {t("composer.pasted", { n: d.pasted.length })}
+                          {pastedAsText(d.pasted) && (
+                            <>
+                              {" · "}
+                              <button type="button" className="link composer-file-as" onClick={() => asText(d)}>{t("composer.asText")}</button>
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span>{t(`composer.attach.${d.kind}`)} · {sizeText(d.file.size)}</span>
+                      )}
                     </span>
                   )}
                   <button type="button" className="composer-file-x" aria-label={t("composer.removeFile", { name: d.file.name })} title={t("composer.removeFile", { name: d.file.name })} onClick={() => attach?.remove(d.id)}>

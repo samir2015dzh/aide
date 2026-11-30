@@ -222,7 +222,7 @@ var toolCommands = [][]string{
 	{"agent", "list"}, {"project", "list"},
 	{"session", "start"}, {"session", "get"}, {"session", "wait"}, {"session", "list"}, {"session", "events"},
 	{"session", "answer"}, {"session", "interrupt"},
-	{"session", "archive"}, {"session", "unarchive"}, {"session", "rollback"}, {"session", "diff"}, {"session", "insights"}, {"session", "push"},
+	{"session", "archive"}, {"session", "unarchive"}, {"session", "rollback"}, {"session", "fork"}, {"session", "diff"}, {"session", "insights"}, {"session", "push"},
 	{"message", "send"}, {"message", "list"}, {"message", "ack"}, {"message", "status"}, {"message", "contacts"}, {"roster"},
 	{"machine", "exec"},
 }

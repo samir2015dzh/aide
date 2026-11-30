@@ -68,7 +68,9 @@
     "baseRefUnavailable": "Check the base ref name, and that the branch or tag is on the project’s remote (the machine fetches it from there). Then send another message in this task to retry the original request.",
     "missingCredentials": "Add the API key in {{agent}}’s model settings.",
     "missingCredentials_provider": "Add the {{provider}} API key in {{agent}}’s model settings.",
-    "details": "The original message is in Details."
+    "details": "The original message is in Details.",
+    "settingsInvalid": "{{agent}} skipped an invalid settings file on that machine (Details name it), so its permission rules, sandbox and hooks wouldn’t apply, and it refused to start. Fix that file on that machine, then send a message again.",
+    "authAntigravity": "The Antigravity ACP server isn’t signed in on that machine (the Antigravity app’s sign-in doesn’t carry over). Click Sign In to Antigravity on the machine’s page or the Connect page, allow it with your Google account in the browser, then send a message to go on."
   },
   "headline": {
     "auth": "{{agent}} isn’t signed in",
@@ -93,7 +95,8 @@
     "network_provider": "{{agent}} can’t reach {{provider}}",
     "rateLimit_provider": "{{agent}} was rate limited by {{provider}}",
     "quota_provider": "{{agent}} is out of {{provider}} quota",
-    "providerError_provider": "{{agent}}’s {{provider}} service failed"
+    "providerError_provider": "{{agent}}’s {{provider}} service failed",
+    "settingsInvalid": "{{agent}} didn’t start: a settings file is invalid"
   },
   "notice": {
     "startedBody": "Started by {{grant}} · {{project}} · {{agent}}",
@@ -253,7 +256,8 @@
     "dshModelGroup": "{{provider}}: {{models}}",
     "listSeparator": ", ",
     "andMore": " and {{count}} more",
-    "agentSignedOutSeen": "When {{agent}} last ran in Aide it said it isn’t signed in ({{why}}): Run Test on its Connect page checks again."
+    "agentSignedOutSeen": "When {{agent}} last ran in Aide it said it isn’t signed in ({{why}}): Run Test on its Connect page checks again.",
+    "loginBrowserHint": "Signing in: finish allowing it with your Google account in the browser on that computer; Aide checks by itself once you have. Good for 15 minutes."
   },
   "roster": {
     "online": "Online",

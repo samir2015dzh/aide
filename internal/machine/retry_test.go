@@ -162,3 +162,46 @@ func TestInterruptDuringRetryWait(t *testing.T) {
 		t.Fatalf("next turn: %v", tc)
 	}
 }
+
+// dropped is a connection lost mid-reply, as a Go HTTP client says it.
+const dropped = `request failed: Post "https://api.example.com/v1/messages": EOF`
+
+// 工单 #182: a turn stopped by a dropped connection goes on by itself too, in
+// the same conversation and turn, after a short wait, told why.
+func TestNetworkRetriesInTheSameTurn(t *testing.T) {
+	h := newHarness(t, retryLimits(20*time.Millisecond))
+	id := h.start("say one")
+	ref := h.wait(id, idle).ProviderSessionRef
+	h.send(id, "say working\nfail-times 2 "+dropped+"\nsay done")
+	sess := h.wait(id, idle)
+	tc := h.lastTurn(id)
+	if tc.IsError || tc.Turn != 2 || tc.Result != "done" || sess.ProviderSessionRef != ref {
+		t.Fatalf("turn %v, session %v\n%s", tc, sess, h.dump(id))
+	}
+	if notes := h.retryNotes(id); len(notes) != 2 || !strings.HasPrefix(notes[0], dropped+" (retrying in 20ms, 1 of 3)") {
+		t.Fatalf("retry notes: %q", notes)
+	}
+	if p := h.rec.spec(-1).Prompt; !strings.Contains(p, "network error") || !strings.Contains(p, "automatic retry") {
+		t.Fatalf("the retry told the agent: %q", p)
+	}
+}
+
+// 工单 #182: once a network failure's retries run out, the turn fails and the
+// agent's process goes; the next message starts a fresh one that resumes the
+// same conversation.
+func TestNetworkFailureRecyclesProcess(t *testing.T) {
+	h := newHarness(t, retryLimits(time.Millisecond))
+	id := h.start("say one")
+	ref := h.wait(id, idle).ProviderSessionRef
+	h.send(id, "fail-times 9 "+dropped)
+	h.wait(id, idle)
+	if tc := h.lastTurn(id); !tc.IsError || tc.Failure.GetKind() != sessionv1.FailureKind_FAILURE_KIND_NETWORK || len(h.retryNotes(id)) != 3 {
+		t.Fatalf("turn %v, notes %q", tc, h.retryNotes(id))
+	}
+	starts := h.rec.count()
+	h.send(id, "say back")
+	h.wait(id, idle)
+	if h.rec.count() != starts+1 || h.rec.spec(-1).ResumeRef != ref || h.lastTurn(id).Result != "back" {
+		t.Fatalf("after: %d starts (was %d), resume %q (want %q), %v", h.rec.count(), starts, h.rec.spec(-1).ResumeRef, ref, h.lastTurn(id))
+	}
+}

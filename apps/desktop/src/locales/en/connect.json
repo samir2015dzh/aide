@@ -130,7 +130,7 @@
     "step5": "Click Start Test Task. A real task starts and opens in Aide.",
     "fixInstall": "Click Install Antigravity ACP Server above: the Antigravity desktop app doesn’t bring this server, and Aide installs it for you.",
     "fixWhere": "Rather install it yourself? Unpack the official release into ~/.local/share/antigravity-acp/ (%LOCALAPPDATA%\\antigravity-acp\\ on Windows), or put agy_acp_server on a new terminal’s PATH.",
-    "fixSignIn": "Sign Antigravity in once: open a terminal (PowerShell on Windows), paste the command below and follow the sign-in link.",
+    "fixSignIn": "Click Sign In to Antigravity under Connection details below, and allow it with your Google account in the browser. Or open a terminal (PowerShell on Windows) and run the command below.",
     "testFailedHint": "If the reason says it isn’t logged in, run aide agent login antigravity (see Status above) and run the test again.",
     "where1": "Tasks you start in Aide with Antigravity are in Aide’s task list on every device, with machine/project selection, three-tier permission presets, and full conversation continuation.",
     "needServer": "Google’s official Antigravity ACP server (agy_acp_server): it is what Aide runs, not the Antigravity desktop app.",
@@ -138,14 +138,14 @@
     "needServerBroken": "The Antigravity ACP server on {{machine}} doesn’t run: see why under Status below; Install Antigravity ACP Server installs it again.",
     "needServerOk": "Google’s official Antigravity ACP server is installed on {{machine}}.",
     "needSignIn": "Your Google account’s sign-in: only you can give it, in a browser; Aide can’t do it for you.",
-    "needSignInMissing": "Not signed in yet, which only you can do: run aide agent login antigravity once in a terminal, and allow it with your Google account in the browser that opens.",
-    "needSignInUnconfirmed": "Whether it is signed in shows once it runs: if you already signed in inside the Antigravity app, you don’t need to sign in again — click Start Test Task (or Run Test) below, and once it runs it shows as signed in. Only if it answers that it isn’t, run aide agent login antigravity once in a terminal and allow it with your Google account.",
+    "needSignInMissing": "Not signed in yet, which only you can do: click Sign In to Antigravity under Connection details below, and allow it with your Google account in the browser.",
+    "needSignInUnconfirmed": "Whether it is signed in shows once it runs: click Start Test Task (or Run Test) below first. If it says it isn’t, click Sign In to Antigravity and allow it with your Google account — the Antigravity ACP server keeps its sign-in apart from the Antigravity app’s.",
     "needSignInOk": "Signed in with your Google account.",
-    "needSignInLater": "Sign in once the server is installed, which only you can do: run aide agent login antigravity once in a terminal and allow it with your Google account.",
+    "needSignInLater": "Sign in once the server is installed, which only you can do: click Sign In to Antigravity and allow it with your Google account in the browser.",
     "install": "Install Antigravity ACP Server",
     "installing": "Downloading and checking…",
     "installWhat": "Aide downloads the Antigravity ACP server from Google’s official releases, checks it against the official ACP registry’s SHA-256, installs it on {{machine}} where Aide looks for it, and checks again.",
-    "needSignInSeen": "When it last ran in Aide it said it isn’t signed in. The Antigravity ACP server keeps its sign-in apart from the Antigravity app’s, so signing in to the app may not carry over: click Run Test below to check again; if it still says it isn’t, run aide agent login antigravity once in a terminal and allow it with your Google account."
+    "needSignInSeen": "When it last ran in Aide it said it isn’t signed in. The Antigravity ACP server keeps its sign-in apart from the Antigravity app’s, so signing in to the app may not carry over: click Sign In to Antigravity under Connection details below and allow it with your Google account; or click Run Test first to check again."
   },
   "custom": {
     "intro": "Connect any coding agent Aide doesn’t list, if it speaks the Agent Client Protocol (ACP). Tell Aide how to start it; Aide keeps it on that computer and lists it with the others. An agent without ACP that can run commands in a terminal connects under Assistants below, as Other Agent.",

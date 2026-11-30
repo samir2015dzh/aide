@@ -669,6 +669,9 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			if name == "deepseek" {
 				a.DshBridge = n.dshBridge
 			}
+			if name == "antigravity" {
+				a.Login = n.loginOfLocked(name) // its sign-in from Aide (工单 #183)
+			}
 			st.Agents = append(st.Agents, a)
 		}
 	}

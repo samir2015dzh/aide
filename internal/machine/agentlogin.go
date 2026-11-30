@@ -62,10 +62,13 @@ func (n *Machine) loginOfLocked(name string) *machinev1.AgentLogin {
 // under way the code its address's page showed; or (cancel) stops the one
 // under way. It answers with the sign-in's state.
 func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*machinev1.AgentLogin, error) {
-	if name != "claude" {
-		return nil, connect.NewError(connect.CodeUnimplemented, fmt.Errorf("signing %s in from Aide is not supported: only Claude Code", name))
-	}
 	given := strings.TrimSpace(strings.Join(code, ""))
+	if name == "antigravity" {
+		return n.startACPLogin(name, cancel, given)
+	}
+	if name != "claude" {
+		return nil, connect.NewError(connect.CodeUnimplemented, fmt.Errorf("signing %s in from Aide is not supported: only Claude Code and Antigravity", name))
+	}
 	n.mu.Lock()
 	cur := n.logins[name]
 	if cur != nil && cur.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
@@ -192,7 +195,99 @@ func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*ma
 }
 
 func cloneLogin(l *machinev1.AgentLogin) *machinev1.AgentLogin {
-	return &machinev1.AgentLogin{State: l.State, Detail: l.Detail, StartedAt: l.StartedAt, EndedAt: l.EndedAt, Url: l.Url, CodeSent: l.CodeSent}
+	return &machinev1.AgentLogin{State: l.State, Detail: l.Detail, StartedAt: l.StartedAt, EndedAt: l.EndedAt, Url: l.Url, CodeSent: l.CodeSent, NoCode: l.NoCode}
+}
+
+// acpLogin is an ACP agent that signs in by its server's authenticate
+// (acp.Provider.Login, what `aide agent login` runs).
+type acpLogin interface {
+	Login(ctx context.Context, method string, output io.Writer) error
+}
+
+// startACPLogin signs an ACP agent in from Aide (工单 #183: Antigravity,
+// whose ACP server keeps its sign-in apart from its app's): on the owner's
+// word aided runs its server's authenticate here, as `aide agent login
+// antigravity` does, and the address it prints goes to the owner's devices.
+// It finishes in the browser (the server talks on its stdin: no code comes
+// back) and takes as long as the owner does, up to LoginTimeout; when it
+// ends the agent is checked again. Aide never sees the account or token.
+func (n *Machine) startACPLogin(name string, cancel bool, given string) (*machinev1.AgentLogin, error) {
+	n.mu.Lock()
+	cur := n.logins[name]
+	if cur != nil && cur.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
+		defer n.mu.Unlock()
+		if given != "" {
+			return nil, reason.New(connect.CodeFailedPrecondition, "login_no_code", "this sign-in finishes in the browser: it takes no code")
+		}
+		if cancel {
+			cur.cancel()
+		}
+		return cur.st, nil
+	}
+	if cancel || given != "" {
+		n.mu.Unlock()
+		if given != "" {
+			return nil, reason.New(connect.CodeFailedPrecondition, "login_not_waiting", "no sign-in of "+name+" is under way here")
+		}
+		return cur.GetSt(), nil
+	}
+	p, _ := n.provider(name).(acpLogin)
+	installed := n.infos[name].Available
+	n.mu.Unlock()
+	if p == nil || !installed {
+		return nil, reason.New(connect.CodeFailedPrecondition, "login_agent_missing", name+" is not installed on this machine: install it first")
+	}
+	ctx, stop := context.WithTimeout(context.Background(), LoginTimeout)
+	l := &agentLogin{st: &machinev1.AgentLogin{State: machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING, StartedAt: timestamppb.Now(), NoCode: true}, cancel: stop}
+	var tail lastLine
+	var once sync.Once
+	url := &loginURL{found: func(u string) {
+		once.Do(func() {
+			n.mu.Lock()
+			if l.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
+				st := cloneLogin(l.st)
+				st.Url = u
+				l.st = st
+			}
+			n.mu.Unlock()
+		})
+	}}
+	n.mu.Lock()
+	n.logins[name] = l
+	n.mu.Unlock()
+	n.audit.Log(AuditRecord{Kind: "agent.login", Subject: "owner", Decision: "allow", Detail: name})
+	go func() {
+		err := p.Login(ctx, "oauth-personal", io.MultiWriter(url, &tail))
+		cancelled := errors.Is(ctx.Err(), context.Canceled)
+		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+		stop()
+		if err == nil { // its server took the sign-in: a fact, as a session's is
+			n.agentSignedIn(name, true, "")
+		}
+		<-n.CheckAgentsOnPurpose()
+		n.mu.Lock()
+		in := n.infos[name].LoggedIn
+		st := &machinev1.AgentLogin{StartedAt: l.st.StartedAt, EndedAt: timestamppb.Now(), NoCode: true}
+		switch {
+		case err == nil && in:
+			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_SUCCEEDED
+		case cancelled:
+			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_CANCELLED
+		case timedOut:
+			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_TIMED_OUT
+		default:
+			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_FAILED
+			if err != nil {
+				st.Detail = err.Error()
+			}
+			if t := tail.String(); t != "" && st.Detail == "" {
+				st.Detail = t
+			}
+		}
+		l.st = st
+		n.mu.Unlock()
+	}()
+	return l.st, nil
 }
 
 // GetSt is the state of a sign-in, nil for none.

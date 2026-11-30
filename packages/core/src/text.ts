@@ -128,7 +128,7 @@ export function failureTitle(k: FailureKind): string {
 }
 
 type Headline = "auth" | "quota" | "rateLimit" | "providerError" | "network" | "contextOverflow" | "modelUnavailable" | "invalidRequest" | "refused" |
-  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "other";
+  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "settingsInvalid" | "other";
 
 const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.AUTH]: "auth",
@@ -148,6 +148,7 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.START_FAILED]: "startFailed",
   [FailureKind.BASE_REF_UNAVAILABLE]: "baseRefUnavailable",
   [FailureKind.MISSING_CREDENTIALS]: "missingCredentials",
+  [FailureKind.SETTINGS_INVALID]: "settingsInvalid",
 };
 
 /**
@@ -176,7 +177,7 @@ export function failureAdvice(f: Failure, agent = "", id = ""): string {
       return t("advice.resume");
     case FailureKind.AUTH:
       // Claude Code is signed in from Aide (工单 #51, #108): the card points there, not to a terminal.
-      return id === "claude" ? t("advice.authClaude") : t("advice.auth");
+      return id === "claude" ? t("advice.authClaude") : id === "antigravity" ? t("advice.authAntigravity") : t("advice.auth");
     case FailureKind.QUOTA:
       return t("advice.quota");
     case FailureKind.RATE_LIMIT:
@@ -195,6 +196,8 @@ export function failureAdvice(f: Failure, agent = "", id = ""): string {
       return t("advice.resume");
     case FailureKind.START_FAILED:
       return t("advice.startFailed");
+    case FailureKind.SETTINGS_INVALID:
+      return t("advice.settingsInvalid", { agent });
     case FailureKind.BASE_REF_UNAVAILABLE:
       return `${f.message} ${t("advice.baseRefUnavailable")}`;
     default:
@@ -250,3 +253,37 @@ export function phaseText(s: Session): string {
       return parts.length > 1 ? `${parts[0]} ${summary}` : summary;
   }
 }
+
+/**
+ * A failure that sending the turn on again may get past (工单 #182, after upstream hermesh 592fae06): a passing provider
+ * or network trouble, a crashed or stalled agent, a step limit. Not a quota, a sign-in, a model or the request itself,
+ * which another try alone does not change.
+ */
+export function retryableFailure(k: FailureKind): boolean {
+  return retryKinds.has(k);
+}
+
+const retryKinds = new Set([
+  FailureKind.RATE_LIMIT,
+  FailureKind.PROVIDER_ERROR,
+  FailureKind.NETWORK,
+  FailureKind.AGENT_CRASHED,
+  FailureKind.STALLED,
+  FailureKind.TIMEOUT,
+  FailureKind.LIMIT_REACHED,
+]);
+
+/** A failure another model may get past (工单 #182): its service's trouble, the model itself, its context. */
+export function modelSwitchHelps(k: FailureKind): boolean {
+  return switchKinds.has(k);
+}
+
+const switchKinds = new Set([
+  FailureKind.NETWORK,
+  FailureKind.RATE_LIMIT,
+  FailureKind.PROVIDER_ERROR,
+  FailureKind.TIMEOUT,
+  FailureKind.STALLED,
+  FailureKind.MODEL_UNAVAILABLE,
+  FailureKind.CONTEXT_OVERFLOW,
+]);

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { FailureKind, FailureSchema, SessionStatus } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, failureLine, listTime, minutesLeft, phaseText, shortTime, tokensText, toolSummary } from "./text";
+import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, failureLine, listTime, minutesLeft, modelSwitchHelps, phaseText, retryableFailure, shortTime, tokensText, toolSummary } from "./text";
 import { at, now, progressOf, session } from "./testing";
 
 describe("text", () => {
@@ -26,6 +26,11 @@ describe("text", () => {
   test("a failure is told of the coding agent, every kind in its own words", () => {
     expect(failureHeadline(FailureKind.START_FAILED, "Codex")).toBe("Codex 未能启动");
     expect(failureHeadline(FailureKind.AUTH, "Claude Code")).toBe("Claude Code 未登录");
+    // 工单 #182: an agent's own settings file is invalid — said as such, with what to do, not "couldn't start".
+    expect(failureHeadline(FailureKind.SETTINGS_INVALID, "Claude Agent")).toBe("Claude Agent 的设置文件有误，没有启动");
+    expect(failureAdvice({ kind: FailureKind.SETTINGS_INVALID, message: "x" } as never, "Claude Agent")).toContain("在那台机器上修好这个文件");
+    // 工单 #183: Antigravity's sign-in is a button in Aide, not a terminal.
+    expect(failureAdvice({ kind: FailureKind.AUTH, message: "x" } as never, "Antigravity", "antigravity")).toContain("登录 Antigravity");
     expect(failureHeadline(FailureKind.UNSPECIFIED, "Codex")).toBe("Codex 出了个内部错误");
     const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
     expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Codex 出了个内部错误")).toEqual([]);
@@ -104,5 +109,19 @@ describe("text", () => {
   test("a command run through a shell", () => {
     expect(toolSummary("/bin/zsh -lc 'go test ./...'", "s")).toBe("go test ./...");
     expect(toolSummary("bash -c 'ls /tmp/wt/s/docs'", "s")).toBe("ls docs");
+  });
+});
+
+// 工单 #182: what a failed turn offers — another try where it can get past, another model where that can.
+describe("failure actions", () => {
+  test("retry: passing trouble, not a quota, sign-in or model", () => {
+    for (const k of [FailureKind.NETWORK, FailureKind.RATE_LIMIT, FailureKind.PROVIDER_ERROR, FailureKind.AGENT_CRASHED, FailureKind.STALLED, FailureKind.TIMEOUT, FailureKind.LIMIT_REACHED]) expect(retryableFailure(k)).toBe(true);
+    for (const k of [FailureKind.QUOTA, FailureKind.AUTH, FailureKind.MODEL_UNAVAILABLE, FailureKind.INVALID_REQUEST, FailureKind.REFUSED, FailureKind.SETTINGS_INVALID]) expect(retryableFailure(k)).toBe(false);
+  });
+  test("another model: its service's trouble, the model, the context", () => {
+    expect(modelSwitchHelps(FailureKind.MODEL_UNAVAILABLE)).toBe(true);
+    expect(modelSwitchHelps(FailureKind.CONTEXT_OVERFLOW)).toBe(true);
+    expect(modelSwitchHelps(FailureKind.AUTH)).toBe(false);
+    expect(modelSwitchHelps(FailureKind.SETTINGS_INVALID)).toBe(false);
   });
 });

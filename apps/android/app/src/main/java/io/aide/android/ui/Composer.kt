@@ -64,6 +64,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -84,13 +86,18 @@ import androidx.core.content.FileProvider
 import io.aide.android.api.AttachmentIn
 import io.aide.android.model.AppModel
 import io.aide.android.model.AttachKind
+import io.aide.android.model.PASTED_TYPE
 import io.aide.android.model.PendingFile
 import io.aide.android.model.SentPictures
 import io.aide.android.model.admitAttachments
 import io.aide.android.model.attachKind
 import io.aide.android.model.attachmentNote
 import io.aide.android.model.kindWord
+import io.aide.android.model.longPasteIn
+import io.aide.android.model.pastedAsText
+import io.aide.android.model.pastedFileName
 import io.aide.android.model.sizeText
+import io.aide.android.model.withPasted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,8 +126,8 @@ data class SlashCommand(val name: String, val label: String, val run: () -> Unit
 /** A line over the box: why it can't send, or what the next message does. */
 data class ComposerWhy(val text: String, val warn: Boolean = false, val action: Pair<String, () -> Unit>? = null)
 
-/** A file about to go with the message, read when it was added. */
-class Draft(val name: String, val type: String, val bytes: ByteArray, val thumb: ImageBitmap? = null) {
+/** A file about to go with the message, read when it was added; pasted: the words it was made of, for a long paste (工单 #182). */
+class Draft(val name: String, val type: String, val bytes: ByteArray, val thumb: ImageBitmap? = null, val pasted: String? = null) {
     val id = UUID.randomUUID().toString()
     val pending get() = PendingFile(name, type, bytes.size.toLong())
     val kind get() = attachKind(pending)
@@ -136,6 +143,11 @@ class Attachments {
         val (take, refused) = admitAttachments(files, more) { it.pending }
         files += take
         this.refused = refused
+    }
+    /** Words pasted at once that go as a text file (工单 #182), each paste its own name; the same words pasted again go once. */
+    fun addText(text: String) {
+        val name = pastedFileName(files.map { it.name to it.pasted }, text) ?: return
+        add(listOf(Draft(name, PASTED_TYPE, text.toByteArray(Charsets.UTF_8), pasted = text)))
     }
     fun refuse(why: String) { refused = listOf(why) }
     fun remove(d: Draft) { files.remove(d); refused = emptyList() }
@@ -216,6 +228,7 @@ fun Composer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
     val sending = state is ComposerState.Sending
     val files = attach?.files.orEmpty()
     val can = enabled && !sending && (value.isNotBlank() || files.isNotEmpty())
@@ -300,13 +313,29 @@ fun Composer(
             }
             if (files.isNotEmpty() && attach != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    files.forEach { d -> FileChip(d) { attach.remove(d) } }
+                    files.forEach { d ->
+                        // A long paste put back as words, at the end of what is written (工单 #182).
+                        val asText = d.pasted?.takeIf { pastedAsText(it) }?.let { words ->
+                            { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() }; Unit }
+                        }
+                        FileChip(d, asText) { attach.remove(d) }
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
                 if (value.isEmpty()) Text(if (commands.isNotEmpty()) t("Type / for commands", "输入 / 以使用命令") else placeholder, style = MaterialTheme.typography.bodyLarge, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Words of more than 5000 characters pasted at once go as a text file, when the box takes files (工单 #182).
                 BasicTextField(
-                    value, { onChange(it); hint = "" }, Modifier.fillMaxWidth().heightIn(max = 140.dp).semantics { contentDescription = placeholder }, enabled = enabled,
+                    value,
+                    { new ->
+                        val long = if (attach != null) longPasteIn(value, new) else null
+                        if (long != null) {
+                            onChange(long.rest)
+                            attach?.addText(long.text)
+                        } else onChange(new)
+                        hint = ""
+                    },
+                    Modifier.fillMaxWidth().heightIn(max = 140.dp).focusRequester(focus).semantics { contentDescription = placeholder }, enabled = enabled,
                     interactionSource = fieldInteraction,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 6,
@@ -364,14 +393,29 @@ private val MicIcon: ImageVector = ImageVector.Builder("Mic", 24.dp, 24.dp, 24f,
     fill = SolidColor(Color.Black),
 ).build()
 
-/** One file in the box: a picture's thumbnail, else its name, kind and size; × takes it off. */
+/**
+ * One file in the box: a picture's thumbnail, else its name, kind and size (a long paste: how many characters, and
+ * "Insert as text" when asText is given); × takes it off.
+ */
 @Composable
-private fun FileChip(d: Draft, remove: () -> Unit) {
+private fun FileChip(d: Draft, asText: (() -> Unit)?, remove: () -> Unit) {
     Box(Modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
         if (d.thumb != null) Image(d.thumb, d.name, Modifier.size(52.dp), contentScale = ContentScale.Crop)
         else Column(Modifier.widthIn(max = 200.dp).padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)) {
             Text(d.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${kindWord(d.kind)} · ${sizeText(d.bytes.size.toLong())}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+            val pasted = d.pasted
+            if (pasted != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val n = pasted.length
+                    Text(t("$n characters", "$n 个字符"), fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                    if (asText != null) {
+                        Text(" · ", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                        Text(t("Insert as text", "转为文本"), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.pressable(asText))
+                    }
+                }
+            } else {
+                Text("${kindWord(d.kind)} · ${sizeText(d.bytes.size.toLong())}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+            }
         }
         attachmentNote(d.pending).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
         Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)).pressable(remove), contentAlignment = Alignment.Center) {
