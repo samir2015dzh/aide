@@ -81,13 +81,17 @@ class UpdatesPageTest {
 
     // The app's own Updater, its requests to github.com sent to the server instead (path kept).
     // Written into the installer on the main thread: the session is there by the time the page says so.
-    private fun updater(current: String) = Updater(ApplicationProvider.getApplicationContext(), scope, current, installOn = Dispatchers.Main.immediate) {
-        val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val url = chain.request().url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
-            chain.proceed(chain.request().newBuilder().url(url).build())
-        }.build()
-        ReleaseSource(releasePublicKey(resource("fixture-pubkey.pem").decodeToString()), ANDROID_FEED_URL, http)
-    }
+    private fun updater(current: String) = Updater(
+        ApplicationProvider.getApplicationContext(), scope, current,
+        newSource = {
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
+                chain.proceed(chain.request().newBuilder().url(url).build())
+            }.build()
+            ReleaseSource(releasePublicKey(resource("fixture-pubkey.pem").decodeToString()), ANDROID_FEED_URL, http)
+        },
+        installOn = Dispatchers.Main.immediate,
+    )
 
     @Test fun aNewerReleaseIsOfferedDownloadedCheckedAndHandedToAndroidsInstaller() {
         val context = ApplicationProvider.getApplicationContext<Context>()
