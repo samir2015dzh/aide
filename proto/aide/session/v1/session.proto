@@ -100,6 +100,17 @@ service SessionService {
   rpc RollbackSession(RollbackSessionRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // ForkSession starts a new session from where an earlier turn of a
+  // worktree session left it: the new session's worktree starts at that
+  // turn's snapshot commit, its first turn is a fresh agent conversation
+  // with the prompt (told it is a fork; the earlier conversation is not
+  // carried over), on the same project, agent, model, effort and mode.
+  // The source session is not changed and may be running. In-place
+  // sessions have no snapshots and are refused (FAILED_PRECONDITION), as
+  // is a turn that has not completed. Who may fork is who may roll back.
+  rpc ForkSession(ForkSessionRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // ListCheckpoints returns the per-turn workspace checkpoints stored under
   // hidden git refs (refs/aide/checkpoints/<session_id>/turn-<N>), along with
   // non-git/in-place status, conversation rollback capability, and retention
@@ -980,6 +991,21 @@ message RollbackSessionRequest {
   string session_id = 1;
   // The turn to keep, and everything before it; 0 rolls every turn back.
   uint32 turn = 2;
+}
+
+message ForkSessionRequest {
+  // The session to fork from.
+  string session_id = 1;
+  // The turn whose work the new session starts with, and everything
+  // before it (as RollbackSessionRequest.turn); 0: the session's base.
+  uint32 turn = 2;
+  // The new session's first message.
+  string prompt = 3;
+  // As StartSessionRequest.idempotency_key: a retry with the same key is
+  // the session the first one started.
+  string idempotency_key = 4;
+  // The new session's title; empty: from the prompt, as a start's.
+  string title = 5;
 }
 
 message MarkSessionSeenRequest {

@@ -36,6 +36,7 @@ var helpZH = map[string]helpText{
 	"aide session archive":   {short: "归档用完的会话：变为只读并释放工作树（分支保留成果）"},
 	"aide session diff":      {short: "显示会话的改动（累计，或某一 --turn；仅工作树项目）"},
 	"aide session events":    {short: "分页显示会话的事件（消息、工具调用、回合、提问）：默认最新一页"},
+	"aide session fork":      {short: "从工作树会话第 N 回合结束时的状态另起一个新会话，带上新的第一条消息；原会话不变"},
 	"aide session get":       {short: "显示一个会话：状态与进度；有提问时显示问题；回合结束后显示 agent 的完整结果"},
 	"aide session insights":  {short: "复盘一个会话：每回合用时、失败与重试、提问、工具调用、改动与 token，并给出更好的提示词（Markdown）"},
 	"aide session interrupt": {short: "停止进行中的回合；会话保留，下一条消息在同一对话里继续"},

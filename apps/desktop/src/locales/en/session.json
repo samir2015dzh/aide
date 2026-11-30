@@ -103,7 +103,16 @@
     "rollbackTitle": "Roll back to before turn {{turn}}?",
     "rollbackMessage": "This discards every message and change from turn {{from}} on (turns {{from}} to {{to}}): the worktree and branch go back to where the turn before left them, and the agent starts a fresh conversation. This can’t be undone in Aide.",
     "rollbackButton": "Roll back",
-    "rolledBack": "Rolled back “{{title}}” to turn {{turn}}"
+    "rolledBack": "Rolled back “{{title}}” to turn {{turn}}",
+    "fork": "Fork from here",
+    "forkTitle": "Fork a new task from turn {{turn}}?",
+    "forkTitleBase": "Fork a new task from the start?",
+    "forkMessage": "A new task starts with the worktree as turn {{turn}} left it, on the same project, agent and model, on a branch of its own. This task is not changed. The agent starts a fresh conversation: the earlier one is not carried over.",
+    "forkMessageBase": "A new task starts with the worktree as this task started, before its first turn, on the same project, agent and model, on a branch of its own. This task is not changed. The agent starts a fresh conversation.",
+    "forkPrompt": "The new task’s first message",
+    "forkButton": "Fork",
+    "forking": "Forking…",
+    "forked": "Forked “{{title}}”"
   },
   "question": {
     "label": "Question",

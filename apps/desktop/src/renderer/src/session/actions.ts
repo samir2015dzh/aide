@@ -3,6 +3,7 @@ import { displayTitle } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import type { Store } from "../store";
+import { prefillComposer } from "./prefill";
 
 // What the session page does, also for the app menu (Session → Interrupt This Turn, Answer Question, Copy Session ID).
 
@@ -25,19 +26,31 @@ export async function push(st: Store, s: Session, pr = false) {
 
 /**
  * Rolls the session back to the end of turn `to` (0: its base), once confirmed: every message and change after it is
- * discarded, for the agent too.
+ * discarded, for the agent too. prompt: the first discarded turn's message, put back in the message box after, to
+ * edit and send again.
  */
-export function confirmRollback(st: Store, sessionId: string, title: string, to: number, last: number) {
+export function confirmRollback(st: Store, sessionId: string, title: string, to: number, last: number, prompt?: string) {
   st.set({
     sheet: {
       kind: "confirm",
       title: i18n.t("session:actions.rollbackTitle", { turn: to + 1 }),
       message: i18n.t("session:actions.rollbackMessage", { from: to + 1, to: last }),
       button: i18n.t("session:actions.rollbackButton"),
-      run: () => local.rollbackSession({ sessionId, turn: to }),
+      run: async () => {
+        await local.rollbackSession({ sessionId, turn: to });
+        if (prompt) prefillComposer(sessionId, prompt);
+      },
       done: i18n.t("session:actions.rolledBack", { title, turn: to }),
     },
   });
+}
+
+/**
+ * Opens the sheet that forks a new session from the end of turn `turn` (0: the session's base), its first message
+ * `prompt` (the next turn's, to edit); the session forked from is not changed.
+ */
+export function confirmFork(st: Store, sessionId: string, turn: number, prompt: string) {
+  st.set({ sheet: { kind: "fork", sessionId, turn, prompt } });
 }
 
 export function copySessionId(st: Store, s: Session) {

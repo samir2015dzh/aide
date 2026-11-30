@@ -292,6 +292,11 @@ func (l *Local) Rollback(ctx context.Context, id string, turn uint32) (*sessionv
 	return l.n.sessions.Rollback(ctx, l.p, id, turn)
 }
 
+// Fork starts a session from an earlier turn of another, as the owner.
+func (l *Local) Fork(ctx context.Context, req *sessionv1.ForkSessionRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.Fork(ctx, l.p, req)
+}
+
 func (l *Local) ListCheckpoints(ctx context.Context, id string) (*sessionv1.ListCheckpointsResponse, error) {
 	return l.n.sessions.ListCheckpoints(ctx, l.p, id)
 }

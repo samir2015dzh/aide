@@ -249,6 +249,9 @@ const (
 	// LocalServiceRollbackSessionProcedure is the fully-qualified name of the LocalService's
 	// RollbackSession RPC.
 	LocalServiceRollbackSessionProcedure = "/aide.local.v1.LocalService/RollbackSession"
+	// LocalServiceForkSessionProcedure is the fully-qualified name of the LocalService's ForkSession
+	// RPC.
+	LocalServiceForkSessionProcedure = "/aide.local.v1.LocalService/ForkSession"
 	// LocalServiceListSessionCheckpointsProcedure is the fully-qualified name of the LocalService's
 	// ListSessionCheckpoints RPC.
 	LocalServiceListSessionCheckpointsProcedure = "/aide.local.v1.LocalService/ListSessionCheckpoints"
@@ -531,6 +534,9 @@ type LocalServiceClient interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.ForkSession, as the owner: the new
+	// session, on the source session's machine.
+	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
 	// aide.session.v1.SessionService.ListCheckpoints, as the owner (工单 #113).
 	ListSessionCheckpoints(context.Context, *v12.ListCheckpointsRequest) (*v12.ListCheckpointsResponse, error)
 	// aide.session.v1.SessionService.ClearCheckpoints, as the owner (工单 #113).
@@ -1083,6 +1089,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
 			connect.WithClientOptions(opts...),
 		),
+		forkSession: connect.NewClient[v1.ForkSessionRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceForkSessionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ForkSession")),
+			connect.WithClientOptions(opts...),
+		),
 		listSessionCheckpoints: connect.NewClient[v12.ListCheckpointsRequest, v12.ListCheckpointsResponse](
 			httpClient,
 			baseURL+LocalServiceListSessionCheckpointsProcedure,
@@ -1375,6 +1387,7 @@ type localServiceClient struct {
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
 	pushSession                    *connect.Client[v1.PushSessionRequest, v12.PushSessionResponse]
 	rollbackSession                *connect.Client[v1.RollbackSessionRequest, v1.SessionResponse]
+	forkSession                    *connect.Client[v1.ForkSessionRequest, v1.SessionResponse]
 	listSessionCheckpoints         *connect.Client[v12.ListCheckpointsRequest, v12.ListCheckpointsResponse]
 	clearSessionCheckpoints        *connect.Client[v12.ClearCheckpointsRequest, v12.ClearCheckpointsResponse]
 	listDSHSessions                *connect.Client[v1.ListDSHSessionsRequest, v1.ListDSHSessionsResponse]
@@ -2089,6 +2102,15 @@ func (c *localServiceClient) RollbackSession(ctx context.Context, req *v1.Rollba
 	return nil, err
 }
 
+// ForkSession calls aide.local.v1.LocalService.ForkSession.
+func (c *localServiceClient) ForkSession(ctx context.Context, req *v1.ForkSessionRequest) (*v1.SessionResponse, error) {
+	response, err := c.forkSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListSessionCheckpoints calls aide.local.v1.LocalService.ListSessionCheckpoints.
 func (c *localServiceClient) ListSessionCheckpoints(ctx context.Context, req *v12.ListCheckpointsRequest) (*v12.ListCheckpointsResponse, error) {
 	response, err := c.listSessionCheckpoints.CallUnary(ctx, connect.NewRequest(req))
@@ -2585,6 +2607,9 @@ type LocalServiceHandler interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.ForkSession, as the owner: the new
+	// session, on the source session's machine.
+	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
 	// aide.session.v1.SessionService.ListCheckpoints, as the owner (工单 #113).
 	ListSessionCheckpoints(context.Context, *v12.ListCheckpointsRequest) (*v12.ListCheckpointsResponse, error)
 	// aide.session.v1.SessionService.ClearCheckpoints, as the owner (工单 #113).
@@ -3133,6 +3158,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceForkSessionHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceForkSessionProcedure,
+		svc.ForkSession,
+		connect.WithSchema(localServiceMethods.ByName("ForkSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListSessionCheckpointsHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListSessionCheckpointsProcedure,
 		svc.ListSessionCheckpoints,
@@ -3499,6 +3530,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServicePushSessionHandler.ServeHTTP(w, r)
 		case LocalServiceRollbackSessionProcedure:
 			localServiceRollbackSessionHandler.ServeHTTP(w, r)
+		case LocalServiceForkSessionProcedure:
+			localServiceForkSessionHandler.ServeHTTP(w, r)
 		case LocalServiceListSessionCheckpointsProcedure:
 			localServiceListSessionCheckpointsHandler.ServeHTTP(w, r)
 		case LocalServiceClearSessionCheckpointsProcedure:
@@ -3884,6 +3917,10 @@ func (UnimplementedLocalServiceHandler) PushSession(context.Context, *v1.PushSes
 
 func (UnimplementedLocalServiceHandler) RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RollbackSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ForkSession is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListSessionCheckpoints(context.Context, *v12.ListCheckpointsRequest) (*v12.ListCheckpointsResponse, error) {

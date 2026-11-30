@@ -103,7 +103,16 @@
     "rollbackTitle": "回滚到第 {{turn}} 轮之前？",
     "rollbackMessage": "会丢弃第 {{from}} 轮起其后轮次的对话与改动（第 {{from}}–{{to}} 轮）：工作区和分支回到上一轮结束时的样子，Agent 另起一段对话。在 Aide 里无法撤销。",
     "rollbackButton": "回滚",
-    "rolledBack": "已把「{{title}}」回滚到第 {{turn}} 轮"
+    "rolledBack": "已把「{{title}}」回滚到第 {{turn}} 轮",
+    "fork": "从这里分叉",
+    "forkTitle": "从第 {{turn}} 轮结束时分叉出新任务？",
+    "forkTitleBase": "从最开始分叉出新任务？",
+    "forkMessage": "新任务从第 {{turn}} 轮结束时的工作区开始，同一项目、Agent 和模型，在自己的分支上。原任务不受影响。Agent 另起一段对话，之前的对话不会带过去。",
+    "forkMessageBase": "新任务从本任务开始时（第一轮之前）的工作区开始，同一项目、Agent 和模型，在自己的分支上。原任务不受影响。Agent 另起一段对话。",
+    "forkPrompt": "新任务的第一条消息",
+    "forkButton": "分叉",
+    "forking": "正在分叉…",
+    "forked": "已分叉出「{{title}}」"
   },
   "question": {
     "label": "问题",

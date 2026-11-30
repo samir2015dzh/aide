@@ -124,6 +124,10 @@ func (s *sessionService) PushSession(ctx context.Context, req *sessionv1.PushSes
 	return s.n.sessions.Push(ctx, principalFrom(ctx), req.SessionId)
 }
 
+func (s *sessionService) ForkSession(ctx context.Context, req *sessionv1.ForkSessionRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.Fork(ctx, principalFrom(ctx), req)
+}
+
 func (s *sessionService) RollbackSession(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
 	return s.n.sessions.Rollback(ctx, principalFrom(ctx), req.SessionId, req.Turn)
 }
