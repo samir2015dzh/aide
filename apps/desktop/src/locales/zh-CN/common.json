@@ -752,7 +752,8 @@
     "cant": "Aide 还读不到 {{app}} 在它自己应用里开的会话。",
     "none": "这里没有 {{app}} 自己的会话。",
     "back": "返回对话",
-    "gone": "这个会话已经不在了。"
+    "gone": "这个会话已经不在了。",
+    "noteAgy": "Antigravity 应用在这台机器上的对话，不是 Aide 开的。只读：要接着聊，请回 Antigravity 应用里。"
   },
   "agentSettings": {
     "canUse": "能用什么",
@@ -770,5 +771,13 @@
     "hideButton": "移除",
     "personalMeans": "列在你的个人 Agent 里；它仍在原来的机器上运行，给它的活也交到那台机器。",
     "usage": "套餐用量"
+  },
+  "agy": {
+    "noApp": "{{name}}：没有找到 Antigravity 应用的数据。",
+    "unreadable": "这个版本的格式还读不了",
+    "unreadableNote": "Antigravity 这个版本存对话的格式，Aide 还读不了，所以只列出它，不显示内容（以免出乱码）。原因：{{why}}",
+    "fromTranscript": "读自它的明文记录",
+    "readOnly": "只读。Antigravity 应用里的对话没法在 Aide 里接着聊：Aide 跟 Antigravity 的会话走它的 ACP 服务，那边的对话存在另一处，接不上。要接着聊，请回 Antigravity 应用里。",
+    "turns_other": "{{count}} 条消息"
   }
 }

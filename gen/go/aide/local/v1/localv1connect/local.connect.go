@@ -319,6 +319,12 @@ const (
 	// LocalServiceContinueClaudeSessionProcedure is the fully-qualified name of the LocalService's
 	// ContinueClaudeSession RPC.
 	LocalServiceContinueClaudeSessionProcedure = "/aide.local.v1.LocalService/ContinueClaudeSession"
+	// LocalServiceListAntigravitySessionsProcedure is the fully-qualified name of the LocalService's
+	// ListAntigravitySessions RPC.
+	LocalServiceListAntigravitySessionsProcedure = "/aide.local.v1.LocalService/ListAntigravitySessions"
+	// LocalServiceReadAntigravitySessionProcedure is the fully-qualified name of the LocalService's
+	// ReadAntigravitySession RPC.
+	LocalServiceReadAntigravitySessionProcedure = "/aide.local.v1.LocalService/ReadAntigravitySession"
 	// LocalServiceListHeldMessagesProcedure is the fully-qualified name of the LocalService's
 	// ListHeldMessages RPC.
 	LocalServiceListHeldMessagesProcedure = "/aide.local.v1.LocalService/ListHeldMessages"
@@ -591,6 +597,13 @@ type LocalServiceClient interface {
 	// Goes on with one of them in Aide (工单 #181,
 	// aide.machine.v1.MachineAdminService.ContinueClaudeSession).
 	ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v11.ContinueClaudeSessionResponse, error)
+	// The conversations the Antigravity app keeps on the machines (工单 #184,
+	// aide.machine.v1.MachineAdminService.ListAntigravitySessions), newest
+	// activity first.
+	ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error)
+	// One of them and a page of its conversation
+	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
+	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -1239,6 +1252,18 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("ContinueClaudeSession")),
 			connect.WithClientOptions(opts...),
 		),
+		listAntigravitySessions: connect.NewClient[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse](
+			httpClient,
+			baseURL+LocalServiceListAntigravitySessionsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListAntigravitySessions")),
+			connect.WithClientOptions(opts...),
+		),
+		readAntigravitySession: connect.NewClient[v1.ReadAntigravitySessionRequest, v11.ReadAntigravitySessionResponse](
+			httpClient,
+			baseURL+LocalServiceReadAntigravitySessionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+LocalServiceListHeldMessagesProcedure,
@@ -1412,6 +1437,8 @@ type localServiceClient struct {
 	listClaudeSessions             *connect.Client[v1.ListClaudeSessionsRequest, v1.ListClaudeSessionsResponse]
 	readClaudeSession              *connect.Client[v1.ReadClaudeSessionRequest, v11.ReadClaudeSessionResponse]
 	continueClaudeSession          *connect.Client[v1.ContinueClaudeSessionRequest, v11.ContinueClaudeSessionResponse]
+	listAntigravitySessions        *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
+	readAntigravitySession         *connect.Client[v1.ReadAntigravitySessionRequest, v11.ReadAntigravitySessionResponse]
 	listHeldMessages               *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage             *connect.Client[v1.ReleaseHeldMessageRequest, v11.ReleaseHeldMessageResponse]
 	listMachineCustomAgents        *connect.Client[v1.ListMachineCustomAgentsRequest, v11.ListCustomAgentsResponse]
@@ -2327,6 +2354,24 @@ func (c *localServiceClient) ContinueClaudeSession(ctx context.Context, req *v1.
 	return nil, err
 }
 
+// ListAntigravitySessions calls aide.local.v1.LocalService.ListAntigravitySessions.
+func (c *localServiceClient) ListAntigravitySessions(ctx context.Context, req *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error) {
+	response, err := c.listAntigravitySessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReadAntigravitySession calls aide.local.v1.LocalService.ReadAntigravitySession.
+func (c *localServiceClient) ReadAntigravitySession(ctx context.Context, req *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error) {
+	response, err := c.readAntigravitySession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListHeldMessages calls aide.local.v1.LocalService.ListHeldMessages.
 func (c *localServiceClient) ListHeldMessages(ctx context.Context, req *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {
 	response, err := c.listHeldMessages.CallUnary(ctx, connect.NewRequest(req))
@@ -2664,6 +2709,13 @@ type LocalServiceHandler interface {
 	// Goes on with one of them in Aide (工单 #181,
 	// aide.machine.v1.MachineAdminService.ContinueClaudeSession).
 	ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v11.ContinueClaudeSessionResponse, error)
+	// The conversations the Antigravity app keeps on the machines (工单 #184,
+	// aide.machine.v1.MachineAdminService.ListAntigravitySessions), newest
+	// activity first.
+	ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error)
+	// One of them and a page of its conversation
+	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
+	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -3308,6 +3360,18 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("ContinueClaudeSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListAntigravitySessionsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListAntigravitySessionsProcedure,
+		svc.ListAntigravitySessions,
+		connect.WithSchema(localServiceMethods.ByName("ListAntigravitySessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceReadAntigravitySessionHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceReadAntigravitySessionProcedure,
+		svc.ReadAntigravitySession,
+		connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -3580,6 +3644,10 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceReadClaudeSessionHandler.ServeHTTP(w, r)
 		case LocalServiceContinueClaudeSessionProcedure:
 			localServiceContinueClaudeSessionHandler.ServeHTTP(w, r)
+		case LocalServiceListAntigravitySessionsProcedure:
+			localServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
+		case LocalServiceReadAntigravitySessionProcedure:
+			localServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
 		case LocalServiceListHeldMessagesProcedure:
 			localServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case LocalServiceReleaseHeldMessageProcedure:
@@ -4017,6 +4085,14 @@ func (UnimplementedLocalServiceHandler) ReadClaudeSession(context.Context, *v1.R
 
 func (UnimplementedLocalServiceHandler) ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v11.ContinueClaudeSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ContinueClaudeSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListAntigravitySessions is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ReadAntigravitySession is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

@@ -149,6 +149,16 @@ func (l *Local) ReadClaudeSession(req *machinev1.ReadClaudeSessionRequest) (*mac
 	return l.n.ReadClaudeSession(req)
 }
 
+// AntigravitySessions and ReadAntigravitySession are the Antigravity app's
+// conversations here (agysessions.go).
+func (l *Local) AntigravitySessions() *machinev1.ListAntigravitySessionsResponse {
+	return l.n.AntigravitySessions()
+}
+
+func (l *Local) ReadAntigravitySession(req *machinev1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
+	return l.n.ReadAntigravitySession(req)
+}
+
 // ContinueClaudeSession goes on with one of them in Aide (工单 #181).
 func (l *Local) ContinueClaudeSession(ctx context.Context, req *machinev1.ContinueClaudeSessionRequest) (*sessionv1.Session, error) {
 	return l.n.ContinueClaudeSession(ctx, l.p, req)

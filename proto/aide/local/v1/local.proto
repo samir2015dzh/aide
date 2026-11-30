@@ -258,6 +258,13 @@ service LocalService {
   // Goes on with one of them in Aide (工单 #181,
   // aide.machine.v1.MachineAdminService.ContinueClaudeSession).
   rpc ContinueClaudeSession(ContinueClaudeSessionRequest) returns (aide.machine.v1.ContinueClaudeSessionResponse);
+  // The conversations the Antigravity app keeps on the machines (工单 #184,
+  // aide.machine.v1.MachineAdminService.ListAntigravitySessions), newest
+  // activity first.
+  rpc ListAntigravitySessions(ListAntigravitySessionsRequest) returns (ListAntigravitySessionsResponse);
+  // One of them and a page of its conversation
+  // (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
+  rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (aide.machine.v1.ReadAntigravitySessionResponse);
   // The messages each machine holds for the owner before they reach a
   // session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
   rpc ListHeldMessages(ListHeldMessagesRequest) returns (ListHeldMessagesResponse);
@@ -1444,6 +1451,40 @@ message ContinueClaudeSessionRequest {
   string prompt = 3;
   string project_id = 4;
   string idempotency_key = 5;
+}
+
+message ListAntigravitySessionsRequest {
+  // One machine (its id or name); empty: every machine that can be reached.
+  string machine_id = 1;
+}
+
+message ListAntigravitySessionsResponse {
+  // Newest activity first, over all the machines.
+  repeated AntigravitySessionEntry sessions = 1;
+  repeated Unreachable unreachable = 2;
+  // The app's folder each machine that answered read ("" where it has
+  // none).
+  repeated AntigravityFolderEntry folders = 3;
+}
+
+message AntigravitySessionEntry {
+  string machine_id = 1;
+  string machine_name = 2;
+  aide.machine.v1.AntigravitySession session = 3;
+}
+
+message AntigravityFolderEntry {
+  string machine_id = 1;
+  string folder = 2;
+}
+
+message ReadAntigravitySessionRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  uint64 after_seq = 3;
+  uint64 before_seq = 4;
+  uint32 limit = 5;
+  aide.session.v1.EventView view = 6;
 }
 
 message SetDSHTakeoverRequest {

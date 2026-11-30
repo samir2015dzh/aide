@@ -502,6 +502,34 @@ func (l *localService) ListClaudeSessions(ctx context.Context, req *localv1.List
 	return l.o().ListClaudeSessions(ctx, req.MachineId)
 }
 
+// ListAntigravitySessions and ReadAntigravitySession (工单 #184): on a Mac
+// that is only a machine, its own.
+func (l *localService) ListAntigravitySessions(ctx context.Context, req *localv1.ListAntigravitySessionsRequest) (*localv1.ListAntigravitySessionsResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		res := m.AntigravitySessions()
+		info := m.Info()
+		out := &localv1.ListAntigravitySessionsResponse{Folders: []*localv1.AntigravityFolderEntry{{MachineId: info.MachineId, Folder: res.Folder}}}
+		for _, s := range res.Sessions {
+			out.Sessions = append(out.Sessions, &localv1.AntigravitySessionEntry{MachineId: info.MachineId, MachineName: info.MachineName, Session: s})
+		}
+		return out, nil
+	}
+	return l.o().ListAntigravitySessions(ctx, req.MachineId)
+}
+
+func (l *localService) ReadAntigravitySession(ctx context.Context, req *localv1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.ReadAntigravitySession(&machinev1.ReadAntigravitySessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View})
+	}
+	return l.o().ReadAntigravitySession(ctx, req)
+}
+
 // ListHeldMessages and ReleaseHeldMessage: the messages held for the owner
 // before they reach a session (held.go); on a Mac that is only a machine,
 // its own.
