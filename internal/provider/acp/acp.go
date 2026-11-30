@@ -1107,6 +1107,11 @@ type session struct {
 	// last complete message (the turn's result).
 	msg  strings.Builder
 	last string
+	// turnCalls, turnTool: the tool calls the current turn made, and the
+	// last one's title: where a turn its backend broke off had got to
+	// (工单 #201, backendFailure).
+	turnCalls int
+	turnTool  string
 	// onUpdate, when set, sees every session/update as it came (the plan
 	// usage ask's, agyusage.go).
 	onUpdate func(params json.RawMessage)
@@ -1415,6 +1420,7 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	}
 	s.msg.Reset()
 	s.last = ""
+	s.turnCalls, s.turnTool = 0, ""
 	s.held = false
 	s.prompting.Store(true)
 	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
@@ -1505,7 +1511,11 @@ func (s *session) turnDone(r rpcResult) {
 		json.Unmarshal(r.result, &stop)
 		if stop.StopReason == "end_turn" || stop.StopReason == "" {
 			s.mu.Lock()
-			if banner = streamedFailure(s.msg.String()); banner != nil {
+			banner = streamedFailure(s.msg.String())
+			if banner == nil && s.name == "antigravity" {
+				banner = backendFailure(s.msg.String(), s.last, s.turnCalls, s.turnTool)
+			}
+			if banner != nil {
 				s.msg.Reset()
 			}
 			s.held = false
@@ -1725,9 +1735,11 @@ func (s *session) merge(u toolCall) toolCall {
 	if tc == nil {
 		tc = &toolCall{ToolCallID: u.ToolCallID}
 		s.known[u.ToolCallID] = tc
+		s.turnCalls++
 	}
 	if u.Title != "" {
 		tc.Title = u.Title
+		s.turnTool = u.Title
 	}
 	if u.Kind != "" {
 		tc.Kind = u.Kind

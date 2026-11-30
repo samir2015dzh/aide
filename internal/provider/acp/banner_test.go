@@ -106,3 +106,32 @@ func TestStreamedFailureBanner(t *testing.T) {
 		t.Fatalf("a ⚠ line that goes on: %+v shown %q", done, said(evs))
 	}
 }
+
+// 工单 #201: Antigravity's backend error given as the whole reply, or a turn with nothing in it, is a failed turn,
+// with how far it got; a reply that mentions such words is a reply.
+func TestBackendFailure(t *testing.T) {
+	f := backendFailure("Requested entity was not found.\n", "", 5, "gh pr view 94")
+	if f == nil || f.Kind != sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR ||
+		f.Message != `Antigravity's backend failed mid-turn (after 5 tool call(s), the last: gh pr view 94) and gave its error as the reply: "Requested entity was not found."` {
+		t.Fatalf("mid-turn: %+v", f)
+	}
+	if f := backendFailure("Internal error encountered.", "", 0, ""); f == nil || !strings.Contains(f.Message, "before any tool call") {
+		t.Fatalf("before any tool: %+v", f)
+	}
+	if f := backendFailure("  ", "", 0, ""); f == nil || f.Kind != sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR {
+		t.Fatalf("nothing said or done: %+v", f)
+	}
+	for _, c := range []struct {
+		text, said string
+		calls      int
+	}{
+		{"", "done earlier in the turn", 0},
+		{"", "", 2},
+		{"The requested entity was not found in the docs, so I made one.", "", 1},
+		{"Done.", "", 0},
+	} {
+		if f := backendFailure(c.text, c.said, c.calls, ""); f != nil {
+			t.Errorf("%+v: %+v", c, f)
+		}
+	}
+}
