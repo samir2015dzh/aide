@@ -1367,6 +1367,9 @@ message QueryWorkResponse {
 message GetDiffRequest {
   string session_id = 1;
   uint32 turn = 2;
+  // Where to go on from in the diff text: a truncated response's
+  // next_offset (aide.session.v1.GetDiffRequest.offset).
+  uint64 offset = 3;
 }
 
 message PushSessionRequest {

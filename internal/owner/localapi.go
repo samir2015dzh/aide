@@ -1159,9 +1159,9 @@ func (l *localService) GetDiff(ctx context.Context, req *localv1.GetDiffRequest)
 		if err != nil {
 			return nil, err
 		}
-		return m.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn})
+		return m.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn, Offset: req.Offset})
 	}
-	return l.o().GetDiff(ctx, req.SessionId, req.Turn)
+	return l.o().GetDiff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn, Offset: req.Offset})
 }
 
 func (l *localService) GetSessionInsights(ctx context.Context, req *sessionv1.GetSessionInsightsRequest) (*sessionv1.SessionInsights, error) {

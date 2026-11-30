@@ -1,0 +1,151 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { anchorOf, notesMessage, parseDiff, reanchor, unquote, type DiffNote } from "./diffNotes.ts";
+
+const diff = [
+  "diff --git a/src/app.ts b/src/app.ts",
+  "index 1111111..2222222 100644",
+  "--- a/src/app.ts",
+  "+++ b/src/app.ts",
+  "@@ -1,4 +1,5 @@",
+  " const a = 1;",
+  "-const b = 2;",
+  "+const b = 3;",
+  "+--- not a header",
+  " const c = 4;",
+  " export { a };",
+  "@@ -10 +11 @@ function x() {",
+  "-  return 1",
+  "+  return 2",
+  "\\ No newline at end of file",
+  "diff --git a/new file.md b/new file.md",
+  "new file mode 100644",
+  "index 0000000..3333333",
+  "--- /dev/null",
+  "+++ b/new file.md",
+  "@@ -0,0 +1,2 @@",
+  "+# Title",
+  "+",
+  "diff --git a/old.txt b/old.txt",
+  "deleted file mode 100644",
+  "--- a/old.txt",
+  "+++ /dev/null",
+  "@@ -1 +0,0 @@",
+  "-gone",
+  "diff --git a/a.txt b/b.txt",
+  "similarity index 90%",
+  "rename from a.txt",
+  "rename to b.txt",
+  "diff --git a/logo.png b/logo.png",
+  "new file mode 100644",
+  "GIT binary patch",
+  "literal 3",
+  "KcmZQz00031",
+  "",
+  "",
+].join("\n");
+
+test("a unified diff parses into files with numbered lines and their counts", () => {
+  const files = parseDiff(diff);
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.adds, f.dels, f.binary]), [
+    ["src/app.ts", "modified", 3, 2, false],
+    ["new file.md", "added", 2, 0, false],
+    ["old.txt", "deleted", 0, 1, false],
+    ["b.txt", "renamed", 0, 0, false],
+    ["logo.png", "added", 0, 0, true],
+  ]);
+  const [h1, h2] = files[0].hunks;
+  assert.deepEqual(h1.lines, [
+    { kind: "ctx", text: "const a = 1;", oldNo: 1, newNo: 1 },
+    { kind: "del", text: "const b = 2;", oldNo: 2 },
+    { kind: "add", text: "const b = 3;", newNo: 2 },
+    // A line that starts like a file header is still the hunk's: it is read by its counts.
+    { kind: "add", text: "--- not a header", newNo: 3 },
+    { kind: "ctx", text: "const c = 4;", oldNo: 3, newNo: 4 },
+    { kind: "ctx", text: "export { a };", oldNo: 4, newNo: 5 },
+  ]);
+  assert.equal(h2.header, "@@ -10 +11 @@ function x() {");
+  assert.deepEqual(h2.lines.map((l) => [l.kind, l.oldNo, l.newNo]), [["del", 10, undefined], ["add", undefined, 11], ["meta", undefined, undefined]]);
+  assert.deepEqual(files[1].hunks[0].lines.map((l) => l.text), ["# Title", ""]);
+  assert.equal(files[3].oldPath, "a.txt");
+});
+
+test("a diff cut short keeps what it has", () => {
+  const cut = diff.slice(0, diff.indexOf("+const b = 3;") + 6);
+  const files = parseDiff(cut);
+  assert.equal(files.length, 1);
+  assert.deepEqual(files[0].hunks[0].lines.map((l) => l.text), ["const a = 1;", "const b = 2;", "const"]);
+  assert.deepEqual(parseDiff(""), []);
+});
+
+test("git's quoted paths, non-ASCII ones as octal UTF-8 bytes", () => {
+  assert.equal(unquote('"\\346\\224\\271\\345\\212\\250.md"'), "改动.md");
+  assert.equal(unquote('"a\\tb\\"c"'), 'a\tb"c');
+  assert.equal(unquote("plain"), "plain");
+  const files = parseDiff(['diff --git "a/\\346\\224\\271.md" "b/\\346\\224\\271.md"', "new file mode 100644", "--- /dev/null", '+++ "b/\\346\\224\\271.md"', "@@ -0,0 +1 @@", "+x", ""].join("\n"));
+  assert.equal(files[0].path, "改.md");
+});
+
+const note = (over: Partial<DiffNote>): DiffNote => ({ id: "n", path: "src/app.ts", side: "new", line: 2, text: "const b = 3;", body: "why 3?", resolved: false, stale: false, at: 0, ...over });
+
+test("a note goes on a removed line's old number, any other line's new one", () => {
+  const [f] = parseDiff(diff);
+  const [ctx, del, add] = f.hunks[0].lines;
+  assert.deepEqual(anchorOf(f, del), { path: "src/app.ts", side: "old", line: 2, text: "const b = 2;" });
+  assert.deepEqual(anchorOf(f, add), { path: "src/app.ts", side: "new", line: 2, text: "const b = 3;" });
+  assert.deepEqual(anchorOf(f, ctx), { path: "src/app.ts", side: "new", line: 1, text: "const a = 1;" });
+  assert.equal(anchorOf(f, f.hunks[1].lines[2]), undefined);
+});
+
+test("notes follow their line's text when lines move, and go stale (kept) when it is gone", () => {
+  const files = parseDiff(diff);
+  const kept = note({});
+  assert.equal(reanchor([kept], files)[0], kept, "unchanged notes are the same objects");
+  // Two lines were added above it: found again at its new number.
+  const moved = parseDiff(diff.replace("@@ -1,4 +1,5 @@\n const a = 1;", "@@ -1,4 +1,7 @@\n+// one\n+// two\n const a = 1;"));
+  assert.deepEqual(reanchor([note({})], moved)[0], note({ line: 4 }));
+  // The nearest of two lines with its text.
+  const twice = parseDiff(["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -1,0 +1,9 @@", ...Array.from({ length: 9 }, (_, i) => (i === 1 || i === 7 ? "+}" : `+l${i}`)), ""].join("\n"));
+  assert.equal(reanchor([note({ path: "x", text: "}", line: 7 })], twice)[0].line, 8);
+  assert.equal(reanchor([note({ path: "x", text: "}", line: 3 })], twice)[0].line, 2);
+  // Its line changed, or its file has no changes left: stale, its place kept, and found again if the line comes back.
+  const stale = reanchor([note({}), note({ id: "m", path: "gone.ts" })], parseDiff(diff.replace("+const b = 3;", "+const b = 4;")));
+  assert.deepEqual(stale.map((n) => [n.stale, n.line]), [[true, 2], [true, 2]]);
+  assert.deepEqual(reanchor(stale, files).map((n) => n.stale), [false, true]);
+  // Removed lines are found on the old side.
+  assert.equal(reanchor([note({ side: "old", text: "const b = 2;", line: 9 })], files)[0].line, 2);
+});
+
+test("a truncated diff leaves notes on files not (fully) loaded as they were", () => {
+  const files = parseDiff(diff).slice(0, 2);
+  const out = reanchor([note({ path: "old.txt", text: "gone", side: "old", line: 1 }), note({ path: "new file.md", text: "nope" })], files, false);
+  assert.deepEqual(out.map((n) => n.stale), [false, false]);
+  assert.deepEqual(reanchor(out, files, true).map((n) => n.stale), [true, true]);
+});
+
+test("the open notes go to the agent in one message, by file and line, each with its line quoted", () => {
+  const notes = [
+    note({ id: "b", path: "src/b.ts", line: 9, text: "  return x;", body: "用常量。\n不要魔数。" }),
+    note({ id: "a", line: 2, body: "为什么是 3？" }),
+    note({ id: "r", line: 1, text: "const a = 1;", body: "done", resolved: true }),
+    note({ id: "o", side: "old", line: 2, text: "const b = 2;", body: "这行别删", stale: true }),
+  ];
+  const where = (n: DiffNote) => `- ${n.path}:${n.line}（${n.side === "new" ? "新" : "旧"}${n.stale ? "，已过期" : ""}）`;
+  assert.equal(
+    notesMessage(notes, "请按这些批注修改：", where),
+    [
+      "请按这些批注修改：",
+      "",
+      "- src/app.ts:2（旧，已过期）",
+      "  > const b = 2;",
+      "  这行别删",
+      "- src/app.ts:2（新）",
+      "  > const b = 3;",
+      "  为什么是 3？",
+      "- src/b.ts:9（新）",
+      "  >   return x;",
+      "  用常量。",
+      "  不要魔数。",
+    ].join("\n"),
+  );
+});

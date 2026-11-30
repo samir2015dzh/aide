@@ -66,7 +66,7 @@ type freshOwner struct {
 // windowsSpecs are the specs that run on Windows too (docs/windows.md §14);
 // the others are the Mac's (its menu bar, Touch ID, moving to
 // Applications, the process limit).
-var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true}
+var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "diffnotes": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true}
 
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
@@ -224,6 +224,8 @@ esac
 				f = workspaceWorld(t)
 			} else if name == "rollback" { // rollback-capable scripted fake provider (#113 refuses ACP rollback)
 				f = rollbackWorld(t)
+			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
+				f = diffNotesWorld(t)
 			} else {
 				f = desktopWorld(t, name == "onboarding", name == "health", name == "settings", more...)
 			}
@@ -364,6 +366,39 @@ func rollbackWorld(t *testing.T) desktopFixture {
 		CLIEnv:   w.cliEnv,
 		owner:    w,
 	}
+}
+
+// diffNotesWorld is rollbackWorld (the scripted fake provider, the in-place
+// session 就地) with the owner's own session 批注改动, started as the app
+// starts one, whose first turn added src/app.js and changed README.md: the
+// owner's notes on its changes go to it as the owner's message.
+func diffNotesWorld(t *testing.T) desktopFixture {
+	f := rollbackWorld(t)
+	w := f.owner
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId, Session: &sessionv1.StartSessionRequest{
+		ProjectId: "demo", Agent: "claude", Title: "批注改动",
+		Prompt: `write src/app.js const a = 1;\nconst b = 2;\nconst c = 3;` + "\n" + `write README.md # demo\n\n更多说明` + "\nsay 写好了"}})
+	if err != nil || r.GetSession().GetCreatedBy() != "owner" {
+		t.Fatalf("the owner's session: %v %v", r, err)
+	}
+	id := r.GetSession().GetSessionId()
+	eventually(t, time.Minute, "批注改动's first turn", func() bool {
+		l, err := w.app.client.ListSessions(ctx, &localv1.ListSessionsRequest{MachineId: st.LocalMachineId})
+		for _, s := range l.GetSessions() {
+			if s.GetSessionId() == id {
+				return err == nil && s.GetStatus() == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.GetProgress().GetTurnCount() == 1
+			}
+		}
+		return false
+	})
+	ownerOpened(t, w, id)
+	f.Sessions["批注改动"] = id
+	return f
 }
 
 // otherMacSession joins a second Mac, work-mac, as a machine only, runs two

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/oklog/ulid/v2"
@@ -1962,10 +1963,22 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	d = d[req.Offset:]
 	if len(d) > maxDiff {
-		d, resp.Truncated, resp.NextOffset = d[:maxDiff], true, req.Offset+maxDiff
+		page := diffPage(d, maxDiff)
+		d, resp.Truncated, resp.NextOffset = page, true, req.Offset+uint64(len(page))
 	}
 	resp.Diff = d
 	return resp, nil
+}
+
+// diffPage is d's first max bytes, ended before a character cut in two: a
+// page is a proto string, which must be valid UTF-8, and the next page
+// starts where this one ends.
+func diffPage(d string, max int) string {
+	cut := max
+	for cut > 0 && !utf8.RuneStart(d[cut]) {
+		cut--
+	}
+	return d[:cut]
 }
 
 // ---------------------------------------------------------------------------

@@ -9115,9 +9115,12 @@ func (x *QueryWorkResponse) GetSources() []*WorkSource {
 }
 
 type GetDiffRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Turn          uint32                 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Turn      uint32                 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	// Where to go on from in the diff text: a truncated response's
+	// next_offset (aide.session.v1.GetDiffRequest.offset).
+	Offset        uint64 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9162,6 +9165,13 @@ func (x *GetDiffRequest) GetSessionId() string {
 func (x *GetDiffRequest) GetTurn() uint32 {
 	if x != nil {
 		return x.Turn
+	}
+	return 0
+}
+
+func (x *GetDiffRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
 	}
 	return 0
 }
@@ -12516,11 +12526,12 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x05turns\x18\x03 \x03(\v2\x18.aide.local.v1.TurnCountR\x05turns\x129\n" +
 	"\vrange_turns\x18\x04 \x03(\v2\x18.aide.local.v1.TurnCountR\n" +
 	"rangeTurns\x123\n" +
-	"\asources\x18\x05 \x03(\v2\x19.aide.local.v1.WorkSourceR\asources\"C\n" +
+	"\asources\x18\x05 \x03(\v2\x19.aide.local.v1.WorkSourceR\asources\"[\n" +
 	"\x0eGetDiffRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
-	"\x04turn\x18\x02 \x01(\rR\x04turn\"3\n" +
+	"\x04turn\x18\x02 \x01(\rR\x04turn\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\"3\n" +
 	"\x12PushSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"K\n" +
