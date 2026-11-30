@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import io.aide.android.AideApp
 import io.aide.android.BuildConfig
 import io.aide.android.model.AndroidRelease
@@ -13,9 +15,13 @@ import io.aide.android.model.AppUpdate
 import io.aide.android.model.UpdateException
 import io.aide.android.model.UpdateFailure
 import io.aide.android.model.checksForUpdates
+import io.aide.android.model.isVerifiedApk
+import io.aide.android.model.keepsUpdateFile
 import io.aide.android.model.newerVersion
 import io.aide.android.model.quietCheckDue
 import io.aide.android.model.releasePublicKey
+import io.aide.android.model.updateApkName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,14 +49,29 @@ class Updater(
     // Where the APK is written into Android's installer; the tests give the main thread's, so the session is
     // there once the app says Installing.
     private val installOn: CoroutineDispatcher = Dispatchers.IO,
+    // Whether the app is in front: only then does Android show the installer's confirmation the app starts (from
+    // the background, Android 10 and later drop it without a word); the tests say.
+    private val inFront: () -> Boolean = { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
 ) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<AppUpdate>(if (checksForUpdates(current)) AppUpdate.Idle else AppUpdate.Off)
     val state = _state.asStateFlow()
     private val source by lazy(newSource)
     private var job: Job? = null
+    /** The installer session last created, whose answer installStatus takes; -1 before any. */
+    @Volatile private var sessionId = -1
+    private val dir get() = File(context.cacheDir, "update")
 
-    private val busy get() = job?.isActive == true || _state.value is AppUpdate.Installing
+    // Installing waits on the owner's answer, which may never come (工单 #192): it holds nothing back.
+    private val busy get() = job?.isActive == true
+
+    init {
+        // An APK downloaded before is kept only while it is newer than this version (a later Download and Install
+        // uses it): the one just installed, or an older one, goes (工单 #192).
+        scope.launch(Dispatchers.IO) {
+            runCatching { dir.listFiles()?.forEach { if (!keepsUpdateFile(it.name, current)) it.deleteRecursively() } }
+        }
+    }
 
     /**
      * At the app's start: a check at most once a day, which says nothing unless it finds a newer version (found
@@ -61,12 +82,14 @@ class Updater(
         if (_state.value != AppUpdate.Idle || busy || !quietCheckDue(prefs.getLong(LAST_CHECK, 0), now)) return
         prefs.edit().putLong(LAST_CHECK, now).apply()
         job = scope.launch {
+            // Checking meanwhile, as Settings shows it: Check for Updates waits for it (工单 #192).
+            _state.value = AppUpdate.Checking
             when (val u = latest()) {
                 is AppUpdate.Available -> {
                     _state.value = u
                     found(u.release)
                 }
-                is AppUpdate.Failed -> Unit
+                is AppUpdate.Failed -> _state.value = AppUpdate.Idle
                 else -> _state.value = u
             }
         }
@@ -96,34 +119,43 @@ class Updater(
 
     /**
      * Download and install: the APK into the cache (Downloading, with its progress), checked; then, when Android
-     * lets the app install (mayInstall), its installer. Otherwise it waits Ready, for the owner to allow it.
+     * lets the app install (mayInstall) and the app is in front, its installer. Otherwise it waits Ready, for the
+     * owner to allow it or tap Install. The release's APK already in the cache (an install that failed), still its
+     * size and SHA-256, is installed without downloading it again.
      */
     fun downloadAndInstall(release: AndroidRelease) {
         if (busy) return
         job = scope.launch {
             _state.value = AppUpdate.Downloading(release, 0)
-            val dir = File(context.cacheDir, "update").apply {
-                deleteRecursively()
-                mkdirs()
-            }
-            val apk = File(dir, "Aide-${release.version}.apk")
+            val apk = File(dir, updateApkName(release.version))
             _state.value = try {
                 withContext(Dispatchers.IO) {
-                    var shown = -1L
-                    source.download(release, apk) { done ->
-                        // The state at each percent, not each 64 KB.
-                        val percent = done * 100 / release.size
-                        if (percent != shown) {
-                            shown = percent
-                            _state.value = AppUpdate.Downloading(release, done)
+                    if (!isVerifiedApk(apk, release)) {
+                        dir.deleteRecursively()
+                        dir.mkdirs()
+                        var shown = -1L
+                        source.download(release, apk) { done ->
+                            // The state at each percent, not each 64 KB.
+                            val percent = done * 100 / release.size
+                            if (percent != shown) {
+                                shown = percent
+                                _state.value = AppUpdate.Downloading(release, done)
+                            }
                         }
                     }
                 }
                 AppUpdate.Ready(release, apk.path)
             } catch (e: UpdateException) {
                 AppUpdate.Failed(e.reason, e.message.orEmpty(), release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything else is a failure to try again, not the app's crash (工单 #192).
+                apk.delete()
+                AppUpdate.Failed(UpdateFailure.Network, e.message ?: e.javaClass.simpleName, release)
             }
-            (_state.value as? AppUpdate.Ready)?.let { if (mayInstall()) installNow(it) }
+            // A download that ended in the background waits Ready: Android wouldn't show the confirmation.
+            (_state.value as? AppUpdate.Ready)?.let { if (mayInstall() && inFront()) installNow(it) }
         }
     }
 
@@ -132,18 +164,35 @@ class Updater(
 
     /**
      * The downloaded APK to Android's installer, in a session; its answer comes to InstallStatus. Android asks
-     * the owner to confirm (always: Aide is not the system's installer), then replaces and restarts the app.
+     * the owner to confirm (always: Aide is not the system's installer), then replaces and restarts the app. Also
+     * while Installing (Install Again): the confirmation may never have shown, or been left unanswered (工单 #192).
      */
     fun install() {
-        val ready = _state.value as? AppUpdate.Ready ?: return
+        val ready = when (val s = _state.value) {
+            is AppUpdate.Ready -> s
+            is AppUpdate.Installing -> AppUpdate.Ready(s.release, s.apk)
+            else -> return
+        }
         if (busy) return
         job = scope.launch { installNow(ready) }
     }
 
     private suspend fun installNow(ready: AppUpdate.Ready) {
         _state.value = AppUpdate.Installing(ready.release, ready.apk)
+        val apk = File(ready.apk)
         try {
-            withContext(installOn) { commit(File(ready.apk)) }
+            withContext(installOn) {
+                // Checked again: it may have waited in the cache since its download.
+                if (!isVerifiedApk(apk, ready.release)) {
+                    apk.delete()
+                    throw UpdateException(UpdateFailure.Mismatch, "${apk.name}: no longer the release's APK")
+                }
+                commit(apk)
+            }
+        } catch (e: UpdateException) {
+            _state.value = AppUpdate.Failed(e.reason, e.message.orEmpty(), ready.release)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.value = AppUpdate.Failed(UpdateFailure.Install, e.message ?: e.javaClass.simpleName, ready.release)
         }
@@ -151,28 +200,40 @@ class Updater(
 
     private fun commit(apk: File) {
         val installer = context.packageManager.packageInstaller
+        // An earlier session still waiting on the owner (Install Again): this one takes its place.
+        if (sessionId != -1) runCatching { installer.abandonSession(sessionId) }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
         }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            session.openWrite("aide.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+        sessionId = id
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("aide.apk", 0, apk.length()).use { out ->
+                    apk.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                // To the app's own receiver, which isn't exported: an intent another app sent could otherwise
+                // name an activity for the app to start.
+                val status = PendingIntent.getBroadcast(
+                    context, id, Intent(context, InstallStatus::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                session.commit(status.intentSender)
             }
-            // To the app's own receiver, which isn't exported: an intent another app sent could otherwise
-            // name an activity for the app to start.
-            val status = PendingIntent.getBroadcast(
-                context, id, Intent(context, InstallStatus::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
-            session.commit(status.intentSender)
+        } catch (e: Exception) {
+            // Not committed: nothing else would ever end the session (工单 #192).
+            runCatching { installer.abandonSession(id) }
+            throw e
         }
     }
 
     /** What the installer answered (InstallStatus). */
     internal fun installStatus(intent: Intent) {
+        // A session Install Again replaced: not this install's answer.
+        val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (id != -1 && id != sessionId) return
         val installing = _state.value as? AppUpdate.Installing
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             // Android's confirmation, which the app shows: the owner installs, or cancels.
@@ -185,6 +246,10 @@ class Updater(
                 }
                 val failed = if (confirm == null) {
                     "the installer gave no confirmation to show"
+                } else if (!inFront()) {
+                    // Android would drop the confirmation without a word: Install, once back (工单 #192).
+                    if (installing != null) _state.value = AppUpdate.Ready(installing.release, installing.apk)
+                    null
                 } else {
                     try {
                         context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -199,6 +264,7 @@ class Updater(
             PackageInstaller.STATUS_SUCCESS -> Unit
             // Cancelled: installed when the owner asks again.
             PackageInstaller.STATUS_FAILURE_ABORTED -> if (installing != null) _state.value = AppUpdate.Ready(installing.release, installing.apk)
+            // Failed: the checked APK stays in the cache, for Try Again (downloadAndInstall) without a download.
             else -> if (installing != null) {
                 _state.value = AppUpdate.Failed(UpdateFailure.Install, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status", installing.release)
             }

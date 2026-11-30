@@ -5,6 +5,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.GeneralSecurityException
@@ -150,8 +152,9 @@ fun verifiedRelease(feed: ByteArray, signature: ByteArray, key: PublicKey): Andr
 }
 
 /**
- * {version, url, sha256, size, notesUrl}, each checked: a version as releases are tagged, HTTPS addresses, 64 hex
- * digits, and a size up to MAX_APK_BYTES. Throws UpdateException(BadFeed).
+ * {version, url, sha256, size, notesUrl}, each checked: a version as releases are tagged, HTTPS addresses (that
+ * parse as one: an address OkHttp refuses would throw out of the download, 工单 #192), 64 hex digits, and a size up
+ * to MAX_APK_BYTES. Throws UpdateException(BadFeed).
  */
 fun parseAndroidFeed(text: String): AndroidRelease {
     fun bad(why: String): Nothing = throw UpdateException(UpdateFailure.BadFeed, "RELEASES-android.json: $why")
@@ -161,7 +164,9 @@ fun parseAndroidFeed(text: String): AndroidRelease {
         null
     } ?: bad("not a JSON object")
     fun text(k: String): String = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("no $k")
-    fun https(k: String): String = text(k).takeIf { it.startsWith("https://") && it.none(Char::isWhitespace) } ?: bad("$k is not an https address")
+    fun https(k: String): String = text(k).takeIf {
+        it.startsWith("https://") && it.none(Char::isWhitespace) && it.toHttpUrlOrNull()?.isHttps == true
+    } ?: bad("$k is not an https address")
     val version = text("version").takeIf { VERSION.matches(it) } ?: bad("version is not a release's")
     val sha256 = text("sha256").takeIf { Regex("^[0-9a-f]{64}$").matches(it) } ?: bad("sha256 is not 64 hex digits")
     val size = (o["size"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it in 1..MAX_APK_BYTES } ?: bad("size is not a size")
@@ -189,6 +194,38 @@ fun copyVerified(input: InputStream, out: OutputStream, release: AndroidRelease,
     if (done != release.size) throw UpdateException(UpdateFailure.Mismatch, "${release.url}: $done bytes, not the ${release.size} the feed names")
     val hex = digest.digest().joinToString("") { "%02x".format(it) }
     if (hex != release.sha256) throw UpdateException(UpdateFailure.Mismatch, "${release.url}: SHA-256 $hex, not the feed's ${release.sha256}")
+}
+
+/**
+ * Whether file is still release's APK, its size and SHA-256 the feed's (copyVerified): a download kept in the cache is
+ * installed again, or used for a retry, only then (工单 #192).
+ */
+fun isVerifiedApk(file: File, release: AndroidRelease): Boolean {
+    if (!file.isFile || file.length() != release.size) return false
+    val nowhere = object : OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
+    }
+    return try {
+        file.inputStream().use { copyVerified(it, nowhere, release) }
+        true
+    } catch (e: Exception) {
+        false
+    }
+}
+
+/** The APK a download of version is kept as, in the app's cache (update/Updater.kt). */
+fun updateApkName(version: String): String = "Aide-$version.apk"
+
+/**
+ * Whether a file of the update cache is worth keeping at the app's start: only the APK of a version newer than the
+ * running one, which a later Download and Install uses without downloading it again. Anything else (the version now
+ * installed, an older one, a partial name) is removed (工单 #192).
+ */
+fun keepsUpdateFile(name: String, current: String): Boolean {
+    val version = name.removePrefix("Aide-").removeSuffix(".apk")
+    if (updateApkName(version) != name || !VERSION.matches(version)) return false
+    return newerVersion(version, current)
 }
 
 /** The quiet check at the app's start runs at most once a day (and again if the clock went back). */

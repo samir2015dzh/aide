@@ -71,20 +71,21 @@ fun VersionRows(updates: Updater) {
         val release = when (val s = u) {
             is AppUpdate.Available -> s.release
             is AppUpdate.Failed -> s.release
+            is AppUpdate.Ready -> s.release
+            is AppUpdate.Installing -> s.release
             else -> null
         }
-        if (release != null || u is AppUpdate.Ready) {
+        if (release != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                when (val s = u) {
+                when (u) {
                     is AppUpdate.Ready -> FilledButton(onClick = { if (updates.mayInstall()) updates.install() else allowing = true }) { Text(t("Install", "安装")) }
-                    is AppUpdate.Failed -> FilledButton(onClick = { start(s.release!!) }) { Text(t("Try Again", "重试")) }
-                    else -> FilledButton(onClick = { start(release!!) }) { Text(t("Download and Install", "下载并安装")) }
+                    // Android's confirmation may not have shown (the app was behind) or been left unanswered (工单 #192).
+                    is AppUpdate.Installing -> FilledButton(onClick = { if (updates.mayInstall()) updates.install() else allowing = true }) { Text(t("Install Again", "重新安装")) }
+                    is AppUpdate.Failed -> FilledButton(onClick = { start(release) }) { Text(t("Try Again", "重试")) }
+                    else -> FilledButton(onClick = { start(release) }) { Text(t("Download and Install", "下载并安装")) }
                 }
-                val notes = release?.notesUrl ?: (u as? AppUpdate.Ready)?.release?.notesUrl
-                if (notes != null) {
-                    PlainButton(onClick = { runCatching { uri.openUri(notes) } }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                        Text(t("Release Notes", "更新说明"))
-                    }
+                PlainButton(onClick = { runCatching { uri.openUri(release.notesUrl) } }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(t("Release Notes", "更新说明"))
                 }
             }
         }
