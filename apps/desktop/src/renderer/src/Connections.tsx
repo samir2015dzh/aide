@@ -210,9 +210,10 @@ export function ClaudeLogin({ m, waiting }: { m: Machine; waiting: boolean }) {
 /**
  * Signing an agent in from Aide on m: Claude Code's command line (above), or Antigravity's ACP server (工单 #183), whose
  * sign-in finishes in the browser on that computer and takes no code back (AgentLogin.noCode): the button is all the
- * owner does before signing in there; Aide never sees the account or the token.
+ * owner does before signing in there; Aide never sees the account or the token. account: one of the agent's accounts
+ * there (工单 #191), whose folder the agent writes its sign-in to; none, the one in use.
  */
-export function AgentLogin({ m, agent, waiting }: { m: Machine; agent: string; waiting: boolean }) {
+export function AgentLogin({ m, agent, waiting, account }: { m: Machine; agent: string; waiting: boolean; account?: string }) {
   const { t } = useTranslation("common");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -224,7 +225,7 @@ export function AgentLogin({ m, agent, waiting }: { m: Machine; agent: string; w
   const go = (cancel: boolean, given = "") => {
     setBusy(true);
     setError("");
-    local.startMachineAgentLogin({ machineId: m.machineId, agent, cancel, code: given }).then(
+    local.startMachineAgentLogin({ machineId: m.machineId, agent, cancel, code: given, account: account ?? "" }).then(
       () => (setBusy(false), given && setCode("")),
       (e) => (setError(errorText(e)), setBusy(false)),
     );

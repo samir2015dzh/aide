@@ -211,6 +211,9 @@ esac
 			if name == "agysessions" { // Antigravity here, and the Antigravity app's own conversations (工单 #184)
 				more = append(more, agyAppWorld(t)...)
 			}
+			if name == "accounts" { // Antigravity here, keeping each account's sign-in in its folder (工单 #191)
+				more = append(more, accountsWorld(t)...)
+			}
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)

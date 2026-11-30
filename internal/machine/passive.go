@@ -35,9 +35,12 @@ type keptModels struct {
 
 // discover checks the coding agent name: passively unless onPurpose, then
 // with what was kept of its models; asking it (once) when nothing was kept
-// for it, or for another version than it now is.
+// for it, or for another version than it now is. What is kept is the
+// active account's (工单 #191): another's models or sign-in never stand for
+// it.
 func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) provider.Info {
-	k, ok := n.keptFor(name)
+	key := n.activeKey(name)
+	k, ok := n.keptFor(key)
 	ctx := context.Background()
 	if onPurpose || !ok {
 		ctx = provider.OnPurpose(ctx)
@@ -51,22 +54,24 @@ func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) pro
 	if info.ModelsSkipped && info.Available && (!ok || k.Version != info.Version) {
 		info = p.Discover(provider.OnPurpose(ctx)) // a version never asked: once
 	}
-	n.noteCheckedUsage(name, info)
+	n.noteCheckedUsage(name, key, info)
 	switch {
 	case !info.Available:
 	case info.ModelsSkipped:
 		info.Models, info.Own.Model, info.Own.Effort, info.AllModels = k.Models, k.Own.Model, k.Own.Effort, k.AllModels
 	default:
-		n.keep(name, keptModels{Version: info.Version, Models: info.Models, Own: info.Own, AllModels: info.AllModels})
+		n.keep(key, keptModels{Version: info.Version, Models: info.Models, Own: info.Own, AllModels: info.AllModels})
 	}
 	if info.Available && info.LoginUnconfirmed {
-		if seen, ok := n.signInKept(name); ok {
+		if seen, ok := n.signInKept(key); ok {
 			info.LoggedIn, info.LoginUnconfirmed, info.SignInSeen = seen.In, false, &seen
 		}
 	}
 	return info
 }
 
+// keptFor is what was kept for key (accountKey: an agent's name, or its
+// name and an account's id).
 func (n *Machine) keptFor(name string) (keptModels, bool) {
 	n.mu.Lock()
 	k, ok := n.kept[name]

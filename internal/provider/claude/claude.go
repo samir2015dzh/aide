@@ -33,9 +33,19 @@ type Provider struct {
 	// Log is where what happens beside the session goes (nil: slog's
 	// default).
 	Log *slog.Logger
+	// Home is the account's folder its checks, sign-in, models and usage
+	// run with (工单 #191).
+	provider.Home
 }
 
 func (p *Provider) Name() string { return "claude" }
+
+// HomeVar: Claude Code keeps its sign-in and settings where
+// CLAUDE_CONFIG_DIR says (工单 #191).
+func (p *Provider) HomeVar() string { return HomeVar }
+
+// HomeVar is the variable naming Claude Code's folder.
+const HomeVar = "CLAUDE_CONFIG_DIR"
 
 func (p *Provider) binary() string {
 	if p.Binary != "" {
@@ -257,7 +267,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info.Binary = bin
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	env := provider.ProbeEnv(p.PathEnv)
+	env := p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar)
 	// Its --version is a reading of its version, no verdict on whether it
 	// runs (工单 #176): one that fails as a program does (an exit, what it
 	// printed) leaves its version unknown, and what its sessions do says
@@ -273,15 +283,8 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		return info
 	}
 	info.Available = true
-	told := false // the CLI said whether it is signed in
-	if out, problem, _ := provider.Probe(ctx, env, bin, "auth", "status"); problem == provider.ProblemNone {
-		var st struct {
-			LoggedIn *bool `json:"loggedIn"`
-		}
-		if json.Unmarshal(out, &st) == nil && st.LoggedIn != nil {
-			info.LoggedIn, told = *st.LoggedIn, true
-		}
-	}
+	var told bool // the CLI said whether it is signed in
+	info.LoggedIn, told = authStatus(ctx, env, bin)
 	// An API key in its environment is what its sessions run with (they
 	// inherit aided's environment), whatever its own sign-in.
 	if !info.LoggedIn && os.Getenv("ANTHROPIC_API_KEY") != "" {
@@ -309,6 +312,34 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	// decides each tool, so no mode chosen is what it always was here.
 	info.Modes, info.Own.Mode = provider.PresetModes(), DefaultMode
 	return info
+}
+
+// authStatus is what `claude auth status` says of its sign-in in env:
+// signed in, and whether it said.
+func authStatus(ctx context.Context, env []string, bin string) (in, told bool) {
+	if out, problem, _ := provider.Probe(ctx, env, bin, "auth", "status"); problem == provider.ProblemNone {
+		var st struct {
+			LoggedIn *bool `json:"loggedIn"`
+		}
+		if json.Unmarshal(out, &st) == nil && st.LoggedIn != nil {
+			return *st.LoggedIn, true
+		}
+	}
+	return false, false
+}
+
+// SignedIn is whether Claude Code is signed in to the account whose folder
+// is home (工单 #191), as `claude auth status` says it; false when it does
+// not say.
+func (p *Provider) SignedIn(ctx context.Context, home string) bool {
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	in, _ := authStatus(ctx, append(provider.ProbeEnv(p.PathEnv), HomeVar+"="+home), bin)
+	return in
 }
 
 // DefaultMode is a Claude Code session's mode when none is chosen: full
@@ -951,14 +982,19 @@ func Classify(name string, input json.RawMessage) provider.ToolAction {
 // LoginCommand is Claude Code's own sign-in, `claude auth login`, as Aide
 // starts it on the owner's word (工单 #51): it opens the browser on this
 // machine, where the owner signs in. Its output is never kept: Aide does
-// not see the account, the password or the token. Nil: not installed.
-func (p *Provider) LoginCommand(ctx context.Context) *exec.Cmd {
+// not see the account, the password or the token. home is the folder it
+// signs in to ("": the account in use, Home); Claude Code writes its
+// sign-in there itself (工单 #191). Nil: not installed.
+func (p *Provider) LoginCommand(ctx context.Context, home string) *exec.Cmd {
 	bin := p.binary()
 	if !provider.Exists(bin) {
 		return nil
 	}
 	cmd := provider.Command(ctx, bin, "auth", "login")
-	cmd.Env = provider.ProbeEnv(p.PathEnv)
+	cmd.Env = p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar)
+	if home != "" {
+		cmd.Env = append(cmd.Env, HomeVar+"="+home)
+	}
 	return cmd
 }
 

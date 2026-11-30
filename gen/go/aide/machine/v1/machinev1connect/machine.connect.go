@@ -108,6 +108,9 @@ const (
 	// MachineAdminServiceStartAgentLoginProcedure is the fully-qualified name of the
 	// MachineAdminService's StartAgentLogin RPC.
 	MachineAdminServiceStartAgentLoginProcedure = "/aide.machine.v1.MachineAdminService/StartAgentLogin"
+	// MachineAdminServiceChangeAgentAccountProcedure is the fully-qualified name of the
+	// MachineAdminService's ChangeAgentAccount RPC.
+	MachineAdminServiceChangeAgentAccountProcedure = "/aide.machine.v1.MachineAdminService/ChangeAgentAccount"
 	// MachineAdminServiceTestAgentProcedure is the fully-qualified name of the MachineAdminService's
 	// TestAgent RPC.
 	MachineAdminServiceTestAgentProcedure = "/aide.machine.v1.MachineAdminService/TestAgent"
@@ -665,6 +668,10 @@ type MachineAdminServiceClient interface {
 	// the account, the password or the token (工单 #51). Again while one is
 	// under way: its state; cancel stops it.
 	StartAgentLogin(context.Context, *v1.StartAgentLoginRequest) (*v1.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent here
+	// (工单 #191, docs/agent-accounts.md). Owner only. An account is a folder
+	// the agent keeps its own sign-in in; Aide never reads or copies one.
+	ChangeAgentAccount(context.Context, *v1.ChangeAgentAccountRequest) (*v1.ChangeAgentAccountResponse, error)
 	TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error)
 	// The machine's ops log (MachineOpsService), newest first.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -869,6 +876,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
+		changeAgentAccount: connect.NewClient[v1.ChangeAgentAccountRequest, v1.ChangeAgentAccountResponse](
+			httpClient,
+			baseURL+MachineAdminServiceChangeAgentAccountProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ChangeAgentAccount")),
+			connect.WithClientOptions(opts...),
+		),
 		testAgent: connect.NewClient[v1.TestAgentRequest, v1.TestAgentResponse](
 			httpClient,
 			baseURL+MachineAdminServiceTestAgentProcedure,
@@ -1033,6 +1046,7 @@ type machineAdminServiceClient struct {
 	listRepos               *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
 	listFolders             *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
 	startAgentLogin         *connect.Client[v1.StartAgentLoginRequest, v1.StartAgentLoginResponse]
+	changeAgentAccount      *connect.Client[v1.ChangeAgentAccountRequest, v1.ChangeAgentAccountResponse]
 	testAgent               *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
 	listExecLog             *connect.Client[v1.ListExecLogRequest, v1.ListExecLogResponse]
 	listDSHSessions         *connect.Client[v1.ListDSHSessionsRequest, v1.ListDSHSessionsResponse]
@@ -1188,6 +1202,15 @@ func (c *machineAdminServiceClient) ListFolders(ctx context.Context, req *v1.Lis
 // StartAgentLogin calls aide.machine.v1.MachineAdminService.StartAgentLogin.
 func (c *machineAdminServiceClient) StartAgentLogin(ctx context.Context, req *v1.StartAgentLoginRequest) (*v1.StartAgentLoginResponse, error) {
 	response, err := c.startAgentLogin.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ChangeAgentAccount calls aide.machine.v1.MachineAdminService.ChangeAgentAccount.
+func (c *machineAdminServiceClient) ChangeAgentAccount(ctx context.Context, req *v1.ChangeAgentAccountRequest) (*v1.ChangeAgentAccountResponse, error) {
+	response, err := c.changeAgentAccount.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1458,6 +1481,10 @@ type MachineAdminServiceHandler interface {
 	// the account, the password or the token (工单 #51). Again while one is
 	// under way: its state; cancel stops it.
 	StartAgentLogin(context.Context, *v1.StartAgentLoginRequest) (*v1.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent here
+	// (工单 #191, docs/agent-accounts.md). Owner only. An account is a folder
+	// the agent keeps its own sign-in in; Aide never reads or copies one.
+	ChangeAgentAccount(context.Context, *v1.ChangeAgentAccountRequest) (*v1.ChangeAgentAccountResponse, error)
 	TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error)
 	// The machine's ops log (MachineOpsService), newest first.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -1658,6 +1685,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceChangeAgentAccountHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceChangeAgentAccountProcedure,
+		svc.ChangeAgentAccount,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ChangeAgentAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceTestAgentHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceTestAgentProcedure,
 		svc.TestAgent,
@@ -1834,6 +1867,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceListFoldersHandler.ServeHTTP(w, r)
 		case MachineAdminServiceStartAgentLoginProcedure:
 			machineAdminServiceStartAgentLoginHandler.ServeHTTP(w, r)
+		case MachineAdminServiceChangeAgentAccountProcedure:
+			machineAdminServiceChangeAgentAccountHandler.ServeHTTP(w, r)
 		case MachineAdminServiceTestAgentProcedure:
 			machineAdminServiceTestAgentHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListExecLogProcedure:
@@ -1949,6 +1984,10 @@ func (UnimplementedMachineAdminServiceHandler) ListFolders(context.Context, *v1.
 
 func (UnimplementedMachineAdminServiceHandler) StartAgentLogin(context.Context, *v1.StartAgentLoginRequest) (*v1.StartAgentLoginResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.StartAgentLogin is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ChangeAgentAccount(context.Context, *v1.ChangeAgentAccountRequest) (*v1.ChangeAgentAccountResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ChangeAgentAccount is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) TestAgent(context.Context, *v1.TestAgentRequest) (*v1.TestAgentResponse, error) {

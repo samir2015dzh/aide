@@ -121,6 +121,9 @@ const (
 	// LocalServiceStartMachineAgentLoginProcedure is the fully-qualified name of the LocalService's
 	// StartMachineAgentLogin RPC.
 	LocalServiceStartMachineAgentLoginProcedure = "/aide.local.v1.LocalService/StartMachineAgentLogin"
+	// LocalServiceChangeMachineAgentAccountProcedure is the fully-qualified name of the LocalService's
+	// ChangeMachineAgentAccount RPC.
+	LocalServiceChangeMachineAgentAccountProcedure = "/aide.local.v1.LocalService/ChangeMachineAgentAccount"
 	// LocalServiceListExecLogProcedure is the fully-qualified name of the LocalService's ListExecLog
 	// RPC.
 	LocalServiceListExecLogProcedure = "/aide.local.v1.LocalService/ListExecLog"
@@ -447,6 +450,9 @@ type LocalServiceClient interface {
 	// Signs a coding agent's command line in on a machine, in a browser that
 	// opens there (MachineAdminService.StartAgentLogin, 工单 #51).
 	StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent on a
+	// machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+	ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error)
 	// The ops log: the commands agents ran, or were refused, on the
 	// machines (docs/machine-ops.md), newest first, as each machine keeps it.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -836,6 +842,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceStartMachineAgentLoginProcedure,
 			connect.WithSchema(localServiceMethods.ByName("StartMachineAgentLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		changeMachineAgentAccount: connect.NewClient[v1.ChangeMachineAgentAccountRequest, v11.ChangeAgentAccountResponse](
+			httpClient,
+			baseURL+LocalServiceChangeMachineAgentAccountProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ChangeMachineAgentAccount")),
 			connect.WithClientOptions(opts...),
 		),
 		listExecLog: connect.NewClient[v1.ListExecLogRequest, v1.ListExecLogResponse](
@@ -1379,6 +1391,7 @@ type localServiceClient struct {
 	listMachineFolders             *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
 	testMachineAgent               *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
 	startMachineAgentLogin         *connect.Client[v1.StartMachineAgentLoginRequest, v11.StartAgentLoginResponse]
+	changeMachineAgentAccount      *connect.Client[v1.ChangeMachineAgentAccountRequest, v11.ChangeAgentAccountResponse]
 	listExecLog                    *connect.Client[v1.ListExecLogRequest, v1.ListExecLogResponse]
 	getDiagnostics                 *connect.Client[v1.GetDiagnosticsRequest, v1.GetDiagnosticsResponse]
 	stopScreen                     *connect.Client[v1.StopScreenRequest, v1.StopScreenResponse]
@@ -1743,6 +1756,15 @@ func (c *localServiceClient) TestMachineAgent(ctx context.Context, req *v1.TestM
 // StartMachineAgentLogin calls aide.local.v1.LocalService.StartMachineAgentLogin.
 func (c *localServiceClient) StartMachineAgentLogin(ctx context.Context, req *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error) {
 	response, err := c.startMachineAgentLogin.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ChangeMachineAgentAccount calls aide.local.v1.LocalService.ChangeMachineAgentAccount.
+func (c *localServiceClient) ChangeMachineAgentAccount(ctx context.Context, req *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error) {
+	response, err := c.changeMachineAgentAccount.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2578,6 +2600,9 @@ type LocalServiceHandler interface {
 	// Signs a coding agent's command line in on a machine, in a browser that
 	// opens there (MachineAdminService.StartAgentLogin, 工单 #51).
 	StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent on a
+	// machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+	ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error)
 	// The ops log: the commands agents ran, or were refused, on the
 	// machines (docs/machine-ops.md), newest first, as each machine keeps it.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -2963,6 +2988,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceStartMachineAgentLoginProcedure,
 		svc.StartMachineAgentLogin,
 		connect.WithSchema(localServiceMethods.ByName("StartMachineAgentLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceChangeMachineAgentAccountHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceChangeMachineAgentAccountProcedure,
+		svc.ChangeMachineAgentAccount,
+		connect.WithSchema(localServiceMethods.ByName("ChangeMachineAgentAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListExecLogHandler := connect.NewUnaryHandlerSimple(
@@ -3535,6 +3566,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceTestMachineAgentHandler.ServeHTTP(w, r)
 		case LocalServiceStartMachineAgentLoginProcedure:
 			localServiceStartMachineAgentLoginHandler.ServeHTTP(w, r)
+		case LocalServiceChangeMachineAgentAccountProcedure:
+			localServiceChangeMachineAgentAccountHandler.ServeHTTP(w, r)
 		case LocalServiceListExecLogProcedure:
 			localServiceListExecLogHandler.ServeHTTP(w, r)
 		case LocalServiceGetDiagnosticsProcedure:
@@ -3838,6 +3871,10 @@ func (UnimplementedLocalServiceHandler) TestMachineAgent(context.Context, *v1.Te
 
 func (UnimplementedLocalServiceHandler) StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.StartMachineAgentLogin is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ChangeMachineAgentAccount is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error) {

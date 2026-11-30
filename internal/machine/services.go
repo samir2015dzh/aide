@@ -301,11 +301,21 @@ func (s *adminService) StartAgentLogin(ctx context.Context, req *machinev1.Start
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	l, err := s.n.StartAgentLogin(req.Agent, req.Cancel, req.Code)
+	l, err := s.n.StartAgentLoginTo(req.Agent, req.Account, req.Cancel, req.Code)
 	if err != nil {
 		return nil, err
 	}
 	return &machinev1.StartAgentLoginResponse{Login: l}, nil
+}
+
+// ChangeAgentAccount: an account of a coding agent here (工单 #191). Owner
+// only: it makes and deletes folders here, and picks whose sign-in the
+// agent runs with.
+func (s *adminService) ChangeAgentAccount(ctx context.Context, req *machinev1.ChangeAgentAccountRequest) (*machinev1.ChangeAgentAccountResponse, error) {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.ChangeAgentAccount(req)
 }
 
 func (s *adminService) TestAgent(ctx context.Context, req *machinev1.TestAgentRequest) (*machinev1.TestAgentResponse, error) {

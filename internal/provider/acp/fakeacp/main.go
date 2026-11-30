@@ -63,6 +63,12 @@
 //
 //	FAKE_ACP_RESUME=load|resume|none  how sessions resume (default load)
 //	FAKE_ACP_AUTH=<id>                require `authenticate` with this method
+//	FAKE_ACP_AUTH_HOME=1              with FAKE_ACP_AUTH, keep the sign-in
+//	                                  as Antigravity's server does: in
+//	                                  $GEMINI_HOME/antigravity-acp/
+//	                                  settings.json, written by
+//	                                  `authenticate`, signed in at start
+//	                                  while it names a method
 //	FAKE_ACP_MODELS=a,b               models session/set_model accepts
 //	FAKE_ACP_CONFIG=1                 offer the models as a "model" config
 //	                                  option (session/set_config_option),
@@ -279,6 +285,7 @@ func main() {
 		dumpConfig()
 		return
 	}
+	authed = authHome() && homeSignedIn()
 	patched(os.Args)
 	if stateDir == "" {
 		stateDir = filepath.Join(os.TempDir(), "fakeacp")
@@ -396,6 +403,9 @@ func handle(m msg) {
 			time.Sleep(30 * time.Second)
 		}
 		authed = true
+		if authHome() {
+			keepSignIn(p.MethodID)
+		}
 		reply(m.ID, map[string]any{})
 	case "session/set_mode":
 		var params struct {
@@ -1059,4 +1069,28 @@ func tool(sid, kind, title string, input map[string]any, path string, run func()
 	}
 	update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": status,
 		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}})
+}
+
+// authHome: the sign-in is kept in GEMINI_HOME (FAKE_ACP_AUTH_HOME), as
+// Antigravity's server keeps its own.
+func authHome() bool { return os.Getenv("FAKE_ACP_AUTH_HOME") == "1" && os.Getenv("GEMINI_HOME") != "" }
+
+func signInFile() string {
+	return filepath.Join(os.Getenv("GEMINI_HOME"), "antigravity-acp", "settings.json")
+}
+
+func homeSignedIn() bool {
+	var s struct {
+		Auth struct {
+			Type string `json:"type"`
+		} `json:"auth"`
+	}
+	b, err := os.ReadFile(signInFile())
+	return err == nil && json.Unmarshal(b, &s) == nil && s.Auth.Type != ""
+}
+
+func keepSignIn(method string) {
+	os.MkdirAll(filepath.Dir(signInFile()), 0o700)
+	b, _ := json.Marshal(map[string]any{"auth": map[string]any{"type": method}})
+	os.WriteFile(signInFile(), b, 0o600)
 }
