@@ -8,13 +8,65 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
 
+// addColumnPrefix marks a migration AddColumn wrote.
+const addColumnPrefix = "-- aide:add-column\n"
+
+// AddColumn is a migration that adds a column to a table unless the table
+// has it already. SQLite's ALTER TABLE ADD COLUMN has no IF NOT EXISTS; a
+// database a migration's order left with the column (工单 #198) must not
+// fail on it.
+func AddColumn(table, column, decl string) string {
+	return addColumnPrefix + table + "\n" + column + "\n" + decl
+}
+
+// apply runs one migration in tx.
+func apply(tx *sql.Tx, m string) error {
+	rest, ok := strings.CutPrefix(m, addColumnPrefix)
+	if !ok {
+		_, err := tx.Exec(m)
+		return err
+	}
+	parts := strings.SplitN(rest, "\n", 3)
+	if len(parts) != 3 {
+		return fmt.Errorf("malformed AddColumn migration")
+	}
+	table, column, decl := parts[0], parts[1], parts[2]
+	var n int
+	if err := tx.QueryRow("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?", table, column).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := tx.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, decl))
+	return err
+}
+
+// firstLine is a migration's first line of SQL, to name it in an error.
+func firstLine(m string) string {
+	if rest, ok := strings.CutPrefix(m, addColumnPrefix); ok {
+		return "add column " + strings.Join(strings.SplitN(rest, "\n", 3)[:2], ".")
+	}
+	for _, l := range strings.Split(m, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
+}
+
 // Open opens (creating if needed) the database at path and applies
 // migrations whose index is above the stored user_version.
+//
+// The stored user_version counts the migrations applied, so migrations are
+// only ever appended: one inserted before others released shifts them, and a
+// database already past it runs a migration it has applied (工单 #198).
 func Open(path string, migrations []string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -36,10 +88,10 @@ func Open(path string, migrations []string) (*sql.DB, error) {
 			db.Close()
 			return nil, err
 		}
-		if _, err := tx.Exec(migrations[i]); err != nil {
+		if err := apply(tx, migrations[i]); err != nil {
 			tx.Rollback()
 			db.Close()
-			return nil, fmt.Errorf("migration %d: %w", i+1, err)
+			return nil, fmt.Errorf("migration %d (database at %d of %d; %s): %w", i+1, v, len(migrations), firstLine(migrations[i]), err)
 		}
 		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
 			tx.Rollback()

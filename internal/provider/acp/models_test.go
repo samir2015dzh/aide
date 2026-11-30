@@ -215,3 +215,61 @@ func TestModelOptionsStates(t *testing.T) {
 		t.Fatal("context exposes configuration path")
 	}
 }
+
+// 工单 #197: Antigravity names a family of thinking-level variants as one model, with a thought_level option for the
+// session's model only; each family's levels are read from the flat list of variants beside them (its superseded
+// models field), as its server groups them, so a model other than the default has its efforts too.
+func TestAntigravityModelLevels(t *testing.T) {
+	data := json.RawMessage(`{
+		"configOptions":[
+			{"id":"model","category":"model","type":"select","currentValue":"gemini-3.5-flash","options":[
+				{"value":"gemini-3.5-flash","name":"Gemini 3.5 Flash"},
+				{"value":"gemini-4-carbon","name":"Gemini 4 Carbon"},
+				{"value":"claude-sonnet-4-6","name":"Claude Sonnet 4.6"},
+				{"value":"gpt-oss-120b-medium","name":"GPT-OSS 120B (Medium)"}]},
+			{"id":"thinking_level","category":"thought_level","type":"select","currentValue":"high","options":[
+				{"value":"low","name":"Low"},{"value":"medium","name":"Medium"},{"value":"high","name":"High"}]},
+			{"id":"mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"}]}],
+		"models":{"currentModelId":"gemini-3-flash-agent","availableModels":[
+			{"modelId":"gemini-3-flash-agent"},{"modelId":"gemini-3.5-flash-low"},{"modelId":"gemini-3.5-flash-extra-low"},
+			{"modelId":"gemini-4-carbon-xhigh"},{"modelId":"gemini-4-carbon-high"},{"modelId":"gemini-4-carbon-low"},{"modelId":"gemini-4-carbon-medium"},
+			{"modelId":"claude-sonnet-4-6"},
+			{"modelId":"gpt-oss-120b-medium"}]}}`)
+	models, current, state := modelOptions(data)
+	if state != "known" || current != "gemini-3.5-flash" {
+		t.Fatalf("%s %s", state, current)
+	}
+	efforts := map[string][]string{}
+	for _, m := range models {
+		efforts[m.ID] = m.Efforts
+	}
+	want := map[string][]string{
+		"gemini-3.5-flash":    {"low", "medium", "high"},          // the session's model: its option's
+		"gemini-4-carbon":     {"low", "medium", "high", "xhigh"}, // another family: from its variants, least first
+		"claude-sonnet-4-6":   nil,                                // no levels
+		"gpt-oss-120b-medium": nil,                                // one variant only, and itself a model: none to choose
+	}
+	for id, w := range want {
+		if strings.Join(efforts[id], ",") != strings.Join(w, ",") {
+			t.Fatalf("%s: %v, want %v", id, efforts[id], w)
+		}
+	}
+
+	// An update (a config_option_update: configOptions alone) says the levels of the session's model only; the
+	// others' known before stay.
+	p := &Provider{Agent: antigravityAgent("darwin"), Binary: fakeBin}
+	p.observeModels("k", "workspace", "acp_session", data, true)
+	p.observeModels("k", "workspace", "acp_session", json.RawMessage(`{"configOptions":[
+		{"id":"model","category":"model","type":"select","currentValue":"gemini-4-carbon","options":[
+			{"value":"gemini-3.5-flash"},{"value":"gemini-4-carbon"},{"value":"claude-sonnet-4-6"}]},
+		{"id":"thinking_level","category":"thought_level","type":"select","currentValue":"medium","options":[
+			{"value":"low"},{"value":"medium"},{"value":"high"},{"value":"xhigh"}]}]}`), false)
+	c := p.catalogs["k:workspace"].value
+	got := map[string]string{}
+	for _, m := range c.Models {
+		got[m.ID] = strings.Join(m.Efforts, ",")
+	}
+	if got["gemini-3.5-flash"] != "low,medium,high" || got["gemini-4-carbon"] != "low,medium,high,xhigh" || got["claude-sonnet-4-6"] != "" {
+		t.Fatalf("after an update: %v", got)
+	}
+}

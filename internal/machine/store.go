@@ -188,9 +188,7 @@ ALTER TABLE projects ADD COLUMN name TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE projects ADD COLUMN dsh_preset TEXT NOT NULL DEFAULT '';
 `, `
-ALTER TABLE sessions ADD COLUMN account TEXT NOT NULL DEFAULT '';
-`, `
-CREATE TABLE sent_messages (
+CREATE TABLE IF NOT EXISTS sent_messages (
   client_id TEXT NOT NULL,
   session_id TEXT NOT NULL,
   client_message_id TEXT NOT NULL,
@@ -198,7 +196,24 @@ CREATE TABLE sent_messages (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (client_id, session_id, client_message_id)
 );
-`}
+`,
+	// 工单 #198: 0.2.20 put the column below before the table above, which up to 0.2.19 was the 24th migration; a
+	// database those had brought to 24 then ran the table again and failed. The table is the 24th again, as 0.2.19 and
+	// before released it, made not to fail where 0.2.20 had made it the 25th; the column comes after it, added where
+	// missing. Append new migrations only (TestMigrationsOnlyAppended).
+	sqlitedb.AddColumn("sessions", "account", "TEXT NOT NULL DEFAULT ''"),
+	// And the table, for a database 0.2.20 stopped between its two (the column, then the table): the 24th, past.
+	`
+CREATE TABLE IF NOT EXISTS sent_messages (
+  client_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  client_message_id TEXT NOT NULL,
+  client_seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (client_id, session_id, client_message_id)
+);
+`,
+}
 
 // Store uses one writer connection (db) and a pool of readers (rdb), so
 // lookups on the request path don't wait behind batched event writes.

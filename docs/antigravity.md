@@ -167,9 +167,20 @@ Each catalog contains:
   or `error`. Only `known` with zero models means a known empty selection.
   Missing options never mean the account has no models. Raw server errors and
   stderr are not included in discovery results.
-- `models`: exact option values/labels from the server. Separate reasoning
-  options are not guessed to apply to every model; this adapter still takes
-  no explicit `effort` parameter.
+- `models`: exact option values/labels from the server, each with its
+  reasoning efforts (工单 #197). The server offers a family of thinking-level
+  variants (`gemini-4-carbon-low`, `-medium`, `-high`…) as one model plus a
+  `thought_level` option, and that option for the session's current model
+  only. The same answer's superseded `models` field lists every concrete
+  variant, from which the server itself groups them; Aide reads each family's
+  levels from it the same way (a trailing level, or the server's table of
+  legacy ids; two or more variants; a family not itself a listed model), so a
+  model other than the default has its efforts before it is first chosen. The
+  current model's own option stands where there is one, and an update (which
+  tells the current model's only) keeps the levels known before. Nothing is
+  guessed for a model with no variants listed. A session's `effort` is set
+  through that option after its model, and refused at the start if the agent
+  does not offer it.
 - `default_model`: the initial selection of a **new** session, before any
   per-session override; never a default inferred from a resumed session or
   subsequent model change. `current_model` tracks the current selection.
