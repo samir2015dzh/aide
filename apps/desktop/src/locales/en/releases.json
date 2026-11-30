@@ -1,4 +1,20 @@
 {
+  "0.2.20": {
+      "improvements": [
+          "Sessions gain a Changes view: see what a turn changed file by file, annotate any line (annotations can be edited, deleted and marked resolved), and send all unresolved annotations to the agent as one message. After the agent edits, annotations re-anchor to the original line text; ones that no longer match are marked outdated instead of being lost.",
+          "Scheduled tasks arrive: set a time per machine and project (hourly / daily / weekdays / weekly) and a worktree session starts on schedule in your name. New tasks start disabled and can be trial-run once; missed runs are not made up and are recorded as missed.",
+          "A session now shows its pull request: status, check results (failures first) and review comments in one place. Hand the failures or selected review comments to the agent to fix in one click, or let the agent open the PR — it shows you the push first and sends only after you confirm.",
+          "One agent can now hold several accounts: Claude Code, Codex and Antigravity each sign in under their own account folder without affecting each other. A session stays on the account it started with; if that account is deleted it errors clearly instead of silently switching.",
+          "The Android app can check for updates itself: at most one quiet check a day on launch, plus a manual check in Settings. Downloads are verified for size and SHA-256 before being handed to the system installer; development builds never check.",
+          "A deduplication pass over the interface: each fact is stated once per screen, empty sections and rows are hidden, and each feature keeps a single name and a single home. The Overview 'needs you' count now agrees in all three places, and the connection, bot and machine pages no longer repeat themselves.",
+          "The desktop visuals move to a mica floating-island style with smoother motion, and the composer now shows live usage telemetry for the current turn."
+      ],
+      "fixes": [
+          "Checkpoint timestamps in the session settings are fixed: they were formatted as elapsed seconds and could show hundreds of millions of hours; they now read 'just now / minutes ago'. Checkpoint rows also size to their content instead of overlapping at a fixed height, and the Show/Hide Inspector menu item is correctly greyed out while the task bar is open.",
+          "The agent list under Settings > Machines no longer gets squeezed into one character per line by long usage readouts, and fully signed-in entries collapse into a single line instead of repeating their status.",
+          "Pop-up menus that were covered by dialogs and could not be clicked are fixed."
+      ]
+  },
   "0.2.19": {
       "improvements": [
         "Antigravity gains a 'Connect as T3 Code' switch (off by default): turn it on in the connection settings when Antigravity should connect under the T3 Code identity; leaving it off keeps the connection behaviour exactly as before."
