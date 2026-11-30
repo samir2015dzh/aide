@@ -3,6 +3,7 @@ package sqlitedb
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -74,5 +75,34 @@ func TestCheckpointerBacksOffWhileIdle(t *testing.T) {
 	slices.Sort(gaps)
 	if len(gaps) < 4 || gaps[len(gaps)/2] > 200*time.Millisecond {
 		t.Fatalf("%d checkpoints in 1 s of writes, gaps %v (%d in 1 s of nothing)", len(busy), gaps, idle)
+	}
+}
+
+// 工单 #198: AddColumn adds a column a table lacks, and leaves one it has (no "duplicate column"); a migration that
+// fails says which, and where the database stood.
+func TestAddColumnAndFailureWords(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(filepath.Join(dir, "a.db"), []string{"CREATE TABLE t (a INTEGER)", AddColumn("t", "b", "TEXT NOT NULL DEFAULT ''")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO t (a, b) VALUES (1, 'x')"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	// Already there (a database that has the column another way): passed over.
+	db, err = Open(filepath.Join(dir, "b.db"), []string{"CREATE TABLE t (a INTEGER, b TEXT)", AddColumn("t", "b", "TEXT NOT NULL DEFAULT ''")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v int
+	db.QueryRow("PRAGMA user_version").Scan(&v)
+	db.Close()
+	if v != 2 {
+		t.Fatalf("user_version %d", v)
+	}
+	_, err = Open(filepath.Join(dir, "c.db"), []string{"CREATE TABLE t (a INTEGER)", "\n  CREATE TABLE t (a INTEGER);"})
+	if err == nil || !strings.Contains(err.Error(), "migration 2 (database at 0 of 2; CREATE TABLE t (a INTEGER);)") {
+		t.Fatalf("failure: %v", err)
 	}
 }
