@@ -98,10 +98,31 @@ test("Antigravity as T3 Code: off by default, turned on and off from its setting
       const ms = ((await r.json()).machines ?? []) as { status?: { agents?: { name: string; clientName?: string }[] } }[];
       return ms.flatMap((m) => m.status?.agents ?? []).find((a) => a.name === "antigravity")?.clientName ?? "";
     });
+  // Its model menu offers the models it offers Aide: Gemini's (工单 #187 返修: none were offered before).
+  const bot = page.getByRole("region", { name: /^Antigravity/ });
+  const models = async () => {
+    await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click();
+    await bot.getByRole("button", { name: "模型", exact: true }).click();
+    const items = await page.getByRole("menu", { name: "模型" }).getByRole("menuitemradio").allTextContents();
+    await page.keyboard.press("Escape");
+    await bot.getByRole("button", { name: "设置" }).click();
+    return items.join(" | ");
+  };
+  await expect.poll(models, { timeout: 30_000 }).toContain("gemini-3.8-pro");
+  expect(await models()).not.toContain("claude-opus-5-5");
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", "true");
   await expect.poll(named).toBe("t3-code");
   await snap(page, "187-client-name");
+  // Checked again as T3 Code: available again once checked, not left unknown.
+  await expect(page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first()).toContainText("可以用", { timeout: 30_000 });
+  // As T3 Code, Claude's too.
+  await expect.poll(models, { timeout: 30_000 }).toContain("claude-opus-5-5");
+  await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click();
+  await bot.getByRole("button", { name: "模型", exact: true }).click();
+  await snap(page, "187-models");
+  await page.keyboard.press("Escape");
+  await bot.getByRole("button", { name: "设置" }).click();
   await sw.click();
   await expect(sw).toHaveAttribute("aria-checked", "false");
   await expect.poll(named).toBe("");

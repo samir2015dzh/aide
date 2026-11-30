@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { modelOptions } from "../modelOptions";
 import { Picker } from "../Picker";
 import { useTranslation } from "react-i18next";
-import { codingAgentTitle, modeLabel, projectTitle } from "@aide/core";
+import { codingAgentTitle, modeLabel, projectTitle, withCatalogModels } from "@aide/core";
 import type { Persona } from "@aide/proto/identity";
 import { colorHex, personaLook, type BotLook } from "@aide/core/avatar";
 import { projectsFor } from "../AgentList";
@@ -47,7 +47,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
   const machine = st.machines.find((m) => m.machineId === d.machineId) ?? st.machines.find((m) => m.local) ?? st.machines[0];
   const mid = machine?.machineId ?? "";
   const agents = (machine?.status?.agents ?? []).filter((a) => a.available || a.name === d.agent);
-  const a = agents.find((x) => x.name === d.agent) ?? agents[0];
+  const a = withCatalogModels(agents.find((x) => x.name === d.agent) ?? agents[0]); // Antigravity's: its sessions' models (工单 #187 返修)
   const projects = projectsFor(st.projects.filter((x) => x.machineId === mid), a?.name ?? "");
   // A contact being changed keeps its agent and project while its machine does not list them now (工单 #78): what
   // isn't listed never stops a new name from being saved.

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { AgentStatusSchema } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentTiles, defaultModelChoice, folderName, isAbsolutePath, listedModel, modelChoices, modelEfforts, modelGroups, modelTitle, platformTitle } from "./machines";
+import { agentTiles, defaultModelChoice, withCatalogModels, folderName, isAbsolutePath, listedModel, modelChoices, modelEfforts, modelGroups, modelTitle, platformTitle } from "./machines";
 
 describe("machines", () => {
   test("models read as their agent names them, Claude's IDs as people call them", () => {
@@ -136,5 +136,29 @@ describe("modelEfforts", () => {
   test("a default not listed: any listed model's", () => {
     expect(modelEfforts(agent(""))).toEqual(e);
     expect(modelEfforts(undefined)).toEqual([]);
+  });
+
+  // 工单 #187 返修: Antigravity's models are kept by where they were found, none machine-wide: its lists offer the
+  // latest one found, and the model it then ran when none is chosen.
+  test("an agent whose models are kept by where they were found offers the latest list found", () => {
+    const a = create(AgentStatusSchema, {
+      name: "antigravity",
+      own: {},
+      modelCatalogs: [
+        { scope: "isolated", state: "session_required", observedAtUnixMs: 300n },
+        { scope: "workspace:a", state: "known", observedAtUnixMs: 100n, models: [{ id: "gemini-3.8-flash" }], defaultModel: "gemini-3.8-flash" },
+        { scope: "workspace:b", state: "known", observedAtUnixMs: 200n, models: [{ id: "gemini-3.8-flash" }, { id: "claude-opus-5-5" }], defaultModel: "gemini-3.8-flash" },
+      ],
+    });
+    const w = withCatalogModels(a);
+    expect(w.models.map((m) => m.id)).toEqual(["gemini-3.8-flash", "claude-opus-5-5"]);
+    expect(w.own?.model).toBe("gemini-3.8-flash");
+    expect(defaultModelChoice(w)?.value).toBe("gemini-3.8-flash");
+    // Machine-wide models stand; no catalog found any: as it is.
+    const c = create(AgentStatusSchema, { models: [{ id: "opus" }], modelCatalogs: [{ state: "known", models: [{ id: "x" }] }] });
+    expect(withCatalogModels(c).models.map((m) => m.id)).toEqual(["opus"]);
+    const none = create(AgentStatusSchema, { modelCatalogs: [{ state: "unknown" }] });
+    expect(withCatalogModels(none).models).toEqual([]);
+    expect(withCatalogModels(undefined)).toBeUndefined();
   });
 });

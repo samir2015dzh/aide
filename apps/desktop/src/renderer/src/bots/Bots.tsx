@@ -8,7 +8,7 @@ import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/
 import { RoomTimeline, SidebarRooms } from "./Rooms";
 import {
   allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, dshAgent, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, roster, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
-  type Bot, type ConvParams, type Roster,
+  type Bot, type ConvParams, type Roster, withCatalogModels,
 } from "@aide/core";
 import { botLook, botMood, botSeed, botSessions, personaLook, reactMs, type BotMood } from "@aide/core/avatar";
 import { projectsFor } from "../AgentList";
@@ -458,7 +458,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const current = cur === "new" ? undefined : cur;
   const projects = projectsFor(st.projects.filter((p) => p.machineId === m.machineId), b.agent);
   const persona = b.personas[0];
-  const a = m.status?.agents.find((x) => x.name === b.agent);
+  const a = withCatalogModels(m.status?.agents.find((x) => x.name === b.agent)); // Antigravity's models: as its sessions offered them (工单 #187 返修)
   // The composer's choices: the current conversation's own, else the contact's presets, else the first project.
   const base = (): ConvParams =>
     current ? paramsOf(current, a?.models) : { projectId: persona?.projectId || projects[0]?.projectId || "", model: persona?.model ?? "", effort: persona?.effort ?? "", mode: persona?.mode ?? "" };

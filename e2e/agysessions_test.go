@@ -20,7 +20,8 @@ import (
 // server, signed in) and the Antigravity app's own conversations
 // (工单 #184): one in the app's database, titled; one only in its plain
 // log; one an older version's encrypted file, which can't be read. Its
-// server answers /usage (工单 #185).
+// server answers /usage (工单 #185), and offers its models other than
+// Gemini only to a client that names itself t3-code (工单 #187).
 func agyAppWorld(t *testing.T) []string {
 	t.Helper()
 	gemini := t.TempDir()
@@ -43,8 +44,15 @@ func agyAppWorld(t *testing.T) []string {
 	os.Chtimes(filepath.Join(app, "conversations", "8c3f0c3e-2b4d-4e5f-8a9b-0c1d2e3f4a5b.pb"), old, old)
 	// Its server answers /usage with its plan's limits by group (工单 #185).
 	usage := `### Session Usage\n- **Session total:** data not available yet\n\n### Quota Limits\n- **Gemini Models**\n  - **Weekly Limit Remaining:** 91% remaining (resets Oct 02, 2026, 08:22 UTC)\n- **Claude and GPT models**\n  - **Weekly Limit Remaining:** 100% remaining`
-	return []string{"GEMINI_HOME=" + gemini, "AIDE_ANTIGRAVITY_BIN=" + filepath.Join(binaries(t), "fakeacp"+exe),
-		"FAKE_ACP_AGY_STORE=" + gemini, "FAKE_ACP_USAGE=" + usage, "FAKE_ACP_AGENT_VERSION=1.5.2"}
+	// What only Antigravity's server does, for it alone (the world's other
+	// fake agents stay as they are): its models, Gemini's, and Claude's too
+	// to a client it knows, T3 Code (工单 #187).
+	bin := filepath.Join(t.TempDir(), "antigravity")
+	os.WriteFile(bin, []byte("#!/bin/sh\n"+
+		"export FAKE_ACP_AGY_STORE='"+gemini+"' FAKE_ACP_AGENT_VERSION=1.5.2 FAKE_ACP_USAGE='"+usage+"'\n"+
+		"export FAKE_ACP_OPTIONS=1 FAKE_ACP_MODELS=gemini-3.8-flash,gemini-3.8-pro FAKE_ACP_T3_MODELS=claude-opus-5-5\n"+
+		"exec '"+filepath.Join(binaries(t), "fakeacp")+"' \"$@\"\n"), 0o755)
+	return []string{"GEMINI_HOME=" + gemini, "AIDE_ANTIGRAVITY_BIN=" + bin}
 }
 
 // TestAntigravityAppSessions: the owner sees the conversations the

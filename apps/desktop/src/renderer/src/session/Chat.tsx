@@ -8,6 +8,7 @@ import {
   interrupter, isInterruption, isInterruptible, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText, type OutboxMessage, type Step,
   modelSwitchHelps, retryableFailure, withContext,
+  withCatalogModels,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
 import { local } from "../api";
@@ -815,7 +816,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
   const tc = useTranslation("common").t;
   const [busy, setBusy] = useState(false);
   const mine = s.createdBy === "owner" && !!m && (m.online || m.local) && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
-  const a = m?.status?.agents.find((x) => x.name === s.agent);
+  const a = withCatalogModels(m?.status?.agents.find((x) => x.name === s.agent));
   const runs = listedModel(s.model, a?.models ?? []);
   const others = modelOptions(tc, a, runs).filter((o) => o && o.value !== "" && o.value !== runs);
   const canSwitch = mine && modelSwitchHelps(kind) && others.length > 0 && (!a?.capabilities || a.capabilities.selectModel);
@@ -979,7 +980,7 @@ function MessageBox({ s, onHeight }: { s: Session; onHeight: (h: number) => void
   // Its model, as the agent's models list it (工单 #98 补充): another one picked here, the next message starts a new
   // conversation on it (工单 #67 rule 4), said before and after; never locked to the one it began with.
   const tc = useTranslation("common").t;
-  const a = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent);
+  const a = withCatalogModels(st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent));
   const runs = listedModel(s.model, a?.models ?? []);
   const [model, setModel] = useState(runs);
   useEffect(() => setModel(runs), [s.sessionId, runs]);

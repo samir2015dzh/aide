@@ -347,6 +347,7 @@ func handle(m msg) {
 		}
 		json.Unmarshal(m.Params, &ip)
 		canElicit = ip.ClientCapabilities.Elicitation.Form != nil
+		clientName = ip.ClientInfo.Name
 		if path := os.Getenv("FAKE_ACP_CLIENT_LOG"); path != "" { // the name the client gave itself (工单 #187)
 			if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
 				fmt.Fprintln(f, ip.ClientInfo.Name)
@@ -449,7 +450,7 @@ func handle(m msg) {
 					"availableCommands": []any{map[string]any{"name": "logout"}, map[string]any{"name": "usage"}}})
 			}
 		}
-		curModel, effort = strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",")[0], ""
+		curModel, effort = strings.Split(fakeModels(), ",")[0], ""
 		if ps := providers(); len(ps) > 0 {
 			curModel = ps[0].Groups[0].Models[0].Value
 		}
@@ -483,7 +484,7 @@ func handle(m msg) {
 		}
 		res := map[string]any{}
 		if curModel == "" && os.Getenv("FAKE_ACP_CONFIG") == "1" { // a new process: its first model, as a new session
-			curModel = strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",")[0]
+			curModel = strings.Split(fakeModels(), ",")[0]
 			if ps := providers(); len(ps) > 0 {
 				curModel = ps[0].Groups[0].Models[0].Value
 			}
@@ -495,7 +496,7 @@ func handle(m msg) {
 			switch {
 			case providerOffers(p.ConfigID, p.Value):
 				curModel, effort = p.Value, ""
-			case p.ConfigID == "llm" && slices.Contains(strings.Split(os.Getenv("FAKE_ACP_MODELS"), ","), p.Value):
+			case p.ConfigID == "llm" && slices.Contains(strings.Split(fakeModels(), ","), p.Value):
 				curModel, effort = p.Value, "" // the model's efforts differ
 			case p.ConfigID == "reasoning_effort" && slices.Contains(efforts(), p.Value):
 				effort = p.Value
@@ -519,7 +520,7 @@ func handle(m msg) {
 			replyErr(m.ID, -32601, "Method not found")
 			return
 		}
-		for _, x := range strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",") {
+		for _, x := range strings.Split(fakeModels(), ",") {
 			if x != "" && x == p.ModelID {
 				curModel = x
 				reply(m.ID, map[string]any{})
@@ -634,7 +635,7 @@ func configState(res map[string]any) {
 		return
 	}
 	var models, modeOpts []any
-	for _, x := range strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",") {
+	for _, x := range strings.Split(fakeModels(), ",") {
 		models = append(models, map[string]any{"value": x, "name": strings.ToUpper(x)})
 	}
 	for _, x := range strings.Split(cmp.Or(modes, "ask"), ",") {
@@ -661,6 +662,20 @@ func configState(res map[string]any) {
 
 // canElicit: the client takes form elicitations.
 var canElicit bool
+
+// clientName is the name the client gave itself at initialize.
+var clientName string
+
+// fakeModels are the models it offers (FAKE_ACP_MODELS); a client that names
+// itself t3-code is offered FAKE_ACP_T3_MODELS too, as Antigravity's server
+// offers its models other than Gemini to the clients it knows (工单 #187).
+func fakeModels() string {
+	m := os.Getenv("FAKE_ACP_MODELS")
+	if extra := os.Getenv("FAKE_ACP_T3_MODELS"); extra != "" && clientName == "t3-code" {
+		m += "," + extra
+	}
+	return m
+}
 
 // shaOf is the first 12 hex digits of data's SHA-256.
 func shaOf(data []byte) string {
@@ -951,7 +966,7 @@ func modelConfig(current string) any {
 		return json.RawMessage(b)
 	}
 	opts := []any{}
-	for _, x := range strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",") {
+	for _, x := range strings.Split(fakeModels(), ",") {
 		if x == "" {
 			continue
 		}
