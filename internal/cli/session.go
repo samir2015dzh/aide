@@ -27,7 +27,7 @@ import (
 
 func (a *app) sessionCmd() *cobra.Command {
 	cmd := group(&cobra.Command{Use: "session", Short: "Start and manage coding-agent sessions"})
-	cmd.AddCommand(a.startCmd(), a.getCmd(), a.waitCmd(), a.listCmd(), a.eventsCmd(), a.sendCmd(), a.answerCmd(), a.interruptCmd(), a.archiveCmd(), a.unarchiveCmd(), a.rollbackCmd(), a.diffCmd(), a.insightsCmd(), a.pushCmd())
+	cmd.AddCommand(a.startCmd(), a.getCmd(), a.waitCmd(), a.listCmd(), a.eventsCmd(), a.sendCmd(), a.answerCmd(), a.interruptCmd(), a.archiveCmd(), a.unarchiveCmd(), a.rollbackCmd(), a.forkCmd(), a.diffCmd(), a.insightsCmd(), a.pushCmd())
 	return cmd
 }
 
@@ -1238,6 +1238,41 @@ func (a *app) rollbackCmd() *cobra.Command {
 	}
 	cmd.Flags().Uint32Var(&turn, "turn", 0, "the turn to keep, with the turns before it (0: roll every turn back)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "roll back without asking: the later turns are discarded")
+	cmd.MarkFlagRequired("turn")
+	return cmd
+}
+
+func (a *app) forkCmd() *cobra.Command {
+	var turn uint32
+	var message, file, title, idem string
+	cmd := &cobra.Command{
+		Use:   "fork <session id>",
+		Short: "Start a new session from where turn N of a worktree session left it, with a new first message; the session forked from is not changed",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			text, err := readPrompt("message", message, file, 0)
+			if err != nil {
+				return err
+			}
+			if idem == "" {
+				idem = newIdempotencyKey()
+			}
+			return a.withMachine(cmd.Context(), args[0], func(c *peer.Client, n *peer.Machine, ref machineRef) error {
+				s, err := n.Session.ForkSession(cmd.Context(), &sessionv1.ForkSessionRequest{SessionId: args[0], Turn: turn, Prompt: text, Title: title, IdempotencyKey: idem})
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "session %s in %s/%s, forked from %s at turn %d\n", s.SessionId, ref.Name, s.ProjectId, args[0], turn)
+				return a.started(cmd, s, ref.Name)
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.Uint32Var(&turn, "turn", 0, "the turn whose work the new session starts with, with the turns before it (0: the session's base)")
+	f.StringVar(&message, "message", "", "the new session's first message")
+	f.StringVar(&file, "message-file", "", "read the message from a file (- for stdin)")
+	f.StringVar(&title, "title", "", "a short title for session lists (default: the first line of the message)")
+	f.StringVar(&idem, "idempotency-key", "", "retrying with the same key returns the same session")
 	cmd.MarkFlagRequired("turn")
 	return cmd
 }

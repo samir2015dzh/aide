@@ -214,7 +214,7 @@ func (n *Machine) ContinueClaudeSession(ctx context.Context, p *Principal, req *
 			fmt.Sprintf("no project here holds %s, the folder it worked in: add that folder as a project (or name one) to go on with it in Aide", cs.Cwd), "folder", cs.Cwd)
 	}
 	ss, err := n.sessions.start(ctx, p, &sessionv1.StartSessionRequest{IdempotencyKey: req.IdempotencyKey, ProjectId: project, Agent: "claude", Prompt: req.Prompt, Title: cs.Title},
-		&resumed{ref: cs.CliSessionId, dir: cs.Cwd})
+		startOpts{ext: &resumed{ref: cs.CliSessionId, dir: cs.Cwd}})
 	if err != nil {
 		return nil, err
 	}

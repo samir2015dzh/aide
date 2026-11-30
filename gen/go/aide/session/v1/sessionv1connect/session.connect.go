@@ -86,6 +86,9 @@ const (
 	// SessionServiceRollbackSessionProcedure is the fully-qualified name of the SessionService's
 	// RollbackSession RPC.
 	SessionServiceRollbackSessionProcedure = "/aide.session.v1.SessionService/RollbackSession"
+	// SessionServiceForkSessionProcedure is the fully-qualified name of the SessionService's
+	// ForkSession RPC.
+	SessionServiceForkSessionProcedure = "/aide.session.v1.SessionService/ForkSession"
 	// SessionServiceListCheckpointsProcedure is the fully-qualified name of the SessionService's
 	// ListCheckpoints RPC.
 	SessionServiceListCheckpointsProcedure = "/aide.session.v1.SessionService/ListCheckpoints"
@@ -164,6 +167,15 @@ type SessionServiceClient interface {
 	// a RolledBack event. In-place sessions have no snapshots and are
 	// refused (FAILED_PRECONDITION), as is a session with a turn running.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error)
+	// ForkSession starts a new session from where an earlier turn of a
+	// worktree session left it: the new session's worktree starts at that
+	// turn's snapshot commit, its first turn is a fresh agent conversation
+	// with the prompt (told it is a fork; the earlier conversation is not
+	// carried over), on the same project, agent, model, effort and mode.
+	// The source session is not changed and may be running. In-place
+	// sessions have no snapshots and are refused (FAILED_PRECONDITION), as
+	// is a turn that has not completed. Who may fork is who may roll back.
+	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.Session, error)
 	// ListCheckpoints returns the per-turn workspace checkpoints stored under
 	// hidden git refs (refs/aide/checkpoints/<session_id>/turn-<N>), along with
 	// non-git/in-place status, conversation rollback capability, and retention
@@ -324,6 +336,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("RollbackSession")),
 			connect.WithClientOptions(opts...),
 		),
+		forkSession: connect.NewClient[v1.ForkSessionRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceForkSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ForkSession")),
+			connect.WithClientOptions(opts...),
+		),
 		listCheckpoints: connect.NewClient[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse](
 			httpClient,
 			baseURL+SessionServiceListCheckpointsProcedure,
@@ -383,6 +401,7 @@ type sessionServiceClient struct {
 	readToolOutput     *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
 	pushSession        *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
 	rollbackSession    *connect.Client[v1.RollbackSessionRequest, v1.Session]
+	forkSession        *connect.Client[v1.ForkSessionRequest, v1.Session]
 	listCheckpoints    *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	clearCheckpoints   *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
 	markSessionSeen    *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
@@ -541,6 +560,15 @@ func (c *sessionServiceClient) RollbackSession(ctx context.Context, req *v1.Roll
 	return nil, err
 }
 
+// ForkSession calls aide.session.v1.SessionService.ForkSession.
+func (c *sessionServiceClient) ForkSession(ctx context.Context, req *v1.ForkSessionRequest) (*v1.Session, error) {
+	response, err := c.forkSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListCheckpoints calls aide.session.v1.SessionService.ListCheckpoints.
 func (c *sessionServiceClient) ListCheckpoints(ctx context.Context, req *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error) {
 	response, err := c.listCheckpoints.CallUnary(ctx, connect.NewRequest(req))
@@ -653,6 +681,15 @@ type SessionServiceHandler interface {
 	// a RolledBack event. In-place sessions have no snapshots and are
 	// refused (FAILED_PRECONDITION), as is a session with a turn running.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error)
+	// ForkSession starts a new session from where an earlier turn of a
+	// worktree session left it: the new session's worktree starts at that
+	// turn's snapshot commit, its first turn is a fresh agent conversation
+	// with the prompt (told it is a fork; the earlier conversation is not
+	// carried over), on the same project, agent, model, effort and mode.
+	// The source session is not changed and may be running. In-place
+	// sessions have no snapshots and are refused (FAILED_PRECONDITION), as
+	// is a turn that has not completed. Who may fork is who may roll back.
+	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.Session, error)
 	// ListCheckpoints returns the per-turn workspace checkpoints stored under
 	// hidden git refs (refs/aide/checkpoints/<session_id>/turn-<N>), along with
 	// non-git/in-place status, conversation rollback capability, and retention
@@ -809,6 +846,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("RollbackSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceForkSessionHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceForkSessionProcedure,
+		svc.ForkSession,
+		connect.WithSchema(sessionServiceMethods.ByName("ForkSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceListCheckpointsHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceListCheckpointsProcedure,
 		svc.ListCheckpoints,
@@ -883,6 +926,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServicePushSessionHandler.ServeHTTP(w, r)
 		case SessionServiceRollbackSessionProcedure:
 			sessionServiceRollbackSessionHandler.ServeHTTP(w, r)
+		case SessionServiceForkSessionProcedure:
+			sessionServiceForkSessionHandler.ServeHTTP(w, r)
 		case SessionServiceListCheckpointsProcedure:
 			sessionServiceListCheckpointsHandler.ServeHTTP(w, r)
 		case SessionServiceClearCheckpointsProcedure:
@@ -974,6 +1019,10 @@ func (UnimplementedSessionServiceHandler) PushSession(context.Context, *v1.PushS
 
 func (UnimplementedSessionServiceHandler) RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.RollbackSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.ForkSession is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) ListCheckpoints(context.Context, *v1.ListCheckpointsRequest) (*v1.ListCheckpointsResponse, error) {

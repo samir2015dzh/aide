@@ -262,7 +262,8 @@ type live struct {
 	// fresh provider session is told (see continuityNotice).
 	lostContext string
 	// rollbackNotice, after a rollback, is what the next fresh provider
-	// session is told instead (see rollbackNotice).
+	// session is told instead (see rollbackNotice); a fork's first turn is
+	// told its forkNotice so.
 	rollbackNotice string
 	// prepCancel stops the start under way (worktree, agent process),
 	// begun at prepStarted; nil when the session is not PREPARING.
@@ -431,7 +432,7 @@ func (s *Sessions) find(p *Principal, id string, write bool) (*live, *sessionRow
 // from one of the owner's devices, on any project and coding agent here
 // (created_by "owner"; docs/technical-design.md §3.4).
 func (s *Sessions) Start(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest) (*sessionv1.Session, error) {
-	return s.start(ctx, p, req, nil)
+	return s.start(ctx, p, req, startOpts{})
 }
 
 // resumed is a conversation an agent had outside Aide that a session goes
@@ -439,7 +440,16 @@ func (s *Sessions) Start(ctx context.Context, p *Principal, req *sessionv1.Start
 // in, worked in where it is (never a worktree of Aide's, never removed).
 type resumed struct{ ref, dir string }
 
-func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest, ext *resumed) (*sessionv1.Session, error) {
+// startOpts is how a start differs from a plain one: ext, a conversation
+// it goes on with; notice, what its first turn's fresh agent conversation
+// is told before the prompt (a fork's, see forkNotice).
+type startOpts struct {
+	ext    *resumed
+	notice string
+}
+
+func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest, opts startOpts) (*sessionv1.Session, error) {
+	ext := opts.ext
 	if p.Kind != PrincipalClient && p.Kind != PrincipalOwner {
 		return nil, cerr(connect.CodePermissionDenied, "only clients and the owner may start sessions")
 	}
@@ -590,7 +600,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	s.count(r.Status, 1)
 	prompt.by, prompt.conv, prompt.byName = p.ID(), req.Conversation, p.Name()
 	l := &live{id: id, row: r, subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, pending: prompt, lastEvent: now, queuedAt: now,
-		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil}
+		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice}
 	s.mu.Lock()
 	s.live[id] = l
 	s.mu.Unlock()
@@ -1388,17 +1398,10 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		}
 		return nil, cerr(connect.CodeInvalidArgument, "session %s has %d turns: roll back to a turn from 0 to %d", id, last, last-1)
 	}
-	commit := l.row.BaseCommit
-	for t := turn; t > 0; t-- { // a turn without a snapshot left its files as the one before
-		c, err := s.st.TurnCommit(id, t)
-		if err != nil {
-			l.mu.Unlock()
-			return nil, err
-		}
-		if c != "" {
-			commit = c
-			break
-		}
+	commit, err := s.turnSnapshot(id, l.row.BaseCommit, turn)
+	if err != nil {
+		l.mu.Unlock()
+		return nil, err
 	}
 	if !s.ws.Exists(id) {
 		if err := s.ws.Restore(ctx, proj.Path, id); err != nil {
@@ -1447,6 +1450,22 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// turnSnapshot is the commit the session's files were at when turn ended:
+// that turn's snapshot, else the latest earlier turn's (a turn without one
+// left its files as the one before), else base (turn 0: the session's base).
+func (s *Sessions) turnSnapshot(id, base string, turn uint32) (string, error) {
+	for t := turn; t > 0; t-- {
+		c, err := s.st.TurnCommit(id, t)
+		if err != nil {
+			return "", err
+		}
+		if c != "" {
+			return c, nil
+		}
+	}
+	return base, nil
 }
 
 // turnEnd is the TurnCompleted of turn: the latest one, as a rollback
@@ -2175,7 +2194,7 @@ func (s *Sessions) prepare(l *live) {
 		spec.ResumeRef = l.row.ProviderRef
 	} else {
 		spec.NewRef = newUUID()
-		if l.turn > 0 { // an existing session in a fresh provider session
+		if l.turn > 0 || l.rollbackNotice != "" { // an existing session (or a fork's first turn) in a fresh provider session
 			notice := continuityNotice(l.lostContext, inPlace)
 			if l.rollbackNotice != "" {
 				notice = l.rollbackNotice

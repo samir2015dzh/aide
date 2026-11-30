@@ -1069,6 +1069,17 @@ func (l *localService) RollbackSession(ctx context.Context, req *localv1.Rollbac
 	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn))
 }
 
+func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {
+	fork := &sessionv1.ForkSessionRequest{SessionId: req.SessionId, Turn: req.Turn, Prompt: req.Prompt, IdempotencyKey: req.IdempotencyKey, Title: req.Title}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.Fork(ctx, fork))
+	}
+	return sessionResponse(l.o().ForkSession(ctx, fork))
+}
+
 func (l *localService) ListSessionCheckpoints(ctx context.Context, req *sessionv1.ListCheckpointsRequest) (*sessionv1.ListCheckpointsResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

@@ -3157,6 +3157,23 @@ func (o *Owner) RollbackSession(ctx context.Context, id string, turn uint32) (*s
 	return o.written(id)(n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn}))
 }
 
+// ForkSession starts a session from an earlier turn of another, on that
+// session's machine.
+func (o *Owner) ForkSession(ctx context.Context, req *sessionv1.ForkSessionRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Fork(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	s, err := n.Session.ForkSession(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(s.SessionId)(s, nil)
+}
+
 // ListSessionCheckpoints returns a session's hidden git ref checkpoints.
 func (o *Owner) ListSessionCheckpoints(ctx context.Context, id string) (*sessionv1.ListCheckpointsResponse, error) {
 	if l := o.localSession(id); l != nil {
