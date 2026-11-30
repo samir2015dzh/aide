@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 fun SettingsTab(model: AppModel) {
     val world by model.world.collectAsState()
     val st = world.status
-    val keep by model.keepalive.enabled.collectAsState()
     var login by remember { mutableStateOf<GetLoginResponse?>(null) }
     // Bumped after a change: the account is read again.
     var version by remember { mutableIntStateOf(0) }
@@ -127,20 +126,18 @@ fun SettingsTab(model: AppModel) {
                 Column(Modifier.fillMaxWidth().aideCard().padding(start = 16.dp)) {
                     Row(Modifier.padding(end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Aide on this phone", "这台手机上的 Aide"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        // The same state the Connection line under it says (KeepaliveSettings).
+                        // The connection's state, said here once (工单 #193: no row under it says it again).
                         val link by model.link.collectAsState()
                         if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), Tone.Quiet)
                     }
                     InfoRow(t("Server", "服务器"), st.relayUrl)
                     if (st.account.isNotEmpty()) InfoRow(t("Account", "账号"), st.account)
-                    // The app's own version, as installed (工单 #103; the same VERSION stamps its core). Android
-                    // updates come from the release's .apk: no check for updates here.
-                    InfoRow(t("Version", "版本"), io.aide.android.BuildConfig.VERSION_NAME)
+                    // The app's own version, as installed (工单 #103; the same VERSION stamps its core), and its
+                    // updates (工单 #192): the latest release's signed feed names its APK, which the app downloads,
+                    // checks and hands to Android's installer (ui/Updates.kt, update/Updater.kt).
+                    VersionRows(model.updates)
+                    // How notifications arrive is the switch's own description (工单 #193): not a row of its own.
                     KeepaliveSettings(model)
-                    InfoRow(
-                        t("Notifications", "通知"),
-                        if (keep) t("through Aide’s own connection", "经 Aide 自己的连接") else t("while Aide is open", "Aide 打开时"),
-                    )
                 }
             }
         }

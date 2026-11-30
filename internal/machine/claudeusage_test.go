@@ -139,7 +139,7 @@ type fakeCLI struct {
 	calls int
 }
 
-func (f *fakeCLI) Read(context.Context, string) claude.Usage {
+func (f *fakeCLI) Read(context.Context, string, ...string) claude.Usage {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -232,7 +232,7 @@ type fakeCache struct {
 	calls int
 }
 
-func (f *fakeCache) Read() claude.Usage {
+func (f *fakeCache) Read(string) claude.Usage {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++

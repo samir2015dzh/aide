@@ -302,7 +302,8 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .acct-menu .mi:focus::before,.acct-menu .mi:hover::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}
 .acct-menu .mi .kbd{margin-left:auto}
 .acct-menu .msep{height:1px;background:var(--sep);margin:5px 8px}
-.vmenu{position:fixed;z-index:30;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+/* Menus are drawn over sheets (z-index 46): a pop-up button in a sheet opens its menu on top (工单 #189). */
+.vmenu{position:fixed;z-index:47;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 .vmenu .mi{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:var(--size-row);padding:0 10px;border:0;border-radius:var(--radius-menu-item);background:none;text-align:left;outline:none;white-space:nowrap;color:var(--l1)}
 .vmenu .mi:focus,.vmenu .mi.open,.vmenu .mi:hover{background:var(--surface-hover);color:var(--l1)}
 .vmenu .mi:is(:focus,.open,:hover)::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}
@@ -415,6 +416,12 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .insp-facts .dim{color:var(--l2)}
 .insp-facts .av{width:16px;height:16px;font-size:9px;flex:none}
 .insp-facts .ic{color:var(--l2);width:16px;height:16px}
+/* A checkpoint is two lines (its turn, time and change; the prompt it answered), so its row is as tall as they are
+   rather than a fact's 30px, and the prompt is cut to one line (工单 #195). */
+.insp-facts li.cp-row{height:auto;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.cp-row .cp-text{min-width:0;flex:1}
+.cp-row .cp-head,.cp-row .cp-excerpt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-row .btn{flex:none}
 .insp-facts .insp-pick{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:30px;margin:0 -6px;padding:0 6px;border:0;border-radius:var(--radius-control);background:none;color:inherit;font:inherit;text-align:left;transition:background-color var(--duration-fast) var(--ease-fluent)}
 .insp-facts .insp-pick:hover,.insp-facts .insp-pick[aria-expanded=true]{background:var(--surface-hover)}
 .insp-facts .insp-pick>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -610,7 +617,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .sheet{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:var(--surface-dialog);--win2:var(--surface-card);border-radius:var(--radius-dialog);box-shadow:var(--shadow-sheet);z-index:46;padding:24px;animation:sheet var(--duration-slow) var(--ease-fluent);max-height:calc(100% - 80px);overflow-y:auto}
 @keyframes sheet{from{opacity:0;transform:translate(-50%,-8px) scale(.96)}}
 .sheet h3{margin:0 0 6px;font-size:var(--fs-title2);font-weight:600}
-.sheet .sub{margin:0 0 14px;color:var(--l2);font-size:13px;line-height:1.55}
+.sheet .sub{margin:0 0 14px;color:var(--l2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;align-items:center}
 .sheet-foot .left{margin-right:auto}
 /* onboarding */

@@ -100,6 +100,9 @@ service LocalService {
   // Signs a coding agent's command line in on a machine, in a browser that
   // opens there (MachineAdminService.StartAgentLogin, 工单 #51).
   rpc StartMachineAgentLogin(StartMachineAgentLoginRequest) returns (aide.machine.v1.StartAgentLoginResponse);
+  // Adds, renames, selects or removes an account of a coding agent on a
+  // machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+  rpc ChangeMachineAgentAccount(ChangeMachineAgentAccountRequest) returns (aide.machine.v1.ChangeAgentAccountResponse);
   // The ops log: the commands agents ran, or were refused, on the
   // machines (docs/machine-ops.md), newest first, as each machine keeps it.
   rpc ListExecLog(ListExecLogRequest) returns (ListExecLogResponse);
@@ -200,6 +203,8 @@ service LocalService {
   rpc GetDiff(GetDiffRequest) returns (aide.session.v1.GetDiffResponse);
   // aide.session.v1.SessionService.GetSessionInsights, as the owner.
   rpc GetSessionInsights(aide.session.v1.GetSessionInsightsRequest) returns (aide.session.v1.SessionInsights);
+  // aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+  rpc GetSessionPullRequest(aide.session.v1.GetSessionPullRequestRequest) returns (aide.session.v1.SessionPullRequest);
   // aide.session.v1.SessionService.PushSession, as the owner.
   rpc PushSession(PushSessionRequest) returns (aide.session.v1.PushSessionResponse);
   // aide.session.v1.SessionService.RollbackSession, as the owner.
@@ -268,6 +273,14 @@ service LocalService {
   // One of them and a page of its conversation
   // (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (aide.machine.v1.ReadAntigravitySessionResponse);
+  // The owner's automations on the machines (工单 #189,
+  // aide.machine.v1.MachineAdminService.ListAutomations).
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse);
+  // Adds one on a machine, or changes it; it is created turned off.
+  rpc SaveAutomation(SaveAutomationRequest) returns (aide.machine.v1.SaveAutomationResponse);
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (aide.machine.v1.DeleteAutomationResponse);
+  // Runs one now, turned on or not.
+  rpc RunAutomation(RunAutomationRequest) returns (aide.machine.v1.RunAutomationResponse);
   // The messages each machine holds for the owner before they reach a
   // session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
   rpc ListHeldMessages(ListHeldMessagesRequest) returns (ListHeldMessagesResponse);
@@ -821,6 +834,13 @@ message StartMachineAgentLoginRequest {
   bool cancel = 3;
   // The code for the sign-in under way (StartAgentLoginRequest.code).
   string code = 4;
+  // The account to sign in to (StartAgentLoginRequest.account).
+  string account = 5;
+}
+
+message ChangeMachineAgentAccountRequest {
+  string machine_id = 1;
+  aide.machine.v1.ChangeAgentAccountRequest change = 2;
 }
 
 message TestMachineAgentRequest {
@@ -1365,6 +1385,9 @@ message QueryWorkResponse {
 message GetDiffRequest {
   string session_id = 1;
   uint32 turn = 2;
+  // Where to go on from in the diff text: a truncated response's
+  // next_offset (aide.session.v1.GetDiffRequest.offset).
+  uint64 offset = 3;
 }
 
 message PushSessionRequest {
@@ -1497,6 +1520,47 @@ message ReadAntigravitySessionRequest {
   uint64 before_seq = 4;
   uint32 limit = 5;
   aide.session.v1.EventView view = 6;
+}
+
+message ListAutomationsRequest {
+  // One machine (its id or name); empty: every machine that can be reached.
+  string machine_id = 1;
+}
+
+message ListAutomationsResponse {
+  // By machine, then oldest first.
+  repeated AutomationEntry automations = 1;
+  repeated Unreachable unreachable = 2;
+  // Each machine that answered and its local time zone, which its
+  // automations' schedules are in.
+  repeated AutomationZone zones = 3;
+}
+
+message AutomationEntry {
+  string machine_id = 1;
+  string machine_name = 2;
+  aide.machine.v1.Automation automation = 3;
+}
+
+message AutomationZone {
+  string machine_id = 1;
+  string time_zone = 2;
+  int32 utc_offset_seconds = 3;
+}
+
+message SaveAutomationRequest {
+  string machine_id = 1;
+  aide.machine.v1.Automation automation = 2;
+}
+
+message DeleteAutomationRequest {
+  string machine_id = 1;
+  string automation_id = 2;
+}
+
+message RunAutomationRequest {
+  string machine_id = 1;
+  string automation_id = 2;
 }
 
 message SetDSHTakeoverRequest {

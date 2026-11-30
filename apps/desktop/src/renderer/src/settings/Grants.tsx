@@ -151,7 +151,8 @@ export function GrantDetail({ c, bare = false, look = true }: { c: Client; bare?
         </div>
       </div>}
       <div>
-        <div className="fhead">{t("grants.canUse")}</div>
+        {/* bare: under its bot's 接入凭据 heading, which heads these rows (工单 #193: no heading right under a heading). */}
+        {!bare && <div className="fhead">{t("grants.canUse")}</div>}
         <div className="fgroup">
           {bare && (
             <Row k={t("grants.validity")}>

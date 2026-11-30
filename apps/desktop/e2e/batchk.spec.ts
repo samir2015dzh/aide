@@ -74,8 +74,10 @@ test("Claude Code signs in by its address and the code the page gives, not a bro
       shell.openExternal = async (u: string) => void (globalThis as unknown as { opened: string[] }).opened.push(u);
     });
     const settings = await machinePage(app, page);
-    const row = settings.getByRole("list", { name: "编码 Agent" }).getByRole("group", { name: "Claude Code 命令行" });
-    await expect(row).toContainText("未登录", { timeout: 30_000 });
+    // Its command line alone is its one entry: the state is the entry's, the row under it what it adds (工单 #193).
+    const entry = settings.getByRole("list", { name: "编码 Agent" }).getByRole("listitem", { name: "Claude Code" });
+    const row = entry.getByRole("group", { name: "Claude Code 命令行" });
+    await expect(entry).toContainText("未登录", { timeout: 30_000 });
     await row.getByRole("button", { name: /^在.+上登录$/ }).click();
 
     // Its address, not a browser: nothing says one opened.
@@ -98,7 +100,7 @@ test("Claude Code signs in by its address and the code the page gives, not a bro
     await expect(row.getByRole("group", { name: "打开登录地址" })).toBeVisible({ timeout: 30_000 });
     await row.getByRole("textbox", { name: "授权码" }).fill("good-code");
     await row.getByRole("textbox", { name: "授权码" }).press("Enter");
-    await expect(row).toContainText("已登录", { timeout: 30_000 });
+    await expect(entry).toContainText("已登录", { timeout: 30_000 });
     await expect(row.getByRole("group", { name: "打开登录地址" })).toHaveCount(0);
     await snap(settings, "batchk-118-signed-in");
   } finally {

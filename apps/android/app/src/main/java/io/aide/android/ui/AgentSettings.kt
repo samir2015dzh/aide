@@ -71,11 +71,11 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
     val kindText = { k: String -> when (k) { "personal" -> t("Personal agent", "个人 Agent"); "local" -> t("Coding agent · ${m.machineName}", "本机编码 Agent · ${m.machineName}"); else -> t("Told from what it is · coding agent", "自动判断 · 本机编码 Agent") } }
     if (hiding) IosAlert(
         onDismissRequest = { hiding = false },
-        title = t("Remove ${b.name} from Aide?", "把 ${b.name} 从 Aide 里移除？"),
+        title = t("Hide ${b.name} from the list?", "把 ${b.name} 从列表中隐藏？"),
         message = t("It leaves Aide's lists; nothing on ${m.machineName} is uninstalled or deleted, and its history stays. A recheck of the machine shows it again.", "它会从 Aide 的列表里拿掉；${m.machineName} 上什么都不会卸载或删除，它的历史也都在。到设备页重新检查这台机器，它就会回来。"),
         actions = listOf(
             AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { hiding = false },
-            AlertAction(t("Remove", "移除"), AlertRole.Destructive) { hiding = false; scope.launch { model.setAgentHidden(m.machineId, a.name, true) } },
+            AlertAction(t("Hide", "隐藏"), AlertRole.Destructive) { hiding = false; scope.launch { model.setAgentHidden(m.machineId, a.name, true) } },
         ),
     )
     Column(Modifier.fillMaxWidth()) {
@@ -126,8 +126,9 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                 ))
             }
             Hairline(Modifier.padding(start = 16.dp))
-            // Deleting its entry for good goes here too (工单 #82).
-            ActionRow(t("Remove from Aide…", "从 Aide 里移除…"), danger = true) { hiding = true }
+            // Deleting its entry for good goes here too (工单 #82). Pausing and hiding live here only, named as on the
+            // desktop (工单 #193); the machine's page links here.
+            ActionRow(t("Hide from the list…", "从列表中隐藏…"), danger = true) { hiding = true }
         }
     }
 }

@@ -211,7 +211,7 @@ class PageShots {
     }
     // A bot's settings, a page of their own (工单 #97): DSH's, its removal asked, its pause menu, in light mode; Muse's (its grant).
     @Test fun botSettings() = model().let { m -> shot("19-bot-dsh-settings") { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
-    @Test fun botRemove() = model().let { m -> shot("20-bot-dsh-remove", act = { scrollTo("从 Aide 里移除…"); rule.onNodeWithText("从 Aide 里移除…").performClick() }) { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
+    @Test fun botRemove() = model().let { m -> shot("20-bot-dsh-remove", act = { scrollTo("从列表中隐藏…"); rule.onNodeWithText("从列表中隐藏…").performClick() }) { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
     @Test fun botPause() = model().let { m -> shot("21-bot-dsh-pause-menu", act = { rule.onNodeWithText("暂停").performClick() }) { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun botSettingsLight() = model().let { m -> shot("34-bot-dsh-settings-light") { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
     @Test fun personalBotSettings() = model().let { m -> shot("33-bot-muse-settings") { BotSettingsPage(m, "c:c1", edit = {}) {} } }
@@ -222,7 +222,6 @@ class PageShots {
         val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", state = "DSH_SESSION_STATE_IDLE", lastActivityAt = ago(5)))
         shot("25-dsh-session", waitFor = "重组") { DSHSessionPage(m, e) {} }
     }
-    @Test fun devicesManage() = model().let { m -> shot("26-devices-manage-menu", act = { rule.onAllNodesWithText("管理").onFirst().performClick() }) { DevicesTab(m) {} } }
     @Test fun addContact() = model().let { m -> shot("27-add-contact") { ContactEditPage(m, Persona(machineId = "m1", agent = "deepseek")) {} } }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun botsLight() = model().let { m -> shot("28-bots-light", waitFor = "发版评审") { BotsTab(m) {} } }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun settingsLight() = model().let { m -> shot("29-settings-light") { SettingsTab(m) } }

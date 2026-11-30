@@ -9,7 +9,8 @@
     "account": "账号与设备",
     "machinesOnly": "这台 Mac",
     "machinesOnly_win": "这台电脑",
-    "accountOnly": "账号"
+    "accountOnly": "账号",
+    "automations": "定时任务"
   },
   "expiringSoon": "{{count}} 个快到期",
   "back": "返回{{page}}",
@@ -290,5 +291,50 @@
     "notYet": "还没叫醒过",
     "allRead": "已读完",
     "waitingCount_other": "{{count}} 条在等"
+  },
+  "automations": {
+    "head": "定时任务",
+    "new": "新建定时任务",
+    "none": "还没有定时任务。定时任务按时间表用它的提示词开一个你的新会话：每小时、每天、每个工作日或每周一次。",
+    "loading": "正在读取各台机器的定时任务…",
+    "unreachable": "未列出：{{machines}} 现在连不上。",
+    "note": "每个定时任务按所在机器自己的本地时间运行，开的是你的会话，标题为「定时：…」。到点时那台机器上的 Aide 没在运行的，不补跑；上一次的会话还在干活的，这次跳过。",
+    "runNow": "试跑一次",
+    "edit": "编辑",
+    "delete": "删除",
+    "enabled": "打开「{{name}}」",
+    "turnedOn": "已打开「{{name}}」。",
+    "turnedOff": "已关闭「{{name}}」。",
+    "ran": "「{{name}}」的会话已开始。",
+    "deleteTitle": "删除「{{name}}」？",
+    "deleteMessage": "它不会再运行。它开过的会话保留。",
+    "deleted": "已删除「{{name}}」。",
+    "last": {
+      "never": "还没运行过",
+      "started": "上次运行：{{when}}",
+      "failed": "{{when}} 没能开始：{{error}}",
+      "missed": "错过了 {{when}}：那时机器上的 Aide 没在运行",
+      "skipped": "跳过了 {{when}}：上一次的会话还在干活"
+    },
+    "manual": "（试跑）",
+    "openSession": "打开会话",
+    "next": "下次：{{when}}",
+    "off": "已关闭",
+    "when": {
+      "hourly": "每小时第 {{minute}} 分",
+      "daily": "每天 {{time}}",
+      "weekdays": "每个工作日 {{time}}",
+      "weekly": "每{{day}} {{time}}",
+      "none": "没有时间表"
+    },
+    "days": {
+      "0": "周日",
+      "1": "周一",
+      "2": "周二",
+      "3": "周三",
+      "4": "周四",
+      "5": "周五",
+      "6": "周六"
+    }
   }
 }

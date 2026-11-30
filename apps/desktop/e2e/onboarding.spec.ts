@@ -510,7 +510,7 @@ test("a work Mac logs in as a machine only (你的设备 off): its own projects 
   const [settings] = await Promise.all([app.waitForEvent("window"), page.getByRole("menuitem", { name: /^设置/ }).click()]);
   await settings.waitForLoadState();
   const nav = settings.getByRole("navigation", { name: "设置" });
-  await expect(nav.getByRole("button")).toHaveText(["通用", "这台 Mac", "账号"]);
+  await expect(nav.getByRole("button")).toHaveText(["通用", "这台 Mac", "定时任务", "账号"]); // its own automations too (工单 #189)
   await nav.getByRole("button", { name: "这台 Mac" }).click();
   const panel = settings.getByRole("main", { name: "这台 Mac" });
   await expect(panel.getByRole("switch", { name: "安全可信地共享本机 Agent" })).toHaveCount(0);
@@ -585,6 +585,8 @@ test("a work Mac logs in as a machine only (你的设备 off): its own projects 
   await expect(card).toContainText("在这台 Mac今天 1 个任务 · 最近一次");
   await expect(page.getByRole("status").filter({ hasText: "Grok Bot 发起的任务" })).toBeVisible();
   await snap(page, "machine-08-card");
+  // The pointer off it first: resting on it shows the card too (a peek after 350 ms), which Esc does not put away.
+  await page.mouse.move(0, 0);
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 

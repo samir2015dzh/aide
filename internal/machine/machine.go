@@ -195,6 +195,9 @@ type Machine struct {
 	herData bool
 	// directPort is the ephemeral TCP port of serveDirect when listening.
 	directPort atomic.Int32
+	// accounts are each coding agent's accounts and the active one
+	// (agentaccounts.go).
+	accounts map[string]*agentAccounts
 	// offers are what ACP agents' sessions offered (defaults.go).
 	offers      map[string]provider.Offers
 	offersAt    map[string]time.Time // when a session offered them (zero: kept by an earlier Aide)
@@ -205,6 +208,8 @@ type Machine struct {
 	customMu sync.RWMutex
 	customs  customAgents
 	custom   map[string]provider.Provider
+	// autos is the owner's automations' scheduler (automations.go).
+	autos automations
 }
 
 const (
@@ -308,11 +313,13 @@ func Open(cfg Config) (*Machine, error) {
 	if cfg.ClaudeUsage {
 		n.usageSrc = &claude.UsageReader{AutoRenew: true, HTTP: cfg.HTTPClient, Log: n.log}
 		n.usageCLI = &claude.CLIUsage{}
-		n.usageCache = &claude.CacheUsage{}
+		n.usageCache = claudeCache{}
 		n.loadUsageSources()
 	}
 	n.sessions.offered = n.offered
-	n.sessions.signedIn = n.agentSignedIn
+	n.sessions.signedIn = n.sessionSignedIn
+	n.sessions.account = n.activeAccount
+	n.sessions.accountEnv = n.accountEnv
 	n.sessions.estimateCost = n.estimateTurnCost
 	n.sessions.notice = func(s noticeSession, e *sessionv1.SessionEvent) {
 		n.sessionNotice(s, e)
@@ -332,6 +339,7 @@ func (n *Machine) loadState() error {
 	n.loadPausedAgents()
 	n.loadAgentCategories()
 	n.loadAgentClientNames()
+	n.loadAgentAccounts()
 	was, _ := n.st.Get(kHer)
 	n.herData = len(was) > 0 && herHomeExists()
 	n.forgetHer() // whoever the owner is, or none yet
@@ -491,7 +499,7 @@ func (n *Machine) providerInfo(name string) provider.Info {
 // What it showed is kept (passive.go) for an agent whose check cannot tell
 // (工单 #112: an ACP agent's).
 func (n *Machine) agentSignedIn(name string, in bool, why string) {
-	seen := n.sawSignIn(name, in, why)
+	seen := n.sawSignIn(n.activeKey(name), in, why)
 	n.mu.Lock()
 	i, ok := n.infos[name]
 	if ok && i.Available {
@@ -500,6 +508,18 @@ func (n *Machine) agentSignedIn(name string, in bool, why string) {
 		n.infos[name] = i
 	}
 	n.mu.Unlock()
+}
+
+// sessionSignedIn is what a session of the agent with account (工单 #191)
+// just showed of its sign-in: the agent's, when account is the active one;
+// else only that account's, kept for it.
+func (n *Machine) sessionSignedIn(name, account string, in bool, why string) {
+	if account == n.activeAccount(name) {
+		n.agentSignedIn(name, in, why)
+		return
+	}
+	n.sawSignIn(accountKey(name, account), in, why)
+	n.noteAccountSignIn(name, account, in)
 }
 
 // kickStatus has ReportStatus sent again (link.go). It carries only the
@@ -654,6 +674,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			a.Capabilities, a.ProtocolVersion = n.truthfulCapabilities(name, n.cfg.Providers[name], i)
 			a.Pause, a.AutoResumedAt = n.pauseOfLocked(name)
 			a.Category, a.ClientName = n.categories[name], n.clientNames[name]
+			a.Accounts, a.ActiveAccount, a.AccountVariable = n.accountsStatusLocked(name)
 			n.agentModels(a, i)
 			if !i.CheckedAt.IsZero() {
 				a.CheckedAt = timestamppb.New(i.CheckedAt)
@@ -729,6 +750,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveHeld(ctx)
 	go n.roomWatch(ctx)
 	go n.archiveWatch(ctx)
+	go n.automationLoop(ctx)
 	if n.cfg.ModelCatalogSync && n.catalog != nil {
 		go n.catalog.Run(ctx)
 	}

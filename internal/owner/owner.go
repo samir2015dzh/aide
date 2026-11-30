@@ -6,6 +6,7 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
@@ -1449,9 +1450,9 @@ func (o *Owner) MachineFolders(ctx context.Context, machineID, path string, hidd
 // StartMachineAgentLogin signs a coding agent in on a machine (工单 #51), or
 // gives the sign-in under way there the code its address's page showed (工单
 // #118); this device's own machine in process.
-func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent string, cancel bool, code string) (*machinev1.StartAgentLoginResponse, error) {
+func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, account string, cancel bool, code string) (*machinev1.StartAgentLoginResponse, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		st, err := l.StartAgentLogin(agent, cancel, code)
+		st, err := l.StartAgentLoginTo(agent, account, cancel, code)
 		if err != nil {
 			return nil, err
 		}
@@ -1461,7 +1462,20 @@ func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent str
 	if err != nil {
 		return nil, err
 	}
-	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code})
+	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code, Account: account})
+}
+
+// ChangeMachineAgentAccount adds, renames, selects or removes an account of
+// a coding agent on a machine (工单 #191).
+func (o *Owner) ChangeMachineAgentAccount(ctx context.Context, machineID string, req *machinev1.ChangeAgentAccountRequest) (*machinev1.ChangeAgentAccountResponse, error) {
+	if l := o.local(); l != nil && l.MachineID() == machineID {
+		return l.ChangeAgentAccount(req)
+	}
+	n, err := o.machineClient(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	return n.Admin.ChangeAgentAccount(ctx, req)
 }
 
 // TestMachineAgent runs Test with a coding agent on a machine.
@@ -1791,6 +1805,99 @@ func (o *Owner) ListAntigravitySessions(ctx context.Context, machineID string) (
 	})
 	slices.SortFunc(out.Folders, func(a, b *localv1.AntigravityFolderEntry) int { return strings.Compare(a.MachineId, b.MachineId) })
 	return out, nil
+}
+
+// ListAutomations gathers the owner's automations on the machines (工单
+// #189), by machine, each machine's oldest first, with each machine's time
+// zone, which its schedules are in.
+func (o *Owner) ListAutomations(ctx context.Context, machineID string) (*localv1.ListAutomationsResponse, error) {
+	on, off, err := o.onlineMachines(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	var mu sync.Mutex
+	out := &localv1.ListAutomationsResponse{Unreachable: off}
+	add := func(res *machinev1.ListAutomationsResponse, meta *localv1.Machine) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range res.Automations {
+			out.Automations = append(out.Automations, &localv1.AutomationEntry{MachineId: meta.MachineId, MachineName: meta.MachineName, Automation: a})
+		}
+		out.Zones = append(out.Zones, &localv1.AutomationZone{MachineId: meta.MachineId, TimeZone: res.TimeZone, UtcOffsetSeconds: res.UtcOffsetSeconds})
+	}
+	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
+		res, err := l.Automations()
+		if err == nil {
+			add(res, meta)
+		}
+		return err
+	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
+		res, err := n.Admin.ListAutomations(ctx, &machinev1.ListAutomationsRequest{})
+		if err == nil {
+			add(res, meta)
+		}
+		return err
+	})
+	if err != nil {
+		for _, n := range on {
+			if !n.Local {
+				bad = append(bad, &localv1.Unreachable{MachineId: n.MachineId, MachineName: n.MachineName, Error: err.Error()})
+			}
+		}
+	}
+	out.Unreachable = append(out.Unreachable, bad...)
+	slices.SortStableFunc(out.Automations, func(a, b *localv1.AutomationEntry) int {
+		return cmp.Or(strings.Compare(a.MachineName, b.MachineName), a.Automation.CreatedAt.AsTime().Compare(b.Automation.CreatedAt.AsTime()))
+	})
+	slices.SortFunc(out.Zones, func(a, b *localv1.AutomationZone) int { return strings.Compare(a.MachineId, b.MachineId) })
+	return out, nil
+}
+
+// onMachine runs local on this device's own machine when it is the one
+// named, else remote on it through the relay.
+func onMachine[T any](ctx context.Context, o *Owner, machineID string, local func(*machine.Local) (T, error), remote func(*peer.Machine) (T, error)) (T, error) {
+	var zero T
+	m, err := o.findMachine(ctx, machineID)
+	if err != nil {
+		return zero, err
+	}
+	if l := o.local(); m.Local && l != nil {
+		return local(l)
+	}
+	n, err := o.machineClient(ctx, m.MachineId)
+	if err != nil {
+		return zero, err
+	}
+	return remote(n)
+}
+
+// SaveAutomation, DeleteAutomation and RunAutomation go to the machine named.
+func (o *Owner) SaveAutomation(ctx context.Context, req *localv1.SaveAutomationRequest) (*machinev1.SaveAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.SaveAutomationResponse, error) {
+		a, err := l.SaveAutomation(req.Automation)
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.SaveAutomationResponse{Automation: a}, nil
+	}, func(n *peer.Machine) (*machinev1.SaveAutomationResponse, error) {
+		return n.Admin.SaveAutomation(ctx, &machinev1.SaveAutomationRequest{Automation: req.Automation})
+	})
+}
+
+func (o *Owner) DeleteAutomation(ctx context.Context, req *localv1.DeleteAutomationRequest) (*machinev1.DeleteAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.DeleteAutomationResponse, error) {
+		return &machinev1.DeleteAutomationResponse{}, l.DeleteAutomation(req.AutomationId)
+	}, func(n *peer.Machine) (*machinev1.DeleteAutomationResponse, error) {
+		return n.Admin.DeleteAutomation(ctx, &machinev1.DeleteAutomationRequest{AutomationId: req.AutomationId})
+	})
+}
+
+func (o *Owner) RunAutomation(ctx context.Context, req *localv1.RunAutomationRequest) (*machinev1.RunAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.RunAutomationResponse, error) {
+		return l.RunAutomation(ctx, req.AutomationId)
+	}, func(n *peer.Machine) (*machinev1.RunAutomationResponse, error) {
+		return n.Admin.RunAutomation(ctx, &machinev1.RunAutomationRequest{AutomationId: req.AutomationId})
+	})
 }
 
 // ReadAntigravitySession reads one of them on a machine.
@@ -3292,15 +3399,15 @@ func (o *Owner) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestio
 	return o.written(req.SessionId)(n.Session.AnswerQuestion(ctx, req))
 }
 
-func (o *Owner) GetDiff(ctx context.Context, id string, turn uint32) (*sessionv1.GetDiffResponse, error) {
-	if l := o.localSession(id); l != nil {
-		return l.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: id, Turn: turn})
+func (o *Owner) GetDiff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessionv1.GetDiffResponse, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Diff(ctx, req)
 	}
-	n, err := o.sessionMachine(ctx, id)
+	n, err := o.sessionMachine(ctx, req.SessionId)
 	if err != nil {
 		return nil, err
 	}
-	return n.Session.GetDiff(ctx, &sessionv1.GetDiffRequest{SessionId: id, Turn: turn})
+	return n.Session.GetDiff(ctx, req)
 }
 
 // GetSessionInsights reviews a session (docs/session-insights.md), as the
@@ -3315,6 +3422,19 @@ func (o *Owner) GetSessionInsights(ctx context.Context, id string) (*sessionv1.S
 		return nil, err
 	}
 	return n.Session.GetSessionInsights(ctx, req)
+}
+
+// GetSessionPullRequest reads a session's pull request on GitHub with its
+// machine's gh (docs/pull-requests.md), as the owner.
+func (o *Owner) GetSessionPullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.PullRequest(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return n.Session.GetSessionPullRequest(ctx, req)
 }
 
 // PushSession pushes a session's branch to its repository's remote, as

@@ -36,7 +36,7 @@ import java.time.Instant
 // checking again and the hidden ones, and Aide's own client connected there (工单 #64: a connection, no bot).
 
 @Composable
-fun DevicesTab(model: AppModel, openSession: (String) -> Unit) {
+fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession: (String) -> Unit) {
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
@@ -45,7 +45,8 @@ fun DevicesTab(model: AppModel, openSession: (String) -> Unit) {
     val counts = botCounts(r.all)
     val list = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        PageTitle(t("Machines", "机器"), if (r.all.isEmpty()) null else counts.text, collapsed = list.collapsed())
+        // The counts are the tiles below, said once (工单 #193): no summary under the title repeats them.
+        PageTitle(t("Machines", "机器"), collapsed = list.collapsed())
         SyncLine(model)
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
@@ -74,7 +75,7 @@ fun DevicesTab(model: AppModel, openSession: (String) -> Unit) {
                                         Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         BotPill(b)
                                     }
-                                    machineAgents(m, now).firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession) }
+                                    machineAgents(m, now).firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
                                 }
                             }
                             clients.forEach { AideClientRow(it, now) }

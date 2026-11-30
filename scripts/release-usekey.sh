@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes a release public key the one everything checks releases with:
 # scripts/release-pubkey.pem (install.sh and install.ps1, the Windows and Mac
-# apps' feeds, release-check.sh) and internal/update's publicKey (machines
+# apps' feeds, the Android app's, which its build reads it from, release-check.sh) and internal/update's publicKey (machines
 # updating themselves). Its private half is the RELEASE_SIGNING_KEY secret.
 #   scripts/release-usekey.sh <public key, PEM>
 set -euo pipefail

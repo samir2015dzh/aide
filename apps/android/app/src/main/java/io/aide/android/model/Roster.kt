@@ -229,9 +229,7 @@ private fun bot(key: String, personal: Boolean, name: String, agent: String, mac
 }
 
 /** The counts at the top (工单 #56): ready ones, unknown ones apart, of all. */
-data class BotCounts(val ready: Int, val unknown: Int, val total: Int) {
-    val text: String get() = listOfNotNull(t("$ready ready", "可用 $ready"), if (unknown > 0) t("$unknown unknown", "未知 $unknown") else null, t("of $total", "共 $total")).joinToString(" · ")
-}
+data class BotCounts(val ready: Int, val unknown: Int, val total: Int)
 
 fun botCounts(bots: List<Bot>): BotCounts = BotCounts(
     bots.count { it.state.usable == Usable.YES },

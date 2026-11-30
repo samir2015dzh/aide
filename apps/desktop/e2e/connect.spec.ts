@@ -35,6 +35,15 @@ test("DeepSeek: detected, a test, a test task, and DSH's own sessions; Claude an
   await expect(main.getByRole("tab", { name: "DSH", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(main.getByText("开始之前")).toBeVisible();
   await expect(main.getByRole("status").filter({ hasText: /已在 owner-mac 上检测到/ })).toBeVisible({ timeout: 30_000 });
+  // 工单 #193: one status line, when it was checked beside Check Again once; the steps are only what comes first, the
+  // machine's rows only what they add (DSH's plugin), and the rest is on the machine's page.
+  const status = main.getByRole("region", { name: "状态" });
+  await expect(status.getByText(/检测$/)).toHaveCount(1);
+  await expect(main.getByRole("region", { name: "连接细项" })).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "在 Aide 里" })).not.toContainText("运行测试");
+  await expect(main.getByRole("region", { name: "在 Aide 里" })).toContainText("添加项目…");
+  await expect(status.getByRole("group", { name: "DSH 的 Aide 插件" })).toBeVisible();
+  await expect(status.getByRole("button", { name: "在机器页查看" })).toBeVisible();
   await main.getByRole("button", { name: "运行测试" }).click();
   await expect(main.getByText(/^可以用：DSH 在 [\d.]+ 秒内回答了「ready」。$/)).toBeVisible({ timeout: 60_000 });
   await snap(settings, "connect-deepseek");
@@ -57,10 +66,9 @@ test("DeepSeek: detected, a test, a test task, and DSH's own sessions; Claude an
     await main.getByRole("tab", { name: "Codex" }).click();
     await expect(main.getByRole("status").filter({ hasText: "在 owner-mac 上找到了，但还没登录" })).toBeVisible({ timeout: 30_000 });
     await expect(main.locator("code").filter({ hasText: /codex" login$/ })).toBeVisible();
-    // Not usable yet: one line pointing at the status, no buttons that can't be pressed (工单 #136 P16).
-    const verify = main.getByRole("region", { name: "确认能用" });
-    await expect(verify).toHaveText(/^确认能用Codex 在 owner-mac 上能用了，才能在这里测试：先按上面「状态」里说的处理。$/);
-    await expect(verify.getByRole("button")).toHaveCount(0);
+    // Not usable yet: the status says what to do; no test section until it can be used (工单 #136 P16, #193).
+    await expect(main.getByRole("region", { name: "确认能用" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "运行测试" })).toHaveCount(0);
   }
   await app.close();
 });
@@ -153,10 +161,12 @@ test("Antigravity's line installs its ACP server with one button, and says what 
     const main = settings.getByRole("main", { name: "连接" });
     await expect(main.getByRole("tab", { name: "Antigravity" })).toHaveAttribute("aria-selected", "true");
     const before = main.getByRole("region", { name: "开始之前" });
-    const status = main.getByRole("status");
+    const status = main.getByRole("region", { name: "状态" });
     await expect(status).toContainText("没有检测到", { timeout: 30_000 });
-    await expect(before).toContainText("还没有 Google 官方的 Antigravity ACP 服务");
-    await expect(before).toContainText("服务装好后再登录");
+    // 工单 #193: "before you start" is what must be there, the same whatever the machine says now (that is the status's).
+    const prerequisites = await before.innerText();
+    await expect(before).toContainText("Google 官方的 Antigravity ACP 服务（agy_acp_server）");
+    await expect(before).toContainText("只能你本人在浏览器里完成");
     await expect(before).not.toContainText("已完成登录");
     await snap(settings, "connect-133-antigravity-missing");
 
@@ -167,15 +177,16 @@ test("Antigravity's line installs its ACP server with one button, and says what 
     await expect(status).toContainText("登录状态未确认", { timeout: 60_000 });
     await expect(status).not.toContainText("还没登录");
     await expect(install).toHaveCount(0);
-    await expect(before).toContainText("已装好 Google 官方的 Antigravity ACP 服务");
-    await expect(before).toContainText("开始测试任务");
-    await expect(before).toContainText("点「登录 Antigravity」"); // 工单 #183: a button, not a terminal
+    expect(await before.innerText()).toBe(prerequisites);
+    // Unconfirmed is said once, in the status: not again under it, nor in "before you start"; a test run is offered.
+    await expect(main.getByText(/登录状态未确认/)).toHaveCount(1);
+    await expect(main.getByRole("region", { name: "确认能用" })).toBeVisible();
     await expect(main.getByRole("button", { name: "在终端运行" })).toHaveCount(0);
     await snap(settings, "connect-133-antigravity-installed");
     // 工单 #183: its sign-in from Aide is one button; here its server (the scripted one) offers no such sign-in, and the
     // row says what came of it in its words, to try again.
-    // One entry for it (工单 #137): on its connection row, as on the machine's page.
-    const signIn = main.getByRole("button", { name: "登录 Antigravity" });
+    // One entry for it (工单 #137): under the status line (工单 #193), as on the machine's page.
+    const signIn = status.getByRole("button", { name: "登录 Antigravity" });
     await expect(signIn).toBeVisible();
     await expect(main.getByText(/会在那台电脑的浏览器里打开 Google 账号授权页/)).toBeVisible();
     await signIn.click();
@@ -209,9 +220,9 @@ test("the Connect pages list every known coding agent with its state, and name p
     const verify = main.getByRole("region", { name: "确认能用" });
     await expect(verify).toContainText("可以用", { timeout: 30_000 });
     await expect(verify).not.toContainText(", ");
-    // 工单 #137 P17: "detected" once, in the status; the details below say what they add.
+    // 工单 #137 P17, #193: "detected" once, in the status; what is under it says what it adds.
     await expect(main.getByRole("status").filter({ hasText: "已在 owner-mac 上检测到" })).toBeVisible();
-    await expect(main.getByRole("region", { name: "连接细项" })).not.toContainText("已检测到");
+    await expect(main.getByRole("region", { name: "状态" }).getByText(/已检测到/)).toHaveCount(0);
 
     // 工单 #137 P10: the bot page's head says its state once — the word, then what the line adds, not the word again.
     await page.bringToFront();

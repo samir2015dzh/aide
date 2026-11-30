@@ -406,6 +406,73 @@ message AgentStatus {
   // agent's) is signed in or out by what its last run said, and this says
   // when and in its words; unset when its own check decided, or nothing ran.
   SignInSeen sign_in_seen = 32;
+  // Its accounts on this machine (工单 #191, docs/agent-accounts.md), for an
+  // agent that takes them (Claude Code, Codex, Antigravity): the system
+  // default (id "") first, then those the owner added, each a folder Aide
+  // made that the agent keeps its own sign-in in. Empty for the others.
+  repeated AgentAccount accounts = 34;
+  // The one new sessions, its checks, its sign-in from Aide, its models
+  // and its plan usage go with: "" the system default.
+  string active_account = 35;
+  // The environment variable that names the agent's folder
+  // ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_HOME").
+  string account_variable = 36;
+}
+
+// AgentAccount is one account of a coding agent on a machine (工单 #191):
+// nothing but a folder the agent keeps its own sign-in and settings in,
+// named to it by an environment variable. Aide never reads, copies or
+// moves what the agent writes there.
+message AgentAccount {
+  // "" the system default: the agent's normal folder, as without accounts.
+  string id = 1;
+  // The owner's name for it ("工作号"); "" for the system default.
+  string label = 2;
+  // The folder Aide made for it, under its data folder; "" for the system
+  // default.
+  string dir = 3;
+  // What its sign-in was when it was last checked: by the agent's check
+  // while it was the active one, or by a sign-in from Aide.
+  AgentAccountSignIn sign_in = 4;
+  google.protobuf.Timestamp checked_at = 5;
+  // The command the owner runs in a terminal on that machine to sign it in,
+  // for an agent Aide does not sign in itself (Codex: CODEX_HOME=<dir>
+  // codex login).
+  string login_command = 6;
+}
+
+enum AgentAccountSignIn {
+  // Not checked yet.
+  AGENT_ACCOUNT_SIGN_IN_UNSPECIFIED = 0;
+  AGENT_ACCOUNT_SIGN_IN_SIGNED_IN = 1;
+  AGENT_ACCOUNT_SIGN_IN_SIGNED_OUT = 2;
+  // Checked, but its check could not tell (工单 #108).
+  AGENT_ACCOUNT_SIGN_IN_UNCONFIRMED = 3;
+}
+
+message ChangeAgentAccountRequest {
+  string agent = 1;
+  oneof change {
+    // Adds an account with this label: its folder is made, empty; the
+    // owner then signs the agent in to it.
+    string add = 2;
+    AgentAccountLabel rename = 3;
+    // Makes this account the active one ("" the system default).
+    string select = 4;
+    // Forgets this account and deletes the folder Aide made for it, and
+    // nothing else. Not the active one, nor one a running session uses.
+    string remove = 5;
+  }
+}
+
+message AgentAccountLabel {
+  string id = 1;
+  string label = 2;
+}
+
+message ChangeAgentAccountResponse {
+  // The account added, renamed or selected; unset for a removal.
+  AgentAccount account = 1;
 }
 
 // SignInSeen is what the last run of an agent here showed of its sign-in.
@@ -474,6 +541,8 @@ message AgentLogin {
   // Antigravity's, whose ACP server talks on its stdin): the address is
   // opened in a browser on that machine, where the page comes back to it.
   bool no_code = 7;
+  // The account it signs in to (工单 #191): "" the system default.
+  string account = 8;
 }
 
 enum AgentLoginState {
@@ -498,6 +567,9 @@ message StartAgentLoginRequest {
   bool cancel = 2;
   // The code the page at its url showed, for the one under way (工单 #118).
   string code = 3;
+  // The account to sign in to (工单 #191, AgentAccount.id): "" the active
+  // one.
+  string account = 4;
 }
 
 message StartAgentLoginResponse {
@@ -813,6 +885,12 @@ service MachineAdminService {
   rpc StartAgentLogin(StartAgentLoginRequest) returns (StartAgentLoginResponse) {
     option idempotency_level = IDEMPOTENT;
   }
+  // Adds, renames, selects or removes an account of a coding agent here
+  // (工单 #191, docs/agent-accounts.md). Owner only. An account is a folder
+  // the agent keeps its own sign-in in; Aide never reads or copies one.
+  rpc ChangeAgentAccount(ChangeAgentAccountRequest) returns (ChangeAgentAccountResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   rpc TestAgent(TestAgentRequest) returns (TestAgentResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
@@ -870,6 +948,29 @@ service MachineAdminService {
   // only. Owner only.
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (ReadAntigravitySessionResponse) {
     option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // The owner's automations on this machine (工单 #189;
+  // docs/automations.md): a prompt the machine starts as a new session of
+  // the owner's on a schedule, in the machine's own local time. Owner
+  // only, as are the three below.
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Adds an automation (no automation_id; it is created turned off,
+  // whatever enabled says) or changes one: its project must be here and
+  // allow its agent, its prompt must not be empty and its schedule's
+  // fields must be in range.
+  rpc SaveAutomation(SaveAutomationRequest) returns (SaveAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (DeleteAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Runs one now, turned on or not ("试跑一次"): starts its session as a
+  // scheduled run would, and records the run. FAILED_PRECONDITION while
+  // the session of its last run is still at work.
+  rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
   }
   // Messages held for the owner before they reach a session
   // (docs/agent-messages.md §15.5): from an agent let in less than 7 days
@@ -1462,6 +1563,116 @@ message ReadAntigravitySessionResponse {
   repeated aide.session.v1.SessionEvent events = 2;
   bool has_more_before = 3;
   bool has_more_after = 4;
+}
+
+// AutomationSchedule is when an automation runs, in the machine's local
+// time zone (ListAutomationsResponse.time_zone).
+message AutomationSchedule {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Every hour at minute.
+    KIND_HOURLY = 1;
+    // Every day at hour:minute.
+    KIND_DAILY = 2;
+    // Monday to Friday at hour:minute.
+    KIND_WEEKDAYS = 3;
+    // On weekday at hour:minute.
+    KIND_WEEKLY = 4;
+  }
+  Kind kind = 1;
+  // 0 to 59.
+  uint32 minute = 2;
+  // 0 to 23; not for hourly.
+  uint32 hour = 3;
+  // 0 (Sunday) to 6 (Saturday); weekly only.
+  uint32 weekday = 4;
+}
+
+// AutomationRun is what became of an automation's run.
+message AutomationRun {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    // Its session started (session_id).
+    OUTCOME_STARTED = 1;
+    // Its session could not start (error says why); it is not tried again
+    // before its next run.
+    OUTCOME_FAILED = 2;
+    // It was due while aided was not running (or the computer slept); it
+    // is not caught up.
+    OUTCOME_MISSED = 3;
+    // It was due while the session of its run before was still at work
+    // (one run at a time): error says so.
+    OUTCOME_SKIPPED = 4;
+  }
+  // When it ran; for a missed run, when it was due.
+  google.protobuf.Timestamp at = 1;
+  string session_id = 2;
+  Outcome outcome = 3;
+  string error = 4;
+  // Run now by the owner, not by its schedule.
+  bool manual = 5;
+}
+
+// Automation is a prompt a machine starts as a new session of the owner's
+// on a schedule (docs/automations.md), in the project's own workspace
+// (a worktree, or in place), with the project's and the machine's
+// defaults for what it leaves unset. Its sessions are titled "定时：<name>".
+message Automation {
+  string automation_id = 1;
+  string name = 2;
+  string project_id = 3;
+  string agent = 4;
+  // Unset: the machine's default for the agent, else the agent's own.
+  string model = 5;
+  string effort = 6;
+  string mode = 7;
+  string prompt = 8;
+  AutomationSchedule schedule = 9;
+  bool enabled = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  // The machine's: its last run (unset before the first), and when it
+  // runs next (unset while turned off). Ignored by SaveAutomation.
+  AutomationRun last_run = 13;
+  google.protobuf.Timestamp next_run_at = 14;
+  // The session of its last run that started (kept when later runs are
+  // missed, failed or skipped): a run is skipped while it is at work.
+  string last_session_id = 15;
+}
+
+message ListAutomationsRequest {}
+
+message ListAutomationsResponse {
+  // Oldest first.
+  repeated Automation automations = 1;
+  // The machine's local time zone, which the schedules are in (an IANA
+  // name where the machine knows one, else its abbreviation).
+  string time_zone = 2;
+  // Its offset from UTC now, in seconds.
+  int32 utc_offset_seconds = 3;
+}
+
+message SaveAutomationRequest {
+  Automation automation = 1;
+}
+
+message SaveAutomationResponse {
+  Automation automation = 1;
+}
+
+message DeleteAutomationRequest {
+  string automation_id = 1;
+}
+
+message DeleteAutomationResponse {}
+
+message RunAutomationRequest {
+  string automation_id = 1;
+}
+
+message RunAutomationResponse {
+  Automation automation = 1;
+  aide.session.v1.Session session = 2;
 }
 
 message ListExecLogRequest {}

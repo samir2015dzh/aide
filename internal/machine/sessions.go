@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/oklog/ulid/v2"
@@ -133,8 +134,14 @@ type Sessions struct {
 	offered func(agent string, o provider.Offers)
 	// signedIn hears what a session showed of its agent's sign-in: false
 	// when it failed not signed in, true when it ran a turn (工单 #108);
-	// nil in tests.
-	signedIn func(agent string, in bool, why string)
+	// nil in tests. account is the session's (工单 #191).
+	signedIn func(agent, account string, in bool, why string)
+	// account is the account of agent new sessions start with, and
+	// accountEnv what a session's process with account is given (its
+	// folder's variable; an error when that account was removed); both nil
+	// in tests (工单 #191, agentaccounts.go).
+	account    func(agent string) string
+	accountEnv func(agent, account string) ([]string, error)
 	// estimateCost estimates USD cost from open reference pricing when a turn
 	// reports tokens without a provider-reported cost (工单 #114); nil in tests.
 	estimateCost func(agent, model string, inputTokens, outputTokens uint64) (float64, bool)
@@ -590,6 +597,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		BaseCommit: baseRef, Workspace: proj.Workspace, QuestionTimeout: -1, Title: title, Conversation: req.Conversation, Progress: &sessionv1.SessionProgress{Phase: "queued"}, CreatedAt: now, UpdatedAt: now}
 	if repo.Name != "" {
 		r.Repo, r.RepoURL, r.RepoBranch = repo.String(), repo.URL, repoBranch
+	}
+	// It keeps the agent's account it starts with for its life (工单 #191);
+	// one Claude Code kept on its own is in its normal home's.
+	if s.account != nil && ext == nil {
+		r.Account = s.account(req.Agent)
 	}
 	if ext != nil { // in its own folder, resuming its conversation from the first turn
 		r.Workspace, r.Worktree, r.ProviderRef = identityv1.Workspace_WORKSPACE_IN_PLACE, ext.dir, ext.ref
@@ -1962,10 +1974,22 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	d = d[req.Offset:]
 	if len(d) > maxDiff {
-		d, resp.Truncated, resp.NextOffset = d[:maxDiff], true, req.Offset+maxDiff
+		page := diffPage(d, maxDiff)
+		d, resp.Truncated, resp.NextOffset = page, true, req.Offset+uint64(len(page))
 	}
 	resp.Diff = d
 	return resp, nil
+}
+
+// diffPage is d's first max bytes, ended before a character cut in two: a
+// page is a proto string, which must be valid UTF-8, and the next page
+// starts where this one ends.
+func diffPage(d string, max int) string {
+	cut := max
+	for cut > 0 && !utf8.RuneStart(d[cut]) {
+		cut--
+	}
+	return d[:cut]
 }
 
 // ---------------------------------------------------------------------------
@@ -2204,12 +2228,22 @@ func (s *Sessions) prepare(l *live) {
 			spec.Prompt = notice + prompt.text
 		}
 	}
-	agent := l.row.Agent
+	agent, account := l.row.Agent, l.row.Account
 	l.mu.Unlock()
 	prov := s.provider(agent)
 	if prov == nil { // a custom agent removed since
 		fail(provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("the agent %q is no longer on this machine", agent)))
 		return
+	}
+	// The account it started with, resumed or not (工单 #191): its folder,
+	// whatever account is active now.
+	if s.accountEnv != nil {
+		extra, err := s.accountEnv(agent, account)
+		if err != nil {
+			fail(err)
+			return
+		}
+		spec.Env = append(spec.Env, extra...)
 	}
 	startAt := time.Now()
 	ps, err := prov.Start(ctx, spec)
@@ -2484,10 +2518,10 @@ func (s *Sessions) interruptStart(l *live, f *provider.Failure) {
 	}
 	l.followUps, l.resume, l.restarting = nil, false, false
 	l.idleSince = time.Now()
-	agent := l.row.Agent
+	agent, account := l.row.Agent, l.row.Account
 	l.mu.Unlock()
 	countFailure(agent, pf.Kind)
-	s.sawSignIn(agent, pf)
+	s.sawSignIn(agent, account, pf)
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: pf.Message, Failure: pf}}})
 	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_CRASHED, pf.Message)
 	s.dispatch()
@@ -2702,7 +2736,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 			s.log.Warn("turn failed", "session", id, "turn", turn, "kind", tc.Failure.Kind.String(), "message", tc.Failure.Message)
 		}
 	}
-	s.sawSignIn(l.row.Agent, tc.Failure)
+	s.sawSignIn(l.row.Agent, l.row.Account, tc.Failure)
 	var commit string
 	var turnStat *sessionv1.DiffStat
 	var err error
@@ -3262,15 +3296,15 @@ func countResume(agent, outcome string) {
 // countFailure counts a turn or session failure by agent and kind.
 // sawSignIn tells the machine what a turn that ended (k: its failure, or
 // unspecified when it did not fail) showed of the agent's sign-in.
-func (s *Sessions) sawSignIn(agent string, f *sessionv1.Failure) {
+func (s *Sessions) sawSignIn(agent, account string, f *sessionv1.Failure) {
 	if s.signedIn == nil {
 		return
 	}
 	switch f.GetKind() {
 	case sessionv1.FailureKind_FAILURE_KIND_AUTH:
-		s.signedIn(agent, false, f.GetMessage())
+		s.signedIn(agent, account, false, f.GetMessage())
 	case sessionv1.FailureKind_FAILURE_KIND_UNSPECIFIED:
-		s.signedIn(agent, true, "")
+		s.signedIn(agent, account, true, "")
 	}
 }
 

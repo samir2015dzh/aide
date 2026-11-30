@@ -21,7 +21,7 @@ and signs nothing, and sees every machine's sessions. It is never a machine.
 | Hand work | Sessions' 派活 button: the owner's contacts ([personas.md](personas.md)); one picked, a message to it goes on in its session or starts one with its presets, which then opens. Contacts are added, changed and deleted here too |
 | Needs you | The sessions waiting for an answer |
 | Machines | Each machine: online, unreachable or updating, platform, version, sessions running, its coding agents (version, signed in), Her; Check Agents Again |
-| Settings | The account (§3): its name and server; changing the name or the password, and turning logging in off or on, each with the current password. The devices, each but this phone with Sign Out. This phone: server, account, the core's version, the connection (connected, reconnecting, disconnected), the switch for staying connected in the background, notifications (§4) |
+| Settings | The account (§3): its name and server; changing the name or the password, and turning logging in off or on, each with the current password. The devices, each but this phone with Sign Out. This phone: server, account, the app's version with Check for Updates (§6.2), the connection (connected, reconnecting, disconnected), the switch for staying connected in the background, notifications (§4) |
 | Notifications | Through the app's own connection (§4.1): a new session, a question, a failure, Her; a tap opens what it is about |
 | Her | The machines that run Her (§5) |
 
@@ -42,10 +42,12 @@ apps/android/
 │   ├── model/     AppModel (state, actions, Watch, lifecycle), World, Transcript, links, answers, the account's checks
 │   ├── connection/ the foreground service that keeps the connection in the background, its switch (§4.1)
 │   ├── push/      notifications: what the Watch brings as notices (LiveNotices), showing them
+│   ├── update/    the app's updates: the release's signed feed, the APK, Android's installer (§6.2)
 │   └── ui/        Compose screens
 ├── app/src/test/  JVM unit tests
 ├── scripts/build-core.sh   gomobile bind → build/core/aidecore.aar
-└── scripts/build.sh        the core, the app and its tests → build/Aide-<version>.apk
+├── scripts/build.sh        the core, the app and its tests → build/Aide-<version>.apk
+└── scripts/feed.mjs        the release's update feed beside the APK, signed (§6.2)
 cmd/aide-mobile/android/  the Go package bound for Android (package aidecore)
 ```
 
@@ -228,7 +230,17 @@ adb install -r apps/android/build/Aide-0.0.0-dev.apk
 whose `preBuild` runs `build-core.sh` (gomobile bind for `android/arm64`
 and `android/amd64`, skipped when nothing in Go changed; `FORCE=1` builds
 again), then `assembleRelease` and the unit tests (`SKIP_TESTS=1` skips them).
-`VERSION=0.1.2` stamps the version. The APK is the release build — not
+`VERSION=0.1.2` stamps the version, and the `versionCode` Android compares
+before installing over the app: `major×1 000 000 + minor×1 000 + patch`
+(1 002 003 for 1.2.3; a pre-release such as `1.2.3-rc1` takes its base
+version's), 1 for a development build (`0.0.0-dev`, and the `android`
+workflow's `0.0.0-<commit>`) or a version it can't read; a minor or patch of
+1000 or more fails the build rather than number it wrongly
+(`app/build.gradle.kts`, the same as `versionCodeOf` in `model/AppUpdate.kt`,
+which a unit test holds them to). Android refuses to install a lower
+`versionCode` over a higher one, so a development build installs over a
+release only once the release is uninstalled (logging in again), or when built
+with a `VERSION` above it. The APK is the release build — not
 debuggable, so the system compiles it and Compose's own profiles apply (a
 debuggable build scrolls far worse on a phone, 工单 #55) — with the application
 id the published APKs have always had (`io.aide.android.debug`), so it installs
@@ -266,6 +278,62 @@ DE:97:97:AE:37:45:09:54:6B:D5:34:DF:69:C5:91:21:0B:33:D9:61:20:E0:8C:38:09:2C:3C
   not take an update: uninstall it once, then install; later versions install
   over it, staying logged in.
 
+### 6.2 Updates
+
+The app checks for updates itself (工单 #192), as the Windows app does
+([windows.md](windows.md) §6.2), from the **latest** release on GitHub:
+nothing until a release is promoted (`promote.yml`), so a prerelease is never
+offered.
+
+- **The feed.** The release workflow's `android` job, after building the APK
+  and checking its signature (§6.1), runs `apps/android/scripts/feed.mjs` on
+  it: `RELEASES-android.json`, beside the APK, says
+  `{version, url, sha256, size, notesUrl}` (the APK's download address, its
+  SHA-256 and size, the release's page), and `RELEASES-android.json.sig` is
+  its signature by the release key (`RELEASE_SIGNING_KEY`, ECDSA P-256 with
+  SHA-256, DER), made as the Windows feed's is. Both are uploaded with the APK;
+  `release-check.sh` (with `android` in `RELEASE_APPS`, as the release
+  workflow sets it; `promote.yml -f apps="win32-x64 android"` checks it again)
+  checks the signature, the version, the APK's name, SHA-256 and size.
+- **The check.** The app reads
+  `https://github.com/samir2015dzh/aide/releases/latest/download/RELEASES-android.json`
+  and its `.sig` with OkHttp, and reads the feed only once the signature is
+  the release key's: its public half is `scripts/release-pubkey.pem`, which
+  the build puts in `BuildConfig.RELEASE_PUBLIC_KEY` (so
+  `scripts/release-usekey.sh` changes it for the app too), checked with
+  `java.security` (`SHA256withECDSA`, an X.509 SubjectPublicKeyInfo). A
+  missing or wrong signature, or a feed whose fields aren't a version, HTTPS
+  addresses, a SHA-256 and a size, is a failure, never an update. The feed's
+  version is compared with the app's (`BuildConfig.VERSION_NAME`) as the
+  desktop compares versions. A development build (version `0.0.0-…`) never
+  checks: Settings says so.
+- **When.** Quietly when the app opens, at most once a day (the time is kept
+  in the app's preferences, `updates`): only a newer version is said (a
+  notice, and Settings shows it); a failure waits for the next day. Asked for
+  with **Check for Updates** (检查更新) beside the version in Settings › This
+  phone, which then says what came of it: up to date, the new version with
+  its release notes (the release's page), or why it failed (GitHub
+  unreachable, no feed for Android in the latest release, not signed, not
+  readable), with the detail under it.
+- **Download and Install** (下载并安装) downloads the APK into the app's cache
+  (`cacheDir/update`, the old one removed first) with its progress, stops as
+  soon as it is larger than the feed's size, and keeps it only if its size and
+  SHA-256 are the feed's. It then hands it to Android's installer in a
+  `PackageInstaller` session (`REQUEST_INSTALL_PACKAGES`); the installer's
+  answer comes to a receiver of the app's that isn't exported
+  (`update.InstallStatus`), which shows Android's confirmation. **Android
+  always asks the owner to confirm the install**, and the app says so; the
+  new version replaces the app, keeping its data and login (same key, §6.1,
+  and a higher `versionCode`). Cancelled, the downloaded APK waits under
+  **Install** (安装).
+- **Install unknown apps.** Until the owner allows Aide to install apps
+  (`canRequestPackageInstalls`), Download and Install explains it and opens
+  Android's "Install unknown apps" setting at Aide's switch
+  (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`); they come back and press it again.
+- An APK installed before this (`versionCode` 1) updates to a release's
+  like any other; one built from source keeps version `0.0.0-dev` and never
+  checks.
+
 ## 7. Tests
 
 - `apps/android/scripts/build.sh` (or `./gradlew :app:testDebugUnitTest`):
@@ -282,6 +350,19 @@ DE:97:97:AE:37:45:09:54:6B:D5:34:DF:69:C5:91:21:0B:33:D9:61:20:E0:8C:38:09:2C:3C
   new sessions not the owner's, failures but not interruptions, questions,
   Her muted or read, nothing before logging in or once signed out) and the
   connection as shown.
+- Updates (§6.2): `AppUpdateTest` (the `versionCode` of versions, which
+  versions check, comparing versions, the feed read only with the release
+  key's signature, both a feed signed in the test and the fixture
+  `feed.mjs` wrote and signed with a throwaway key, in
+  `app/src/test/resources/update`; each field checked; a download kept only
+  with the feed's size and SHA-256; the quiet check once a day);
+  `ReleaseSourceTest` (the feed, its signature and the APK fetched from a
+  server playing GitHub, its redirect too: refused without the signature, with
+  another key's or with the feed changed, and what the server gets wrong said
+  apart; a wrong download leaves nothing); `UpdateBuildTest` (the build's
+  `versionCode` is `versionCodeOf`'s, its key is `release-pubkey.pem`'s, what
+  Settings says in both languages). Android's installer itself is tried on a
+  phone.
 - `go test ./cmd/aide-mobile/...`: the binding (start).
 - `go test ./e2e -run TestAndroidCore`: the bound core end to end, driven
   as the app drives it: logs in to the owner's server with the account and

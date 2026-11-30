@@ -100,6 +100,25 @@ type Provider struct {
 	// client: the name the owner set for Aide to give it ("" Aide's own;
 	// 工单 #187, SetClientName).
 	client atomic.Value
+	// Home is the account's folder its checks, sign-in, models and usage
+	// run with (工单 #191; Antigravity's GEMINI_HOME).
+	provider.Home
+}
+
+// HomeVar: Antigravity's server keeps its sign-in where GEMINI_HOME says
+// (<GEMINI_HOME>/antigravity-acp, 工单 #191); the other ACP agents take
+// no account folder from Aide.
+func (p *Provider) HomeVar() string {
+	if p.Name() == "antigravity" {
+		return "GEMINI_HOME"
+	}
+	return ""
+}
+
+// probeEnv is the environment of what it runs on its own (its check, its
+// sign-in, its models): a new terminal's, with the account's folder.
+func (p *Provider) probeEnv() []string {
+	return p.WithHome(provider.ProbeEnv(p.PathEnv), p.HomeVar())
 }
 
 // ObservedCapabilities returns the latest negotiated ACP capabilities and protocol
@@ -333,7 +352,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	outer := ctx // the plan usage ask has a bound of its own (agyusage.go)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	env = append(provider.ProbeEnv(p.PathEnv), env...)
+	env = append(p.probeEnv(), env...)
 	// Here and runs: it answers ACP's initialize, which names its version
 	// (工单 #176). An ACP server need not take --version: Antigravity's ends
 	// at once on a flag it does not know (工单 #175), one that reads stdin

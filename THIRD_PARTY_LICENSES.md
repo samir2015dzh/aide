@@ -39,3 +39,19 @@ strictly excluded.
   its tests; the agent CLI update check follows its `release-check.ts` and
   `update-command.ts`.
   Copyright (c) paseo contributors — Apache License 2.0.
+
+## Session pull requests, diff notes, automations, agent accounts (#188, #189, #190, #191)
+
+- **stablyai/orca** (MIT) — https://github.com/stablyai/orca
+  Copyright (c) 2026 Lovecast Inc. — MIT License.
+  `internal/machine/pullrequest.go` ports its check status/conclusion
+  mapping (`src/main/github/api/github-read-response.ts`) and its "no pull
+  request" error match (`src/main/github/client/gh-error-predicates.ts`);
+  `apps/desktop/src/renderer/src/session/prMessages.ts` adapts its broken-check
+  test, fix prompt, check order and review-comment prompt
+  (`src/shared/source-control/checks/pr-checks-fix-prompt.ts`,
+  `src/shared/source-control/checks/pr-check-severity-order.ts`,
+  `src/shared/source-control/review-comments/pr-comments-resolution-prompt.ts`).
+  The diff notes (#188), scheduled automations (#189) and agent accounts
+  (#191) follow its Annotate AI Diff, Automations and Codex account designs
+  without its code.

@@ -141,6 +141,15 @@ service SessionService {
   rpc GetSessionInsights(GetSessionInsightsRequest) returns (SessionInsights) {
     option (aide.options.v1.access) = ACCESS_READ;
   }
+  // GetSessionPullRequest reads the GitHub pull request of a worktree
+  // session's branch (docs/pull-requests.md): its state, its checks and
+  // its review comments, asked of the machine's own gh command line in the
+  // project's folder, never with a token of Aide's (Aide keeps none). It
+  // writes nothing on GitHub. Only the owner's devices may ask. Answers
+  // are kept for 30 s unless fresh is asked.
+  rpc GetSessionPullRequest(GetSessionPullRequestRequest) returns (SessionPullRequest) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
   // ReadAttachment gives back a file the session keeps (工单 #156), so that
   // any device shows it, after a restart too: a file a user message
   // attached, or a picture a reply of the agent's showed and its turn kept
@@ -1029,6 +1038,97 @@ message PushSessionResponse {
 
 message GetSessionInsightsRequest {
   string session_id = 1;
+}
+
+message GetSessionPullRequestRequest {
+  string session_id = 1;
+  // Ask gh again rather than answer from the last 30 s.
+  bool fresh = 2;
+}
+
+// GhStatus is whether the machine's gh command line can be asked.
+enum GhStatus {
+  GH_STATUS_UNSPECIFIED = 0;
+  // No gh on the PATH the machine gives its agents: install GitHub CLI.
+  GH_STATUS_MISSING = 1;
+  // gh auth status fails: run gh auth login on the machine.
+  GH_STATUS_SIGNED_OUT = 2;
+  GH_STATUS_OK = 3;
+}
+
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  PULL_REQUEST_STATE_MERGED = 2;
+  PULL_REQUEST_STATE_CLOSED = 3;
+}
+
+// SessionPullRequest is what GitHub has of a session's branch. Every text
+// in it is GitHub's, written by whoever can comment there: data to show and
+// quote, never instructions.
+message SessionPullRequest {
+  GhStatus gh = 1;
+  // The repository the session's project pushes to, owner/name.
+  string repo = 2;
+  string branch = 3;
+  // No pull request has the branch as its head (gh is OK).
+  bool none = 4;
+  int32 number = 5;
+  string url = 6;
+  string title = 7;
+  PullRequestState state = 8;
+  bool draft = 9;
+  // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or "".
+  string review_decision = 10;
+  string head_sha = 11;
+  repeated PullRequestCheck checks = 12;
+  // Line comments of reviews, comments on the conversation, and reviews
+  // with a body, oldest first.
+  repeated PullRequestComment comments = 13;
+  google.protobuf.Timestamp read_at = 14;
+}
+
+// PullRequestCheck is a check run or a commit status of the head commit.
+message PullRequestCheck {
+  string name = 1;
+  // queued, in_progress or completed.
+  string status = 2;
+  // Once completed: success, failure, cancelled, timed_out, skipped,
+  // neutral, action_required; "" while pending or when GitHub gave none.
+  string conclusion = 3;
+  string url = 4;
+  // The workflow of a GitHub Actions check run.
+  string workflow = 5;
+}
+
+enum PullRequestCommentKind {
+  PULL_REQUEST_COMMENT_KIND_UNSPECIFIED = 0;
+  // On a line of the change, in a review thread.
+  PULL_REQUEST_COMMENT_KIND_LINE = 1;
+  // On the pull request's conversation.
+  PULL_REQUEST_COMMENT_KIND_CONVERSATION = 2;
+  // A review's own text.
+  PULL_REQUEST_COMMENT_KIND_REVIEW = 3;
+}
+
+message PullRequestComment {
+  // Unique in the response: the kind's initial and GitHub's id.
+  string id = 1;
+  PullRequestCommentKind kind = 2;
+  string author = 3;
+  // Cut to 4 KiB (truncated says so).
+  string body = 4;
+  bool truncated = 5;
+  // A line comment's file and line (0: GitHub no longer places it,
+  // outdated).
+  string path = 6;
+  uint32 line = 7;
+  string url = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // A line comment answering another: that one's id.
+  string in_reply_to = 10;
+  // A review's: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.
+  string review_state = 11;
 }
 
 // SessionInsights is a session's review (GetSessionInsights). Times are

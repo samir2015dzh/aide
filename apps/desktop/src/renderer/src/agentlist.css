@@ -13,7 +13,11 @@
 .ag-head:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .ag-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ag-text b{font-weight:600}
-.ag-sub{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--l2)}
+/* Its words wrap as wholes (工单 #196): a long usage reading takes a line of its own rather than squeezing the state and
+   the project count to a character a line. */
+.ag-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:11.5px;color:var(--l2)}
+.ag-sub>*{white-space:nowrap}
+.ag-sub>.ag-usage{white-space:normal;flex:1 1 220px;min-width:0}
 .ag-sub .mono{font-size:11px}
 .ag-sub i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:currentColor}
 .ag-sub .ok{color:var(--green)}.ag-sub .warn{color:var(--orange)}
@@ -51,6 +55,8 @@
 .ag-page{display:flex;flex-direction:column;gap:13px}
 .ag-page .ag-group{margin:8px 14px 6px}
 .ag-page .ag-add{margin-top:8px}
+/* Adding a project and, on a bot's settings, changing which it may use: side by side, apart (工单 #193). */
+.ag-adds{display:flex;flex-wrap:wrap;column-gap:20px}
 .ag-hero{display:flex;align-items:center;gap:13px}
 .ag-hero .ag-text b{font-size:15px}
 .ag-set{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 8px 5px 12px;font-size:12.5px}

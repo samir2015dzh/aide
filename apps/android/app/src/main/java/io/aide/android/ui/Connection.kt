@@ -39,14 +39,12 @@ fun openAppSettings(context: Context) {
     }
 }
 
-/** The switch for staying connected in the background, the connection, and the way to HyperOS's settings (Settings › This phone). */
+/** The switch for staying connected in the background and the way to HyperOS's settings (Settings › This phone); the connection's state is its card's pill. */
 @Composable
 fun KeepaliveSettings(model: AppModel) {
     val on by model.keepalive.enabled.collectAsState()
-    val link by model.link.collectAsState()
     val context = LocalContext.current
     // Rows of Settings › This phone's card (its leading padding is the hairlines' inset).
-    InfoRow(t("Connection", "连接"), linkText(link))
     Hairline()
     Row(Modifier.fillMaxWidth().padding(end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

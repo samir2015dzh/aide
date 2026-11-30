@@ -6,7 +6,10 @@
     "showInfo": "显示会话列表 {{keys}}",
     "hideInfo": "隐藏会话列表 {{keys}}",
     "info": "会话列表",
-    "settings": "会话设置"
+    "settings": "会话设置",
+    "changes": "改动",
+    "showChanges": "查看这个任务的改动，在行上加批注",
+    "hideChanges": "回到对话"
   },
   "chat": {
     "archived": "已归档：只读，副本已释放，改动还在分支上。",
@@ -160,7 +163,8 @@
     "modeMenu": "权限档",
     "modeHint": "会话运行中也能改：下一次工具调用起按新档判",
     "modeFixed": "DSH 在开会话时选定权限档，之后不能改：要换档请开新会话",
-    "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它"
+    "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它",
+    "more": "更多"
   },
   "insights": {
     "title": "复盘",
@@ -171,7 +175,6 @@
   },
   "checkpoints": {
     "title": "检查点",
-    "loading": "正在读取检查点…",
     "disabled": "当前项目未启用检查点",
     "empty": "尚无检查点，每轮结束后自动保存",
     "turn": "第 {{turn}} 轮",
@@ -223,5 +226,93 @@
     "save": "存储",
     "copyPath": "拷贝路径",
     "gone": "现在取不到这张图片（机器不在线，或已不再保存它）"
+  },
+  "pr": {
+    "show": "查看拉取请求",
+    "loading": "正在用这台机器的 gh 查看 GitHub…",
+    "ghMissing": "这台机器上找不到 GitHub CLI（gh）：在那台机器上安装 gh，再运行 gh auth login 登录。",
+    "ghSignedOut": "这台机器上的 gh 还没登录 GitHub：在那台机器上运行 gh auth login。",
+    "none": "这个分支还没有拉取请求。",
+    "openPr": "让 agent 开 PR",
+    "notYours": "这个任务不是你发起的：只有发起它的 bot 给它发消息。",
+    "state": {
+      "draft": "草稿",
+      "open": "开放中",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "decision": {
+      "APPROVED": "已批准",
+      "CHANGES_REQUESTED": "要求修改",
+      "REVIEW_REQUIRED": "待评审"
+    },
+    "failedCount_other": "{{count}} 项检查失败",
+    "commentCount_other": "{{count}} 条评审意见",
+    "dialog": "拉取请求 #{{number}}",
+    "refresh": "刷新",
+    "refreshing": "刷新中…",
+    "openOnGitHub": "在 GitHub 上打开",
+    "checks": "检查",
+    "noChecks": "还没有检查。",
+    "fixChecks": "交给 agent 修",
+    "check": {
+      "failed": "失败",
+      "pending": "进行中",
+      "passed": "通过",
+      "skipped": "跳过"
+    },
+    "details": "详情",
+    "comments": "评审意见",
+    "noComments": "还没有评审意见。",
+    "sendComments_other": "把选中的意见交给 agent（{{count}}）",
+    "openComment": "在 GitHub 上查看",
+    "sent": "已交给 agent",
+    "openPrTitle": "让 agent 开拉取请求",
+    "openPrHint": "会先用这台机器的 git 登录把 {{branch}} 推送到 origin，再把下面这条消息发给 agent。可以先改一改。",
+    "openPrMessage": "发给 agent 的消息",
+    "openPrSent": "已推送 {{branch}}，已请 agent 开草稿拉取请求",
+    "cancel": "取消",
+    "pushAndSend": "推送并发送"
+  },
+  "changes": {
+    "label": "改动",
+    "stat": "{{files}} 个文件",
+    "refresh": "重新读取改动",
+    "loading": "正在读取改动…",
+    "inPlace": "这个任务直接在项目目录里工作，没有自己的改动记录可看：改动就在目录里（可以让 agent 跑一下 git status）。",
+    "noBase": "看不到改动：这个任务的项目不是 git 仓库，或者任务还没开始。",
+    "none": "这个任务还没有改动。每一轮结束时记下改动，这里随之更新。",
+    "noneYetRunning": "还没有改动。这一轮结束时记下改动，这里随之更新。",
+    "truncated": "改动太多，只读了一部分。",
+    "more": "加载更多",
+    "added": "新文件",
+    "deleted": "已删除",
+    "renamed": "改名",
+    "binary": "二进制文件",
+    "noLines": "没有逐行改动（只改了文件属性或名字）。",
+    "noteCount": "{{count}} 条批注",
+    "addNote": "给第 {{line}} 行加批注",
+    "noteLabel": "第 {{line}} 行的批注",
+    "noteText": "批注",
+    "notePlaceholder": "写下要 agent 怎么改这一行…（⌘↩ 保存）",
+    "save": "保存",
+    "cancel": "取消",
+    "edit": "编辑批注",
+    "delete": "删除批注",
+    "resolved": "已解决",
+    "stale": "已过期",
+    "staleTitle": "已过期的批注",
+    "staleHint": "这些批注所在的那一行已不在最新的改动里，保留在这里，不再用的可以删掉或标为已解决。",
+    "send": "发给 agent（{{count}}）",
+    "sendNone": "没有未解决的批注",
+    "sent": "已把 {{count}} 条批注作为一条消息发给 agent",
+    "running": "这一轮还在进行：批注会并入这一轮或排在它之后，和在对话里发消息一样。",
+    "archived": "任务已归档，不能再发消息；取消归档后再发。",
+    "notYours": "这个任务不是你开的，不能从这里给它发消息。",
+    "intro": "我在你的改动上留了 {{count}} 条逐行批注，请逐条处理（「新」是改后文件的行号，「旧」是被删掉的行在原文件里的行号）：",
+    "where": "- {{path}}:{{line}}（{{side}}）",
+    "whereStale": "- {{path}}:{{line}}（{{side}}，这一行已不在最新的改动里）",
+    "sideNew": "新",
+    "sideOld": "旧"
   }
 }

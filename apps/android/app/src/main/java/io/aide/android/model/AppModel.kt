@@ -32,6 +32,7 @@ import io.aide.android.push.Push
 import io.aide.android.push.roomNotices
 import io.aide.android.push.show
 import io.aide.android.ui.t
+import io.aide.android.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,6 +106,8 @@ class AppModel(private val context: Context) {
     private var watching: Job? = null
 
     val keepalive = Keepalive(context)
+    /** The app's own updates, from the latest release (Settings › This phone). */
+    val updates = Updater(context, scope)
     /** The connection service holds the core up in the background. */
     private val _kept = MutableStateFlow(false)
     /** The core follows the relay and the Watch runs: in front, or kept. */

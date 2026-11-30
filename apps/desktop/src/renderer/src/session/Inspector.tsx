@@ -12,7 +12,8 @@ import { grantLabel, machineName } from "../Sidebar";
 import { errorText, useStore } from "../store";
 import { push } from "./actions";
 import { Insights } from "./Insights";
-import { Checkpoints } from "./Checkpoints";
+import { PullRequest } from "./PullRequest";
+import { Checkpoints, CheckpointsLine, checkpointsLine, useCheckpoints } from "./Checkpoints";
 import { claudeResumeURL } from "../../../shared/claudeDesktop";
 
 type Menu = { of: "project" | "branch" | "mode"; anchor: HTMLElement; keyboard: boolean };
@@ -31,6 +32,7 @@ export function Inspector({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
+  const [checkpoints, setCheckpoints] = useCheckpoints(s);
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const here = m?.local === true;
   // A trusted device sets every machine; a machine only, its own.
@@ -163,8 +165,16 @@ export function Inspector({ s }: { s: Session }) {
         {menu && <PopMenu label={t(`inspector.${menu.of}Menu`)} items={items} anchor={menu.anchor} keyboard={menu.keyboard} onClose={() => setMenu(undefined)} />}
       </aside>
       {(s.model !== "" || s.effort !== "") && <Context s={s} models={m?.status?.agents.find((a) => a.name === s.agent)?.models} />}
-      <Insights s={s} />
-      <Checkpoints s={s} />
+      {/* Links and one-line facts are rows under one heading (工单 #193); checkpoints with something to show, their own. */}
+      <aside className="insp" aria-label={t("inspector.more")}>
+        <h3 className="insp-h">{t("inspector.more")}</h3>
+        <ul className="insp-facts">
+          <Insights s={s} />
+          <PullRequest s={s} />
+          {checkpointsLine(checkpoints) && <CheckpointsLine data={checkpoints!} />}
+        </ul>
+      </aside>
+      {checkpoints && !checkpointsLine(checkpoints) && <Checkpoints s={s} data={checkpoints} setData={setCheckpoints} />}
     </div>
   );
 }

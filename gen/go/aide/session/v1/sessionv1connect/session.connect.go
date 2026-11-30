@@ -101,6 +101,9 @@ const (
 	// SessionServiceGetSessionInsightsProcedure is the fully-qualified name of the SessionService's
 	// GetSessionInsights RPC.
 	SessionServiceGetSessionInsightsProcedure = "/aide.session.v1.SessionService/GetSessionInsights"
+	// SessionServiceGetSessionPullRequestProcedure is the fully-qualified name of the SessionService's
+	// GetSessionPullRequest RPC.
+	SessionServiceGetSessionPullRequestProcedure = "/aide.session.v1.SessionService/GetSessionPullRequest"
 	// SessionServiceReadAttachmentProcedure is the fully-qualified name of the SessionService's
 	// ReadAttachment RPC.
 	SessionServiceReadAttachmentProcedure = "/aide.session.v1.SessionService/ReadAttachment"
@@ -198,6 +201,13 @@ type SessionServiceClient interface {
 	// when the session is archived or when asked, and kept until a new event
 	// comes.
 	GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error)
+	// GetSessionPullRequest reads the GitHub pull request of a worktree
+	// session's branch (docs/pull-requests.md): its state, its checks and
+	// its review comments, asked of the machine's own gh command line in the
+	// project's folder, never with a token of Aide's (Aide keeps none). It
+	// writes nothing on GitHub. Only the owner's devices may ask. Answers
+	// are kept for 30 s unless fresh is asked.
+	GetSessionPullRequest(context.Context, *v1.GetSessionPullRequestRequest) (*v1.SessionPullRequest, error)
 	// ReadAttachment gives back a file the session keeps (工单 #156), so that
 	// any device shows it, after a restart too: a file a user message
 	// attached, or a picture a reply of the agent's showed and its turn kept
@@ -366,6 +376,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("GetSessionInsights")),
 			connect.WithClientOptions(opts...),
 		),
+		getSessionPullRequest: connect.NewClient[v1.GetSessionPullRequestRequest, v1.SessionPullRequest](
+			httpClient,
+			baseURL+SessionServiceGetSessionPullRequestProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetSessionPullRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		readAttachment: connect.NewClient[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse](
 			httpClient,
 			baseURL+SessionServiceReadAttachmentProcedure,
@@ -383,31 +399,32 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	startSession       *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
-	getSession         *connect.Client[v1.GetSessionRequest, v1.Session]
-	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	watchSessions      *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
-	streamEvents       *connect.Client[v1.StreamEventsRequest, v1.SessionEvent]
-	listEvents         *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
-	sendMessage        *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
-	deliverMessage     *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
-	interruptSession   *connect.Client[v1.InterruptSessionRequest, v1.Session]
-	archiveSession     *connect.Client[v1.ArchiveSessionRequest, v1.Session]
-	unarchiveSession   *connect.Client[v1.UnarchiveSessionRequest, v1.Session]
-	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
-	renameSession      *connect.Client[v1.RenameSessionRequest, v1.Session]
-	getDiff            *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
-	answerQuestion     *connect.Client[v1.AnswerQuestionRequest, v1.Session]
-	readToolOutput     *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
-	pushSession        *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
-	rollbackSession    *connect.Client[v1.RollbackSessionRequest, v1.Session]
-	forkSession        *connect.Client[v1.ForkSessionRequest, v1.Session]
-	listCheckpoints    *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
-	clearCheckpoints   *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
-	markSessionSeen    *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
-	getSessionInsights *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
-	readAttachment     *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
-	setSessionMode     *connect.Client[v1.SetSessionModeRequest, v1.Session]
+	startSession          *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
+	getSession            *connect.Client[v1.GetSessionRequest, v1.Session]
+	listSessions          *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	watchSessions         *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
+	streamEvents          *connect.Client[v1.StreamEventsRequest, v1.SessionEvent]
+	listEvents            *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	sendMessage           *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
+	deliverMessage        *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
+	interruptSession      *connect.Client[v1.InterruptSessionRequest, v1.Session]
+	archiveSession        *connect.Client[v1.ArchiveSessionRequest, v1.Session]
+	unarchiveSession      *connect.Client[v1.UnarchiveSessionRequest, v1.Session]
+	deleteSession         *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	renameSession         *connect.Client[v1.RenameSessionRequest, v1.Session]
+	getDiff               *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
+	answerQuestion        *connect.Client[v1.AnswerQuestionRequest, v1.Session]
+	readToolOutput        *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
+	pushSession           *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
+	rollbackSession       *connect.Client[v1.RollbackSessionRequest, v1.Session]
+	forkSession           *connect.Client[v1.ForkSessionRequest, v1.Session]
+	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
+	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
+	markSessionSeen       *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
+	getSessionInsights    *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
+	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
+	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
+	setSessionMode        *connect.Client[v1.SetSessionModeRequest, v1.Session]
 }
 
 // StartSession calls aide.session.v1.SessionService.StartSession.
@@ -605,6 +622,15 @@ func (c *sessionServiceClient) GetSessionInsights(ctx context.Context, req *v1.G
 	return nil, err
 }
 
+// GetSessionPullRequest calls aide.session.v1.SessionService.GetSessionPullRequest.
+func (c *sessionServiceClient) GetSessionPullRequest(ctx context.Context, req *v1.GetSessionPullRequestRequest) (*v1.SessionPullRequest, error) {
+	response, err := c.getSessionPullRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ReadAttachment calls aide.session.v1.SessionService.ReadAttachment.
 func (c *sessionServiceClient) ReadAttachment(ctx context.Context, req *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error) {
 	response, err := c.readAttachment.CallUnary(ctx, connect.NewRequest(req))
@@ -712,6 +738,13 @@ type SessionServiceHandler interface {
 	// when the session is archived or when asked, and kept until a new event
 	// comes.
 	GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error)
+	// GetSessionPullRequest reads the GitHub pull request of a worktree
+	// session's branch (docs/pull-requests.md): its state, its checks and
+	// its review comments, asked of the machine's own gh command line in the
+	// project's folder, never with a token of Aide's (Aide keeps none). It
+	// writes nothing on GitHub. Only the owner's devices may ask. Answers
+	// are kept for 30 s unless fresh is asked.
+	GetSessionPullRequest(context.Context, *v1.GetSessionPullRequestRequest) (*v1.SessionPullRequest, error)
 	// ReadAttachment gives back a file the session keeps (工单 #156), so that
 	// any device shows it, after a restart too: a file a user message
 	// attached, or a picture a reply of the agent's showed and its turn kept
@@ -876,6 +909,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("GetSessionInsights")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceGetSessionPullRequestHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceGetSessionPullRequestProcedure,
+		svc.GetSessionPullRequest,
+		connect.WithSchema(sessionServiceMethods.ByName("GetSessionPullRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceReadAttachmentHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceReadAttachmentProcedure,
 		svc.ReadAttachment,
@@ -936,6 +975,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceMarkSessionSeenHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionInsightsProcedure:
 			sessionServiceGetSessionInsightsHandler.ServeHTTP(w, r)
+		case SessionServiceGetSessionPullRequestProcedure:
+			sessionServiceGetSessionPullRequestHandler.ServeHTTP(w, r)
 		case SessionServiceReadAttachmentProcedure:
 			sessionServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionModeProcedure:
@@ -1039,6 +1080,10 @@ func (UnimplementedSessionServiceHandler) MarkSessionSeen(context.Context, *v1.M
 
 func (UnimplementedSessionServiceHandler) GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.GetSessionInsights is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetSessionPullRequest(context.Context, *v1.GetSessionPullRequestRequest) (*v1.SessionPullRequest, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.GetSessionPullRequest is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) ReadAttachment(context.Context, *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error) {

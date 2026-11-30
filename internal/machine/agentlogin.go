@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -60,11 +61,20 @@ func (n *Machine) loginOfLocked(name string) *machinev1.AgentLogin {
 
 // StartAgentLogin starts the sign-in of agent here; with code, gives the one
 // under way the code its address's page showed; or (cancel) stops the one
-// under way. It answers with the sign-in's state.
+// under way. It answers with the sign-in's state. It signs in to the
+// active account (工单 #191).
 func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*machinev1.AgentLogin, error) {
-	given := strings.TrimSpace(strings.Join(code, ""))
+	return n.StartAgentLoginTo(name, "", cancel, strings.Join(code, ""))
+}
+
+// StartAgentLoginTo is StartAgentLogin to one of the agent's accounts
+// (工单 #191): account ("" the active one) is the folder the agent writes
+// its sign-in to, by itself. A code or a cancel is for the one under way,
+// whatever its account.
+func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code string) (*machinev1.AgentLogin, error) {
+	given := strings.TrimSpace(code)
 	if name == "antigravity" {
-		return n.startACPLogin(name, cancel, given)
+		return n.startACPLogin(name, account, cancel, given)
 	}
 	if name != "claude" {
 		return nil, connect.NewError(connect.CodeUnimplemented, fmt.Errorf("signing %s in from Aide is not supported: only Claude Code and Antigravity", name))
@@ -104,8 +114,12 @@ func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*ma
 	if p == nil {
 		return nil, reason.New(connect.CodeNotFound, "claude_not_set_up", "Claude Code is not set up on this machine")
 	}
+	account, home, err := n.loginTarget(name, account)
+	if err != nil {
+		return nil, err
+	}
 	ctx, stop := context.WithTimeout(context.Background(), LoginTimeout)
-	cmd := p.LoginCommand(ctx)
+	cmd := p.LoginCommand(ctx, home)
 	if cmd == nil {
 		stop()
 		return nil, reason.New(connect.CodeNotFound, "claude_cli_missing", "Claude Code's command line is not installed on this machine")
@@ -115,7 +129,7 @@ func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*ma
 		stop()
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("could not start Claude Code's sign-in: %w", err))
 	}
-	l := &agentLogin{st: &machinev1.AgentLogin{State: machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING, StartedAt: timestamppb.Now()}, cancel: stop, stdin: stdin}
+	l := &agentLogin{st: &machinev1.AgentLogin{State: machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING, StartedAt: timestamppb.Now(), Account: account}, cancel: stop, stdin: stdin}
 	var tail lastLine
 	found := make(chan struct{})
 	var once sync.Once
@@ -168,10 +182,18 @@ func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*ma
 		stop()
 		// What the agent says now decides, not how the command ended; its
 		// models are the account's, asked again on the owner's sign-in (工单 #112).
-		<-n.CheckAgentsOnPurpose()
-		n.mu.Lock()
-		in := n.infos[name].LoggedIn
-		st := &machinev1.AgentLogin{StartedAt: l.st.StartedAt, EndedAt: timestamppb.Now()}
+		// An account not the active one is asked alone (工单 #191).
+		var in bool
+		if account != n.activeAccount(name) {
+			in = p.SignedIn(context.Background(), cmp.Or(home, n.accountHome(name, account)))
+			n.noteAccountSignIn(name, account, in)
+			n.mu.Lock()
+		} else {
+			<-n.CheckAgentsOnPurpose()
+			n.mu.Lock()
+			in = n.infos[name].LoggedIn
+		}
+		st := &machinev1.AgentLogin{StartedAt: l.st.StartedAt, EndedAt: timestamppb.Now(), Account: account}
 		switch {
 		case in:
 			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_SUCCEEDED
@@ -195,13 +217,14 @@ func (n *Machine) StartAgentLogin(name string, cancel bool, code ...string) (*ma
 }
 
 func cloneLogin(l *machinev1.AgentLogin) *machinev1.AgentLogin {
-	return &machinev1.AgentLogin{State: l.State, Detail: l.Detail, StartedAt: l.StartedAt, EndedAt: l.EndedAt, Url: l.Url, CodeSent: l.CodeSent, NoCode: l.NoCode}
+	return &machinev1.AgentLogin{State: l.State, Detail: l.Detail, StartedAt: l.StartedAt, EndedAt: l.EndedAt, Url: l.Url, CodeSent: l.CodeSent, NoCode: l.NoCode, Account: l.Account}
 }
 
 // acpLogin is an ACP agent that signs in by its server's authenticate
-// (acp.Provider.Login, what `aide agent login` runs).
+// (acp.Provider.Login, what `aide agent login` runs); env is added to its
+// environment (the folder of the account it signs in to, 工单 #191).
 type acpLogin interface {
-	Login(ctx context.Context, method string, output io.Writer) error
+	Login(ctx context.Context, method string, output io.Writer, env ...string) error
 }
 
 // startACPLogin signs an ACP agent in from Aide (工单 #183: Antigravity,
@@ -211,7 +234,7 @@ type acpLogin interface {
 // It finishes in the browser (the server talks on its stdin: no code comes
 // back) and takes as long as the owner does, up to LoginTimeout; when it
 // ends the agent is checked again. Aide never sees the account or token.
-func (n *Machine) startACPLogin(name string, cancel bool, given string) (*machinev1.AgentLogin, error) {
+func (n *Machine) startACPLogin(name, account string, cancel bool, given string) (*machinev1.AgentLogin, error) {
 	n.mu.Lock()
 	cur := n.logins[name]
 	if cur != nil && cur.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
@@ -237,8 +260,16 @@ func (n *Machine) startACPLogin(name string, cancel bool, given string) (*machin
 	if p == nil || !installed {
 		return nil, reason.New(connect.CodeFailedPrecondition, "login_agent_missing", name+" is not installed on this machine: install it first")
 	}
+	account, home, err := n.loginTarget(name, account)
+	if err != nil {
+		return nil, err
+	}
+	var env []string
+	if home != "" {
+		env = []string{n.homed(name).HomeVar() + "=" + home}
+	}
 	ctx, stop := context.WithTimeout(context.Background(), LoginTimeout)
-	l := &agentLogin{st: &machinev1.AgentLogin{State: machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING, StartedAt: timestamppb.Now(), NoCode: true}, cancel: stop}
+	l := &agentLogin{st: &machinev1.AgentLogin{State: machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING, StartedAt: timestamppb.Now(), NoCode: true, Account: account}, cancel: stop}
 	var tail lastLine
 	var once sync.Once
 	url := &loginURL{found: func(u string) {
@@ -257,17 +288,27 @@ func (n *Machine) startACPLogin(name string, cancel bool, given string) (*machin
 	n.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "agent.login", Subject: "owner", Decision: "allow", Detail: name})
 	go func() {
-		err := p.Login(ctx, "oauth-personal", io.MultiWriter(url, &tail))
+		err := p.Login(ctx, "oauth-personal", io.MultiWriter(url, &tail), env...)
 		cancelled := errors.Is(ctx.Err(), context.Canceled)
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
 		stop()
-		if err == nil { // its server took the sign-in: a fact, as a session's is
-			n.agentSignedIn(name, true, "")
+		var in bool
+		if account != n.activeAccount(name) { // another account's (工单 #191): its alone
+			in = err == nil
+			if in {
+				n.sawSignIn(accountKey(name, account), true, "")
+				n.noteAccountSignIn(name, account, true)
+			}
+			n.mu.Lock()
+		} else {
+			if err == nil { // its server took the sign-in: a fact, as a session's is
+				n.agentSignedIn(name, true, "")
+			}
+			<-n.CheckAgentsOnPurpose()
+			n.mu.Lock()
+			in = n.infos[name].LoggedIn
 		}
-		<-n.CheckAgentsOnPurpose()
-		n.mu.Lock()
-		in := n.infos[name].LoggedIn
-		st := &machinev1.AgentLogin{StartedAt: l.st.StartedAt, EndedAt: timestamppb.Now(), NoCode: true}
+		st := &machinev1.AgentLogin{StartedAt: l.st.StartedAt, EndedAt: timestamppb.Now(), NoCode: true, Account: account}
 		switch {
 		case err == nil && in:
 			st.State = machinev1.AgentLoginState_AGENT_LOGIN_STATE_SUCCEEDED

@@ -1,0 +1,156 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { codingAgentTitle } from "@aide/core";
+import { AgentAccountSignIn, AgentLoginState, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
+import type { Machine } from "@aide/proto/local";
+import { local } from "../api";
+import { AgentLogin } from "../Connections";
+import { Icon } from "../icons";
+import { errorText, useStore } from "../store";
+
+/** One change to an agent's accounts (ChangeAgentAccountRequest.change). */
+type Change =
+  | { case: "add"; value: string }
+  | { case: "select"; value: string }
+  | { case: "remove"; value: string }
+  | { case: "rename"; value: { id: string; label: string } };
+
+/**
+ * A coding agent's accounts on its machine (工单 #191, docs/agent-accounts.md): the system default (its normal folder)
+ * and those the owner added, each only a folder Aide made that the agent keeps its own sign-in in. The one chosen is
+ * what new sessions, its checks, its sign-in from here, its models and its plan usage go with; running sessions keep
+ * theirs. Adding one makes its folder and starts the agent's own sign-in to it (Codex: the command to run there, as
+ * Aide doesn't sign Codex in); removing one deletes that folder and nothing else. Aide never copies a login.
+ */
+export function AgentAccounts({ m, a }: { m: Machine; a: AgentStatus }) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const [label, setLabel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const name = codingAgentTitle(a.name);
+  const change = (c: Change) => local.changeMachineAgentAccount({ machineId: m.machineId, change: { agent: a.name, change: c } });
+  const run = (p: Promise<unknown>, done: string) => {
+    setBusy(true);
+    setError("");
+    return p.then(
+      () => st.show(done),
+      (e) => setError(errorText(e)),
+    ).finally(() => setBusy(false));
+  };
+  const add = () => {
+    const l = label.trim();
+    if (!l) return;
+    run(
+      change({ case: "add", value: l }).then((res) => {
+        setLabel("");
+        // Signing in to it now: its folder is empty until the agent writes its sign-in there.
+        if (a.name !== "codex" && res.account) return local.startMachineAgentLogin({ machineId: m.machineId, agent: a.name, account: res.account.id });
+      }),
+      t("accounts.added", { label: l }),
+    );
+  };
+  const choose = (x: AgentAccount) => run(change({ case: "select", value: x.id }), t("accounts.selected", { label: x.id ? x.label : t("accounts.default"), agent: name }));
+  return (
+    <section aria-label={t("accounts.title")}>
+      <div className="bot-sec-h">{t("accounts.title")}</div>
+      <div className="fgroup">
+        <div className="frow col">
+          <span className="muted">{t("accounts.means", { agent: name, variable: a.accountVariable })}</span>
+          <span className="muted">{t("accounts.never", { agent: name })}</span>
+        </div>
+        {a.accounts.map((x) => (
+          <AccountRow key={x.id || "default"} m={m} a={a} x={x} busy={busy} choose={() => choose(x)} run={run} change={change} />
+        ))}
+        <form className="frow acct-add" onSubmit={(e) => (e.preventDefault(), add())}>
+          <input className="field" aria-label={t("accounts.label")} placeholder={t("accounts.labelPlaceholder")} value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
+          <button className="btn sm primary" type="submit" disabled={busy || !label.trim() || !(m.online || m.local)}>
+            {t("accounts.add")}
+          </button>
+        </form>
+        {error && (
+          <div className="frow">
+            <span className="err" role="alert">{error}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AccountRow({ m, a, x, busy, choose, run, change }: {
+  m: Machine; a: AgentStatus; x: AgentAccount; busy: boolean; choose: () => void;
+  run: (p: Promise<unknown>, done: string) => Promise<unknown>; change: (c: Change) => Promise<unknown>;
+}) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const [renaming, setRenaming] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const active = a.activeAccount === x.id;
+  const label = x.id ? x.label : t("accounts.default");
+  const name = codingAgentTitle(a.name);
+  const signIn = {
+    [AgentAccountSignIn.SIGNED_IN]: t("accounts.signedIn"),
+    [AgentAccountSignIn.SIGNED_OUT]: t("accounts.signedOut"),
+    [AgentAccountSignIn.UNCONFIRMED]: t("accounts.unconfirmed"),
+    [AgentAccountSignIn.UNSPECIFIED]: t("accounts.unchecked"),
+  }[x.signIn];
+  const loginWaiting = a.login?.state === AgentLoginState.WAITING && a.login.account === x.id;
+  const canLogin = a.name !== "codex" && !!x.id && x.signIn !== AgentAccountSignIn.SIGNED_IN;
+  const remove = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("accounts.removeTitle", { label }),
+        message: t("accounts.removeMessage", { agent: name, dir: x.dir }),
+        button: t("accounts.removeButton"),
+        run: () => change({ case: "remove", value: x.id }),
+        done: t("accounts.removed", { label }),
+      },
+    });
+  const rename = () => {
+    const l = renaming.trim();
+    if (!l) return;
+    run(change({ case: "rename", value: { id: x.id, label: l } }), t("accounts.renamed", { label: l })).then(() => setEditing(false));
+  };
+  return (
+    <div className="frow acct-row col" role="group" aria-label={t("accounts.rowLabel", { label })} data-active={active || undefined}>
+      <div className="acct-head">
+        <label className="acct-pick">
+          <input type="radio" name={`acct-${m.machineId}-${a.name}`} checked={active} disabled={busy || !(m.online || m.local)} onChange={choose} aria-label={t("accounts.use", { label })} />
+          <span className="acct-t">
+            <b>{label}</b>
+            <span className="muted">
+              {[active ? t("accounts.inUse") : "", signIn].filter(Boolean).join(" · ")}
+            </span>
+          </span>
+        </label>
+        {x.id && !editing && (
+          <button className="tb" title={t("accounts.rename", { label })} aria-label={t("accounts.rename", { label })} onClick={() => (setRenaming(x.label), setEditing(true))}>
+            <Icon name="edit" />
+          </button>
+        )}
+        {x.id && !active && (
+          <button className="btn sm" disabled={busy} onClick={remove}>{t("accounts.remove")}</button>
+        )}
+      </div>
+      {editing && (
+        <form className="acct-rename" onSubmit={(e) => (e.preventDefault(), rename())}>
+          <input className="field" aria-label={t("accounts.newLabel", { label })} value={renaming} maxLength={40} onChange={(e) => setRenaming(e.target.value)} autoFocus />
+          <button className="btn sm primary" type="submit" disabled={busy || !renaming.trim()}>{t("accounts.save")}</button>
+          <button className="btn sm" type="button" onClick={() => setEditing(false)}>{t("accounts.cancel")}</button>
+        </form>
+      )}
+      {x.dir && <span className="muted mono acct-dir">{x.dir}</span>}
+      {x.loginCommand && x.signIn !== AgentAccountSignIn.SIGNED_IN && (
+        <div className="acct-cmd">
+          <span className="muted">{t("accounts.commandNote", { where: m.local ? t("conn.thisComputer") : m.machineName })}</span>
+          <code className="am-chip sel-text conn-login-url">{x.loginCommand}</code>
+          <button className="btn sm" onClick={() => navigator.clipboard.writeText(x.loginCommand).then(() => setCopied(true))}>{copied ? t("conn.loginCopied") : t("conn.loginCopy")}</button>
+        </div>
+      )}
+      {(canLogin || loginWaiting) && <AgentLogin m={m} agent={a.name} account={x.id} waiting={loginWaiting} />}
+    </div>
+  );
+}

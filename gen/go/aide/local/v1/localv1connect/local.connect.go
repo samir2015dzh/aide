@@ -121,6 +121,9 @@ const (
 	// LocalServiceStartMachineAgentLoginProcedure is the fully-qualified name of the LocalService's
 	// StartMachineAgentLogin RPC.
 	LocalServiceStartMachineAgentLoginProcedure = "/aide.local.v1.LocalService/StartMachineAgentLogin"
+	// LocalServiceChangeMachineAgentAccountProcedure is the fully-qualified name of the LocalService's
+	// ChangeMachineAgentAccount RPC.
+	LocalServiceChangeMachineAgentAccountProcedure = "/aide.local.v1.LocalService/ChangeMachineAgentAccount"
 	// LocalServiceListExecLogProcedure is the fully-qualified name of the LocalService's ListExecLog
 	// RPC.
 	LocalServiceListExecLogProcedure = "/aide.local.v1.LocalService/ListExecLog"
@@ -246,6 +249,9 @@ const (
 	// LocalServiceGetSessionInsightsProcedure is the fully-qualified name of the LocalService's
 	// GetSessionInsights RPC.
 	LocalServiceGetSessionInsightsProcedure = "/aide.local.v1.LocalService/GetSessionInsights"
+	// LocalServiceGetSessionPullRequestProcedure is the fully-qualified name of the LocalService's
+	// GetSessionPullRequest RPC.
+	LocalServiceGetSessionPullRequestProcedure = "/aide.local.v1.LocalService/GetSessionPullRequest"
 	// LocalServicePushSessionProcedure is the fully-qualified name of the LocalService's PushSession
 	// RPC.
 	LocalServicePushSessionProcedure = "/aide.local.v1.LocalService/PushSession"
@@ -328,6 +334,18 @@ const (
 	// LocalServiceReadAntigravitySessionProcedure is the fully-qualified name of the LocalService's
 	// ReadAntigravitySession RPC.
 	LocalServiceReadAntigravitySessionProcedure = "/aide.local.v1.LocalService/ReadAntigravitySession"
+	// LocalServiceListAutomationsProcedure is the fully-qualified name of the LocalService's
+	// ListAutomations RPC.
+	LocalServiceListAutomationsProcedure = "/aide.local.v1.LocalService/ListAutomations"
+	// LocalServiceSaveAutomationProcedure is the fully-qualified name of the LocalService's
+	// SaveAutomation RPC.
+	LocalServiceSaveAutomationProcedure = "/aide.local.v1.LocalService/SaveAutomation"
+	// LocalServiceDeleteAutomationProcedure is the fully-qualified name of the LocalService's
+	// DeleteAutomation RPC.
+	LocalServiceDeleteAutomationProcedure = "/aide.local.v1.LocalService/DeleteAutomation"
+	// LocalServiceRunAutomationProcedure is the fully-qualified name of the LocalService's
+	// RunAutomation RPC.
+	LocalServiceRunAutomationProcedure = "/aide.local.v1.LocalService/RunAutomation"
 	// LocalServiceListHeldMessagesProcedure is the fully-qualified name of the LocalService's
 	// ListHeldMessages RPC.
 	LocalServiceListHeldMessagesProcedure = "/aide.local.v1.LocalService/ListHeldMessages"
@@ -447,6 +465,9 @@ type LocalServiceClient interface {
 	// Signs a coding agent's command line in on a machine, in a browser that
 	// opens there (MachineAdminService.StartAgentLogin, 工单 #51).
 	StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent on a
+	// machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+	ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error)
 	// The ops log: the commands agents ran, or were refused, on the
 	// machines (docs/machine-ops.md), newest first, as each machine keeps it.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -542,6 +563,8 @@ type LocalServiceClient interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
 	GetSessionInsights(context.Context, *v12.GetSessionInsightsRequest) (*v12.SessionInsights, error)
+	// aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+	GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error)
 	// aide.session.v1.SessionService.PushSession, as the owner.
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
@@ -610,6 +633,14 @@ type LocalServiceClient interface {
 	// One of them and a page of its conversation
 	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
+	// The owner's automations on the machines (工单 #189,
+	// aide.machine.v1.MachineAdminService.ListAutomations).
+	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
+	// Adds one on a machine, or changes it; it is created turned off.
+	SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v11.SaveAutomationResponse, error)
+	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error)
+	// Runs one now, turned on or not.
+	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -836,6 +867,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceStartMachineAgentLoginProcedure,
 			connect.WithSchema(localServiceMethods.ByName("StartMachineAgentLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		changeMachineAgentAccount: connect.NewClient[v1.ChangeMachineAgentAccountRequest, v11.ChangeAgentAccountResponse](
+			httpClient,
+			baseURL+LocalServiceChangeMachineAgentAccountProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ChangeMachineAgentAccount")),
 			connect.WithClientOptions(opts...),
 		),
 		listExecLog: connect.NewClient[v1.ListExecLogRequest, v1.ListExecLogResponse](
@@ -1102,6 +1139,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("GetSessionInsights")),
 			connect.WithClientOptions(opts...),
 		),
+		getSessionPullRequest: connect.NewClient[v12.GetSessionPullRequestRequest, v12.SessionPullRequest](
+			httpClient,
+			baseURL+LocalServiceGetSessionPullRequestProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetSessionPullRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		pushSession: connect.NewClient[v1.PushSessionRequest, v12.PushSessionResponse](
 			httpClient,
 			baseURL+LocalServicePushSessionProcedure,
@@ -1276,6 +1319,30 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
 			connect.WithClientOptions(opts...),
 		),
+		listAutomations: connect.NewClient[v1.ListAutomationsRequest, v1.ListAutomationsResponse](
+			httpClient,
+			baseURL+LocalServiceListAutomationsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListAutomations")),
+			connect.WithClientOptions(opts...),
+		),
+		saveAutomation: connect.NewClient[v1.SaveAutomationRequest, v11.SaveAutomationResponse](
+			httpClient,
+			baseURL+LocalServiceSaveAutomationProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SaveAutomation")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAutomation: connect.NewClient[v1.DeleteAutomationRequest, v11.DeleteAutomationResponse](
+			httpClient,
+			baseURL+LocalServiceDeleteAutomationProcedure,
+			connect.WithSchema(localServiceMethods.ByName("DeleteAutomation")),
+			connect.WithClientOptions(opts...),
+		),
+		runAutomation: connect.NewClient[v1.RunAutomationRequest, v11.RunAutomationResponse](
+			httpClient,
+			baseURL+LocalServiceRunAutomationProcedure,
+			connect.WithSchema(localServiceMethods.ByName("RunAutomation")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+LocalServiceListHeldMessagesProcedure,
@@ -1379,6 +1446,7 @@ type localServiceClient struct {
 	listMachineFolders             *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
 	testMachineAgent               *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
 	startMachineAgentLogin         *connect.Client[v1.StartMachineAgentLoginRequest, v11.StartAgentLoginResponse]
+	changeMachineAgentAccount      *connect.Client[v1.ChangeMachineAgentAccountRequest, v11.ChangeAgentAccountResponse]
 	listExecLog                    *connect.Client[v1.ListExecLogRequest, v1.ListExecLogResponse]
 	getDiagnostics                 *connect.Client[v1.GetDiagnosticsRequest, v1.GetDiagnosticsResponse]
 	stopScreen                     *connect.Client[v1.StopScreenRequest, v1.StopScreenResponse]
@@ -1423,6 +1491,7 @@ type localServiceClient struct {
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
+	getSessionPullRequest          *connect.Client[v12.GetSessionPullRequestRequest, v12.SessionPullRequest]
 	pushSession                    *connect.Client[v1.PushSessionRequest, v12.PushSessionResponse]
 	rollbackSession                *connect.Client[v1.RollbackSessionRequest, v1.SessionResponse]
 	forkSession                    *connect.Client[v1.ForkSessionRequest, v1.SessionResponse]
@@ -1452,6 +1521,10 @@ type localServiceClient struct {
 	continueClaudeSession          *connect.Client[v1.ContinueClaudeSessionRequest, v11.ContinueClaudeSessionResponse]
 	listAntigravitySessions        *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
 	readAntigravitySession         *connect.Client[v1.ReadAntigravitySessionRequest, v11.ReadAntigravitySessionResponse]
+	listAutomations                *connect.Client[v1.ListAutomationsRequest, v1.ListAutomationsResponse]
+	saveAutomation                 *connect.Client[v1.SaveAutomationRequest, v11.SaveAutomationResponse]
+	deleteAutomation               *connect.Client[v1.DeleteAutomationRequest, v11.DeleteAutomationResponse]
+	runAutomation                  *connect.Client[v1.RunAutomationRequest, v11.RunAutomationResponse]
 	listHeldMessages               *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage             *connect.Client[v1.ReleaseHeldMessageRequest, v11.ReleaseHeldMessageResponse]
 	listMachineCustomAgents        *connect.Client[v1.ListMachineCustomAgentsRequest, v11.ListCustomAgentsResponse]
@@ -1743,6 +1816,15 @@ func (c *localServiceClient) TestMachineAgent(ctx context.Context, req *v1.TestM
 // StartMachineAgentLogin calls aide.local.v1.LocalService.StartMachineAgentLogin.
 func (c *localServiceClient) StartMachineAgentLogin(ctx context.Context, req *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error) {
 	response, err := c.startMachineAgentLogin.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ChangeMachineAgentAccount calls aide.local.v1.LocalService.ChangeMachineAgentAccount.
+func (c *localServiceClient) ChangeMachineAgentAccount(ctx context.Context, req *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error) {
+	response, err := c.changeMachineAgentAccount.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2133,6 +2215,15 @@ func (c *localServiceClient) GetSessionInsights(ctx context.Context, req *v12.Ge
 	return nil, err
 }
 
+// GetSessionPullRequest calls aide.local.v1.LocalService.GetSessionPullRequest.
+func (c *localServiceClient) GetSessionPullRequest(ctx context.Context, req *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error) {
+	response, err := c.getSessionPullRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PushSession calls aide.local.v1.LocalService.PushSession.
 func (c *localServiceClient) PushSession(ctx context.Context, req *v1.PushSessionRequest) (*v12.PushSessionResponse, error) {
 	response, err := c.pushSession.CallUnary(ctx, connect.NewRequest(req))
@@ -2394,6 +2485,42 @@ func (c *localServiceClient) ReadAntigravitySession(ctx context.Context, req *v1
 	return nil, err
 }
 
+// ListAutomations calls aide.local.v1.LocalService.ListAutomations.
+func (c *localServiceClient) ListAutomations(ctx context.Context, req *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {
+	response, err := c.listAutomations.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SaveAutomation calls aide.local.v1.LocalService.SaveAutomation.
+func (c *localServiceClient) SaveAutomation(ctx context.Context, req *v1.SaveAutomationRequest) (*v11.SaveAutomationResponse, error) {
+	response, err := c.saveAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteAutomation calls aide.local.v1.LocalService.DeleteAutomation.
+func (c *localServiceClient) DeleteAutomation(ctx context.Context, req *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error) {
+	response, err := c.deleteAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RunAutomation calls aide.local.v1.LocalService.RunAutomation.
+func (c *localServiceClient) RunAutomation(ctx context.Context, req *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error) {
+	response, err := c.runAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListHeldMessages calls aide.local.v1.LocalService.ListHeldMessages.
 func (c *localServiceClient) ListHeldMessages(ctx context.Context, req *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {
 	response, err := c.listHeldMessages.CallUnary(ctx, connect.NewRequest(req))
@@ -2578,6 +2705,9 @@ type LocalServiceHandler interface {
 	// Signs a coding agent's command line in on a machine, in a browser that
 	// opens there (MachineAdminService.StartAgentLogin, 工单 #51).
 	StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error)
+	// Adds, renames, selects or removes an account of a coding agent on a
+	// machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+	ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error)
 	// The ops log: the commands agents ran, or were refused, on the
 	// machines (docs/machine-ops.md), newest first, as each machine keeps it.
 	ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error)
@@ -2673,6 +2803,8 @@ type LocalServiceHandler interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
 	GetSessionInsights(context.Context, *v12.GetSessionInsightsRequest) (*v12.SessionInsights, error)
+	// aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+	GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error)
 	// aide.session.v1.SessionService.PushSession, as the owner.
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
@@ -2741,6 +2873,14 @@ type LocalServiceHandler interface {
 	// One of them and a page of its conversation
 	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
+	// The owner's automations on the machines (工单 #189,
+	// aide.machine.v1.MachineAdminService.ListAutomations).
+	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
+	// Adds one on a machine, or changes it; it is created turned off.
+	SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v11.SaveAutomationResponse, error)
+	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error)
+	// Runs one now, turned on or not.
+	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -2963,6 +3103,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceStartMachineAgentLoginProcedure,
 		svc.StartMachineAgentLogin,
 		connect.WithSchema(localServiceMethods.ByName("StartMachineAgentLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceChangeMachineAgentAccountHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceChangeMachineAgentAccountProcedure,
+		svc.ChangeMachineAgentAccount,
+		connect.WithSchema(localServiceMethods.ByName("ChangeMachineAgentAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListExecLogHandler := connect.NewUnaryHandlerSimple(
@@ -3229,6 +3375,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("GetSessionInsights")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceGetSessionPullRequestHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetSessionPullRequestProcedure,
+		svc.GetSessionPullRequest,
+		connect.WithSchema(localServiceMethods.ByName("GetSessionPullRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServicePushSessionHandler := connect.NewUnaryHandlerSimple(
 		LocalServicePushSessionProcedure,
 		svc.PushSession,
@@ -3403,6 +3555,30 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListAutomationsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListAutomationsProcedure,
+		svc.ListAutomations,
+		connect.WithSchema(localServiceMethods.ByName("ListAutomations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSaveAutomationHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSaveAutomationProcedure,
+		svc.SaveAutomation,
+		connect.WithSchema(localServiceMethods.ByName("SaveAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceDeleteAutomationHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceDeleteAutomationProcedure,
+		svc.DeleteAutomation,
+		connect.WithSchema(localServiceMethods.ByName("DeleteAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceRunAutomationHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceRunAutomationProcedure,
+		svc.RunAutomation,
+		connect.WithSchema(localServiceMethods.ByName("RunAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -3535,6 +3711,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceTestMachineAgentHandler.ServeHTTP(w, r)
 		case LocalServiceStartMachineAgentLoginProcedure:
 			localServiceStartMachineAgentLoginHandler.ServeHTTP(w, r)
+		case LocalServiceChangeMachineAgentAccountProcedure:
+			localServiceChangeMachineAgentAccountHandler.ServeHTTP(w, r)
 		case LocalServiceListExecLogProcedure:
 			localServiceListExecLogHandler.ServeHTTP(w, r)
 		case LocalServiceGetDiagnosticsProcedure:
@@ -3623,6 +3801,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceGetDiffHandler.ServeHTTP(w, r)
 		case LocalServiceGetSessionInsightsProcedure:
 			localServiceGetSessionInsightsHandler.ServeHTTP(w, r)
+		case LocalServiceGetSessionPullRequestProcedure:
+			localServiceGetSessionPullRequestHandler.ServeHTTP(w, r)
 		case LocalServicePushSessionProcedure:
 			localServicePushSessionHandler.ServeHTTP(w, r)
 		case LocalServiceRollbackSessionProcedure:
@@ -3681,6 +3861,14 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
 		case LocalServiceReadAntigravitySessionProcedure:
 			localServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
+		case LocalServiceListAutomationsProcedure:
+			localServiceListAutomationsHandler.ServeHTTP(w, r)
+		case LocalServiceSaveAutomationProcedure:
+			localServiceSaveAutomationHandler.ServeHTTP(w, r)
+		case LocalServiceDeleteAutomationProcedure:
+			localServiceDeleteAutomationHandler.ServeHTTP(w, r)
+		case LocalServiceRunAutomationProcedure:
+			localServiceRunAutomationHandler.ServeHTTP(w, r)
 		case LocalServiceListHeldMessagesProcedure:
 			localServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case LocalServiceReleaseHeldMessageProcedure:
@@ -3838,6 +4026,10 @@ func (UnimplementedLocalServiceHandler) TestMachineAgent(context.Context, *v1.Te
 
 func (UnimplementedLocalServiceHandler) StartMachineAgentLogin(context.Context, *v1.StartMachineAgentLoginRequest) (*v11.StartAgentLoginResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.StartMachineAgentLogin is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ChangeMachineAgentAccount(context.Context, *v1.ChangeMachineAgentAccountRequest) (*v11.ChangeAgentAccountResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ChangeMachineAgentAccount is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListExecLog(context.Context, *v1.ListExecLogRequest) (*v1.ListExecLogResponse, error) {
@@ -4016,6 +4208,10 @@ func (UnimplementedLocalServiceHandler) GetSessionInsights(context.Context, *v12
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetSessionInsights is not implemented"))
 }
 
+func (UnimplementedLocalServiceHandler) GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetSessionPullRequest is not implemented"))
+}
+
 func (UnimplementedLocalServiceHandler) PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.PushSession is not implemented"))
 }
@@ -4130,6 +4326,22 @@ func (UnimplementedLocalServiceHandler) ListAntigravitySessions(context.Context,
 
 func (UnimplementedLocalServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ReadAntigravitySession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListAutomations is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v11.SaveAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SaveAutomation is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DeleteAutomation is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RunAutomation is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

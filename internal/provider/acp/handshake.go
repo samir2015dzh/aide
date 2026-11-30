@@ -154,7 +154,7 @@ func (p *Provider) discoverByHandshake(ctx context.Context, info provider.Info) 
 	if kept != nil && !provider.IsOnPurpose(ctx) {
 		g = *kept
 	} else {
-		g, err = p.Handshake(ctx, provider.ProbeEnv(p.PathEnv), "")
+		g, err = p.Handshake(ctx, p.probeEnv(), "")
 		p.greeted.mu.Lock()
 		p.greeted.file, p.greeted.g = key, nil
 		if err == nil {

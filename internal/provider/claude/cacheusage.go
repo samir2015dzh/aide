@@ -42,12 +42,18 @@ type CacheUsage struct {
 	// Home and ConfigDir override discovery ("": the user's home and
 	// $CLAUDE_CONFIG_DIR).
 	Home, ConfigDir string
+	// Account is the folder of an account Aide added (工单 #191): its
+	// config alone is read, never the home's, which is another account's.
+	Account string
 }
 
 // configFiles are where Claude Code keeps its global config, in the order
 // it looks: $CLAUDE_CONFIG_DIR/.claude.json when that is set, else
 // ~/.claude.json; ~/.claude/.config.json is an older version's.
 func (c *CacheUsage) configFiles() []string {
+	if c.Account != "" {
+		return []string{filepath.Join(c.Account, ".claude.json")}
+	}
 	home, dir := c.Home, c.ConfigDir
 	if home == "" {
 		home, _ = os.UserHomeDir()

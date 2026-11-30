@@ -188,6 +188,8 @@ ALTER TABLE projects ADD COLUMN name TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE projects ADD COLUMN dsh_preset TEXT NOT NULL DEFAULT '';
 `, `
+ALTER TABLE sessions ADD COLUMN account TEXT NOT NULL DEFAULT '';
+`, `
 CREATE TABLE sent_messages (
   client_id TEXT NOT NULL,
   session_id TEXT NOT NULL,
@@ -431,12 +433,16 @@ type sessionRow struct {
 	// from before seen was kept reads as seen up to its turns then.
 	Seen *sessionv1.SessionSeen
 
+	// Account is the agent's account it runs with, fixed when it starts
+	// (工单 #191): "" the system default.
+	Account string
+
 	// seenOnly: this write records only what the owner saw, which is not
 	// activity: updated_at stays, so lists keep their order (MarkSeen).
 	seenOnly bool
 }
 
-const sessionCols = `session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present`
+const sessionCols = `session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present, account`
 
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
@@ -447,7 +453,7 @@ func putSession(db execer, r *sessionRow) error {
 	if !r.seenOnly {
 		r.UpdatedAt = time.Now()
 	}
-	_, err := db.Exec(`INSERT INTO sessions(`+sessionCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := db.Exec(`INSERT INTO sessions(`+sessionCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, model=excluded.model, provider_ref=excluded.provider_ref,
 		base_commit=excluded.base_commit, branch=excluded.branch, worktree=excluded.worktree, pgid=excluded.pgid,
 		progress=excluded.progress, error=excluded.error, result=excluded.result, title=excluded.title, updated_at=excluded.updated_at,
@@ -455,7 +461,7 @@ func putSession(db execer, r *sessionRow) error {
 		seen_turns=excluded.seen_turns, seen_question=excluded.seen_question, seen_present=excluded.seen_present`,
 		r.ID, r.ProjectID, r.Agent, int(r.Status), r.CreatedBy, r.GrantID, r.Model, r.ProviderRef,
 		r.BaseCommit, r.Branch, r.Worktree, int(r.Workspace), r.QuestionTimeout, r.Pgid, prog, r.Error, r.Result, r.Title, r.CreatedAt.Unix(), r.UpdatedAt.Unix(), r.Effort, int(r.Speed), r.Conversation, r.AgentModel, r.AgentEffort, r.Repo, r.RepoURL, r.RepoBranch, r.Mode,
-		int64(r.Seen.GetTurns()), r.Seen.GetQuestionId(), r.Seen.GetQuestionPresent())
+		int64(r.Seen.GetTurns()), r.Seen.GetQuestionId(), r.Seen.GetQuestionPresent(), r.Account)
 	return err
 }
 
@@ -466,7 +472,7 @@ func scanSession(sc interface{ Scan(...any) error }) (*sessionRow, error) {
 	var c, u, seenTurns int64
 	seen := &sessionv1.SessionSeen{}
 	if err := sc.Scan(&r.ID, &r.ProjectID, &r.Agent, &status, &r.CreatedBy, &r.GrantID, &r.Model, &r.ProviderRef,
-		&r.BaseCommit, &r.Branch, &r.Worktree, &workspace, &r.QuestionTimeout, &r.Pgid, &prog, &r.Error, &r.Result, &r.Title, &c, &u, &r.Effort, &speed, &r.Conversation, &r.AgentModel, &r.AgentEffort, &r.Repo, &r.RepoURL, &r.RepoBranch, &r.Mode, &seenTurns, &seen.QuestionId, &seen.QuestionPresent); err != nil {
+		&r.BaseCommit, &r.Branch, &r.Worktree, &workspace, &r.QuestionTimeout, &r.Pgid, &prog, &r.Error, &r.Result, &r.Title, &c, &u, &r.Effort, &speed, &r.Conversation, &r.AgentModel, &r.AgentEffort, &r.Repo, &r.RepoURL, &r.RepoBranch, &r.Mode, &seenTurns, &seen.QuestionId, &seen.QuestionPresent, &r.Account); err != nil {
 		return nil, err
 	}
 	r.Status, r.Workspace, r.Speed = sessionv1.SessionStatus(status), identityv1.Workspace(workspace), identityv1.AgentSpeed(speed)

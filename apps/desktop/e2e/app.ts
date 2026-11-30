@@ -26,6 +26,8 @@ export type Fixture = {
   dshLog?: string;
   /** The batchj-login spec: the stand-in Claude Code's folder; its sign-in is the file signed-in there. */
   claudeDir?: string;
+  /** The prpanel spec: the fake gh's folder (its log of what it was asked). */
+  ghDir?: string;
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */
@@ -132,7 +134,7 @@ export async function answerMenu(app: ElectronApplication, id: string) {
 }
 
 
-export { navTo, sessionList } from "./sessions";
+export { navTo, openFromSearch, sessionList } from "./sessions";
 
 /** Measure after navigation's column transition and the map's resize delivery. */
 export async function mapHeight(map: Locator): Promise<number> {

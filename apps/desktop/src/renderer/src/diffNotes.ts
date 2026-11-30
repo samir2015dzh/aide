@@ -1,0 +1,259 @@
+// A session's changes as the owner reads them (工单 #188): the unified diff its machine sends (GetDiff, `git diff
+// --binary` from the session's base to its last turn's snapshot) parsed into files, hunks and numbered lines; the
+// owner's notes on those lines, kept on this computer and re-anchored as the diff changes; and the one message that
+// sends the open notes to the agent. Pure: the page (session/Changes.tsx) draws and stores.
+
+export type LineKind = "add" | "del" | "ctx" | "meta";
+
+/** One line of a hunk: its text without the leading +/-/space, and its number on each side it is on. */
+export type DiffLine = { kind: LineKind; text: string; oldNo?: number; newNo?: number };
+
+export type DiffHunk = { header: string; lines: DiffLine[] };
+
+export type FileStatus = "added" | "deleted" | "renamed" | "modified";
+
+export type DiffFile = {
+  /** The path shown and noted: the new one, or the old one of a deleted file. */
+  path: string;
+  oldPath: string;
+  newPath: string;
+  status: FileStatus;
+  binary: boolean;
+  adds: number;
+  dels: number;
+  hunks: DiffHunk[];
+};
+
+const hunkHead = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+/**
+ * Parses `git diff` output. A hunk is read by its counts, not by its lines' first characters, so a removed line
+ * that itself starts with "--" is not taken for a file header; a text cut short (a truncated page) ends with
+ * what it has.
+ */
+export function parseDiff(text: string): DiffFile[] {
+  const files: DiffFile[] = [];
+  const lines = text.split("\n");
+  let f: DiffFile | undefined;
+  let h: DiffHunk | undefined;
+  let oldLeft = 0;
+  let newLeft = 0;
+  let oldNo = 0;
+  let newNo = 0;
+  for (const raw of lines) {
+    const l = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (h && f && (oldLeft > 0 || newLeft > 0 || l.startsWith("\\"))) {
+      const c = l[0];
+      if (c === "+" && newLeft > 0) {
+        h.lines.push({ kind: "add", text: l.slice(1), newNo: newNo++ });
+        newLeft--;
+        f.adds++;
+        continue;
+      }
+      if (c === "-" && oldLeft > 0) {
+        h.lines.push({ kind: "del", text: l.slice(1), oldNo: oldNo++ });
+        oldLeft--;
+        f.dels++;
+        continue;
+      }
+      if ((c === " " || l === "") && oldLeft > 0 && newLeft > 0) {
+        h.lines.push({ kind: "ctx", text: l.slice(1), oldNo: oldNo++, newNo: newNo++ });
+        oldLeft--;
+        newLeft--;
+        continue;
+      }
+      if (c === "\\") {
+        h.lines.push({ kind: "meta", text: l.slice(1).trim() });
+        continue;
+      }
+      h = undefined;
+    }
+    if (l.startsWith("diff --git ")) {
+      const [a, b] = headerPaths(l.slice("diff --git ".length));
+      f = { path: b || a, oldPath: a, newPath: b, status: "modified", binary: false, adds: 0, dels: 0, hunks: [] };
+      files.push(f);
+      h = undefined;
+      continue;
+    }
+    if (!f) continue;
+    const m = hunkHead.exec(l);
+    if (m) {
+      oldNo = Number(m[1]);
+      newNo = Number(m[3]);
+      oldLeft = m[2] === undefined ? 1 : Number(m[2]);
+      newLeft = m[4] === undefined ? 1 : Number(m[4]);
+      h = { header: l, lines: [] };
+      f.hunks.push(h);
+    } else if (l.startsWith("new file mode")) f.status = "added";
+    else if (l.startsWith("deleted file mode")) f.status = "deleted";
+    else if (l.startsWith("rename from ")) (f.oldPath = unquote(l.slice(12))), (f.status = "renamed");
+    else if (l.startsWith("rename to ")) (f.newPath = unquote(l.slice(10))), (f.status = "renamed");
+    else if (l.startsWith("--- ")) f.oldPath = side(l.slice(4), f.oldPath);
+    else if (l.startsWith("+++ ")) f.newPath = side(l.slice(4), f.newPath);
+    else if (l.startsWith("Binary files ") || l === "GIT binary patch") f.binary = true;
+    f.path = f.status === "deleted" ? f.oldPath : f.newPath || f.oldPath;
+  }
+  return files;
+}
+
+/** A ---/+++ line's path, its a/ or b/ taken off; /dev/null keeps what the header said. */
+function side(s: string, was: string): string {
+  const p = unquote(s.replace(/\t.*$/, ""));
+  if (p === "/dev/null") return was;
+  return p.startsWith("a/") || p.startsWith("b/") ? p.slice(2) : p;
+}
+
+/** The two paths of a "diff --git" header: quoted ones, or the same path twice (a/x b/x), or split at " b/". */
+function headerPaths(s: string): [string, string] {
+  if (s.startsWith('"')) {
+    const end = quotedEnd(s);
+    const a = unquote(s.slice(0, end));
+    const rest = s.slice(end + 1);
+    return [strip(a), strip(unquote(rest))];
+  }
+  const half = (s.length - 1) / 2;
+  if (Number.isInteger(half) && s.slice(2, half) === s.slice(half + 3) && s.startsWith("a/") && s.slice(half, half + 3) === " b/") {
+    const p = s.slice(2, half);
+    return [p, p];
+  }
+  const at = s.indexOf(" b/");
+  if (at < 0) return [strip(s), strip(s)];
+  return [strip(s.slice(0, at)), strip(unquote(s.slice(at + 1)))];
+}
+
+function strip(p: string): string {
+  return p.startsWith("a/") || p.startsWith("b/") ? p.slice(2) : p;
+}
+
+function quotedEnd(s: string): number {
+  for (let i = 1; i < s.length; i++) {
+    if (s[i] === "\\") i++;
+    else if (s[i] === '"') return i + 1;
+  }
+  return s.length;
+}
+
+const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+
+/** Git quotes a path with unusual characters C-style, non-ASCII ones as octal UTF-8 bytes. */
+export function unquote(s: string): string {
+  if (!s.startsWith('"') || !s.endsWith('"') || s.length < 2) return s;
+  const bytes: number[] = [];
+  const body = s.slice(1, -1);
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c !== "\\") {
+      bytes.push(...new TextEncoder().encode(c));
+      continue;
+    }
+    const n = body[++i];
+    if (/[0-7]/.test(n)) {
+      bytes.push(parseInt(body.slice(i, i + 3), 8));
+      i += 2;
+    } else bytes.push(escapes[n] ?? n.charCodeAt(0));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+// ---------------------------------------------------------------------------
+// Notes.
+
+/** The side of the diff a note is on: the new file's lines (added and unchanged), or a removed line of the old. */
+export type NoteSide = "new" | "old";
+
+export type DiffNote = {
+  id: string;
+  path: string;
+  side: NoteSide;
+  /** Its line's number on that side, as last found. */
+  line: number;
+  /** Its line's text when the note was written: what finds the line again after the diff changes. */
+  text: string;
+  body: string;
+  resolved: boolean;
+  /** Its line is no longer in the diff (工单 #188 「已过期」): kept and listed, never dropped. */
+  stale: boolean;
+  at: number;
+};
+
+/** Where a note on this line goes: a removed line's old number, any other line's new one. */
+export function anchorOf(file: DiffFile, l: DiffLine): { path: string; side: NoteSide; line: number; text: string } | undefined {
+  if (l.kind === "del" && l.oldNo !== undefined) return { path: file.path, side: "old", line: l.oldNo, text: l.text };
+  if ((l.kind === "add" || l.kind === "ctx") && l.newNo !== undefined) return { path: file.path, side: "new", line: l.newNo, text: l.text };
+  return undefined;
+}
+
+/** Whether the note sits on this line of this file. */
+export function noteOn(n: DiffNote, file: DiffFile, l: DiffLine): boolean {
+  const a = anchorOf(file, l);
+  return !n.stale && a !== undefined && a.path === n.path && a.side === n.side && a.line === n.line;
+}
+
+function fileOf(files: DiffFile[], path: string): DiffFile | undefined {
+  return files.find((f) => f.path === path) ?? files.find((f) => f.newPath === path || f.oldPath === path);
+}
+
+/**
+ * Finds each note's line in a new diff: the line on its side with its text at its number, or else the one with its
+ * text nearest that number; none, and the note is stale (its number kept). `complete` false (a truncated diff):
+ * a note whose file is not loaded yet, or is the last one loaded (perhaps cut short), keeps what it was.
+ */
+export function reanchor(notes: DiffNote[], files: DiffFile[], complete = true): DiffNote[] {
+  return notes.map((n) => {
+    const f = fileOf(files, n.path);
+    if (!complete && (!f || f === files.at(-1))) return n;
+    if (!f) return n.stale ? n : { ...n, stale: true };
+    let best: number | undefined;
+    for (const h of f.hunks)
+      for (const l of h.lines) {
+        const no = n.side === "new" ? l.newNo : l.oldNo;
+        if (no === undefined || l.text !== n.text) continue;
+        if (best === undefined || Math.abs(no - n.line) < Math.abs(best - n.line)) best = no;
+      }
+    if (best === undefined) return n.stale ? n : { ...n, stale: true };
+    if (best === n.line && !n.stale) return n;
+    return { ...n, line: best, stale: false };
+  });
+}
+
+/** The open notes in the order a reader goes through the diff: by file, then line. */
+export function openNotes(notes: DiffNote[]): DiffNote[] {
+  return notes
+    .filter((n) => !n.resolved)
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line || (a.side === b.side ? 0 : a.side === "old" ? -1 : 1)));
+}
+
+/**
+ * The one message that sends the open notes to the agent: a line saying what it is, then per note its place
+ * (`where`, e.g. "- src/a.ts:12（新）"), the line it is on quoted, and the note.
+ */
+export function notesMessage(notes: DiffNote[], intro: string, where: (n: DiffNote) => string): string {
+  const parts = openNotes(notes).map((n) => {
+    const body = n.body.trim().split("\n").map((x) => `  ${x}`.trimEnd());
+    return [where(n), `  > ${n.text}`.trimEnd(), ...body].join("\n");
+  });
+  return [intro, "", ...parts].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Kept on this computer: a per-viewer draft, never anything that must last.
+
+const key = (sessionId: string) => `aide.diffnotes.v1.${sessionId}`;
+
+export function loadNotes(sessionId: string): DiffNote[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(key(sessionId)) ?? "[]");
+    return Array.isArray(v) ? v.filter((n) => n && typeof n.id === "string" && typeof n.path === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveNotes(sessionId: string, notes: DiffNote[]) {
+  try {
+    if (notes.length === 0) localStorage.removeItem(key(sessionId));
+    else localStorage.setItem(key(sessionId), JSON.stringify(notes));
+  } catch {
+    // Without storage the notes last as long as the page.
+  }
+}

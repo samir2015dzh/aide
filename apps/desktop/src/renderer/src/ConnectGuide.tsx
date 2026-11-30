@@ -6,12 +6,12 @@ import type { Machine } from "@aide/proto/local";
 import { agoText, codingAgentIds, codingAgentTitle, dateOf, projectIdFromFolder, projectTitle } from "@aide/core";
 import { AgentTile, Mark } from "@aide/ui";
 import { projectsFor, whyBroken } from "./AgentList";
-import { ConnectionsCard } from "./Connections";
+import { AgentConnection } from "./Connections";
 import { local } from "./api";
 import { agentOf, detect, fixes, formOf, formProblem, installs, lines, looksSecret, needs, notLoggedIn, seenOut, stateKey, terminalCommand, type CustomForm, type Line } from "./connectGuideLogic";
 import { Icon } from "./icons";
 import { needsUpdate } from "./skew";
-import { errorText, useStore } from "./store";
+import { errorText, useNow, useStore } from "./store";
 import "./connectGuide.css";
 
 // The Connect guide (the first run's Connect step, and Settings › Connect):
@@ -83,19 +83,17 @@ export function ConnectGuide({ line, place }: { line: Line; place: Place }) {
       )}
       {/* What Aide already knows comes first: the form below is for what it doesn't (工单 #136 P09). */}
       {line === "custom" && <KnownAgents m={m} />}
-      <Steps title={t("before")} items={needs(line, lineState(m, line), seenOut(m.status?.agents.find((x) => x.name === line))).map((k) => t(k as never, { machine: m.machineName }))} />
-      <Steps title={t("steps")} items={[1, 2, 3, 4, 5].map((n) => t(`${line}.step${n}` as never))} ordered />
+      <Steps title={t("before")} items={needs(line).map((k) => t(k as never, { machine: m.machineName }))} />
+      {/* Only what must be done first (工单 #193): the sections below say what they are for themselves. */}
+      <Steps title={t("steps")} items={[...(online.length > 1 ? [t(`${line}.step1` as never)] : []), ...(line === "custom" ? [] : [t(`${line}.step2` as never)])]} ordered />
       {line === "custom" ? <Customs m={m} place={place} /> : <Agent m={m} agent={line} line={line} place={place} />}
     </div>
   );
 }
 
-/** How a line's agent stands on m now (the custom line has none of its own). */
-const lineState = (m: Machine, line: Line) =>
-  line === "custom" ? "checking" : detect(m.status?.agents.find((x) => x.name === line), m.online || m.local, !!m.status?.agents.length);
-
 function Steps({ title, items, ordered }: { title: string; items: ReactNode[]; ordered?: boolean }) {
-  const List = ordered ? "ol" : "ul";
+  if (items.length === 0) return null;
+  const List = ordered && items.length > 1 ? "ol" : "ul";
   return (
     <section className="cg-sec" aria-label={title}>
       <div className="fhead">{title}</div>
@@ -127,19 +125,24 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
   useEffect(() => void check(), [check]);
   const v = { machine: m.machineName, agent: codingAgentTitle(agent), app: a?.detail.replace(/\.app$/, "") ?? "", version: a?.version ?? "" };
   const windows = (m.status?.platform ?? "").startsWith("windows");
-  // Claude Code signs in from Aide (工单 #51: Connection details below); Codex and Antigravity in a terminal.
+  // Claude Code signs in from Aide (工单 #51: the button under the status line); Codex in a terminal, Antigravity in either.
   const login = agent === "codex" ? "login" : undefined;
   const antigravityLoginCmd = agent === "antigravity" ? "aide agent login antigravity" : undefined;
   const seen = seenOut(a) ? a!.signInSeen : undefined;
   const at = dateOf(seen?.at);
   const state = t(stateKey(d, a, line) as never, { ...v, when: at ? agoText(at, new Date()) : t("state.seenEarlier") });
+  const tc = useTranslation("common").t;
+  const now = useNow(30_000);
+  const checkedAt = dateOf(a?.checkedAt);
   return (
     <>
+      {/* One status line (工单 #193): what the machine's rows add sits under it, the rest is on the machine's page. */}
       <section className="cg-sec" aria-label={t("status")}>
         <div className="fhead">{t("status")}</div>
         <div className={`cg-status ${d}`} role="status">
           {d === "checking" ? <Mark size={12} variant="seq" /> : <i />}
           <span>{state}</span>
+          {checkedAt && d !== "checking" && d !== "offline" && <small className="cg-when">{tc("conn.checkedAt", { when: agoText(checkedAt, now) })}</small>}
           {d !== "offline" && (
             <button className="btn sm" disabled={checking || d === "checking"} onClick={check}>
               {checking ? t("checking") : t("checkAgain")}
@@ -147,6 +150,7 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
           )}
         </div>
         {seen?.why && <p className="cg-note">{t("state.seenWhy", { why: seen.why })}</p>}
+        {d !== "offline" && <AgentConnection m={m} agent={agent} />}
         {a?.available && a.update && <AgentUpdateLine m={m} a={a} />}
         {installs[line] && (d === "missing" || d === "appOnly" || d === "broken") && <Install m={m} line={line} registryId={installs[line]} />}
         {fixes(line, d, !!seen).length > 0 && (
@@ -163,18 +167,15 @@ function Agent({ m, agent, line, place }: { m: Machine; agent: string; line: Lin
             </ul>
           </div>
         )}
+        <p className="cg-note cg-more">
+          <button className="link" onClick={() => window.aide?.openSettings(`machines/${m.machineId}`)}>
+            {t("onMachinePage")}
+          </button>
+        </p>
       </section>
-      {/* The same rows as the machine's page: Claude Desktop and Claude Code apart, DSH and its plugin (工单 #44, #46, #49, #111). */}
-      {(agent === "claude" || agent === "deepseek" || agent === "antigravity") && d !== "offline" && (
-        <section className="cg-sec" aria-label={t("details")}>
-          <div className="fhead">{t("details")}</div>
-          {/* Its main row's name and state are the status above: here only what it adds (工单 #137 P17). */}
-          <ConnectionsCard m={m} only={(r) => r.agent === agent} bare={(r) => r.id === (agent === "claude" ? "claude-cli" : agent)} />
-        </section>
-      )}
       {/* A trial run is what confirms an ACP agent's sign-in (工单 #112): offered while it is unconfirmed too, and while
-          only what its last run said keeps it signed out (工单 #180). */}
-      <Verify m={m} agent={agent} line={line} ready={d === "ready" || d === "unconfirmed" || !!seen} place={place} />
+          only what its last run said keeps it signed out (工单 #180); not before (工单 #193: the status says why). */}
+      {(d === "ready" || d === "unconfirmed" || !!seen) && <Verify m={m} agent={agent} line={line} place={place} />}
       <Steps
         title={t("where")}
         items={[
@@ -294,7 +295,7 @@ function CopyLine({ text }: { text: string }) {
  * real task in one of its projects, opened like any task. Without a project
  * the owner adds one first.
  */
-function Verify({ m, agent, line, ready, place }: { m: Machine; agent: string; line: Line; ready: boolean; place: Place }) {
+function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Line; place: Place }) {
   const { t } = useTranslation("connect");
   const st = useStore();
   const title = codingAgentTitle(agent);
@@ -350,16 +351,6 @@ function Verify({ m, agent, line, ready, place }: { m: Machine; agent: string; l
       </button>
     </div>
   );
-  // Not usable yet: one line saying where to go (the status above), no buttons that can't be pressed (工单 #136 P16).
-  if (!ready)
-    return (
-      <section className="cg-sec" aria-label={t("verify")}>
-        <div className="fhead">{t("verify")}</div>
-        <div className="cg-box">
-          <p className="cg-note">{t("test.notReady", { agent: title, machine: m.machineName })}</p>
-        </div>
-      </section>
-    );
   return (
     <section className="cg-sec" aria-label={t("verify")}>
       <div className="fhead">{t("verify")}</div>

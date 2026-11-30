@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { projectTitle, type Bot, stateDetail } from "@aide/core";
+import { type Bot, stateDetail } from "@aide/core";
 import { botLook } from "@aide/core/avatar";
 import type { Machine } from "@aide/proto/local";
-import { AgentPage, PauseSection, projectsFor, usageText } from "../AgentList";
+import { AgentPage, PauseSection, usageText } from "../AgentList";
+import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
-import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
+import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Icon } from "../icons";
 import { Picker } from "../Picker";
 import { GrantDetail } from "../settings/Grants";
@@ -44,24 +45,7 @@ export function BotSettings({ b, m }: { b: Bot; m?: Machine }) {
       </header>
       <div className="bot-bench bset">
         <div className="bset-col">
-          <section aria-label={t("bots.connection")}>
-            <div className="bot-sec-h">{t("bots.connection")}</div>
-            <div className="fgroup">
-              <div className="frow bot-state-row">
-                <span className="conn-state" data-state={b.state.state}>
-                  <i className={`dotc ${botDot(b)}`} />
-                  {b.state.word}
-                </span>
-                <span className="muted">{stateDetail(b.state)}</span>
-              </div>
-              {coding && b.state.fix === "claudeLogin" && (
-                <div className="frow">
-                  <ClaudeLogin m={m!} waiting={claudeLoginWaiting(m!)} />
-                </div>
-              )}
-              {coding && <Usage b={b} m={m!} />}
-            </div>
-          </section>
+          <Connection b={b} m={coding ? m : undefined} />
           {coding && <AgentSettings b={b} m={m!} />}
           {b.client && (
             <section aria-label={t("bots.grant")}>
@@ -77,14 +61,33 @@ export function BotSettings({ b, m }: { b: Bot; m?: Machine }) {
   );
 }
 
-/** Its plan's usage (Claude Code's, #86; Codex's, asked at its check, #143), with how it stands. */
-function Usage({ b, m }: { b: Bot; m: Machine }) {
+/**
+ * How it stands beyond the word its head's pill says (工单 #193: said once): what the state adds (its version, when it
+ * was last seen), signing Claude Code in, and its plan's usage. Nothing to add, no section.
+ */
+function Connection({ b, m }: { b: Bot; m?: Machine }) {
   const { t } = useTranslation("common");
   const tf = useTranslation("firstrun").t;
   const now = useNow(30_000);
-  const a = m.status?.agents.find((x) => x.name === b.agent);
+  const detail = stateDetail(b.state);
+  const login = !!m && b.state.fix === "claudeLogin";
+  const a = m?.status?.agents.find((x) => x.name === b.agent);
   const usage = a ? usageText(a, tf, now) : "";
-  return usage ? <Row k={t("agentSettings.usage")}><span className="mono agent-usage">{usage}</span></Row> : null;
+  if (!detail && !login && !usage) return null;
+  return (
+    <section aria-label={t("bots.connection")}>
+      <div className="bot-sec-h">{t("bots.connection")}</div>
+      <div className="fgroup">
+        {detail && <div className="frow bot-state-row muted">{detail}</div>}
+        {login && (
+          <div className="frow">
+            <ClaudeLogin m={m!} waiting={claudeLoginWaiting(m!)} />
+          </div>
+        )}
+        {usage && <Row k={t("agentSettings.usage")}><span className="mono agent-usage">{usage}</span></Row>}
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -95,20 +98,15 @@ function Usage({ b, m }: { b: Bot; m: Machine }) {
  * grant's part, so not here.
  */
 function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
-  const st = useStore();
   const { t } = useTranslation("common");
   const a = m.status?.agents.find((x) => x.name === b.agent);
-  const mine = projectsFor(st.projects.filter((p) => p.machineId === m.machineId), b.agent);
-  const all = mine.length > 0 && mine.every((p) => p.agents.length === 0) && st.projects.filter((p) => p.machineId === m.machineId).length === mine.length;
-  const scope = () => st.set({ sheet: { kind: "agentScope", machineId: m.machineId, agent: b.agent } });
   return (
     <>
+      {/* Its projects are said once, in their own block below, with what changes them (工单 #193). */}
       <section aria-label={t("agentSettings.canUse")}>
         <div className="bot-sec-h">{t("agentSettings.canUse")}</div>
         <div className="fgroup">
           <Row k={t("agentSettings.machine")}>{t("agentSettings.machineValue", { machine: m.machineName })}</Row>
-          <Row k={t("agentSettings.projects")}>{all ? t("agentSettings.allProjects") : mine.length ? mine.map(projectTitle).join(t("agentSettings.separator")) : t("agentSettings.noProjects")}</Row>
-          <button className="frow act" onClick={scope}>{t("agentSettings.changeScope")}<Icon name="chevR" className="sm chev" /></button>
         </div>
       </section>
       {!b.client && a && (
@@ -121,11 +119,10 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
         </section>
       )}
       {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
+      {!b.client && a && a.accounts.length > 0 && <AgentAccounts m={m} a={a} />}
       <Identity b={b} m={m} />
-      <section aria-label={t("bots.manage")}>
-        <div className="bot-sec-h">{t("bots.manage")}</div>
-        <AgentPage m={m} agent={b.agent} bare />
-      </section>
+      {/* The home of its model, projects, pausing and hiding (工单 #193): the machine's page links here. */}
+      <AgentPage m={m} agent={b.agent} bare />
       {/* Stopping it (until resumed, or until its usage resets). */}
       {a && <PauseSection a={a} m={m} />}
     </>

@@ -287,7 +287,7 @@ test("an app just updated finds the previous aided, which keeps no doorbells; on
   }
 });
 
-test("settings 机器 opens this Mac: its sharing, its agents each opening a page with their projects; rename, pause and resume it", async () => {
+test("settings 机器 opens this Mac: its sharing, its agents each opening a page that links to its bot's settings; rename, pause and resume it", async () => {
   const { app, page } = await launch();
   const settings = await openSettings(app, page, "machines");
   await expect(nav(settings, "机器")).toHaveAttribute("aria-current", "page");
@@ -300,32 +300,24 @@ test("settings 机器 opens this Mac: its sharing, its agents each opening a pag
   await expect(panel).toContainText(/正在运行 \d+ 个/);
   await expect(panel.locator(".set-acts").getByRole("button", { name: "移除…" })).toHaveCount(0); // not this Mac
 
-  // The agents as the first run shows them, each opening its page: the projects it may work in.
+  // The agents as the first run shows them, each opening its page.
   const agents = panel.getByRole("list", { name: "编码 Agent" });
   const gemini = agents.getByRole("listitem", { name: "Gemini CLI" });
-  // Its one state is the connections' (工单 #53), the same words as everywhere.
+  // Its one state is the connections' (工单 #53), the same words as everywhere; a row under it only when it says more
+  // than that state and when it was checked (工单 #193: no row holding only 「刚刚检测」).
   await expect(gemini).toContainText("可以用", { timeout: 30_000 });
   await expect(agents).not.toContainText("正在检查…", { timeout: 30_000 });
+  await expect(gemini.locator(".ag-conn")).toHaveCount(0);
+  await expect(gemini.getByText(/检测$/)).toHaveCount(0);
   await snap(settings, "settings-machine");
   await gemini.getByRole("button", { name: /^Gemini CLI/ }).click();
   const page2 = panel.getByRole("region", { name: "Gemini CLI" });
-  await expect(page2.getByRole("group", { name: "demo" })).toBeVisible();
+  // Its model, projects, pausing and hiding have one home, its bot's settings (工单 #193): this page links there.
+  const home = page2.getByRole("button", { name: "在 Gemini CLI 设置里改" });
+  await expect(home).toBeVisible();
+  for (const name of ["添加项目…", "暂停", "从列表中隐藏"]) await expect(page2.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await expect(page2.getByRole("group", { name: "demo" })).toHaveCount(0);
   await snap(settings, "settings-machine-agent");
-
-  // A folder picked under Gemini CLI is its project; taken from it, it goes.
-  const repo = gitRepo(`app-${process.pid}`);
-  await pickAnswers(app, repo);
-  // Drawn as a text link, it takes the pointing hand, as links do.
-  expect(await page2.getByRole("button", { name: "添加项目…" }).evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
-  await page2.getByRole("button", { name: "添加项目…" }).click();
-  const project = page2.getByRole("group", { name: `app-${process.pid}` });
-  await expect(project).toContainText(repo);
-  await expect(project).toContainText("每个任务一份副本");
-  expect((await projects(settings)).find((p) => p.path === repo)?.agents).toEqual(["gemini"]);
-  await answerMenu(app, "remove");
-  await project.getByRole("button", { name: "更多" }).click();
-  await expect(project).toHaveCount(0);
-  expect((await projects(settings)).some((p) => p.path === repo)).toBe(false);
   // ‹ goes back to the machine, not to the list of machines.
   await settings.getByRole("button", { name: "返回owner-mac" }).click();
   await expect(agents).toBeVisible();
@@ -380,24 +372,43 @@ test("settings 机器 opens this Mac: its sharing, its agents each opening a pag
   await mac.click();
   await pause.click();
   await expect(pause).toHaveAttribute("aria-checked", "false");
+
+  // The link: the settings window goes, the main window shows the bot's settings, where its projects are.
+  await agents.getByRole("listitem", { name: "Gemini CLI" }).getByRole("button", { name: /^Gemini CLI/ }).click();
+  await Promise.all([settings.waitForEvent("close"), page2.getByRole("button", { name: "在 Gemini CLI 设置里改" }).click()]);
+  const bot = page.getByRole("region", { name: "Gemini CLI 的设置" });
+  const projectsHere = bot.getByRole("region", { name: "项目", exact: true });
+  await expect(projectsHere.getByRole("group", { name: "demo" })).toBeVisible({ timeout: 30_000 });
+  // A folder picked under Gemini CLI is its project; taken from it, it goes.
+  const repo = gitRepo(`app-${process.pid}`);
+  await pickAnswers(app, repo);
+  // Drawn as a text link, it takes the pointing hand, as links do.
+  expect(await projectsHere.getByRole("button", { name: "添加项目…" }).evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
+  await projectsHere.getByRole("button", { name: "添加项目…" }).click();
+  const project = projectsHere.getByRole("group", { name: `app-${process.pid}` });
+  await expect(project).toContainText(repo);
+  await expect(project).toContainText("每个任务一份副本");
+  expect((await projects(page)).find((p) => p.path === repo)?.agents).toEqual(["gemini"]);
+  await answerMenu(app, "remove");
+  await project.getByRole("button", { name: "更多" }).click();
+  await expect(project).toHaveCount(0);
+  expect((await projects(page)).some((p) => p.path === repo)).toBe(false);
   await app.close();
 });
 
-test("settings 机器: Codex's page sets the model, effort and speed its sessions run with, its own until set, for Aide only", async () => {
+test("Codex's bot settings set the model, effort and speed its sessions run with, its own until set, for Aide only", async () => {
   test.skip(onWindows, "the fixture's Codex is a shell script");
   const { app, page } = await launch();
-  const settings = await openSettings(app, page, "machines");
-  const panel = page_(settings, "机器");
-  await panel.getByRole("list", { name: "机器" }).getByRole("button", { name: /^owner-mac/ }).click();
-  const codex = panel.getByRole("list", { name: "编码 Agent" }).getByRole("listitem", { name: "Codex" });
-  await expect(codex).toContainText("未登录", { timeout: 30_000 });
-  await codex.getByRole("button", { name: /^Codex/ }).click();
-  const row = (name: string) => panel.getByRole("region", { name: "Codex" }).getByRole("group", { name });
+  // Its defaults' one home is its bot's settings (工单 #193); the machine's list says what is set.
+  await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Codex/ }).first().click({ timeout: 30_000 });
+  await page.getByRole("region", { name: /^Codex/ }).locator(".bot-head").getByRole("button", { name: "设置", exact: true }).click();
+  const bot = page.getByRole("region", { name: "Codex 的设置" });
+  const row = (name: string) => bot.getByRole("group", { name, exact: true });
   // Each follows Codex, saying what that is.
   await expect(row("模型")).toContainText("跟随 Codex（GPT-Fake-Big）");
   await expect(row("推理强度")).toContainText("跟随 Codex（高）");
   await expect(row("速度")).toContainText("跟随 Codex（标准）");
-  await snap(settings, "settings-agent");
+  await snap(page, "settings-agent");
 
   // Each row's button opens the choices for that row alone, Codex's own first.
   const pick = async (name: string, id: string) => {
@@ -417,25 +428,26 @@ test("settings 机器: Codex's page sets the model, effort and speed its session
   expect(await pick("速度", "2")).toEqual(["✓ 跟随 Codex（标准）", "标准", "快速"]);
   await expect(row("推理强度")).toHaveText("推理强度低");
   await expect(row("速度")).toHaveText("速度快速");
-  await snap(settings, "settings-agent-set");
+  await snap(page, "settings-agent-set");
   const codexStatus = async () => {
-    const r = await api<{ machines?: { status?: { agents?: { name: string; defaults?: object }[] } }[] }>(settings, "ListMachines");
+    const r = await api<{ machines?: { status?: { agents?: { name: string; defaults?: object }[] } }[] }>(page, "ListMachines");
     return r.machines?.[0]?.status?.agents?.find((a) => a.name === "codex");
   };
   expect((await codexStatus())?.defaults).toEqual({ agent: "codex", model: "gpt-fake-small", effort: "low", speed: "AGENT_SPEED_FAST" });
   // The machine's list says what is set.
-  await settings.getByRole("button", { name: "返回owner-mac" }).click();
-  await expect(codex).toContainText("GPT-Fake-Small · 低 · 快速");
+  const settings = await openSettings(app, page, "machines");
+  const panel = page_(settings, "机器");
+  await panel.getByRole("list", { name: "机器" }).getByRole("button", { name: /^owner-mac/ }).click();
+  const codex = panel.getByRole("list", { name: "编码 Agent" }).getByRole("listitem", { name: "Codex" });
+  await expect(codex).toContainText("GPT-Fake-Small · 低 · 快速", { timeout: 30_000 });
 
   // Back to Codex's own, one by one: the list says nothing more.
-  await codex.getByRole("button", { name: /^Codex/ }).click();
   expect(await pick("模型", "")).toContain("✓ GPT-Fake-Small · gpt-fake-small");
   await pick("推理强度", "");
   await pick("速度", "0");
   await expect(row("模型")).toContainText("跟随 Codex（GPT-Fake-Big）");
   await expect(row("速度")).toContainText("跟随 Codex（标准）");
   expect((await codexStatus())?.defaults).toEqual({ agent: "codex" });
-  await settings.getByRole("button", { name: "返回owner-mac" }).click();
   await expect(codex).not.toContainText("GPT-Fake");
   await app.close();
 });

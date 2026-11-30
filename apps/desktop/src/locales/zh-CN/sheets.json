@@ -221,5 +221,37 @@
     "none": "这台机器上还没有项目。",
     "save": "保存",
     "saved": "已保存 {{name}} 能用的范围。"
+  },
+  "automation": {
+    "newTitle": "新建定时任务",
+    "editTitle": "编辑定时任务",
+    "sub": "机器按时间表用这段提示词开一个你的新会话：在项目自己的工作区里，用机器给这个 agent 的设置。",
+    "name": "名称",
+    "namePlaceholder": "早报",
+    "machine": "机器",
+    "project": "项目",
+    "agent": "Agent",
+    "noProjects": "{{machine}} 上还没有项目。",
+    "noAgents": "{{machine}} 上还没有可用的编码 agent。",
+    "noMachines": "没有在线的机器。",
+    "repeat": "重复",
+    "kinds": {
+      "hourly": "每小时",
+      "daily": "每天",
+      "weekdays": "工作日",
+      "weekly": "每周"
+    },
+    "time": "时间",
+    "minute": "每小时的第几分",
+    "day": "星期",
+    "zone": "按 {{machine}} 自己的本地时间：{{zone}}。",
+    "prompt": "提示词",
+    "promptPlaceholder": "每次让 {{agent}} 做什么",
+    "offNote": "新建的定时任务是关着的：先试跑一次，满意再在列表里打开。",
+    "create": "新建",
+    "save": "保存",
+    "saving": "正在保存…",
+    "created": "已新建「{{name}}」（关着）。",
+    "saved": "已保存「{{name}}」。"
   }
 }

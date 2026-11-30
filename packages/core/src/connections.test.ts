@@ -101,6 +101,8 @@ describe("connections", () => {
     expect(claude.rows.map((r) => r.id)).toEqual(["claude-desktop", "claude-cli"]);
     // Its state is its main row's, the command line Aide runs, on the desktop as on the phone (工单 #56).
     expect([claude.state, claude.text]).toEqual(["ok", "已登录 · 2.1.330"]);
+    // What each signed-in row says beyond "已登录", for under an entry that says it already (工单 #196).
+    expect(claude.rows.map((r) => r.beyond)).toEqual(["", "2.1.330"]);
     const dsh = agentEntry(c, "deepseek")!;
     expect(dsh.rows.map((r) => r.title)).toEqual(["DSH", "DSH 的 Aide 插件"]);
     expect(dsh.rows[0].note).toBe("它可用的模型：\nDeepSeek V4");
@@ -116,6 +118,7 @@ describe("connections", () => {
     );
     expect(agentEntry(many, "deepseek")!.rows[0].note).toBe("它可用的模型：\nDeepSeek：deepseek-v4-flash、deepseek-v4-pro\nmagpie：m-a、m-b、m-c、m-d 等 1 个");
     expect([dsh.state, dsh.text]).toEqual(["partial", "已登录 · 1.4.0"]);
+    expect(dsh.rows.map((r) => r.beyond)).toEqual(["1.4.0", undefined]);
     // 工单 #135 P17：DSH 登录未确认时不得标成绿点已检测到，须统一报未确认 + partial
     const dshUnc = agentEntry(
       machineConnections(machine([{ name: "deepseek", available: true, loggedIn: false, loginUnconfirmed: true, version: "1.4.0", dshBridge: { state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0" } }]), now),

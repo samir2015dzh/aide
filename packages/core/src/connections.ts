@@ -59,6 +59,11 @@ export type ConnRow = {
   note?: string;
   /** Its dot when that is not what its state alone says (rowPresence): set where the label is about the sign-in. */
   presence?: Presence;
+  /**
+   * What it says beyond being signed in (its version, or nothing), where its text is that: under an entry that already
+   * says so, a part row says only this (工单 #196), not "已登录" a second time.
+   */
+  beyond?: string;
 };
 
 /**
@@ -201,6 +206,7 @@ function claudeRows(a: AgentStatus): ConnRow[] {
       title: "Claude Desktop",
       state: d?.signedIn ? "ok" : "missing",
       text: d?.signedIn ? t("conn.signedIn") : t("conn.signedOut"),
+      beyond: d?.signedIn ? "" : undefined,
       lacks: d?.signedIn ? undefined : t("conn.desktopSignedOut"),
       fix: d?.signedIn ? undefined : "signIn",
       checkedAt,
@@ -209,6 +215,7 @@ function claudeRows(a: AgentStatus): ConnRow[] {
   const cli: ConnRow = { id: "claude-cli", agent: "claude", title: t("conn.claudeCLI"), state: "ok", text: "", checkedAt };
   if (a.available && a.loggedIn) {
     cli.text = a.version ? t("conn.signedInVersion", { version: a.version }) : t("conn.signedIn");
+    cli.beyond = a.version ?? "";
   } else if (a.available && a.login?.state === AgentLoginState.WAITING) {
     // Signing in from Aide (工单 #51, #118): no browser is claimed; its address, once printed, is opened on any
     // device, and the code the page shows comes back here.
@@ -272,6 +279,7 @@ function dshRows(a: AgentStatus): ConnRow[] {
     state: dshUnconfirmed ? "partial" : "ok",
     checkedAt,
     text: dshText,
+    beyond: a.loggedIn ? (a.version ?? "") : undefined,
     lacks: dshUnconfirmed ? t("conn.agentUnconfirmed", { agent: title }) : undefined,
     note: models.length ? `${t("conn.dshModels")}\n${models.join("\n")}` : undefined,
     // Its dot follows its own label, whatever the plugin's state makes the row's: "已登录" is signed in here as
@@ -355,7 +363,7 @@ function agentRow(a: AgentStatus): ConnRow {
   const seen = !a.loggedIn && a.signInSeen && !a.signInSeen.signedIn ? a.signInSeen : undefined;
   if (seen) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: ended ?? t("conn.agentSignedOutSeen", { agent: r.title, why: seen.why || "—" }), fix: loginFix ?? "signIn" };
   if (!a.loggedIn) return { ...r, state: "missing", text: t("conn.signedOut"), lacks: ended ?? t("conn.agentSignedOut", { agent: r.title }), fix: loginFix ?? "signIn" };
-  return { ...r, text: a.version ? t("conn.readyVersion", { version: a.version }) : t("conn.ready") };
+  return { ...r, text: a.version ? t("conn.readyVersion", { version: a.version }) : t("conn.ready"), beyond: a.version ?? "" };
 }
 
 // The two kinds of agent.

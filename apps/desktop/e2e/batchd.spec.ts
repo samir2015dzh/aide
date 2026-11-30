@@ -35,9 +35,11 @@ test("this Mac's connections in one place, and the same rows on Connect Agent; e
   await expect(settings.getByRole("region", { name: "本机连接状态" })).toHaveCount(0);
   const card = settings.getByRole("list", { name: "编码 Agent" });
   await expect(card).toBeVisible({ timeout: 30_000 });
-  // Each coding agent here in words (the command line Claude Code apart from the app, as a detail of Claude Code's
-  // entry), with when it was checked; personal agents are said to follow the account.
-  await expect(card.getByRole("listitem", { name: "Claude Code" }).getByRole("group", { name: "Claude Code 命令行" })).toContainText("已登录", { timeout: 30_000 });
+  // Each coding agent here in words, with when it was checked where a row says more than its state; personal agents
+  // are said to follow the account. Claude Code with its command line alone is one entry, no part row saying its state
+  // again (工单 #193).
+  await expect(card.getByRole("listitem", { name: "Claude Code" })).toContainText("已登录", { timeout: 30_000 });
+  await expect(card.getByRole("listitem", { name: "Claude Code" }).getByRole("group", { name: "Claude Code 命令行" })).toHaveCount(0);
   await expect(card.getByRole("listitem", { name: "Codex" })).toContainText("未登录");
   await expect(card.getByText(/检测$/).first()).toBeVisible({ timeout: 30_000 });
   await expect(settings.getByText(/个人 Agent（Muse、Grok Bot 等）连在你的账号上/)).toBeVisible();
@@ -47,15 +49,16 @@ test("this Mac's connections in one place, and the same rows on Connect Agent; e
   const connect = await openSettings(app, page, "connect");
   const main = connect.getByRole("main", { name: "连接" });
   const tabs = main.getByRole("tab");
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(6);
   // No tab without an icon (工单 #45): a logo, or a generic one for 其他 Agent and 助手.
-  for (let i = 0; i < 5; i++) await expect(tabs.nth(i).locator("[aria-hidden=true]").first()).toBeVisible();
+  for (let i = 0; i < 6; i++) await expect(tabs.nth(i).locator("[aria-hidden=true]").first()).toBeVisible();
   // Each tab its own chip: none sits on the row of the one before as if it were its end.
   const boxes = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ w: Math.round(r.width) })));
   expect(new Set(boxes.map((b) => b.w)).size).toBe(1);
   await snap(connect, "batchd-connect-tabs");
   await main.getByRole("tab", { name: "Claude Desktop" }).click();
-  await expect(main.getByRole("region", { name: "本机连接状态" })).toContainText("Claude Code 命令行", { timeout: 30_000 });
+  // Its state once, in the status line (工单 #193).
+  await expect(main.getByRole("region", { name: "状态" })).toContainText("已在 owner-mac 上检测到", { timeout: 30_000 });
   await snap(connect, "batchd-connect-claude");
   await app.close();
 });

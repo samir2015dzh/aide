@@ -62,6 +62,18 @@ func (l *Local) StartAgentLogin(agent string, cancel bool, code ...string) (*mac
 	return l.n.StartAgentLogin(agent, cancel, code...)
 }
 
+// StartAgentLoginTo signs a coding agent in to one of its accounts here
+// (Machine.StartAgentLoginTo, 工单 #191).
+func (l *Local) StartAgentLoginTo(agent, account string, cancel bool, code string) (*machinev1.AgentLogin, error) {
+	return l.n.StartAgentLoginTo(agent, account, cancel, code)
+}
+
+// ChangeAgentAccount adds, renames, selects or removes an account of a
+// coding agent here (Machine.ChangeAgentAccount, 工单 #191).
+func (l *Local) ChangeAgentAccount(req *machinev1.ChangeAgentAccountRequest) (*machinev1.ChangeAgentAccountResponse, error) {
+	return l.n.ChangeAgentAccount(req)
+}
+
 func (l *Local) TestAgent(ctx context.Context, agent string) (*machinev1.TestAgentResponse, error) {
 	return l.n.TestAgent(ctx, agent)
 }
@@ -157,6 +169,20 @@ func (l *Local) AntigravitySessions() *machinev1.ListAntigravitySessionsResponse
 
 func (l *Local) ReadAntigravitySession(req *machinev1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
 	return l.n.ReadAntigravitySession(req)
+}
+
+// Automations, SaveAutomation, DeleteAutomation and RunAutomation are the
+// owner's automations here (automations.go).
+func (l *Local) Automations() (*machinev1.ListAutomationsResponse, error) { return l.n.Automations() }
+
+func (l *Local) SaveAutomation(a *machinev1.Automation) (*machinev1.Automation, error) {
+	return l.n.SaveAutomation(a)
+}
+
+func (l *Local) DeleteAutomation(id string) error { return l.n.DeleteAutomation(id) }
+
+func (l *Local) RunAutomation(ctx context.Context, id string) (*machinev1.RunAutomationResponse, error) {
+	return l.n.RunAutomation(ctx, id)
 }
 
 // ContinueClaudeSession goes on with one of them in Aide (工单 #181).
@@ -292,6 +318,11 @@ func (l *Local) Diff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessi
 
 func (l *Local) Insights(ctx context.Context, req *sessionv1.GetSessionInsightsRequest) (*sessionv1.SessionInsights, error) {
 	return l.n.sessions.Insights(ctx, l.p, req)
+}
+
+// PullRequest is the session's pull request, as the owner (docs/pull-requests.md).
+func (l *Local) PullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	return l.n.sessions.PullRequest(ctx, l.p, req)
 }
 
 func (l *Local) Push(ctx context.Context, id string) (*sessionv1.PushSessionResponse, error) {

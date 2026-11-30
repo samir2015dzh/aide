@@ -440,7 +440,22 @@ func (l *localService) ListMachineFolders(ctx context.Context, req *localv1.List
 }
 
 func (l *localService) StartMachineAgentLogin(ctx context.Context, req *localv1.StartMachineAgentLoginRequest) (*machinev1.StartAgentLoginResponse, error) {
-	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Cancel, req.Code)
+	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Account, req.Cancel, req.Code)
+}
+
+// ChangeMachineAgentAccount: an account of a coding agent on a machine
+// (工单 #191); on a Mac that is only a machine, its own.
+func (l *localService) ChangeMachineAgentAccount(ctx context.Context, req *localv1.ChangeMachineAgentAccountRequest) (*machinev1.ChangeAgentAccountResponse, error) {
+	if req.Change == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no change asked"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.ChangeAgentAccount(req.Change)
+	}
+	return l.o().ChangeMachineAgentAccount(ctx, req.MachineId, req.Change)
 }
 
 func (l *localService) TestMachineAgent(ctx context.Context, req *localv1.TestMachineAgentRequest) (*machinev1.TestAgentResponse, error) {
@@ -547,6 +562,61 @@ func (l *localService) ReadAntigravitySession(ctx context.Context, req *localv1.
 		return m.ReadAntigravitySession(&machinev1.ReadAntigravitySessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View})
 	}
 	return l.o().ReadAntigravitySession(ctx, req)
+}
+
+// ListAutomations, SaveAutomation, DeleteAutomation and RunAutomation (工单
+// #189): on a Mac that is only a machine, its own.
+func (l *localService) ListAutomations(ctx context.Context, req *localv1.ListAutomationsRequest) (*localv1.ListAutomationsResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		res, err := m.Automations()
+		if err != nil {
+			return nil, err
+		}
+		info := m.Info()
+		out := &localv1.ListAutomationsResponse{Zones: []*localv1.AutomationZone{{MachineId: info.MachineId, TimeZone: res.TimeZone, UtcOffsetSeconds: res.UtcOffsetSeconds}}}
+		for _, a := range res.Automations {
+			out.Automations = append(out.Automations, &localv1.AutomationEntry{MachineId: info.MachineId, MachineName: info.MachineName, Automation: a})
+		}
+		return out, nil
+	}
+	return l.o().ListAutomations(ctx, req.MachineId)
+}
+
+func (l *localService) SaveAutomation(ctx context.Context, req *localv1.SaveAutomationRequest) (*machinev1.SaveAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		a, err := m.SaveAutomation(req.Automation)
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.SaveAutomationResponse{Automation: a}, nil
+	}
+	return l.o().SaveAutomation(ctx, req)
+}
+
+func (l *localService) DeleteAutomation(ctx context.Context, req *localv1.DeleteAutomationRequest) (*machinev1.DeleteAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.DeleteAutomationResponse{}, m.DeleteAutomation(req.AutomationId)
+	}
+	return l.o().DeleteAutomation(ctx, req)
+}
+
+func (l *localService) RunAutomation(ctx context.Context, req *localv1.RunAutomationRequest) (*machinev1.RunAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.RunAutomation(ctx, req.AutomationId)
+	}
+	return l.o().RunAutomation(ctx, req)
 }
 
 // ListHeldMessages and ReleaseHeldMessage: the messages held for the owner
@@ -1159,9 +1229,9 @@ func (l *localService) GetDiff(ctx context.Context, req *localv1.GetDiffRequest)
 		if err != nil {
 			return nil, err
 		}
-		return m.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn})
+		return m.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn, Offset: req.Offset})
 	}
-	return l.o().GetDiff(ctx, req.SessionId, req.Turn)
+	return l.o().GetDiff(ctx, &sessionv1.GetDiffRequest{SessionId: req.SessionId, Turn: req.Turn, Offset: req.Offset})
 }
 
 func (l *localService) GetSessionInsights(ctx context.Context, req *sessionv1.GetSessionInsightsRequest) (*sessionv1.SessionInsights, error) {
@@ -1172,6 +1242,16 @@ func (l *localService) GetSessionInsights(ctx context.Context, req *sessionv1.Ge
 		return m.Insights(ctx, req)
 	}
 	return l.o().GetSessionInsights(ctx, req.SessionId)
+}
+
+func (l *localService) GetSessionPullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.PullRequest(ctx, req)
+	}
+	return l.o().GetSessionPullRequest(ctx, req)
 }
 
 func (l *localService) PushSession(ctx context.Context, req *localv1.PushSessionRequest) (*sessionv1.PushSessionResponse, error) {

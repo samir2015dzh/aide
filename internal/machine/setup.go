@@ -250,7 +250,9 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 	defer cancel()
 	start := time.Now()
 	n.audit.Log(AuditRecord{Kind: "test", Subject: name})
-	sess, err := p.Start(ctx, provider.StartSpec{WorkDir: dir, TempDir: tmp, Prompt: testPrompt, Env: shellenv.Env(tmp),
+	// With the active account's folder (工单 #191): its sign-in is the one tried.
+	acct, _ := n.accountEnv(name, n.activeAccount(name))
+	sess, err := p.Start(ctx, provider.StartSpec{WorkDir: dir, TempDir: tmp, Prompt: testPrompt, Env: append(shellenv.Env(tmp), acct...),
 		Gate: func(context.Context, provider.ToolAction) provider.Decision {
 			return provider.Decision{Reason: "a test turn uses no tools"}
 		}})

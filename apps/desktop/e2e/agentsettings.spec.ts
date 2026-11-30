@@ -17,6 +17,13 @@ test("Claude Code's settings: what it can use, its kind changed and back, rename
   await expect(settings).toContainText("能用什么");
   await expect(settings).toContainText("owner-mac（它在这台上运行）");
   await expect(settings.getByRole("button", { name: "修改能用的范围" })).toBeVisible();
+  // 工单 #193: its state once, in the head's pill — the 连接 section says only what it adds; its projects once, in one
+  // block with what changes them, under one heading.
+  const word = (await settings.locator(".bot-pill").innerText()).trim();
+  await expect(settings.getByRole("region", { name: "连接" })).not.toContainText(word);
+  await expect(settings.getByRole("region", { name: "能用什么" })).not.toContainText("项目");
+  await expect(settings.getByRole("region", { name: "项目", exact: true })).toHaveCount(1);
+  await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改能用的范围" })).toBeVisible();
   // What a grant has and it hasn't is not there: no expiry, no exec switch.
   await expect(settings.getByRole("switch")).toHaveCount(0);
   await snap(page, "agentsettings-claude");

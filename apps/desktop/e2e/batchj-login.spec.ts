@@ -76,6 +76,15 @@ test("signed out while the app is signed in: said so, signed in from its page, a
   await expect(bot.locator(".bot-head").getByRole("button", { name: "在这台电脑上登录" })).toHaveCount(0);
   await snap(page, "batchj-login-4-signed-in");
 
+  // Both signed in, the machine's list says so once, on the entry (工单 #196): its rows say only what they add.
+  const settings2 = await openSettings(app, page, `machines/${machines.find((m: { local?: boolean }) => m.local).machineId}`);
+  const list2 = settings2.getByRole("list", { name: "编码 Agent" });
+  const entry = list2.getByRole("listitem", { name: "Claude Code" });
+  await expect(entry.locator(".ag-sub")).toContainText("已登录", { timeout: 30_000 });
+  await expect(entry.locator(".ag-conn")).toHaveText(/^Claude Desktop · 命令行 2\.1\.330 · (刚刚|\d+ 分钟前)检测$/);
+  await snap(settings2, "batchj-login-4b-machine-rows-signed-in");
+  await settings2.close();
+
   // A task runs.
   const box = bot.getByRole("textbox", { name: /^给 Claude/ });
   await box.fill("fix the header");

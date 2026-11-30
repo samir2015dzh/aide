@@ -10,6 +10,7 @@ import { MachineTag } from "./MachineTag";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { useStore } from "./store";
+import { Changes } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
@@ -25,9 +26,14 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const st = useStore();
   const { events, draft } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
+  // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
   const { card } = layoutOf({ ...st, listed });
-  const info = card !== "hidden";
+  const info = !listed && card !== "hidden";
   const [settings, setSettings] = useState(false);
+  // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
+  const [changesOf, setChangesOf] = useState("");
+  const changes = changesOf === s.sessionId;
+  const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
   useMarkSeen(s);
   return (
@@ -46,6 +52,16 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           </span>
           <MachineTag machineId={s.machineId} />
         </div>
+        <button
+          className={`tb chg-tb ${changes ? "on" : ""}`}
+          title={t(changes ? "page.hideChanges" : "page.showChanges")}
+          aria-pressed={changes}
+          onClick={() => setChangesOf(changes ? "" : s.sessionId)}
+        >
+          <Icon name="diff" />
+          {t("page.changes")}
+          {files > 0 && <span className="chg-tb-n">{files}</span>}
+        </button>
         {/* The session's settings, in a menu (工单 #90): open only when asked for. */}
         <button
           className={`tb ${settings ? "on" : ""}`}
@@ -59,7 +75,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           <Icon name="gear" />
         </button>
         {/* A toolbar button as the sidebar's toggle is, highlighted while the list shows. */}
-        <button
+        {!listed && <button
           className={`tb ${info ? "on" : ""}`}
           title={t(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={t("page.info")}
@@ -67,11 +83,12 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           onClick={() => setCard(st, !info, listed)}
         >
           <Icon name="sidebar" className="flip" />
-        </button>
+        </button>}
       </div>
-      <div className={`dwrap ${card === "docked" ? "dock" : ""}`}>
+      <div className={`dwrap ${info && card === "docked" ? "dock" : ""}`}>
         <div className="dmain">
           <Chat key={s.sessionId} s={s} events={events} draft={draft} />
+          {changes && <Changes key={s.sessionId} s={s} />}
         </div>
         {info && <SessionList s={s} />}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
