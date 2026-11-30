@@ -106,6 +106,9 @@ const (
 	// LocalServiceSetAgentCategoryProcedure is the fully-qualified name of the LocalService's
 	// SetAgentCategory RPC.
 	LocalServiceSetAgentCategoryProcedure = "/aide.local.v1.LocalService/SetAgentCategory"
+	// LocalServiceSetAgentClientNameProcedure is the fully-qualified name of the LocalService's
+	// SetAgentClientName RPC.
+	LocalServiceSetAgentClientNameProcedure = "/aide.local.v1.LocalService/SetAgentClientName"
 	// LocalServiceListMachineReposProcedure is the fully-qualified name of the LocalService's
 	// ListMachineRepos RPC.
 	LocalServiceListMachineReposProcedure = "/aide.local.v1.LocalService/ListMachineRepos"
@@ -432,6 +435,9 @@ type LocalServiceClient interface {
 	// Files a coding agent a machine lists as a kind, or back to told from
 	// what it is (SetAgentCategory).
 	SetAgentCategory(context.Context, *v1.SetAgentCategoryRequest) (*v1.SetAgentCategoryResponse, error)
+	// The name Aide gives a coding agent on a machine for itself (工单 #187,
+	// aide.identity.v1.SetAgentClientName).
+	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -800,6 +806,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceSetAgentCategoryProcedure,
 			connect.WithSchema(localServiceMethods.ByName("SetAgentCategory")),
+			connect.WithClientOptions(opts...),
+		),
+		setAgentClientName: connect.NewClient[v1.SetAgentClientNameRequest, v1.SetAgentClientNameResponse](
+			httpClient,
+			baseURL+LocalServiceSetAgentClientNameProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetAgentClientName")),
 			connect.WithClientOptions(opts...),
 		),
 		listMachineRepos: connect.NewClient[v1.ListMachineReposRequest, v1.ListMachineReposResponse](
@@ -1362,6 +1374,7 @@ type localServiceClient struct {
 	setAgentHidden                 *connect.Client[v1.SetAgentHiddenRequest, v1.SetAgentHiddenResponse]
 	setAgentPaused                 *connect.Client[v1.SetAgentPausedRequest, v1.SetAgentPausedResponse]
 	setAgentCategory               *connect.Client[v1.SetAgentCategoryRequest, v1.SetAgentCategoryResponse]
+	setAgentClientName             *connect.Client[v1.SetAgentClientNameRequest, v1.SetAgentClientNameResponse]
 	listMachineRepos               *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
 	listMachineFolders             *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
 	testMachineAgent               *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
@@ -1685,6 +1698,15 @@ func (c *localServiceClient) SetAgentPaused(ctx context.Context, req *v1.SetAgen
 // SetAgentCategory calls aide.local.v1.LocalService.SetAgentCategory.
 func (c *localServiceClient) SetAgentCategory(ctx context.Context, req *v1.SetAgentCategoryRequest) (*v1.SetAgentCategoryResponse, error) {
 	response, err := c.setAgentCategory.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetAgentClientName calls aide.local.v1.LocalService.SetAgentClientName.
+func (c *localServiceClient) SetAgentClientName(ctx context.Context, req *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error) {
+	response, err := c.setAgentClientName.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2544,6 +2566,9 @@ type LocalServiceHandler interface {
 	// Files a coding agent a machine lists as a kind, or back to told from
 	// what it is (SetAgentCategory).
 	SetAgentCategory(context.Context, *v1.SetAgentCategoryRequest) (*v1.SetAgentCategoryResponse, error)
+	// The name Aide gives a coding agent on a machine for itself (工单 #187,
+	// aide.identity.v1.SetAgentClientName).
+	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -2908,6 +2933,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetAgentCategoryProcedure,
 		svc.SetAgentCategory,
 		connect.WithSchema(localServiceMethods.ByName("SetAgentCategory")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetAgentClientNameHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetAgentClientNameProcedure,
+		svc.SetAgentClientName,
+		connect.WithSchema(localServiceMethods.ByName("SetAgentClientName")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListMachineReposHandler := connect.NewUnaryHandlerSimple(
@@ -3494,6 +3525,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceSetAgentPausedHandler.ServeHTTP(w, r)
 		case LocalServiceSetAgentCategoryProcedure:
 			localServiceSetAgentCategoryHandler.ServeHTTP(w, r)
+		case LocalServiceSetAgentClientNameProcedure:
+			localServiceSetAgentClientNameHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineReposProcedure:
 			localServiceListMachineReposHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineFoldersProcedure:
@@ -3785,6 +3818,10 @@ func (UnimplementedLocalServiceHandler) SetAgentPaused(context.Context, *v1.SetA
 
 func (UnimplementedLocalServiceHandler) SetAgentCategory(context.Context, *v1.SetAgentCategoryRequest) (*v1.SetAgentCategoryResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentCategory is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentClientName is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error) {

@@ -557,6 +557,9 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .form{display:flex;flex-direction:column;gap:20px}
 .fgroup{background:var(--win2);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));border-radius:var(--radius-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--sep),var(--shadow-card);overflow:hidden}
 .frow{position:relative;display:flex;align-items:center;gap:16px;padding:12px 16px;min-height:48px;border:0}
+/* A row of lines under a setting, one over another (工单 #187). */
+.frow.col{flex-direction:column;align-items:flex-start;gap:6px;font-size:12px;line-height:1.5}
+.frow.client-name > .sw{margin-left:auto}
 .frow+.frow::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--sep);pointer-events:none}
 .frow>label,.frow>.fl{flex:none;width:128px;color:var(--l1);font-weight:500}
 .frow>.fv{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:var(--l2);text-align:right;flex-wrap:wrap}

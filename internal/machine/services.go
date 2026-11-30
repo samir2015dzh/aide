@@ -383,7 +383,7 @@ func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminComman
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
-		*identityv1.AdminCommand_SetAgentCategory:
+		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects and their names, pausing, the name, agent defaults, hiding or pausing an agent) may be sent without a signature"))
@@ -522,6 +522,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "project " + c2.ProjectId + ": DSH sessions start with DSH's own permission preset", nil
 		}
 		return "project " + c2.ProjectId + ": DSH sessions start with " + c2.DshPreset, nil
+	case *identityv1.AdminCommand_SetAgentClientName:
+		if err := n.setAgentClientName(c.SetAgentClientName); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		return c.SetAgentClientName.Agent + " is told Aide is " + cmp.Or(c.SetAgentClientName.ClientName, "aide"), nil
 	case *identityv1.AdminCommand_SetAgentCategory:
 		if err := n.setAgentCategory(c.SetAgentCategory); err != nil {
 			return "", connect.NewError(connect.CodeInvalidArgument, err)

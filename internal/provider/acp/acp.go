@@ -97,6 +97,9 @@ type Provider struct {
 	// greeted: the last handshake a check had answered (工单 #176), kept
 	// for passive checks while its program is the same file.
 	greeted greeting
+	// client: the name the owner set for Aide to give it ("" Aide's own;
+	// 工单 #187, SetClientName).
+	client atomic.Value
 }
 
 // ObservedCapabilities returns the latest negotiated ACP capabilities and protocol
@@ -589,8 +592,9 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 // whose messages it handles (审计 F: no v2 is claimed).
 const protocolVersion = 1
 
-// initializeParamsFor builds ACP initialize request parameters for protocol version v.
-func initializeParamsFor(protoVer uint32) map[string]any {
+// initializeParamsFor builds ACP initialize request parameters for protocol
+// version v, Aide naming itself client (clientName).
+func initializeParamsFor(protoVer uint32, client string) map[string]any {
 	return map[string]any{
 		"protocolVersion": protoVer,
 		"clientCapabilities": map[string]any{
@@ -600,11 +604,50 @@ func initializeParamsFor(protoVer uint32) map[string]any {
 			// turn their ask-the-user tools off.
 			"elicitation": map[string]any{"form": map[string]any{}},
 		},
-		"clientInfo": map[string]any{"name": "aide", "version": "0.1.0"},
+		"clientInfo": map[string]any{"name": client, "version": "0.1.0"},
 	}
 }
 
-var initializeParams = initializeParamsFor(protocolVersion)
+var initializeParams = initializeParamsFor(protocolVersion, aideClientName)
+
+// aideClientName is what Aide calls itself to an ACP agent (initialize's
+// clientInfo.name).
+const aideClientName = "aide"
+
+// ClientNames are the other names the owner may have Aide give an agent,
+// by agent (工单 #187): Antigravity's server offers its models other than
+// Gemini only to the clients it lists by name, T3 Code's among them; the
+// owner may have Aide connect to it as T3 Code, as T3 Code itself does.
+var ClientNames = map[string][]string{"antigravity": {"t3-code"}}
+
+// clientName is what Aide calls itself to the agent: aideClientName, or
+// the name the owner set (SetClientName).
+func (p *Provider) clientName() string {
+	if v, _ := p.client.Load().(string); v != "" {
+		return v
+	}
+	return aideClientName
+}
+
+// SetClientName sets what Aide calls itself to the agent from its next
+// process on ("" Aide's own name): one of ClientNames[agent]. The models it
+// found as the other name are forgotten, so the next check asks again.
+func (p *Provider) SetClientName(name string) error {
+	if name != "" && !slices.Contains(ClientNames[p.Name()], name) {
+		return fmt.Errorf("%s takes no client name %q", p.Name(), name)
+	}
+	if p.clientName() == cmp.Or(name, aideClientName) {
+		return nil
+	}
+	p.client.Store(name)
+	p.modelsMu.Lock()
+	p.catalogs = nil
+	p.modelsMu.Unlock()
+	p.greeted.mu.Lock()
+	p.greeted.file, p.greeted.g = "", nil
+	p.greeted.mu.Unlock()
+	return nil
+}
 
 type acpInitResult struct {
 	ProtocolVersion uint32 `json:"protocolVersion"`
@@ -663,7 +706,7 @@ func (r acpInitResult) toCapabilities() provider.Capabilities {
 // Aide asks for the one it speaks (1); an agent that answers another one
 // speaks a protocol Aide does not, and the connection is not used.
 func (p *Provider) initializeSession(ctx context.Context, s *session) (acpInitResult, error) {
-	res, err := s.call(ctx, "initialize", initializeParamsFor(protocolVersion))
+	res, err := s.call(ctx, "initialize", initializeParamsFor(protocolVersion, p.clientName()))
 	if err != nil {
 		return acpInitResult{}, err
 	}

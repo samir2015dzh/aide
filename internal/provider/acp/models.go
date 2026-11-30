@@ -227,7 +227,7 @@ func (p *Provider) discoverModels(ctx context.Context, bin string, pre, env []st
 		}}
 	go s.read()
 	res, err := s.call(ctx, "initialize", map[string]any{"protocolVersion": 1,
-		"clientInfo": map[string]any{"name": "aide", "version": "0.1.0"}, "clientCapabilities": map[string]any{}})
+		"clientInfo": map[string]any{"name": p.clientName(), "version": "0.1.0"}, "clientCapabilities": map[string]any{}})
 	var init struct {
 		ProtocolVersion   int `json:"protocolVersion"`
 		AgentCapabilities struct {

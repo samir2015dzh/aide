@@ -223,6 +223,7 @@ message AdminCommand {
     SetProjectName set_project_name = 22;
     SetProjectPermission set_project_permission = 23;
     SetAgentCategory set_agent_category = 24;
+    SetAgentClientName set_agent_client_name = 25;
   }
   reserved 12, 17, 18;
   reserved "rename_machine", "set_her_assistant_mode", "set_her_command_connector";
@@ -277,6 +278,17 @@ message SetAgentCategory {
   string agent = 1;
   // "" (told from what it is again), "local" or "personal".
   string category = 2;
+}
+
+// SetAgentClientName sets the name Aide gives a coding agent for itself
+// (ACP initialize's clientInfo.name; 工单 #187): a setting, as hiding one
+// is. Antigravity's server offers its models other than Gemini only to the
+// clients it lists by name; the owner may have Aide connect to it as T3
+// Code, as T3 Code itself does. It grants and takes away nothing.
+message SetAgentClientName {
+  string agent = 1;
+  // "" (Aide's own name) or one the agent takes ("t3-code": Antigravity).
+  string client_name = 2;
 }
 
 // SetProjectName gives a project the name the owner's screens show it by,

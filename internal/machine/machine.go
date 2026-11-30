@@ -142,6 +142,7 @@ type Machine struct {
 	resumed      map[string]time.Time
 	resumeTimers map[string]*time.Timer
 	categories   map[string]string     // the kind the owner filed each coding agent as (agentcategory.go)
+	clientNames  map[string]string     // the name Aide gives a coding agent for itself, where the owner set one (agentclient.go)
 	checked      time.Time             // when the last check of all of them ended
 	checking     chan struct{}         // closed when the check under way ends; nil when none is
 	checkingOn   bool                  // the check under way was asked for on purpose (工单 #112)
@@ -330,6 +331,7 @@ func (n *Machine) loadState() error {
 	n.loadHiddenAgents() // the machine's own, logged in or not
 	n.loadPausedAgents()
 	n.loadAgentCategories()
+	n.loadAgentClientNames()
 	was, _ := n.st.Get(kHer)
 	n.herData = len(was) > 0 && herHomeExists()
 	n.forgetHer() // whoever the owner is, or none yet
@@ -651,7 +653,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 				Hidden: n.isHiddenLocked(name), Source: "builtin"}
 			a.Capabilities, a.ProtocolVersion = n.truthfulCapabilities(name, n.cfg.Providers[name], i)
 			a.Pause, a.AutoResumedAt = n.pauseOfLocked(name)
-			a.Category = n.categories[name]
+			a.Category, a.ClientName = n.categories[name], n.clientNames[name]
 			n.agentModels(a, i)
 			if !i.CheckedAt.IsZero() {
 				a.CheckedAt = timestamppb.New(i.CheckedAt)
@@ -688,7 +690,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			a.CheckedAt = timestamppb.New(i.CheckedAt)
 		}
 		a.Pause, a.AutoResumedAt = n.pauseOfLocked(name)
-		a.Category = n.categories[name]
+		a.Category, a.ClientName = n.categories[name], n.clientNames[name]
 		a.SignInSeen = signInSeenProto(i.SignInSeen)
 		n.agentModels(a, i)
 		st.Agents = append(st.Agents, a)

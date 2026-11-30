@@ -82,3 +82,29 @@ test("Antigravity's plan usage: by group of models, from its server's /usage", a
   await app.close();
 });
 
+// 工单 #187: connecting to Antigravity as T3 Code, for its models other than Gemini: off until the owner turns it on, what
+// it costs said beside it; on, its machine keeps it and says so; off again, Aide's own name.
+test("Antigravity as T3 Code: off by default, turned on and off from its settings page", async () => {
+  const { app, page } = await launch();
+  await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click({ timeout: 30_000 });
+  await page.getByRole("region", { name: /^Antigravity/ }).getByRole("button", { name: "设置" }).click();
+  const sec = page.getByRole("region", { name: "以 T3 Code 身份连接" });
+  const sw = sec.getByRole("switch", { name: "以 T3 Code 身份连接" });
+  await expect(sw).toHaveAttribute("aria-checked", "false", { timeout: 30_000 });
+  await expect(sec).toContainText("Google 那边看到的是 T3 Code");
+  const named = () =>
+    page.evaluate(async () => {
+      const r = await fetch("app://aide/api/aide.local.v1.LocalService/ListMachines", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const ms = ((await r.json()).machines ?? []) as { status?: { agents?: { name: string; clientName?: string }[] } }[];
+      return ms.flatMap((m) => m.status?.agents ?? []).find((a) => a.name === "antigravity")?.clientName ?? "";
+    });
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await expect.poll(named).toBe("t3-code");
+  await snap(page, "187-client-name");
+  await sw.click();
+  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await expect.poll(named).toBe("");
+  await app.close();
+});
+

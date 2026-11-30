@@ -1364,7 +1364,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
-		*identityv1.AdminCommand_SetAgentCategory:
+		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -2385,6 +2385,15 @@ func (o *Owner) SetAgentPaused(ctx context.Context, machineID, agent string, pau
 func (o *Owner) SetAgentCategory(ctx context.Context, machineID, agent, category string) error {
 	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_SetAgentCategory{SetAgentCategory: &identityv1.SetAgentCategory{Agent: agent, Category: category}}
+	})
+	return err
+}
+
+// SetAgentClientName sets the name Aide gives a coding agent on a machine
+// for itself (工单 #187): a setting, as hiding one is.
+func (o *Owner) SetAgentClientName(ctx context.Context, machineID, agent, name string) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetAgentClientName{SetAgentClientName: &identityv1.SetAgentClientName{Agent: agent, ClientName: name}}
 	})
 	return err
 }

@@ -9,7 +9,7 @@ import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
 import { Icon } from "../icons";
 import { Picker } from "../Picker";
 import { GrantDetail } from "../settings/Grants";
-import { Row } from "../settings/common";
+import { Row, Switch } from "../settings/common";
 import { blankPersona, lookFields } from "../sheets/Contacts";
 import { errorText, useNow, useStore } from "../store";
 import { BotFace, BotPill, PersonaFace } from "./Bots";
@@ -120,6 +120,7 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
           </div>
         </section>
       )}
+      {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
       <Identity b={b} m={m} />
       <section aria-label={t("bots.manage")}>
         <div className="bot-sec-h">{t("bots.manage")}</div>
@@ -221,3 +222,47 @@ function AgentCategoryControl({ m, agent, category }: { m: Machine; agent: strin
     </div>
   );
 }
+
+/**
+ * Connecting to Antigravity as T3 Code (工单 #187): its server offers its models other than Gemini only to the clients
+ * it knows by name, T3 Code's among them. Off unless the owner turns it on, with what it costs said beside it; kept
+ * with the agent on its machine, which asks for its models again at once.
+ */
+function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name: string }) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const on = name === "t3-code";
+  const set = (v: boolean) => {
+    setError("");
+    setBusy(true);
+    local
+      .setAgentClientName({ machineId: m.machineId, agent, clientName: v ? "t3-code" : "" })
+      .then(
+        () => st.show(t(v ? "clientName.on" : "clientName.off")),
+        (e) => setError(errorText(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-label={t("clientName.title")}>
+      <div className="fgroup">
+        <div className="frow client-name">
+          <span>{t("clientName.title")}</span>
+          <Switch on={on} label={t("clientName.title")} set={set} disabled={busy} />
+        </div>
+        <div className="frow col">
+          <span className="muted">{t("clientName.means")}</span>
+          <span className="muted">{t("clientName.cost")}</span>
+          {error && (
+            <span className="err" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+

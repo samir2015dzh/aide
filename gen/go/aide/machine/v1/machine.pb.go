@@ -2256,6 +2256,10 @@ type AgentStatus struct {
 	// of this machine, "personal" listed with the personal agents. The owner's
 	// say comes first, whatever the machine finds.
 	Category string `protobuf:"bytes,24,opt,name=category,proto3" json:"category,omitempty"`
+	// The name Aide gives it for itself, when the owner set one
+	// (SetAgentClientName, 工单 #187): "" Aide's own ("aide"), "t3-code"
+	// (Antigravity, as T3 Code).
+	ClientName string `protobuf:"bytes,33,opt,name=client_name,json=clientName,proto3" json:"client_name,omitempty"`
 	// logged_in is unset because the check could not tell (工单 #108: Claude
 	// Code's `claude auth status` gave no clear answer): its sign-in is
 	// unconfirmed, not signed out. Never filled from another sign-in (the
@@ -2472,6 +2476,13 @@ func (x *AgentStatus) GetLogin() *AgentLogin {
 func (x *AgentStatus) GetCategory() string {
 	if x != nil {
 		return x.Category
+	}
+	return ""
+}
+
+func (x *AgentStatus) GetClientName() string {
+	if x != nil {
+		return x.ClientName
 	}
 	return ""
 }
@@ -10116,7 +10127,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\aculprit\x18\x04 \x01(\tR\aculprit\x12#\n" +
 	"\rculprit_count\x18\x05 \x01(\rR\fculpritCount\x12\x16\n" +
 	"\x06detail\x18\x06 \x01(\tR\x06detail\x12\x18\n" +
-	"\aversion\x18\a \x01(\tR\aversion\"\x89\v\n" +
+	"\aversion\x18\a \x01(\tR\aversion\"\xaa\v\n" +
 	"\vAgentStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\bR\tavailable\x12\x18\n" +
@@ -10143,7 +10154,9 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"dsh_bridge\x18\x16 \x01(\v2\x1a.aide.machine.v1.DSHBridgeR\tdshBridge\x121\n" +
 	"\x05login\x18\x17 \x01(\v2\x1b.aide.machine.v1.AgentLoginR\x05login\x12\x1a\n" +
-	"\bcategory\x18\x18 \x01(\tR\bcategory\x12+\n" +
+	"\bcategory\x18\x18 \x01(\tR\bcategory\x12\x1f\n" +
+	"\vclient_name\x18! \x01(\tR\n" +
+	"clientName\x12+\n" +
 	"\x11login_unconfirmed\x18\x19 \x01(\bR\x10loginUnconfirmed\x12F\n" +
 	"\fcapabilities\x18\x1a \x01(\v2\".aide.machine.v1.AgentCapabilitiesR\fcapabilities\x12\x16\n" +
 	"\x06source\x18\x1b \x01(\tR\x06source\x12\x1f\n" +

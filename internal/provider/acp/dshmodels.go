@@ -120,7 +120,7 @@ func (p *Provider) probeDSH(ctx context.Context, bin string, pre, env []string, 
 		}}
 	go s.read()
 	if _, err := s.call(ctx, "initialize", map[string]any{"protocolVersion": 1,
-		"clientInfo": map[string]any{"name": "aide", "version": "0.1.0"}, "clientCapabilities": map[string]any{}}); err != nil {
+		"clientInfo": map[string]any{"name": p.clientName(), "version": "0.1.0"}, "clientCapabilities": map[string]any{}}); err != nil {
 		return nil, stepFailed("initialize", ctx)
 	}
 	res, err := s.call(ctx, "session/new", map[string]any{"cwd": work, "mcpServers": []any{}})

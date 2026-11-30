@@ -118,7 +118,7 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 		}
 	}
 	go s.read()
-	if _, err := s.call(ctx, "initialize", initializeParamsFor(protocolVersion)); err != nil {
+	if _, err := s.call(ctx, "initialize", initializeParamsFor(protocolVersion, p.clientName())); err != nil {
 		return failed(rpcWhy(err))
 	}
 	res, err := s.call(ctx, "session/new", map[string]any{"cwd": filepath.Clean(dir), "mcpServers": []any{}})

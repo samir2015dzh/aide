@@ -788,5 +788,12 @@
     "rcPastePlaceholder": "https://antigravity.google.com/r/…",
     "rcSave": "记住",
     "rcBad": "这不像远程控制里某台机器的链接：应该是 https://antigravity.google.com/r/… 开头。"
+  },
+  "clientName": {
+    "title": "以 T3 Code 身份连接",
+    "means": "Antigravity 的 ACP 服务只给它认得的客户端（T3 Code、Zed、JetBrains 等）提供 Claude、GPT 等非 Gemini 模型，认的是客户端连上时报的名字；Aide 报的是自己的名字，所以只有 Gemini。打开后，Aide 照 T3 Code 的做法，连这台机器上的 Antigravity 时报「t3-code」，并马上重新查一遍模型。",
+    "cost": "代价：Google 那边看到的是 T3 Code，不是 Aide；Google 日后收紧这份名单或核验身份时可能失效；它限制名单的理由是「只给能正确显示这些模型的客户端」，所以用非 Gemini 模型跑几轮确认显示正常。已在跑的会话不受影响，新会话起生效；关掉即恢复。",
+    "on": "已改为以 T3 Code 身份连接 Antigravity，正在重新查模型",
+    "off": "已恢复以 Aide 身份连接 Antigravity"
   }
 }

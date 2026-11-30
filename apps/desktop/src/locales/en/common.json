@@ -807,5 +807,12 @@
     "rcPastePlaceholder": "https://antigravity.google.com/r/…",
     "rcSave": "Remember",
     "rcBad": "That isn't a Remote Control machine's address: it starts https://antigravity.google.com/r/…"
+  },
+  "clientName": {
+    "title": "Connect as T3 Code",
+    "means": "Antigravity's ACP server offers Claude, GPT and its other non-Gemini models only to the clients it knows (T3 Code, Zed, JetBrains and others), by the name a client gives when it connects; Aide gives its own, so it gets Gemini only. On, Aide connects to Antigravity on this machine as \"t3-code\", as T3 Code does, and asks again for its models.",
+    "cost": "What it costs: Google sees T3 Code, not Aide; it may stop working if Google narrows that list or checks who connects; it keeps the list to \"clients that show these models right\", so run a few turns on a non-Gemini model to see they show right. Running sessions keep what they have; new ones take it. Off goes back.",
+    "on": "Antigravity is now connected to as T3 Code; asking for its models again",
+    "off": "Antigravity is connected to as Aide again"
   }
 }
