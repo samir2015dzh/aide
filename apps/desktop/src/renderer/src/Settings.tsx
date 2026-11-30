@@ -8,6 +8,7 @@ import { ToastView } from "./MainWindow";
 import { SheetHost } from "./Sheets";
 import { useNow, useStore } from "./store";
 import { Account } from "./settings/Account";
+import { Automations } from "./settings/Automations";
 import { AskSheet, type Ask } from "./settings/common";
 import { Connect } from "./settings/Connect";
 import { General } from "./settings/General";
@@ -21,6 +22,7 @@ const pages = [
   { id: "connect", icon: "link" },
   { id: "grants", icon: "key" },
   { id: "machines", icon: "laptop" },
+  { id: "automations", icon: "clock" },
   { id: "ops", icon: "terminal" },
   { id: "account", icon: "user" },
 ] as const;
@@ -123,6 +125,7 @@ export function SettingsWindow() {
             {page === "connect" && <Connect key={item} line={connectLine(item)} />}
             {page === "grants" && <Grants open={item} select={setItem} />}
             {page === "machines" && <Machines open={item} select={setItem} ask={setAsk} />}
+            {page === "automations" && <Automations />}
             {page === "ops" && <OpsLog />}
             {page === "account" && <Account ask={setAsk} />}
           </div>

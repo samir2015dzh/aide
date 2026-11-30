@@ -300,7 +300,8 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .acct-menu .mi:focus::before,.acct-menu .mi:hover::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}
 .acct-menu .mi .kbd{margin-left:auto}
 .acct-menu .msep{height:1px;background:var(--sep);margin:5px 8px}
-.vmenu{position:fixed;z-index:30;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--duration-fast) var(--ease-fluent)}
+/* Menus are drawn over sheets (z-index 46): a pop-up button in a sheet opens its menu on top (工单 #189). */
+.vmenu{position:fixed;z-index:47;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--duration-fast) var(--ease-fluent)}
 .vmenu .mi{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:var(--size-row);padding:0 10px;border:0;border-radius:var(--radius-menu-item);background:none;text-align:left;outline:none;white-space:nowrap;color:var(--l1)}
 .vmenu .mi:focus,.vmenu .mi.open,.vmenu .mi:hover{background:var(--surface-hover);color:var(--l1)}
 .vmenu .mi:is(:focus,.open,:hover)::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}

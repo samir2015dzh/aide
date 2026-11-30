@@ -1,5 +1,6 @@
 import { useLayoutEffect } from "react";
 import { AddDeviceSheet, AddMachineSheet, AddProjectSheet } from "./sheets/Add";
+import { AutomationSheet } from "./sheets/Automation";
 import { ConfirmSheet } from "./sheets/Confirm";
 import { PersonaSheet } from "./sheets/Contacts";
 import { DeleteRoomSheet, NewRoomSheet } from "./bots/Rooms";
@@ -17,7 +18,7 @@ import "./sheets/sheets.css";
 // Sheets over the window: connect an agent, start a session, add machine/project/device, scope, an agent's wake, confirm, erase everything, turning Her off. One at a time, in st.sheet (the app
 // menu's commands open them through commands.ts).
 
-const widths: Record<Sheet["kind"], number> = { newGrant: 620, addMachine: 560, addProject: 540, newSession: 600, persona: 600, newRoom: 620, addDevice: 520, scope: 560, agentScope: 520, wake: 480, confirm: 440, fork: 520, erase: 520, deleteRoom: 480 };
+const widths: Record<Sheet["kind"], number> = { newGrant: 620, addMachine: 560, addProject: 540, newSession: 600, persona: 600, newRoom: 620, addDevice: 520, scope: 560, agentScope: 520, wake: 480, confirm: 440, fork: 520, erase: 520, deleteRoom: 480, automation: 580 };
 
 export function SheetHost() {
   const st = useStore();
@@ -72,6 +73,8 @@ function Body({ sheet }: { sheet: Sheet }) {
       return <ForkSheet sheet={sheet} />;
     case "erase":
       return <EraseSheet />;
+    case "automation":
+      return <AutomationSheet entry={sheet.entry} zones={sheet.zones} />;
     case "deleteRoom":
       return <DeleteRoomSheet machineId={sheet.machineId} roomId={sheet.roomId} name={sheet.name} members={sheet.members} />;
   }

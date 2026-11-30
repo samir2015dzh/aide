@@ -9,7 +9,8 @@
     "account": "Account & Devices",
     "machinesOnly": "This Mac",
     "machinesOnly_win": "This PC",
-    "accountOnly": "Account"
+    "accountOnly": "Account",
+    "automations": "Automations"
   },
   "expiringSoon": "{{count}} expiring soon",
   "back": "Back to {{page}}",
@@ -293,5 +294,50 @@
     "allRead": "all read",
     "waitingCount_one": "{{count}} waiting",
     "waitingCount_other": "{{count}} waiting"
+  },
+  "automations": {
+    "head": "Automations",
+    "new": "New Automation",
+    "none": "No automations yet. An automation starts a new session of yours with its prompt on a schedule: every hour, every day, every weekday or once a week.",
+    "loading": "Reading each machine's automations…",
+    "unreachable": "Not listed: {{machines}} can't be reached now.",
+    "note": "Each runs on its machine's own local time, as a session of yours titled 「定时：…」. A run due while Aide isn't running on its machine is not caught up; one due while its last session is still at work is skipped.",
+    "runNow": "Run Once",
+    "edit": "Edit",
+    "delete": "Delete",
+    "enabled": "{{name}} on",
+    "turnedOn": "Turned {{name}} on.",
+    "turnedOff": "Turned {{name}} off.",
+    "ran": "{{name}} started its session.",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteMessage": "It runs no more. The sessions it started stay.",
+    "deleted": "Deleted {{name}}.",
+    "last": {
+      "never": "Never run",
+      "started": "Ran {{when}}",
+      "failed": "Didn't start {{when}}: {{error}}",
+      "missed": "Missed {{when}}: Aide wasn't running on its machine",
+      "skipped": "Skipped {{when}}: its last session was still at work"
+    },
+    "manual": "(run once)",
+    "openSession": "Open Session",
+    "next": "Next: {{when}}",
+    "off": "Off",
+    "when": {
+      "hourly": "Every hour at :{{minute}}",
+      "daily": "Every day at {{time}}",
+      "weekdays": "Weekdays at {{time}}",
+      "weekly": "Every {{day}} at {{time}}",
+      "none": "No schedule"
+    },
+    "days": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
   }
 }

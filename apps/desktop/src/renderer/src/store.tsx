@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ErrorReasonSchema, type Client, type Device, type GetStatusResponse, type Machine, type Project, type Unreachable, type Wake } from "@aide/proto/local";
+import { ErrorReasonSchema, type AutomationEntry, type AutomationZone, type Client, type Device, type GetStatusResponse, type Machine, type Project, type Unreachable, type Wake } from "@aide/proto/local";
 import type { Session } from "@aide/proto/session";
 import { sessionView, stateLimitsOf, unreachableMachines, withKnownState, type SessionFilter, type SessionView, type StateLimits } from "@aide/core";
 import type { Peek } from "./layout";
@@ -75,6 +75,8 @@ export type Sheet =
   | { kind: "fork"; sessionId: string; turn: number; prompt: string }
   /** Erase Everything (docs/erase-everything.md). */
   | { kind: "erase" }
+  /** Making an automation (工单 #189), or changing the one given; zones: each machine's time zone, which schedules are in. */
+  | { kind: "automation"; entry?: AutomationEntry; zones: AutomationZone[] }
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */
   | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] };
 

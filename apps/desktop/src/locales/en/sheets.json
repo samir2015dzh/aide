@@ -224,5 +224,37 @@
     "none": "No project on this machine yet.",
     "save": "Save",
     "saved": "Saved what {{name}} can use."
+  },
+  "automation": {
+    "newTitle": "New Automation",
+    "editTitle": "Edit Automation",
+    "sub": "A prompt the machine starts as a new session of yours on a schedule, in the project's own workspace, with the machine's settings for the agent.",
+    "name": "Name",
+    "namePlaceholder": "Morning report",
+    "machine": "Machine",
+    "project": "Project",
+    "agent": "Agent",
+    "noProjects": "{{machine}} has no project yet.",
+    "noAgents": "No coding agent is ready on {{machine}}.",
+    "noMachines": "No machine is online.",
+    "repeat": "Repeat",
+    "kinds": {
+      "hourly": "Hourly",
+      "daily": "Daily",
+      "weekdays": "Weekdays",
+      "weekly": "Weekly"
+    },
+    "time": "Time",
+    "minute": "Minute past the hour",
+    "day": "Day",
+    "zone": "On {{machine}}'s own clock: {{zone}}.",
+    "prompt": "Prompt",
+    "promptPlaceholder": "What {{agent}} should do each time",
+    "offNote": "It is made turned off: run it once to try it, then turn it on in the list.",
+    "create": "Create",
+    "save": "Save",
+    "saving": "Saving…",
+    "created": "Made {{name}}, turned off.",
+    "saved": "Saved {{name}}."
   }
 }

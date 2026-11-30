@@ -138,6 +138,18 @@ const (
 	// MachineAdminServiceReadAntigravitySessionProcedure is the fully-qualified name of the
 	// MachineAdminService's ReadAntigravitySession RPC.
 	MachineAdminServiceReadAntigravitySessionProcedure = "/aide.machine.v1.MachineAdminService/ReadAntigravitySession"
+	// MachineAdminServiceListAutomationsProcedure is the fully-qualified name of the
+	// MachineAdminService's ListAutomations RPC.
+	MachineAdminServiceListAutomationsProcedure = "/aide.machine.v1.MachineAdminService/ListAutomations"
+	// MachineAdminServiceSaveAutomationProcedure is the fully-qualified name of the
+	// MachineAdminService's SaveAutomation RPC.
+	MachineAdminServiceSaveAutomationProcedure = "/aide.machine.v1.MachineAdminService/SaveAutomation"
+	// MachineAdminServiceDeleteAutomationProcedure is the fully-qualified name of the
+	// MachineAdminService's DeleteAutomation RPC.
+	MachineAdminServiceDeleteAutomationProcedure = "/aide.machine.v1.MachineAdminService/DeleteAutomation"
+	// MachineAdminServiceRunAutomationProcedure is the fully-qualified name of the
+	// MachineAdminService's RunAutomation RPC.
+	MachineAdminServiceRunAutomationProcedure = "/aide.machine.v1.MachineAdminService/RunAutomation"
 	// MachineAdminServiceListHeldMessagesProcedure is the fully-qualified name of the
 	// MachineAdminService's ListHeldMessages RPC.
 	MachineAdminServiceListHeldMessagesProcedure = "/aide.machine.v1.MachineAdminService/ListHeldMessages"
@@ -703,6 +715,21 @@ type MachineAdminServiceClient interface {
 	// One of them and a page of its conversation, as session events. Read
 	// only. Owner only.
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
+	// The owner's automations on this machine (工单 #189;
+	// docs/automations.md): a prompt the machine starts as a new session of
+	// the owner's on a schedule, in the machine's own local time. Owner
+	// only, as are the three below.
+	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
+	// Adds an automation (no automation_id; it is created turned off,
+	// whatever enabled says) or changes one: its project must be here and
+	// allow its agent, its prompt must not be empty and its schedule's
+	// fields must be in range.
+	SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v1.SaveAutomationResponse, error)
+	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v1.DeleteAutomationResponse, error)
+	// Runs one now, turned on or not ("试跑一次"): starts its session as a
+	// scheduled run would, and records the run. FAILED_PRECONDITION while
+	// the session of its last run is still at work.
+	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -929,6 +956,30 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
 			connect.WithClientOptions(opts...),
 		),
+		listAutomations: connect.NewClient[v1.ListAutomationsRequest, v1.ListAutomationsResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListAutomationsProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListAutomations")),
+			connect.WithClientOptions(opts...),
+		),
+		saveAutomation: connect.NewClient[v1.SaveAutomationRequest, v1.SaveAutomationResponse](
+			httpClient,
+			baseURL+MachineAdminServiceSaveAutomationProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("SaveAutomation")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAutomation: connect.NewClient[v1.DeleteAutomationRequest, v1.DeleteAutomationResponse](
+			httpClient,
+			baseURL+MachineAdminServiceDeleteAutomationProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("DeleteAutomation")),
+			connect.WithClientOptions(opts...),
+		),
+		runAutomation: connect.NewClient[v1.RunAutomationRequest, v1.RunAutomationResponse](
+			httpClient,
+			baseURL+MachineAdminServiceRunAutomationProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("RunAutomation")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+MachineAdminServiceListHeldMessagesProcedure,
@@ -1043,6 +1094,10 @@ type machineAdminServiceClient struct {
 	continueClaudeSession   *connect.Client[v1.ContinueClaudeSessionRequest, v1.ContinueClaudeSessionResponse]
 	listAntigravitySessions *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
 	readAntigravitySession  *connect.Client[v1.ReadAntigravitySessionRequest, v1.ReadAntigravitySessionResponse]
+	listAutomations         *connect.Client[v1.ListAutomationsRequest, v1.ListAutomationsResponse]
+	saveAutomation          *connect.Client[v1.SaveAutomationRequest, v1.SaveAutomationResponse]
+	deleteAutomation        *connect.Client[v1.DeleteAutomationRequest, v1.DeleteAutomationResponse]
+	runAutomation           *connect.Client[v1.RunAutomationRequest, v1.RunAutomationResponse]
 	listHeldMessages        *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage      *connect.Client[v1.ReleaseHeldMessageRequest, v1.ReleaseHeldMessageResponse]
 	setDSHTakeover          *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
@@ -1284,6 +1339,42 @@ func (c *machineAdminServiceClient) ReadAntigravitySession(ctx context.Context, 
 	return nil, err
 }
 
+// ListAutomations calls aide.machine.v1.MachineAdminService.ListAutomations.
+func (c *machineAdminServiceClient) ListAutomations(ctx context.Context, req *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {
+	response, err := c.listAutomations.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SaveAutomation calls aide.machine.v1.MachineAdminService.SaveAutomation.
+func (c *machineAdminServiceClient) SaveAutomation(ctx context.Context, req *v1.SaveAutomationRequest) (*v1.SaveAutomationResponse, error) {
+	response, err := c.saveAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteAutomation calls aide.machine.v1.MachineAdminService.DeleteAutomation.
+func (c *machineAdminServiceClient) DeleteAutomation(ctx context.Context, req *v1.DeleteAutomationRequest) (*v1.DeleteAutomationResponse, error) {
+	response, err := c.deleteAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RunAutomation calls aide.machine.v1.MachineAdminService.RunAutomation.
+func (c *machineAdminServiceClient) RunAutomation(ctx context.Context, req *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error) {
+	response, err := c.runAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListHeldMessages calls aide.machine.v1.MachineAdminService.ListHeldMessages.
 func (c *machineAdminServiceClient) ListHeldMessages(ctx context.Context, req *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {
 	response, err := c.listHeldMessages.CallUnary(ctx, connect.NewRequest(req))
@@ -1496,6 +1587,21 @@ type MachineAdminServiceHandler interface {
 	// One of them and a page of its conversation, as session events. Read
 	// only. Owner only.
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
+	// The owner's automations on this machine (工单 #189;
+	// docs/automations.md): a prompt the machine starts as a new session of
+	// the owner's on a schedule, in the machine's own local time. Owner
+	// only, as are the three below.
+	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
+	// Adds an automation (no automation_id; it is created turned off,
+	// whatever enabled says) or changes one: its project must be here and
+	// allow its agent, its prompt must not be empty and its schedule's
+	// fields must be in range.
+	SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v1.SaveAutomationResponse, error)
+	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v1.DeleteAutomationResponse, error)
+	// Runs one now, turned on or not ("试跑一次"): starts its session as a
+	// scheduled run would, and records the run. FAILED_PRECONDITION while
+	// the session of its last run is still at work.
+	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1718,6 +1824,30 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceListAutomationsHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListAutomationsProcedure,
+		svc.ListAutomations,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListAutomations")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceSaveAutomationHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceSaveAutomationProcedure,
+		svc.SaveAutomation,
+		connect.WithSchema(machineAdminServiceMethods.ByName("SaveAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceDeleteAutomationHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceDeleteAutomationProcedure,
+		svc.DeleteAutomation,
+		connect.WithSchema(machineAdminServiceMethods.ByName("DeleteAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceRunAutomationHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceRunAutomationProcedure,
+		svc.RunAutomation,
+		connect.WithSchema(machineAdminServiceMethods.ByName("RunAutomation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -1854,6 +1984,14 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReadAntigravitySessionProcedure:
 			machineAdminServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListAutomationsProcedure:
+			machineAdminServiceListAutomationsHandler.ServeHTTP(w, r)
+		case MachineAdminServiceSaveAutomationProcedure:
+			machineAdminServiceSaveAutomationHandler.ServeHTTP(w, r)
+		case MachineAdminServiceDeleteAutomationProcedure:
+			machineAdminServiceDeleteAutomationHandler.ServeHTTP(w, r)
+		case MachineAdminServiceRunAutomationProcedure:
+			machineAdminServiceRunAutomationHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListHeldMessagesProcedure:
 			machineAdminServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReleaseHeldMessageProcedure:
@@ -1989,6 +2127,22 @@ func (UnimplementedMachineAdminServiceHandler) ListAntigravitySessions(context.C
 
 func (UnimplementedMachineAdminServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ReadAntigravitySession is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListAutomations is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) SaveAutomation(context.Context, *v1.SaveAutomationRequest) (*v1.SaveAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.SaveAutomation is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v1.DeleteAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.DeleteAutomation is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.RunAutomation is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

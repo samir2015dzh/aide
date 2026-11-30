@@ -205,6 +205,8 @@ type Machine struct {
 	customMu sync.RWMutex
 	customs  customAgents
 	custom   map[string]provider.Provider
+	// autos is the owner's automations' scheduler (automations.go).
+	autos automations
 }
 
 const (
@@ -729,6 +731,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveHeld(ctx)
 	go n.roomWatch(ctx)
 	go n.archiveWatch(ctx)
+	go n.automationLoop(ctx)
 	if n.cfg.ModelCatalogSync && n.catalog != nil {
 		go n.catalog.Run(ctx)
 	}

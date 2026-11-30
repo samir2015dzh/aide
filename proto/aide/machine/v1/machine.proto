@@ -871,6 +871,29 @@ service MachineAdminService {
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (ReadAntigravitySessionResponse) {
     option (aide.options.v1.access) = ACCESS_READ;
   }
+  // The owner's automations on this machine (工单 #189;
+  // docs/automations.md): a prompt the machine starts as a new session of
+  // the owner's on a schedule, in the machine's own local time. Owner
+  // only, as are the three below.
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Adds an automation (no automation_id; it is created turned off,
+  // whatever enabled says) or changes one: its project must be here and
+  // allow its agent, its prompt must not be empty and its schedule's
+  // fields must be in range.
+  rpc SaveAutomation(SaveAutomationRequest) returns (SaveAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (DeleteAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Runs one now, turned on or not ("试跑一次"): starts its session as a
+  // scheduled run would, and records the run. FAILED_PRECONDITION while
+  // the session of its last run is still at work.
+  rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // Messages held for the owner before they reach a session
   // (docs/agent-messages.md §15.5): from an agent let in less than 7 days
   // ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1462,6 +1485,116 @@ message ReadAntigravitySessionResponse {
   repeated aide.session.v1.SessionEvent events = 2;
   bool has_more_before = 3;
   bool has_more_after = 4;
+}
+
+// AutomationSchedule is when an automation runs, in the machine's local
+// time zone (ListAutomationsResponse.time_zone).
+message AutomationSchedule {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Every hour at minute.
+    KIND_HOURLY = 1;
+    // Every day at hour:minute.
+    KIND_DAILY = 2;
+    // Monday to Friday at hour:minute.
+    KIND_WEEKDAYS = 3;
+    // On weekday at hour:minute.
+    KIND_WEEKLY = 4;
+  }
+  Kind kind = 1;
+  // 0 to 59.
+  uint32 minute = 2;
+  // 0 to 23; not for hourly.
+  uint32 hour = 3;
+  // 0 (Sunday) to 6 (Saturday); weekly only.
+  uint32 weekday = 4;
+}
+
+// AutomationRun is what became of an automation's run.
+message AutomationRun {
+  enum Outcome {
+    OUTCOME_UNSPECIFIED = 0;
+    // Its session started (session_id).
+    OUTCOME_STARTED = 1;
+    // Its session could not start (error says why); it is not tried again
+    // before its next run.
+    OUTCOME_FAILED = 2;
+    // It was due while aided was not running (or the computer slept); it
+    // is not caught up.
+    OUTCOME_MISSED = 3;
+    // It was due while the session of its run before was still at work
+    // (one run at a time): error says so.
+    OUTCOME_SKIPPED = 4;
+  }
+  // When it ran; for a missed run, when it was due.
+  google.protobuf.Timestamp at = 1;
+  string session_id = 2;
+  Outcome outcome = 3;
+  string error = 4;
+  // Run now by the owner, not by its schedule.
+  bool manual = 5;
+}
+
+// Automation is a prompt a machine starts as a new session of the owner's
+// on a schedule (docs/automations.md), in the project's own workspace
+// (a worktree, or in place), with the project's and the machine's
+// defaults for what it leaves unset. Its sessions are titled "定时：<name>".
+message Automation {
+  string automation_id = 1;
+  string name = 2;
+  string project_id = 3;
+  string agent = 4;
+  // Unset: the machine's default for the agent, else the agent's own.
+  string model = 5;
+  string effort = 6;
+  string mode = 7;
+  string prompt = 8;
+  AutomationSchedule schedule = 9;
+  bool enabled = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  // The machine's: its last run (unset before the first), and when it
+  // runs next (unset while turned off). Ignored by SaveAutomation.
+  AutomationRun last_run = 13;
+  google.protobuf.Timestamp next_run_at = 14;
+  // The session of its last run that started (kept when later runs are
+  // missed, failed or skipped): a run is skipped while it is at work.
+  string last_session_id = 15;
+}
+
+message ListAutomationsRequest {}
+
+message ListAutomationsResponse {
+  // Oldest first.
+  repeated Automation automations = 1;
+  // The machine's local time zone, which the schedules are in (an IANA
+  // name where the machine knows one, else its abbreviation).
+  string time_zone = 2;
+  // Its offset from UTC now, in seconds.
+  int32 utc_offset_seconds = 3;
+}
+
+message SaveAutomationRequest {
+  Automation automation = 1;
+}
+
+message SaveAutomationResponse {
+  Automation automation = 1;
+}
+
+message DeleteAutomationRequest {
+  string automation_id = 1;
+}
+
+message DeleteAutomationResponse {}
+
+message RunAutomationRequest {
+  string automation_id = 1;
+}
+
+message RunAutomationResponse {
+  Automation automation = 1;
+  aide.session.v1.Session session = 2;
 }
 
 message ListExecLogRequest {}
