@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Client, Machine } from "@aide/proto/local";
 import { AgentLoginState } from "@aide/proto/machine";
 import { agentName, AgentLogo } from "@aide/ui";
-import { agoText, clientCategory, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
+import { agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
 import { Install } from "./dsh/DSHSessions";
 import { local } from "./api";
 import { GrantAvatar } from "./components";
@@ -179,6 +179,8 @@ function Fix({ r, m, recheck }: { r: ConnRow; m: Machine; recheck: () => void })
       return <p className="conn-fix">{t("conn.fixClaudeCLI")}</p>;
     case "claudeLogin":
       return <ClaudeLogin m={m} waiting={r.state === "checking"} />;
+    case "agentLogin":
+      return <AgentLogin m={m} agent={r.agent} waiting={r.state === "checking"} />;
     case "signIn":
       // Claude Desktop signs in only in its own window (工单 #118): on this computer Aide can open it, no more.
       return r.id === "claude-desktop" && m.local ? (
@@ -202,17 +204,27 @@ export const claudeLoginWaiting = (m: Machine) => m.status?.agents.find((a) => a
  * machine's own report.
  */
 export function ClaudeLogin({ m, waiting }: { m: Machine; waiting: boolean }) {
+  return <AgentLogin m={m} agent="claude" waiting={waiting} />;
+}
+
+/**
+ * Signing an agent in from Aide on m: Claude Code's command line (above), or Antigravity's ACP server (工单 #183), whose
+ * sign-in finishes in the browser on that computer and takes no code back (AgentLogin.noCode): the button is all the
+ * owner does before signing in there; Aide never sees the account or the token.
+ */
+export function AgentLogin({ m, agent, waiting }: { m: Machine; agent: string; waiting: boolean }) {
   const { t } = useTranslation("common");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
-  const login = m.status?.agents.find((a) => a.name === "claude")?.login;
+  const login = m.status?.agents.find((a) => a.name === agent)?.login;
   const url = waiting ? login?.url ?? "" : "";
+  const browser = agent !== "claude"; // finishes in the browser on that computer: no code to give back
   const go = (cancel: boolean, given = "") => {
     setBusy(true);
     setError("");
-    local.startMachineAgentLogin({ machineId: m.machineId, agent: "claude", cancel, code: given }).then(
+    local.startMachineAgentLogin({ machineId: m.machineId, agent, cancel, code: given }).then(
       () => (setBusy(false), given && setCode("")),
       (e) => (setError(errorText(e)), setBusy(false)),
     );
@@ -225,7 +237,7 @@ export function ClaudeLogin({ m, waiting }: { m: Machine; waiting: boolean }) {
           <code className="am-chip sel-text conn-login-url">{url}</code>
           <button className="btn sm primary" onClick={() => window.aide?.openExternal(url)}>{t("conn.loginOpen")}</button>
           <button className="btn sm" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true))}>{copied ? t("conn.loginCopied") : t("conn.loginCopy")}</button>
-          {!login?.codeSent && (
+          {!login?.codeSent && !browser && !login?.noCode && (
             <form className="conn-login-code" onSubmit={(e) => (e.preventDefault(), code.trim() && go(false, code.trim()))}>
               <input className="field" aria-label={t("conn.loginCode")} placeholder={t("conn.loginCodePlaceholder")} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />
               <button className="btn sm primary" type="submit" disabled={busy || !code.trim()}>{t("conn.loginSend")}</button>
@@ -236,9 +248,11 @@ export function ClaudeLogin({ m, waiting }: { m: Machine; waiting: boolean }) {
       {waiting ? (
         <button className="btn sm" disabled={busy} onClick={() => go(true)}>{t("conn.loginCancel")}</button>
       ) : (
-        <button className="btn sm primary" disabled={busy || !(m.online || m.local)} onClick={() => go(false)}>{t("conn.loginOn", { where })}</button>
+        <button className="btn sm primary" disabled={busy || !(m.online || m.local)} onClick={() => go(false)}>
+          {browser ? t("conn.loginAgentOn", { agent: codingAgentTitle(agent), where }) : t("conn.loginOn", { where })}
+        </button>
       )}
-      {!waiting && <span className="muted">{t("conn.loginNote", { where })}</span>}
+      {!waiting && <span className="muted">{browser ? t("conn.loginBrowserNote", { where, agent: codingAgentTitle(agent) }) : t("conn.loginNote", { where })}</span>}
       {error && <span className="err" role="alert">{error}</span>}
     </div>
   );

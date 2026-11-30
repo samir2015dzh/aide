@@ -244,7 +244,8 @@
     "dshModelGroup": "{{provider}}：{{models}}",
     "listSeparator": "、",
     "andMore": " 等 {{count}} 个",
-    "agentSignedOutSeen": "{{agent}} 上次在 Aide 里运行时说它没登录（{{why}}）：可以在连接页点「运行测试」再验一次。"
+    "agentSignedOutSeen": "{{agent}} 上次在 Aide 里运行时说它没登录（{{why}}）：可以在连接页点「运行测试」再验一次。",
+    "loginBrowserHint": "正在登录：在这台电脑的浏览器里完成 Google 账号授权，完成后 Aide 会自己确认。15 分钟内有效。"
   },
   "roster": {
     "online": "在线",

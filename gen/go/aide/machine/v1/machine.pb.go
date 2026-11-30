@@ -2816,7 +2816,11 @@ type AgentLogin struct {
 	Url string `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
 	// The code the owner pasted from the page that address leads to has been
 	// given to the sign-in; it is checking it.
-	CodeSent      bool `protobuf:"varint,6,opt,name=code_sent,json=codeSent,proto3" json:"code_sent,omitempty"`
+	CodeSent bool `protobuf:"varint,6,opt,name=code_sent,json=codeSent,proto3" json:"code_sent,omitempty"`
+	// It finishes in the browser and takes no code back (工单 #183:
+	// Antigravity's, whose ACP server talks on its stdin): the address is
+	// opened in a browser on that machine, where the page comes back to it.
+	NoCode        bool `protobuf:"varint,7,opt,name=no_code,json=noCode,proto3" json:"no_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2889,6 +2893,13 @@ func (x *AgentLogin) GetUrl() string {
 func (x *AgentLogin) GetCodeSent() bool {
 	if x != nil {
 		return x.CodeSent
+	}
+	return false
+}
+
+func (x *AgentLogin) GetNoCode() bool {
+	if x != nil {
+		return x.NoCode
 	}
 	return false
 }
@@ -9812,7 +9823,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x06resume\x18\n" +
 	" \x01(\bR\x06resume\x12\x16\n" +
 	"\x06images\x18\v \x01(\bR\x06images\x12\x14\n" +
-	"\x05audio\x18\f \x01(\bR\x05audio\"\xfd\x01\n" +
+	"\x05audio\x18\f \x01(\bR\x05audio\"\x96\x02\n" +
 	"\n" +
 	"AgentLogin\x126\n" +
 	"\x05state\x18\x01 \x01(\x0e2 .aide.machine.v1.AgentLoginStateR\x05state\x12\x16\n" +
@@ -9821,7 +9832,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
 	"\bended_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x10\n" +
 	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1b\n" +
-	"\tcode_sent\x18\x06 \x01(\bR\bcodeSent\"Z\n" +
+	"\tcode_sent\x18\x06 \x01(\bR\bcodeSent\x12\x17\n" +
+	"\ano_code\x18\a \x01(\bR\x06noCode\"Z\n" +
 	"\x16StartAgentLoginRequest\x12\x14\n" +
 	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x16\n" +
 	"\x06cancel\x18\x02 \x01(\bR\x06cancel\x12\x12\n" +

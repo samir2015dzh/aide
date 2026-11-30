@@ -242,6 +242,10 @@ func (n *Machine) truthfulCapabilities(name string, p provider.Provider, info pr
 		caps.SelectMode = caps.SelectMode || len(info.Modes) > 0
 		caps.SelectEffort = caps.SelectEffort || slices.ContainsFunc(info.Models, func(m provider.Model) bool { return len(m.Efforts) > 0 })
 	}
+	// Antigravity's ACP server signs in from Aide (工单 #183, startACPLogin).
+	if name == "antigravity" {
+		caps.LoginInAide = true
+	}
 	// Keep rollback capability strictly aligned with CanRollbackConversation (#113).
 	if rc, ok := p.(interface{ CanRollbackConversation() (bool, string) }); ok {
 		canRB, _ := rc.CanRollbackConversation()

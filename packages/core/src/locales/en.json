@@ -253,7 +253,8 @@
     "dshModelGroup": "{{provider}}: {{models}}",
     "listSeparator": ", ",
     "andMore": " and {{count}} more",
-    "agentSignedOutSeen": "When {{agent}} last ran in Aide it said it isn’t signed in ({{why}}): Run Test on its Connect page checks again."
+    "agentSignedOutSeen": "When {{agent}} last ran in Aide it said it isn’t signed in ({{why}}): Run Test on its Connect page checks again.",
+    "loginBrowserHint": "Signing in: finish allowing it with your Google account in the browser on that computer; Aide checks by itself once you have. Good for 15 minutes."
   },
   "roster": {
     "online": "Online",

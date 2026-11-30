@@ -394,7 +394,9 @@
     "aideClientOnline": "Connected to your account now",
     "aideClientSeen": "Last connected {{when}}",
     "aideClientNever": "Not connected yet",
-    "aideClientNote": "Aide’s command line on this machine is logged in to your account as “{{label}}”: a connection of this device, not an agent, so it is not on the bot roster."
+    "aideClientNote": "Aide’s command line on this machine is logged in to your account as “{{label}}”: a connection of this device, not an agent, so it is not on the bot roster.",
+    "loginAgentOn": "Sign In to {{agent}}",
+    "loginBrowserNote": "Starts {{agent}}’s sign-in on {{where}}: its Google sign-in page opens in that computer’s browser, where you sign in and allow it — no terminal needed. Aide never sees the account or the token."
   },
   "category": {
     "label": "Kind",
