@@ -143,7 +143,7 @@ function template(): MenuItemConstructorOptions[] {
         item("nextAttention", t("view.nextAttention"), "nextAttention", main, { accelerator: "CmdOrCtrl+2" }),
         item("nextActive", t("view.nextActive"), "nextActive", main, { accelerator: "CmdOrCtrl+3" }),
         sep,
-        item("toggleInspector", s?.inspector === false ? t("view.showInspector") : t("view.hideInspector"), "toggleInspector", !!s, { accelerator: platformKeys[platform.token].toggleInspector }),
+        item("toggleInspector", s?.inspector === false ? t("view.showInspector") : t("view.hideInspector"), "toggleInspector", !!s && s.canToggleInspector, { accelerator: platformKeys[platform.token].toggleInspector }),
         sep,
         item("toggleSidebar", st.sidebar ? t("view.hideSidebar") : t("view.showSidebar"), "toggleSidebar", main, { accelerator: platformKeys[platform.token].toggleSidebar }),
         { role: "togglefullscreen", label: t("view.fullScreen") },

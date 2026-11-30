@@ -1,7 +1,7 @@
 import { expect, test, type ElectronApplication } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 import type { TrayView } from "../src/shared/bridge";
-import { cli, fixture, launch, snap, sessionList } from "./app";
+import { cli, fixture, launch, openFromSearch, snap, sessionList } from "./app";
 
 // The native shell: the app menu, the menu bar panel and notifications, as
 // the person uses them. Menu items are clicked through Electron's own menu
@@ -37,11 +37,18 @@ test("the app menu drives the main window", async () => {
   await (await row("写 hello")).click();
   await expect(page.getByRole("heading", { name: "写 hello" })).toBeVisible();
   await expect.poll(() => menuItem(app, "overview")).toMatchObject({ checked: false, enabled: true });
+  // Beside the task column there is no list on the right (工单 #193), so nothing for 显示/隐藏检查器 to do: greyed (工单 #194).
+  await expect.poll(() => menuItem(app, "toggleInspector")).toMatchObject({ enabled: false });
 
   // 显示 → 概览 (⌘1)
   await clickMenu(app, "overview");
   await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
   await expect.poll(() => menuItem(app, "overview")).toMatchObject({ checked: true });
+  // Opened from the search, the session has its own list on the right: the item works again.
+  await openFromSearch(page, "写 hello");
+  await expect.poll(() => menuItem(app, "toggleInspector")).toMatchObject({ enabled: true });
+  await clickMenu(app, "overview");
+  await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
 
   // ⌘K: the search palette
   await clickMenu(app, "search");

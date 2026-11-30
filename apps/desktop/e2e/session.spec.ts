@@ -268,6 +268,17 @@ test("the session's settings are in a menu with what a glance needs; its list is
   await machineSettings.waitForLoadState();
   expect(machineSettings.url()).toMatch(/#settings\/machines\/.+/);
   await machineSettings.close();
+  // Its checkpoints, one a turn (工单 #194): when, in the words of a time ("刚刚", not hours since 1970), each row as
+  // tall as its two lines, none over the next.
+  const cps = page.getByRole("complementary", { name: "检查点" }).getByTestId("checkpoint-row");
+  await expect(cps).toHaveCount(2);
+  await expect(cps.first()).toContainText(/第 2 轮 · (刚刚|\d+ 分钟前)/);
+  await expect(cps.first()).not.toContainText(/\d{3,}:\d\d/);
+  const cpBoxes = await cps.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inner: el.scrollHeight }; }));
+  for (const [i, b] of cpBoxes.entries()) {
+    expect(b.inner).toBeLessThanOrEqual(b.bottom - b.top + 1);
+    if (i > 0) expect(b.top).toBeGreaterThanOrEqual(cpBoxes[i - 1].bottom - 1);
+  }
   await snap(page, "session-info");
   // Esc puts the menu away; the list stays, the conversation keeping clear of it.
   await page.keyboard.press("Escape");

@@ -413,6 +413,12 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .insp-facts .dim{color:var(--l2)}
 .insp-facts .av{width:16px;height:16px;font-size:9px;flex:none}
 .insp-facts .ic{color:var(--l2);width:16px;height:16px}
+/* A checkpoint is two lines (its turn, time and change; the prompt it answered), so its row is as tall as they are
+   rather than a fact's 30px, and the prompt is cut to one line (工单 #194). */
+.insp-facts li.cp-row{height:auto;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.cp-row .cp-text{min-width:0;flex:1}
+.cp-row .cp-head,.cp-row .cp-excerpt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-row .btn{flex:none}
 .insp-facts .insp-pick{display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:30px;margin:0 -6px;padding:0 6px;border:0;border-radius:var(--radius-control);background:none;color:inherit;font:inherit;text-align:left;transition:background-color var(--duration-fast) var(--ease-fluent)}
 .insp-facts .insp-pick:hover,.insp-facts .insp-pick[aria-expanded=true]{background:var(--surface-hover)}
 .insp-facts .insp-pick>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

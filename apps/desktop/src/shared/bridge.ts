@@ -169,6 +169,8 @@ export type MenuState = {
     archivable: boolean;
     archived: boolean;
     inspector: boolean;
+    /** Whether there is a list on the right to show or hide: none while the task column is open. */
+    canToggleInspector: boolean;
     /** Its grant (client id and label) and project, for Show Only Sessions by/in “…”. */
     grant: string;
     grantLabel: string;

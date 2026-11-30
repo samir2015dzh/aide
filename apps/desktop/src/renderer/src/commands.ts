@@ -31,6 +31,8 @@ export function useCommands(listed = false) {
           archivable: isArchivable(s),
           archived: s.status === SessionStatus.ARCHIVED,
           inspector: !listed && layoutOf({ ...st, listed }).card !== "hidden",
+          // With the task column beside the session there is no list on the right to show (工单 #194).
+          canToggleInspector: !listed,
           grant: s.createdBy,
           grantLabel: grantLabel(st, s),
           project: s.projectId,

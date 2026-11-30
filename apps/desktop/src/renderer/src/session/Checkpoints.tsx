@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type ListCheckpointsResponse, type Session } from "@aide/proto/session";
-import { clockText, dateOf, displayTitle } from "@aide/core";
+import { agoText, dateOf, displayTitle } from "@aide/core";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { useStore } from "../store";
@@ -83,7 +83,7 @@ export function Checkpoints({ s, data, setData }: { s: Session; data: ListCheckp
           {data.checkpoints.length === 0 ? (
             <p className="dim">{t("checkpoints.empty")}</p>
           ) : (
-            <ul className="insp-facts">
+            <ul className="insp-facts cp-list">
               {[...data.checkpoints].reverse().map((cp) => {
                 const at = cp.createdAt ? dateOf(cp.createdAt) : undefined;
                 const diff = cp.diffStat;
@@ -92,14 +92,14 @@ export function Checkpoints({ s, data, setData }: { s: Session; data: ListCheckp
                   : cp.changed ? t("checkpoints.changed") : t("checkpoints.unchanged");
                 const canGo = data.canRollback && idle && cp.turn < lastTurn;
                 return (
-                  <li key={cp.ref || cp.turn} style={{ alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div>
+                  <li key={cp.ref || cp.turn} className="cp-row" data-testid="checkpoint-row">
+                    <div className="cp-text">
+                      <div className="cp-head">
                         <b>{t("checkpoints.turn", { turn: cp.turn })}</b>
-                        {at && <span className="dim"> · {clockText(at.getTime())}</span>}
+                        {at && <span className="dim"> · {agoText(at, new Date())}</span>}
                         <span className="dim"> · {summary}</span>
                       </div>
-                      {cp.promptExcerpt && <div className="dim" title={cp.promptExcerpt}>{cp.promptExcerpt}</div>}
+                      {cp.promptExcerpt && <div className="dim cp-excerpt" title={cp.promptExcerpt}>{cp.promptExcerpt}</div>}
                     </div>
                     {cp.turn < lastTurn && (
                       <button
