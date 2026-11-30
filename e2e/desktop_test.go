@@ -208,6 +208,9 @@ esac
 				// Claude Code that answers a turn, resumed or not.
 				more = append(more, "LOCALAPPDATA="+local, "CLAUDE_CONFIG_DIR="+config, "AIDE_CLAUDE_BIN="+modelsClaude(t))
 			}
+			if name == "agysessions" { // Antigravity here, and the Antigravity app's own conversations (工单 #184)
+				more = append(more, agyAppWorld(t)...)
+			}
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)

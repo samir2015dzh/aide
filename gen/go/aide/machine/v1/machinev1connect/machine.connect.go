@@ -132,6 +132,12 @@ const (
 	// MachineAdminServiceContinueClaudeSessionProcedure is the fully-qualified name of the
 	// MachineAdminService's ContinueClaudeSession RPC.
 	MachineAdminServiceContinueClaudeSessionProcedure = "/aide.machine.v1.MachineAdminService/ContinueClaudeSession"
+	// MachineAdminServiceListAntigravitySessionsProcedure is the fully-qualified name of the
+	// MachineAdminService's ListAntigravitySessions RPC.
+	MachineAdminServiceListAntigravitySessionsProcedure = "/aide.machine.v1.MachineAdminService/ListAntigravitySessions"
+	// MachineAdminServiceReadAntigravitySessionProcedure is the fully-qualified name of the
+	// MachineAdminService's ReadAntigravitySession RPC.
+	MachineAdminServiceReadAntigravitySessionProcedure = "/aide.machine.v1.MachineAdminService/ReadAntigravitySession"
 	// MachineAdminServiceListHeldMessagesProcedure is the fully-qualified name of the
 	// MachineAdminService's ListHeldMessages RPC.
 	MachineAdminServiceListHeldMessagesProcedure = "/aide.machine.v1.MachineAdminService/ListHeldMessages"
@@ -688,6 +694,15 @@ type MachineAdminServiceClient interface {
 	// as Claude wrote it before. One already gone on with is that session.
 	// Owner only.
 	ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v1.ContinueClaudeSessionResponse, error)
+	// The conversations the Antigravity app keeps on this machine (工单
+	// #184; docs/antigravity-sessions.md), newest activity first: read from
+	// its own files (~/.gemini/antigravity), which nothing here writes; not
+	// the ACP server's, where Aide's sessions with Antigravity are. Owner
+	// only.
+	ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error)
+	// One of them and a page of its conversation, as session events. Read
+	// only. Owner only.
+	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -902,6 +917,18 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("ContinueClaudeSession")),
 			connect.WithClientOptions(opts...),
 		),
+		listAntigravitySessions: connect.NewClient[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListAntigravitySessionsProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListAntigravitySessions")),
+			connect.WithClientOptions(opts...),
+		),
+		readAntigravitySession: connect.NewClient[v1.ReadAntigravitySessionRequest, v1.ReadAntigravitySessionResponse](
+			httpClient,
+			baseURL+MachineAdminServiceReadAntigravitySessionProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+MachineAdminServiceListHeldMessagesProcedure,
@@ -1014,6 +1041,8 @@ type machineAdminServiceClient struct {
 	listClaudeSessions      *connect.Client[v1.ListClaudeSessionsRequest, v1.ListClaudeSessionsResponse]
 	readClaudeSession       *connect.Client[v1.ReadClaudeSessionRequest, v1.ReadClaudeSessionResponse]
 	continueClaudeSession   *connect.Client[v1.ContinueClaudeSessionRequest, v1.ContinueClaudeSessionResponse]
+	listAntigravitySessions *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
+	readAntigravitySession  *connect.Client[v1.ReadAntigravitySessionRequest, v1.ReadAntigravitySessionResponse]
 	listHeldMessages        *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage      *connect.Client[v1.ReleaseHeldMessageRequest, v1.ReleaseHeldMessageResponse]
 	setDSHTakeover          *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
@@ -1237,6 +1266,24 @@ func (c *machineAdminServiceClient) ContinueClaudeSession(ctx context.Context, r
 	return nil, err
 }
 
+// ListAntigravitySessions calls aide.machine.v1.MachineAdminService.ListAntigravitySessions.
+func (c *machineAdminServiceClient) ListAntigravitySessions(ctx context.Context, req *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error) {
+	response, err := c.listAntigravitySessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReadAntigravitySession calls aide.machine.v1.MachineAdminService.ReadAntigravitySession.
+func (c *machineAdminServiceClient) ReadAntigravitySession(ctx context.Context, req *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error) {
+	response, err := c.readAntigravitySession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListHeldMessages calls aide.machine.v1.MachineAdminService.ListHeldMessages.
 func (c *machineAdminServiceClient) ListHeldMessages(ctx context.Context, req *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {
 	response, err := c.listHeldMessages.CallUnary(ctx, connect.NewRequest(req))
@@ -1440,6 +1487,15 @@ type MachineAdminServiceHandler interface {
 	// as Claude wrote it before. One already gone on with is that session.
 	// Owner only.
 	ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v1.ContinueClaudeSessionResponse, error)
+	// The conversations the Antigravity app keeps on this machine (工单
+	// #184; docs/antigravity-sessions.md), newest activity first: read from
+	// its own files (~/.gemini/antigravity), which nothing here writes; not
+	// the ACP server's, where Aide's sessions with Antigravity are. Owner
+	// only.
+	ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error)
+	// One of them and a page of its conversation, as session events. Read
+	// only. Owner only.
+	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1650,6 +1706,18 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("ContinueClaudeSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceListAntigravitySessionsHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListAntigravitySessionsProcedure,
+		svc.ListAntigravitySessions,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListAntigravitySessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceReadAntigravitySessionHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceReadAntigravitySessionProcedure,
+		svc.ReadAntigravitySession,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -1782,6 +1850,10 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceReadClaudeSessionHandler.ServeHTTP(w, r)
 		case MachineAdminServiceContinueClaudeSessionProcedure:
 			machineAdminServiceContinueClaudeSessionHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListAntigravitySessionsProcedure:
+			machineAdminServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
+		case MachineAdminServiceReadAntigravitySessionProcedure:
+			machineAdminServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListHeldMessagesProcedure:
 			machineAdminServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReleaseHeldMessageProcedure:
@@ -1909,6 +1981,14 @@ func (UnimplementedMachineAdminServiceHandler) ReadClaudeSession(context.Context
 
 func (UnimplementedMachineAdminServiceHandler) ContinueClaudeSession(context.Context, *v1.ContinueClaudeSessionRequest) (*v1.ContinueClaudeSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ContinueClaudeSession is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListAntigravitySessions(context.Context, *v1.ListAntigravitySessionsRequest) (*v1.ListAntigravitySessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListAntigravitySessions is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ReadAntigravitySession is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

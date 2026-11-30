@@ -850,6 +850,19 @@ service MachineAdminService {
   rpc ContinueClaudeSession(ContinueClaudeSessionRequest) returns (ContinueClaudeSessionResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // The conversations the Antigravity app keeps on this machine (工单
+  // #184; docs/antigravity-sessions.md), newest activity first: read from
+  // its own files (~/.gemini/antigravity), which nothing here writes; not
+  // the ACP server's, where Aide's sessions with Antigravity are. Owner
+  // only.
+  rpc ListAntigravitySessions(ListAntigravitySessionsRequest) returns (ListAntigravitySessionsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // One of them and a page of its conversation, as session events. Read
+  // only. Owner only.
+  rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (ReadAntigravitySessionResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
   // Messages held for the owner before they reach a session
   // (docs/agent-messages.md §15.5): from an agent let in less than 7 days
   // ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1392,6 +1405,52 @@ message ReadClaudeSessionResponse {
   ClaudeSession session = 1;
   // Oldest first: the owner's prompts, Claude's replies, tool calls and
   // their results (a result longer than 16 KiB is cut there).
+  repeated aide.session.v1.SessionEvent events = 2;
+  bool has_more_before = 3;
+  bool has_more_after = 4;
+}
+
+message ListAntigravitySessionsRequest {}
+
+message ListAntigravitySessionsResponse {
+  repeated AntigravitySession sessions = 1;
+  // The app's folder read; "" when this machine has none.
+  string folder = 2;
+}
+
+// AntigravitySession is a conversation the Antigravity app keeps
+// (docs/antigravity-sessions.md).
+message AntigravitySession {
+  // The app's id of it (its files' name).
+  string session_id = 1;
+  // Its title in the app; else its first line.
+  string title = 2;
+  // The folder it works in; "" when its files don't say.
+  string cwd = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp last_activity_at = 5;
+  // What its conversation was read from: "db" (the app's conversation
+  // database), "transcript" (its plain log, when the database can't be
+  // read), or "" when neither could be: then error says why, and it is
+  // still listed.
+  string source = 6;
+  string error = 7;
+  // The owner's messages and its replies.
+  uint32 turns = 8;
+}
+
+message ReadAntigravitySessionRequest {
+  string session_id = 1;
+  uint64 after_seq = 2;
+  uint64 before_seq = 3;
+  // 1 to 1000; 0 means 50.
+  uint32 limit = 4;
+  aide.session.v1.EventView view = 5;
+}
+
+message ReadAntigravitySessionResponse {
+  AntigravitySession session = 1;
+  // Oldest first: the owner's messages and Antigravity's replies.
   repeated aide.session.v1.SessionEvent events = 2;
   bool has_more_before = 3;
   bool has_more_after = 4;

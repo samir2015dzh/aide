@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { codingAgentTitle, dateOf, listTime } from "@aide/core";
-import type { ClaudeSessionEntry, DSHSessionEntry, Machine } from "@aide/proto/local";
+import type { AntigravitySessionEntry, ClaudeSessionEntry, DSHSessionEntry, Machine } from "@aide/proto/local";
 import type { DSHBridge } from "@aide/proto/machine";
 import type { Bot } from "@aide/core";
 import { local } from "../api";
+import { AgyTranscript, useAgyLine } from "../agy/AgySessions";
 import { ClaudeTranscript, useClaudeLine } from "../claude/ClaudeSessions";
 import { baseName, dshDot, DSHTranscript, LostSession, useDSHStateText } from "../dsh/DSHSessions";
 import { Icon } from "../icons";
@@ -12,7 +13,7 @@ import { errorText, useNow, useStore } from "../store";
 import "../dsh/dsh.css";
 
 // A coding agent's own sessions (工单 #76): those it has in its own app on its machine — DSH's in DSH, Claude Code's in
-// the Claude desktop app — which Aide did not start, on its bot page as its conversations are (#67: title, last
+// the Claude desktop app, Antigravity's in the Antigravity app (工单 #184) — which Aide did not start, on its bot page as its conversations are (#67: title, last
 // activity, state, the archived apart), one opening there. Every coding agent has this place; where Aide can't read an
 // agent's own sessions (yet), it says so in plain words rather than leaving the place out.
 
@@ -23,11 +24,13 @@ export function agentBotKey(machines: readonly Machine[], agent: string): string
 }
 
 /** Which agents' own sessions Aide reads, and how. */
-export const ownReader = (agent: string): "dsh" | "claude" | undefined => (agent === "deepseek" ? "dsh" : agent === "claude" ? "claude" : undefined);
+export const ownReader = (agent: string): "dsh" | "claude" | "agy" | undefined =>
+  agent === "deepseek" ? "dsh" : agent === "claude" ? "claude" : agent === "antigravity" ? "agy" : undefined;
 
 type Own =
   | { kind: "dsh"; entries: DSHSessionEntry[]; bridge?: DSHBridge; home: string }
-  | { kind: "claude"; entries: ClaudeSessionEntry[]; indexes: string[] };
+  | { kind: "claude"; entries: ClaudeSessionEntry[]; indexes: string[] }
+  | { kind: "agy"; entries: AntigravitySessionEntry[]; folder: string };
 
 /** Its own sessions on its machine, read again every 15 s while its page is open. */
 function useOwn(agent: string, machineId: string): { own?: Own; lost: boolean; error: string; reload: () => void } {
@@ -55,6 +58,15 @@ function useOwn(agent: string, machineId: string): { own?: Own; lost: boolean; e
         },
         (e) => setError(errorText(e)),
       );
+    if (reader === "agy")
+      local.listAntigravitySessions({}).then(
+        (r) => {
+          setOwn({ kind: "agy", entries: r.sessions.filter((e) => e.machineId === machineId), folder: r.folders.find((x) => x.machineId === machineId)?.folder ?? "" });
+          setLost(r.unreachable.some((u) => u.machineId === machineId));
+          setError("");
+        },
+        (e) => setError(errorText(e)),
+      );
   }, [reader, machineId]);
   useEffect(() => {
     if (!reader) return;
@@ -74,6 +86,7 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
   const { own, lost, error } = useOwn(b.agent, m.machineId);
   const dshState = useDSHStateText();
   const claudeLine = useClaudeLine();
+  const agyLine = useAgyLine();
   const key = `own:${b.key}`;
   const shown = !st.collapsed.includes(key);
   const [archived, setArchived] = useState(false);
@@ -89,7 +102,9 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
         })
       : own?.kind === "claude"
         ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: claudeLine(e, true), dot: e.lost ? "lost" : "ended", archived: e.session!.archived }))
-        : [];
+        : own?.kind === "agy"
+          ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: agyLine(e, true), dot: "ended", archived: false }))
+          : [];
   const open_ = rows.filter((r) => !r.archived);
   const shut = rows.filter((r) => r.archived);
   const row = (r: Row) => (
@@ -113,7 +128,7 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
       {shown && (
         <div role="list" aria-label={t("own.title")}>
           {!reader && <p className="own-note">{t("own.cant", { app })}</p>}
-          {reader && <p className="own-note">{t(reader === "dsh" ? "own.noteDsh" : "own.noteClaude")}</p>}
+          {reader && <p className="own-note">{t(reader === "dsh" ? "own.noteDsh" : reader === "agy" ? "own.noteAgy" : "own.noteClaude")}</p>}
           {error && <p className="own-note warn">{error}</p>}
           {lost && <p className="own-note warn">{t(rows.length ? "dsh.unreachableLastKnown" : "dsh.unreachable", { name: m.machineName })}</p>}
           {own && rows.length === 0 && (
@@ -121,6 +136,7 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
               {t("own.none", { app })}
               {own.kind === "dsh" && own.home && <> {t("dsh.readFrom", { name: m.machineName })} <span className="mono sel-text">{own.home}</span> {t("dsh.homeHint")}</>}
               {own.kind === "claude" && own.indexes.length === 0 && <> {t("claude.noApp", { name: m.machineName })}</>}
+              {own.kind === "agy" && !own.folder && <> {t("agy.noApp", { name: m.machineName })}</>}
             </p>
           )}
           {open_.map(row)}
@@ -147,6 +163,8 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
   const back = () => st.set({ selection: { kind: "bot", key: b.key } });
   const dsh = own?.kind === "dsh" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
   const claude = own?.kind === "claude" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
+  const agy = own?.kind === "agy" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
+  const agyLine = useAgyLine();
   return (
     <main className="bot-main own-session">
       <button className="link own-back" onClick={back}>
@@ -162,6 +180,8 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
           )
         ) : claude ? (
           <ClaudeTranscript key={id} entry={claude} line={claudeLine(claude, false)} />
+        ) : agy ? (
+          <AgyTranscript key={id} entry={agy} line={agyLine(agy, false)} />
         ) : (
           <p className="dsh-empty">{own ? t("own.gone") : ""}</p>
         )}

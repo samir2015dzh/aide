@@ -770,7 +770,8 @@
     "cant": "Aide can't read the sessions {{app}} has in its own app yet.",
     "none": "No sessions of {{app}}'s own here.",
     "back": "Back to the conversations",
-    "gone": "This session isn't there any more."
+    "gone": "This session isn't there any more.",
+    "noteAgy": "Conversations the Antigravity app has on this machine, not started by Aide. Read only: to go on with one, go back to the Antigravity app."
   },
   "agentSettings": {
     "canUse": "What it can use",
@@ -788,5 +789,14 @@
     "hideButton": "Remove",
     "personalMeans": "Listed with your personal agents; it still runs on its machine, and work for it goes there.",
     "usage": "Plan usage"
+  },
+  "agy": {
+    "noApp": "{{name}}: no Antigravity app data found.",
+    "unreadable": "this version's format can't be read yet",
+    "unreadableNote": "Aide can't read the way this version of Antigravity keeps its conversations yet, so it is only listed, its content not shown (rather than shown garbled). Why: {{why}}",
+    "fromTranscript": "read from its plain log",
+    "readOnly": "Read only. A conversation in the Antigravity app can't go on in Aide: Aide's sessions with Antigravity go through its ACP server, which keeps its conversations elsewhere. To go on with it, go back to the Antigravity app.",
+    "turns_one": "{{count}} message",
+    "turns_other": "{{count}} messages"
   }
 }

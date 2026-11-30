@@ -1749,6 +1749,67 @@ func (o *Owner) ListClaudeSessions(ctx context.Context, machineID string) (*loca
 	return out, nil
 }
 
+// ListAntigravitySessions gathers the conversations the Antigravity app
+// keeps on the machines (工单 #184), newest activity first. A machine that
+// can't be reached is listed so; unlike DSH's and Claude's, nothing of its
+// conversations is kept here meanwhile.
+func (o *Owner) ListAntigravitySessions(ctx context.Context, machineID string) (*localv1.ListAntigravitySessionsResponse, error) {
+	on, off, err := o.onlineMachines(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	var mu sync.Mutex
+	out := &localv1.ListAntigravitySessionsResponse{Unreachable: off}
+	add := func(res *machinev1.ListAntigravitySessionsResponse, meta *localv1.Machine) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, s := range res.Sessions {
+			out.Sessions = append(out.Sessions, &localv1.AntigravitySessionEntry{MachineId: meta.MachineId, MachineName: meta.MachineName, Session: s})
+		}
+		out.Folders = append(out.Folders, &localv1.AntigravityFolderEntry{MachineId: meta.MachineId, Folder: res.Folder})
+	}
+	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
+		add(l.AntigravitySessions(), meta)
+		return nil
+	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
+		res, err := n.Admin.ListAntigravitySessions(ctx, &machinev1.ListAntigravitySessionsRequest{})
+		if err == nil {
+			add(res, meta)
+		}
+		return err
+	})
+	if err != nil {
+		for _, n := range on {
+			if !n.Local {
+				bad = append(bad, &localv1.Unreachable{MachineId: n.MachineId, MachineName: n.MachineName, Error: err.Error()})
+			}
+		}
+	}
+	out.Unreachable = append(out.Unreachable, bad...)
+	slices.SortStableFunc(out.Sessions, func(a, b *localv1.AntigravitySessionEntry) int {
+		return b.Session.LastActivityAt.AsTime().Compare(a.Session.LastActivityAt.AsTime())
+	})
+	slices.SortFunc(out.Folders, func(a, b *localv1.AntigravityFolderEntry) int { return strings.Compare(a.MachineId, b.MachineId) })
+	return out, nil
+}
+
+// ReadAntigravitySession reads one of them on a machine.
+func (o *Owner) ReadAntigravitySession(ctx context.Context, req *localv1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
+	r := &machinev1.ReadAntigravitySessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View}
+	m, err := o.findMachine(ctx, req.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	if l := o.local(); m.Local && l != nil {
+		return l.ReadAntigravitySession(r)
+	}
+	n, err := o.machineClient(ctx, m.MachineId)
+	if err != nil {
+		return nil, err
+	}
+	return n.Admin.ReadAntigravitySession(ctx, r)
+}
+
 // ReadClaudeSession reads one of them on a machine.
 func (o *Owner) ReadClaudeSession(ctx context.Context, req *localv1.ReadClaudeSessionRequest) (*machinev1.ReadClaudeSessionResponse, error) {
 	r := &machinev1.ReadClaudeSessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View}

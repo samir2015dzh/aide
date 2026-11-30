@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import { launch, snap } from "./app";
+
+// The Antigravity app's own conversations (工单 #184, docs/antigravity-sessions.md), on Antigravity's bot page: read
+// from the app's own files on the machine, listed by their title in the app, opened read only there. One only in the
+// app's plain log is read from that; one an older version keeps encrypted is listed, saying it can't be read yet, its
+// content not shown.
+
+test("the Antigravity app's conversations: listed by title, opened read only, the unreadable said so", async () => {
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click({ timeout: 30_000 });
+  const bot = page.getByRole("region", { name: /^Antigravity/ });
+  await bot.getByRole("button", { name: /全部对话/ }).click();
+  const list = bot.getByRole("region", { name: "它自己的会话" });
+  await expect(list).toContainText("Antigravity 应用在这台机器上的对话", { timeout: 30_000 });
+  const row = list.getByRole("button", { name: /改登录页/ });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toContainText("2 条消息");
+  await expect(row).toContainText("site");
+  await expect(row).toContainText("1 小时前"); // its last message (2 h ago, plus a minute)'s time, not its file's
+  // Newest activity first: the one in the app's database, then the plain log's (a day earlier).
+  await expect(list.getByRole("listitem").first()).toContainText("改登录页");
+  await expect(list.getByRole("button", { name: /写个周报/ })).toContainText("2 条消息");
+  const sealed = list.getByRole("button", { name: /8c3f0c3e/ });
+  await expect(sealed).toContainText("这个版本的格式还读不了");
+  await snap(page, "184-list");
+
+  await row.click();
+  const opened = page.locator(".own-session");
+  await expect(opened.locator(".dsh-msg.user").filter({ hasText: "登录按钮太小了" })).toBeVisible();
+  await expect(opened.getByText("已经放大到 44px。")).toBeVisible();
+  await expect(opened).toContainText("没法在 Aide 里接着聊");
+  await expect(opened.getByRole("textbox")).toHaveCount(0);
+  await snap(page, "184-open");
+
+  await opened.getByRole("button", { name: "返回对话" }).click();
+  await bot.getByRole("button", { name: /全部对话/ }).click();
+  await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /写个周报/ }).click();
+  await expect(opened.getByText("周报写好了。")).toBeVisible();
+  await expect(opened).toContainText("读自它的明文记录");
+
+  await opened.getByRole("button", { name: "返回对话" }).click();
+  await bot.getByRole("button", { name: /全部对话/ }).click();
+  await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /8c3f0c3e/ }).click();
+  await expect(opened.locator(".dsh-msg.err")).toContainText("Aide 还读不了");
+  await expect(opened.locator(".dsh-msg.user")).toHaveCount(0);
+  await snap(page, "184-unreadable");
+  await app.close();
+});
