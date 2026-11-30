@@ -70,3 +70,28 @@ On Antigravity's bot page, "全部对话 › 它自己的会话": by last activi
 can't be read yet; opened, the conversation read only, with why it can't go
 on in Aide. With none, the page says so, and when the machine has no app
 data, that too. The Android app does not show them yet.
+
+## 4. Going on in Antigravity's Remote Control
+
+Remote Control is Antigravity's own way to drive the app's conversations on
+a machine from a browser (https://antigravity.google/docs/remote-control.md);
+the owner turns it on in the app (Settings › Application › Enable Remote
+Control). A conversation's page here has "在 Antigravity 远程控制里打开"
+(工单 #186). Aide only opens the browser: it sends nothing through Remote
+Control and reads nothing of it.
+
+- A link straight into a conversation is
+  `https://antigravity.google.com/r/<instance>?p=c%2F<conversation id>`. The
+  instance names the machine in Remote Control, which the app keeps to
+  itself, so Aide does not know it at first: the button opens the dashboard
+  (`https://antigravity.google.com`), where the owner picks the machine, and
+  asks for the address the browser then shows. Pasted, its instance is
+  remembered for that machine (on this computer, apps/desktop
+  `agyRemote.ts`), and the button goes straight into the conversation from
+  then on; "换一台" forgets it.
+- Only an `https://antigravity.google.com/r/<instance>` address (or the
+  instance alone) is taken.
+- That the app's conversation id here is the one in that link is as the CLI's
+  own Remote Control link shows it (`?p=c%2F<conversation-id>`); not yet seen
+  on the owner's machine.
+

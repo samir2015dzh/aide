@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { agoText, dateOf, transcript } from "@aide/core";
 import type { AntigravitySessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
+import { instanceFrom, rcHome, rcLink, savedInstance, saveInstance } from "../agyRemote";
 import { local } from "../api";
 import { MachineTag } from "../MachineTag";
 import { errorText, useNow } from "../store";
@@ -72,6 +73,7 @@ export function AgyTranscript({ entry, line }: { entry: AntigravitySessionEntry;
         <span>{[line, s.source === "transcript" ? t("agy.fromTranscript") : "", s.cwd].filter(Boolean).join(" · ")}</span>
       </div>
       <p className="dsh-note agy-readonly">{t("agy.readOnly")}</p>
+      <RemoteControl entry={entry} />
       {!s.source ? (
         <p className="dsh-msg end err">{t("agy.unreadableNote", { why: s.error })}</p>
       ) : (
@@ -97,5 +99,70 @@ export function AgyTranscript({ entry, line }: { entry: AntigravitySessionEntry;
         </>
       )}
     </>
+  );
+}
+
+/**
+ * Going on with it in Antigravity's own Remote Control (工单 #186): its dashboard, or — once the owner pasted the
+ * address Remote Control shows for this machine — straight into this conversation. Aide only opens the browser.
+ */
+function RemoteControl({ entry }: { entry: AntigravitySessionEntry }) {
+  const { t } = useTranslation("common");
+  const [instance, setInstance] = useState(() => savedInstance(entry.machineId));
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const [bad, setBad] = useState(false);
+  const open = () => {
+    window.aide?.openExternal(instance ? rcLink(instance, entry.session!.sessionId) : rcHome);
+    if (!instance) setPasting(true);
+  };
+  const save = () => {
+    const id = instanceFrom(text);
+    setBad(!id);
+    if (!id) return;
+    saveInstance(entry.machineId, id);
+    setInstance(id);
+    setPasting(false);
+    setText("");
+  };
+  return (
+    <section className="claude-go-on" aria-label={t("agy.rcTitle")}>
+      <div className="fhead">{t("agy.rcTitle")}</div>
+      <p className="dsh-note">{t("agy.rcNote")}</p>
+      <div className="agy-rc-acts">
+        <button className="btn sm primary" onClick={open}>
+          {t("agy.rcOpen")}
+        </button>
+        {instance && <span className="dsh-note">{t("agy.rcDirect", { instance })}</span>}
+        {instance && (
+          <button className="link" onClick={() => (saveInstance(entry.machineId, undefined), setInstance(undefined), setPasting(true))}>
+            {t("agy.rcForget")}
+          </button>
+        )}
+      </div>
+      {!instance && pasting && (
+        <>
+          <p className="dsh-note">{t("agy.rcPasteNote", { name: entry.machineName || entry.machineId })}</p>
+          <div className="agy-rc-acts">
+            <input
+              className="field"
+              value={text}
+              placeholder={t("agy.rcPastePlaceholder")}
+              aria-label={t("agy.rcPastePlaceholder")}
+              onChange={(e) => (setText(e.target.value), setBad(false))}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
+            />
+            <button className="btn sm" disabled={!text.trim()} onClick={save}>
+              {t("agy.rcSave")}
+            </button>
+          </div>
+          {bad && (
+            <p className="sheet-err" role="alert">
+              {t("agy.rcBad")}
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

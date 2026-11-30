@@ -3257,10 +3257,14 @@ func (x *ClaudeUsage) GetPlan() string {
 // UsageWindow is one rate-limit window's reading: how full it is (0-100)
 // and when it resets.
 type UsageWindow struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Utilization   float64                `protobuf:"fixed64,2,opt,name=utilization,proto3" json:"utilization,omitempty"`
-	ResetsAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=resets_at,json=resetsAt,proto3" json:"resets_at,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Key         string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Utilization float64                `protobuf:"fixed64,2,opt,name=utilization,proto3" json:"utilization,omitempty"`
+	ResetsAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=resets_at,json=resetsAt,proto3" json:"resets_at,omitempty"`
+	// What the agent calls the limit's group of models, when it has several
+	// ("Gemini Models", "Claude and GPT models": Antigravity, 工单 #185); ""
+	// when one limit covers all.
+	Label         string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3314,6 +3318,13 @@ func (x *UsageWindow) GetResetsAt() *timestamppb.Timestamp {
 		return x.ResetsAt
 	}
 	return nil
+}
+
+func (x *UsageWindow) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
 }
 
 type AgentModelCatalog struct {
@@ -10201,11 +10212,12 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x05renew\x18\x05 \x01(\tR\x05renew\x12\x16\n" +
 	"\x06detail\x18\x06 \x01(\tR\x06detail\x12\x16\n" +
 	"\x06source\x18\a \x01(\tR\x06source\x12\x12\n" +
-	"\x04plan\x18\b \x01(\tR\x04plan\"z\n" +
+	"\x04plan\x18\b \x01(\tR\x04plan\"\x90\x01\n" +
 	"\vUsageWindow\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12 \n" +
 	"\vutilization\x18\x02 \x01(\x01R\vutilization\x127\n" +
-	"\tresets_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bresetsAt\"\xb2\x02\n" +
+	"\tresets_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bresetsAt\x12\x14\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\"\xb2\x02\n" +
 	"\x11AgentModelCatalog\x12\x14\n" +
 	"\x05scope\x18\x01 \x01(\tR\x05scope\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +

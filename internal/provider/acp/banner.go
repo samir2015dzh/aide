@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -26,6 +27,60 @@ const (
 // maxBanner is the longest line held back as a possible banner.
 const maxBanner = 256
 
+// usageLimitReached: how Antigravity's server (1.5 and later) says a
+// consumer account's quota ran out (工单 #185; its quota_errors.py): plain
+// text over two paragraphs, ended by when it refills — "Your limit will
+// reset in 4 days, 23 hours." or "… reset on Oct 2, 2026 08:22 UTC." — or
+// by nothing; and then the turn ends as if it went well.
+const usageLimitReached = "Usage Limit Reached\n\nYou have reached your current quota for this period."
+
+// usageLimit reads the rest of that message: false when text is not it.
+func usageLimit(text string) (time.Duration, bool) {
+	rest, ok := strings.CutPrefix(text, usageLimitReached)
+	if !ok || strings.ContainsAny(rest, "\r\n") || len(rest) > maxBanner {
+		return 0, false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return 0, true
+	}
+	if in, ok := strings.CutPrefix(rest, "Your limit will reset in "); ok {
+		return spelledDuration(strings.TrimSuffix(in, ".")), true
+	}
+	if on, ok := strings.CutPrefix(rest, "Your limit will reset on "); ok {
+		if t, err := time.Parse("Jan 2, 2006 15:04 MST", strings.TrimSuffix(on, ".")); err == nil {
+			if d := t.Sub(timeNow()); d > 0 {
+				return d, true
+			}
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
+// timeNow is time.Now, but in tests.
+var timeNow = time.Now
+
+// spelledDuration reads a duration in words ("4 days, 23 hours", "1 minute,
+// 5 seconds"); 0 when it is not one.
+func spelledDuration(s string) time.Duration {
+	units := map[string]time.Duration{"day": 24 * time.Hour, "hour": time.Hour, "minute": time.Minute, "second": time.Second}
+	var d time.Duration
+	for _, part := range strings.Split(s, ",") {
+		var n int
+		var unit string
+		if _, err := fmt.Sscanf(strings.TrimSpace(part), "%d %s", &n, &unit); err != nil || n < 0 {
+			return 0
+		}
+		u, ok := units[strings.TrimSuffix(unit, "s")]
+		if !ok {
+			return 0
+		}
+		d += time.Duration(n) * u
+	}
+	return d
+}
+
 var streamedQuotaRE = regexp.MustCompile(`(?i)^\s*⚠\x{fe0f}?\s*(?:individual |team |organization |weekly |daily |five[- ]hour |5[- ]hour |model |usage )?quota (?:reached|exceeded)[.!][^\r\n]*$`)
 
 // normalizeWarning reads "⚠️" (with its variation selector) as "⚠".
@@ -40,6 +95,12 @@ func normalizeWarning(s string) string {
 // still coming — one ⚠ line, short.
 func maybeBanner(text string) bool {
 	t := strings.TrimSpace(text)
+	if strings.HasPrefix(usageLimitReached, t) && t != "" { // the usage-limit message, so far
+		return true
+	}
+	if rest, ok := strings.CutPrefix(t, usageLimitReached); ok && !strings.ContainsAny(rest, "\r\n") && len(rest) <= maxBanner {
+		return true // and when it refills, maybe, still coming
+	}
 	return strings.HasPrefix(t, "⚠") && !strings.ContainsAny(t, "\r\n") && len(t) < maxBanner
 }
 
@@ -47,7 +108,10 @@ func maybeBanner(text string) bool {
 // banner; nil otherwise.
 func streamedFailure(text string) *provider.Failure {
 	msg := strings.TrimSpace(text)
-	if !maybeBanner(msg) {
+	if after, ok := usageLimit(msg); ok {
+		return &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: msg, RetryAfter: after}
+	}
+	if !maybeBanner(msg) || !strings.HasPrefix(msg, "⚠") {
 		return nil
 	}
 	n := normalizeWarning(msg)

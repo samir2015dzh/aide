@@ -39,12 +39,17 @@ import kotlinx.coroutines.launch
 
 private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
+/** An agent's name for a group of models, short: "Gemini Models" → "Gemini", "Claude and GPT models" → "Claude/GPT" (as the desktop's usageGroup). */
+fun usageGroup(label: String): String =
+    label.replace(Regex("\\s+models?$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE), "/").trim()
+
 /** An agent's plan usage in one line with when it was read (工单 #86; Codex's too, #143/#157, as the desktop's usageText); kept after a refresh that failed, "last reading". */
 fun usageLine(a: AgentStatus, now: Instant = Instant.now()): String {
     val u = a.usage ?: return ""
     if (u.windows.isEmpty()) return if (u.unavailable.isNotEmpty()) t("Plan usage not read yet", "套餐用量还没读到") else ""
-    val label = { k: String -> when (k) { "five_hour" -> "5h"; "seven_day" -> t("Week", "周"); else -> k.replace("seven_day_", "7d ") } }
-    val parts = u.windows.joinToString(" · ") { "${label(it.key)} ${Math.round(it.utilization)}%" }
+    val label = { k: String -> when (k) { "five_hour" -> "5h"; "seven_day" -> t("Week", "周"); "window_1440m" -> t("Day", "日"); else -> k.replace("seven_day_", "7d ") } }
+    // Antigravity's limits are by group of models (工单 #185): "Gemini 周 9% · Claude/GPT 周 0%".
+    val parts = u.windows.joinToString(" · ") { listOf(usageGroup(it.label), label(it.key), "${Math.round(it.utilization)}%").filter { p -> p.isNotEmpty() }.joinToString(" ") }
     val at = instantOrNull(u.fetchedAt)?.let { agoText(it, now) }
     val read = when {
         at == null -> ""

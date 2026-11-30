@@ -151,6 +151,7 @@
     "usageLabel": "Plan",
     "usage5h": "5h",
     "usageWeek": "Week",
+    "usageDay": "Day",
     "usageNone": "Plan usage not read yet",
     "usageReadAt": "read {{when}}",
     "usageLastRead": "last reading, {{when}}",

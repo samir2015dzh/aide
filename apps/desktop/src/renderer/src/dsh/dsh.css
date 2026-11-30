@@ -108,3 +108,7 @@
 .claude-go-on-acts{display:flex;justify-content:flex-end}
 .claude-go-on .sheet-err{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dsh-head .dsh-addr{display:block}
+/* 工单 #186: Antigravity Remote Control — the button first, what it opens beside it; the pasted address takes the row. */
+.agy-rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.agy-rc-acts .dsh-note{margin:0;font-size:12px;color:var(--l2)}
+.agy-rc-acts .field{flex:1;min-width:240px}

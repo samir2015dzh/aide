@@ -27,6 +27,30 @@ func TestStreamedFailure(t *testing.T) {
 			t.Errorf("%q: %+v", c.text, f)
 		}
 	}
+	// Antigravity 1.5's own words for a used-up quota (工单 #185).
+	timeNow = func() time.Time { return time.Date(2026, 10, 1, 8, 22, 0, 0, time.UTC) }
+	defer func() { timeNow = time.Now }()
+	for text, after := range map[string]time.Duration{
+		"Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 4 days, 23 hours.":      4*24*time.Hour + 23*time.Hour,
+		"Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 1 minute, 5 seconds.":   65 * time.Second,
+		"Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset on Oct 2, 2026 08:22 UTC.": 24 * time.Hour,
+		"Usage Limit Reached\n\nYou have reached your current quota for this period.":                                                 0,
+	} {
+		f := streamedFailure(text)
+		if f == nil || f.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || f.RetryAfter != after || f.Message != text {
+			t.Errorf("%q: %+v", text, f)
+		}
+		for i := 1; i <= len(text); i++ { // held back however it streams
+			if !maybeBanner(text[:i]) {
+				t.Fatalf("%q not held at %d", text, i)
+			}
+		}
+	}
+	for _, text := range []string{"Usage Limit Reached\n\nYou have reached your current quota for this period. Here is more.\nAnd more.", "Usage is fine.", "Usage Limit Reached is a heading I wrote"} {
+		if f := streamedFailure(text); f != nil {
+			t.Errorf("%q is no failure: %+v", text, f)
+		}
+	}
 	for _, text := range []string{"⚠ careful: this deletes files", "⚠ There was a network issue connecting to the server, please try again.\nand more", "All done."} {
 		if f := streamedFailure(text); f != nil {
 			t.Errorf("%q is no banner: %+v", text, f)
@@ -67,6 +91,15 @@ func TestStreamedFailureBanner(t *testing.T) {
 	evs, done = run("say " + antigravityTrafficNotice)
 	if !done.IsError || done.Failure.GetKind() != sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT || done.Failure.RetryAfter != time.Minute || strings.Contains(said(evs), "⚠") {
 		t.Fatalf("traffic: %+v shown %q", done, said(evs))
+	}
+	// Antigravity 1.5's used-up quota, over two paragraphs (工单 #185).
+	evs, done = run(`stream Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 2 hours, 5 minutes.`)
+	if !done.IsError || done.Failure.GetKind() != sessionv1.FailureKind_FAILURE_KIND_QUOTA || done.Failure.RetryAfter != 125*time.Minute || said(evs) != "" {
+		t.Fatalf("usage limit: %+v shown %q", done, said(evs))
+	}
+	evs, done = run(`stream Usage is fine:\nnothing to worry about`)
+	if done.IsError || !strings.Contains(said(evs), "Usage is fine:") {
+		t.Fatalf("a reply that starts like it: %+v shown %q", done, said(evs))
 	}
 	evs, done = run(`stream ⚠ careful:\nthis is fine`)
 	if done.IsError || !strings.Contains(said(evs), "⚠ careful:") {

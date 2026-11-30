@@ -19,7 +19,8 @@ import (
 // agyAppWorld is the environment of a machine with Antigravity (its ACP
 // server, signed in) and the Antigravity app's own conversations
 // (工单 #184): one in the app's database, titled; one only in its plain
-// log; one an older version's encrypted file, which can't be read.
+// log; one an older version's encrypted file, which can't be read. Its
+// server answers /usage (工单 #185).
 func agyAppWorld(t *testing.T) []string {
 	t.Helper()
 	gemini := t.TempDir()
@@ -40,7 +41,10 @@ func agyAppWorld(t *testing.T) []string {
 	os.WriteFile(filepath.Join(app, "conversations", "8c3f0c3e-2b4d-4e5f-8a9b-0c1d2e3f4a5b.pb"), []byte("\x8a\x11sealed"), 0o644)
 	old := at.Add(-72 * time.Hour) // last written three days ago: listed last
 	os.Chtimes(filepath.Join(app, "conversations", "8c3f0c3e-2b4d-4e5f-8a9b-0c1d2e3f4a5b.pb"), old, old)
-	return []string{"GEMINI_HOME=" + gemini, "AIDE_ANTIGRAVITY_BIN=" + filepath.Join(binaries(t), "fakeacp"+exe)}
+	// Its server answers /usage with its plan's limits by group (工单 #185).
+	usage := `### Session Usage\n- **Session total:** data not available yet\n\n### Quota Limits\n- **Gemini Models**\n  - **Weekly Limit Remaining:** 91% remaining (resets Oct 02, 2026, 08:22 UTC)\n- **Claude and GPT models**\n  - **Weekly Limit Remaining:** 100% remaining`
+	return []string{"GEMINI_HOME=" + gemini, "AIDE_ANTIGRAVITY_BIN=" + filepath.Join(binaries(t), "fakeacp"+exe),
+		"FAKE_ACP_AGY_STORE=" + gemini, "FAKE_ACP_USAGE=" + usage, "FAKE_ACP_AGENT_VERSION=1.5.2"}
 }
 
 // TestAntigravityAppSessions: the owner sees the conversations the

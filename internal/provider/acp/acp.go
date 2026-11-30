@@ -327,6 +327,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		return info
 	}
 	info.Binary = bin
+	outer := ctx // the plan usage ask has a bound of its own (agyusage.go)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	env = append(provider.ProbeEnv(p.PathEnv), env...)
@@ -364,6 +365,11 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		}
 		info.Modes, info.Own.Mode = slices.Clone(antigravityModes), antigravityDefaultMode
 		p.discoverModels(ctx, bin, pre, env)
+		// Its plan usage, when the check asks it on purpose and it is signed
+		// in (工单 #185).
+		if provider.AsksUsage(outer) && provider.IsOnPurpose(outer) && info.LoggedIn {
+			info.PlanUsage = p.antigravityUsage(outer, info.Version, bin, pre, env)
+		}
 	}
 	if p.DSHPresets { // known before any session
 		dump, err := dumpDSH(ctx, env, append([]string{bin}, append(pre, p.Args...)...))
@@ -1018,6 +1024,9 @@ type session struct {
 	// last complete message (the turn's result).
 	msg  strings.Builder
 	last string
+	// onUpdate, when set, sees every session/update as it came (the plan
+	// usage ask's, agyusage.go).
+	onUpdate func(params json.RawMessage)
 	// held: the message so far may be a failure banner still coming
 	// (banner.go): its drafts are held back until it is not, or the turn ends.
 	held bool
@@ -1526,6 +1535,9 @@ func (s *session) read() {
 		case m.ID != nil:
 			s.handleRequest(*m.ID, m.Method, m.Params)
 		case m.Method == "session/update":
+			if s.onUpdate != nil {
+				s.onUpdate(m.Params)
+			}
 			if !s.replaying.Load() {
 				s.handleUpdate(m.Params)
 			}

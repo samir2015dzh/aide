@@ -103,10 +103,39 @@ answer with no window (an API key) clearing it. Until an answer with
 windows came, Codex's `usage` is unset. Nothing polls it: it moves only when
 Codex is checked on purpose.
 
-Neither is asked with aided's switch off (`AIDE_NO_CLAUDE_USAGE=1`), nor by
-a passive check, nor while the agent is signed out. Antigravity is not
-asked: Aide runs Google's standalone ACP server, which says no limits (its
-`/usage` is agy's, the separate CLI Aide does not run).
+**Antigravity the same way** (工单 #185). Its ACP server (1.5 and later)
+answers a `/usage` command itself — no model turn, nothing spent — from its
+sign-in's quota summary, which the server reads with its own sign-in: Aide
+sends nothing to Google and reads none of its credentials. /usage needs a
+session, so a check on purpose, signed in, starts the server once more in
+an empty folder (internal/provider/acp/agyusage.go):
+
+- `session/new`; its `_meta.antigravity.tier.name` ("Google AI Pro") is the
+  plan.
+- Only if the server then names `usage` among its commands
+  (`available_commands_update`) is `/usage` sent: an older server has none
+  and would take it for a prompt, answered by the model. One that names
+  none is "no limits to show" (`check_no_windows`).
+- Its answer is Markdown (its `usage.py`): under `### Quota Limits`, a group
+  of models (`- **Gemini Models**`) and its limits
+  (`  - **Weekly Limit Remaining:** 91% remaining (resets Oct 02, 2026,
+  08:22 UTC)`). Each limit given as a share left is a window: `utilization`
+  100 minus it, `resets_at`, the week `seven_day`, five hours `five_hour`, a
+  day `window_1440m`, and the group as the window's `label`. A limit given in
+  units, or disabled, is not shown. "No quota limits reported" and "Not
+  applicable for current authentication method" are `check_no_windows`;
+  "Unable to retrieve quota status" `check_failed`.
+- Once the process is gone, that session's files are taken out of the
+  server's own folder (`<GEMINI_HOME>/antigravity-acp`: `conversations/<id>.db`
+  with its `-wal`/`-shm`, `<id>.meta`, `brain/<id>`): the check leaves no
+  session in its records. Never the Antigravity app's folder, never another
+  session's.
+
+It is kept as Codex's. The desktop and the phone show it by group: "套餐
+Gemini 周 9% · Claude/GPT 周 0%".
+
+None is asked with aided's switch off (`AIDE_NO_CLAUDE_USAGE=1`), nor by a
+passive check, nor while the agent is signed out.
 
 ## Finding the token (on the machine only)
 

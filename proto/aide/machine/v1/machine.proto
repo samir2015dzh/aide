@@ -566,6 +566,10 @@ message UsageWindow {
   string key = 1;
   double utilization = 2;
   google.protobuf.Timestamp resets_at = 3;
+  // What the agent calls the limit's group of models, when it has several
+  // ("Gemini Models", "Claude and GPT models": Antigravity, 工单 #185); ""
+  // when one limit covers all.
+  string label = 4;
 }
 
 message AgentModelCatalog {
