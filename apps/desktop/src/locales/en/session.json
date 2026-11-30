@@ -223,5 +223,56 @@
     "save": "Save",
     "copyPath": "Copy path",
     "gone": "This picture can't be fetched from the machine now (it is offline, or no longer keeps it)"
+  },
+  "pr": {
+    "title": "Pull Request",
+    "show": "Show Pull Request",
+    "loading": "Asking GitHub with this machine's gh…",
+    "ghMissing": "GitHub CLI (gh) is not on that machine: install gh there, then sign in with gh auth login.",
+    "ghSignedOut": "gh on that machine is not signed in to GitHub: run gh auth login there.",
+    "none": "This branch has no pull request yet.",
+    "openPr": "Let the Agent Open a PR",
+    "notYours": "You didn't start this task: only the bot that started it sends it messages.",
+    "state": {
+      "draft": "Draft",
+      "open": "Open",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "decision": {
+      "APPROVED": "Approved",
+      "CHANGES_REQUESTED": "Changes requested",
+      "REVIEW_REQUIRED": "Review required"
+    },
+    "failedCount_one": "{{count}} check failed",
+    "failedCount_other": "{{count}} checks failed",
+    "commentCount_one": "{{count}} review comment",
+    "commentCount_other": "{{count}} review comments",
+    "dialog": "Pull request #{{number}}",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "openOnGitHub": "Open on GitHub",
+    "checks": "Checks",
+    "noChecks": "No checks yet.",
+    "fixChecks": "Have the Agent Fix",
+    "check": {
+      "failed": "Failed",
+      "pending": "Running",
+      "passed": "Passed",
+      "skipped": "Skipped"
+    },
+    "details": "Details",
+    "comments": "Review Comments",
+    "noComments": "No review comments yet.",
+    "sendComments_one": "Hand {{count}} Selected Comment to the Agent",
+    "sendComments_other": "Hand {{count}} Selected Comments to the Agent",
+    "openComment": "View on GitHub",
+    "sent": "Handed to the agent",
+    "openPrTitle": "Let the Agent Open a Pull Request",
+    "openPrHint": "{{branch}} is pushed to origin first, with this machine's git login; then this message goes to the agent. Edit it as you like.",
+    "openPrMessage": "Message to the agent",
+    "openPrSent": "Pushed {{branch}} and asked the agent for a draft pull request",
+    "cancel": "Cancel",
+    "pushAndSend": "Push and Send"
   }
 }

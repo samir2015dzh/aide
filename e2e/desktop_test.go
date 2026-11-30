@@ -45,7 +45,9 @@ type desktopFixture struct {
 	DSHLog string `json:"dshLog,omitempty"`
 	// The batchj-login spec: the stand-in Claude Code's folder (signInClaude), where the spec signs it out.
 	ClaudeDir string `json:"claudeDir,omitempty"`
-	owner     *ownerMac
+	// The prpanel spec: the fake gh's folder, its log of what it was asked there (fakeGhEnv).
+	GhDir string `json:"ghDir,omitempty"`
+	owner *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -211,6 +213,12 @@ esac
 			if name == "agysessions" { // Antigravity here, and the Antigravity app's own conversations (工单 #184)
 				more = append(more, agyAppWorld(t)...)
 			}
+			var ghDir string
+			if name == "prpanel" { // a gh of the test's own, with a pull request of a session's branch (工单 #190)
+				var env []string
+				ghDir, env = fakeGhEnv(t)
+				more = append(more, env...)
+			}
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
@@ -241,6 +249,10 @@ esac
 			}
 			if name == "newsession" { // acme/widget on its GitHub, and an agent's session there
 				repoSession(t, f)
+			}
+			if name == "prpanel" {
+				prSessions(t, f, ghDir)
+				f.GhDir = ghDir
 			}
 			file := filepath.Join(t.TempDir(), "fixture.json")
 			b, _ := json.Marshal(f)

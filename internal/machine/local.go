@@ -294,6 +294,11 @@ func (l *Local) Insights(ctx context.Context, req *sessionv1.GetSessionInsightsR
 	return l.n.sessions.Insights(ctx, l.p, req)
 }
 
+// PullRequest is the session's pull request, as the owner (docs/pull-requests.md).
+func (l *Local) PullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	return l.n.sessions.PullRequest(ctx, l.p, req)
+}
+
 func (l *Local) Push(ctx context.Context, id string) (*sessionv1.PushSessionResponse, error) {
 	return l.n.sessions.Push(ctx, l.p, id)
 }

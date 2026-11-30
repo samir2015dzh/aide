@@ -120,6 +120,10 @@ func (s *sessionService) AnswerQuestion(ctx context.Context, req *sessionv1.Answ
 	return s.n.sessions.AnswerQuestion(ctx, principalFrom(ctx), req)
 }
 
+func (s *sessionService) GetSessionPullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	return s.n.sessions.PullRequest(ctx, principalFrom(ctx), req)
+}
+
 func (s *sessionService) PushSession(ctx context.Context, req *sessionv1.PushSessionRequest) (*sessionv1.PushSessionResponse, error) {
 	return s.n.sessions.Push(ctx, principalFrom(ctx), req.SessionId)
 }

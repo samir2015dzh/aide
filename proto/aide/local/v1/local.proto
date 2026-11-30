@@ -200,6 +200,8 @@ service LocalService {
   rpc GetDiff(GetDiffRequest) returns (aide.session.v1.GetDiffResponse);
   // aide.session.v1.SessionService.GetSessionInsights, as the owner.
   rpc GetSessionInsights(aide.session.v1.GetSessionInsightsRequest) returns (aide.session.v1.SessionInsights);
+  // aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+  rpc GetSessionPullRequest(aide.session.v1.GetSessionPullRequestRequest) returns (aide.session.v1.SessionPullRequest);
   // aide.session.v1.SessionService.PushSession, as the owner.
   rpc PushSession(PushSessionRequest) returns (aide.session.v1.PushSessionResponse);
   // aide.session.v1.SessionService.RollbackSession, as the owner.

@@ -12,6 +12,7 @@ import { grantLabel, machineName } from "../Sidebar";
 import { errorText, useStore } from "../store";
 import { push } from "./actions";
 import { Insights } from "./Insights";
+import { PullRequest } from "./PullRequest";
 import { Checkpoints } from "./Checkpoints";
 import { claudeResumeURL } from "../../../shared/claudeDesktop";
 
@@ -164,6 +165,7 @@ export function Inspector({ s }: { s: Session }) {
       </aside>
       {(s.model !== "" || s.effort !== "") && <Context s={s} models={m?.status?.agents.find((a) => a.name === s.agent)?.models} />}
       <Insights s={s} />
+      <PullRequest s={s} />
       <Checkpoints s={s} />
     </div>
   );

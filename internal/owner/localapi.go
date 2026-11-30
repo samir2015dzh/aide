@@ -1174,6 +1174,16 @@ func (l *localService) GetSessionInsights(ctx context.Context, req *sessionv1.Ge
 	return l.o().GetSessionInsights(ctx, req.SessionId)
 }
 
+func (l *localService) GetSessionPullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.PullRequest(ctx, req)
+	}
+	return l.o().GetSessionPullRequest(ctx, req)
+}
+
 func (l *localService) PushSession(ctx context.Context, req *localv1.PushSessionRequest) (*sessionv1.PushSessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

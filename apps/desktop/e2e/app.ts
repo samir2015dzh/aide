@@ -26,6 +26,8 @@ export type Fixture = {
   dshLog?: string;
   /** The batchj-login spec: the stand-in Claude Code's folder; its sign-in is the file signed-in there. */
   claudeDir?: string;
+  /** The prpanel spec: the fake gh's folder (its log of what it was asked). */
+  ghDir?: string;
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

@@ -246,6 +246,9 @@ const (
 	// LocalServiceGetSessionInsightsProcedure is the fully-qualified name of the LocalService's
 	// GetSessionInsights RPC.
 	LocalServiceGetSessionInsightsProcedure = "/aide.local.v1.LocalService/GetSessionInsights"
+	// LocalServiceGetSessionPullRequestProcedure is the fully-qualified name of the LocalService's
+	// GetSessionPullRequest RPC.
+	LocalServiceGetSessionPullRequestProcedure = "/aide.local.v1.LocalService/GetSessionPullRequest"
 	// LocalServicePushSessionProcedure is the fully-qualified name of the LocalService's PushSession
 	// RPC.
 	LocalServicePushSessionProcedure = "/aide.local.v1.LocalService/PushSession"
@@ -542,6 +545,8 @@ type LocalServiceClient interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
 	GetSessionInsights(context.Context, *v12.GetSessionInsightsRequest) (*v12.SessionInsights, error)
+	// aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+	GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error)
 	// aide.session.v1.SessionService.PushSession, as the owner.
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
@@ -1102,6 +1107,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("GetSessionInsights")),
 			connect.WithClientOptions(opts...),
 		),
+		getSessionPullRequest: connect.NewClient[v12.GetSessionPullRequestRequest, v12.SessionPullRequest](
+			httpClient,
+			baseURL+LocalServiceGetSessionPullRequestProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetSessionPullRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		pushSession: connect.NewClient[v1.PushSessionRequest, v12.PushSessionResponse](
 			httpClient,
 			baseURL+LocalServicePushSessionProcedure,
@@ -1423,6 +1434,7 @@ type localServiceClient struct {
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
+	getSessionPullRequest          *connect.Client[v12.GetSessionPullRequestRequest, v12.SessionPullRequest]
 	pushSession                    *connect.Client[v1.PushSessionRequest, v12.PushSessionResponse]
 	rollbackSession                *connect.Client[v1.RollbackSessionRequest, v1.SessionResponse]
 	forkSession                    *connect.Client[v1.ForkSessionRequest, v1.SessionResponse]
@@ -2133,6 +2145,15 @@ func (c *localServiceClient) GetSessionInsights(ctx context.Context, req *v12.Ge
 	return nil, err
 }
 
+// GetSessionPullRequest calls aide.local.v1.LocalService.GetSessionPullRequest.
+func (c *localServiceClient) GetSessionPullRequest(ctx context.Context, req *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error) {
+	response, err := c.getSessionPullRequest.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // PushSession calls aide.local.v1.LocalService.PushSession.
 func (c *localServiceClient) PushSession(ctx context.Context, req *v1.PushSessionRequest) (*v12.PushSessionResponse, error) {
 	response, err := c.pushSession.CallUnary(ctx, connect.NewRequest(req))
@@ -2673,6 +2694,8 @@ type LocalServiceHandler interface {
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
 	GetSessionInsights(context.Context, *v12.GetSessionInsightsRequest) (*v12.SessionInsights, error)
+	// aide.session.v1.SessionService.GetSessionPullRequest, as the owner.
+	GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error)
 	// aide.session.v1.SessionService.PushSession, as the owner.
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
@@ -3229,6 +3252,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("GetSessionInsights")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceGetSessionPullRequestHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetSessionPullRequestProcedure,
+		svc.GetSessionPullRequest,
+		connect.WithSchema(localServiceMethods.ByName("GetSessionPullRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServicePushSessionHandler := connect.NewUnaryHandlerSimple(
 		LocalServicePushSessionProcedure,
 		svc.PushSession,
@@ -3623,6 +3652,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceGetDiffHandler.ServeHTTP(w, r)
 		case LocalServiceGetSessionInsightsProcedure:
 			localServiceGetSessionInsightsHandler.ServeHTTP(w, r)
+		case LocalServiceGetSessionPullRequestProcedure:
+			localServiceGetSessionPullRequestHandler.ServeHTTP(w, r)
 		case LocalServicePushSessionProcedure:
 			localServicePushSessionHandler.ServeHTTP(w, r)
 		case LocalServiceRollbackSessionProcedure:
@@ -4014,6 +4045,10 @@ func (UnimplementedLocalServiceHandler) GetDiff(context.Context, *v1.GetDiffRequ
 
 func (UnimplementedLocalServiceHandler) GetSessionInsights(context.Context, *v12.GetSessionInsightsRequest) (*v12.SessionInsights, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetSessionInsights is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetSessionPullRequest(context.Context, *v12.GetSessionPullRequestRequest) (*v12.SessionPullRequest, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetSessionPullRequest is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error) {

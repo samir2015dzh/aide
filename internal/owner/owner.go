@@ -3317,6 +3317,19 @@ func (o *Owner) GetSessionInsights(ctx context.Context, id string) (*sessionv1.S
 	return n.Session.GetSessionInsights(ctx, req)
 }
 
+// GetSessionPullRequest reads a session's pull request on GitHub with its
+// machine's gh (docs/pull-requests.md), as the owner.
+func (o *Owner) GetSessionPullRequest(ctx context.Context, req *sessionv1.GetSessionPullRequestRequest) (*sessionv1.SessionPullRequest, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.PullRequest(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return n.Session.GetSessionPullRequest(ctx, req)
+}
+
 // PushSession pushes a session's branch to its repository's remote, as
 // the owner asked.
 func (o *Owner) PushSession(ctx context.Context, id string) (*sessionv1.PushSessionResponse, error) {
