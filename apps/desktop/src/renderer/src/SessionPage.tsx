@@ -10,6 +10,7 @@ import { MachineTag } from "./MachineTag";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { useStore } from "./store";
+import { Changes } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
@@ -28,6 +29,10 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const { card } = layoutOf({ ...st, listed });
   const info = card !== "hidden";
   const [settings, setSettings] = useState(false);
+  // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
+  const [changesOf, setChangesOf] = useState("");
+  const changes = changesOf === s.sessionId;
+  const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
   useMarkSeen(s);
   return (
@@ -46,6 +51,16 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           </span>
           <MachineTag machineId={s.machineId} />
         </div>
+        <button
+          className={`tb chg-tb ${changes ? "on" : ""}`}
+          title={t(changes ? "page.hideChanges" : "page.showChanges")}
+          aria-pressed={changes}
+          onClick={() => setChangesOf(changes ? "" : s.sessionId)}
+        >
+          <Icon name="diff" />
+          {t("page.changes")}
+          {files > 0 && <span className="chg-tb-n">{files}</span>}
+        </button>
         {/* The session's settings, in a menu (工单 #90): open only when asked for. */}
         <button
           className={`tb ${settings ? "on" : ""}`}
@@ -72,6 +87,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${card === "docked" ? "dock" : ""}`}>
         <div className="dmain">
           <Chat key={s.sessionId} s={s} events={events} draft={draft} />
+          {changes && <Changes key={s.sessionId} s={s} />}
         </div>
         {info && <SessionList s={s} />}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}

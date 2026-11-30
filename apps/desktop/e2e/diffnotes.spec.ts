@@ -1,0 +1,95 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { fixture, launch, sessionList, snap } from "./app";
+
+// A session's changes and the owner's line notes on them (工单 #188): the 改动 view lists the files the session's
+// turns changed, each opened to its lines; a note goes on a line; 发给 agent sends every open note to the session as
+// one message; the notes stay, follow their lines as the agent revises, and go stale (kept) when their line is gone.
+
+/** Adds a note on the line of the file that reads `text`. */
+async function note(page: Page, changes: Locator, file: string, text: string, body: string, shot?: string) {
+  const line = changes.getByRole("group", { name: file }).locator(".chg-l").filter({ hasText: text }).first();
+  await line.hover();
+  await line.getByRole("button", { name: /^给第 \d+ 行加批注$/ }).click();
+  await changes.getByRole("textbox", { name: "批注" }).fill(body);
+  if (shot) await snap(page, shot);
+  await changes.getByRole("button", { name: "保存", exact: true }).click();
+}
+
+async function openChanges(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: /^改动/ }).click();
+  return page.getByRole("region", { name: "改动" });
+}
+
+test("notes on two lines go to the agent as one message, stay, and follow their lines through a revision", async () => {
+  // The owner's own session (diffNotesWorld): its first turn added src/app.js and changed README.md.
+  const title = "批注改动";
+  expect(fixture.sessions[title]).toBeTruthy();
+  const { app, page } = await launch();
+  try {
+    await (await sessionList(page)).getByText(title, { exact: true }).click();
+    const changes = await openChanges(page);
+    await expect(changes).toContainText("2 个文件");
+    await expect(changes.getByRole("group", { name: "src/app.js" })).toContainText("新文件");
+    await expect(changes.getByRole("group", { name: "README.md" })).toContainText("更多说明");
+
+    await note(page, changes, "src/app.js", "const b = 2;", "改成从配置读取");
+    await note(page, changes, "README.md", "更多说明", "写具体一点：\n说明怎么启动", "188-note-editor");
+    await expect(changes.getByRole("note")).toHaveCount(2);
+    await expect(changes.getByRole("note", { name: "第 2 行的批注" })).toContainText("改成从配置读取");
+    await snap(page, "188-changes-notes");
+
+    // Sent: one message to the session with both places, each line quoted with its note; the notes stay open.
+    await changes.getByRole("button", { name: "发给 agent（2）" }).click();
+    await expect(page.getByText("已把 2 条批注作为一条消息发给 agent")).toBeVisible();
+    await expect(changes.getByRole("button", { name: "发给 agent（2）" })).toBeVisible();
+    await page.getByRole("button", { name: /^改动/ }).click();
+    await expect(changes).toBeHidden();
+    const log = page.getByRole("log", { name: "对话" });
+    const sent = log.locator(".um").filter({ hasText: "src/app.js:2（新）" });
+    await expect(sent).toHaveCount(1);
+    await expect(sent).toContainText("我在你的改动上留了 2 条逐行批注");
+    for (const part of ["src/app.js:2（新）", "> const b = 2;", "改成从配置读取", "README.md:3（新）", "> 更多说明", "写具体一点：", "说明怎么启动"])
+      await expect(sent).toContainText(part);
+    expect(await sent.innerText()).toContain("- src/app.js:2（新）\n  > const b = 2;\n  改成从配置读取");
+    await expect(log.locator(".um").filter({ hasText: "README.md:3（新）" })).toHaveCount(1);
+
+    // The agent revises, asked from the message box under the conversation: a line above the first note's moves it
+    // down; the second's line is gone, so it goes stale.
+    const composer = page.getByRole("textbox", { name: "发给 Claude Code 的消息" });
+    await composer.fill("write src/app.js // 配置\\nconst a = 1;\\nconst b = 2;\\nconst c = 3;\nwrite README.md # demo\\n\\n启动：pnpm dev");
+    await composer.press("Enter");
+    await expect(log.locator(".um").filter({ hasText: "启动：pnpm dev" })).toHaveCount(1);
+    await openChanges(page);
+    await expect(changes.getByRole("group", { name: "src/app.js" }).getByRole("note", { name: "第 3 行的批注" })).toContainText("改成从配置读取");
+    const stale = changes.getByRole("group", { name: "已过期的批注" });
+    await expect(stale.getByRole("note")).toContainText("说明怎么启动");
+    await expect(stale).toContainText("README.md:3（新，这一行已不在最新的改动里）");
+    await snap(page, "188-changes-revised");
+
+    // Resolving one folds it and leaves one to send.
+    await stale.getByRole("button", { name: "已解决" }).click();
+    await expect(changes.getByRole("button", { name: "发给 agent（1）" })).toBeVisible();
+    await expect(stale.getByRole("button", { name: "已解决", pressed: true })).toBeVisible();
+    await snap(page, "188-changes-resolved");
+
+    // Notes are kept on this computer: back from the conversation, they are still there.
+    await page.getByRole("button", { name: /^改动/ }).click();
+    await expect(changes).toBeHidden();
+    await openChanges(page);
+    await expect(changes.getByRole("note")).toHaveCount(2);
+  } finally {
+    await app.close();
+  }
+});
+
+test("an in-place session says it has no changes of its own to show", async () => {
+  const { app, page } = await launch();
+  try {
+    await (await sessionList(page)).getByText("就地", { exact: true }).click();
+    const changes = await openChanges(page);
+    await expect(changes).toContainText("这个任务直接在项目目录里工作，没有自己的改动记录可看");
+    await expect(changes.getByRole("button", { name: "发给 agent（0）" })).toBeDisabled();
+  } finally {
+    await app.close();
+  }
+});

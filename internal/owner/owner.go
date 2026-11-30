@@ -3292,15 +3292,15 @@ func (o *Owner) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestio
 	return o.written(req.SessionId)(n.Session.AnswerQuestion(ctx, req))
 }
 
-func (o *Owner) GetDiff(ctx context.Context, id string, turn uint32) (*sessionv1.GetDiffResponse, error) {
-	if l := o.localSession(id); l != nil {
-		return l.Diff(ctx, &sessionv1.GetDiffRequest{SessionId: id, Turn: turn})
+func (o *Owner) GetDiff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessionv1.GetDiffResponse, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Diff(ctx, req)
 	}
-	n, err := o.sessionMachine(ctx, id)
+	n, err := o.sessionMachine(ctx, req.SessionId)
 	if err != nil {
 		return nil, err
 	}
-	return n.Session.GetDiff(ctx, &sessionv1.GetDiffRequest{SessionId: id, Turn: turn})
+	return n.Session.GetDiff(ctx, req)
 }
 
 // GetSessionInsights reviews a session (docs/session-insights.md), as the
