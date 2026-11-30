@@ -1,4 +1,10 @@
 {
+  "0.2.19": {
+      "improvements": [
+        "Antigravity gains a 'Connect as T3 Code' switch (off by default): turn it on in the connection settings when Antigravity should connect under the T3 Code identity; leaving it off keeps the connection behaviour exactly as before."
+      ],
+      "fixes": []
+    },
   "0.2.18": {
       "improvements": [
         "Sessions can now rewind and fork: jump back to an earlier checkpoint and continue, or fork a new session from any checkpoint.",
