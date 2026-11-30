@@ -362,6 +362,80 @@ func TestCheckpointsACPWorktreeRollback(t *testing.T) {
 	}
 }
 
+// 工单 #182 第 6 条: a turn's apply_patch (one tool call that adds, updates,
+// deletes and moves files, as dsh-rewind v0.25.0 tracks it) is in the turn's
+// checkpoint, the worktree being snapshotted whole: a rollback undoes all of
+// it, whether the agent calls the tool an edit or "other".
+func TestCheckpointsACPApplyPatchRollback(t *testing.T) {
+	bin := fakeACP(t)
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	prov := &acp.Provider{Agent: acp.Agent{Name: "gem", Command: "fakeacp", Args: []string{"acp"}}, Binary: bin}
+	h := newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"gem": prov})
+	ctx := context.Background()
+	for _, kind := range []string{"edit", "other"} {
+		t.Run(kind, func(t *testing.T) {
+			s, err := h.s.Start(ctx, h.p, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "gem",
+				Prompt: "write keep.txt old\nwrite gone.txt bye\nwrite from.txt moved\nsay 1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := s.SessionId
+			t.Cleanup(func() { _, _ = h.s.Archive(context.Background(), h.p, id) })
+			h.wait(id, idle)
+			h.send(id, "patch "+kind+" add added.txt hello ;; update keep.txt new ;; delete gone.txt ;; move from.txt sub/to.txt\nsay 2")
+			h.wait(id, idle)
+			wt := h.s.ws.Path(id)
+			read := func(name string) (string, bool) {
+				b, err := os.ReadFile(filepath.Join(wt, name))
+				return string(b), err == nil
+			}
+			// The patch was applied (else the rollback would prove nothing).
+			if got, ok := read("added.txt"); !ok || got != "hello\n" {
+				t.Fatalf("added.txt after the patch: %q %v", got, ok)
+			}
+			if got, _ := read("keep.txt"); got != "new\n" {
+				t.Fatalf("keep.txt after the patch: %q", got)
+			}
+			if _, ok := read("gone.txt"); ok {
+				t.Fatal("gone.txt not deleted by the patch")
+			}
+			if _, ok := read("from.txt"); ok {
+				t.Fatal("from.txt not moved by the patch")
+			}
+			if got, _ := read("sub/to.txt"); got != "moved\n" {
+				t.Fatalf("sub/to.txt after the patch: %q", got)
+			}
+			list, err := h.s.ListCheckpoints(ctx, h.p, id)
+			if err != nil || !list.CanRollback || len(list.Checkpoints) != 2 {
+				t.Fatalf("checkpoints: %+v %v", list, err)
+			}
+			for _, c := range list.Checkpoints {
+				if c.GetTurn() == 2 && !c.GetChanged() {
+					t.Fatalf("the patch turn's checkpoint has no changes: %+v", c)
+				}
+			}
+			if _, err := h.rollback(id, 1); err != nil {
+				t.Fatalf("rollback: %v", err)
+			}
+			if _, ok := read("added.txt"); ok {
+				t.Error("added.txt should be gone after the rollback")
+			}
+			if got, _ := read("keep.txt"); got != "old\n" {
+				t.Errorf("keep.txt after the rollback: %q, want its old content", got)
+			}
+			if got, ok := read("gone.txt"); !ok || got != "bye\n" {
+				t.Errorf("gone.txt after the rollback: %q %v, want it back", got, ok)
+			}
+			if got, ok := read("from.txt"); !ok || got != "moved\n" {
+				t.Errorf("from.txt after the rollback: %q %v, want it back at its source", got, ok)
+			}
+			if _, ok := read("sub/to.txt"); ok {
+				t.Error("sub/to.txt should be gone after the rollback")
+			}
+		})
+	}
+}
+
 // 审计 F: a checkpoint's age is when it was written, not its commit's date.
 // Turns that change nothing reuse the base commit; a base committed 30 days
 // ago must not get the fresh checkpoints pruned at once.

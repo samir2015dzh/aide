@@ -6,6 +6,13 @@
 //	stream <text>       agent message written slowly: a few characters every
 //	                    50 ms, as a reply grows (\n as in say)
 //	write <path> <text> edit tool call, asks permission, then writes the file
+//	patch <kind> <op> ;; <op> …
+//	                    one tool call "apply_patch" of that kind (edit,
+//	                    other, …), asks permission, then applies the ops in
+//	                    the session's cwd, as a patch tool's file sections:
+//	                    add <path> <text> (a new file), update <path> <text>
+//	                    (an existing file's new content), delete <path>,
+//	                    move <from> <to>
 //	shell <command>     execute tool call, asks permission, then runs it
 //	read <path>         read tool call without a permission request
 //	unasked <command>   execute tool call reported running and completed
@@ -734,6 +741,11 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 				os.MkdirAll(filepath.Dir(abs), 0o755)
 				return "wrote " + path, os.WriteFile(abs, []byte(body+"\n"), 0o644)
 			})
+		case "patch":
+			kind, ops, _ := strings.Cut(arg, " ")
+			tool(sid, kind, "apply_patch", map[string]any{"patch": ops}, "", func() (string, error) {
+				return applyPatch(cwd, ops)
+			})
 		case "read":
 			callN++
 			id := fmt.Sprintf("call-%d", callN)
@@ -920,6 +932,44 @@ func modelConfig(current string) any {
 		map[string]any{"id": "llm", "category": "model", "type": "select", "currentValue": current,
 			"options": []any{map[string]any{"group": "g", "name": "Models", "options": opts}}},
 	}
+}
+
+// applyPatch applies patch's ops (" ;; " between them) in dir: add and
+// update write a file (as write does), delete removes one, move renames one.
+func applyPatch(dir, patch string) (string, error) {
+	var done []string
+	for _, op := range strings.Split(patch, " ;; ") {
+		verb, rest, _ := strings.Cut(strings.TrimSpace(op), " ")
+		path, text, _ := strings.Cut(rest, " ")
+		abs := filepath.Join(dir, path)
+		var err error
+		switch verb {
+		case "add":
+			if _, err = os.Stat(abs); err == nil {
+				err = fmt.Errorf("add %s: the file exists", path)
+				break
+			}
+			os.MkdirAll(filepath.Dir(abs), 0o755)
+			err = os.WriteFile(abs, []byte(text+"\n"), 0o644)
+		case "update":
+			if _, err = os.Stat(abs); err == nil {
+				err = os.WriteFile(abs, []byte(text+"\n"), 0o644)
+			}
+		case "delete":
+			err = os.Remove(abs)
+		case "move":
+			to := filepath.Join(dir, text)
+			os.MkdirAll(filepath.Dir(to), 0o755)
+			err = os.Rename(abs, to)
+		default:
+			err = fmt.Errorf("unknown patch op %q", verb)
+		}
+		if err != nil {
+			return strings.Join(done, "\n"), err
+		}
+		done = append(done, verb+" "+rest)
+	}
+	return strings.Join(done, "\n"), nil
 }
 
 func tool(sid, kind, title string, input map[string]any, path string, run func() (string, error)) {
