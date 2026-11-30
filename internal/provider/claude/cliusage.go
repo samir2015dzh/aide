@@ -66,7 +66,10 @@ type CLIUsage struct {
 }
 
 // Read asks Claude Code at bin for the usage once.
-func (c *CLIUsage) Read(ctx context.Context, bin string) Usage {
+//
+// env is added to its environment: the folder of the account in use
+// (工单 #191).
+func (c *CLIUsage) Read(ctx context.Context, bin string, env ...string) Usage {
 	now := time.Now
 	if c.Now != nil {
 		now = c.Now
@@ -74,7 +77,7 @@ func (c *CLIUsage) Read(ctx context.Context, bin string) Usage {
 	run := c.Run
 	if run == nil {
 		run = func(ctx context.Context, bin string, args []string) ([]byte, error) {
-			out, _, err := provider.RunCommand(ctx, bin, args, os.TempDir(), provider.ProbeEnv(""))
+			out, _, err := provider.RunCommand(ctx, bin, args, os.TempDir(), append(provider.ProbeEnv(""), env...))
 			return out, err
 		}
 	}

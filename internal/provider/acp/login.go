@@ -15,12 +15,17 @@ import (
 // Login runs only the ACP authentication handshake, without creating a session
 // or prompting the model. The server's login instructions go to the terminal;
 // credentials remain with the agent. Normal sessions never initiate this flow.
-func (p *Provider) Login(ctx context.Context, method string, output io.Writer) error {
+// env is added to its environment last: the folder of the account it signs
+// in to, when not the one in use (工单 #191); the server writes its
+// sign-in there itself.
+func (p *Provider) Login(ctx context.Context, method string, output io.Writer, env ...string) error {
+	extra := env
 	bin, pre, env := p.command()
+	env = append(env, extra...)
 	if bin == "" {
 		return errors.New(p.Command + " not found; install it from Aide's Connect page (Antigravity › Install Antigravity ACP Server), or by hand from the official archive (see docs/antigravity.md)")
 	}
-	proc, err := provider.StartProc(ctx, bin, append(pre, p.Args...), "", append(provider.ProbeEnv(p.PathEnv), env...))
+	proc, err := provider.StartProc(ctx, bin, append(pre, p.Args...), "", append(p.probeEnv(), env...))
 	if err != nil {
 		return err
 	}

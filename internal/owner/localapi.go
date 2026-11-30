@@ -440,7 +440,22 @@ func (l *localService) ListMachineFolders(ctx context.Context, req *localv1.List
 }
 
 func (l *localService) StartMachineAgentLogin(ctx context.Context, req *localv1.StartMachineAgentLoginRequest) (*machinev1.StartAgentLoginResponse, error) {
-	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Cancel, req.Code)
+	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Account, req.Cancel, req.Code)
+}
+
+// ChangeMachineAgentAccount: an account of a coding agent on a machine
+// (工单 #191); on a Mac that is only a machine, its own.
+func (l *localService) ChangeMachineAgentAccount(ctx context.Context, req *localv1.ChangeMachineAgentAccountRequest) (*machinev1.ChangeAgentAccountResponse, error) {
+	if req.Change == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no change asked"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.ChangeAgentAccount(req.Change)
+	}
+	return l.o().ChangeMachineAgentAccount(ctx, req.MachineId, req.Change)
 }
 
 func (l *localService) TestMachineAgent(ctx context.Context, req *localv1.TestMachineAgentRequest) (*machinev1.TestAgentResponse, error) {

@@ -100,6 +100,9 @@ service LocalService {
   // Signs a coding agent's command line in on a machine, in a browser that
   // opens there (MachineAdminService.StartAgentLogin, 工单 #51).
   rpc StartMachineAgentLogin(StartMachineAgentLoginRequest) returns (aide.machine.v1.StartAgentLoginResponse);
+  // Adds, renames, selects or removes an account of a coding agent on a
+  // machine (工单 #191, aide.machine.v1.MachineAdminService.ChangeAgentAccount).
+  rpc ChangeMachineAgentAccount(ChangeMachineAgentAccountRequest) returns (aide.machine.v1.ChangeAgentAccountResponse);
   // The ops log: the commands agents ran, or were refused, on the
   // machines (docs/machine-ops.md), newest first, as each machine keeps it.
   rpc ListExecLog(ListExecLogRequest) returns (ListExecLogResponse);
@@ -823,6 +826,13 @@ message StartMachineAgentLoginRequest {
   bool cancel = 3;
   // The code for the sign-in under way (StartAgentLoginRequest.code).
   string code = 4;
+  // The account to sign in to (StartAgentLoginRequest.account).
+  string account = 5;
+}
+
+message ChangeMachineAgentAccountRequest {
+  string machine_id = 1;
+  aide.machine.v1.ChangeAgentAccountRequest change = 2;
 }
 
 message TestMachineAgentRequest {

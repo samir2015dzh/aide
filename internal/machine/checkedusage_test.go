@@ -63,7 +63,7 @@ func TestCheckedClaudeUsage(t *testing.T) {
 	n.usageSrc = f
 	n.mu.Unlock()
 	at := time.Now()
-	n.noteCheckedUsage("claude", provider.Info{PlanUsage: &provider.PlanUsage{Plan: "max", At: at,
+	n.noteCheckedUsage("claude", "claude", provider.Info{PlanUsage: &provider.PlanUsage{Plan: "max", At: at,
 		Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 39, ResetsAt: at.Add(time.Hour)}, {Key: "seven_day", Utilization: 64}}}})
 	u := claudeAgent(n.Status()).GetUsage()
 	if u == nil || u.Source != "claude_code_check" || u.Plan != "max" || len(u.Windows) != 2 || u.Windows[0].Utilization != 39 || u.Stale {
@@ -73,8 +73,8 @@ func TestCheckedClaudeUsage(t *testing.T) {
 	if c := f.count(); c != 0 {
 		t.Fatalf("the endpoint asked %d times past a fresh reading", c)
 	}
-	n.noteCheckedUsage("claude", provider.Info{PlanUsage: &provider.PlanUsage{At: at.Add(-time.Minute), Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 5}}}})
-	n.noteCheckedUsage("claude", provider.Info{PlanUsage: &provider.PlanUsage{At: time.Now(), Unavailable: provider.UsageNone}})
+	n.noteCheckedUsage("claude", "claude", provider.Info{PlanUsage: &provider.PlanUsage{At: at.Add(-time.Minute), Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 5}}}})
+	n.noteCheckedUsage("claude", "claude", provider.Info{PlanUsage: &provider.PlanUsage{At: time.Now(), Unavailable: provider.UsageNone}})
 	if u := claudeAgent(n.Status()).GetUsage(); u.Windows[0].Utilization != 39 || u.Unavailable != "" {
 		t.Fatalf("changed by an older or empty answer: %+v", u)
 	}
@@ -98,7 +98,7 @@ func TestCheckedAgentUsage(t *testing.T) {
 		return n
 	}
 	n := open()
-	n.noteCheckedUsage("codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageFailed}})
+	n.noteCheckedUsage("codex", "codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageFailed}})
 	n.Discover(context.Background()) // passive, its first: on purpose once, and asked
 	if got := codex.wasAsked(); len(got) != 1 || !got[0] {
 		t.Fatalf("asked: %v", got)
@@ -111,7 +111,7 @@ func TestCheckedAgentUsage(t *testing.T) {
 	if got := codex.wasAsked(); len(got) != 2 || got[1] {
 		t.Fatalf("asked passively: %v", got)
 	}
-	n.noteCheckedUsage("codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageFailed, Detail: "codex account/rateLimits/read: timed out"}})
+	n.noteCheckedUsage("codex", "codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageFailed, Detail: "codex account/rateLimits/read: timed out"}})
 	if u := agentRow(n.Status(), "codex").GetUsage(); !u.Stale || u.Windows[0].Utilization != 61 || u.Detail == "" {
 		t.Fatalf("after a failed ask = %+v", u)
 	}
@@ -121,7 +121,7 @@ func TestCheckedAgentUsage(t *testing.T) {
 	if u := n.agentUsage["codex"]; u == nil || !u.Stale || u.Windows[0].Utilization != 61 {
 		t.Fatalf("kept across a restart = %+v", u)
 	}
-	n.noteCheckedUsage("codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageNone}})
+	n.noteCheckedUsage("codex", "codex", provider.Info{PlanUsage: &provider.PlanUsage{Unavailable: provider.UsageNone}})
 	n.Discover(context.Background())
 	if u := agentRow(n.Status(), "codex").GetUsage(); u != nil {
 		t.Fatalf("after an answer with no window = %+v", u)
@@ -167,7 +167,7 @@ func TestUsageSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer n.Close()
-	n.noteCheckedUsage("gemini", provider.Info{PlanUsage: &provider.PlanUsage{At: time.Now(), Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 9}}}})
+	n.noteCheckedUsage("gemini", "gemini", provider.Info{PlanUsage: &provider.PlanUsage{At: time.Now(), Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 9}}}})
 	if u := n.agentUsage["gemini"]; u != nil {
 		t.Fatalf("kept for an agent with no usage source: %+v", u)
 	}

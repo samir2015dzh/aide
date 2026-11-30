@@ -377,6 +377,7 @@ func (n *Machine) recheck(name string, p provider.Provider) {
 	n.mu.Unlock()
 	go func() {
 		info := n.discover(name, p, false)
+		info.CheckedAt = time.Now() // a check like any other: not "never checked"
 		n.mu.Lock()
 		if n.provider(name) == p {
 			n.infos[name] = n.withOffers(name, info)

@@ -1,6 +1,8 @@
 // Command fakeclaude is a stand-in Claude Code for end-to-end tests of
 // signing it in from Aide (工单 #118), on every platform. Its state is in
-// FAKE_CLAUDE_DIR: signed in while signed-in is there. Its `auth login`
+// FAKE_CLAUDE_DIR: signed in while signed-in is there; in CLAUDE_CONFIG_DIR
+// instead when that is set, as Claude Code keeps an account's sign-in in
+// its folder (工单 #191). Its `auth login`
 // prints the address to open, as Claude Code does when no browser opens,
 // reads the code the page would show from its input, and signs in only with
 // "good-code"; any other fails, "OAuth error: Invalid code". Anything else
@@ -20,6 +22,9 @@ const URL = "https://sign-in.example/oauth/authorize?code=true&client_id=aide-e2
 
 func main() {
 	dir := os.Getenv("FAKE_CLAUDE_DIR")
+	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		dir = d
+	}
 	signed := filepath.Join(dir, "signed-in")
 	switch strings.Join(os.Args[1:], " ") {
 	case "--version":

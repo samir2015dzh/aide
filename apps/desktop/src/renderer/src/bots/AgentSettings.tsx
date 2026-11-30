@@ -4,6 +4,7 @@ import { projectTitle, type Bot, stateDetail } from "@aide/core";
 import { botLook } from "@aide/core/avatar";
 import type { Machine } from "@aide/proto/local";
 import { AgentPage, PauseSection, projectsFor, usageText } from "../AgentList";
+import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
 import { Icon } from "../icons";
@@ -121,6 +122,7 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
         </section>
       )}
       {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
+      {!b.client && a && a.accounts.length > 0 && <AgentAccounts m={m} a={a} />}
       <Identity b={b} m={m} />
       <section aria-label={t("bots.manage")}>
         <div className="bot-sec-h">{t("bots.manage")}</div>

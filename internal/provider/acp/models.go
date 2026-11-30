@@ -65,7 +65,7 @@ func (p *Provider) ModelCatalogs() []provider.ModelCatalog {
 	if p.Name() != "antigravity" {
 		return nil
 	}
-	key := modelContext(p.binary(), provider.ProbeEnv(p.PathEnv))
+	key := modelContext(p.binary(), p.probeEnv()) // the account in use's alone (工单 #191)
 	p.modelsMu.Lock()
 	defer p.modelsMu.Unlock()
 	var out []provider.ModelCatalog

@@ -54,16 +54,25 @@ type usageSource interface {
 	Read(context.Context) claude.Usage
 }
 
-// cacheUsageSource reads what Claude Code here cached of it.
-// *claude.CacheUsage is the real one; tests inject a fake.
+// cacheUsageSource reads what Claude Code here cached of it, for the
+// account whose folder is account ("" the system default's).
+// claudeCache is the real one; tests inject a fake.
 type cacheUsageSource interface {
-	Read() claude.Usage
+	Read(account string) claude.Usage
 }
 
-// cliUsageSource reads it through Claude Code at bin. *claude.CLIUsage is
-// the real one; tests inject a fake.
+// claudeCache is Claude Code's own cache (claude.CacheUsage): an account
+// Aide added has its config in its folder, read alone (工单 #191).
+type claudeCache struct{}
+
+func (claudeCache) Read(account string) claude.Usage {
+	return (&claude.CacheUsage{Account: account}).Read()
+}
+
+// cliUsageSource reads it through Claude Code at bin, env added (the
+// account's folder). *claude.CLIUsage is the real one; tests inject a fake.
 type cliUsageSource interface {
-	Read(ctx context.Context, bin string) claude.Usage
+	Read(ctx context.Context, bin string, env ...string) claude.Usage
 }
 
 // usageDue reports whether a fresh usage reading is owed and claims the
@@ -85,9 +94,16 @@ func (n *Machine) usageDue() bool {
 func (n *Machine) refreshUsage() {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	key := n.activeKey("claude")
 	u, older := n.readUsage(ctx)
 
 	n.mu.Lock()
+	if accountKey("claude", n.accounts["claude"].activeID()) != key {
+		// Another account was selected meanwhile: this reading is not its.
+		n.usageFetch = false
+		n.mu.Unlock()
+		return
+	}
 	prev := n.usage
 	kept := prev
 	if older != nil && (kept == nil || len(kept.Windows) == 0 || kept.FetchedAt.AsTime().Before(older.FetchedAt)) {
@@ -101,7 +117,7 @@ func (n *Machine) refreshUsage() {
 
 	if u.Unavailable == "" {
 		if b, err := proto.Marshal(pb); err == nil {
-			n.st.Set(kClaudeUsage, b)
+			n.st.Set(kClaudeUsage+accountSuffix(key), b)
 		}
 	}
 	n.logUsage(pb, prev)
@@ -112,9 +128,14 @@ func (n *Machine) refreshUsage() {
 // the reading.
 func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.Usage) {
 	var tried []string
+	// The account in use (工单 #191): its folder, "" the system default.
+	account := ""
+	if h := n.homed("claude"); h != nil {
+		account = h.HomeDir()
+	}
 	// 1. Claude Code's cache.
 	if n.usageCache != nil {
-		c := n.usageCache.Read()
+		c := n.usageCache.Read(account)
 		c.Source = "claude_code_cache"
 		switch {
 		case c.Unavailable != "":
@@ -139,7 +160,11 @@ func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.
 		case noCLI:
 			tried = append(tried, "claude -p /usage: not asked (this version has no /usage outside a terminal)")
 		default:
-			u := n.usageCLI.Read(ctx, i.Binary)
+			var env []string
+			if account != "" {
+				env = []string{claude.HomeVar + "=" + account}
+			}
+			u := n.usageCLI.Read(ctx, i.Binary, env...)
 			switch u.Unavailable {
 			case "":
 				u.Source = "claude_code"
@@ -157,7 +182,13 @@ func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.
 			tried = append(tried, u.Detail)
 		}
 	}
-	// 3. The usage endpoint.
+	// 3. The usage endpoint, with the token found here: the system
+	// default's alone. An account Aide added keeps its token where only
+	// Claude Code reads it (工单 #191): never read by Aide.
+	if account != "" {
+		tried = append(tried, "usage endpoint: not asked (an account added in Aide is in use; Aide never reads its token)")
+		return claude.Usage{Unavailable: "signed_out", FetchedAt: time.Now(), Detail: strings.Join(tried, "; ")}, older
+	}
 	if n.usageSrc == nil {
 		return claude.Usage{Unavailable: "signed_out", FetchedAt: time.Now(), Detail: strings.Join(tried, "; ")}, older
 	}
@@ -174,17 +205,27 @@ func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.
 	return u, older
 }
 
-// loadUsage reads the last good reading kept, as stale until a fresh one.
+// loadUsage reads the last good reading kept for the account in use, as
+// stale until a fresh one.
 func (n *Machine) loadUsage() {
-	b, err := n.st.Get(kClaudeUsage)
-	if err != nil || b == nil {
-		return
+	if u := n.keptUsage(kClaudeUsage + accountSuffix(n.activeKey("claude"))); u != nil {
+		n.usage = u
+	}
+}
+
+// keptUsage is the last good reading kept under key, as stale; nil for
+// none.
+func (n *Machine) keptUsage(key string) *machinev1.ClaudeUsage {
+	b, err := n.st.Get(key)
+	if err != nil || len(b) == 0 {
+		return nil
 	}
 	u := &machinev1.ClaudeUsage{}
 	if proto.Unmarshal(b, u) == nil && len(u.Windows) > 0 {
 		u.Stale = true
-		n.usage = u
+		return u
 	}
+	return nil
 }
 
 // usageToProto turns a reading into the status message. When no reading
@@ -311,9 +352,10 @@ func (n *Machine) usageOn() bool {
 }
 
 // noteCheckedUsage takes what an agent's check answered of its plan usage,
-// into the reading of its usage source.
-func (n *Machine) noteCheckedUsage(name string, i provider.Info) {
-	if i.PlanUsage == nil {
+// into the reading of its usage source: a check that ran for another
+// account than the one now active (工单 #191) is not taken.
+func (n *Machine) noteCheckedUsage(name, key string, i provider.Info) {
+	if i.PlanUsage == nil || n.activeKey(name) != key {
 		return
 	}
 	for _, src := range usageSources {
@@ -339,7 +381,7 @@ func (n *Machine) noteClaudeChecked(u provider.PlanUsage) {
 	n.usageAt = time.Now()
 	n.mu.Unlock()
 	if b, err := proto.Marshal(pb); err == nil {
-		n.st.Set(kClaudeUsage, b)
+		n.st.Set(kClaudeUsage+accountSuffix(n.activeKey("claude")), b)
 	}
 	n.logUsage(pb, prev)
 	n.kickStatus()
@@ -365,12 +407,13 @@ func (n *Machine) noteAgentChecked(name string, u provider.PlanUsage) {
 		n.agentUsage[name] = pb
 	}
 	n.mu.Unlock()
+	key := kAgentUsage + n.activeKey(name)
 	switch {
 	case pb == nil:
-		n.st.Set(kAgentUsage+name, []byte{}) // cleared
+		n.st.Set(key, []byte{}) // cleared
 	case u.Unavailable == "":
 		if b, err := proto.Marshal(pb); err == nil {
-			n.st.Set(kAgentUsage+name, b)
+			n.st.Set(key, b)
 		}
 	}
 	n.kickStatus()
@@ -379,13 +422,7 @@ func (n *Machine) noteAgentChecked(name string, u provider.PlanUsage) {
 // loadAgentUsage reads an agent's last good reading kept, as stale until
 // a check asks again.
 func (n *Machine) loadAgentUsage(name string) {
-	b, err := n.st.Get(kAgentUsage + name)
-	if err != nil || len(b) == 0 {
-		return
-	}
-	u := &machinev1.ClaudeUsage{}
-	if proto.Unmarshal(b, u) == nil && len(u.Windows) > 0 {
-		u.Stale = true
+	if u := n.keptUsage(kAgentUsage + n.activeKey(name)); u != nil {
 		n.agentUsage[name] = u
 	}
 }

@@ -27,9 +27,19 @@ import (
 type Provider struct {
 	PathEnv string
 	Binary  string
+	// Home is the account's folder its checks, models and usage run with
+	// (工单 #191).
+	provider.Home
 }
 
 func (p *Provider) Name() string { return "codex" }
+
+// HomeVar: Codex keeps its sign-in and settings where CODEX_HOME says
+// (工单 #191).
+func (p *Provider) HomeVar() string { return HomeVar }
+
+// HomeVar is the variable naming Codex's folder.
+const HomeVar = "CODEX_HOME"
 
 func (p *Provider) binary() string {
 	if p.Binary != "" {
@@ -62,7 +72,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info.Binary = bin
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	env := provider.ProbeEnv(p.PathEnv)
+	env := p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar)
 	// Its --version is a reading of its version, no verdict on whether it
 	// runs (工单 #176): one that fails as a program does (an exit, what it
 	// printed) leaves its version unknown, and what its sessions do says
@@ -160,7 +170,7 @@ func (p *Provider) Archive(ctx context.Context, ref string, archived bool) error
 	if archived {
 		method = "thread/archive"
 	}
-	return appServer(ctx, provider.ProbeEnv(p.PathEnv), bin, func(call func(string, any, any) error) error {
+	return appServer(ctx, p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar), bin, func(call func(string, any, any) error) error {
 		err := call(method, map[string]any{"threadId": ref}, &struct{}{})
 		if alreadySo(err) {
 			return nil
