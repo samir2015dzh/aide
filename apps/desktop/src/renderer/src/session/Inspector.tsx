@@ -60,7 +60,8 @@ export function Inspector({ s }: { s: Session }) {
 
   // Scoped read-only auto-allow for ACP workspace-write sessions (工单 #210).
   const isACP = Boolean((agentInfo?.protocolVersion ?? 0) > 0 || !["claude", "codex", "fake"].includes(s.agent));
-  const showAutoAllow = isACP && (s.mode === "workspace-write" || s.mode === "" || s.acpAutoAllow !== "");
+  const effectiveMode = s.mode || agentInfo?.defaults?.mode || agentInfo?.own?.mode || "";
+  const showAutoAllow = isACP && (effectiveMode === "workspace-write" || s.acpAutoAllow !== "");
   const curAutoAllow = s.acpAutoAllow === "once" || s.acpAutoAllow === "session" ? s.acpAutoAllow : "off";
   const autoAllowLabel = (v: string) =>
     v === "once" ? t("inspector.autoAllowOnce") : v === "session" ? t("inspector.autoAllowSession") : t("inspector.autoAllowOff");

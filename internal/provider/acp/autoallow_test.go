@@ -127,6 +127,7 @@ func TestClassifyAutoAllowWhitelistAndGuards(t *testing.T) {
 
 	unsafeShell := []string{
 		"cat /etc/passwd",
+		`cat \Windows\win.ini`,
 		"ls ../",
 		"cat ~/secret",
 		"rg --pre=sh pattern readme.md",

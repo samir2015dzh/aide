@@ -420,6 +420,7 @@ func (n *Machine) loadState() error {
 func (n *Machine) Close() error {
 	n.stopResumeTimers()
 	n.stopEventUsageTimers()
+	n.sessions.closeProcesses()
 	n.sessions.w.close()
 	err := n.st.Close()
 	n.audit.Close()

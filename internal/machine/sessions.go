@@ -3584,6 +3584,44 @@ func (s *Sessions) Janitor(ctx context.Context) {
 	}
 }
 
+// closeProcesses stops all live agent processes when the machine closes so
+// child processes do not outlive the machine or hold worktree folders open on
+// Windows; detaching l.sess first leaves stored session state untouched.
+func (s *Sessions) closeProcesses() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	ls := make([]*live, 0, len(s.live))
+	for _, l := range s.live {
+		ls = append(ls, l)
+	}
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, l := range ls {
+		l.mu.Lock()
+		stopStart := l.prepCancel
+		ps := l.sess
+		l.sess = nil
+		if l.retryTimer != nil {
+			l.retryTimer.Stop()
+			l.retryTimer = nil
+		}
+		l.mu.Unlock()
+		if stopStart != nil {
+			stopStart(context.Canceled)
+		}
+		if ps != nil {
+			wg.Add(1)
+			go func(ps provider.Session) {
+				defer wg.Done()
+				_ = ps.Close()
+			}(ps)
+		}
+	}
+	wg.Wait()
+}
+
 // stalled decides whether a running turn has stopped making progress.
 // Progress is any agent output (ps.LastActivity) or event; a running tool
 // gets the tool window, since many tools are silent while they work.

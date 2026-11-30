@@ -312,6 +312,7 @@ func TestLocalServiceAntigravityOwnerModeEndToEnd(t *testing.T) {
 		{15, agyfixture.Step(20, 1, "archiveSuiteTokenTarget verified", t0.Add(5*time.Second))},
 	})
 
+	repoDir := initGitRepo(t)
 	bin := buildOwnerFakeACP(t)
 	codex := &probeCounterProvider{}
 	lim := machine.DefaultLimits()
@@ -364,7 +365,7 @@ func TestLocalServiceAntigravityOwnerModeEndToEnd(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cli := localv1connect.NewLocalServiceClient(srv.Client(), srv.URL)
 
-	exerciseLocalAntigravitySuite(t, cli, m.Local().MachineID(), initGitRepo(t), codex, archiveID)
+	exerciseLocalAntigravitySuite(t, cli, m.Local().MachineID(), repoDir, codex, archiveID)
 }
 
 func TestLocalServiceAntigravityMachineOnlyModeEndToEnd(t *testing.T) {
@@ -382,6 +383,7 @@ func TestLocalServiceAntigravityMachineOnlyModeEndToEnd(t *testing.T) {
 		{15, agyfixture.Step(20, 1, "machineOnlySuiteTokenTarget verified", t0.Add(5*time.Second))},
 	})
 
+	repoDir := initGitRepo(t)
 	bin := buildOwnerFakeACP(t)
 	codex := &probeCounterProvider{}
 	lim := machine.DefaultLimits()
@@ -417,5 +419,5 @@ func TestLocalServiceAntigravityMachineOnlyModeEndToEnd(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cli := localv1connect.NewLocalServiceClient(srv.Client(), srv.URL)
 
-	exerciseLocalAntigravitySuite(t, cli, m.Local().MachineID(), initGitRepo(t), codex, archiveID)
+	exerciseLocalAntigravitySuite(t, cli, m.Local().MachineID(), repoDir, codex, archiveID)
 }

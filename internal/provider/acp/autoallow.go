@@ -558,7 +558,7 @@ func actionPaths(act provider.ToolAction) []string {
 		baseCwd = strings.TrimSpace(baseCwd)
 		resolveRel := func(p string) string {
 			p = normalizeInputPath(p)
-			if p != "" && baseCwd != "" && !filepath.IsAbs(p) {
+			if p != "" && baseCwd != "" && !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, `\`) {
 				return filepath.Join(baseCwd, p)
 			}
 			return p
@@ -667,6 +667,9 @@ func withinWorkspaceResolved(cleanWork, p string) bool {
 		return false
 	}
 	if !filepath.IsAbs(p) {
+		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) {
+			return false
+		}
 		p = filepath.Join(cleanWork, p)
 	}
 	rel, err := filepath.Rel(cleanWork, resolveExistingPath(filepath.Clean(p), 0))

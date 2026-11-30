@@ -510,7 +510,7 @@ func TestAntigravityArchiveStatsAndSearch(t *testing.T) {
 	h.p = owner
 
 	// Create an archive entry whose workspace points inside Aide's managed worktrees root.
-	agyfixture.DB(t, agyDir, worktreeApp, "file://"+filepath.ToSlash(filepath.Join(h.s.ws.root, "s_wt_dummy")), [][2]any{
+	agyfixture.DB(t, agyDir, worktreeApp, "file:///"+strings.TrimPrefix(filepath.ToSlash(filepath.Join(h.s.ws.root, "s_wt_dummy")), "/"), [][2]any{
 		{14, agyfixture.Step(19, 2, "worktree duplicate", t0)},
 		{15, agyfixture.Step(20, 1, "worktree reply", t0.Add(5*time.Second))},
 	})
