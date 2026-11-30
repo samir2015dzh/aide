@@ -222,7 +222,25 @@ func roomView(st *roomState) *machinev1.Room {
 		}
 		r.LastLine = who + "：" + clip(strings.Join(strings.Fields(last.Text), " "), 60)
 	}
+	r.Title = ""
+	if r.Direct && !r.Shadow {
+		r.Title = directTitle(st.msgs)
+	}
 	return r
+}
+
+// directTitle is a direct conversation's own title (工单 #202): the owner's
+// first message in it, in a line, as a session's is its first prompt; "" when
+// the owner hasn't written yet (or it has been trimmed off a long room's).
+func directTitle(msgs []*machinev1.RoomMessage) string {
+	for _, m := range msgs {
+		if m.From == "owner" && !m.System {
+			if t := oneLineText(m.Text); t != "" {
+				return clip(t, 40)
+			}
+		}
+	}
+	return ""
 }
 
 // ListRooms is every room this machine hosts.
@@ -309,6 +327,8 @@ func (b *roomBook) freshNames(st *roomState, names map[string]string) {
 // OpenDirectRoom returns the newest direct room with a personal agent, creating
 // one on first use: its client has to have a grant here. Additional direct
 // conversations for the same bot can be opened anytime via CreateRoom (工单 #123).
+// An archived one is not opened on (工单 #202): with every one archived, a new
+// one is made.
 func (n *Machine) OpenDirectRoom(clientID string) (*machinev1.Room, error) {
 	names := n.grantNames()
 	name := names[clientID]
@@ -320,7 +340,7 @@ func (n *Machine) OpenDirectRoom(clientID string) (*machinev1.Room, error) {
 	defer b.mu.Unlock()
 	var best *roomState
 	for _, st := range b.rooms {
-		if st.room.Direct && !st.room.Shadow && len(st.room.Members) == 1 && st.room.Members[0].Address == clientID {
+		if st.room.Direct && !st.room.Shadow && !st.room.Archived && len(st.room.Members) == 1 && st.room.Members[0].Address == clientID {
 			if best == nil || st.room.UpdatedAt.AsTime().After(best.room.UpdatedAt.AsTime()) {
 				best = st
 			}
@@ -453,6 +473,16 @@ func (n *Machine) UpdateRoom(req *machinev1.UpdateRoomRequest) (*machinev1.Room,
 	if st.room.Shadow {
 		return nil, reason.New(connect.CodeFailedPrecondition, "room_read_only", "agent-to-agent shadow conversation is read-only")
 	}
+	// Archiving (工单 #202) is not activity: a conversation keeps its place by its last word; the rest is.
+	if req.Archived != nil {
+		st.room.Archived = *req.Archived
+		if st.room.Archived {
+			n.audit.Log(AuditRecord{Kind: "room.archive", Subject: "owner", Session: st.room.RoomId, Decision: "allow"})
+		}
+	}
+	if req.Name == nil && req.Mode == nil && req.MaxRounds == nil {
+		return roomView(st), b.save(st)
+	}
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		st.room.Name = strings.TrimSpace(*req.Name)
 	}
@@ -563,8 +593,8 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 			msg.Mentions = append(msg.Mentions, k)
 		}
 	}
-	// The owner's word: the room goes on, from round 0, a chain of its own.
-	r.Round, r.TraceId, r.Run = 0, newID("tr_"), machinev1.RoomRun_ROOM_RUN_UNSPECIFIED
+	// The owner's word: the room goes on, from round 0, a chain of its own; archived, it is back (工单 #202).
+	r.Round, r.TraceId, r.Run, r.Archived = 0, newID("tr_"), machinev1.RoomRun_ROOM_RUN_UNSPECIFIED, false
 	var wakes []wake
 	for _, mem := range r.Members {
 		// Light chat naming nobody is for everyone in the room: each answers in a word (工单 #123), else no one would hear it.

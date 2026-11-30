@@ -189,6 +189,10 @@
 /* 工单 #123 / #124 / #132 P28: direct chat bar aligned with centered conversation column */
 .bot-chat-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; max-width: var(--conversation-width); margin: 0 auto; padding: 2px 0 10px; border-bottom: 1px solid var(--sep); background: transparent; }
 .bot-chat-title { font-size: 13.5px; font-weight: 600; color: var(--l1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Which conversation it is (工单 #202): "正在聊：" in the quiet weight, its title, when it last had news. */
+.bot-chat-title { min-width: 0; }
+.bot-chat-title .conv-head-k { font-weight: 400; color: var(--l2); margin-right: 4px; }
+.bot-chat-title .muted { font-weight: 400; }
 .bot-chat-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .bot-peer-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 100%; max-width: var(--conversation-width); margin: 0 auto; padding: 8px 0; font-size: 12px; border-bottom: 1px solid var(--sep); background: transparent; }
 .room-ro-tag { display: inline-flex; align-items: center; padding: 1px 6px; margin-left: 6px; border-radius: var(--r-ctl); font-size: 11px; font-weight: 500; background: var(--surface-hover); border: 1px solid var(--color-border); color: var(--l2); }

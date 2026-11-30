@@ -576,6 +576,13 @@ class DirectChat {
     var state by mutableStateOf<ComposerState>(ComposerState.Idle)
     var lightChat by mutableStateOf(false)
     var creating by mutableStateOf(false)
+    /** Archived ("archived"), brought back ("open") or deleted ("deleted") here (工单 #202): so at once, before the machines' status. */
+    var put by mutableStateOf<Map<String, String>>(emptyMap())
+    var showAll by mutableStateOf(false)
+    var showArchived by mutableStateOf(false)
+    /** The archived conversation asked to be deleted, and how archiving or deleting went, said in the list (failed or not). */
+    var deleting by mutableStateOf<io.aide.android.api.Room?>(null)
+    var note by mutableStateOf<Pair<Boolean, String>?>(null)
 }
 
 @Composable
@@ -648,18 +655,75 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                     }
                 }
             }
-            if (directRooms.size > 1) {
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    directRooms.forEach { dr ->
-                        val picked = dr.roomId == chat.room?.roomId
-                        ToggleChip(dr.name.ifEmpty { b.name }, picked) {
-                            if (!picked) {
-                                chat.room = dr
-                                chat.lightChat = dr.mode == LIGHT
-                                chat.messages = emptyList()
-                            }
-                        }
+            // Its conversations (工单 #202): the one shown by its own title and when it last had news, not the agent's
+            // name they all share; the others under 全部对话, not chips that grow; the archived apart, deleted from there.
+            val now = Instant.now()
+            val rooms = directRooms.filter { chat.put[it.roomId] != "deleted" }.map { r -> chat.put[r.roomId]?.let { r.copy(archived = it == "archived") } ?: r }
+            val openRooms = rooms.filter { !it.archived }
+            val archivedRooms = rooms.filter { it.archived }
+            fun title(r: io.aide.android.api.Room) = r.title.ifEmpty { t("New conversation", "新对话") }
+            fun label(r: io.aide.android.api.Room) = if (r.updatedAt.isEmpty()) title(r) else "${title(r)} · ${agoText(instant(r.updatedAt), now)}"
+            fun pick(r: io.aide.android.api.Room) {
+                if (r.roomId == chat.room?.roomId) return
+                chat.room = r
+                chat.lightChat = r.mode == LIGHT
+                chat.messages = emptyList()
+                chat.state = ComposerState.Idle
+            }
+            // The one shown gone: the newest of the rest, else a new one (the core makes it).
+            suspend fun leave(id: String) {
+                if (chat.room?.roomId != id) return
+                val next = openRooms.firstOrNull { it.roomId != id }
+                if (next != null) pick(next) else b.client?.let { c -> model.openDirectRoomOr(c.clientId) { chat.failed = it }?.let(::pick) }
+            }
+            // Archived as a session's row is (工单 #165): off the list at once, said with an undo.
+            fun archive(r: io.aide.android.api.Room, on: Boolean) {
+                chat.note = null
+                chat.put = chat.put + (r.roomId to if (on) "archived" else "open")
+                scope.launch {
+                    val why = model.archiveRoom(r, on)
+                    if (why != null) {
+                        chat.put = chat.put - r.roomId
+                        chat.note = true to why
+                    } else if (on) {
+                        model.say(io.aide.android.model.Notice(t("Archived “${title(r)}”", "已归档「${title(r)}」"), t("Undo", "撤销")) { archive(r, false) })
+                        leave(r.roomId)
                     }
+                }
+            }
+            val shown = chat.room?.let { c -> rooms.firstOrNull { it.roomId == c.roomId } ?: c }
+            if (shown != null) Text(
+                (if (shown.archived) t("Archived: ", "已归档对话：") else t("Talking in: ", "正在聊：")) + label(shown),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (rooms.isNotEmpty()) Text(
+                if (chat.showAll) t("Hide conversations", "收起对话列表") else t("All conversations · ${rooms.size}", "全部对话 · ${rooms.size}"),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { chat.showAll = !chat.showAll }.padding(vertical = 4.dp),
+            )
+            if (chat.showAll) {
+                val list = openRooms + if (chat.showArchived) archivedRooms else emptyList()
+                if (list.isNotEmpty()) Column { list.forEachIndexed { i, r ->
+                    Box(Modifier.groupRow(i, list.size)) {
+                        DirectConvRow(label(r), r.roomId == chat.room?.roomId, r.archived, onPick = { pick(r); chat.showAll = false }, onArchive = { archive(r, !r.archived) },
+                            onDelete = if (r.archived) ({ chat.note = null; chat.deleting = r }) else null)
+                    }
+                } }
+                if (archivedRooms.isNotEmpty()) Text(
+                    if (chat.showArchived) t("Hide archived", "收起已归档") else t("Archived (${archivedRooms.size})", "已归档（${archivedRooms.size}）"),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { chat.showArchived = !chat.showArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
+                )
+                chat.note?.let { (failed, text) ->
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) Warning else Positive, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+                }
+            }
+            chat.deleting?.let { r ->
+                DeleteDirectConvDialog(model, r, title(r), cancel = { chat.deleting = null }) { why ->
+                    chat.deleting = null
+                    if (why == null) {
+                        chat.put = chat.put + (r.roomId to "deleted")
+                        chat.note = false to t("Deleted “${title(r)}”", "已删除「${title(r)}」")
+                        scope.launch { leave(r.roomId) }
+                    } else chat.note = true to t("Couldn’t delete “${title(r)}”: $why", "没删掉「${title(r)}」：$why")
                 }
             }
             Segmented(
@@ -729,12 +793,50 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
     }
 }
 
+/** One of a personal agent's conversations in its list (工单 #202): its title and when, archive or bring back, delete when archived. */
+@Composable
+private fun DirectConvRow(label: String, current: Boolean, archived: Boolean, onPick: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().background(if (current) aide.fill else Color.Transparent).rowPress(onPick).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
+        TextLink(if (archived) t("Unarchive", "取消归档") else t("Archive", "归档"), onArchive)
+        if (onDelete != null) TextLink(t("Delete", "删除"), onDelete)
+    }
+}
+
+/** Deleting an archived conversation with a personal agent (工单 #202, as 工单 #199 a session), asked first: for good. */
+@Composable
+private fun DeleteDirectConvDialog(model: AppModel, r: io.aide.android.api.Room, title: String, cancel: () -> Unit, done: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    IosAlert(
+        onDismissRequest = { if (!busy) cancel() },
+        title = t("Delete the conversation “$title”?", "删除对话「$title」？"),
+        message = t(
+            "The conversation and every message in it will be permanently deleted from the machine that keeps it. This can’t be undone.",
+            "这条对话和里面的全部消息会从保存它的机器上永久删除，无法恢复。",
+        ),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !busy, onClick = cancel),
+            AlertAction(if (busy) t("Deleting…", "正在删…") else t("Delete", "删除"), AlertRole.Destructive, enabled = !busy) {
+                busy = true
+                scope.launch {
+                    val why = model.deleteRoom(r.hostMachineId, r.roomId, emptyList())
+                    busy = false
+                    done(why)
+                }
+            },
+        ),
+    )
+}
+
 /** Sends the owner's message again to a personal agent as it was; why it can't is said by the composer (重发 again retries). */
 private suspend fun resendChat(model: AppModel, chat: DirectChat, m: io.aide.android.api.RoomMessage) {
     val r = chat.room ?: return
     if (chat.state is ComposerState.Sending) return
     chat.state = ComposerState.Sending
     model.postRoomMessageOr(r, m.text, UUID.randomUUID().toString(), failed = { why -> chat.state = ComposerState.Failed(why) }, lightChat = m.lightChat)?.let { again ->
+        chat.put = chat.put - r.roomId // written in, it is back (the host unarchives it, 工单 #202)
         chat.messages = chat.messages.filter { it.messageId != again.messageId } + again
         chat.state = ComposerState.Idle
     }
@@ -750,6 +852,7 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
         chat.state = ComposerState.Sending
         scope.launch {
             model.postRoomMessageOr(r, text.trim(), key, failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
+                chat.put = chat.put - r.roomId
                 chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
                 text = ""
                 key = UUID.randomUUID().toString()

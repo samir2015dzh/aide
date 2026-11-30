@@ -778,6 +778,15 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /** Archives a personal agent's conversation, or brings it back (工单 #202); null when it worked, else why. */
+    suspend fun archiveRoom(r: io.aide.android.api.Room, on: Boolean): String? = try {
+        val got = api!!.updateRoom(r.hostMachineId, io.aide.android.api.RoomPatch(r.roomId, archived = on))
+        // A host from before 工单 #202 leaves it as it was.
+        if (got.archived != on) t("The machine that keeps this conversation runs an older Aide that can't archive it yet: update it first.", "保存这条对话的机器上 Aide 版本较旧，还不能归档：先更新它。") else null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
     /** Deletes a room on its host, and with sessions its members' sessions made for it (工单 #73); null, or why not. */
     suspend fun deleteRoom(machineId: String, roomId: String, sessions: List<String>): String? = try {
         api!!.deleteRoom(machineId, roomId)

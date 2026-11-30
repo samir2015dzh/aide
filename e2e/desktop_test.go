@@ -249,7 +249,7 @@ esac
 			if name == "held" {
 				heldMessage(t, f)
 			}
-			if name == "rosterdelete" || name == "batchj-botsettings" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97)
+			if name == "rosterdelete" || name == "batchj-botsettings" || name == "personalconvs" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97, #202)
 				f.owner.loginAgent([]string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}, "Muse", nil)
 			}
 			if name == "newsession" { // acme/widget on its GitHub, and an agent's session there

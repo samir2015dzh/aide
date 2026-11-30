@@ -36,3 +36,21 @@ func TestNewestDirectRoom(t *testing.T) {
 		t.Fatalf("no direct room with c_nobody, got %v", got)
 	}
 }
+
+// 工单 #202: an archived conversation is not the one a bot's page opens on, even with news last; the newest of the
+// rest is, whichever machine hosts it (the desktop and the phone open on the same one).
+func TestNewestDirectRoomLeavesArchivedOut(t *testing.T) {
+	now := time.Now()
+	at := func(id, host string, ago time.Duration, archived bool) *machinev1.Room {
+		return &machinev1.Room{RoomId: id, HostMachineId: host, Direct: true, Archived: archived, UpdatedAt: timestamppb.New(now.Add(-ago)),
+			Members: []*machinev1.RoomMember{{BotKey: "c:c_hermes", Address: "c_hermes"}}}
+	}
+	// This computer's machine first, as OpenDirectRoom reads them: its newest is older than the other machine's.
+	rooms := []*machinev1.Room{at("room_here", "m_desk", time.Hour, false), at("room_put_away", "m_desk", 0, true), at("room_there", "m_home", time.Minute, false)}
+	if got := newestDirectRoom(rooms, "c_hermes"); got == nil || got.RoomId != "room_there" {
+		t.Fatalf("got %v, want room_there", got)
+	}
+	if got := newestDirectRoom(rooms[1:2], "c_hermes"); got != nil {
+		t.Fatalf("only an archived one, got %v", got)
+	}
+}

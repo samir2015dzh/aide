@@ -754,6 +754,10 @@ data class TalkToPersonaResponse(
     val notice: String = "", val noticeAt: String = "",
     /** Read-only shadow conversation aggregating 1:1 agent mailbox traffic (工单 #124). */
     val shadow: Boolean = false,
+    /** Put away by the owner (工单 #202): off its bot's conversations, and not the one its page opens on. */
+    val archived: Boolean = false,
+    /** A direct conversation's own title (工单 #202): the owner's first message in it, worked out by its host; "" before. */
+    val title: String = "",
 )
 @Serializable data class RoomDelivery(val botKey: String = "", val state: String = "", val reason: String = "", val copyId: String = "", val reminded: Boolean = false, val untaken: Boolean = false)
 @Serializable data class RoomMessage(
@@ -776,6 +780,6 @@ data class TalkToPersonaResponse(
 @Serializable data class CheckRoomMembersRequest(val members: List<CreateRoomMember>)
 @Serializable data class RoomMemberCheck(val botKey: String = "", val problem: String = "", val detail: String = "", val lastSeen: String = "")
 @Serializable data class CheckRoomMembersResponse(val members: List<RoomMemberCheck> = emptyList())
-@Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null)
+@Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null, val archived: Boolean? = null)
 @Serializable data class UpdateRoomRequest(val machineId: String, val room: RoomPatch)
 @Serializable data class RoomRef(val machineId: String, val roomId: String)

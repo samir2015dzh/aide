@@ -9800,7 +9800,15 @@ type Room struct {
 	NoticeAt *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=notice_at,json=noticeAt,proto3" json:"notice_at,omitempty"`
 	// Read-only shadow conversation aggregating 1:1 mailbox exchanges between
 	// two personal agents (工单 #124).
-	Shadow        bool `protobuf:"varint,20,opt,name=shadow,proto3" json:"shadow,omitempty"`
+	Shadow bool `protobuf:"varint,20,opt,name=shadow,proto3" json:"shadow,omitempty"`
+	// The owner put this conversation away (工单 #202): a direct room off its
+	// bot's list of conversations, and not the one its page opens on; the
+	// owner's next word in it brings it back. UpdateRoom sets it.
+	Archived bool `protobuf:"varint,21,opt,name=archived,proto3" json:"archived,omitempty"`
+	// A direct room's own title (工单 #202): the owner's first message in it,
+	// in a line, worked out by the host; empty before the owner writes. Its
+	// conversations are told apart by it (its name is the agent's).
+	Title         string `protobuf:"bytes,22,opt,name=title,proto3" json:"title,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9973,6 +9981,20 @@ func (x *Room) GetShadow() bool {
 		return x.Shadow
 	}
 	return false
+}
+
+func (x *Room) GetArchived() bool {
+	if x != nil {
+		return x.Archived
+	}
+	return false
+}
+
+func (x *Room) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
 }
 
 type RoomMember struct {
@@ -10840,9 +10862,12 @@ type UpdateRoomRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	// Unset: left as it is.
-	Name          *string   `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
-	Mode          *RoomMode `protobuf:"varint,3,opt,name=mode,proto3,enum=aide.machine.v1.RoomMode,oneof" json:"mode,omitempty"`
-	MaxRounds     *uint32   `protobuf:"varint,4,opt,name=max_rounds,json=maxRounds,proto3,oneof" json:"max_rounds,omitempty"`
+	Name      *string   `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Mode      *RoomMode `protobuf:"varint,3,opt,name=mode,proto3,enum=aide.machine.v1.RoomMode,oneof" json:"mode,omitempty"`
+	MaxRounds *uint32   `protobuf:"varint,4,opt,name=max_rounds,json=maxRounds,proto3,oneof" json:"max_rounds,omitempty"`
+	// Archive (true) or bring back (false) a conversation (工单 #202); not
+	// activity, so the room keeps its updated_at.
+	Archived      *bool `protobuf:"varint,5,opt,name=archived,proto3,oneof" json:"archived,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10903,6 +10928,13 @@ func (x *UpdateRoomRequest) GetMaxRounds() uint32 {
 		return *x.MaxRounds
 	}
 	return 0
+}
+
+func (x *UpdateRoomRequest) GetArchived() bool {
+	if x != nil && x.Archived != nil {
+		return *x.Archived
+	}
+	return false
 }
 
 type StopRoomRequest struct {
@@ -11953,7 +11985,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x18\n" +
 	"\arelease\x18\x02 \x01(\bR\arelease\"\x1c\n" +
-	"\x1aReleaseHeldMessageResponse\"\x8f\x06\n" +
+	"\x1aReleaseHeldMessageResponse\"\xc1\x06\n" +
 	"\x04Room\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12&\n" +
@@ -11978,7 +12010,9 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x13charter_device_cert\x18\x11 \x01(\v2\x18.aide.identity.v1.SignedR\x11charterDeviceCert\x12\x16\n" +
 	"\x06notice\x18\x12 \x01(\tR\x06notice\x127\n" +
 	"\tnotice_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\bnoticeAt\x12\x16\n" +
-	"\x06shadow\x18\x14 \x01(\bR\x06shadow\"\xc6\x01\n" +
+	"\x06shadow\x18\x14 \x01(\bR\x06shadow\x12\x1a\n" +
+	"\barchived\x18\x15 \x01(\bR\barchived\x12\x14\n" +
+	"\x05title\x18\x16 \x01(\tR\x05title\"\xc6\x01\n" +
 	"\n" +
 	"RoomMember\x12\x17\n" +
 	"\abot_key\x18\x01 \x01(\tR\x06botKey\x12\x18\n" +
@@ -12056,16 +12090,18 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"max_rounds\x18\x04 \x01(\rR\tmaxRounds\x122\n" +
 	"\acharter\x18\x05 \x01(\v2\x18.aide.identity.v1.SignedR\acharter\x12H\n" +
-	"\x13charter_device_cert\x18\x06 \x01(\v2\x18.aide.identity.v1.SignedR\x11charterDeviceCert\"\xbe\x01\n" +
+	"\x13charter_device_cert\x18\x06 \x01(\v2\x18.aide.identity.v1.SignedR\x11charterDeviceCert\"\xec\x01\n" +
 	"\x11UpdateRoomRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x122\n" +
 	"\x04mode\x18\x03 \x01(\x0e2\x19.aide.machine.v1.RoomModeH\x01R\x04mode\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"max_rounds\x18\x04 \x01(\rH\x02R\tmaxRounds\x88\x01\x01B\a\n" +
+	"max_rounds\x18\x04 \x01(\rH\x02R\tmaxRounds\x88\x01\x01\x12\x1f\n" +
+	"\barchived\x18\x05 \x01(\bH\x03R\barchived\x88\x01\x01B\a\n" +
 	"\x05_nameB\a\n" +
 	"\x05_modeB\r\n" +
-	"\v_max_rounds\"*\n" +
+	"\v_max_roundsB\v\n" +
+	"\t_archived\"*\n" +
 	"\x0fStopRoomRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\".\n" +
 	"\x13MarkRoomSeenRequest\x12\x17\n" +
