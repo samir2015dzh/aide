@@ -3,13 +3,15 @@
 # install them: every program in the signed checksum list (signed by the
 # release key, each hash matching), the version, install.sh and install.ps1
 # with the key, the Mac app with feeds naming this version's zip, and the
-# Windows app with signed feeds naming this version's package. The release
+# Windows app with signed feeds naming this version's package, and the
+# Android app with its signed feed naming this version's APK. The release
 # workflow runs it on the draft before publishing, and again on the
 # published files before promoting (docs/development.md, Releasing).
 #   scripts/release-check.sh <dir> <version, with or without v>
 #   RELEASE_PUBKEY_FILE  the public key (default scripts/release-pubkey.pem)
 #   RELEASE_APPS         the apps this release has (default win32-x64, the
-#                        fork's one desktop app: no Mac app, no Windows on Arm)
+#                        fork's one desktop app: no Mac app, no Windows on Arm;
+#                        "android" adds the Android app's APK and feed)
 set -eu
 DIR="${1:?usage: release-check.sh <dir> <version>}"
 VERSION="${2:?usage: release-check.sh <dir> <version>}"
@@ -59,4 +61,16 @@ for arch in arm64 x64; do
   grep -q "/releases/download/v$VERSION/Aide-windows-$arch.nupkg\"" "$feed" || fail "RELEASES-win32-$arch.json names another package"
   grep -q "\"sha256\": \"$($sum "$DIR/Aide-windows-$arch.nupkg" | cut -d' ' -f1)\"" "$feed" || fail "Aide-windows-$arch.nupkg is not the package RELEASES-win32-$arch.json names"
 done
+if has android; then
+  apk="Aide-$VERSION.apk"
+  feed="$DIR/RELEASES-android.json"
+  need "$apk"
+  need RELEASES-android.json
+  need RELEASES-android.json.sig
+  openssl dgst -sha256 -verify "$PUB" -signature "$feed.sig" "$feed" >/dev/null 2>&1 || fail "RELEASES-android.json is not signed by the release key"
+  grep -q "\"version\": \"$VERSION\"" "$feed" || fail "RELEASES-android.json is not for $VERSION"
+  grep -q "/releases/download/v$VERSION/$apk\"" "$feed" || fail "RELEASES-android.json names another APK"
+  grep -q "\"sha256\": \"$($sum "$DIR/$apk" | cut -d' ' -f1)\"" "$feed" || fail "$apk is not the APK RELEASES-android.json names"
+  grep -q "\"size\": $(wc -c < "$DIR/$apk" | tr -d ' ')," "$feed" || fail "$apk is not the size RELEASES-android.json names"
+fi
 echo "✓ release v$VERSION is complete"

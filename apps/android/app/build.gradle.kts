@@ -46,6 +46,26 @@ val copyFaces by tasks.registering(Copy::class) {
     into(grokAssets.map { it.dir("faces") })
 }
 
+// The version Android compares before installing an APK over the app (工单 #192): from the version, so each
+// release installs over the one before. major*1_000_000 + minor*1_000 + patch of "X.Y.Z" (a pre-release, "1.2.3-rc1",
+// takes its base version's); a development build ("0.0.0-dev") or anything else is 1. This must stay the same as
+// versionCodeOf in src/main/java/io/aide/android/model/AppUpdate.kt, whose unit test checks the build's
+// BuildConfig.VERSION_CODE against it (the release's build runs that test with its own version).
+fun versionCodeOf(version: String): Int {
+    val m = Regex("""^(\d{1,9})\.(\d{1,9})\.(\d{1,9})(?:-[0-9A-Za-z.-]+)?$""").matchEntire(version) ?: return 1
+    val (major, minor, patch) = m.groupValues.drop(1).map { it.toLong() }
+    if (minor >= 1000 || patch >= 1000 || major > 2100) throw GradleException("version $version can't be a versionCode: minor and patch must be below 1000")
+    val code = major * 1_000_000 + minor * 1_000 + patch
+    if (code > 2_100_000_000) throw GradleException("version $version can't be a versionCode: past 2100000000")
+    return code.toInt().coerceAtLeast(1)
+}
+val appVersion = (project.findProperty("appVersion") as String?) ?: "0.0.0-dev"
+
+// The release key's public half (scripts/release-pubkey.pem, as scripts/release-usekey.sh sets it): the app checks
+// the update feed's signature with it (update/Updater.kt). Its base64 body, an X.509 SubjectPublicKeyInfo.
+val releasePublicKey = rootProject.file("../../scripts/release-pubkey.pem").readLines()
+    .filterNot { it.startsWith("-----") }.joinToString("").trim()
+
 android {
     sourceSets.getByName("main").assets.srcDir(grokAssets)
     namespace = "io.aide.android"
@@ -56,8 +76,9 @@ android {
         // Android 11, as the core is built for (build-core.sh -androidapi 30).
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = (project.findProperty("appVersion") as String?) ?: "0.0.0-dev"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
+        buildConfigField("String", "RELEASE_PUBLIC_KEY", "\"$releasePublicKey\"")
         // The ABIs the core is built for (build-core.sh): phones and the emulator.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

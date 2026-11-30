@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import io.aide.android.push.Push
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.Root
+import io.aide.android.ui.t
 
 /** The app's one window. */
 class MainActivity : ComponentActivity() {
@@ -23,6 +24,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { AideTheme { Root(model) } }
         handle(intent)
+        // A newer release, looked for at most once a day (update/Updater.kt); only a new version is said.
+        model.updates.checkQuietly { r ->
+            model.say(t("Aide ${r.version} is out: update it in Settings.", "Aide ${r.version} 已发布：可在「设置」里更新。"))
+        }
         // Notifications need the person's leave on Android 13 and later.
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

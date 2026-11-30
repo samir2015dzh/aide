@@ -1,2 +1,4 @@
 # Golden files compared byte for byte: as committed on every checkout (Windows runners convert to CRLF otherwise).
 internal/provider/claude/testdata/*.json -text
+# The update test's signed feed (工单 #192): its signature is over these exact bytes.
+apps/android/app/src/test/resources/update/* -text
