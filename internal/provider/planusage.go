@@ -21,6 +21,9 @@ type UsageWindow struct {
 	Key         string    `json:"key"`
 	Utilization float64   `json:"utilization"`
 	ResetsAt    time.Time `json:"resets_at"`
+	// Label: the agent's name for the group of models the window is of,
+	// when its limits are by group (Antigravity's); "" otherwise.
+	Label string `json:"label,omitempty"`
 }
 
 // PlanUsage is what an agent said of its account's plan usage when its

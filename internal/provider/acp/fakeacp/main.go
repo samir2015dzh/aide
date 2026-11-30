@@ -375,7 +375,7 @@ func handle(m msg) {
 			auth = []any{map[string]any{"id": "other", "name": "Other"}, map[string]any{"id": authID, "name": "Login"}}
 		}
 		reply(m.ID, map[string]any{"protocolVersion": protoVer, "agentCapabilities": caps, "authMethods": auth,
-			"agentInfo": map[string]any{"name": "fakeacp", "title": "Fake ACP", "version": "1.2.3"}})
+			"agentInfo": map[string]any{"name": "fakeacp", "title": "Fake ACP", "version": cmp.Or(os.Getenv("FAKE_ACP_AGENT_VERSION"), "1.2.3")}})
 	case "authenticate":
 		if p.MethodID != authID {
 			replyErr(m.ID, -32000, "unknown auth method "+p.MethodID)
@@ -423,6 +423,23 @@ func handle(m msg) {
 		// sessions started at once would share an id (and overwrite each other).
 		sid := fmt.Sprintf("fake-%d-%d", os.Getpid(), time.Now().UnixNano())
 		res := map[string]any{"sessionId": sid}
+		if store := os.Getenv("FAKE_ACP_AGY_STORE"); store != "" {
+			// As Antigravity's server: a UUID, its tier in _meta, and its
+			// files in <store>/antigravity-acp (工单 #185).
+			sid = fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), time.Now().UnixNano()&0xffffffffffff)
+			res["sessionId"] = sid
+			res["_meta"] = map[string]any{"antigravity": map[string]any{"tier": map[string]any{"name": "Google AI Pro", "id": "g1-pro-tier"}}}
+			acpDir := filepath.Join(store, "antigravity-acp")
+			os.MkdirAll(filepath.Join(acpDir, "conversations"), 0o700)
+			os.MkdirAll(filepath.Join(acpDir, "brain", sid), 0o700)
+			for _, f := range []string{sid + ".db", sid + ".db-wal", sid + ".meta"} {
+				os.WriteFile(filepath.Join(acpDir, "conversations", f), []byte("x"), 0o600)
+			}
+			if os.Getenv("FAKE_ACP_USAGE") != "" { // its commands, after its answer
+				defer update(sid, map[string]any{"sessionUpdate": "available_commands_update",
+					"availableCommands": []any{map[string]any{"name": "logout"}, map[string]any{"name": "usage"}}})
+			}
+		}
 		curModel, effort = strings.Split(os.Getenv("FAKE_ACP_MODELS"), ",")[0], ""
 		if ps := providers(); len(ps) > 0 {
 			curModel = ps[0].Groups[0].Models[0].Value
@@ -522,6 +539,13 @@ func handle(m msg) {
 			case "resource_link":
 				files = append(files, "link "+b.Name+" "+b.MimeType+" "+linked(b.URI))
 			}
+		}
+		if strings.TrimSpace(p.Prompt[0].Text) == "/usage" && os.Getenv("FAKE_ACP_USAGE") != "" {
+			// Answered by the server itself, as Antigravity's (工单 #185).
+			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text",
+				"text": strings.ReplaceAll(os.Getenv("FAKE_ACP_USAGE"), `\n`, "\n")}})
+			reply(m.ID, map[string]any{"stopReason": "end_turn"})
+			return
 		}
 		go prompt(m.ID, p.SessionID, p.Prompt[0].Text, images, files)
 	case "session/close":

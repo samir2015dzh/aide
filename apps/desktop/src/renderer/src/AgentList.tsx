@@ -359,12 +359,22 @@ function defaultsText(a: AgentStatus, t: T): string {
 /** The agent's plan usage in one line (工单 #86; Codex's too, #143): "Plan 5h 20% · Week 59% · read 3 min ago"; kept after a refresh that
  * failed, "last reading, 20 min ago" in its place, never blank, never the failure's own words; "not read yet" before
  * any reading. "" when the machine reads none at all (switched off). */
+/** An agent's name for a group of models, short: "Gemini Models" → "Gemini", "Claude and GPT models" → "Claude/GPT". */
+export function usageGroup(label: string): string {
+  return label
+    .replace(/\s+models?$/i, "")
+    .replace(/\s+and\s+/gi, "/")
+    .trim();
+}
+
 export function usageText(a: AgentStatus, t: T, now = new Date()): string {
   const u = a.usage;
   if (!u) return "";
   if (u.windows.length === 0) return u.unavailable ? t("prepare.usageNone") : "";
-  const label = (k: string) => (k === "five_hour" ? t("prepare.usage5h") : k === "seven_day" ? t("prepare.usageWeek") : k.replace("seven_day_", "7d "));
-  const parts = u.windows.map((w) => `${label(w.key)} ${Math.round(w.utilization)}%`);
+  const label = (k: string) =>
+    k === "five_hour" ? t("prepare.usage5h") : k === "seven_day" ? t("prepare.usageWeek") : k === "window_1440m" ? t("prepare.usageDay") : k.replace("seven_day_", "7d ");
+  // Antigravity's limits are by group of models (工单 #185): "Gemini 周 9% · Claude/GPT 周 0%".
+  const parts = u.windows.map((w) => [usageGroup(w.label), label(w.key), `${Math.round(w.utilization)}%`].filter(Boolean).join(" "));
   const at = u.fetchedAt ? new Date(Number(u.fetchedAt.seconds) * 1000) : undefined;
   const when = at ? agoText(at, now) : "";
   const read = !when ? "" : u.stale ? t("prepare.usageLastRead", { when }) : t("prepare.usageReadAt", { when });

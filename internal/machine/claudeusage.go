@@ -210,7 +210,7 @@ func usageToProto(u claude.Usage, prev *machinev1.ClaudeUsage) *machinev1.Claude
 		Plan:        u.Plan,
 	}
 	for _, w := range u.Windows {
-		uw := &machinev1.UsageWindow{Key: w.Key, Utilization: w.Utilization}
+		uw := &machinev1.UsageWindow{Key: w.Key, Utilization: w.Utilization, Label: w.Label}
 		if !w.ResetsAt.IsZero() {
 			uw.ResetsAt = timestamppb.New(w.ResetsAt)
 		}
@@ -280,10 +280,12 @@ type agentUsageSource struct {
 
 // usageSources: Claude Code's reading has its sources in turn, read in the
 // background every usageEvery (refreshUsage), its check's answer taken
-// into the same reading; Codex's is what its checks answer.
+// into the same reading; Codex's and Antigravity's are what their checks
+// answer.
 var usageSources = []agentUsageSource{
 	{agent: "claude", checked: (*Machine).noteClaudeChecked, load: (*Machine).loadUsage},
 	{agent: "codex", checked: checkedOnly("codex"), load: loadChecked("codex")},
+	{agent: "antigravity", checked: checkedOnly("antigravity"), load: loadChecked("antigravity")}, // 工单 #185
 }
 
 func checkedOnly(name string) func(*Machine, provider.PlanUsage) {

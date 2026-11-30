@@ -56,6 +56,13 @@ class BatchIAgentsTest {
     }
 
     @Test
+    fun antigravityPlanUsageIsSaidByGroupOfModels() {
+        // 工单 #185: its limits are by group of models.
+        val read = AgentStatus("antigravity", usage = ClaudeUsage(windows = listOf(UsageWindow("seven_day", 9.0, label = "Gemini Models"), UsageWindow("seven_day", 0.0, label = "Claude and GPT models")), fetchedAt = "2026-11-23T09:57:00Z"))
+        assertEquals("套餐 Gemini 周 9% · Claude/GPT 周 0% · 3 分钟前读数", usageLine(read, now))
+    }
+
+    @Test
     fun codexPlanUsageIsSaidTheSameWayAsClaudes() {
         // 工单 #157: the row was Claude's alone; Codex's reading (#143) is said in the same words, as on the desktop.
         val codex = AgentStatus("codex", usage = ClaudeUsage(windows = listOf(UsageWindow("five_hour", 7.0), UsageWindow("seven_day", 31.0)), fetchedAt = "2026-11-23T09:57:00Z"))

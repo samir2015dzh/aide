@@ -150,7 +150,7 @@ data class AgentPause(val since: String = "", val resumeAt: String = "")
 data class ClaudeUsage(val windows: List<UsageWindow> = emptyList(), val fetchedAt: String = "", val stale: Boolean = false, val unavailable: String = "")
 
 @Serializable
-data class UsageWindow(val key: String = "", val utilization: Double = 0.0, val resetsAt: String = "")
+data class UsageWindow(val key: String = "", val utilization: Double = 0.0, val resetsAt: String = "", val label: String = "")
 
 /**
  * resolved: the specific model an alias id runs on that machine (Claude Code's "opus" → "claude-opus-5-5", 工单 #99);

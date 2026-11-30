@@ -159,7 +159,7 @@ func TestUsageSources(t *testing.T) {
 	for _, s := range usageSources {
 		names = append(names, s.agent)
 	}
-	if !slices.Equal(names, []string{"claude", "codex"}) {
+	if !slices.Equal(names, []string{"claude", "codex", "antigravity"}) { // Antigravity: 工单 #185
 		t.Fatalf("usage sources: %v", names)
 	}
 	n, err := Open(Config{DataDir: t.TempDir(), ClaudeUsage: true, Providers: map[string]provider.Provider{}})
@@ -170,5 +170,26 @@ func TestUsageSources(t *testing.T) {
 	n.noteCheckedUsage("gemini", provider.Info{PlanUsage: &provider.PlanUsage{At: time.Now(), Windows: []provider.UsageWindow{{Key: "five_hour", Utilization: 9}}}})
 	if u := n.agentUsage["gemini"]; u != nil {
 		t.Fatalf("kept for an agent with no usage source: %+v", u)
+	}
+}
+
+// TestAntigravityCheckedUsage (工单 #185): Antigravity's plan usage is what
+// its checks answer, as Codex's; each window keeps the group of models it
+// is of.
+func TestAntigravityCheckedUsage(t *testing.T) {
+	agy := &askingAgent{name: "antigravity", usage: provider.PlanUsage{Plan: "Google AI Pro", At: time.Now(), Windows: []provider.UsageWindow{
+		{Key: "seven_day", Utilization: 9, Label: "Gemini Models"}, {Key: "seven_day", Utilization: 0, Label: "Claude and GPT models"}}}}
+	n, err := Open(Config{DataDir: t.TempDir(), ClaudeUsage: true, Providers: map[string]provider.Provider{"antigravity": agy}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer n.Close()
+	n.mu.Lock()
+	n.usageSrc, n.usageCLI, n.usageCache = &fakeUsage{}, nil, nil
+	n.mu.Unlock()
+	n.Discover(context.Background())
+	u := agentRow(n.Status(), "antigravity").GetUsage()
+	if u == nil || u.Source != "antigravity_check" || u.Plan != "Google AI Pro" || len(u.Windows) != 2 || u.Windows[0].Label != "Gemini Models" || u.Windows[1].Label != "Claude and GPT models" {
+		t.Fatalf("usage = %+v", u)
 	}
 }

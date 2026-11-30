@@ -150,6 +150,7 @@
     "usageLabel": "套餐",
     "usage5h": "5h",
     "usageWeek": "周",
+    "usageDay": "日",
     "usageNone": "套餐用量还没读到",
     "usageReadAt": "{{when}}读数",
     "usageLastRead": "上次读数 · {{when}}",

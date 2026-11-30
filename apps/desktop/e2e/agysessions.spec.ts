@@ -48,3 +48,16 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   await snap(page, "184-unreadable");
   await app.close();
 });
+
+// 工单 #185: Antigravity's plan usage, asked of its server's /usage at its check, on its settings page by group of models.
+test("Antigravity's plan usage: by group of models, from its server's /usage", async () => {
+  const { app, page } = await launch();
+  await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click({ timeout: 30_000 });
+  await page.getByRole("region", { name: /^Antigravity/ }).getByRole("button", { name: "设置" }).click();
+  const usage = page.locator(".agent-usage");
+  await expect(usage).toContainText("Gemini 周 9%", { timeout: 60_000 });
+  await expect(usage).toContainText("Claude/GPT 周 0%");
+  await snap(page, "185-usage");
+  await app.close();
+});
+
