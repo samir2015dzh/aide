@@ -253,3 +253,37 @@ export function phaseText(s: Session): string {
       return parts.length > 1 ? `${parts[0]} ${summary}` : summary;
   }
 }
+
+/**
+ * A failure that sending the turn on again may get past (工单 #182, after upstream hermesh 592fae06): a passing provider
+ * or network trouble, a crashed or stalled agent, a step limit. Not a quota, a sign-in, a model or the request itself,
+ * which another try alone does not change.
+ */
+export function retryableFailure(k: FailureKind): boolean {
+  return retryKinds.has(k);
+}
+
+const retryKinds = new Set([
+  FailureKind.RATE_LIMIT,
+  FailureKind.PROVIDER_ERROR,
+  FailureKind.NETWORK,
+  FailureKind.AGENT_CRASHED,
+  FailureKind.STALLED,
+  FailureKind.TIMEOUT,
+  FailureKind.LIMIT_REACHED,
+]);
+
+/** A failure another model may get past (工单 #182): its service's trouble, the model itself, its context. */
+export function modelSwitchHelps(k: FailureKind): boolean {
+  return switchKinds.has(k);
+}
+
+const switchKinds = new Set([
+  FailureKind.NETWORK,
+  FailureKind.RATE_LIMIT,
+  FailureKind.PROVIDER_ERROR,
+  FailureKind.TIMEOUT,
+  FailureKind.STALLED,
+  FailureKind.MODEL_UNAVAILABLE,
+  FailureKind.CONTEXT_OVERFLOW,
+]);

@@ -7,6 +7,7 @@ import {
   agoText, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn, failureAdvice, failureHeadline, groupSteps, isActive, isArchivable, isFailed,
   interrupter, isInterruption, isInterruptible, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText, type OutboxMessage, type Step,
+  modelSwitchHelps, retryableFailure, withContext,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
 import { local } from "../api";
@@ -795,6 +796,34 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
   // Not signed in: Claude Code is signed in from here, on its machine, while it still is not (工单 #51, #108).
   const m = st.machines.find((x) => x.machineId === s.machineId);
   const login = kind === FailureKind.AUTH && m && codingBotState(m, s.agent, new Date())?.fix === "claudeLogin";
+  // 工单 #182: what the owner can do from here — go on again where it can get past (a short note, as the Overview's
+  // retry), or on another model, which is a new conversation (工单 #67 rule 4) carrying this one's context.
+  const tc = useTranslation("common").t;
+  const [busy, setBusy] = useState(false);
+  const mine = s.createdBy === "owner" && !!m && (m.online || m.local) && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
+  const a = m?.status?.agents.find((x) => x.name === s.agent);
+  const runs = listedModel(s.model, a?.models ?? []);
+  const others = modelOptions(tc, a, runs).filter((o) => o && o.value !== "" && o.value !== runs);
+  const canSwitch = mine && modelSwitchHelps(kind) && others.length > 0 && (!a?.capabilities || a.capabilities.selectModel);
+  const retry = () => {
+    setBusy(true);
+    void st.run(() => local.sendMessage({ sessionId: s.sessionId, text: t("chat.retryPrompt"), attachments: [] }), t("chat.retried")).finally(() => setBusy(false));
+  };
+  const onModel = async (model: string) => {
+    setBusy(true);
+    try {
+      const prompt = withContext(s, displayTitle(s), t("chat.retryPrompt"));
+      const to = (await local.startSession({ machineId: s.machineId, session: { idempotencyKey: crypto.randomUUID(), agent: s.agent, projectId: s.projectId, prompt, model } })).session;
+      if (to) {
+        st.show(tc("composer.newBecause", { what: tc("composer.param.model") }));
+        st.select(to.sessionId);
+      }
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <FailCard
       headline={failureHeadline(kind, agent, failure?.provider)}
@@ -803,6 +832,12 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
       actions={
         <>
           {login && <ClaudeLogin m={m} waiting={claudeLoginWaiting(m)} />}
+          {mine && retryableFailure(kind) && (
+            <button className="link" data-testid="failure-retry" disabled={busy} onClick={retry}>{t("chat.retry")}</button>
+          )}
+          {canSwitch && (
+            <Picker chip size="sm" label={t("chat.tryAnotherModel")} placeholder={t("chat.tryAnotherModel")} value="" options={others} onChange={(v) => void onModel(v)} disabled={busy} />
+          )}
           {isArchivable(s) && <button className="link" onClick={() => archive(st, s)}>{t("chat.archive")}</button>}
         </>
       }

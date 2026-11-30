@@ -34,8 +34,19 @@
     "messageQueued": "queued for next turn",
     "workspaceRequest": "Workspace request: {{kind}} {{item}}",
     "workspaceByAgent": "asked by this task’s agent",
-    "workspaceKind": {"tool": "tool", "permission": "permission", "info": "information", "system_change": "system change"},
-    "workspaceStatus": {"pending": "pending", "approved": "approved", "rejected": "rejected", "provisioned": "provisioned", "confirmed": "confirmed"},
+    "workspaceKind": {
+      "tool": "tool",
+      "permission": "permission",
+      "info": "information",
+      "system_change": "system change"
+    },
+    "workspaceStatus": {
+      "pending": "pending",
+      "approved": "approved",
+      "rejected": "rejected",
+      "provisioned": "provisioned",
+      "confirmed": "confirmed"
+    },
     "unread": {
       "offline": "{{name}} is offline",
       "offlineDetail": "This conversation is stored on that machine and will appear once it reconnects.",
@@ -71,7 +82,11 @@
       "memoryOnly": "Files kept in memory only: lost if the app closes before it goes",
       "attachmentsLost": "The files were too large to keep and were lost when the app restarted: cancel and attach them again",
       "notKept": "The queue can't be saved on this device ({{error}}): messages not sent before the app closes are lost"
-    }
+    },
+    "retry": "Retry",
+    "retryPrompt": "Continue the interrupted task.",
+    "retried": "Asked it to go on",
+    "tryAnotherModel": "Try Another Model"
   },
   "control": {
     "label": "This turn",

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { FailureKind, FailureSchema, SessionStatus } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, failureLine, listTime, minutesLeft, phaseText, shortTime, tokensText, toolSummary } from "./text";
+import { agoText, clockText, elapsedSeconds, failureAdvice, failureHeadline, failureLine, listTime, minutesLeft, modelSwitchHelps, phaseText, retryableFailure, shortTime, tokensText, toolSummary } from "./text";
 import { at, now, progressOf, session } from "./testing";
 
 describe("text", () => {
@@ -109,5 +109,19 @@ describe("text", () => {
   test("a command run through a shell", () => {
     expect(toolSummary("/bin/zsh -lc 'go test ./...'", "s")).toBe("go test ./...");
     expect(toolSummary("bash -c 'ls /tmp/wt/s/docs'", "s")).toBe("ls docs");
+  });
+});
+
+// 工单 #182: what a failed turn offers — another try where it can get past, another model where that can.
+describe("failure actions", () => {
+  test("retry: passing trouble, not a quota, sign-in or model", () => {
+    for (const k of [FailureKind.NETWORK, FailureKind.RATE_LIMIT, FailureKind.PROVIDER_ERROR, FailureKind.AGENT_CRASHED, FailureKind.STALLED, FailureKind.TIMEOUT, FailureKind.LIMIT_REACHED]) expect(retryableFailure(k)).toBe(true);
+    for (const k of [FailureKind.QUOTA, FailureKind.AUTH, FailureKind.MODEL_UNAVAILABLE, FailureKind.INVALID_REQUEST, FailureKind.REFUSED, FailureKind.SETTINGS_INVALID]) expect(retryableFailure(k)).toBe(false);
+  });
+  test("another model: its service's trouble, the model, the context", () => {
+    expect(modelSwitchHelps(FailureKind.MODEL_UNAVAILABLE)).toBe(true);
+    expect(modelSwitchHelps(FailureKind.CONTEXT_OVERFLOW)).toBe(true);
+    expect(modelSwitchHelps(FailureKind.AUTH)).toBe(false);
+    expect(modelSwitchHelps(FailureKind.SETTINGS_INVALID)).toBe(false);
   });
 });
