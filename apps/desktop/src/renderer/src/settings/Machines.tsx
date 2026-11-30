@@ -35,10 +35,11 @@ export function Machines({ open, select, ask }: { open: string; select: (id: str
   const [id, agent] = open.split("/");
   const m = st.machines.find((x) => x.machineId === id);
   if (m && agent) {
-    // Its model, projects, pausing and hiding live on its bot's settings (工单 #193): this page links there.
+    // Its model, projects, pausing and hiding live on its bot's settings (工单 #193): this page links there. A machine
+    // only has no bots' pages: its agents' page is their home.
     const key = `m:${m.machineId}/${agent}`;
     const bot = allBots(roster).find((b) => b.key === key);
-    const home = { name: bot?.name ?? codingAgentTitle(agent), open: () => (window.aide?.showInMain({ botSettings: key }), window.close()) };
+    const home = st.status?.machineOnly ? undefined : { name: bot?.name ?? codingAgentTitle(agent), open: () => (window.aide?.showInMain({ botSettings: key }), window.close()) };
     return (
       <div className="form">
         <AgentPage key={open} m={m} agent={agent} home={home} />

@@ -28,7 +28,8 @@ The owner's rule for every screen of the desktop app and the phone:
 - **Settings › Machines.** An agent's row has a detail row only when it says more than the state; Claude Code with its
   command line alone has no part row; when it was checked is said once per agent. An agent's page keeps its state, its
   program's path, signing in and its own sessions, and links to its bot's settings for the rest. The first run's agent
-  page (Prepare) still sets the model and the projects: there is no bot settings page in the first run.
+  page (Prepare) and a machine only's Settings › This Mac still set the model and the projects: neither has a bot
+  settings page to link to.
 - **Bot settings.** 能用什么 holds the machine; the projects are one block (list, 添加项目…, 修改能用的范围) with no heading
   over it but its own; a personal bot's 接入凭据 heads the grant's rows directly.
 - **Overview.** 正在运行 shows running sessions only (asking and failed ones are under 需要你处理); the 需要你 tile, the
