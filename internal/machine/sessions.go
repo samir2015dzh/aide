@@ -596,6 +596,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	s.mu.Unlock()
 	s.audit.Log(AuditRecord{Kind: "session.start", Subject: p.ID(), Session: id, Action: req.Agent + " " + req.ProjectId, Decision: "allow",
 		Detail: fmt.Sprintf("prompt_sha=%s%s", sha(req.Prompt), filesDetail(prompt.files))})
+	s.auditPluginCommand(p, id, req.Prompt)
 	// The QUEUED status event carries the row; wait for it (and the
 	// idempotency key) to commit so a started session survives a crash.
 	// Not r.Status: once in s.live, dispatch may already be moving it on.
@@ -812,6 +813,7 @@ func (s *Sessions) SendWithID(ctx context.Context, p *Principal, id, text string
 		return nil, err
 	}
 	s.audit.Log(AuditRecord{Kind: "session.send", Subject: p.ID(), Session: id, Decision: "allow", Detail: "message_sha=" + sha(text) + filesDetail(m.files)})
+	s.auditPluginCommand(p, id, text)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
@@ -3210,4 +3212,34 @@ func (s *Sessions) registerMetrics() {
 		}
 		metrics.Default.GaugeFunc(`aide_machine_sessions{status="`+phaseOf(st)+`"}`, func() int64 { return s.counts[v].Load() })
 	}
+}
+
+// auditPluginCommand records a message that is a plugin command (工单 #182:
+// claude-agent-acp ≥ 0.113 runs `/plugin`, `/plugins` and `/marketplace`
+// itself, installing plugins — hooks, MCP servers — outside Aide's gate).
+// The owner's ruling (2026-11-30): anyone may send one; each is audited,
+// with who sent it and the command line.
+func (s *Sessions) auditPluginCommand(p *Principal, id, text string) {
+	cmd, ok := pluginCommand(text)
+	if !ok {
+		return
+	}
+	s.audit.Log(AuditRecord{Kind: "agent.plugin", Subject: p.ID(), Session: id, Action: cmd, Decision: "allow"})
+}
+
+// pluginCommand is a message's plugin command line, when it is one: its first
+// word /plugin, /plugins or /marketplace (at most 200 bytes of its line).
+func pluginCommand(text string) (string, bool) {
+	t := strings.TrimSpace(text)
+	first, _, _ := strings.Cut(t, "\n")
+	word, _, _ := strings.Cut(first, " ")
+	switch word {
+	case "/plugin", "/plugins", "/marketplace":
+	default:
+		return "", false
+	}
+	if len(first) > 200 {
+		first = first[:200]
+	}
+	return strings.TrimSpace(first), true
 }

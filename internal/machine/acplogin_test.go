@@ -54,13 +54,17 @@ func TestAntigravityLoginFromAide(t *testing.T) {
 	if _, err := n.StartAgentLogin("antigravity", true); err != nil {
 		t.Fatal(err)
 	}
-	until("cancelled", func(s *machinev1.AgentLogin) bool { return s.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_CANCELLED })
+	until("cancelled", func(s *machinev1.AgentLogin) bool {
+		return s.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_CANCELLED
+	})
 
 	t.Setenv("FAKE_ACP_AUTH_WAIT", "0") // the owner signs in at once
 	if _, err := n.StartAgentLogin("antigravity", false); err != nil {
 		t.Fatal(err)
 	}
-	until("signed in", func(s *machinev1.AgentLogin) bool { return s.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_SUCCEEDED })
+	until("signed in", func(s *machinev1.AgentLogin) bool {
+		return s.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_SUCCEEDED
+	})
 	n.mu.Lock()
 	i := n.infos["antigravity"]
 	n.mu.Unlock()

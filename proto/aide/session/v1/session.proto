@@ -257,6 +257,11 @@ enum FailureKind {
   // No API key or credentials are configured for the model provider (工单
   // #105); the owner sets one up in the agent's model settings.
   FAILURE_KIND_MISSING_CREDENTIALS = 19;
+  // The agent refused to start because one of its own settings files is
+  // invalid (工单 #182: claude-agent-acp ≥ 0.113 skips such a file, so its
+  // permission rules, sandbox and hooks would not apply); the message names
+  // the file. Fixed on that machine, the next message starts it.
+  FAILURE_KIND_SETTINGS_INVALID = 20;
 }
 
 message Failure {

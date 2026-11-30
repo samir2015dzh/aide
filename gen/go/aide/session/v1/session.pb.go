@@ -288,6 +288,11 @@ const (
 	// No API key or credentials are configured for the model provider (工单
 	// #105); the owner sets one up in the agent's model settings.
 	FailureKind_FAILURE_KIND_MISSING_CREDENTIALS FailureKind = 19
+	// The agent refused to start because one of its own settings files is
+	// invalid (工单 #182: claude-agent-acp ≥ 0.113 skips such a file, so its
+	// permission rules, sandbox and hooks would not apply); the message names
+	// the file. Fixed on that machine, the next message starts it.
+	FailureKind_FAILURE_KIND_SETTINGS_INVALID FailureKind = 20
 )
 
 // Enum value maps for FailureKind.
@@ -313,6 +318,7 @@ var (
 		17: "FAILURE_KIND_INTERRUPTED",
 		18: "FAILURE_KIND_BASE_REF_UNAVAILABLE",
 		19: "FAILURE_KIND_MISSING_CREDENTIALS",
+		20: "FAILURE_KIND_SETTINGS_INVALID",
 	}
 	FailureKind_value = map[string]int32{
 		"FAILURE_KIND_UNSPECIFIED":          0,
@@ -335,6 +341,7 @@ var (
 		"FAILURE_KIND_INTERRUPTED":          17,
 		"FAILURE_KIND_BASE_REF_UNAVAILABLE": 18,
 		"FAILURE_KIND_MISSING_CREDENTIALS":  19,
+		"FAILURE_KIND_SETTINGS_INVALID":     20,
 	}
 )
 
@@ -6964,7 +6971,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x14SESSION_LINK_STALLED\x10\x02\x12\x19\n" +
 	"\x15SESSION_LINK_CHECKING\x10\x03\x12\x15\n" +
 	"\x11SESSION_LINK_LOST\x10\x04\x12\x18\n" +
-	"\x14SESSION_LINK_SYNCING\x10\x05*\xef\x04\n" +
+	"\x14SESSION_LINK_SYNCING\x10\x05*\x92\x05\n" +
 	"\vFailureKind\x12\x1c\n" +
 	"\x18FAILURE_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11FAILURE_KIND_AUTH\x10\x01\x12\x16\n" +
@@ -6986,7 +6993,8 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x14FAILURE_KIND_UNKNOWN\x10\x10\x12\x1c\n" +
 	"\x18FAILURE_KIND_INTERRUPTED\x10\x11\x12%\n" +
 	"!FAILURE_KIND_BASE_REF_UNAVAILABLE\x10\x12\x12$\n" +
-	" FAILURE_KIND_MISSING_CREDENTIALS\x10\x13*\xc3\x01\n" +
+	" FAILURE_KIND_MISSING_CREDENTIALS\x10\x13\x12!\n" +
+	"\x1dFAILURE_KIND_SETTINGS_INVALID\x10\x14*\xc3\x01\n" +
 	"\x12QuestionResolution\x12#\n" +
 	"\x1fQUESTION_RESOLUTION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cQUESTION_RESOLUTION_ANSWERED\x10\x01\x12 \n" +

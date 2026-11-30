@@ -128,7 +128,7 @@ export function failureTitle(k: FailureKind): string {
 }
 
 type Headline = "auth" | "quota" | "rateLimit" | "providerError" | "network" | "contextOverflow" | "modelUnavailable" | "invalidRequest" | "refused" |
-  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "other";
+  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "settingsInvalid" | "other";
 
 const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.AUTH]: "auth",
@@ -148,6 +148,7 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.START_FAILED]: "startFailed",
   [FailureKind.BASE_REF_UNAVAILABLE]: "baseRefUnavailable",
   [FailureKind.MISSING_CREDENTIALS]: "missingCredentials",
+  [FailureKind.SETTINGS_INVALID]: "settingsInvalid",
 };
 
 /**
@@ -176,7 +177,7 @@ export function failureAdvice(f: Failure, agent = "", id = ""): string {
       return t("advice.resume");
     case FailureKind.AUTH:
       // Claude Code is signed in from Aide (工单 #51, #108): the card points there, not to a terminal.
-      return id === "claude" ? t("advice.authClaude") : t("advice.auth");
+      return id === "claude" ? t("advice.authClaude") : id === "antigravity" ? t("advice.authAntigravity") : t("advice.auth");
     case FailureKind.QUOTA:
       return t("advice.quota");
     case FailureKind.RATE_LIMIT:
@@ -195,6 +196,8 @@ export function failureAdvice(f: Failure, agent = "", id = ""): string {
       return t("advice.resume");
     case FailureKind.START_FAILED:
       return t("advice.startFailed");
+    case FailureKind.SETTINGS_INVALID:
+      return t("advice.settingsInvalid", { agent });
     case FailureKind.BASE_REF_UNAVAILABLE:
       return `${f.message} ${t("advice.baseRefUnavailable")}`;
     default:

@@ -1018,6 +1018,9 @@ type session struct {
 	// last complete message (the turn's result).
 	msg  strings.Builder
 	last string
+	// held: the message so far may be a failure banner still coming
+	// (banner.go): its drafts are held back until it is not, or the turn ends.
+	held bool
 	// Tool calls seen this session: what is known so far (agents announce
 	// a call before filling in its input), the gate's decision, and
 	// whether the result was reported.
@@ -1320,6 +1323,7 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	}
 	s.msg.Reset()
 	s.last = ""
+	s.held = false
 	s.prompting.Store(true)
 	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
 	if s.sent++; s.sent == 1 {
@@ -1399,7 +1403,28 @@ func (s *session) Interrupt(ctx context.Context) error {
 // turnDone handles the session/prompt response, which ends the turn.
 func (s *session) turnDone(r rpcResult) {
 	s.prompting.Store(false)
+	// A turn that ends on a failure banner fails with it (工单 #182): the
+	// banner is not the agent's reply.
+	var banner *provider.Failure
+	if r.err == nil {
+		var stop struct {
+			StopReason string `json:"stopReason"`
+		}
+		json.Unmarshal(r.result, &stop)
+		if stop.StopReason == "end_turn" || stop.StopReason == "" {
+			s.mu.Lock()
+			if banner = streamedFailure(s.msg.String()); banner != nil {
+				s.msg.Reset()
+			}
+			s.held = false
+			s.mu.Unlock()
+		}
+	}
 	s.flush()
+	if banner != nil {
+		s.emit(provider.Event{Kind: provider.EventTurnCompleted, IsError: true, Text: banner.Message, Failure: banner})
+		return
+	}
 	s.mu.Lock()
 	last := s.last
 	s.mu.Unlock()
@@ -1447,6 +1472,7 @@ func (s *session) flush() {
 	s.mu.Lock()
 	text := s.msg.String()
 	s.msg.Reset()
+	s.held = false
 	if strings.TrimSpace(text) != "" {
 		s.last = text
 	}
@@ -1563,8 +1589,17 @@ func (s *session) handleUpdate(params json.RawMessage) {
 				}
 				s.wake = time.AfterFunc(wakeQuiet, s.flush)
 			}
+			draft := c.Text
+			switch {
+			case s.prompting.Load() && maybeBanner(s.msg.String()): // a failure banner, maybe: not shown yet
+				s.held, draft = true, ""
+			case s.held: // it was not: what was held goes out with this
+				s.held, draft = false, s.msg.String()
+			}
 			s.mu.Unlock()
-			s.emit(provider.Event{Kind: provider.EventAgentDraft, Text: c.Text})
+			if draft != "" {
+				s.emit(provider.Event{Kind: provider.EventAgentDraft, Text: draft})
+			}
 		}
 	case "tool_call", "tool_call_update":
 		// ToolCall.content is an array; agent_message_chunk's is a block.

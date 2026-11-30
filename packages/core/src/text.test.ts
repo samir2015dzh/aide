@@ -26,6 +26,11 @@ describe("text", () => {
   test("a failure is told of the coding agent, every kind in its own words", () => {
     expect(failureHeadline(FailureKind.START_FAILED, "Codex")).toBe("Codex 未能启动");
     expect(failureHeadline(FailureKind.AUTH, "Claude Code")).toBe("Claude Code 未登录");
+    // 工单 #182: an agent's own settings file is invalid — said as such, with what to do, not "couldn't start".
+    expect(failureHeadline(FailureKind.SETTINGS_INVALID, "Claude Agent")).toBe("Claude Agent 的设置文件有误，没有启动");
+    expect(failureAdvice({ kind: FailureKind.SETTINGS_INVALID, message: "x" } as never, "Claude Agent")).toContain("在那台机器上修好这个文件");
+    // 工单 #183: Antigravity's sign-in is a button in Aide, not a terminal.
+    expect(failureAdvice({ kind: FailureKind.AUTH, message: "x" } as never, "Antigravity", "antigravity")).toContain("登录 Antigravity");
     expect(failureHeadline(FailureKind.UNSPECIFIED, "Codex")).toBe("Codex 出了个内部错误");
     const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
     expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Codex 出了个内部错误")).toEqual([]);

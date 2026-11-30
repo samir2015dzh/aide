@@ -19,6 +19,12 @@ func TestClassify(t *testing.T) {
 		{"no rollout found for thread id 019a0000-0000-7000-8000-000000000000", sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED},
 		{"Invalid params: session is not resumable: 019a0000-0000-7000-8000-000000000000 (code -32602)", sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED},
 		{"There's an issue with the selected model (claude-no-such-model). It may not exist or you may not have access to it.", sessionv1.FailureKind_FAILURE_KIND_MODEL_UNAVAILABLE},
+		// 工单 #182: Antigravity's streamed notices, a dropped connection, claude-agent-acp's invalid settings.
+		{"There was a network issue connecting to the server, please try again.", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"Our servers are experiencing high traffic right now, please try again in a minute.", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
+		{`request failed: Post "https://api.example.com/v1/messages": EOF`, sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"write |1: broken pipe", sessionv1.FailureKind_FAILURE_KIND_NETWORK},
+		{"Internal error: Claude Code skipped the invalid settings file /home/u/503/.claude/settings.json (Invalid or malformed JSON), so its permission rules, sandbox settings and hooks would not apply. Fix the file and start the session again. (code -32603)", sessionv1.FailureKind_FAILURE_KIND_SETTINGS_INVALID},
 		// Provider error examples.
 		{`API Error: 429 {"type":"error","error":{"type":"rate_limit_error"}}`, sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
 		{"API Error: 529 Overloaded", sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT},
