@@ -68,6 +68,9 @@ import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
 import io.aide.android.model.modeChoice
 import io.aide.android.model.modeLabel
+import io.aide.android.model.effortFor
+import io.aide.android.model.modelEfforts
+import io.aide.android.model.withCatalogModels
 import io.aide.android.model.paramsOf
 import io.aide.android.model.botLook
 import io.aide.android.model.withLook
@@ -464,7 +467,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val cur = currentConversation(convs, c.chosen)
     val projects = world.projects.filter { it.machineId == m.machineId && (it.agents.isEmpty() || b.agent in it.agents) }
     val persona = b.personas.firstOrNull()
-    val a = m.status?.agents?.firstOrNull { it.name == b.agent }
+    // Antigravity's models: as its sessions offered them, each with its efforts (工单 #187 返修, #203).
+    val a = withCatalogModels(m.status?.agents?.firstOrNull { it.name == b.agent })
     val base = cur?.let { paramsOf(it, a?.models.orEmpty()) } ?: ConvParams(persona?.projectId?.ifEmpty { null } ?: projects.firstOrNull()?.projectId.orEmpty(), persona?.model.orEmpty(), persona?.effort.orEmpty(), persona?.mode.orEmpty())
     // Again once it says the model it runs (工单 #99: read back as it starts), so that is no change.
     LaunchedEffect(cur?.sessionId, c.chosen, cur?.model) { c.params = base }
@@ -478,6 +482,12 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val names = mapOf("project" to t("project", "项目"), "model" to t("model", "模型"), "effort" to t("effort", "推理强度"), "mode" to t("mode", "模式"))
     // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
     val permission = modeChoice(b.agent, p.mode, projects.firstOrNull { it.projectId == p.projectId }, a?.modes.orEmpty())
+    // The default names the mode it is (工单 #180 C, the desktop's), as the model's default names its model.
+    val ownMode = a?.own?.mode.orEmpty().let { id -> if (id.isEmpty()) "" else modeLabel(b.agent, a?.modes?.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id)) }
+    val modeOptions = if (a != null && a.modes.isNotEmpty()) listOf(ParamOption("", permission.defaultLabel ?: if (ownMode.isNotEmpty()) t("Default · $ownMode", "默认 · $ownMode") else t("Default mode", "默认模式"))) + a.modes.map { ParamOption(it.id, modeLabel(b.agent, it)) } else emptyList()
+    val caution = permission.above != null || p.mode == "danger-full-access" || p.mode == "bypassPermissions"
+    // A model that takes no effort while others do: choosing one of them is the way (工单 #180 C).
+    val effortWhy = if (p.model.isNotEmpty() && a?.models.orEmpty().any { it.efforts.isNotEmpty() }) t("The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it", "所选模型不分推理强度：要调强度，先在「模型」里换一个分强度的模型") else null
     fun send(contextOf: Session? = null) {
         val body = text.trim()
         if (body.isEmpty() && attach.files.isEmpty()) return
@@ -525,13 +535,14 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
         ) + (if (cur != null) listOf(SlashCommand("new", t("Start a new conversation", "开启新对话")) { c.chosen = "new"; model.chooseConversation(b.key, "new") }) else emptyList()),
+        // The same four as the desktop's, in its order, each an icon with a sheet of its choices (工单 #140 P11, #203).
         chips = {
-            if (projects.isNotEmpty()) ChipPicker(t("Project", "项目"), p.projectId, projects.map { it.projectId to it.title() }) { c.params = p.copy(projectId = it) }
-            ModelChip(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = "") }
-            a?.models?.firstOrNull { it.id == p.model }?.efforts?.takeIf { it.isNotEmpty() }?.let { ef ->
-                ChipPicker(t("Effort", "推理强度"), p.effort, listOf("" to t("Default effort", "默认强度")) + ef.map { it to it }) { c.params = p.copy(effort = it) }
-            }
-            if (a != null && a.modes.isNotEmpty()) ChipPicker(if (io.aide.android.model.usesPermissionPresets(b.agent)) t("Permission", "权限") else t("Mode", "模式"), p.mode, listOf("" to (permission.defaultLabel ?: t("Default mode", "默认模式"))) + a.modes.map { it.id to modeLabel(b.agent, it) }) { c.params = p.copy(mode = it) }
+            if (projects.isNotEmpty()) ProjectControl(projects.map { ParamOption(it.projectId, it.title()) }, p.projectId) { c.params = p.copy(projectId = it) }
+            // Another model keeps the effort where it takes it (the desktop's), else its default.
+            ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
+            // The model left at its default takes its default model's efforts (工单 #180 C), not none.
+            EffortControl(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) }
+            ModeControl(b.agent, if (io.aide.android.model.usesPermissionPresets(b.agent)) t("Permission", "权限") else t("Mode", "模式"), p.mode, modeOptions, caution) { c.params = p.copy(mode = it) }
         },
         telemetry = {
             ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur)

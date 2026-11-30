@@ -107,6 +107,8 @@ import io.aide.android.model.displayTitle
 import io.aide.android.model.isLive
 import io.aide.android.model.ConvParams
 import io.aide.android.model.listedModel
+import io.aide.android.model.effortLabel
+import io.aide.android.model.withCatalogModels
 import io.aide.android.model.lostSpanText
 import io.aide.android.model.modelTitle
 import io.aide.android.model.openedNews
@@ -306,7 +308,8 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     // Its model, as the agent's models list it (工单 #98 补充): another one picked here, the next message starts a new
     // conversation on it (工单 #67 rule 4), said before and after; never locked to the one it began with.
     val world by model.world.collectAsState()
-    val a = world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent }
+    // Antigravity's models: as its sessions offered them (工单 #187 返修, #203).
+    val a = withCatalogModels(world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent })
     val runs = listedModel(s.model, a?.models.orEmpty())
     var chosen by remember(s.sessionId, runs) { mutableStateOf(runs) }
     var key by remember(s.sessionId) { mutableStateOf(UUID.randomUUID().toString()) }
@@ -339,14 +342,13 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
         why = if (other) ComposerWhy(t("You changed the model: the next message starts a new conversation", "换了模型：下一条会开新对话")) else null,
-        // Its model, to pick; the rest it runs with, told.
+        // Its model, to pick where the agent lets Aide (the desktop's); the effort it runs with, told (工单 #203: icons,
+        // their words in a sheet).
         chips = {
-            if (a != null && a.models.isNotEmpty()) {
+            if (a != null && a.models.isNotEmpty() && (a.capabilities?.let { it.selectModel || it.switchModelInSession } ?: true)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ModelChip(s.agent, a, chosen, ranHere = true) { chosen = it }
-                    if (s.effort.isNotEmpty()) {
-                        Text(s.effort, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ModelControl(s.agent, a, chosen, ranHere = true) { chosen = it }
+                    if (s.effort.isNotEmpty()) EffortControl(s.agent, listOf(s.effort), s.effort, onChange = null)
                 }
             } else Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
@@ -433,7 +435,7 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
     }
 }
 // The model it runs, as the agent reported it: its specific one, as people call it and in full (工单 #99).
-private fun sessionParams(s: Session) = listOf(s.model.ifEmpty { t("as ${agentTitle(s.agent)} is set", "跟随 ${agentTitle(s.agent)}") }.let { id -> modelTitle(id).let { if (it == id) id else "$it · $id" } }, s.effort).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun sessionParams(s: Session) = listOf(s.model.ifEmpty { t("as ${agentTitle(s.agent)} is set", "跟随 ${agentTitle(s.agent)}") }.let { id -> modelTitle(id).let { if (it == id) id else "$it · $id" } }, effortLabel(s.effort)).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** The sessions to switch to (工单 #90): this agent's on this machine, by project; a tap opens one. */
 @Composable

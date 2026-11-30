@@ -348,7 +348,7 @@ fun Composer(
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) { it() }
                     }
                 }

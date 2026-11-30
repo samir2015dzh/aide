@@ -81,6 +81,8 @@ data class AgentStatus(
     val checking: Boolean = false,
     /** The models it offers here, to pick a contact's from. */
     val models: List<AgentModel> = emptyList(),
+    /** An ACP agent's models as its sessions here found them, by where (Antigravity's: none machine-wide, 工单 #187 返修, #203). */
+    val modelCatalogs: List<AgentModelCatalog> = emptyList(),
     /** Its per-session modes (permission presets) here. */
     val modes: List<AgentMode> = emptyList(),
     /** What its sessions run with when none is chosen: the machine's defaults for it, else its own (工单 #99). */
@@ -174,6 +176,22 @@ data class AgentModel(
     val capabilities: List<String> = emptyList(),
     val inputCostPerMillion: Double = 0.0,
     val outputCostPerMillion: Double = 0.0,
+)
+
+/**
+ * aide.machine.v1.AgentModelCatalog: the models an ACP agent's session offered (each with its reasoning efforts, 工单
+ * #197), where (scope) and when; state "known" when it said them. defaultModel: what a new session starts on.
+ */
+@Serializable
+data class AgentModelCatalog(
+    val scope: String = "",
+    val source: String = "",
+    val state: String = "",
+    val models: List<AgentModel> = emptyList(),
+    val defaultModel: String = "",
+    val currentModel: String = "",
+    @Serializable(with = Int64::class) val observedAtUnixMs: Long = 0,
+    @Serializable(with = Int64::class) val expiresAtUnixMs: Long = 0,
 )
 
 @Serializable
