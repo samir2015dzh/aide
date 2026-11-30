@@ -696,6 +696,8 @@
     "commands": "Commands",
     "attached": "Attached",
     "removeFile": "Remove {{name}}",
+    "pasted": "{{n}} characters",
+    "asText": "Insert as text",
     "attach": {
       "image": "Image",
       "file": "File",

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { admitAttachments, attachmentKind, attachmentNote, freshFiles, maxAttachments, pasteAttaches, shownAsImage, sizeText } from "./attachments";
+import {
+  admitAttachments, attachmentKind, attachmentNote, freshFiles, longPaste, maxAttachments, pasteAttaches, pastedAsText, pastedFileName, shownAsImage, sizeText, withPasted,
+} from "./attachments";
 
 const f = (name: string, type: string, size = 10) => ({ name, type, size });
 
@@ -47,5 +49,36 @@ describe("paste and drop (工单 #143)", () => {
     const b = { name: "b.png", type: "image/png", size: 3 };
     expect(freshFiles([a], [{ ...a }, b, { ...b }])).toEqual([b]);
     expect(freshFiles([a], [{ ...a, size: 4 }])).toHaveLength(1);
+  });
+});
+
+describe("long paste (工单 #182)", () => {
+  test("more than 5000 characters pasted at once go as a file; 5000 stay words", () => {
+    expect(longPaste("a".repeat(5000))).toBe(false);
+    expect(longPaste("a".repeat(5001))).toBe(true);
+    expect(longPaste("")).toBe(false);
+  });
+
+  test("up to 20000 characters can be put back as words", () => {
+    expect(pastedAsText("a".repeat(20000))).toBe(true);
+    expect(pastedAsText("a".repeat(20001))).toBe(false);
+  });
+
+  test("put back at the end of the box, on a line of its own", () => {
+    expect(withPasted("", "long")).toBe("long");
+    expect(withPasted("see this", "long")).toBe("see this\nlong");
+    expect(withPasted("see this\n", "long")).toBe("see this\nlong");
+  });
+
+  test("named pasted-text.txt, then -2 for other words; the same words pasted again go once", () => {
+    const a = "a".repeat(6000);
+    const b = "b".repeat(6000);
+    expect(pastedFileName([], a)).toBe("pasted-text.txt");
+    const have = [{ name: "pasted-text.txt", pasted: a }];
+    expect(pastedFileName(have, a)).toBeNull();
+    expect(pastedFileName(have, b)).toBe("pasted-text-2.txt");
+    expect(pastedFileName([...have, { name: "pasted-text-2.txt", pasted: b }], "c".repeat(6000))).toBe("pasted-text-3.txt");
+    // A file of that name picked by the owner is not taken for a paste, and its name is not reused.
+    expect(pastedFileName([{ name: "pasted-text.txt" }], a)).toBe("pasted-text-2.txt");
   });
 });
