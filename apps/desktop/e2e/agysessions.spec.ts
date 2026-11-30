@@ -48,6 +48,7 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   await snap(page, "184-unreadable");
   await app.close();
 });
+<<<<<<< HEAD
 
 // 工单 #185: Antigravity's plan usage, asked of its server's /usage at its check, on its settings page by group of models.
 test("Antigravity's plan usage: by group of models, from its server's /usage", async () => {
@@ -61,3 +62,5 @@ test("Antigravity's plan usage: by group of models, from its server's /usage", a
   await app.close();
 });
 
+=======
+>>>>>>> origin/main
