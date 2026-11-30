@@ -115,7 +115,13 @@ class UpdatesPageTest {
         val installing = u.state.value as AppUpdate.Installing
         assertArrayEquals(resource("apk-fixture.bin"), File(installing.apk).readBytes())
         assertEquals(File(context.cacheDir, "update/Aide-1.2.3.apk").path, installing.apk)
-        assertEquals(listOf(context.packageName), context.packageManager.packageInstaller.allSessions.map { it.appPackageName })
+        // The app shows Installing before its session is made on another thread (so that the installer's answer,
+        // which may come at once, finds it), so the session is waited for, not assumed.
+        val installer = context.packageManager.packageInstaller
+        rule.waitUntil(5_000) { runCatching { installer.allSessions.isNotEmpty() }.getOrDefault(false) }
+        rule.waitForIdle()
+        assertEquals(listOf(context.packageName), installer.allSessions.map { it.appPackageName })
+        assertTrue(u.state.value is AppUpdate.Installing)
         // The owner cancels Android's confirmation: the checked APK waits under Install.
         rule.runOnIdle { u.installStatus(Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED)) }
         rule.waitUntil(5_000) { count("安装") > 0 }
