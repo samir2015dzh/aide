@@ -8,7 +8,7 @@
 <h1 align="center">你的 Agent 的副官</h1>
 
 <p align="center">
-  让云端对话助手、个人调度 Agent 与多台电脑上的本地编码 Agent，经由你自建的端到端加密网络协同接力、传令干活。
+  让云端对话助手、个人调度 Agent 与多台电脑上的本地编码 Agent，经由你自托管的中继服务协同接力、传令干活。
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 - 调度助手把任务派发给指定机器上的编码 Agent，编码 Agent 在本地仓库的隔离分支里写代码、跑测试；
 - 你在 **Windows 桌面端**或 **Android 手机端**实时查看每个会话的流式进展、上下文与速率遥测，随时回答 Agent 的中途提问、逐行批注代码改动、把失败的 PR 检查一键交回修复，或者把多个 Agent 拉进同一个圆桌房间讨论；
-- **没有官方中心服务器**：每套环境都由使用者自己运行一台 `aide-relay` 中继服务器。服务器保管你的唯一账号与密码，所有设备、执行机器与调度 Agent 统一凭账号密码登录，编码会话内容在两端之间**端到端加密**。
+- **没有官方中心服务器**：每套环境都由使用者自己运行一台 `aide-relay` 中继服务器。服务器保管你的唯一账号与密码，所有设备、执行机器与调度 Agent 统一凭账号密码通过 TLS 登录接入，由你自己的中继负责转发与离线暂存。
 
 图标叫**「副官星」**：中间的实点是你，外圈是你的轨道，轨道缺口里的小星是你的副官——绕着你转，随时替你传令。
 
@@ -169,15 +169,15 @@
   │  · Windows 桌面端应用      │        │  · 本地/远端 CLI Agent (`aide` 命令)   │
   │  · Android 手机应用       │        │  · 云端助手 (Claude.ai / ChatGPT 等)  │
   └────────────┬─────────────┘        └───────────┬──────────────────┬───────┘
-               │ 账号密码登录 / 端到端隧道           │ 端到端隧道        │ HTTPS + OAuth 2.1
+               │ 账号密码登录 / TLS 长连接          │ TLS 长连接       │ HTTPS + OAuth 2.1
                ▼                                  ▼                  ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
   │                   你自建的中继服务器 (`aide-relay`)                        │
   │   · 保管唯一所有者账号（Argon2id 密码哈希）与服务端根密钥，签发设备/机器/Agent 凭证 │
-  │   · 转发端到端加密隧道与离线加密收件箱消息（看不到编码会话正文）                  │
+  │   · 负责连接转发与离线收件箱暂存（Agent 直信/影子对话按收件机器公钥密封）          │
   │   · 可选内置远程 MCP 网关 (`AIDE_RELAY_MCP=1`)，将 CLI 能力映射为标准 MCP 工具 │
   └───────────────────────────────────┬──────────────────────────────────────┘
-                                      │ 端到端双向 TLS 加密隧道
+                                      │ TLS 长连接
                                       ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
   │              你的执行机器 (`aided` 后台守护进程 · Linux / Windows)          │
@@ -205,7 +205,7 @@
 - **并发会话独立端口分配**：每台机器自动为每个活跃会话分配一段互不冲突的 10 个本地端口（范围 `20000–26999`，通过环境变量 `AIDE_PORT_BASE`、`AIDE_PORT_COUNT=10`、`AIDE_WORKTREE` 注入），多会话并行启动前端/后端开发服务器绝不撞端口。
 - **改动视图与逐行代码批注**：桌面端会话页工具栏提供「改动」视图，可在新增、删除或上下文代码行上添加多条逐行批注，点击「发给 agent」即可按文件与行号打包为一条结构化修订指令；代码更新后自动重定位行号或标记「已过期」（[docs/diff-notes.md](docs/diff-notes.md)）。
 - **GitHub PR 检查修复与起草联动**：复用执行机本机已登录的 `gh` CLI（Aide 从不存储或转发你的 GitHub Token），在会话设置中直接读取当前分支的 PR 状态、失败的 Actions 检查与 Review 评论——支持一键「交给 agent 修」失败检查、勾选评论「把选中的意见交给 agent」，或在尚无 PR 时一键推送分支并「让 agent 开 PR」（[docs/pull-requests.md](docs/pull-requests.md)）。
-- **端到端加密信箱与多 Bot 圆桌房间（Rooms）**：调度 Agent 离线时，会话完工、报错或提问通知会端到端加密暂存在中继收件箱（最长保留 30 天），支持 Webhook 唤醒（`aide message wake`）、跨会话结果引用（提示词中写 `#s_xxx` 自动附带该会话摘要与改动统计）以及提示词宏（`!plan` 仅出方案不改文件、`!implement` 按方案落地）。在应用里还能创建最多 12 名成员（跨机器的编码 Agent + 个人 Agent）的**房间**，支持手动 `@` 点名与自动接力的**圆桌模式**（静默超时自动跳过、达到轮次上限自动收口、生成带 SHA-256 摘要的 `[FINAL]` 结论卡片，并按成员类别执行所有者信息边界检查，详见 [docs/rooms.md](docs/rooms.md)、[docs/agent-messages.md](docs/agent-messages.md)）。
+- **离线收件箱、直信密封与多 Bot 圆桌房间（Rooms）**：调度 Agent 离线时，会话完工、报错或提问通知由中继收件箱暂存（最长保留 30 天），其中 Agent 之间的直信/影子对话按收件机器公钥密封、中继数据库不存明文；支持 Webhook 唤醒（`aide message wake`）、跨会话结果引用（提示词中写 `#s_xxx` 自动附带该会话摘要与改动统计）以及提示词宏（`!plan` 仅出方案不改文件、`!implement` 按方案落地）。在应用里还能创建最多 12 名成员（跨机器的编码 Agent + 个人 Agent）的**房间**，支持手动 `@` 点名与自动接力的**圆桌模式**（静默超时自动跳过、达到轮次上限自动收口、生成带 SHA-256 摘要的 `[FINAL]` 结论卡片，并按成员类别执行所有者信息边界检查，详见 [docs/rooms.md](docs/rooms.md)、[docs/agent-messages.md](docs/agent-messages.md)）。
 - **定时任务（Automations）**：按机器本地时区（每小时、每天、每个工作日或每周指定时刻）在指定项目上自动用选定编码 Agent 发起新会话；新建定时任务默认关闭，方便先点「试跑一次」确认效果后再正式打开（[docs/automations.md](docs/automations.md)）。
 - **同 Agent 多账号热切换**：在桌面端 Agent 设置页可为 Claude Code、Codex、Antigravity 添加多个独立账号槽位（各自对应独立目录并通过 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_HOME` 隔离），登录状态、模型列表与套餐用量按账号完全独立统计，Aide 绝不复制或读写凭据文件本身（[docs/agent-accounts.md](docs/agent-accounts.md)）。
 - **机器目录围栏、YAML 配置导出与受管工作区**：支持通过 `aided roots set` 限定允许浏览、建项目和执行远程单次命令（`aide machine exec`）的根目录范围；支持 `aided config export` / `apply` 将整机项目、Agent 默认模型与自定义 Agent 导出为单文件 YAML 纳入版本控制（[docs/machine-ops.md](docs/machine-ops.md)）；对带有 `_workspace.json` 的受管工作区，自动向编码 Agent 注入规矩与结构化的工具/权限/信息/系统变更申请通道（[docs/workspace-requests.md](docs/workspace-requests.md)）。
@@ -377,7 +377,7 @@ relay.example.com {
 }
 ```
 
-**Nginx 反代配置关键项（必须支持 HTTP/1.1 Upgrade 双向流隧道）：**
+**Nginx 反代配置关键项（必须支持 HTTP/1.1 Upgrade 长连接）：**
 
 ```nginx
 server {
@@ -571,7 +571,7 @@ aide machine exec vps-1 --workdir '~/code/demo' -- git status -sb
 
 Aide 针对「单人自托管机队」设计，安全模型与代价公开透明（详见 [docs/accounts.md](docs/accounts.md) §7 与 [docs/mcp-gateway.md](docs/mcp-gateway.md) §1）：
 
-1. **网络链路端到端加密**：你的控制端设备、CLI Agent 与各台执行机器之间建立双向验证的端到端加密隧道；会话正文、代码改动、附件与收件箱消息在传输途中全部加密，网络窃听者或无密钥的中间节点无法读取会话内容，也无法伪造凭证。
+1. **TLS 传输与自托管中继转发**：你的控制端设备、CLI Agent 与各台执行机器统一凭账号密码登录，通过 TLS 连接你自托管的 `aide-relay` 中继进行转发与离线收件箱暂存；Agent 之间的直信/影子对话按收件机器的公钥密封，中继数据库不存这部分明文。
 2. **发布包签名校验**：所有安装脚本（`install.sh`、`install.ps1`）、守护进程自动更新、Windows 桌面端更新与 Android 应用内更新，均强制验证仓库发布公钥（`scripts/release-pubkey.pem`）对文件哈希清单的 ECDSA P-256 签名，拒绝降级安装。
 3. **自建服务器即最高权威**：你的 `aide-relay` 服务器保存着服务端根私钥与账号密码的 Argon2id 哈希；启用远程 MCP 网关时，还密封保存着远程 MCP 连接的客户端私钥。这意味着：**任何知道你账号密码的人，或拿到服务器 `/data` 数据卷副本 / 服务器宿主机最高权限的人，都可以签发凭证并访问你的机器**。
    - 请务必通过 **HTTPS**（`AIDE_RELAY_DOMAIN` 或可信 HTTPS 反向代理）运行服务器，切勿在公网裸跑明文 HTTP；

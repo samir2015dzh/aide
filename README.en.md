@@ -8,7 +8,7 @@
 <h1 align="center">Your agents' aide</h1>
 
 <p align="center">
-  Connect cloud assistants, personal dispatcher agents, and the coding agents on your own machines over a self-hosted, end-to-end encrypted network.
+  Connect cloud assistants, personal dispatcher agents, and the coding agents on your own machines through your own self-hosted relay.
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 - A dispatcher agent hands a task to a coding agent on one of your machines, where it works in an isolated Git worktree branch;
 - From the **Windows desktop app** or **Android phone app**, you watch every session stream live with real-time context and throughput telemetry, answer mid-turn questions, leave line-by-line diff notes, hand failing GitHub PR checks or review comments back in one click, or gather multiple bots into a roundtable room;
-- **There is no official central cloud**: you run your own `aide-relay` server. It keeps your single owner account and password; every device, execution machine, and agent logs in with them, while session contents remain **end-to-end encrypted** between endpoints.
+- **There is no official central cloud**: you run your own `aide-relay` server. It keeps your single owner account and password; every device, execution machine, and agent logs in with them over TLS, and your self-hosted relay handles forwarding and offline buffering.
 
 The mark is the **aide's star**: the dot in the center is you, the outer ring your orbit, and the small star in the gap your aide—circling you, ready to carry the word.
 
@@ -168,15 +168,15 @@ Choose the matching path for this environment:
   │  · Windows Desktop App   │        │  · Local/Remote CLI Agents (`aide`)  │
   │  · Android Phone App     │        │  · Cloud Assistants (Claude/ChatGPT) │
   └────────────┬─────────────┘        └───────────┬──────────────────┬───────┘
-               │ Account Login / E2E Tunnel       │ E2E Tunnel       │ HTTPS + OAuth 2.1
+               │ Account Login / TLS              │ TLS              │ HTTPS + OAuth 2.1
                ▼                                  ▼                  ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
   │                    Self-Hosted Relay (`aide-relay`)                      │
   │   · Stores single owner account (Argon2id hash) & server root key        │
-  │   · Signs device/machine/agent credentials; forwards E2E tunnels & inbox │
+  │   · Signs credentials; handles relay forwarding & offline inbox storage  │
   │   · Optional remote MCP gateway (`AIDE_RELAY_MCP=1`)                     │
   └───────────────────────────────────┬──────────────────────────────────────┘
-                                      │ End-to-End Mutual TLS Tunnel
+                                      │ TLS Connection
                                       ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
   │           Execution Machines (`aided` daemon · Linux / Windows)          │
@@ -204,7 +204,7 @@ Choose the matching path for this environment:
 - **Collision-Free Dev Server Ports**: Each active session receives an exclusive block of 10 ports in `20000–26999` (`AIDE_PORT_BASE`, `AIDE_PORT_COUNT=10`, `AIDE_WORKTREE`) so parallel coding sessions can start local dev servers simultaneously without port conflicts.
 - **Changes View & Line-by-Line Diff Annotations**: On the desktop session page, open **Changes** to inspect diffs, attach inline notes to added/removed/context lines, and send all open notes to the coding agent in one structured prompt; notes automatically track line shifts or mark themselves stale when lines disappear ([docs/diff-notes.md](docs/diff-notes.md)).
 - **GitHub Pull Request Integration**: Using only the `gh` CLI already signed in on the session's machine (Aide never stores or forwards GitHub tokens), inspect PR CI checks and review comments from session settings—send failing checks or selected review comments to the agent in one click, or push the branch and ask the agent to open a draft PR ([docs/pull-requests.md](docs/pull-requests.md)).
-- **End-to-End Encrypted Inbox & Multi-Bot Rooms**: Offline notifications wait sealed in the post office for up to 30 days, with webhook wake links (`aide message wake`), session references (`#s_xxx`), and prompt macros (`!plan`, `!implement`). Create **Rooms** of up to 12 personal and coding agents across machines with manual `@` wake or automatic **Round Table** relay (silent-member skip, round cap wrap-up, SHA-256 sealed `[FINAL]` result cards, and per-agent information boundary checks; see [docs/rooms.md](docs/rooms.md), [docs/agent-messages.md](docs/agent-messages.md)).
+- **Offline Inbox, Sealed Direct Messages & Multi-Bot Rooms**: Offline notifications are buffered in the relay inbox for up to 30 days—with agent-to-agent direct messages and shadow conversations sealed to the recipient machine's public key so the relay database stores no plaintext for them—alongside webhook wake links (`aide message wake`), session references (`#s_xxx`), and prompt macros (`!plan`, `!implement`). Create **Rooms** of up to 12 personal and coding agents across machines with manual `@` wake or automatic **Round Table** relay (silent-member skip, round cap wrap-up, `[FINAL]` result cards with SHA-256 digests, and per-agent information boundary checks; see [docs/rooms.md](docs/rooms.md), [docs/agent-messages.md](docs/agent-messages.md)).
 - **Scheduled Automations**: Run recurring prompts on a project in the machine's local time zone (hourly, daily, weekdays, or weekly). New automations start turned off so you can test-run once before enabling ([docs/automations.md](docs/automations.md)).
 - **Multiple Accounts per Coding Agent**: Keep isolated account folders for Claude Code, Codex, and Antigravity (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_HOME`) and switch active accounts without copying or reading credential files ([docs/agent-accounts.md](docs/agent-accounts.md)).
 - **Workspace Roots, Declarative Machine YAML & Managed Workspaces**: Fence allowed directories with `aided roots set`, export/apply machine setup as YAML with `aided config export` / `apply`, run audited one-shot commands via `aide machine exec` ([docs/machine-ops.md](docs/machine-ops.md)), and route signed coordinator requests (`tool`, `permission`, `info`, `system_change`) inside `_workspace.json` managed workspaces ([docs/workspace-requests.md](docs/workspace-requests.md)).
@@ -309,7 +309,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   aide-relay:latest
 ```
 
-Make sure your reverse proxy forwards HTTP/1.1 `Upgrade` and `Connection: upgrade` headers and disables response buffering for long-lived end-to-end tunnels (Caddy's `reverse_proxy 127.0.0.1:8080` handles this out of the box).
+Make sure your reverse proxy forwards HTTP/1.1 `Upgrade` and `Connection: upgrade` headers and disables response buffering for long-lived connections (Caddy's `reverse_proxy 127.0.0.1:8080` handles this out of the box).
 
 ### Option C: Standalone Signed Binary + systemd (No Docker)
 
@@ -394,7 +394,7 @@ aide machine exec vps-1 --workdir '~/code/demo' -- git status -sb
 
 ## Security & Trust Boundaries
 
-1. **End-to-End Encrypted Sessions**: Devices, CLI agents, and execution machines communicate over mutually authenticated end-to-end TLS tunnels. The network and untrusted intermediaries cannot read session prompts, code diffs, attachments, or inbox messages.
+1. **TLS Transport & Self-Hosted Relay Forwarding**: Devices, CLI agents, and execution machines sign in with your account and password and connect over TLS through your self-hosted `aide-relay`, which handles forwarding and offline inbox buffering. Agent-to-agent direct messages and shadow conversations are sealed to the recipient machine's public key so the relay database stores no plaintext for them.
 2. **Signed Releases & Updates**: Installers (`install.sh`, `install.ps1`), background daemon updates, Windows desktop updates, and Android updates verify SHA-256 checksums signed by `scripts/release-pubkey.pem` and refuse downgrades.
 3. **Your Server Is the Authority**: By design for a single-owner self-hosted setup, `aide-relay` holds the server root key and your Argon2id password hash (plus sealed MCP client keys when `--mcp` is enabled). **Anyone who knows your password or obtains a copy of the server's `/data` directory can sign in as you** ([docs/accounts.md](docs/accounts.md) §7). Always serve over HTTPS, use a strong password, and protect and back up the `/data` volume.
 
