@@ -1,10 +1,16 @@
 package codex
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/provider"
 )
 
 // Values from the app-server schema (codex app-server generate-json-schema,
@@ -32,6 +38,53 @@ func TestTurnErrorFailure(t *testing.T) {
 		}
 		if f := te.failure(); f.Kind != c.want || f.HTTPStatus != c.http || f.Message == "" {
 			t.Errorf("%s: %+v, want %v/%d", c.raw, f, c.want, c.http)
+		}
+	}
+}
+
+// thread/tokenUsage/updated carries the thread's running total: each turn
+// reports its own tokens, not the total, also in a process that resumed a
+// thread whose total already holds earlier turns. How full the context is
+// is the turn's last request's input.
+func TestTurnUsageIsTheTurns(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out.jsonl")
+	upd := func(in, outTok, lastIn, lastOut int) string {
+		return fmt.Sprintf(`{"method":"thread/tokenUsage/updated","params":{"threadId":"t","turnId":"u","tokenUsage":{"total":{"totalTokens":%d,"inputTokens":%d,"cachedInputTokens":0,"outputTokens":%d,"reasoningOutputTokens":0},"last":{"totalTokens":%d,"inputTokens":%d,"cachedInputTokens":0,"outputTokens":%d,"reasoningOutputTokens":0},"modelContextWindow":258400}}}`,
+			in+outTok, in, outTok, lastIn+lastOut, lastIn, lastOut) + "\n"
+	}
+	started := func(id string) string {
+		return `{"method":"turn/started","params":{"turn":{"id":"` + id + `"}}}` + "\n"
+	}
+	done := func(id string) string {
+		return `{"method":"turn/completed","params":{"turn":{"id":"` + id + `","status":"completed"}}}` + "\n"
+	}
+	// The thread had 5000/500 before this process.
+	lines := started("u1") + upd(5600, 560, 600, 60) + upd(6300, 640, 700, 80) + done("u1") +
+		upd(6300, 640, 700, 80) + // outside a turn: none of it is a turn's
+		started("u2") + upd(7100, 730, 800, 90) + done("u2") +
+		started("u3") + done("u3")
+	if err := os.WriteFile(out, []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proc, err := provider.StartProc(context.Background(), "cat", []string{out}, t.TempDir(), os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{proc: proc, events: make(chan provider.Event, 16), ctx: context.Background(), pending: map[int64]chan rpcResult{}}
+	go s.read()
+	want := []provider.Usage{{InputTokens: 1300, OutputTokens: 140, ContextTokens: 700}, {InputTokens: 800, OutputTokens: 90, ContextTokens: 800}, {}}
+	for i := 0; i < len(want); {
+		select {
+		case e := <-s.events:
+			if e.Kind != provider.EventTurnCompleted {
+				continue
+			}
+			if e.Usage != want[i] {
+				t.Fatalf("turn %d: usage %+v, want %+v", i+1, e.Usage, want[i])
+			}
+			i++
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out")
 		}
 	}
 }

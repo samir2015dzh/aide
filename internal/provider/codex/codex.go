@@ -464,8 +464,17 @@ type session struct {
 	// turnErr is the turn's failure from an "error" notification, which
 	// turn/completed reports again.
 	turnErr *turnError
-	usage   provider.Usage
-	closed  bool
+	// Codex reports the thread's running token total (and its latest
+	// model request's, last); a turn's usage is the total less base, the
+	// total before the turn. base is the last total this process saw, or,
+	// in a process that saw none yet (a resumed thread's first total holds
+	// its earlier turns), the turn's first total less its last request.
+	inTurn        bool
+	total         tokens
+	sawTotal      bool
+	base          *tokens
+	contextTokens uint64 // the turn's latest request's input: how full the context is
+	closed        bool
 	// questions waiting for an answer: asked asynchronously in a message
 	// (answered by steering the turn) or blocking (requestUserInput,
 	// answered by replying to the request).
@@ -555,6 +564,7 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 func (s *session) send(ctx context.Context, in provider.Input) error {
 	s.mu.Lock()
 	s.lastMsg = ""
+	s.beginTurn()
 	s.mu.Unlock()
 	res, err := s.call(ctx, "turn/start", map[string]any{"threadId": s.threadID, "input": input(in)})
 	if err != nil {
@@ -801,6 +811,57 @@ type item struct {
 	} `json:"questions"`
 }
 
+// tokens is a token count of the app-server's (TokenUsageBreakdown);
+// inputTokens includes the cached ones.
+type tokens struct {
+	InputTokens  uint64 `json:"inputTokens"`
+	OutputTokens uint64 `json:"outputTokens"`
+}
+
+// minus is t less o, never below 0 (a total that went back counts from 0).
+func (t tokens) minus(o tokens) tokens {
+	sub := func(a, b uint64) uint64 { return a - min(a, b) }
+	return tokens{sub(t.InputTokens, o.InputTokens), sub(t.OutputTokens, o.OutputTokens)}
+}
+
+// beginTurn starts counting a turn's tokens (s.mu held); again in the same
+// turn (turn/start's answer, then turn/started) it does nothing.
+func (s *session) beginTurn() {
+	if s.inTurn {
+		return
+	}
+	s.inTurn, s.base, s.contextTokens = true, nil, 0
+	if s.sawTotal {
+		b := s.total
+		s.base = &b
+	}
+}
+
+// sawTokens takes a thread/tokenUsage/updated (s.mu held). One outside a
+// turn (as a thread resumes) only moves the total: none of it is a turn's.
+func (s *session) sawTokens(total, last tokens) {
+	if s.inTurn && s.base == nil {
+		b := total.minus(last)
+		s.base = &b
+	}
+	s.total, s.sawTotal = total, true
+	if s.inTurn && last.InputTokens > 0 {
+		s.contextTokens = last.InputTokens
+	}
+}
+
+// endTurn is the turn's usage (s.mu held): nothing when Codex reported no
+// tokens during it.
+func (s *session) endTurn() provider.Usage {
+	var u provider.Usage
+	if s.base != nil {
+		t := s.total.minus(*s.base)
+		u = provider.Usage{InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, ContextTokens: s.contextTokens}
+	}
+	s.inTurn, s.base, s.contextTokens = false, nil, 0
+	return u
+}
+
 func (s *session) handleNotification(method string, params json.RawMessage) {
 	switch method {
 	case "item/agentMessage/delta":
@@ -819,17 +880,16 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		s.handleItem(method == "item/completed", p.Item)
 	case "thread/tokenUsage/updated":
+		// The thread's total so far, not the turn's.
 		var p struct {
 			TokenUsage struct {
-				Total struct {
-					InputTokens  uint64 `json:"inputTokens"`
-					OutputTokens uint64 `json:"outputTokens"`
-				} `json:"total"`
+				Total tokens `json:"total"`
+				Last  tokens `json:"last"`
 			} `json:"tokenUsage"`
 		}
 		if json.Unmarshal(params, &p) == nil {
 			s.mu.Lock()
-			s.usage = provider.Usage{InputTokens: p.TokenUsage.Total.InputTokens, OutputTokens: p.TokenUsage.Total.OutputTokens}
+			s.sawTokens(p.TokenUsage.Total, p.TokenUsage.Last)
 			s.mu.Unlock()
 		}
 	case "turn/started":
@@ -841,6 +901,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		if json.Unmarshal(params, &p) == nil && p.Turn.ID != "" {
 			s.mu.Lock()
 			s.turnID, s.turnErr = p.Turn.ID, nil
+			s.beginTurn()
 			s.mu.Unlock()
 		}
 	case "turn/completed":
@@ -852,7 +913,7 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 		}
 		json.Unmarshal(params, &p)
 		s.mu.Lock()
-		last, usage, turnErr := s.lastMsg, s.usage, s.turnErr
+		last, usage, turnErr := s.lastMsg, s.endTurn(), s.turnErr
 		s.turnID, s.turnErr = "", nil // nothing left to interrupt
 		s.mu.Unlock()
 		e := provider.Event{Kind: provider.EventTurnCompleted, Text: last, Usage: usage}
