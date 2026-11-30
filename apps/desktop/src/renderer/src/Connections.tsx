@@ -69,7 +69,7 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
         {!bare && part && (
           <div className="conn-line conn-part">
             <span className="conn-part-name">{r.id === "claude-cli" ? t("conn.partCli") : r.id === "deepseek-bridge" ? t("conn.partBridge") : r.title}</span>
-            {/* Signed in under an entry that already says so (工单 #195): only what it adds, its version, if anything. */}
+            {/* Signed in under an entry that already says so (工单 #196): only what it adds, its version, if anything. */}
             <span>{signedIn && r.beyond !== undefined ? r.beyond : r.text}</span>
           </div>
         )}
@@ -93,7 +93,7 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
 
 /**
  * An entry's parts on one quiet line, when each is signed in as the entry above says and adds nothing but its version
- * (工单 #195): "Claude Desktop · 命令行 2.1.330 · 刚刚检测", not a row for each saying little.
+ * (工单 #196): "Claude Desktop · 命令行 2.1.330 · 刚刚检测", not a row for each saying little.
  */
 export function ConnPartsLine({ rows }: { rows: ConnRow[] }) {
   const { t } = useTranslation("common");

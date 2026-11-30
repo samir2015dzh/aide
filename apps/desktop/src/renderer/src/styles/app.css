@@ -414,7 +414,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .insp-facts .av{width:16px;height:16px;font-size:9px;flex:none}
 .insp-facts .ic{color:var(--l2);width:16px;height:16px}
 /* A checkpoint is two lines (its turn, time and change; the prompt it answered), so its row is as tall as they are
-   rather than a fact's 30px, and the prompt is cut to one line (工单 #194). */
+   rather than a fact's 30px, and the prompt is cut to one line (工单 #195). */
 .insp-facts li.cp-row{height:auto;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .cp-row .cp-text{min-width:0;flex:1}
 .cp-row .cp-head,.cp-row .cp-excerpt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

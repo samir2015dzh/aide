@@ -268,7 +268,7 @@ test("the session's settings are in a menu with what a glance needs; its list is
   await machineSettings.waitForLoadState();
   expect(machineSettings.url()).toMatch(/#settings\/machines\/.+/);
   await machineSettings.close();
-  // Its checkpoints, one a turn (工单 #194): when, in the words of a time ("刚刚", not hours since 1970), each row as
+  // Its checkpoints, one a turn (工单 #195): when, in the words of a time ("刚刚", not hours since 1970), each row as
   // tall as its two lines, none over the next.
   const cps = page.getByRole("complementary", { name: "检查点" }).getByTestId("checkpoint-row");
   await expect(cps).toHaveCount(2);

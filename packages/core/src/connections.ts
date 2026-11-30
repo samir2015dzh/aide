@@ -61,7 +61,7 @@ export type ConnRow = {
   presence?: Presence;
   /**
    * What it says beyond being signed in (its version, or nothing), where its text is that: under an entry that already
-   * says so, a part row says only this (工单 #195), not "已登录" a second time.
+   * says so, a part row says only this (工单 #196), not "已登录" a second time.
    */
   beyond?: string;
 };

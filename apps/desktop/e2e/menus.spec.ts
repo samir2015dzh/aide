@@ -37,7 +37,7 @@ test("the app menu drives the main window", async () => {
   await (await row("写 hello")).click();
   await expect(page.getByRole("heading", { name: "写 hello" })).toBeVisible();
   await expect.poll(() => menuItem(app, "overview")).toMatchObject({ checked: false, enabled: true });
-  // Beside the task column there is no list on the right (工单 #193), so nothing for 显示/隐藏检查器 to do: greyed (工单 #194).
+  // Beside the task column there is no list on the right (工单 #193), so nothing for 显示/隐藏检查器 to do: greyed (工单 #195).
   await expect.poll(() => menuItem(app, "toggleInspector")).toMatchObject({ enabled: false });
 
   // 显示 → 概览 (⌘1)

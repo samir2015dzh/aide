@@ -132,7 +132,7 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
     const bare = rows.length === 1;
     // A bare row with nothing but when it was checked adds nothing to the entry (工单 #193): not shown.
     if (bare && !adds(rows[0], m)) return null;
-    // Its parts all signed in as the entry says, adding nothing but their versions (工单 #195): one quiet line.
+    // Its parts all signed in as the entry says, adding nothing but their versions (工单 #196): one quiet line.
     const signedIn = e.main.beyond !== undefined;
     if (!bare && signedIn && rows.every((r) => r.beyond !== undefined && !r.note && !r.lacks && !r.fix)) {
       return (

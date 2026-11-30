@@ -16,6 +16,7 @@ import io.aide.android.model.checksForUpdates
 import io.aide.android.model.newerVersion
 import io.aide.android.model.quietCheckDue
 import io.aide.android.model.releasePublicKey
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,9 @@ class Updater(
     // GitHub's latest release, checked with the release key's public half (scripts/release-pubkey.pem, put in
     // BuildConfig by app/build.gradle.kts); the tests give a server and a key of their own.
     newSource: () -> ReleaseSource = { ReleaseSource(releasePublicKey(BuildConfig.RELEASE_PUBLIC_KEY)) },
+    // Where the APK is written into Android's installer; the tests give the main thread's, so the session is
+    // there once the app says Installing.
+    private val installOn: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<AppUpdate>(if (checksForUpdates(current)) AppUpdate.Idle else AppUpdate.Off)
@@ -139,7 +143,7 @@ class Updater(
     private suspend fun installNow(ready: AppUpdate.Ready) {
         _state.value = AppUpdate.Installing(ready.release, ready.apk)
         try {
-            withContext(Dispatchers.IO) { commit(File(ready.apk)) }
+            withContext(installOn) { commit(File(ready.apk)) }
         } catch (e: Exception) {
             _state.value = AppUpdate.Failed(UpdateFailure.Install, e.message ?: e.javaClass.simpleName, ready.release)
         }

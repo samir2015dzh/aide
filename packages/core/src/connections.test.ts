@@ -101,7 +101,7 @@ describe("connections", () => {
     expect(claude.rows.map((r) => r.id)).toEqual(["claude-desktop", "claude-cli"]);
     // Its state is its main row's, the command line Aide runs, on the desktop as on the phone (工单 #56).
     expect([claude.state, claude.text]).toEqual(["ok", "已登录 · 2.1.330"]);
-    // What each signed-in row says beyond "已登录", for under an entry that says it already (工单 #195).
+    // What each signed-in row says beyond "已登录", for under an entry that says it already (工单 #196).
     expect(claude.rows.map((r) => r.beyond)).toEqual(["", "2.1.330"]);
     const dsh = agentEntry(c, "deepseek")!;
     expect(dsh.rows.map((r) => r.title)).toEqual(["DSH", "DSH 的 Aide 插件"]);
