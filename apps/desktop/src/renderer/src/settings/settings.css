@@ -93,3 +93,10 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .ops-detail-foot{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .ops-detail-meta{flex:1;min-width:0;word-break:break-all}
 .settings .frow.ops-link-row{padding-top:10px;padding-bottom:10px}
+/* Automations (工单 #189): a row's words on the left, its actions and switch on the right. */
+.settings .frow.au-row{align-items:center;gap:12px;padding-top:10px;padding-bottom:10px}
+.au-row .fn{font-weight:600}
+.au-last{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.au-last.warn{color:var(--red-t)}
+.au-next{color:var(--l2)}
+.au-acts{display:flex;align-items:center;gap:6px;flex:none}

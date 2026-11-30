@@ -171,6 +171,20 @@ func (l *Local) ReadAntigravitySession(req *machinev1.ReadAntigravitySessionRequ
 	return l.n.ReadAntigravitySession(req)
 }
 
+// Automations, SaveAutomation, DeleteAutomation and RunAutomation are the
+// owner's automations here (automations.go).
+func (l *Local) Automations() (*machinev1.ListAutomationsResponse, error) { return l.n.Automations() }
+
+func (l *Local) SaveAutomation(a *machinev1.Automation) (*machinev1.Automation, error) {
+	return l.n.SaveAutomation(a)
+}
+
+func (l *Local) DeleteAutomation(id string) error { return l.n.DeleteAutomation(id) }
+
+func (l *Local) RunAutomation(ctx context.Context, id string) (*machinev1.RunAutomationResponse, error) {
+	return l.n.RunAutomation(ctx, id)
+}
+
 // ContinueClaudeSession goes on with one of them in Aide (工单 #181).
 func (l *Local) ContinueClaudeSession(ctx context.Context, req *machinev1.ContinueClaudeSessionRequest) (*sessionv1.Session, error) {
 	return l.n.ContinueClaudeSession(ctx, l.p, req)

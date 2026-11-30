@@ -6,6 +6,7 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
@@ -1804,6 +1805,99 @@ func (o *Owner) ListAntigravitySessions(ctx context.Context, machineID string) (
 	})
 	slices.SortFunc(out.Folders, func(a, b *localv1.AntigravityFolderEntry) int { return strings.Compare(a.MachineId, b.MachineId) })
 	return out, nil
+}
+
+// ListAutomations gathers the owner's automations on the machines (工单
+// #189), by machine, each machine's oldest first, with each machine's time
+// zone, which its schedules are in.
+func (o *Owner) ListAutomations(ctx context.Context, machineID string) (*localv1.ListAutomationsResponse, error) {
+	on, off, err := o.onlineMachines(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	var mu sync.Mutex
+	out := &localv1.ListAutomationsResponse{Unreachable: off}
+	add := func(res *machinev1.ListAutomationsResponse, meta *localv1.Machine) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range res.Automations {
+			out.Automations = append(out.Automations, &localv1.AutomationEntry{MachineId: meta.MachineId, MachineName: meta.MachineName, Automation: a})
+		}
+		out.Zones = append(out.Zones, &localv1.AutomationZone{MachineId: meta.MachineId, TimeZone: res.TimeZone, UtcOffsetSeconds: res.UtcOffsetSeconds})
+	}
+	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
+		res, err := l.Automations()
+		if err == nil {
+			add(res, meta)
+		}
+		return err
+	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
+		res, err := n.Admin.ListAutomations(ctx, &machinev1.ListAutomationsRequest{})
+		if err == nil {
+			add(res, meta)
+		}
+		return err
+	})
+	if err != nil {
+		for _, n := range on {
+			if !n.Local {
+				bad = append(bad, &localv1.Unreachable{MachineId: n.MachineId, MachineName: n.MachineName, Error: err.Error()})
+			}
+		}
+	}
+	out.Unreachable = append(out.Unreachable, bad...)
+	slices.SortStableFunc(out.Automations, func(a, b *localv1.AutomationEntry) int {
+		return cmp.Or(strings.Compare(a.MachineName, b.MachineName), a.Automation.CreatedAt.AsTime().Compare(b.Automation.CreatedAt.AsTime()))
+	})
+	slices.SortFunc(out.Zones, func(a, b *localv1.AutomationZone) int { return strings.Compare(a.MachineId, b.MachineId) })
+	return out, nil
+}
+
+// onMachine runs local on this device's own machine when it is the one
+// named, else remote on it through the relay.
+func onMachine[T any](ctx context.Context, o *Owner, machineID string, local func(*machine.Local) (T, error), remote func(*peer.Machine) (T, error)) (T, error) {
+	var zero T
+	m, err := o.findMachine(ctx, machineID)
+	if err != nil {
+		return zero, err
+	}
+	if l := o.local(); m.Local && l != nil {
+		return local(l)
+	}
+	n, err := o.machineClient(ctx, m.MachineId)
+	if err != nil {
+		return zero, err
+	}
+	return remote(n)
+}
+
+// SaveAutomation, DeleteAutomation and RunAutomation go to the machine named.
+func (o *Owner) SaveAutomation(ctx context.Context, req *localv1.SaveAutomationRequest) (*machinev1.SaveAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.SaveAutomationResponse, error) {
+		a, err := l.SaveAutomation(req.Automation)
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.SaveAutomationResponse{Automation: a}, nil
+	}, func(n *peer.Machine) (*machinev1.SaveAutomationResponse, error) {
+		return n.Admin.SaveAutomation(ctx, &machinev1.SaveAutomationRequest{Automation: req.Automation})
+	})
+}
+
+func (o *Owner) DeleteAutomation(ctx context.Context, req *localv1.DeleteAutomationRequest) (*machinev1.DeleteAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.DeleteAutomationResponse, error) {
+		return &machinev1.DeleteAutomationResponse{}, l.DeleteAutomation(req.AutomationId)
+	}, func(n *peer.Machine) (*machinev1.DeleteAutomationResponse, error) {
+		return n.Admin.DeleteAutomation(ctx, &machinev1.DeleteAutomationRequest{AutomationId: req.AutomationId})
+	})
+}
+
+func (o *Owner) RunAutomation(ctx context.Context, req *localv1.RunAutomationRequest) (*machinev1.RunAutomationResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.RunAutomationResponse, error) {
+		return l.RunAutomation(ctx, req.AutomationId)
+	}, func(n *peer.Machine) (*machinev1.RunAutomationResponse, error) {
+		return n.Admin.RunAutomation(ctx, &machinev1.RunAutomationRequest{AutomationId: req.AutomationId})
+	})
 }
 
 // ReadAntigravitySession reads one of them on a machine.

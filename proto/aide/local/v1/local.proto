@@ -273,6 +273,14 @@ service LocalService {
   // One of them and a page of its conversation
   // (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (aide.machine.v1.ReadAntigravitySessionResponse);
+  // The owner's automations on the machines (工单 #189,
+  // aide.machine.v1.MachineAdminService.ListAutomations).
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse);
+  // Adds one on a machine, or changes it; it is created turned off.
+  rpc SaveAutomation(SaveAutomationRequest) returns (aide.machine.v1.SaveAutomationResponse);
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (aide.machine.v1.DeleteAutomationResponse);
+  // Runs one now, turned on or not.
+  rpc RunAutomation(RunAutomationRequest) returns (aide.machine.v1.RunAutomationResponse);
   // The messages each machine holds for the owner before they reach a
   // session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
   rpc ListHeldMessages(ListHeldMessagesRequest) returns (ListHeldMessagesResponse);
@@ -1512,6 +1520,47 @@ message ReadAntigravitySessionRequest {
   uint64 before_seq = 4;
   uint32 limit = 5;
   aide.session.v1.EventView view = 6;
+}
+
+message ListAutomationsRequest {
+  // One machine (its id or name); empty: every machine that can be reached.
+  string machine_id = 1;
+}
+
+message ListAutomationsResponse {
+  // By machine, then oldest first.
+  repeated AutomationEntry automations = 1;
+  repeated Unreachable unreachable = 2;
+  // Each machine that answered and its local time zone, which its
+  // automations' schedules are in.
+  repeated AutomationZone zones = 3;
+}
+
+message AutomationEntry {
+  string machine_id = 1;
+  string machine_name = 2;
+  aide.machine.v1.Automation automation = 3;
+}
+
+message AutomationZone {
+  string machine_id = 1;
+  string time_zone = 2;
+  int32 utc_offset_seconds = 3;
+}
+
+message SaveAutomationRequest {
+  string machine_id = 1;
+  aide.machine.v1.Automation automation = 2;
+}
+
+message DeleteAutomationRequest {
+  string machine_id = 1;
+  string automation_id = 2;
+}
+
+message RunAutomationRequest {
+  string machine_id = 1;
+  string automation_id = 2;
 }
 
 message SetDSHTakeoverRequest {

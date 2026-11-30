@@ -564,6 +564,61 @@ func (l *localService) ReadAntigravitySession(ctx context.Context, req *localv1.
 	return l.o().ReadAntigravitySession(ctx, req)
 }
 
+// ListAutomations, SaveAutomation, DeleteAutomation and RunAutomation (工单
+// #189): on a Mac that is only a machine, its own.
+func (l *localService) ListAutomations(ctx context.Context, req *localv1.ListAutomationsRequest) (*localv1.ListAutomationsResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		res, err := m.Automations()
+		if err != nil {
+			return nil, err
+		}
+		info := m.Info()
+		out := &localv1.ListAutomationsResponse{Zones: []*localv1.AutomationZone{{MachineId: info.MachineId, TimeZone: res.TimeZone, UtcOffsetSeconds: res.UtcOffsetSeconds}}}
+		for _, a := range res.Automations {
+			out.Automations = append(out.Automations, &localv1.AutomationEntry{MachineId: info.MachineId, MachineName: info.MachineName, Automation: a})
+		}
+		return out, nil
+	}
+	return l.o().ListAutomations(ctx, req.MachineId)
+}
+
+func (l *localService) SaveAutomation(ctx context.Context, req *localv1.SaveAutomationRequest) (*machinev1.SaveAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		a, err := m.SaveAutomation(req.Automation)
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.SaveAutomationResponse{Automation: a}, nil
+	}
+	return l.o().SaveAutomation(ctx, req)
+}
+
+func (l *localService) DeleteAutomation(ctx context.Context, req *localv1.DeleteAutomationRequest) (*machinev1.DeleteAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return &machinev1.DeleteAutomationResponse{}, m.DeleteAutomation(req.AutomationId)
+	}
+	return l.o().DeleteAutomation(ctx, req)
+}
+
+func (l *localService) RunAutomation(ctx context.Context, req *localv1.RunAutomationRequest) (*machinev1.RunAutomationResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.RunAutomation(ctx, req.AutomationId)
+	}
+	return l.o().RunAutomation(ctx, req)
+}
+
 // ListHeldMessages and ReleaseHeldMessage: the messages held for the owner
 // before they reach a session (held.go); on a Mac that is only a machine,
 // its own.
