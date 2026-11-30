@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
 import { AgentProblem, type ACPRegistryEntry, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
-import { agentEntry, agoText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type MachineConnections } from "@aide/core";
+import { withCatalogModels, agentEntry, agoText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
@@ -480,7 +480,7 @@ export function AgentPage({ m, agent, bare = false }: { m: Machine; agent: strin
           )}
         </div>
       )}
-      {a && (a.models.length > 0 || a.modes.length > 0) && <Defaults a={a} m={m} />}
+      {a && (withCatalogModels(a).models.length > 0 || a.modes.length > 0) && <Defaults a={withCatalogModels(a)} m={m} />}
       {a && a.modelCatalogs.length > 0 && <ModelCatalogs a={a} />}
       <section aria-label={t("prepare.projectsHead")}>
         <div className="ag-group">{t("prepare.projectsHead")}</div>

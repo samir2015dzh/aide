@@ -101,6 +101,23 @@ export function modelGroups(models: AgentModel[]): { provider: string; models: s
 }
 
 /**
+ * An agent with the models its lists offer (工单 #187 返修): its machine-wide models; or, for an agent whose models
+ * the machine keeps by where they were found (Antigravity's model catalogs: none machine-wide), the latest list one of
+ * them found, and the model it then ran as its own when it names none. Without this its model menus showed none of
+ * the models its sessions offered.
+ */
+export function withCatalogModels<A extends Pick<AgentStatus, "models" | "modelCatalogs" | "own">>(a: A): A;
+export function withCatalogModels<A extends Pick<AgentStatus, "models" | "modelCatalogs" | "own">>(a: A | undefined): A | undefined;
+export function withCatalogModels<A extends Pick<AgentStatus, "models" | "modelCatalogs" | "own">>(a: A | undefined): A | undefined {
+  if (!a || a.models.length > 0 || !a.modelCatalogs?.length) return a;
+  const known = a.modelCatalogs.filter((c) => c.state === "known" && c.models.length > 0);
+  if (known.length === 0) return a;
+  const latest = known.reduce((x, y) => (y.observedAtUnixMs > x.observedAtUnixMs ? y : x));
+  const own = a.own?.model ? a.own : a.own && { ...a.own, model: latest.defaultModel || latest.currentModel };
+  return { ...a, models: latest.models, own };
+}
+
+/**
  * An agent's models as its model lists show them (工单 #99): each its specific model, as the machine found it. current,
  * a model a conversation runs that is not among them (an alias it ran as, resolved; one listed no more), comes first.
  */

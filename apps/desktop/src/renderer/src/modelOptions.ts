@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { AgentStatus } from "@aide/proto/machine";
-import { defaultModelChoice, modelChoices } from "@aide/core";
+import { defaultModelChoice, modelChoices, withCatalogModels } from "@aide/core";
 import type { PickerOption } from "./Picker";
 
 /**
@@ -8,7 +8,8 @@ import type { PickerOption } from "./Picker";
  * one it runs; current, a model a conversation runs, listed too when the agent lists it no more. t: the common
  * namespace's.
  */
-export function modelOptions(t: TFunction<"common">, a: AgentStatus | undefined, current = ""): PickerOption<string>[] {
+export function modelOptions(t: TFunction<"common">, agent: AgentStatus | undefined, current = ""): PickerOption<string>[] {
+  const a = withCatalogModels(agent); // Antigravity's: the models its sessions offered (工单 #187 返修)
   const d = defaultModelChoice(a);
   return [
     { value: "", label: d ? t("composer.defaultModelIs", { model: d.title }) : t("composer.defaultModel"), sub: d?.detail || undefined },

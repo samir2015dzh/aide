@@ -4,7 +4,7 @@ import { Picker } from "../Picker";
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import { useTranslation } from "react-i18next";
-import { codingAgentTitle, displayTitle, modeChoice, modeLabel, projectTitle } from "@aide/core";
+import { codingAgentTitle, displayTitle, modeChoice, modeLabel, projectTitle, withCatalogModels } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
@@ -31,7 +31,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const [agentChosen, setAgent] = useState(agentAsked);
   // A paused agent is listed, but no new session starts with it (SetAgentPaused).
   const usable = agents.filter((x) => !x.pause);
-  const a = usable.find((x) => x.name === agentChosen) ?? usable[0];
+  const a = withCatalogModels(usable.find((x) => x.name === agentChosen) ?? usable[0]); // Antigravity's: its sessions' models (工单 #187 返修)
   const agent = a?.name ?? "";
   const projects = projectsFor(st.projects.filter((p) => p.machineId === mid), agent);
   const [fromRepo, setFromRepo] = useState(false);
