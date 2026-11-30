@@ -1,4 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aide</string>
+    <string name="usage_updated_at">Updated %1$s</string>
+    <string name="usage_refreshing">Refreshing…</string>
+    <string name="usage_refreshed">Updated</string>
+    <string name="usage_refresh_failed">Refresh failed: %1$s</string>
+    <string name="composer_follow_on_session">Parameters changed: the next message starts a follow-on session</string>
+    <string name="composer_follow_on_started">Started follow-on session with new parameters</string>
+    <string name="branch_edit_inline">Edit &amp; Branch</string>
+    <string name="branch_here">Branch here</string>
+    <string name="branch_resend_new">Resend in New Branch</string>
+    <string name="branch_lineage">Branched from “%1$s”</string>
+    <string name="agy_own_sessions_note">Antigravity sessions archived locally on this machine, with full turns, tool calls, and token stats. Read only.</string>
+    <string name="agy_unreadable_title">Could not read this Antigravity archive</string>
+    <string name="agy_session_stats">Session Stats</string>
+    <string name="agy_search_placeholder">Search across sessions…</string>
+    <string name="agy_search_scope_all">All</string>
+    <string name="agy_search_scope_text">Text</string>
+    <string name="agy_search_scope_code">Code</string>
+    <string name="agy_stats_context">Context window</string>
+    <string name="agy_stats_cache_hit">Cache read &amp; hit</string>
+    <string name="agy_stats_compactions">Compactions</string>
+    <string name="agy_stats_speed_ttft">Speed &amp; TTFT</string>
+    <string name="agy_stats_reference_cost">Reference cost</string>
+    <string name="agy_stats_warmup">Cache warmup</string>
+    <string name="agy_stats_cache_drop_warnings">Cache Drop Warnings</string>
+    <string name="kickoff_pack_title">Kickoff Pack</string>
+    <string name="kickoff_pack_desc">Inject concise exploration &amp; stage-checklist guidance into new Antigravity sessions</string>
+    <string name="stage_checklist_title">Stage Checklist</string>
+    <string name="stage_checklist_all_done">All done</string>
+    <string name="auto_allow_title">Auto-allow</string>
+    <string name="auto_allow_off">Off</string>
+    <string name="auto_allow_readonly">Read-only</string>
+    <string name="auto_allow_session_similar">Session similar</string>
+    <string name="auto_allow_trace_prefix">Auto-allowed</string>
+    <string name="rescue_session_action">Rescue Session</string>
+    <string name="rescue_session_done">Rescued in a new session</string>
+    <string name="cache_warm_once">Warm once</string>
+    <string name="cache_auto_warmup">Auto warmup</string>
+    <string name="silent_burn_title">Silent Quota Burn</string>
+    <string name="silent_burn_stop_now">Stop Now</string>
+    <string name="project_ignore_active">Ignore active</string>
+    <string name="project_ignore_saved">Saved .antigravityignore</string>
 </resources>
+

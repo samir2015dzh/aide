@@ -1,0 +1,180 @@
+package machine
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/provider"
+)
+
+func sessionMetaKey(id string) string      { return "session_meta/" + id }
+func projectAutoAllowKey(id string) string { return "project_auto_allow/" + id }
+
+// sessionMeta stores auxiliary per-session metadata in the kv table without
+// altering existing SQLite schema migrations. Store.DeleteSession deletes
+// sessionMetaKey(id) in the same transaction as sessions/events/insights.
+type sessionMeta struct {
+	ForkedFromSessionID  string    `json:"forked_from_session_id,omitempty"`
+	ForkedFromTurn       uint32    `json:"forked_from_turn,omitempty"`
+	ForkNative           bool      `json:"fork_native,omitempty"`
+	RescuedFromSessionID string    `json:"rescued_from_session_id,omitempty"`
+	AcpAutoAllow         string    `json:"acp_auto_allow,omitempty"`
+	AutoWarmup           bool      `json:"auto_warmup,omitempty"`
+	LastCacheAt          time.Time `json:"last_cache_at,omitzero"`
+	PrevContextTokens    uint64    `json:"prev_context_tokens,omitempty"`
+	PrevModel            string    `json:"prev_model,omitempty"`
+	LastDropCause        string    `json:"last_drop_cause,omitempty"`
+	LastDropWastedTokens uint64    `json:"last_drop_wasted_tokens,omitempty"`
+	WarmupCount          uint32    `json:"warmup_count,omitempty"`
+	WarmupInputTokens    uint64    `json:"warmup_input_tokens,omitempty"`
+	WarmupOutputTokens   uint64    `json:"warmup_output_tokens,omitempty"`
+	AutoWarmupsThisTurn  uint32    `json:"auto_warmups_this_turn,omitempty"`
+	ColdMissTripped      bool      `json:"cold_miss_tripped,omitempty"`
+}
+
+func (m sessionMeta) isZero() bool {
+	return m == (sessionMeta{})
+}
+
+func (s *Sessions) loadSessionMeta(id string) sessionMeta {
+	if s == nil || s.st == nil || id == "" {
+		return sessionMeta{}
+	}
+	b, err := s.st.Get(sessionMetaKey(id))
+	if err != nil || len(b) == 0 {
+		return sessionMeta{}
+	}
+	var m sessionMeta
+	if json.Unmarshal(b, &m) != nil {
+		return sessionMeta{}
+	}
+	return m
+}
+
+func (s *Sessions) saveSessionMeta(id string, m sessionMeta) {
+	if s == nil || s.st == nil || id == "" {
+		return
+	}
+	if m.isZero() {
+		_, _ = s.st.db.Exec(`DELETE FROM kv WHERE key=?`, sessionMetaKey(id))
+		return
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return
+	}
+	if err := s.st.Set(sessionMetaKey(id), b); err != nil && s.log != nil {
+		s.log.Warn("storing session metadata", "session", id, "err", err)
+	}
+}
+
+func (s *Sessions) metaOfRow(r *sessionRow) sessionMeta {
+	if r == nil {
+		return sessionMeta{}
+	}
+	if r.metaLoaded {
+		return r.meta
+	}
+	return s.loadSessionMeta(r.ID)
+}
+
+func normalizeAutoAllowScope(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "", "off":
+		return "", nil
+	case "once", "session":
+		return v, nil
+	default:
+		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("acp_auto_allow must be \"\", \"off\", \"once\" or \"session\" (got %q)", raw))
+	}
+}
+
+func resolveStartAutoAllow(rawReq, fallback string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(rawReq))
+	switch v {
+	case "off":
+		return "", nil
+	case "":
+		return fallback, nil
+	default:
+		return normalizeAutoAllowScope(rawReq)
+	}
+}
+
+func (s *Store) ProjectAutoAllow(id string) string {
+	if s == nil || id == "" {
+		return ""
+	}
+	b, err := s.Get(projectAutoAllowKey(id))
+	if err != nil || len(b) == 0 {
+		return ""
+	}
+	scope, err := normalizeAutoAllowScope(string(b))
+	if err != nil {
+		return ""
+	}
+	return scope
+}
+
+func (s *Store) SetProjectAutoAllow(id, scope string) (bool, error) {
+	p, err := s.Project(id)
+	if err != nil || p == nil {
+		return false, err
+	}
+	if scope == "" {
+		_, err := s.db.Exec(`DELETE FROM kv WHERE key=?`, projectAutoAllowKey(id))
+		return true, err
+	}
+	return true, s.Set(projectAutoAllowKey(id), []byte(scope))
+}
+
+// SetAutoAllow updates a live session's ACP scoped read-only auto-allow setting
+// (工单 #210).
+func (s *Sessions) SetAutoAllow(ctx context.Context, p *Principal, id, rawScope string) (*sessionv1.Session, error) {
+	l, _, err := s.find(p, id, p.Kind != PrincipalOwner)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	scope, err := normalizeAutoAllowScope(rawScope)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	l.mu.Lock()
+	if !l.row.metaLoaded {
+		l.row.meta = s.loadSessionMeta(id)
+		l.row.metaLoaded = true
+	}
+	from := l.row.meta.AcpAutoAllow
+	l.row.meta.AcpAutoAllow = scope
+	meta := l.row.meta
+	ps := l.sess
+	row := snapshotRow(l.row)
+	l.mu.Unlock()
+
+	s.saveSessionMeta(id, meta)
+	if ps != nil {
+		if setter, ok := ps.(provider.AutoAllowSetter); ok {
+			setter.SetAutoAllow(scope)
+		}
+	}
+	s.audit.Log(AuditRecord{
+		Kind:     "session.auto_allow",
+		Subject:  p.ID(),
+		Session:  id,
+		Decision: "allow",
+		Detail:   fmt.Sprintf("from=%s to=%s live=%v", cmp.Or(from, "off"), cmp.Or(scope, "off"), ps != nil),
+	})
+	s.changed(id)
+	return s.toProto(row), nil
+}

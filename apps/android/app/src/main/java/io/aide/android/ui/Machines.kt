@@ -238,3 +238,141 @@ private fun PauseLine(a: AgentStatus) {
         else -> instantOrNull(a.autoResumedAt)?.let { Text(t("Last resumed by itself at ${whenFormat.format(it)}", "上次于 ${whenFormat.format(it)} 到点自动恢复"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
+
+/**
+ * Projects on this machine (#210 project-level auto-allow, #216 .antigravityignore viewer/editor).
+ * Placed below coding agents on the machine card so agent actions keep their exact order.
+ */
+@Composable
+internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide.android.api.Project>) {
+    if (projects.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var editingIgnore by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(t("Projects", "项目"), style = MaterialTheme.typography.labelLarge, color = aide.faint)
+        projects.forEach { p ->
+            var menuOpen by remember(p.projectId) { mutableStateOf(false) }
+            val currentAutoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
+            val pTitle = p.name.ifEmpty { p.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p.projectId } }
+            Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        pTitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (p.hasAntigravityIgnore) {
+                        StatusPill(t("Ignore active", "已配忽略"), Tone.Good)
+                    }
+                }
+                if (p.path.isNotEmpty()) {
+                    Text(p.path, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(Radius.Sm)).rowPress { if (m.online) menuOpen = true }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(t("Auto-allow: ", "自动放行："), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(io.aide.android.model.autoAllowLabel(currentAutoAllow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            if (m.online) {
+                                HSpace(4)
+                                Chevron()
+                            }
+                        }
+                        IosMenu(menuOpen, { menuOpen = false }, io.aide.android.model.autoAllowOptions().map { (id, label) ->
+                            MenuEntry(label, checked = id == currentAutoAllow) {
+                                menuOpen = false
+                                if (id != currentAutoAllow) {
+                                    scope.launch {
+                                        if (model.setProjectAutoAllow(m.machineId, p.projectId, id)) {
+                                            model.say(t("Project auto-allow is now $label", "项目自动放行已改为 $label"))
+                                        }
+                                    }
+                                }
+                            }
+                        })
+                    }
+                    PlainButton(
+                        onClick = { editingIgnore = p },
+                        enabled = m.online,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(".antigravityignore", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+    editingIgnore?.let { proj ->
+        ProjectIgnoreDialog(model, m.machineId, proj) { editingIgnore = null }
+    }
+}
+
+/** Viewer and editor dialog for a project's `.antigravityignore` file (#216). */
+@Composable
+internal fun ProjectIgnoreDialog(
+    model: AppModel,
+    machineId: String,
+    project: io.aide.android.api.Project,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var loading by remember(project.projectId) { mutableStateOf(true) }
+    var saving by remember(project.projectId) { mutableStateOf(false) }
+    var path by remember(project.projectId) { mutableStateOf("") }
+    var content by remember(project.projectId) { mutableStateOf("") }
+    val pTitle = project.name.ifEmpty { project.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { project.projectId } }
+
+    androidx.compose.runtime.LaunchedEffect(machineId, project.projectId) {
+        loading = true
+        val res = model.getProjectIgnore(machineId, project.projectId)
+        if (res != null) {
+            path = res.path
+            content = res.content
+        }
+        loading = false
+    }
+
+    IosAlert(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = "$pTitle · .antigravityignore",
+        message = path.ifEmpty { t("Patterns excluded from Antigravity context indexing in this project.", "排除在 Antigravity 上下文索引之外的路径规则（一行一条，留空保存则移除文件）。") },
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !saving, onClick = onDismiss),
+            AlertAction(if (saving) t("Saving…", "保存中…") else t("Save", "保存"), AlertRole.Preferred, enabled = !loading && !saving) {
+                saving = true
+                scope.launch {
+                    val saved = model.setProjectIgnore(machineId, project.projectId, content)
+                    saving = false
+                    if (saved != null) {
+                        model.say(t("Saved .antigravityignore", "已保存 .antigravityignore"))
+                        onDismiss()
+                    }
+                }
+            },
+        ),
+    ) {
+        if (loading) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                ActivityIndicator(size = 22.dp)
+            }
+        } else {
+            IosField(
+                value = content,
+                onValueChange = { content = it },
+                singleLine = false,
+                placeholder = "node_modules/\ndist/\n*.lock",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

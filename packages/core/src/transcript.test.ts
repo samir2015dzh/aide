@@ -8,7 +8,7 @@ import {
   type SessionEvent,
 } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { checkpoints, interrupter, isInterruption, resolutionTitle, transcript, turnStartedAt, userWords } from "./transcript";
+import { checkpoints, interrupter, isInterruption, resolutionTitle, transcript, turnStartedAt, userWords, autoAllowTrace } from "./transcript";
 import { at } from "./testing";
 
 let seq = 0n;
@@ -140,5 +140,52 @@ describe("a message's files (工单 #143)", () => {
   test("files alone have no words; words without files are as written", () => {
     expect(userWords(list, 1)).toBe("");
     expect(userWords(`a\n\n${list}`, 0)).toBe(`a\n\n${list}`);
+  });
+});
+
+describe("ACP auto-allow trace, rescued sessions, and cache warmups (#210, #211, #214)", () => {
+  test("preserves allow decision/reason and maps sessionRescued and cacheWarmup events", () => {
+    const items = transcript(
+      [
+        ev(1, {
+          case: "sessionRescued",
+          value: {
+            fromSessionId: "s_broken",
+            fromTitle: "Broken Task",
+            recoveredTurns: 4,
+            modifiedFiles: ["src/a.ts"],
+            recoveredItems: ["4 turns"],
+            missingItems: ["in-flight stream"],
+          },
+        }),
+        ev(2, {
+          case: "toolCall",
+          value: {
+            callId: "c_read",
+            kind: "read",
+            summary: "src/a.ts",
+            decision: "allow",
+            reason: "session-allow:read",
+          },
+        }),
+        ev(3, {
+          case: "cacheWarmup",
+          value: {
+            auto: true,
+            hit: true,
+            usage: { inputTokens: 10n, cacheReadTokens: 48_000n, outputTokens: 2n },
+          },
+        }),
+      ],
+      false,
+    );
+    expect(items.map((i) => i.kind)).toEqual(["rescued", "tool", "cacheWarmup"]);
+    expect(items[0].kind === "rescued" && items[0].rescued.fromSessionId).toBe("s_broken");
+    expect(items[1].kind === "tool" && items[1].decision).toBe("allow");
+    expect(items[1].kind === "tool" && items[1].reason).toBe("session-allow:read");
+    expect(items[1].kind === "tool" && autoAllowTrace(items[1].call)).toEqual({ scope: "session", category: "read" });
+    expect(autoAllowTrace({ decision: "allow", reason: "auto-allow:search" })).toEqual({ scope: "once", category: "search" });
+    expect(autoAllowTrace({ decision: "deny", reason: "auto-allow:read" })).toBeUndefined();
+    expect(items[2].kind === "cacheWarmup" && items[2].warmup.hit).toBe(true);
   });
 });

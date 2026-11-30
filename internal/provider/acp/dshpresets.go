@@ -36,10 +36,11 @@ var dshPresetsDefault = []string{"workspace-write", "danger-full-access"}
 
 // dshPresets is the permission row of a dsh profile's configuration.
 type dshPresets struct {
-	modes  []provider.Mode
-	own    string // the configured default ("": DSH infers it)
-	id     string
-	config *yaml.Node // nil: none (the plugin's defaults)
+	modes       []provider.Mode
+	own         string // the effective default preset (never "" when len(modes) > 0)
+	fromDesktop bool   // true when own came from desktop cordis.patch.yml rather than acp dump
+	id          string
+	config      *yaml.Node // nil: none (the plugin's defaults)
 }
 
 // dumpDSH is the configuration of the profile cmd starts, as dsh composes it.
@@ -51,7 +52,7 @@ func dumpDSH(ctx context.Context, env []string, cmd []string) ([]byte, error) {
 	return out, nil
 }
 
-func parseDSHPresets(dump []byte) (*dshPresets, error) {
+func parseDSHPresets(dump []byte, env ...[]string) (*dshPresets, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(dump, &doc); err != nil {
 		return nil, fmt.Errorf("reading its configuration: %w", err)
@@ -83,7 +84,7 @@ func parseDSHPresets(dump []byte) (*dshPresets, error) {
 			}
 		}
 		if d := value(ps.config, "defaultPreset"); d != nil && d.Tag == "!!str" {
-			ps.own = d.Value
+			ps.own = strings.TrimSpace(d.Value)
 		}
 	}
 	for _, n := range names {
@@ -94,6 +95,25 @@ func parseDSHPresets(dump []byte) (*dshPresets, error) {
 			}
 		}
 		ps.modes = append(ps.modes, provider.Mode{ID: n, Name: name})
+	}
+	hasMode := func(want string) bool {
+		return slices.ContainsFunc(ps.modes, func(m provider.Mode) bool { return m.ID == want })
+	}
+	if ps.own != "" && !hasMode(ps.own) {
+		ps.own = ""
+	}
+	if ps.own == "" && len(env) > 0 {
+		if dp := dshDesktopDefaultPreset(env[0], ps.id); dp != "" && hasMode(dp) {
+			ps.own = dp
+			ps.fromDesktop = true
+		}
+	}
+	if ps.own == "" && len(ps.modes) > 0 {
+		if hasMode("workspace-write") {
+			ps.own = "workspace-write"
+		} else {
+			ps.own = ps.modes[0].ID
+		}
 	}
 	return ps, nil
 }

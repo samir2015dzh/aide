@@ -9,7 +9,10 @@
     "settings": "会话设置",
     "changes": "改动",
     "showChanges": "查看这个任务的改动，在行上加批注",
-    "hideChanges": "回到对话"
+    "hideChanges": "回到对话",
+    "stats": "会话细账",
+    "showStats": "查看上下文占比、缓存命中、压缩与逐轮细账",
+    "hideStats": "回到对话"
   },
   "chat": {
     "archived": "已归档：只读，副本已释放，改动还在分支上。",
@@ -89,7 +92,42 @@
     "retry": "重试",
     "retryPrompt": "继续刚才中断的任务。",
     "retried": "已让它接着做",
-    "tryAnotherModel": "换个模型再试"
+    "tryAnotherModel": "换个模型再试",
+    "branchedNative": "分叉自「{{title}}」（第 {{turn}} 轮）· 原生轨迹继承",
+    "branchedNativeBase": "分叉自「{{title}}」（起点）· 原生轨迹继承",
+    "branchedReconstructed": "分叉自「{{title}}」（第 {{turn}} 轮）· 上下文重建分支",
+    "branchedReconstructedBase": "分叉自「{{title}}」（起点）· 上下文重建分支",
+    "openOriginal": "打开原会话",
+    "checklistLabel": "阶段进度",
+    "checklistDone": "已完成全部 {{total}} 步",
+    "checklistProgress": "{{completed}}/{{total}}",
+    "checklistExpand": "展开全部步骤",
+    "checklistCollapse": "收起步骤",
+    "autoAllowedBadge": "自动放行 · {{category}}",
+    "autoAllowChip": "自动放行",
+    "rescueButton": "救援恢复（带上下文开新会话）",
+    "rescuing": "正在救援恢复…",
+    "rescuedToast": "已救援恢复到新会话「{{title}}」",
+    "rescuedTitle": "已从故障会话「{{title}}」救援恢复（继承 {{turns}} 轮上下文）",
+    "rescuedFiles": "保留工作区改动文件：{{files}}",
+    "rescuedRecovered": "已恢复：{{items}}",
+    "rescuedMissing": "未能恢复的缺口：{{items}}",
+    "rescuedLinkOnly": "救援恢复自此前的故障会话",
+    "rescueItem": {
+      "timeline": "会话事件时间线",
+      "timelineEmpty": "原会话尚无事件记录",
+      "unstreamed": "中断轮次尚未流式输出的模型思考或正文",
+      "noRef": "无后端会话标识，未能关联本地归档",
+      "archive": "本地 Antigravity 会话归档",
+      "archiveMissing": "磁盘上未找到本地 Antigravity 会话归档",
+      "brain": "brain 阶段文档（task / plan）",
+      "brainMissing": "磁盘上无 brain 阶段文档（task.md / implementation_plan.md）",
+      "git": "工作区 Git 改动状态"
+    },
+    "warmupAutoHit": "自动缓存保活 · 命中（{{tokens}}）",
+    "warmupManualHit": "手动缓存预热 · 命中（{{tokens}}）",
+    "warmupDone": "缓存预热 · {{tokens}}",
+    "warmupFailed": "缓存预热失败：{{error}}"
   },
   "control": {
     "label": "这一轮",
@@ -112,10 +150,15 @@
     "forkTitleBase": "从最开始分叉出新任务？",
     "forkMessage": "新任务从第 {{turn}} 轮结束时的工作区开始，同一项目、Agent 和模型，在自己的分支上。原任务不受影响。Agent 另起一段对话，之前的对话不会带过去。",
     "forkMessageBase": "新任务从本任务开始时（第一轮之前）的工作区开始，同一项目、Agent 和模型，在自己的分支上。原任务不受影响。Agent 另起一段对话。",
+    "forkMessageShare": "新会话从第 {{turn}} 轮分叉，共享当前工作区目录现状，原会话保持不变、不受影响。",
+    "forkMessageShareBase": "新会话从起点分叉，共享当前工作区目录现状，原会话保持不变、不受影响。",
     "forkPrompt": "新任务的第一条消息",
     "forkButton": "分叉",
     "forking": "正在分叉…",
-    "forked": "已分叉出「{{title}}」"
+    "forked": "已分叉出「{{title}}」",
+    "inlineEdit": "原位编辑并分支重发",
+    "inlineEditCancel": "取消",
+    "inlineEditSubmit": "保存并分支重发"
   },
   "question": {
     "label": "问题",
@@ -164,6 +207,13 @@
     "modeHint": "会话运行中也能改：下一次工具调用起按新档判",
     "modeFixed": "DSH 在开会话时选定权限档，之后不能改：要换档请开新会话",
     "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它",
+    "autoAllow": "只读自动放行 <b>{{value}}</b>",
+    "autoAllowMenu": "只读自动放行",
+    "autoAllowOff": "关闭（默认）",
+    "autoAllowOnce": "自动放行只读（单次）",
+    "autoAllowSession": "自动放行只读 + 本会话同类",
+    "autoAllowChanged": "只读自动放行已设为「{{value}}」",
+    "cacheTitle": "提示词缓存",
     "more": "更多"
   },
   "insights": {

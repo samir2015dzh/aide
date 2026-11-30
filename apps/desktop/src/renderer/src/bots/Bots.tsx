@@ -7,10 +7,11 @@ import type { Machine } from "@aide/proto/local";
 import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/proto/machine";
 import { RoomTimeline, SidebarRooms } from "./Rooms";
 import {
-  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, dshAgent, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, roster, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
+  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, roster, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
   type Bot, type ConvParams, type Roster, withCatalogModels,
 } from "@aide/core";
 import { botLook, botMood, botSeed, botSessions, personaLook, reactMs, type BotMood } from "@aide/core/avatar";
+import { AgySearchBox } from "../agy/AgySessions";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, botDot } from "../Connections";
@@ -595,8 +596,8 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               : current && fresh
                 ? { text: t("conv.willStartNew", { what: changed.map((k) => t(`composer.param.${k}`)).join("、") }), tone: "quiet" as const }
                 : undefined;
-  // 工单 #98: an ACP agent (DSH) says its models only in a session: before its first here, the list says so.
-  const modelsLater = a && a.models.length === 0 && b.agent !== "claude" && b.agent !== "codex"
+  // 工单 #98 / #218: any agent whose models are discovered in a session says so when models list is empty.
+  const modelsLater = a && a.models.length === 0 && (!a.capabilities || a.capabilities.selectModel)
     ? t(st.sessions.some((s) => s.machineId === m.machineId && s.agent === b.agent) ? "composer.modelsNone" : "composer.modelsAfterFirst", { agent: codingAgentTitle(b.agent) })
     : undefined;
   const models: PickerOption<string>[] = [...modelOptions(t, a, params.model), ...(modelsLater ? [{ value: "\0later", label: modelsLater, disabled: true }] : [])];
@@ -620,7 +621,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   );
   // A model that takes no effort while others do: choosing one of them is the way (工单 #180 C).
   const effortWhy = params.model && (a?.models.some((x) => x.efforts.length > 0) ?? false) ? t("composer.effortNotThisModel") : undefined;
-  const modeLabelText = t(b.agent === dshAgent ? "composer.permission" : "composer.param.mode");
+  const modeLabelText = t(hasPermissionPresets(a?.modes ?? []) ? "composer.permission" : "composer.param.mode");
   const effortChoices = [{ value: "", label: t("composer.defaultEffort") }, ...efforts.map((e) => ({ value: e, label: t(`firstrun:prepare.efforts.${e}`, { defaultValue: e }) }))];
   const effortFooter = efforts.length > 0 ? (
     <div role="group" aria-label={t("composer.param.effort")}>
@@ -649,7 +650,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         <Picker chip showLabel size="sm" label={t("composer.param.projectId")} value={params.projectId} onChange={(v) => setParams({ ...params, projectId: v })}
           options={projects.map((p) => ({ value: p.projectId, label: projectTitle(p), icon: <Icon name="folder" className="sm" /> }))} />
       )}
-      {(a?.models.length ?? 0) > 0 || modelsLater
+      {((a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel)) || modelsLater
         ? <Picker chip showLabel size="sm" leadIcon={<Icon name="sparkle" className="sm" />} footer={effortFooter} label={t("composer.param.model")} value={params.model} options={models} onChange={(v) => { const nextEff = modelEfforts(a, v); setParams({ ...params, model: v, effort: nextEff.includes(params.effort) ? params.effort : "" }); }} onOpen={() => freshModels(m)} />
         : fixed(t("composer.param.model"), "sparkle")}
       {efforts.length > 0 ? (
@@ -730,6 +731,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           {t("conv.new")}
         </button>
       </div>
+      {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={() => setListOpen(false)} />}
       {flyout.shown && (
         <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
@@ -738,6 +740,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               <Icon name="x" className="sm" />
             </button>
           </div>
+          {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={closeList} />}
           <div role="list" aria-label={t("conv.list")}>
             {convs.open.length === 0 && convs.archived.length === 0 && <div className="bot-empty">{t("bots.noWork", { name: b.name })}</div>}
             {convs.open.map((s) => row(s))}
@@ -822,7 +825,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
             : why
         }
         chips={chips}
-        telemetry={<ComposerTelemetry agent={a} modelId={params.model} session={fresh ? undefined : current} />}
+        telemetry={<ComposerTelemetry machineId={m.machineId} agent={a} modelId={params.model} session={fresh ? undefined : current} />}
         attach={attach}
         commands={[
           { id: "plan", name: "plan", label: t("composer.cmd.plan"), run: () => setText("!plan ") },

@@ -93,7 +93,7 @@ input,textarea,.sel-text{user-select:text;-webkit-user-select:text}
 @keyframes pill-in{from{opacity:0;transform:scaleY(.35)}to{opacity:1;transform:scaleY(1)}}
 @keyframes fold-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .fadein{animation:fadein var(--duration-normal) var(--ease-fluent)}
-.page-stage{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;animation:page-in 180ms var(--ease-fluent)}
+.page-stage{display:flex;flex-direction:column;flex:1;height:100%;min-width:0;min-height:0;animation:page-in 180ms var(--ease-fluent)}
 /* window chrome */
 .drag{-webkit-app-region:drag}
 .drag button,.drag input,.drag select,.drag a,.drag .no-drag{-webkit-app-region:no-drag}
@@ -313,7 +313,7 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .vmenu .msep{height:1px;background:var(--sep);margin:5px 8px}
 .vmenu .mi.danger,.vmenu .mi.danger>.ic{color:var(--red-t)}
 .vmenu .mi:disabled{color:var(--color-text-disabled)}
-.content{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-stage);border-top-left-radius:16px;box-shadow:var(--shadow-stage);overflow:hidden}
+.content{position:relative;display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;background:var(--surface-stage);border-top-left-radius:16px;box-shadow:var(--shadow-stage);overflow:hidden}
 .ctool{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px 0 22px}
 .ctitle{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .ctitle h2{margin:0;font-size:var(--fs-headline);font-weight:var(--font-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

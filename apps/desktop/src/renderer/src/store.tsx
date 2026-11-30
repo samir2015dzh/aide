@@ -72,13 +72,15 @@ export type Sheet =
    */
   | { kind: "confirm"; title: string; message: string; button: string; run: (eraseHer: boolean) => Promise<unknown>; done?: string; herData?: { name: string; offline: boolean } }
   /** Forking a session from the end of a turn (0: its base), its first message prefilled to edit. */
-  | { kind: "fork"; sessionId: string; turn: number; prompt: string }
+  | { kind: "fork"; sessionId: string; turn: number; prompt: string; shareWorkspace?: boolean }
   /** Erase Everything (docs/erase-everything.md). */
   | { kind: "erase" }
   /** Making an automation (工单 #189), or changing the one given; zones: each machine's time zone, which schedules are in. */
   | { kind: "automation"; entry?: AutomationEntry; zones: AutomationZone[] }
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */
-  | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] };
+  | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] }
+  /** Viewing and editing a project's .antigravityignore context ignore rules (工单 #216). */
+  | { kind: "projectIgnore"; machineId: string; projectId: string; projectName: string };
 
 export type Toast = { text: string; undo?: () => void; id: number };
 
@@ -131,7 +133,7 @@ export type Store = Data &
     moreSessions: boolean;
     loadOlderSessions: () => void;
     set: (patch: Partial<UI>) => void;
-    select: (id: string) => void;
+    select: (id: string, session?: Session) => void;
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -289,7 +291,13 @@ export function AideProvider({ children }: { children: ReactNode }) {
     [refresh, show],
   );
 
-  const select = useCallback((id: string) => setUI((u) => ({ ...u, selection: { kind: "session", id } })), []);
+  const select = useCallback(
+    (id: string, session?: Session) => {
+      if (session) world.noteSession(session);
+      setUI((u) => ({ ...u, selection: { kind: "session", id } }));
+    },
+    [world.noteSession],
+  );
 
   const store = useMemo<Store>(
     () => ({

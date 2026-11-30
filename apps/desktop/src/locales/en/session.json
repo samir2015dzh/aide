@@ -9,7 +9,10 @@
     "settings": "Session Settings",
     "changes": "Changes",
     "showChanges": "See this session's changes and add notes on lines",
-    "hideChanges": "Back to the conversation"
+    "hideChanges": "Back to the conversation",
+    "stats": "Stats",
+    "showStats": "View token, cache, compaction and per-turn statistics",
+    "hideStats": "Back to the conversation"
   },
   "chat": {
     "archived": "Archived: read-only. Its copy is released; the changes stay on the branch.",
@@ -89,7 +92,42 @@
     "retry": "Retry",
     "retryPrompt": "Continue the interrupted task.",
     "retried": "Asked it to go on",
-    "tryAnotherModel": "Try Another Model"
+    "tryAnotherModel": "Try Another Model",
+    "branchedNative": "Branched from “{{title}}” (turn {{turn}}) · Native trajectory fork",
+    "branchedNativeBase": "Branched from “{{title}}” (start) · Native trajectory fork",
+    "branchedReconstructed": "Branched from “{{title}}” (turn {{turn}}) · Context-reconstructed branch",
+    "branchedReconstructedBase": "Branched from “{{title}}” (start) · Context-reconstructed branch",
+    "openOriginal": "Open original",
+    "checklistLabel": "Stage checklist",
+    "checklistDone": "All {{total}} steps completed",
+    "checklistProgress": "{{completed}}/{{total}}",
+    "checklistExpand": "Show all steps",
+    "checklistCollapse": "Collapse steps",
+    "autoAllowedBadge": "Auto-allowed · {{category}}",
+    "autoAllowChip": "Auto-allow",
+    "rescueButton": "Rescue Session (New with Context)",
+    "rescuing": "Rescuing…",
+    "rescuedToast": "Rescued into “{{title}}”",
+    "rescuedTitle": "Rescued from “{{title}}” ({{turns}} turns recovered)",
+    "rescuedFiles": "Workspace files preserved: {{files}}",
+    "rescuedRecovered": "Recovered: {{items}}",
+    "rescuedMissing": "Unrecovered gaps: {{items}}",
+    "rescuedLinkOnly": "Rescued from an earlier session",
+    "rescueItem": {
+      "timeline": "session event timeline",
+      "timelineEmpty": "session event timeline was empty",
+      "unstreamed": "unstreamed mid-turn model thoughts/output from interrupted turn",
+      "noRef": "provider conversation reference unavailable; local archive not linked",
+      "archive": "local Antigravity conversation archive",
+      "archiveMissing": "local Antigravity conversation archive not found on disk",
+      "brain": "brain artifacts",
+      "brainMissing": "no brain artifacts (task.md / implementation_plan.md) on disk",
+      "git": "workspace git status"
+    },
+    "warmupAutoHit": "Auto cache keepalive · hit ({{tokens}})",
+    "warmupManualHit": "Manual cache warmup · hit ({{tokens}})",
+    "warmupDone": "Cache warmup · {{tokens}}",
+    "warmupFailed": "Cache warmup failed: {{error}}"
   },
   "control": {
     "label": "This turn",
@@ -112,10 +150,15 @@
     "forkTitleBase": "Fork a new task from the start?",
     "forkMessage": "A new task starts with the worktree as turn {{turn}} left it, on the same project, agent and model, on a branch of its own. This task is not changed. The agent starts a fresh conversation: the earlier one is not carried over.",
     "forkMessageBase": "A new task starts with the worktree as this task started, before its first turn, on the same project, agent and model, on a branch of its own. This task is not changed. The agent starts a fresh conversation.",
+    "forkMessageShare": "A new session branches from turn {{turn}}, sharing this project folder as it stands now while leaving this conversation untouched.",
+    "forkMessageShareBase": "A new session branches from the start, sharing this project folder as it stands now while leaving this conversation untouched.",
     "forkPrompt": "The new task’s first message",
     "forkButton": "Fork",
     "forking": "Forking…",
-    "forked": "Forked “{{title}}”"
+    "forked": "Forked “{{title}}”",
+    "inlineEdit": "Edit & branch from here",
+    "inlineEditCancel": "Cancel",
+    "inlineEditSubmit": "Save & Branch"
   },
   "question": {
     "label": "Question",
@@ -164,6 +207,13 @@
     "modeHint": "Change it while the session runs: its next tool call is decided by the new one",
     "modeFixed": "DSH chooses a session's permission preset as it starts and keeps it: start a new session in another",
     "modeChanged": "Permissions now {{mode}}: its next tool call is decided by it",
+    "autoAllow": "Read auto-allow <b>{{value}}</b>",
+    "autoAllowMenu": "Read Auto-Allow",
+    "autoAllowOff": "Off (default)",
+    "autoAllowOnce": "Auto-allow read-only (once)",
+    "autoAllowSession": "Auto-allow read-only + same kind in session",
+    "autoAllowChanged": "Auto-allow set to {{value}}",
+    "cacheTitle": "Prompt Cache",
     "more": "More"
   },
   "insights": {

@@ -109,7 +109,9 @@
     "changes_other": "{{count}} 个文件 +{{insertions}} −{{deletions}}",
     "roomNew": "房间里有新消息",
     "quietTitle": "{{agent}} 两分钟没动静",
-    "quietBody": "「{{title}}」派出去两分钟了，它还没有任何动静。"
+    "quietBody": "「{{title}}」派出去两分钟了，它还没有任何动静。",
+    "silentBurnTitle": "{{agent}} 正在后台持续消耗额度",
+    "silentBurnBody": "「{{title}}」无人值守已跑 {{turns}} 轮（{{tokens}} token）。"
   },
   "resolution": {
     "answeredByYou": "你回答：{{answers}}",

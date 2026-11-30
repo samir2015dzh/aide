@@ -1,8 +1,10 @@
 package io.aide.android.model
 
 import io.aide.android.api.AttachmentInfo
+import io.aide.android.api.CacheWarmupEvent
 import io.aide.android.api.Question
 import io.aide.android.api.SessionEvent
+import io.aide.android.api.SessionRescued
 import io.aide.android.api.WorkspaceRequest
 
 /** One thing a conversation shows, in order. */
@@ -11,7 +13,7 @@ sealed interface Item {
 
     /** from: who wrote it ("owner", an agent's client id, or "" when not known); fromName: an agent's name. */
     /** files: what went with it (工单 #143); text the words alone, without the list of them the machine adds for the agent. */
-    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList()) : Item
+    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList(), val turn: Int = 0) : Item
     /** turnId: its turn's; kept: the pictures the turn kept of what its replies showed, by path (工单 #158), once the turn ends. */
     data class Agent(override val key: String, val text: String, val turnId: String = "", val kept: Map<String, AttachmentInfo> = emptyMap()) : Item
     /** The reply the agent is writing now; gone once a stored event follows. */
@@ -34,9 +36,13 @@ sealed interface Item {
     }
     /** The session was rolled back to the end of turn: turns turn+1 to lastTurn, above, were discarded. */
     data class Rollback(override val key: String, val turn: Int, val lastTurn: Int) : Item
+    /** Rescued from an interrupted or corrupted session (工单 #211). */
+    data class Rescued(override val key: String, val info: SessionRescued) : Item
+    /** Antigravity prompt-cache warmup ping (工单 #214). */
+    data class Warmup(override val key: String, val info: CacheWarmupEvent) : Item
 }
 
-data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "") {
+data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "") {
     /**
      * The line it shows by: the machine's title, else its summary when that reads as one (Aide's own
      * sessions), never raw arguments spread across the row (a machine from before titles): "" then,
@@ -54,6 +60,7 @@ data class Tool(val callId: String, val name: String, val summary: String, val r
 class Transcript {
     private val items = mutableListOf<Item>()
     private var draft: String? = null
+    private var currentTurn: Int = 0
     var lastSeq: Long = 0
         private set
 
@@ -67,10 +74,20 @@ class Transcript {
         draft = null
         val key = "e${e.seq}"
         when {
-            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments)
+            e.turnStarted != null -> {
+                currentTurn = if (e.turnStarted.turn > 0) e.turnStarted.turn else currentTurn + 1
+                val lastIdx = items.indexOfLast { it is Item.User }
+                if (lastIdx >= 0) {
+                    val u = items[lastIdx] as Item.User
+                    if (u.turn == 0 && items.subList(lastIdx + 1, items.size).none { it is Item.Agent || it is Item.TurnEnd }) {
+                        items[lastIdx] = u.copy(turn = currentTurn)
+                    }
+                }
+            }
+            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn)
             e.agentMessage != null -> if (e.agentMessage.text.isNotBlank()) items += Item.Agent(key, e.agentMessage.text, e.turnId)
             e.toolCall != null -> {
-                val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title)
+                val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title, reason = e.toolCall.reason, decision = e.toolCall.decision)
                 val last = items.lastOrNull()
                 if (last is Item.Tools) items[items.lastIndex] = last.copy(calls = last.calls + t) else items += Item.Tools(key, listOf(t))
             }
@@ -91,9 +108,15 @@ class Transcript {
             e.messageReceived != null -> items += Item.Message(key, e.messageReceived.fromName.ifEmpty { e.messageReceived.from }, e.messageReceived.text, sent = false)
             e.messageSent != null -> items += Item.Message(key, e.messageSent.toName.ifEmpty { e.messageSent.to }, e.messageSent.text, sent = true)
             e.workspaceRequest != null -> items += Item.Workspace(key, e.workspaceRequest)
-            e.rolledBack != null -> items += Item.Rollback(key, e.rolledBack.turn, e.rolledBack.lastTurn)
+            e.rolledBack != null -> {
+                if (e.rolledBack.turn >= 0) currentTurn = e.rolledBack.turn
+                items += Item.Rollback(key, e.rolledBack.turn, e.rolledBack.lastTurn)
+            }
+            e.sessionRescued != null -> items += Item.Rescued(key, e.sessionRescued)
+            e.cacheWarmup != null -> items += Item.Warmup(key, e.cacheWarmup)
             e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty())
             e.turnCompleted != null -> {
+                if (e.turnCompleted.turn > 0) currentTurn = e.turnCompleted.turn
                 if (e.turnCompleted.shown.isNotEmpty()) {
                     val kept = e.turnCompleted.shown.associateBy { it.path }
                     items.replaceAll { if (it is Item.Agent && it.turnId == e.turnId) it.copy(kept = kept) else it }

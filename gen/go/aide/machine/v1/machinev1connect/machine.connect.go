@@ -141,6 +141,15 @@ const (
 	// MachineAdminServiceReadAntigravitySessionProcedure is the fully-qualified name of the
 	// MachineAdminService's ReadAntigravitySession RPC.
 	MachineAdminServiceReadAntigravitySessionProcedure = "/aide.machine.v1.MachineAdminService/ReadAntigravitySession"
+	// MachineAdminServiceSearchAntigravitySessionsProcedure is the fully-qualified name of the
+	// MachineAdminService's SearchAntigravitySessions RPC.
+	MachineAdminServiceSearchAntigravitySessionsProcedure = "/aide.machine.v1.MachineAdminService/SearchAntigravitySessions"
+	// MachineAdminServiceGetProjectIgnoreProcedure is the fully-qualified name of the
+	// MachineAdminService's GetProjectIgnore RPC.
+	MachineAdminServiceGetProjectIgnoreProcedure = "/aide.machine.v1.MachineAdminService/GetProjectIgnore"
+	// MachineAdminServiceSetProjectIgnoreProcedure is the fully-qualified name of the
+	// MachineAdminService's SetProjectIgnore RPC.
+	MachineAdminServiceSetProjectIgnoreProcedure = "/aide.machine.v1.MachineAdminService/SetProjectIgnore"
 	// MachineAdminServiceListAutomationsProcedure is the fully-qualified name of the
 	// MachineAdminService's ListAutomations RPC.
 	MachineAdminServiceListAutomationsProcedure = "/aide.machine.v1.MachineAdminService/ListAutomations"
@@ -722,6 +731,13 @@ type MachineAdminServiceClient interface {
 	// One of them and a page of its conversation, as session events. Read
 	// only. Owner only.
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
+	// Full-text search across Antigravity sessions on this machine (app archive
+	// and Aide-managed Antigravity sessions; 工单 #208). Owner only.
+	SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error)
+	// Reads or updates a project's .antigravityignore context ignore file on
+	// this machine (工单 #216). Owner only.
+	GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v1.GetProjectIgnoreResponse, error)
+	SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v1.SetProjectIgnoreResponse, error)
 	// The owner's automations on this machine (工单 #189;
 	// docs/automations.md): a prompt the machine starts as a new session of
 	// the owner's on a schedule, in the machine's own local time. Owner
@@ -969,6 +985,24 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
 			connect.WithClientOptions(opts...),
 		),
+		searchAntigravitySessions: connect.NewClient[v1.SearchAntigravitySessionsRequest, v1.SearchAntigravitySessionsResponse](
+			httpClient,
+			baseURL+MachineAdminServiceSearchAntigravitySessionsProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("SearchAntigravitySessions")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectIgnore: connect.NewClient[v1.GetProjectIgnoreRequest, v1.GetProjectIgnoreResponse](
+			httpClient,
+			baseURL+MachineAdminServiceGetProjectIgnoreProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("GetProjectIgnore")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectIgnore: connect.NewClient[v1.SetProjectIgnoreRequest, v1.SetProjectIgnoreResponse](
+			httpClient,
+			baseURL+MachineAdminServiceSetProjectIgnoreProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("SetProjectIgnore")),
+			connect.WithClientOptions(opts...),
+		),
 		listAutomations: connect.NewClient[v1.ListAutomationsRequest, v1.ListAutomationsResponse](
 			httpClient,
 			baseURL+MachineAdminServiceListAutomationsProcedure,
@@ -1082,50 +1116,53 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // machineAdminServiceClient implements MachineAdminServiceClient.
 type machineAdminServiceClient struct {
-	listRooms               *connect.Client[v1.ListRoomsRequest, v1.ListRoomsResponse]
-	openDirectRoom          *connect.Client[v1.OpenDirectRoomRequest, v1.Room]
-	listRoomMessages        *connect.Client[v1.ListRoomMessagesRequest, v1.ListRoomMessagesResponse]
-	postRoomMessage         *connect.Client[v1.PostRoomMessageRequest, v1.RoomMessage]
-	createRoom              *connect.Client[v1.CreateRoomRequest, v1.Room]
-	updateRoom              *connect.Client[v1.UpdateRoomRequest, v1.Room]
-	stopRoom                *connect.Client[v1.StopRoomRequest, v1.Room]
-	markRoomSeen            *connect.Client[v1.MarkRoomSeenRequest, v1.Room]
-	deleteRoom              *connect.Client[v1.DeleteRoomRequest, v1.DeleteRoomResponse]
-	checkRoomMembers        *connect.Client[v1.CheckRoomMembersRequest, v1.CheckRoomMembersResponse]
-	applyAdminCommand       *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
-	pushRevocations         *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
-	listRepos               *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
-	listFolders             *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
-	startAgentLogin         *connect.Client[v1.StartAgentLoginRequest, v1.StartAgentLoginResponse]
-	changeAgentAccount      *connect.Client[v1.ChangeAgentAccountRequest, v1.ChangeAgentAccountResponse]
-	testAgent               *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
-	listExecLog             *connect.Client[v1.ListExecLogRequest, v1.ListExecLogResponse]
-	listDSHSessions         *connect.Client[v1.ListDSHSessionsRequest, v1.ListDSHSessionsResponse]
-	readDSHSession          *connect.Client[v1.ReadDSHSessionRequest, v1.ReadDSHSessionResponse]
-	dSHSessionOptions       *connect.Client[v1.DSHSessionOptionsRequest, v1.DSHSessionOptionsResponse]
-	listClaudeSessions      *connect.Client[v1.ListClaudeSessionsRequest, v1.ListClaudeSessionsResponse]
-	readClaudeSession       *connect.Client[v1.ReadClaudeSessionRequest, v1.ReadClaudeSessionResponse]
-	continueClaudeSession   *connect.Client[v1.ContinueClaudeSessionRequest, v1.ContinueClaudeSessionResponse]
-	listAntigravitySessions *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
-	readAntigravitySession  *connect.Client[v1.ReadAntigravitySessionRequest, v1.ReadAntigravitySessionResponse]
-	listAutomations         *connect.Client[v1.ListAutomationsRequest, v1.ListAutomationsResponse]
-	saveAutomation          *connect.Client[v1.SaveAutomationRequest, v1.SaveAutomationResponse]
-	deleteAutomation        *connect.Client[v1.DeleteAutomationRequest, v1.DeleteAutomationResponse]
-	runAutomation           *connect.Client[v1.RunAutomationRequest, v1.RunAutomationResponse]
-	listHeldMessages        *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
-	releaseHeldMessage      *connect.Client[v1.ReleaseHeldMessageRequest, v1.ReleaseHeldMessageResponse]
-	setDSHTakeover          *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
-	sendDSHMessage          *connect.Client[v1.SendDSHMessageRequest, v1.SendDSHMessageResponse]
-	interruptDSHSession     *connect.Client[v1.InterruptDSHSessionRequest, v1.InterruptDSHSessionResponse]
-	prepareDSHBridge        *connect.Client[v1.PrepareDSHBridgeRequest, v1.PrepareDSHBridgeResponse]
-	installDSHBridge        *connect.Client[v1.InstallDSHBridgeRequest, v1.InstallDSHBridgeResponse]
-	listCustomAgents        *connect.Client[v1.ListCustomAgentsRequest, v1.ListCustomAgentsResponse]
-	saveCustomAgent         *connect.Client[v1.SaveCustomAgentRequest, v1.SaveCustomAgentResponse]
-	removeCustomAgent       *connect.Client[v1.RemoveCustomAgentRequest, v1.RemoveCustomAgentResponse]
-	testCustomAgent         *connect.Client[v1.TestCustomAgentRequest, v1.TestCustomAgentResponse]
-	listACPRegistry         *connect.Client[v1.ListACPRegistryRequest, v1.ListACPRegistryResponse]
-	installACPRegistryAgent *connect.Client[v1.InstallACPRegistryAgentRequest, v1.InstallACPRegistryAgentResponse]
-	updateAgent             *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
+	listRooms                 *connect.Client[v1.ListRoomsRequest, v1.ListRoomsResponse]
+	openDirectRoom            *connect.Client[v1.OpenDirectRoomRequest, v1.Room]
+	listRoomMessages          *connect.Client[v1.ListRoomMessagesRequest, v1.ListRoomMessagesResponse]
+	postRoomMessage           *connect.Client[v1.PostRoomMessageRequest, v1.RoomMessage]
+	createRoom                *connect.Client[v1.CreateRoomRequest, v1.Room]
+	updateRoom                *connect.Client[v1.UpdateRoomRequest, v1.Room]
+	stopRoom                  *connect.Client[v1.StopRoomRequest, v1.Room]
+	markRoomSeen              *connect.Client[v1.MarkRoomSeenRequest, v1.Room]
+	deleteRoom                *connect.Client[v1.DeleteRoomRequest, v1.DeleteRoomResponse]
+	checkRoomMembers          *connect.Client[v1.CheckRoomMembersRequest, v1.CheckRoomMembersResponse]
+	applyAdminCommand         *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
+	pushRevocations           *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
+	listRepos                 *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
+	listFolders               *connect.Client[v1.ListFoldersRequest, v1.ListFoldersResponse]
+	startAgentLogin           *connect.Client[v1.StartAgentLoginRequest, v1.StartAgentLoginResponse]
+	changeAgentAccount        *connect.Client[v1.ChangeAgentAccountRequest, v1.ChangeAgentAccountResponse]
+	testAgent                 *connect.Client[v1.TestAgentRequest, v1.TestAgentResponse]
+	listExecLog               *connect.Client[v1.ListExecLogRequest, v1.ListExecLogResponse]
+	listDSHSessions           *connect.Client[v1.ListDSHSessionsRequest, v1.ListDSHSessionsResponse]
+	readDSHSession            *connect.Client[v1.ReadDSHSessionRequest, v1.ReadDSHSessionResponse]
+	dSHSessionOptions         *connect.Client[v1.DSHSessionOptionsRequest, v1.DSHSessionOptionsResponse]
+	listClaudeSessions        *connect.Client[v1.ListClaudeSessionsRequest, v1.ListClaudeSessionsResponse]
+	readClaudeSession         *connect.Client[v1.ReadClaudeSessionRequest, v1.ReadClaudeSessionResponse]
+	continueClaudeSession     *connect.Client[v1.ContinueClaudeSessionRequest, v1.ContinueClaudeSessionResponse]
+	listAntigravitySessions   *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
+	readAntigravitySession    *connect.Client[v1.ReadAntigravitySessionRequest, v1.ReadAntigravitySessionResponse]
+	searchAntigravitySessions *connect.Client[v1.SearchAntigravitySessionsRequest, v1.SearchAntigravitySessionsResponse]
+	getProjectIgnore          *connect.Client[v1.GetProjectIgnoreRequest, v1.GetProjectIgnoreResponse]
+	setProjectIgnore          *connect.Client[v1.SetProjectIgnoreRequest, v1.SetProjectIgnoreResponse]
+	listAutomations           *connect.Client[v1.ListAutomationsRequest, v1.ListAutomationsResponse]
+	saveAutomation            *connect.Client[v1.SaveAutomationRequest, v1.SaveAutomationResponse]
+	deleteAutomation          *connect.Client[v1.DeleteAutomationRequest, v1.DeleteAutomationResponse]
+	runAutomation             *connect.Client[v1.RunAutomationRequest, v1.RunAutomationResponse]
+	listHeldMessages          *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
+	releaseHeldMessage        *connect.Client[v1.ReleaseHeldMessageRequest, v1.ReleaseHeldMessageResponse]
+	setDSHTakeover            *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
+	sendDSHMessage            *connect.Client[v1.SendDSHMessageRequest, v1.SendDSHMessageResponse]
+	interruptDSHSession       *connect.Client[v1.InterruptDSHSessionRequest, v1.InterruptDSHSessionResponse]
+	prepareDSHBridge          *connect.Client[v1.PrepareDSHBridgeRequest, v1.PrepareDSHBridgeResponse]
+	installDSHBridge          *connect.Client[v1.InstallDSHBridgeRequest, v1.InstallDSHBridgeResponse]
+	listCustomAgents          *connect.Client[v1.ListCustomAgentsRequest, v1.ListCustomAgentsResponse]
+	saveCustomAgent           *connect.Client[v1.SaveCustomAgentRequest, v1.SaveCustomAgentResponse]
+	removeCustomAgent         *connect.Client[v1.RemoveCustomAgentRequest, v1.RemoveCustomAgentResponse]
+	testCustomAgent           *connect.Client[v1.TestCustomAgentRequest, v1.TestCustomAgentResponse]
+	listACPRegistry           *connect.Client[v1.ListACPRegistryRequest, v1.ListACPRegistryResponse]
+	installACPRegistryAgent   *connect.Client[v1.InstallACPRegistryAgentRequest, v1.InstallACPRegistryAgentResponse]
+	updateAgent               *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
 }
 
 // ListRooms calls aide.machine.v1.MachineAdminService.ListRooms.
@@ -1356,6 +1393,33 @@ func (c *machineAdminServiceClient) ListAntigravitySessions(ctx context.Context,
 // ReadAntigravitySession calls aide.machine.v1.MachineAdminService.ReadAntigravitySession.
 func (c *machineAdminServiceClient) ReadAntigravitySession(ctx context.Context, req *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error) {
 	response, err := c.readAntigravitySession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SearchAntigravitySessions calls aide.machine.v1.MachineAdminService.SearchAntigravitySessions.
+func (c *machineAdminServiceClient) SearchAntigravitySessions(ctx context.Context, req *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error) {
+	response, err := c.searchAntigravitySessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetProjectIgnore calls aide.machine.v1.MachineAdminService.GetProjectIgnore.
+func (c *machineAdminServiceClient) GetProjectIgnore(ctx context.Context, req *v1.GetProjectIgnoreRequest) (*v1.GetProjectIgnoreResponse, error) {
+	response, err := c.getProjectIgnore.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetProjectIgnore calls aide.machine.v1.MachineAdminService.SetProjectIgnore.
+func (c *machineAdminServiceClient) SetProjectIgnore(ctx context.Context, req *v1.SetProjectIgnoreRequest) (*v1.SetProjectIgnoreResponse, error) {
+	response, err := c.setProjectIgnore.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1614,6 +1678,13 @@ type MachineAdminServiceHandler interface {
 	// One of them and a page of its conversation, as session events. Read
 	// only. Owner only.
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error)
+	// Full-text search across Antigravity sessions on this machine (app archive
+	// and Aide-managed Antigravity sessions; 工单 #208). Owner only.
+	SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error)
+	// Reads or updates a project's .antigravityignore context ignore file on
+	// this machine (工单 #216). Owner only.
+	GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v1.GetProjectIgnoreResponse, error)
+	SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v1.SetProjectIgnoreResponse, error)
 	// The owner's automations on this machine (工单 #189;
 	// docs/automations.md): a prompt the machine starts as a new session of
 	// the owner's on a schedule, in the machine's own local time. Owner
@@ -1857,6 +1928,24 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("ReadAntigravitySession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceSearchAntigravitySessionsHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceSearchAntigravitySessionsProcedure,
+		svc.SearchAntigravitySessions,
+		connect.WithSchema(machineAdminServiceMethods.ByName("SearchAntigravitySessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceGetProjectIgnoreHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceGetProjectIgnoreProcedure,
+		svc.GetProjectIgnore,
+		connect.WithSchema(machineAdminServiceMethods.ByName("GetProjectIgnore")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceSetProjectIgnoreHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceSetProjectIgnoreProcedure,
+		svc.SetProjectIgnore,
+		connect.WithSchema(machineAdminServiceMethods.ByName("SetProjectIgnore")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceListAutomationsHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceListAutomationsProcedure,
 		svc.ListAutomations,
@@ -2019,6 +2108,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReadAntigravitySessionProcedure:
 			machineAdminServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
+		case MachineAdminServiceSearchAntigravitySessionsProcedure:
+			machineAdminServiceSearchAntigravitySessionsHandler.ServeHTTP(w, r)
+		case MachineAdminServiceGetProjectIgnoreProcedure:
+			machineAdminServiceGetProjectIgnoreHandler.ServeHTTP(w, r)
+		case MachineAdminServiceSetProjectIgnoreProcedure:
+			machineAdminServiceSetProjectIgnoreHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListAutomationsProcedure:
 			machineAdminServiceListAutomationsHandler.ServeHTTP(w, r)
 		case MachineAdminServiceSaveAutomationProcedure:
@@ -2166,6 +2261,18 @@ func (UnimplementedMachineAdminServiceHandler) ListAntigravitySessions(context.C
 
 func (UnimplementedMachineAdminServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v1.ReadAntigravitySessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ReadAntigravitySession is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.SearchAntigravitySessions is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v1.GetProjectIgnoreResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.GetProjectIgnore is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v1.SetProjectIgnoreResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.SetProjectIgnore is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {

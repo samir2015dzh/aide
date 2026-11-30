@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Session } from "@aide/proto/session";
+import type { AntigravitySessionStats, Session } from "@aide/proto/session";
 import { codingAgentShort, displayTitle, openedNews } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
+import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
 import { useLeaving } from "./components";
 import { Icon } from "./icons";
 import { MachineTag } from "./MachineTag";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
-import { useStore } from "./store";
+import { errorText, useStore } from "./store";
 import { Changes } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
@@ -32,7 +33,9 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const [settings, setSettings] = useState(false);
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
   const [changesOf, setChangesOf] = useState("");
+  const [statsOf, setStatsOf] = useState("");
   const changes = changesOf === s.sessionId;
+  const showStats = statsOf === s.sessionId;
   const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
   useMarkSeen(s);
@@ -52,11 +55,29 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           </span>
           <MachineTag machineId={s.machineId} />
         </div>
+        {s.agent === "antigravity" && (
+          <button
+            className={`tb chg-tb ${showStats ? "on" : ""}`}
+            data-testid="session-stats-btn"
+            title={t(showStats ? "page.hideStats" : "page.showStats")}
+            aria-pressed={showStats}
+            onClick={() => {
+              setChangesOf("");
+              setStatsOf(showStats ? "" : s.sessionId);
+            }}
+          >
+            <Icon name="pulse" />
+            {t("page.stats")}
+          </button>
+        )}
         <button
           className={`tb chg-tb ${changes ? "on" : ""}`}
           title={t(changes ? "page.hideChanges" : "page.showChanges")}
           aria-pressed={changes}
-          onClick={() => setChangesOf(changes ? "" : s.sessionId)}
+          onClick={() => {
+            setStatsOf("");
+            setChangesOf(changes ? "" : s.sessionId);
+          }}
         >
           <Icon name="diff" />
           {t("page.changes")}
@@ -89,11 +110,53 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         <div className="dmain">
           <Chat key={s.sessionId} s={s} events={events} draft={draft} />
           {changes && <Changes key={s.sessionId} s={s} />}
+          {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
         </div>
         {info && <SessionList s={s} />}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
     </>
+  );
+}
+
+function SessionStatsOverlay({ s, onClose }: { s: Session; onClose: () => void }) {
+  const { t } = useTranslation("session");
+  const [stats, setStats] = useState<AntigravitySessionStats>();
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  const load = useCallback(() => {
+    setLoading(true);
+    setErr("");
+    local
+      .getSessionStats({ sessionId: s.sessionId })
+      .then(
+        (res) => {
+          setStats(res);
+          setLoading(false);
+        },
+        (e) => {
+          setErr(errorText(e));
+          setLoading(false);
+        },
+      );
+  }, [s.sessionId]);
+  useEffect(() => {
+    load();
+  }, [load, s.progress?.turnCount, s.progress?.lastEventSeq]);
+  return (
+    <div className="agy-stats-overlay" role="region" aria-label={t("page.stats")}>
+      <div className="agy-stats-overlay-bar">
+        <button type="button" className="btn sm" onClick={load} disabled={loading}>
+          <Icon name="retry" className="sm" />
+          {t(loading ? "pr.refreshing" : "pr.refresh")}
+        </button>
+        <button type="button" className="btn sm" onClick={onClose}>
+          {t("page.hideStats")}
+        </button>
+      </div>
+      {err && <p className="dsh-msg end err">{err}</p>}
+      {stats && <AgySessionStatsPanel stats={stats} defaultOpen />}
+    </div>
   );
 }
 

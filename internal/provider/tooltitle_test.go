@@ -24,6 +24,12 @@ func TestToolTitle(t *testing.T) {
 		{"nothing to say", "mystery", `{"n":3}`, ""},
 		{"not JSON", "pwsh", `{"command":"cut sho`, ""},
 		{"clipped", "Bash", `{"command":"` + long + `"}`, strings.Repeat("x", 119) + "…"},
+		{"batch_search multiple", "mcp__aide__batch_search", `{"queries":["foo","bar","baz"]}`, "Batch search (3 queries)"},
+		{"batch_search single", "aide/batch_search", `{"queries":[{"pattern":"TODO"}]}`, "Batch search (1 query)"},
+		{"quick_outline multiple", "mcp__aide__quick_outline", `{"paths":["a.go","b.go","c.go"]}`, "Outline 3 files"},
+		{"quick_outline single", "quick_outline", `{"path":"a.go"}`, "Outline 1 file"},
+		{"apply_edits distinct files", "mcp__aide__apply_edits", `{"edits":[{"path":"a.go","old":"1","new":"2"},{"path":"a.go","old":"3","new":"4"},{"path":"b.go","old":"x","new":"y"}]}`, "Apply edits (2 files)"},
+		{"apply_edits stringified", "aide/apply_edits", `{"edits":"[{\"path\":\"only.go\"}]"}`, "Apply edits (1 file)"},
 	}
 	for _, c := range cases {
 		if got := ToolTitle(c.tool, []byte(c.args)); got != c.want {

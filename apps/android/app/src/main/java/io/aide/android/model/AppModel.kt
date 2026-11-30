@@ -438,6 +438,20 @@ class AppModel(private val context: Context) {
         report { api!!.interrupt(s.sessionId)?.let { replace(it) } }
     }
 
+    /** Stops a background session by ID (e.g. from SilentBurnAlert, 工单 #215), clearing its burn alert once stopped. */
+    suspend fun interruptSessionId(sessionId: String): Boolean = report {
+        api!!.interruptSession(sessionId)?.let { replace(it) }
+        val w = _world.value
+        _world.value = w.copy(
+            machines = w.machines.map { m ->
+                val st = m.status ?: return@map m
+                if (st.silentBurns.none { it.sessionId == sessionId }) m
+                else m.copy(status = st.copy(silentBurns = st.silentBurns.filterNot { it.sessionId == sessionId }))
+            },
+        )
+        true
+    } ?: false
+
     /**
      * Signs Claude Code in on that machine (工单 #51); with code, gives the sign-in under way the code its address's page
      * showed (工单 #118: the address is opened on any device, this phone too).
@@ -447,8 +461,29 @@ class AppModel(private val context: Context) {
     }
 
     suspend fun recheck(machineId: String) {
-        report { api!!.checkAgents(machineId) }
+        report { api!!.checkAgents(machineId = machineId, rescanHidden = true, onPurpose = true) }
     }
+
+    /** Refreshes a single coding agent synchronously on purpose (工单 #217); returns null on success, or the failure detail. */
+    suspend fun refreshAgentUsage(machineId: String, agent: String): String? = try {
+        api!!.checkAgents(machineId = machineId, onPurpose = true, agent = agent)
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** Toggles the startup workspace snapshot & behavior guidance pack for an agent (工单 #209). */
+    suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean): Boolean = report {
+        api!!.setAgentKickoffPack(machineId, agent, enabled)
+        val w = _world.value
+        _world.value = w.copy(
+            machines = w.machines.map { m ->
+                if (m.machineId != machineId || m.status == null) m
+                else m.copy(status = m.status.copy(agents = m.status.agents.map { a -> if (a.name == agent) a.copy(kickoffPack = enabled) else a }))
+            },
+        )
+        true
+    } ?: false
 
     /** What waits at the post office for an away host, by room id; empty when it can't be read now. */
     suspend fun roomWaiting(machineId: String): Map<String, Int> = runCatching { api!!.listRoomWaiting(machineId).rooms.associate { it.roomId to it.messages } }.getOrDefault(emptyMap())
@@ -506,7 +541,7 @@ class AppModel(private val context: Context) {
     /** Asks each machine whose findings are old to check its agents again, quietly: nothing is said if one can't. */
     suspend fun checkStaleAgents(now: java.time.Instant) {
         val api = api ?: return
-        coroutineScope { world.value.machines.filter { needsCheck(it, now) }.forEach { m -> launch { runCatching { api.checkAgents(m.machineId) } } } }
+        coroutineScope { world.value.machines.filter { needsCheck(it, now) }.forEach { m -> launch { runCatching { api.checkAgents(m.machineId, onPurpose = false) } } } }
     }
 
     /** Files a coding agent of a machine as a kind (工单 #93): "" told from what it is, "local", "personal". */
@@ -776,6 +811,107 @@ class AppModel(private val context: Context) {
         null
     } catch (e: Exception) {
         humanError(e)
+    }
+
+    /** Branches a session from turn (0: base) with optional prompt and shared workspace (工单 #206). */
+    suspend fun forkSession(
+        s: Session,
+        turn: Int,
+        prompt: String,
+        shareWorkspace: Boolean = s.agent == "antigravity" || s.workspace == "WORKSPACE_IN_PLACE",
+        key: String = java.util.UUID.randomUUID().toString(),
+    ): Result<Session> = try {
+        val forked = api!!.forkSession(
+            sessionId = s.sessionId,
+            turn = turn,
+            prompt = prompt,
+            idempotencyKey = key,
+            shareWorkspace = shareWorkspace,
+        )
+        if (forked == null) Result.failure(ApiError("internal", ""))
+        else {
+            replace(forked)
+            Result.success(forked)
+        }
+    } catch (e: Exception) {
+        Result.failure(Exception(humanError(e)))
+    }
+
+    /** Rescues a failed/interrupted session into a new reconstructed session (工单 #211). */
+    suspend fun rescueSession(
+        s: Session,
+        prompt: String = "",
+        model: String = "",
+        key: String = java.util.UUID.randomUUID().toString(),
+    ): Result<Session> = try {
+        val rescued = api!!.rescueSession(
+            sessionId = s.sessionId,
+            prompt = prompt,
+            model = model,
+            idempotencyKey = key,
+        )
+        if (rescued == null) Result.failure(ApiError("internal", ""))
+        else {
+            replace(rescued)
+            Result.success(rescued)
+        }
+    } catch (e: Exception) {
+        Result.failure(Exception(humanError(e)))
+    }
+
+    /** Updates scoped read-only auto-allow on a session (工单 #210). */
+    suspend fun setSessionAutoAllow(s: Session, value: String): String? = try {
+        val updated = api!!.setSessionAutoAllow(s.sessionId, value) ?: s.copy(acpAutoAllow = value)
+        replace(updated)
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** Updates project-level default scoped read-only auto-allow (工单 #210). */
+    suspend fun setProjectAutoAllow(machineId: String, projectId: String, value: String): Boolean = report {
+        api!!.setProjectAutoAllow(machineId, projectId, value)
+        val w = _world.value
+        _world.value = w.copy(
+            projects = w.projects.map { p ->
+                if (p.machineId == machineId && p.projectId == projectId) p.copy(acpAutoAllow = value) else p
+            },
+        )
+        true
+    } ?: false
+
+    /** Triggers a manual prompt cache keepalive turn (工单 #214). */
+    suspend fun warmSessionCache(s: Session): String? = try {
+        api!!.warmSessionCache(s.sessionId)?.let { replace(it) }
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** Toggles automatic prompt cache keepalive near expiry (工单 #214). */
+    suspend fun setSessionAutoWarmup(s: Session, autoWarmup: Boolean): String? = try {
+        val updated = api!!.setSessionAutoWarmup(s.sessionId, autoWarmup)
+            ?: s.copy(cacheStatus = (s.cacheStatus ?: io.aide.android.api.SessionCacheStatus()).copy(autoWarmup = autoWarmup))
+        replace(updated)
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** Reads or saves a project's .antigravityignore context rules (工单 #216). */
+    suspend fun getProjectIgnore(machineId: String, projectId: String): io.aide.android.api.GetProjectIgnoreResponse? =
+        report { api!!.getProjectIgnore(machineId, projectId) }
+
+    suspend fun setProjectIgnore(machineId: String, projectId: String, content: String): io.aide.android.api.SetProjectIgnoreResponse? = report {
+        val res = api!!.setProjectIgnore(machineId, projectId, content)
+        val hasRules = res.exists && content.lines().any { it.trim().let { l -> l.isNotEmpty() && !l.startsWith("#") } }
+        val w = _world.value
+        _world.value = w.copy(
+            projects = w.projects.map { p ->
+                if (p.machineId == machineId && p.projectId == projectId) p.copy(hasAntigravityIgnore = hasRules || res.exists) else p
+            },
+        )
+        res
     }
 
     /** Archives a personal agent's conversation, or brings it back (工单 #202); null when it worked, else why. */

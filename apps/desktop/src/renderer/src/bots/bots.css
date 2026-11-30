@@ -34,7 +34,7 @@
 .bot-pill[data-dot=warn]{background:var(--orange-bg);color:var(--orange-t)}
 .bot-pill[data-dot=bad]{background:var(--red-bg);color:var(--red-t)}
 
-.bot-page{display:flex;flex-direction:column;height:100%;min-height:0}
+.bot-page{display:flex;flex-direction:column;flex:1;height:100%;min-height:0}
 .bot-head{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 24px;border-bottom:1px solid var(--sep);background:transparent;--bav-ring:var(--surface-stage)}
 .bot-settings{margin-left:auto}
 .bot-pin{color:var(--l2)}
@@ -44,10 +44,11 @@
 .bot-head-l1 h1{margin:0;font-size:var(--fs-title2);font-weight:600;letter-spacing:-.01em}
 .bot-head-l2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--l2)}
 .bot-where{display:inline-flex;align-items:center;gap:5px}
-.bot-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--size-board)}
+.bot-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--size-board);grid-template-rows:minmax(0,1fr)}
 /* No task board when it would hold nothing (工单 #140 P26): the conversation takes the room. */
 .bot-body:not(:has(> .bot-board)){grid-template-columns:minmax(0,1fr)}
-.bot-main{position:relative;display:flex;flex-direction:column;min-height:0;padding:14px 24px 16px}
+.bot-main{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;padding:14px 24px 16px}
+.bot-main>.composer{margin-top:auto}
 .bot-sec-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--l2);margin:4px 0 8px}
 .bot-stream{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
 .bot-empty{font-size:13.5px;color:var(--l2);padding:12px 2px}
@@ -205,3 +206,28 @@
 .chat-state .ic.sm{vertical-align:-2px;margin-right:3px}
 /* Under the conversation, over the box, where the box's own words begin (工单 #140 P27). */
 .bot-mode-note{margin:0;padding:0 16px 6px;font-size:12px;color:var(--l2)}
+
+/* Kickoff pack expandable guidance (#209) */
+.kickoff-details{width:100%;margin-top:4px}
+.kickoff-details>summary{cursor:pointer;font-size:12.5px;user-select:none}
+.kickoff-pre{margin:8px 0 0;padding:10px 12px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;line-height:1.5;border-radius:var(--radius-control);background:var(--fill);color:var(--l1)}
+
+/* Antigravity cross-session full-text search (#208) */
+.agy-search{position:relative;margin:0 0 10px}
+.agy-search-bar{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 10px;border-radius:var(--radius-control);background:var(--surface-card);box-shadow:inset 0 0 0 1px var(--sep)}
+.agy-search-in{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:13px;color:var(--l1);height:26px}
+.agy-search-in::placeholder{color:var(--l2)}
+.agy-search-seg button{height:22px;padding:0 8px;font-size:11.5px}
+.agy-search-res{margin-top:6px;max-height:280px;overflow-y:auto;padding:6px;border-radius:var(--radius-card);background:var(--surface-flyout,var(--surface-card));box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-pop);display:flex;flex-direction:column;gap:2px;z-index:12}
+.agy-search-note{padding:8px 10px;font-size:12.5px}
+.agy-search-note.err{color:var(--red-t)}
+.agy-hit{display:flex;flex-direction:column;gap:3px;width:100%;padding:7px 10px;border:0;border-radius:var(--radius-control);background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.agy-hit:hover{background:var(--surface-hover)}
+.agy-hit-top{display:flex;align-items:center;gap:6px;min-width:0;font-size:12.5px}
+.agy-hit-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
+.agy-hit-top .muted{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agy-hit-src{flex:none;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:var(--radius-pill);background:var(--fill2);color:var(--l2)}
+.agy-hit-src.aide{background:var(--accent-bg);color:var(--accent-t)}
+.agy-hit-snip{font-size:12px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agy-hit-snip mark{background:var(--orange-bg);color:var(--l1);border-radius:3px;padding:0 2px}
+

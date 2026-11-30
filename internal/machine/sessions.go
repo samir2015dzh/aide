@@ -27,6 +27,7 @@ import (
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/agyapp"
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
@@ -175,7 +176,10 @@ type Sessions struct {
 	// gone lets the machine forget what it keeps per session once one is
 	// archived or deleted (work order #40: nothing per session outlives
 	// it); nil in tests.
-	gone func(sessionID string)
+	gone           func(sessionID string)
+	kickoffEnabled func(agent string) bool
+	agyFolders     func(account string) []string
+	burnAck        func(sessionID string)
 }
 
 // agentPausedUntil: the owner paused the agent here, until a time when it
@@ -293,6 +297,19 @@ type live struct {
 	// shown: the paths of the pictures this turn's replies showed, kept
 	// when it ends (TurnCompleted.shown).
 	shown []string
+
+	forkRef             string
+	copyDirtyFrom       string
+	kickoffSnapshot     string
+	warming             bool
+	warmDone            chan struct{}
+	warmTurn            *warmupCapture
+	lastUserAt          time.Time
+	unattendedSince     time.Time
+	unattendedTurns     uint32
+	unattendedInTokens  uint64
+	unattendedOutTokens uint64
+	unattendedCostUSD   float64
 }
 
 // continuityNotice tells an agent starting a fresh provider session in an
@@ -361,10 +378,12 @@ func (s *Sessions) Recover() error {
 			provider.KillTree(r.Pgid)
 			r.Pgid = 0
 		}
+		r.meta = s.loadSessionMeta(r.ID)
+		r.metaLoaded = true
 		seq, _ := s.st.MaxSeq(r.ID)
 		s.count(r.Status, 1)
 		l := &live{id: r.ID, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, idleSince: time.Now(),
-			asked: s.loadAsked(r.ID)}
+			lastUserAt: r.UpdatedAt, asked: s.loadAsked(r.ID)}
 		s.mu.Lock()
 		s.live[r.ID] = l
 		s.mu.Unlock()
@@ -453,8 +472,14 @@ type resumed struct{ ref, dir string }
 // it goes on with; notice, what its first turn's fresh agent conversation
 // is told before the prompt (a fork's, see forkNotice).
 type startOpts struct {
-	ext    *resumed
-	notice string
+	ext           *resumed
+	notice        string
+	forkRef       string
+	inPlaceDir    string
+	copyDirtyFrom string
+	meta          sessionMeta
+	hasMeta       bool
+	rescuedEvent  *sessionv1.SessionRescued
 }
 
 func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest, opts startOpts) (*sessionv1.Session, error) {
@@ -539,6 +564,10 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if err != nil {
 		return nil, err
 	}
+	acpAutoAllow, err := resolveStartAutoAllow(req.AcpAutoAllow, s.st.ProjectAutoAllow(proj.ID))
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
 		return nil, cerr(connect.CodeInvalidArgument, "prompt is empty")
 	}
@@ -577,9 +606,18 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if title == "" {
 		title = provider.CleanTitle(req.Prompt)
 	}
+	meta := opts.meta
+	if !opts.hasMeta {
+		meta = sessionMeta{}
+	}
+	meta.AcpAutoAllow = acpAutoAllow
+	if req.AutoWarmup {
+		meta.AutoWarmup = true
+	}
 	r := &sessionRow{ID: id, ProjectID: req.ProjectId, Agent: req.Agent,
 		Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED, CreatedBy: p.ID(), GrantID: g.GetGrantId(), Model: set.Model, Effort: set.Effort, Speed: set.Speed, Mode: set.Mode,
-		BaseCommit: baseRef, Workspace: proj.Workspace, QuestionTimeout: -1, Title: title, Conversation: req.Conversation, Progress: &sessionv1.SessionProgress{Phase: "queued"}, CreatedAt: now, UpdatedAt: now}
+		BaseCommit: baseRef, Workspace: proj.Workspace, QuestionTimeout: -1, Title: title, Conversation: req.Conversation, Progress: &sessionv1.SessionProgress{Phase: "queued"}, CreatedAt: now, UpdatedAt: now,
+		metaLoaded: true, meta: meta}
 	if repo.Name != "" {
 		r.Repo, r.RepoURL, r.RepoBranch = repo.String(), repo.URL, repoBranch
 	}
@@ -587,6 +625,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	// one Claude Code kept on its own is in its normal home's.
 	if s.account != nil && ext == nil {
 		r.Account = s.account(req.Agent)
+	}
+	if opts.inPlaceDir != "" {
+		r.Workspace, r.Worktree = identityv1.Workspace_WORKSPACE_IN_PLACE, opts.inPlaceDir
 	}
 	if ext != nil { // in its own folder, resuming its conversation from the first turn
 		r.Workspace, r.Worktree, r.ProviderRef = identityv1.Workspace_WORKSPACE_IN_PLACE, ext.dir, ext.ref
@@ -597,7 +638,8 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	s.count(r.Status, 1)
 	prompt.by, prompt.conv, prompt.byName = p.ID(), req.Conversation, p.Name()
 	l := &live{id: id, row: r, subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, pending: prompt, lastEvent: now, queuedAt: now,
-		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice}
+		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice,
+		forkRef: opts.forkRef, copyDirtyFrom: opts.copyDirtyFrom, lastUserAt: now}
 	s.mu.Lock()
 	s.live[id] = l
 	s.mu.Unlock()
@@ -609,6 +651,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	// Not r.Status: once in s.live, dispatch may already be moving it on.
 	queued := &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Status{Status: &sessionv1.StatusChanged{Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED}}}
 	s.emit(l, queued)
+	if opts.rescuedEvent != nil {
+		s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_SessionRescued{SessionRescued: opts.rescuedEvent}})
+	}
 	var idem *idemKey
 	if req.IdempotencyKey != "" {
 		idem = &idemKey{p.ID(), req.IdempotencyKey, id}
@@ -625,6 +670,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		l.mu.Unlock()
 		s.count(st, -1)
 		return nil, err
+	}
+	if meta != (sessionMeta{}) {
+		s.saveSessionMeta(id, meta)
 	}
 	s.dispatch()
 	if s.notice != nil && !owner { // the owner hears of a session an agent started
@@ -921,6 +969,16 @@ func (s *Sessions) holdSend(ctx context.Context, key string) (func(), error) {
 func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error) {
 	for {
 		l.mu.Lock()
+		if l.warming && l.warmDone != nil {
+			wait := l.warmDone
+			l.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
 		if m.fyi && (l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_RUNNING || l.asker != m.by || l.askerConv != m.conv) {
 			// For information only: it starts no turn and answers no
 			// question; the next turn takes it (nextTurn).
@@ -1157,6 +1215,9 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 		go ps.Close()
 	}
 	l.asker, l.askerConv = m.by, m.conv
+	l.lastUserAt = time.Now()
+	l.row.meta.AutoWarmupsThisTurn = 0
+	l.row.meta.ColdMissTripped = false
 	if !alive {
 		// pending: what a failed start never delivered (interruptStart).
 		l.pending, l.resume, l.queuedAt = l.pending.join(m), l.row.ProviderRef != "", time.Now()
@@ -1198,6 +1259,9 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived", id)
 	}
 	s.interrupt(l, "interrupted by "+p.ID())
+	if s.burnAck != nil {
+		s.burnAck(id)
+	}
 	s.audit.Log(AuditRecord{Kind: "session.interrupt", Subject: p.ID(), Session: id, Decision: "allow"})
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1258,6 +1322,10 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		return s.toProto(r), nil
 	}
 	l.mu.Lock()
+	if l.warming {
+		l.mu.Unlock()
+		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s is warming its prompt cache; wait a moment", id))
+	}
 	if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s has a turn in progress (%s); interrupt it first", id, phaseOf(st)))
@@ -1283,7 +1351,10 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	}
 	kept := ""
 	if !inPlace && s.ws.Exists(id) {
-		if kept = s.unsavedWork(ctx, row.ProjectID, id); kept != "" {
+		if s.worktreeShared(id) {
+			kept = "shared with a branched session"
+			s.log.Info("archive: worktree kept", "session", id, "why", kept)
+		} else if kept = s.unsavedWork(ctx, row.ProjectID, id); kept != "" {
 			s.log.Info("archive: worktree kept", "session", id, "why", kept)
 		} else {
 			s.freeWorktree(ctx, row.ProjectID, id)
@@ -1308,6 +1379,9 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	if s.gone != nil {
 		s.gone(id)
 	}
+	if s.burnAck != nil {
+		s.burnAck(id)
+	}
 	if err := s.w.sync(writeOp{}); err != nil {
 		return nil, err
 	}
@@ -1320,6 +1394,24 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		}
 	}()
 	return s.toProto(row), nil
+}
+
+func (s *Sessions) worktreeShared(id string) bool {
+	wt := s.ws.Path(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for oid, ol := range s.live {
+		if oid == id {
+			continue
+		}
+		ol.mu.Lock()
+		same := ol.row.Worktree == wt
+		ol.mu.Unlock()
+		if same {
+			return true
+		}
+	}
+	return false
 }
 
 // unsavedWork says why the session's worktree must be kept, "" when it
@@ -1381,13 +1473,18 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 		if err := s.ws.CopyIncluded(ctx, proj.Path, id); err != nil {
 			s.log.Warn("copying .worktreeinclude files", "session", id, "err", err)
 		}
+		if err := s.ws.CopyAntigravityIgnore(ctx, proj.Path, id); err != nil {
+			s.log.Warn("copying .antigravityignore", "session", id, "err", err)
+		}
 	}
 	s.archiveInAgent(ctx, r, false)
+	r.meta = s.loadSessionMeta(id)
+	r.metaLoaded = true
 	seq, _ := s.st.MaxSeq(id)
 	r.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 	r.Progress.Phase = phaseOf(r.Status)
 	l = &live{id: id, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{},
-		tools: map[string]string{}, idleSince: time.Now()}
+		tools: map[string]string{}, idleSince: time.Now(), lastUserAt: time.Now()}
 	s.mu.Lock()
 	if s.live[id] != nil { // unarchived meanwhile
 		s.mu.Unlock()
@@ -1767,6 +1864,9 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 	}
 	if l != nil {
 		l.mu.Unlock()
+	}
+	if req.GetOpened() && s.burnAck != nil {
+		s.burnAck(req.SessionId)
 	}
 	if !changed {
 		return s.toProto(r), nil
@@ -2242,9 +2342,19 @@ func (s *Sessions) prepare(l *live) {
 		if err := s.ws.CopyIncluded(ctx, proj.Path, id); err != nil {
 			s.log.Warn("copying .worktreeinclude files", "session", id, "err", err)
 		}
+		if err := s.ws.CopyAntigravityIgnore(ctx, proj.Path, id); err != nil {
+			s.log.Warn("copying .antigravityignore", "session", id, "err", err)
+		}
 		l.mu.Lock()
+		copyFrom := l.copyDirtyFrom
+		l.copyDirtyFrom = ""
 		l.row.BaseCommit, l.row.Branch, l.row.Worktree = base, branch, s.ws.Path(id)
 		l.mu.Unlock()
+		if copyFrom != "" {
+			if err := copyWorkingTreeChanges(ctx, copyFrom, s.ws.Path(id)); err != nil {
+				s.log.Warn("copying dirty workspace files", "session", id, "err", err)
+			}
+		}
 	}
 	tmp := filepath.Join(s.dataDir, "sessions", id, "tmp")
 	os.MkdirAll(tmp, 0o700)
@@ -2258,10 +2368,15 @@ func (s *Sessions) prepare(l *live) {
 		env = append(env, brandenv.Prefix+"PORT_BASE="+strconv.Itoa(base), brandenv.Prefix+"PORT_COUNT="+strconv.Itoa(portBlock))
 	}
 	l.mu.Lock()
+	if !l.row.metaLoaded {
+		l.row.meta = s.loadSessionMeta(id)
+		l.row.metaLoaded = true
+	}
 	env = append(env, brandenv.Prefix+"WORKTREE="+l.row.Worktree)
 	spec := provider.StartSpec{WorkDir: l.row.Worktree, TempDir: tmp, Prompt: prompt.text, Images: prompt.input().Images, Files: prompt.input().Files, ReadDirs: []string{files}, Model: l.row.Model,
-		ModelScope: l.row.ProjectID + "/" + id,
-		Effort:     l.row.Effort, Speed: l.row.Speed, Mode: l.row.Mode, Title: l.row.Title, Env: env, Gate: gate}
+		ModelScope:   l.row.ProjectID + "/" + id,
+		ACPAutoAllow: l.row.meta.AcpAutoAllow,
+		Effort:       l.row.Effort, Speed: l.row.Speed, Mode: l.row.Mode, Title: l.row.Title, Env: env, Gate: gate}
 	if s.mcp != nil {
 		spec.MCPServers = s.mcp(l.id)
 	}
@@ -2274,6 +2389,9 @@ func (s *Sessions) prepare(l *live) {
 	}
 	if resume && l.row.ProviderRef != "" {
 		spec.ResumeRef = l.row.ProviderRef
+	} else if !resume && l.forkRef != "" {
+		spec.ForkRef = l.forkRef
+		l.forkRef = ""
 	} else {
 		spec.NewRef = newUUID()
 		if l.turn > 0 || l.rollbackNotice != "" { // an existing session (or a fork's first turn) in a fresh provider session
@@ -2284,8 +2402,34 @@ func (s *Sessions) prepare(l *live) {
 			spec.Prompt = notice + prompt.text
 		}
 	}
-	agent, account := l.row.Agent, l.row.Account
+	agent, account, worktree := l.row.Agent, l.row.Account, l.row.Worktree
+	cachedKickoff := l.kickoffSnapshot
 	l.mu.Unlock()
+
+	ensureKickoff := func() string {
+		if agent != "antigravity" || (s.kickoffEnabled != nil && !s.kickoffEnabled("antigravity")) {
+			return ""
+		}
+		if cachedKickoff != "" {
+			return cachedKickoff
+		}
+		snap := buildAntigravityKickoffPack(proj.Path, worktree)
+		l.mu.Lock()
+		if l.kickoffSnapshot == "" {
+			l.kickoffSnapshot = snap
+		} else {
+			snap = l.kickoffSnapshot
+		}
+		l.mu.Unlock()
+		cachedKickoff = snap
+		return snap
+	}
+	if spec.ResumeRef == "" && spec.ForkRef == "" {
+		if pack := ensureKickoff(); pack != "" {
+			spec.Prompt = pack + "\n\n" + spec.Prompt
+		}
+	}
+
 	prov := s.provider(agent)
 	if prov == nil { // a custom agent removed since
 		fail(provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("the agent %q is no longer on this machine", agent)))
@@ -2322,6 +2466,9 @@ func (s *Sessions) prepare(l *live) {
 		s.dropContext(l, nil, f, "the agent's session could not be resumed; continuing in a fresh one (the agent is told the earlier conversation is lost)")
 		spec.ResumeRef, spec.NewRef = "", newUUID()
 		spec.Prompt = continuityNotice(f.Message, inPlace) + prompt.text
+		if pack := ensureKickoff(); pack != "" {
+			spec.Prompt = pack + "\n\n" + spec.Prompt
+		}
 		ps, err = prov.Start(ctx, spec)
 	} else if err == nil && spec.ResumeRef != "" {
 		countResume(agent, "resumed")
@@ -2406,8 +2553,21 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 		l.sess = nil
 		l.row.Pgid = 0
 	}
+	wc := l.warmTurn
 	st := l.row.Status
 	l.mu.Unlock()
+	if mine && wc != nil {
+		if wc.err == "" {
+			msg := "agent process exited during cache warmup"
+			if err := ps.Err(); err != nil {
+				msg += ": " + err.Error()
+			}
+			wc.err = msg
+		}
+		wc.finish()
+		s.dispatch()
+		return
+	}
 	if mine && turnActive(st) {
 		msg := "agent process exited unexpectedly"
 		if err := ps.Err(); err != nil {
@@ -2431,7 +2591,8 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		l.lastProgress = l.lastEvent
 	}
 	stale := l.sess != ps
-	if l.awaitingFirst && e.Kind != provider.EventRef {
+	wc := l.warmTurn
+	if wc == nil && l.awaitingFirst && e.Kind != provider.EventRef {
 		l.awaitingFirst = false
 		mFirstEvent.Since(l.turnStarted)
 	}
@@ -2439,6 +2600,23 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	// What became of a call left running in the background is so even from
 	// a process the session has let go (its end, as that process went).
 	if stale && !(e.Kind == provider.EventToolResult && e.Background) {
+		return
+	}
+	if wc != nil && e.Kind != provider.EventRef {
+		var fmsg string
+		if e.Failure != nil {
+			fmsg = e.Failure.Message
+		}
+		switch e.Kind {
+		case provider.EventError:
+			wc.err = cmp.Or(e.Text, fmsg)
+		case provider.EventTurnCompleted:
+			wc.usage = e.Usage
+			if e.IsError && wc.err == "" {
+				wc.err = cmp.Or(e.Text, fmsg, "warmup turn failed")
+			}
+			wc.finish()
+		}
 		return
 	}
 	switch e.Kind {
@@ -2455,9 +2633,23 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		if e.Mode != "" {
 			l.row.Mode = e.Mode
 		}
+		var forkMeta *sessionMeta
+		if e.ForkNative {
+			if !l.row.metaLoaded {
+				l.row.meta = s.loadSessionMeta(l.row.ID)
+				l.row.metaLoaded = true
+			}
+			l.row.meta.ForkNative = true
+			m := l.row.meta
+			forkMeta = &m
+		}
 		row := snapshotRow(l.row)
 		l.mu.Unlock()
 		s.w.put(writeOp{row: row})
+		if forkMeta != nil {
+			s.saveSessionMeta(row.ID, *forkMeta)
+			s.changed(row.ID)
+		}
 		if e.Mode != "" && e.Mode != from {
 			s.audit.Log(AuditRecord{Kind: "session.mode", Subject: row.Agent, Session: row.ID, Decision: "allow", Detail: fmt.Sprintf("from=%s to=%s reported=true", cmp.Or(from, "default"), e.Mode)})
 			s.log.Info("the agent runs in another mode", "session", row.ID, "from", from, "to", e.Mode)
@@ -2480,8 +2672,11 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	case provider.EventToolCall:
 		s.storeDraft(l)
 		tc := &sessionv1.ToolCall{CallId: e.CallID, Kind: string(e.ToolKind), Name: e.ToolName, Summary: e.Summary, Decision: "allow"}
-		if e.Decision != nil && !e.Decision.Allow {
-			tc.Decision, tc.Reason = "deny", e.Decision.Reason
+		if e.Decision != nil {
+			if !e.Decision.Allow {
+				tc.Decision = "deny"
+			}
+			tc.Reason = e.Decision.Reason
 		}
 		l.mu.Lock()
 		l.turnTools++
@@ -2527,6 +2722,13 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 			s.recycleProcess(l, ps)
 		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED:
 			s.recycleProcess(l, ps)
+		case sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR:
+			l.mu.Lock()
+			isAgy := l.row.Agent == "antigravity"
+			l.mu.Unlock()
+			if isAgy {
+				s.recycleProcess(l, ps)
+			}
 		case sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED:
 			l.mu.Lock()
 			retry := l.resumedStart && l.turnTools == 0
@@ -2783,6 +2985,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		l.retryTimer = nil
 	}
 	id, turn, repo := l.row.ID, l.turn, l.repo
+	agent, account, model, agentModel := l.row.Agent, l.row.Account, l.row.Model, l.row.AgentModel
 	shown, workDir := l.shown, l.row.Worktree
 	l.shown = nil
 	// In place: no snapshots, the directory and its git are the owner's.
@@ -2794,15 +2997,39 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	l.mu.Unlock()
 	costUSD := e.Usage.CostUSD
 	costEstimated := false
-	if costUSD == 0 && s.estimateCost != nil && (e.Usage.InputTokens > 0 || e.Usage.OutputTokens > 0) {
-		if est, ok := s.estimateCost(l.row.Agent, l.row.Model, e.Usage.InputTokens, e.Usage.OutputTokens); ok {
-			costUSD = est
-			costEstimated = true
+	effModel := cmp.Or(agentModel, model)
+	if costUSD == 0 && (e.Usage.InputTokens > 0 || e.Usage.OutputTokens > 0) {
+		if agent == "antigravity" {
+			cached := e.Usage.CacheReadTokens + e.Usage.CacheWriteTokens
+			var uncached uint64
+			if e.Usage.InputTokens > cached {
+				uncached = e.Usage.InputTokens - cached
+			}
+			if est, ok := agyapp.EstimateReferenceCost(effModel, uncached, e.Usage.CacheReadTokens, e.Usage.CacheWriteTokens, e.Usage.OutputTokens); ok {
+				costUSD = est
+				costEstimated = true
+			}
+		}
+		if costUSD == 0 && s.estimateCost != nil {
+			if est, ok := s.estimateCost(agent, effModel, e.Usage.InputTokens, e.Usage.OutputTokens); ok {
+				costUSD = est
+				costEstimated = true
+			}
 		}
 	}
 	tc := &sessionv1.TurnCompleted{Turn: turn, Result: e.Text, IsError: e.IsError,
-		Usage: &sessionv1.Usage{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens, CostUsd: costUSD, CostEstimated: costEstimated,
-			ContextTokens: e.Usage.ContextTokens},
+		Usage: &sessionv1.Usage{
+			InputTokens:      e.Usage.InputTokens,
+			OutputTokens:     e.Usage.OutputTokens,
+			CostUsd:          costUSD,
+			CostEstimated:    costEstimated,
+			ContextTokens:    e.Usage.ContextTokens,
+			CacheReadTokens:  e.Usage.CacheReadTokens,
+			CacheWriteTokens: e.Usage.CacheWriteTokens,
+			ThinkingTokens:   e.Usage.ThinkingTokens,
+			TtftMs:           e.Usage.TtftMs,
+			StreamingMs:      e.Usage.StreamingMs,
+		},
 		Shown: s.keepShown(id, workDir, shown)}
 	if e.IsError {
 		f := e.Failure
@@ -2810,12 +3037,12 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 			f = &provider.Failure{Kind: provider.Classify(e.Text), Message: e.Text}
 		}
 		tc.Failure = f.Proto()
-		countFailure(l.row.Agent, tc.Failure.Kind)
+		countFailure(agent, tc.Failure.Kind)
 		if tc.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
 			s.log.Warn("turn failed", "session", id, "turn", turn, "kind", tc.Failure.Kind.String(), "message", tc.Failure.Message)
 		}
 	}
-	s.sawSignIn(l.row.Agent, l.row.Account, tc.Failure)
+	s.sawSignIn(agent, account, tc.Failure)
 	var commit string
 	var turnStat *sessionv1.DiffStat
 	var err error
@@ -2859,6 +3086,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 			s.log.Warn("checkpoint ref prune failed", "session", id, "turn", turn, "err", err)
 		}
 	}
+	ownerFollowing := s.following(id, "owner")
+	now := time.Now()
 	l.mu.Lock()
 	p := l.row.Progress
 	p.TurnCount = turn
@@ -2871,6 +3100,13 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	}
 	p.Usage.InputTokens += tc.Usage.InputTokens
 	p.Usage.OutputTokens += tc.Usage.OutputTokens
+	p.Usage.CacheReadTokens += tc.Usage.CacheReadTokens
+	p.Usage.CacheWriteTokens += tc.Usage.CacheWriteTokens
+	p.Usage.ThinkingTokens += tc.Usage.ThinkingTokens
+	p.Usage.StreamingMs += tc.Usage.StreamingMs
+	if tc.Usage.TtftMs > 0 {
+		p.Usage.TtftMs = tc.Usage.TtftMs
+	}
 	p.Usage.CostUsd += tc.Usage.CostUsd
 	if tc.Usage.CostEstimated {
 		p.Usage.CostEstimated = true
@@ -2883,8 +3119,38 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	if e.Text != "" {
 		p.LastMessageExcerpt, _ = provider.Truncate(e.Text, 280)
 	}
-	l.idleSince = time.Now()
+	var saveMeta *sessionMeta
+	if l.row.Agent == "antigravity" {
+		s.noteAntigravityTurnCacheLocked(l, tc, now)
+		if l.row.metaLoaded {
+			m := l.row.meta
+			saveMeta = &m
+		}
+		if ownerFollowing {
+			l.unattendedSince = time.Time{}
+			l.unattendedTurns = 0
+			l.unattendedInTokens = 0
+			l.unattendedOutTokens = 0
+			l.unattendedCostUSD = 0
+		} else {
+			if l.unattendedSince.IsZero() {
+				if !l.turnStarted.IsZero() {
+					l.unattendedSince = l.turnStarted
+				} else {
+					l.unattendedSince = now
+				}
+			}
+			l.unattendedTurns++
+			l.unattendedInTokens += tc.Usage.InputTokens
+			l.unattendedOutTokens += tc.Usage.OutputTokens
+			l.unattendedCostUSD += tc.Usage.CostUsd
+		}
+	}
+	l.idleSince = now
 	l.mu.Unlock()
+	if saveMeta != nil && *saveMeta != (sessionMeta{}) {
+		s.saveSessionMeta(id, *saveMeta)
+	}
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnCompleted{TurnCompleted: tc}})
 	reason := ""
 	if status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && tc.Failure != nil {
@@ -3100,6 +3366,8 @@ func (s *Sessions) emitOutput(l *live, e *sessionv1.SessionEvent, output string)
 	p.LastEventSeq, p.LastEventAt = l.seq, e.Ts
 	var row *sessionRow
 	switch k := e.Kind.(type) {
+	case *sessionv1.SessionEvent_UserMessage:
+		l.lastUserAt = time.Now()
 	case *sessionv1.SessionEvent_TurnStarted:
 		p.LastMessageExcerpt = "" // what the agent said last turn is not this turn's progress
 	case *sessionv1.SessionEvent_AgentMessage:
@@ -3120,7 +3388,7 @@ func (s *Sessions) emitOutput(l *live, e *sessionv1.SessionEvent, output string)
 	case *sessionv1.SessionEvent_TurnCompleted:
 		p.CurrentTool = "" // a cut-short turn has no result for its last tool
 		row = snapshotRow(l.row)
-	case *sessionv1.SessionEvent_Status, *sessionv1.SessionEvent_RolledBack:
+	case *sessionv1.SessionEvent_Status, *sessionv1.SessionEvent_RolledBack, *sessionv1.SessionEvent_SessionRescued, *sessionv1.SessionEvent_CacheWarmup:
 		row = snapshotRow(l.row)
 	}
 	var who *workWho
@@ -3208,12 +3476,19 @@ func (s *Sessions) storeDraft(l *live) {
 }
 
 func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
+	meta := s.metaOfRow(r)
+	var cacheStatus *sessionv1.SessionCacheStatus
+	if r.Agent == "antigravity" {
+		cacheStatus = buildLiveCacheStatus(r.Progress.GetUsage().GetContextTokens(), meta, time.Now())
+	}
 	return &sessionv1.Session{SessionId: r.ID, MachineId: s.machineID, ProjectId: r.ProjectID, Agent: r.Agent,
 		Status: r.Status, CreatedBy: r.CreatedBy, Progress: proto.Clone(r.Progress).(*sessionv1.SessionProgress),
 		ProviderSessionRef: r.ProviderRef, CreatedAt: timestamppb.New(r.CreatedAt), UpdatedAt: timestamppb.New(r.UpdatedAt),
 		Error: r.Error, Branch: r.Branch, Workspace: r.Workspace, Result: r.Result, Title: r.Title, CreatedAs: r.Conversation,
 		Model: cmp.Or(r.AgentModel, r.Model), Effort: cmp.Or(r.Effort, r.AgentEffort), Repo: r.Repo, RepoBranch: r.RepoBranch,
-		Seen: proto.Clone(cmpOrEmpty(r.Seen)).(*sessionv1.SessionSeen), WorkspaceKept: s.workspaceKept(r), Mode: r.Mode}
+		Seen: proto.Clone(cmpOrEmpty(r.Seen)).(*sessionv1.SessionSeen), WorkspaceKept: s.workspaceKept(r), Mode: r.Mode,
+		ForkedFromSessionId: meta.ForkedFromSessionID, ForkedFromTurn: meta.ForkedFromTurn, ForkNative: meta.ForkNative,
+		RescuedFromSessionId: meta.RescuedFromSessionID, AcpAutoAllow: meta.AcpAutoAllow, CacheStatus: cacheStatus}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as
@@ -3251,7 +3526,13 @@ func (s *Sessions) Janitor(ctx context.Context) {
 			st, ps := l.row.Status, l.sess
 			idleSince := l.idleSince
 			stopStart, prepStarted := l.prepCancel, l.prepStarted
+			autoWarm := s.maybeAutoWarmLocked(l, now)
+			warming := l.warming
 			l.mu.Unlock()
+			if autoWarm {
+				go s.runAutoWarm(ctx, l)
+				continue
+			}
 			switch st {
 			case sessionv1.SessionStatus_SESSION_STATUS_PREPARING:
 				if lim := s.limits.StartTimeout; lim > 0 && stopStart != nil && now.Sub(prepStarted) > lim {
@@ -3286,18 +3567,59 @@ func (s *Sessions) Janitor(ctx context.Context) {
 				if b, ok := ps.(provider.Backgrounder); ok && b.Background() {
 					ttl = max(ttl, s.limits.BackgroundProcessTTL)
 				}
-				if ps != nil && now.Sub(idleSince) > ttl {
+				if !warming && ps != nil && now.Sub(idleSince) > ttl {
 					l.mu.Lock()
-					if l.sess == ps {
+					reap := !l.warming && l.sess == ps
+					if reap {
 						l.sess = nil
 					}
 					l.mu.Unlock()
-					s.log.Info("idle agent process let go", "session", l.id, "pid", ps.Pgid(), "idle", now.Sub(idleSince).Round(time.Second))
-					go ps.Close()
+					if reap {
+						s.log.Info("idle agent process let go", "session", l.id, "pid", ps.Pgid(), "idle", now.Sub(idleSince).Round(time.Second))
+						go ps.Close()
+					}
 				}
 			}
 		}
 	}
+}
+
+// closeProcesses stops all live agent processes when the machine closes so
+// child processes do not outlive the machine or hold worktree folders open on
+// Windows; detaching l.sess first leaves stored session state untouched.
+func (s *Sessions) closeProcesses() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	ls := make([]*live, 0, len(s.live))
+	for _, l := range s.live {
+		ls = append(ls, l)
+	}
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, l := range ls {
+		l.mu.Lock()
+		stopStart := l.prepCancel
+		ps := l.sess
+		l.sess = nil
+		if l.retryTimer != nil {
+			l.retryTimer.Stop()
+			l.retryTimer = nil
+		}
+		l.mu.Unlock()
+		if stopStart != nil {
+			stopStart(context.Canceled)
+		}
+		if ps != nil {
+			wg.Add(1)
+			go func(ps provider.Session) {
+				defer wg.Done()
+				_ = ps.Close()
+			}(ps)
+		}
+	}
+	wg.Wait()
 }
 
 // stalled decides whether a running turn has stopped making progress.

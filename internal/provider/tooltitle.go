@@ -32,6 +32,9 @@ func ToolTitle(name string, args []byte) string {
 		return titleClip(titleLine(d))
 	}
 	path := str("file_path", "filePath", "path", "notebook_path", "file", "filename")
+	if bt := BatchToolName(name); bt != "" {
+		return titleClip(batchToolTitle(bt, in, path, str))
+	}
 	oldS, hasOld := in["old_string"].(string)
 	newS, hasNew := in["new_string"].(string)
 	switch {
@@ -62,9 +65,125 @@ func ToolTitle(name string, args []byte) string {
 	return ""
 }
 
+// BatchToolName returns the canonical Aide MCP batch tool name
+// ("batch_search", "quick_outline", "apply_edits") when s names one directly
+// or with an MCP server prefix (e.g. "mcp__aide__batch_search",
+// "aide/batch_search"), or "" otherwise (工单 #212).
+func BatchToolName(s string) string {
+	s = strings.TrimSpace(s)
+	if _, after, ok := strings.Cut(s, ": "); ok {
+		s = strings.TrimSpace(after)
+	}
+	if s == "" || strings.ContainsAny(s, " \t\r\n") {
+		return ""
+	}
+	for _, target := range []string{"batch_search", "quick_outline", "apply_edits"} {
+		if s == target {
+			return target
+		}
+		for _, sep := range []string{"__", "_", "/", ":", ".", "-"} {
+			if strings.HasSuffix(s, sep+target) {
+				return target
+			}
+		}
+	}
+	return ""
+}
+
+func batchToolTitle(bt string, in map[string]any, singlePath string, str func(...string) string) string {
+	switch bt {
+	case "batch_search":
+		n := jsonListLen(in, "queries", "patterns", "searches")
+		if n == 0 && str("query", "pattern", "q") != "" {
+			n = 1
+		}
+		switch {
+		case n == 1:
+			return "Batch search (1 query)"
+		case n > 1:
+			return fmt.Sprintf("Batch search (%d queries)", n)
+		default:
+			return "Batch search"
+		}
+	case "quick_outline":
+		n := jsonListLen(in, "paths", "files")
+		if n == 0 && singlePath != "" {
+			n = 1
+		}
+		switch {
+		case n == 1:
+			return "Outline 1 file"
+		case n > 1:
+			return fmt.Sprintf("Outline %d files", n)
+		default:
+			return "Quick outline"
+		}
+	case "apply_edits":
+		n := applyEditsFileCount(in)
+		if n == 0 && singlePath != "" {
+			n = 1
+		}
+		switch {
+		case n == 1:
+			return "Apply edits (1 file)"
+		case n > 1:
+			return fmt.Sprintf("Apply edits (%d files)", n)
+		default:
+			return "Apply edits"
+		}
+	}
+	return ""
+}
+
+func jsonList(v any) []any {
+	switch x := v.(type) {
+	case []any:
+		return x
+	case string:
+		var arr []any
+		if json.Unmarshal([]byte(strings.TrimSpace(x)), &arr) == nil {
+			return arr
+		}
+	}
+	return nil
+}
+
+func jsonListLen(in map[string]any, keys ...string) int {
+	for _, k := range keys {
+		if arr := jsonList(in[k]); len(arr) > 0 {
+			return len(arr)
+		}
+	}
+	return 0
+}
+
+func applyEditsFileCount(in map[string]any) int {
+	arr := jsonList(in["edits"])
+	if len(arr) == 0 {
+		return 0
+	}
+	seen := map[string]bool{}
+	for _, item := range arr {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file"} {
+			if p, ok := m[k].(string); ok && strings.TrimSpace(p) != "" {
+				seen[strings.TrimSpace(p)] = true
+				break
+			}
+		}
+	}
+	if len(seen) > 0 {
+		return len(seen)
+	}
+	return len(arr)
+}
+
 // edits is the number of edits a multi-edit call makes.
 func edits(in map[string]any) int {
-	if e, ok := in["edits"].([]any); ok {
+	if e := jsonList(in["edits"]); len(e) > 0 {
 		return len(e)
 	}
 	return 0

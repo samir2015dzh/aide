@@ -121,13 +121,18 @@ func TestProtocolVersionAndCapabilities(t *testing.T) {
 	if _, err := f.start("say hi", "", ""); err == nil || !strings.Contains(err.Error(), "protocol version 2") {
 		t.Fatalf("v2-only agent session: %v", err)
 	}
-	p = &Provider{Agent: Agent{Name: "mine", Command: fakeBin, Custom: true, Env: []string{state, "FAKE_ACP_FORK=1"}}}
+	p = &Provider{Agent: Agent{Name: "mine", Command: fakeBin, Custom: true, Env: []string{state}}}
 	g, err := p.Handshake(ctx, os.Environ(), "")
 	if err != nil || g.ProtocolVersion != 1 {
 		t.Fatalf("v1 agent: %+v %v", g, err)
 	}
 	if c := g.Capabilities; c.Fork || c.SelectEffort || c.SelectMode || !c.Rollback || !c.SelectModel {
-		t.Fatalf("capabilities from initialize: %+v", c)
+		t.Fatalf("capabilities without fork: %+v", c)
+	}
+	pFork := &Provider{Agent: Agent{Name: "mine", Command: fakeBin, Custom: true, Env: []string{state, "FAKE_ACP_FORK=1"}}}
+	gFork, err := pFork.Handshake(ctx, os.Environ(), "")
+	if err != nil || !gFork.Capabilities.Fork {
+		t.Fatalf("capabilities with fork advertised: %+v %v", gFork, err)
 	}
 	// A session shows the efforts and modes it offers.
 	f = newFixture(t, "FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=m1", "FAKE_ACP_EFFORTS=m1=low|high")

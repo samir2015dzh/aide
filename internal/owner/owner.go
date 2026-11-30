@@ -1365,7 +1365,8 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
-		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName:
+		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
+		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -1408,12 +1409,19 @@ func (o *Owner) machineClient(ctx context.Context, machineID string) (*peer.Mach
 
 // RecheckAgents has a machine check its coding agents now (Check Again)
 // and waits for it; the new state then reaches this device's replica.
-func (o *Owner) RecheckAgents(ctx context.Context, machineID string, rescanHidden bool) error {
+func (o *Owner) RecheckAgents(ctx context.Context, machineID string, rescanHidden bool, agent ...string) error {
+	var target string
+	if len(agent) > 0 {
+		target = strings.TrimSpace(agent[0])
+	}
 	n, err := o.machineClient(ctx, machineID)
 	if err != nil {
 		return err
 	}
-	_, err = n.Info.GetInfo(ctx, &machinev1.GetInfoRequest{Recheck: true, RescanHidden: rescanHidden})
+	info, err := n.Info.GetInfo(ctx, &machinev1.GetInfoRequest{Recheck: true, RescanHidden: rescanHidden, Agent: target})
+	if err == nil && info != nil {
+		o.rep.statusWritten(machineID, info.Status)
+	}
 	return err
 }
 
@@ -1804,6 +1812,73 @@ func (o *Owner) ListAntigravitySessions(ctx context.Context, machineID string) (
 		return b.Session.LastActivityAt.AsTime().Compare(a.Session.LastActivityAt.AsTime())
 	})
 	slices.SortFunc(out.Folders, func(a, b *localv1.AntigravityFolderEntry) int { return strings.Compare(a.MachineId, b.MachineId) })
+	return out, nil
+}
+
+// SearchAntigravitySessions searches Antigravity app archives and Aide-managed
+// Antigravity sessions across online machines (工单 #208).
+func (o *Owner) SearchAntigravitySessions(ctx context.Context, req *localv1.SearchAntigravitySessionsRequest) (*localv1.SearchAntigravitySessionsResponse, error) {
+	on, off, err := o.onlineMachines(ctx, req.GetMachineId())
+	if err != nil {
+		return nil, err
+	}
+	limit := int(req.GetLimit())
+	if limit <= 0 {
+		limit = 40
+	} else if limit > 200 {
+		limit = 200
+	}
+	ask := &machinev1.SearchAntigravitySessionsRequest{
+		Query: req.GetQuery(),
+		Scope: req.GetScope(),
+		Limit: uint32(limit),
+	}
+	var mu sync.Mutex
+	out := &localv1.SearchAntigravitySessionsResponse{Unreachable: off}
+	add := func(res *machinev1.SearchAntigravitySessionsResponse, meta *localv1.Machine) {
+		if res == nil {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, h := range res.Hits {
+			out.Hits = append(out.Hits, &localv1.AntigravitySearchHitEntry{
+				MachineId:   meta.MachineId,
+				MachineName: meta.MachineName,
+				Hit:         h,
+			})
+		}
+	}
+	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
+		add(l.SearchAntigravitySessions(ask), meta)
+		return nil
+	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
+		res, rerr := n.Admin.SearchAntigravitySessions(ctx, ask)
+		if rerr == nil {
+			add(res, meta)
+		}
+		return rerr
+	})
+	if err != nil {
+		for _, n := range on {
+			if !n.Local {
+				bad = append(bad, &localv1.Unreachable{MachineId: n.MachineId, MachineName: n.MachineName, Error: err.Error()})
+			}
+		}
+	}
+	out.Unreachable = append(out.Unreachable, bad...)
+	slices.SortStableFunc(out.Hits, func(a, b *localv1.AntigravitySearchHitEntry) int {
+		if c := b.GetHit().GetTimestamp().AsTime().Compare(a.GetHit().GetTimestamp().AsTime()); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.GetMachineId(), b.GetMachineId()); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.GetHit().GetEventSeq(), a.GetHit().GetEventSeq())
+	})
+	if len(out.Hits) > limit {
+		out.Hits = out.Hits[:limit]
+	}
 	return out, nil
 }
 
@@ -2509,6 +2584,15 @@ func (o *Owner) SetAgentClientName(ctx context.Context, machineID, agent, name s
 	return err
 }
 
+// SetAgentKickoffPack enables or disables the startup workspace snapshot and
+// behavior guidance pack for an agent on a machine (工单 #209).
+func (o *Owner) SetAgentKickoffPack(ctx context.Context, machineID, agent string, enabled bool) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetAgentKickoffPack{SetAgentKickoffPack: &identityv1.SetAgentKickoffPack{Agent: agent, Enabled: enabled}}
+	})
+	return err
+}
+
 // RemoveMachine removes a machine; with eraseHer, the data Her left there
 // (from before Aide dropped her) is erased first, which needs the machine to
 // answer: otherwise nothing is removed.
@@ -2560,6 +2644,32 @@ func (o *Owner) SetProjectPermission(ctx context.Context, req *localv1.SetProjec
 		c.Command = &identityv1.AdminCommand_SetProjectPermission{SetProjectPermission: &identityv1.SetProjectPermission{ProjectId: req.ProjectId, DshPreset: req.DshPreset}}
 	})
 	return err
+}
+
+// SetProjectAutoAllow sets scoped read-only auto-allow for ACP sessions on a project (工单 #210).
+func (o *Owner) SetProjectAutoAllow(ctx context.Context, req *localv1.SetProjectAutoAllowRequest) error {
+	_, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetProjectAutoAllow{SetProjectAutoAllow: &identityv1.SetProjectAutoAllow{ProjectId: req.ProjectId, AcpAutoAllow: req.AcpAutoAllow}}
+	})
+	return err
+}
+
+// GetProjectIgnore reads a project's .antigravityignore file on its machine (工单 #216).
+func (o *Owner) GetProjectIgnore(ctx context.Context, req *localv1.GetProjectIgnoreRequest) (*machinev1.GetProjectIgnoreResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.GetProjectIgnoreResponse, error) {
+		return l.GetProjectIgnore(req.ProjectId)
+	}, func(n *peer.Machine) (*machinev1.GetProjectIgnoreResponse, error) {
+		return n.Admin.GetProjectIgnore(ctx, &machinev1.GetProjectIgnoreRequest{ProjectId: req.ProjectId})
+	})
+}
+
+// SetProjectIgnore updates a project's .antigravityignore file on its machine (工单 #216).
+func (o *Owner) SetProjectIgnore(ctx context.Context, req *localv1.SetProjectIgnoreRequest) (*machinev1.SetProjectIgnoreResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.SetProjectIgnoreResponse, error) {
+		return l.SetProjectIgnore(req.ProjectId, req.Content)
+	}, func(n *peer.Machine) (*machinev1.SetProjectIgnoreResponse, error) {
+		return n.Admin.SetProjectIgnore(ctx, &machinev1.SetProjectIgnoreRequest{ProjectId: req.ProjectId, Content: req.Content})
+	})
 }
 
 func (o *Owner) RemoveProject(ctx context.Context, machineID, projectID string) error {
@@ -2649,7 +2759,8 @@ func (o *Owner) ListProjects(ctx context.Context, machineID string) (*localv1.Li
 		defer mu.Unlock()
 		for _, p := range res.Projects {
 			out.Projects = append(out.Projects, &localv1.Project{MachineId: meta.MachineId, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-				Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset})
+				Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset,
+				AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore})
 		}
 	}
 	bad, err := o.fanOut(ctx, ask, func(l *machine.Local, meta *localv1.Machine) error {
@@ -3452,4 +3563,63 @@ func (o *Owner) PushSession(ctx context.Context, id string) (*sessionv1.PushSess
 		return nil, err
 	}
 	return n.Session.PushSession(ctx, &sessionv1.PushSessionRequest{SessionId: id})
+}
+
+func (o *Owner) SetSessionAutoAllow(ctx context.Context, req *sessionv1.SetSessionAutoAllowRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetSessionAutoAllow(ctx, req.SessionId, req.AcpAutoAllow)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionAutoAllow(ctx, req))
+}
+
+func (o *Owner) RescueSession(ctx context.Context, req *sessionv1.RescueSessionRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Rescue(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	s, err := n.Session.RescueSession(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(s.SessionId)(s, nil)
+}
+
+func (o *Owner) WarmSessionCache(ctx context.Context, req *sessionv1.WarmSessionCacheRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.WarmSessionCache(ctx, req.SessionId)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.WarmSessionCache(ctx, req))
+}
+
+func (o *Owner) SetSessionAutoWarmup(ctx context.Context, req *sessionv1.SetSessionAutoWarmupRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetSessionAutoWarmup(ctx, req.SessionId, req.AutoWarmup)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionAutoWarmup(ctx, req))
+}
+
+func (o *Owner) GetSessionStats(ctx context.Context, id string) (*sessionv1.AntigravitySessionStats, error) {
+	if l := o.localSession(id); l != nil {
+		return l.SessionStats(ctx, id)
+	}
+	n, err := o.sessionMachine(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return n.Session.GetSessionStats(ctx, &sessionv1.GetSessionStatsRequest{SessionId: id})
 }

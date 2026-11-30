@@ -4,7 +4,7 @@ import { Picker } from "../Picker";
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import { useTranslation } from "react-i18next";
-import { codingAgentTitle, displayTitle, modeChoice, modeLabel, projectTitle, withCatalogModels } from "@aide/core";
+import { codingAgentTitle, displayTitle, hasPermissionPresets, modeChoice, modeLabel, modelEfforts, projectTitle, withCatalogModels } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
@@ -53,8 +53,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const pickMachine = (id: string) => (setMid(id), setAgent(undefined), setOptions());
   const pickAgent = (name: string) => (setAgent(name), setOptions());
   const setOptions = (m = "", e = "", md = "") => (setModel(m), setEffort(e), setMode(md));
-  const own = a?.defaults?.model || a?.own?.model || "";
-  const efforts = a ? (a.models.find((x) => x.id === (model || own))?.efforts ?? [...new Set(a.models.flatMap((x) => x.efforts))]) : [];
+  const efforts = modelEfforts(a, model);
 
   // The new session opens once the list has it (the watch brings it a moment after the start returns).
   const { set } = st;
@@ -181,11 +180,11 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
                 </div>
               </>
             )}
-            {a.models.length > 0 && (
+            {a.models.length > 0 && (!a.capabilities || a.capabilities.selectModel) && (
               <div className="frow">
                 <label className="fl" htmlFor="ns-model">{t("newSession.model")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={t("newSession.model")} value={model} onChange={(v) => setOptions(v, "", mode)} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
+                  <Picker className="psel" label={t("newSession.model")} value={model} onChange={(v) => { const nextEff = modelEfforts(a, v); setOptions(v, nextEff.includes(effort) ? effort : "", mode); }} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
                 </span>
               </div>
             )}
@@ -199,9 +198,9 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
             )}
             {a.modes.length > 0 && (
               <div className="frow">
-                <label className="fl" htmlFor="ns-mode">{t("newSession.mode")}</label>
+                <label className="fl" htmlFor="ns-mode">{hasPermissionPresets(a.modes) ? tc("composer.permission") : t("newSession.mode")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x), disabled: !permission.within(x.id) }))]} />
+                  <Picker className="psel" label={hasPermissionPresets(a.modes) ? tc("composer.permission") : t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x), disabled: !permission.within(x.id) }))]} />
                 </span>
               </div>
             )}

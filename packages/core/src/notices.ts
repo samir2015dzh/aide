@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import type { Machine } from "@aide/proto/local";
-import type { Room } from "@aide/proto/machine";
+import type { Room, SilentBurnAlert } from "@aide/proto/machine";
 import { FailureSchema, SessionStatus, type Session } from "@aide/proto/session";
 import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
 import { dateOf, displayTitle, isFailed, pendingQuestion } from "./sessions";
-import { failureAdvice, failureTitle } from "./text";
+import { failureAdvice, failureTitle, tokensText } from "./text";
 import { isInterruption } from "./transcript";
 
 // What a session's change reaches the owner as: a new session, a question,
@@ -220,6 +220,54 @@ export function quietSessions(sessions: readonly Session[], now: Date, told: Rea
     if (last && last > started) continue;
     const key = `${s.sessionId}@${started.getTime()}`;
     if (!told.has(key)) out.push({ session: s, key });
+  }
+  return out;
+}
+
+// Background silent quota burn alerts (工单 #215): unattended sessions or safety monitor escalations.
+
+export interface SilentBurnEntry {
+  machineId: string;
+  machineName: string;
+  alert: SilentBurnAlert;
+  key: string;
+}
+
+export function silentBurnsOf(machines: readonly Machine[]): SilentBurnEntry[] {
+  const out: SilentBurnEntry[] = [];
+  for (const m of machines) {
+    for (const alert of m.status?.silentBurns ?? []) {
+      const since = Number(alert.unattendedSince?.seconds ?? 0n);
+      out.push({
+        machineId: m.machineId,
+        machineName: m.machineName,
+        alert,
+        key: `${m.machineId}:${alert.sessionId}:${alert.kind}:${since}`,
+      });
+    }
+  }
+  return out;
+}
+
+export interface SilentBurnNotice {
+  key: string;
+  sessionId: string;
+  title: string;
+  body: string;
+}
+
+export function silentBurnNotices(machines: readonly Machine[], told: ReadonlySet<string>): SilentBurnNotice[] {
+  const out: SilentBurnNotice[] = [];
+  for (const entry of silentBurnsOf(machines)) {
+    if (told.has(entry.key)) continue;
+    const { alert } = entry;
+    const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
+    out.push({
+      key: entry.key,
+      sessionId: alert.sessionId,
+      title: t("notice.silentBurnTitle", { agent: codingAgentTitle(alert.agent || "antigravity") }),
+      body: t("notice.silentBurnBody", { title: alert.title || alert.sessionId, turns: alert.burnedTurns, tokens }),
+    });
   }
   return out;
 }

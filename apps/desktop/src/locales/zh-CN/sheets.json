@@ -254,5 +254,18 @@
     "saving": "正在保存…",
     "created": "已新建「{{name}}」（关着）。",
     "saved": "已保存「{{name}}」。"
+  },
+  "projectIgnore": {
+    "title": "上下文忽略清单 · {{name}}",
+    "sub": "匹配这些规则的文件和目录不会进入 Antigravity 的工作区上下文与启动快照。",
+    "loading": "正在读取 .antigravityignore…",
+    "exists": "文件已存在",
+    "notCreated": "尚未创建（保存后自动生成）",
+    "starters": "快捷添加：",
+    "insertStarter": "插入常用忽略模板",
+    "placeholder": "# 每行一条规则（语法同 .gitignore）\nnode_modules/\ndist/\nbuild/",
+    "save": "保存",
+    "saving": "正在保存…",
+    "saved": "已保存「{{name}}」的 .antigravityignore"
   }
 }

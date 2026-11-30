@@ -212,7 +212,7 @@ func TestGenericACPRegistryAndLocalEndToEnd(t *testing.T) {
 	if localTest.ProtocolVersion != 1 {
 		t.Fatalf("expected local agent protocol v1, got %d", localTest.ProtocolVersion)
 	}
-	if localTest.Capabilities.Fork || !localTest.Capabilities.Images || !localTest.Capabilities.Rollback || localTest.Capabilities.Steer {
+	if !localTest.Capabilities.Fork || !localTest.Capabilities.Images || !localTest.Capabilities.Rollback || localTest.Capabilities.Steer {
 		t.Fatalf("local agent capabilities not truthful: %+v", localTest.Capabilities)
 	}
 	if got := modelIDs(localTest.Models); !slices.Equal(got, []string{"local-alpha", "local-beta"}) {
@@ -225,7 +225,7 @@ func TestGenericACPRegistryAndLocalEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected registry agent status: %+v", regStatus)
 	}
 	localStatus := waitAgent(t, m, "local-acp", func(a *machinev1.AgentStatus) bool { return a.Available && !a.Checking })
-	if localStatus.Source != "local" || localStatus.ProtocolVersion != 1 || localStatus.Capabilities.Fork || !localStatus.Capabilities.Rollback {
+	if localStatus.Source != "local" || localStatus.ProtocolVersion != 1 || !localStatus.Capabilities.Fork || !localStatus.Capabilities.Rollback {
 		t.Fatalf("unexpected local agent status: %+v", localStatus)
 	}
 

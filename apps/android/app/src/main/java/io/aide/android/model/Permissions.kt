@@ -18,26 +18,52 @@ fun usesPermissionPresets(agent: String): Boolean = agent == DSH_AGENT || agent 
 /** DSH's own presets, least allowed first; any other its configuration has keeps its name. */
 private val dshPresets = listOf("read-only", "workspace-write", "danger-full-access")
 
+fun isDSHPreset(id: String): Boolean = id in dshPresets
+
 /** Claude Code's own modes (工单 #200), by the ids its CLI takes, and the preset each lets it act within unasked. */
 private val claudeModeTiers = mapOf(
     "default" to "read-only", "plan" to "read-only", "dontAsk" to "read-only",
     "acceptEdits" to "workspace-write", "auto" to "danger-full-access", "bypassPermissions" to "danger-full-access",
 )
 
-/** A mode as people call it: a DSH preset by the name DSH gives it ("仅可查看"), else its agent's name for it, else its id. */
-// Claude Code's modes are these presets too (工单 #180 C), as Aide's gate enforces them, and its own (工单 #200).
-fun modeLabel(agent: String, m: AgentMode): String = if (usesPermissionPresets(agent) || agent == "claude") when (m.id) {
-    "read-only" -> t("Read only", "仅可查看")
-    "workspace-write" -> t("Changes in the workspace", "工作区内修改")
-    "danger-full-access" -> t("Full access", "完全权限")
-    "default" -> if (agent == "claude") t("Manual (asks for each step)", "手动（逐项询问）") else m.name.ifEmpty { m.id }
-    "acceptEdits" -> if (agent == "claude") t("Accept edits", "自动接受编辑") else m.name.ifEmpty { m.id }
-    "plan" -> if (agent == "claude") t("Plan mode", "计划模式") else m.name.ifEmpty { m.id }
-    "auto" -> if (agent == "claude") t("Auto mode", "自动模式") else m.name.ifEmpty { m.id }
-    "dontAsk" -> if (agent == "claude") t("Don’t ask (refuses what it would ask)", "不询问（要问的一律拒绝）") else m.name.ifEmpty { m.id }
-    "bypassPermissions" -> if (agent == "claude") t("Bypass permissions", "跳过权限检查") else m.name.ifEmpty { m.id }
+/** A mode as people call it: a DSH preset by its preset name ("仅可查看") for any agent (#218), else its agent's name for it, else its id. */
+fun modeLabel(agent: String, m: AgentMode): String = when {
+    isDSHPreset(m.id) -> when (m.id) {
+        "read-only" -> t("Read only", "仅可查看")
+        "workspace-write" -> t("Changes in the workspace", "工作区内修改")
+        "danger-full-access" -> t("Full access", "完全权限")
+        else -> m.name.ifEmpty { m.id }
+    }
+    agent == "claude" -> when (m.id) {
+        "default" -> t("Manual (asks for each step)", "手动（逐项询问）")
+        "acceptEdits" -> t("Accept edits", "自动接受编辑")
+        "plan" -> t("Plan mode", "计划模式")
+        "auto" -> t("Auto mode", "自动模式")
+        "dontAsk" -> t("Don’t ask (refuses what it would ask)", "不询问（要问的一律拒绝）")
+        "bypassPermissions" -> t("Bypass permissions", "跳过权限检查")
+        else -> m.name.ifEmpty { m.id }
+    }
     else -> m.name.ifEmpty { m.id }
-} else m.name.ifEmpty { m.id }
+}
+
+/** Scoped read-only auto-allow choices for ACP workspace-write sessions (工单 #210). */
+fun normalizeAutoAllow(value: String): String = when (value) {
+    "once" -> "once"
+    "session" -> "session"
+    else -> "off"
+}
+
+fun autoAllowLabel(value: String): String = when (normalizeAutoAllow(value)) {
+    "once" -> t("Once (read-only)", "单次只读")
+    "session" -> t("Same kind in session", "本会话同类")
+    else -> t("Off", "关闭")
+}
+
+fun autoAllowOptions(): List<Pair<String, String>> = listOf(
+    "off" to autoAllowLabel("off"),
+    "once" to autoAllowLabel("once"),
+    "session" to autoAllowLabel("session"),
+)
 
 /** Whether a Claude Code mode ("": its default, full access) stays within a project's preset, its ceiling (工单 #200). */
 fun withinProject(agent: String, mode: String, preset: String): Boolean {

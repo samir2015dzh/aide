@@ -119,6 +119,11 @@ data class AgentStatus(
     val registryId: String = "",
     val registryVersion: String = "",
     val protocolVersion: Int = 0,
+    /** True when the machine's check already listed every model it offers outside a session (#218). */
+    val allModels: Boolean = false,
+    /** Startup workspace snapshot & behavior guidance pack toggle and prompt text (工单 #209). */
+    val kickoffPack: Boolean = false,
+    val kickoffGuidance: String = "",
 )
 
 @Serializable
@@ -153,9 +158,19 @@ data class ClaudeDesktop(val installed: Boolean = false, val signedIn: Boolean =
 @Serializable
 data class AgentPause(val since: String = "", val resumeAt: String = "")
 
-/** fetchedAt (RFC 3339): when it was read; stale: the last reading, kept after a refresh that failed (工单 #86). */
+/** fetchedAt (RFC 3339): when it was read; stale: the last reading, kept after a refresh that failed (工单 #86, #217). */
 @Serializable
-data class ClaudeUsage(val windows: List<UsageWindow> = emptyList(), val fetchedAt: String = "", val stale: Boolean = false, val unavailable: String = "")
+data class ClaudeUsage(
+    val windows: List<UsageWindow> = emptyList(),
+    val fetchedAt: String = "",
+    val stale: Boolean = false,
+    val unavailable: String = "",
+    val renew: String = "",
+    val detail: String = "",
+    val source: String = "",
+    val plan: String = "",
+    val lastAttemptAt: String = "",
+)
 
 @Serializable
 data class UsageWindow(val key: String = "", val utilization: Double = 0.0, val resetsAt: String = "", val label: String = "")
@@ -222,6 +237,20 @@ data class HerStatus(
 )
 
 @Serializable
+data class SilentBurnAlert(
+    val sessionId: String = "",
+    val title: String = "",
+    val agent: String = "",
+    val kind: String = "",
+    val unattendedSince: String = "",
+    @Serializable(with = Int64::class) val burnedInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val burnedOutputTokens: Long = 0,
+    val burnedTurns: Int = 0,
+    val costUsd: Double = 0.0,
+    val detail: String = "",
+)
+
+@Serializable
 data class MachineStatus(
     val name: String = "",
     val platform: String = "",
@@ -237,6 +266,8 @@ data class MachineStatus(
     val roomOutbox: List<RoomOutbox> = emptyList(),
     /** Open model catalog sync status (工单 #114). */
     val modelCatalog: ModelCatalogSync? = null,
+    /** Background silent quota burn alerts (工单 #215). */
+    val silentBurns: List<SilentBurnAlert> = emptyList(),
 )
 
 @Serializable data class RoomWaiting(val roomId: String = "", val messages: Int = 0, val since: String = "")
@@ -321,6 +352,11 @@ data class Project(
     val name: String = "",
     /** The DSH permission preset its DSH sessions start with when none is chosen (工单 #89); empty: DSH's own. */
     val dshPreset: String = "",
+    val workspace: String = "",
+    /** Project-level default ACP scoped read-only auto-allow (工单 #210). */
+    val acpAutoAllow: String = "",
+    /** Whether <path>/.antigravityignore exists and has rules (工单 #216). */
+    val hasAntigravityIgnore: Boolean = false,
 )
 
 /** A project as the owner knows it: the name they gave it, else its id. */
@@ -366,7 +402,14 @@ data class SessionUsage(
     val costEstimated: Boolean = false,
     /** How full the context is (the latest request's prompt); 0: the agent doesn't say. Not a sum, unlike the tokens above. */
     @Serializable(with = Int64::class) val contextTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheReadTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheWriteTokens: Long = 0,
+    @Serializable(with = Int64::class) val thinkingTokens: Long = 0,
+    @Serializable(with = Int64::class) val ttftMs: Long = 0,
+    @Serializable(with = Int64::class) val streamingMs: Long = 0,
 )
+
+typealias Usage = SessionUsage
 
 @Serializable
 data class SessionProgress(
@@ -405,6 +448,22 @@ object SessionStatus {
 }
 
 @Serializable
+data class SessionCacheStatus(
+    val warmth: String = "",
+    val ttlSeconds: Int = 0,
+    val lastRequestAt: String = "",
+    val expiresAt: String = "",
+    @Serializable(with = Int64::class) val contextTokens: Long = 0,
+    val warmupCount: Int = 0,
+    @Serializable(with = Int64::class) val warmupInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val warmupOutputTokens: Long = 0,
+    val autoWarmup: Boolean = false,
+    val unavailableReason: String = "",
+    val lastDropCause: String = "",
+    @Serializable(with = Int64::class) val lastDropWastedTokens: Long = 0,
+)
+
+@Serializable
 data class Session(
     val sessionId: String = "",
     val machineId: String = "",
@@ -428,6 +487,13 @@ data class Session(
     val workspaceKept: Boolean = false,
     /** The mode it runs with (工单 #170): "" from an older machine, or none chosen. */
     val mode: String = "",
+    val workspace: String = "",
+    val forkedFromSessionId: String = "",
+    val forkedFromTurn: Int = 0,
+    val forkNative: Boolean = false,
+    val rescuedFromSessionId: String = "",
+    val acpAutoAllow: String = "",
+    val cacheStatus: SessionCacheStatus? = null,
 )
 
 @Serializable
@@ -488,7 +554,7 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 // Session events (aide.session.v1.SessionEvent): one of the kinds is set.
 
 @Serializable data class StatusChanged(val status: String = "", val reason: String = "")
-@Serializable data class TurnStarted(val asker: String = "")
+@Serializable data class TurnStarted(val asker: String = "", val turn: Int = 0)
 @Serializable data class AttachmentInfo(
     val name: String = "",
     val mediaType: String = "",
@@ -512,6 +578,7 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
     val commit: String = "",
     val failure: Failure? = null,
     val shown: List<AttachmentInfo> = emptyList(),
+    val turn: Int = 0,
 )
 @Serializable data class ErrorEvent(val message: String = "", val failure: Failure? = null)
 @Serializable data class QuestionAsked(val question: Question? = null)
@@ -523,6 +590,20 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 @Serializable data class WorkspaceRequest(
     val requestId: String = "", val kind: String = "", val status: String = "", val from: String = "", val fromName: String = "",
     val item: String = "", val note: String = "",
+)
+@Serializable data class SessionRescued(
+    val fromSessionId: String = "",
+    val fromTitle: String = "",
+    val recoveredTurns: Int = 0,
+    val modifiedFiles: List<String> = emptyList(),
+    val recoveredItems: List<String> = emptyList(),
+    val missingItems: List<String> = emptyList(),
+)
+@Serializable data class CacheWarmupEvent(
+    val auto: Boolean = false,
+    val usage: SessionUsage? = null,
+    val hit: Boolean = false,
+    val error: String = "",
 )
 
 @Serializable
@@ -545,6 +626,8 @@ data class SessionEvent(
     val messageSent: MessageSent? = null,
     val workspaceRequest: WorkspaceRequest? = null,
     val rolledBack: RolledBack? = null,
+    val sessionRescued: SessionRescued? = null,
+    val cacheWarmup: CacheWarmupEvent? = null,
 )
 
 // Requests and the answers the app reads.
@@ -652,7 +735,7 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
 @Serializable data class InterruptDSHSessionResponse(val interrupted: Boolean = false)
 /** lost: its machine can't be reached, and the session is as last read (readAt): its state last known, nothing can be sent. */
 @Serializable data class DSHSessionEntry(val machineId: String = "", val machineName: String = "", val session: DSHSession = DSHSession(), val lost: Boolean = false, val readAt: String = "")
-@Serializable data class DSHUnreachable(val machineId: String = "", val machineName: String = "")
+@Serializable data class DSHUnreachable(val machineId: String = "", val machineName: String = "", val error: String = "")
 @Serializable data class ListDSHSessionsResponse(val sessions: List<DSHSessionEntry> = emptyList(), val unreachable: List<DSHUnreachable> = emptyList(), val bridges: List<DSHBridgeEntry> = emptyList())
 @Serializable data class ReadDSHSessionRequest(
     val machineId: String,
@@ -723,7 +806,20 @@ data class Notice(
 
 /** aide.session.v1.Attachment: a file sent with a message (工单 #91); data is its bytes, base64 as JSON carries bytes. */
 @Serializable data class AttachmentIn(val name: String, val mediaType: String = "", val data: String)
-@Serializable data class StartSessionBody(val idempotencyKey: String, val projectId: String, val agent: String, val prompt: String, val model: String = "", val effort: String = "", val mode: String = "", val attachments: List<AttachmentIn> = emptyList())
+@Serializable data class StartSessionBody(
+    val idempotencyKey: String,
+    val projectId: String,
+    val agent: String,
+    val prompt: String,
+    val model: String = "",
+    val effort: String = "",
+    val mode: String = "",
+    val attachments: List<AttachmentIn> = emptyList(),
+    val acpAutoAllow: String = "",
+    val autoWarmup: Boolean = false,
+)
+typealias StartSessionSpec = StartSessionBody
+
 @Serializable data class SendMessageRequest(
     val sessionId: String,
     val text: String,
@@ -807,3 +903,184 @@ data class TalkToPersonaResponse(
 @Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null, val archived: Boolean? = null)
 @Serializable data class UpdateRoomRequest(val machineId: String, val room: RoomPatch)
 @Serializable data class RoomRef(val machineId: String, val roomId: String)
+
+// Agent recheck (#217), kickoff pack (#209), auto-allow (#210), ignore (#216), fork (#206), rescue (#211), warmup (#214), Antigravity archive/stats/search (#207/#208).
+
+@Serializable data class CheckAgentsRequest(
+    val machineId: String = "",
+    val rescanHidden: Boolean = false,
+    val onPurpose: Boolean = false,
+    val agent: String = "",
+)
+
+@Serializable data class SetAgentKickoffPackRequest(val machineId: String, val agent: String, val enabled: Boolean = false)
+
+@Serializable data class SetProjectAutoAllowRequest(val machineId: String, val projectId: String, val acpAutoAllow: String = "")
+@Serializable data class SetSessionAutoAllowRequest(val sessionId: String, val acpAutoAllow: String = "")
+
+@Serializable data class GetProjectIgnoreRequest(val machineId: String, val projectId: String)
+@Serializable data class GetProjectIgnoreResponse(val projectId: String = "", val path: String = "", val exists: Boolean = false, val content: String = "")
+@Serializable data class SetProjectIgnoreRequest(val machineId: String, val projectId: String, val content: String = "")
+@Serializable data class SetProjectIgnoreResponse(val path: String = "", val exists: Boolean = false)
+
+@Serializable data class ForkSessionRequest(
+    val sessionId: String,
+    val turn: Int = 0,
+    val prompt: String = "",
+    val idempotencyKey: String = "",
+    val title: String = "",
+    val shareWorkspace: Boolean = false,
+)
+
+@Serializable data class RescueSessionRequest(
+    val sessionId: String,
+    val prompt: String = "",
+    val model: String = "",
+    val idempotencyKey: String = "",
+    val title: String = "",
+)
+
+@Serializable data class WarmSessionCacheRequest(val sessionId: String)
+@Serializable data class SetSessionAutoWarmupRequest(val sessionId: String, val autoWarmup: Boolean = false)
+@Serializable data class GetSessionStatsRequest(val sessionId: String)
+
+@Serializable data class ContextCategoryStat(
+    val key: String = "",
+    val label: String = "",
+    @Serializable(with = Int64::class) val tokens: Long = 0,
+    val estimated: Boolean = false,
+)
+
+@Serializable data class CompactionCheckpointStat(
+    val stepIndex: Int = 0,
+    val active: Boolean = false,
+    @Serializable(with = Int64::class) val summaryTokensEst: Long = 0,
+    val timestamp: String = "",
+)
+
+@Serializable data class AntigravityTurnStat(
+    val turn: Int = 0,
+    val stepIndex: Int = 0,
+    val model: String = "",
+    @Serializable(with = Int64::class) val uncachedInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheReadTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheWriteTokens: Long = 0,
+    @Serializable(with = Int64::class) val outputTokens: Long = 0,
+    @Serializable(with = Int64::class) val thinkingTokens: Long = 0,
+    @Serializable(with = Int64::class) val contextTokens: Long = 0,
+    val cacheHitPercent: Double = 0.0,
+    @Serializable(with = Int64::class) val ttftMs: Long = 0,
+    @Serializable(with = Int64::class) val streamingMs: Long = 0,
+    val tokensPerSecond: Double = 0.0,
+    val costUsd: Double = 0.0,
+    val cacheAnomaly: String = "",
+    @Serializable(with = Int64::class) val gapMs: Long = 0,
+    val timestamp: String = "",
+)
+
+@Serializable data class AntigravitySessionStats(
+    val sessionId: String = "",
+    val source: String = "",
+    val model: String = "",
+    @Serializable(with = Int64::class) val contextUsedTokens: Long = 0,
+    @Serializable(with = Int64::class) val contextMaxTokens: Long = 0,
+    val contextCategories: List<ContextCategoryStat> = emptyList(),
+    @Serializable(with = Int64::class) val uncachedInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheReadTokens: Long = 0,
+    @Serializable(with = Int64::class) val cacheWriteTokens: Long = 0,
+    @Serializable(with = Int64::class) val outputTokens: Long = 0,
+    @Serializable(with = Int64::class) val thinkingTokens: Long = 0,
+    val cacheHitPercent: Double = 0.0,
+    val compactionCount: Int = 0,
+    val compactions: List<CompactionCheckpointStat> = emptyList(),
+    @Serializable(with = Int64::class) val avgTtftMs: Long = 0,
+    val tokensPerSecond: Double = 0.0,
+    val peakTokensPerSecond: Double = 0.0,
+    val referenceCostUsd: Double = 0.0,
+    val warmupCount: Int = 0,
+    @Serializable(with = Int64::class) val warmupInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val warmupOutputTokens: Long = 0,
+    val cacheAnomalyCount: Int = 0,
+    val turns: List<AntigravityTurnStat> = emptyList(),
+    val cacheStatus: SessionCacheStatus? = null,
+)
+
+@Serializable data class AntigravitySession(
+    val sessionId: String = "",
+    val title: String = "",
+    val cwd: String = "",
+    val createdAt: String = "",
+    val lastActivityAt: String = "",
+    val source: String = "",
+    val error: String = "",
+    val turns: Int = 0,
+    val model: String = "",
+    val toolCalls: Int = 0,
+    val errorCount: Int = 0,
+    val userTurns: Int = 0,
+)
+
+@Serializable data class AntigravitySessionEntry(
+    val machineId: String = "",
+    val machineName: String = "",
+    val session: AntigravitySession = AntigravitySession(),
+)
+
+@Serializable data class AntigravityFolderEntry(val machineId: String = "", val folder: String = "")
+
+@Serializable data class ListAntigravitySessionsRequest(val machineId: String = "")
+@Serializable data class ListAntigravitySessionsResponse(
+    val sessions: List<AntigravitySessionEntry> = emptyList(),
+    val unreachable: List<DSHUnreachable> = emptyList(),
+    val folders: List<AntigravityFolderEntry> = emptyList(),
+)
+
+@Serializable data class ReadAntigravitySessionRequest(
+    val machineId: String,
+    val sessionId: String,
+    @Serializable(with = Int64::class) val afterSeq: Long = 0,
+    @Serializable(with = Int64::class) val beforeSeq: Long = 0,
+    @EncodeDefault val limit: Int = 200,
+    @EncodeDefault val view: String = "EVENT_VIEW_FULL",
+)
+
+@Serializable data class ReadAntigravitySessionResponse(
+    val session: AntigravitySession = AntigravitySession(),
+    val events: List<SessionEvent> = emptyList(),
+    val hasMoreBefore: Boolean = false,
+    val hasMoreAfter: Boolean = false,
+    val stats: AntigravitySessionStats? = null,
+)
+
+@Serializable data class SearchAntigravitySessionsRequest(
+    val machineId: String = "",
+    val query: String,
+    @EncodeDefault val scope: String = "all",
+    @EncodeDefault val limit: Int = 50,
+)
+
+@Serializable data class AntigravitySearchHit(
+    val sessionId: String = "",
+    val isAppSession: Boolean = false,
+    val title: String = "",
+    val turn: Int = 0,
+    @Serializable(with = Int64::class) val eventSeq: Long = 0,
+    val stepIndex: Int = 0,
+    val kind: String = "",
+    val snippet: String = "",
+    val matchIndex: Int = 0,
+    val matchLength: Int = 0,
+    val timestamp: String = "",
+    val cwd: String = "",
+)
+
+@Serializable data class AntigravitySearchHitEntry(
+    val machineId: String = "",
+    val machineName: String = "",
+    val hit: AntigravitySearchHit = AntigravitySearchHit(),
+)
+
+@Serializable data class SearchAntigravitySessionsResponse(
+    val hits: List<AntigravitySearchHitEntry> = emptyList(),
+    val unreachable: List<DSHUnreachable> = emptyList(),
+)

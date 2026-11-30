@@ -110,7 +110,9 @@
     "changes_other": "{{count}} files +{{insertions}} −{{deletions}}",
     "roomNew": "Something new in the room",
     "quietTitle": "{{agent}} has been quiet for two minutes",
-    "quietBody": "“{{title}}” was handed out two minutes ago and nothing has come from it yet."
+    "quietBody": "“{{title}}” was handed out two minutes ago and nothing has come from it yet.",
+    "silentBurnTitle": "{{agent}} is burning tokens unattended",
+    "silentBurnBody": "“{{title}}” has run {{turns}} turns ({{tokens}} tokens) while unattended."
   },
   "resolution": {
     "answeredByYou": "You answered: {{answers}}",

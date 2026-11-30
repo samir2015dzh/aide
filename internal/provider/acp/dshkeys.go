@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"time"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
@@ -50,7 +51,14 @@ func (s *session) retryForKey(params map[string]any, failed provider.Event) {
 	loaded := s.keyLoaded()
 	s.stopMu.Lock()
 	stopped := s.interrupted
-	sent := loaded && !stopped && s.request("session/prompt", params, s.turnDone) == nil
+	sent := false
+	if loaded && !stopped {
+		s.mu.Lock()
+		s.promptSentAt = time.Now()
+		s.firstOutputAt = time.Time{}
+		s.mu.Unlock()
+		sent = s.request("session/prompt", params, s.turnDone) == nil
+	}
 	s.stopMu.Unlock()
 	if sent {
 		return

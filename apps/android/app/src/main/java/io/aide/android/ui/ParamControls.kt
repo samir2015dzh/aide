@@ -138,7 +138,7 @@ fun ModelControl(agent: String, a: AgentStatus?, value: String, ranHere: Boolean
     var open by remember { mutableStateOf(false) }
     val name = agentTitle(agent)
     val models = a?.models.orEmpty()
-    val later = if (models.isEmpty() && agent != "claude" && agent != "codex") {
+    val later = if (models.isEmpty() && a?.allModels != true) {
         if (ranHere) t("$name's sessions offer no choice of model: it runs as its own settings say", "$name 的会话没有提供模型选项：按它自己的设置运行")
         else t("$name names its models only in a session: send the first message with the default model, then its models on this machine are listed here", "$name 只在会话里告诉可用的模型：先用默认模型发出第一条，之后这里列出它在这台机器上的实际模型")
     } else null

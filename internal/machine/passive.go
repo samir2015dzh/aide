@@ -40,10 +40,16 @@ type keptModels struct {
 // it. c is the account it ran under: the caller takes info only while
 // n.stillLocked(c); one selected meanwhile has its own check.
 func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) (info provider.Info, c accountCheck) {
+	return n.discoverCtx(context.Background(), name, p, onPurpose)
+}
+
+func (n *Machine) discoverCtx(ctx context.Context, name string, p provider.Provider, onPurpose bool) (info provider.Info, c accountCheck) {
 	c = n.accountNow(name)
 	key := c.key
 	k, ok := n.keptFor(key)
-	ctx := context.Background()
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if onPurpose || !ok {
 		ctx = provider.OnPurpose(ctx)
 	}

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aide</string>
+    <string name="usage_updated_at">更新于 %1$s</string>
+    <string name="usage_refreshing">刷新中…</string>
+    <string name="usage_refreshed">已更新</string>
+    <string name="usage_refresh_failed">刷新失败：%1$s</string>
+    <string name="composer_follow_on_session">将按新参数开启接续会话</string>
+    <string name="composer_follow_on_started">已按新参数开启接续会话</string>
+    <string name="branch_edit_inline">原位编辑</string>
+    <string name="branch_here">从此轮分支</string>
+    <string name="branch_resend_new">在新分支重发</string>
+    <string name="branch_lineage">分支自「%1$s」</string>
+    <string name="agy_own_sessions_note">这台机器本地归档的 Antigravity 会话，含完整轮次、工具调用与细账统计。只读。</string>
+    <string name="agy_unreadable_title">无法读取这条 Antigravity 本地归档</string>
+    <string name="agy_session_stats">会话细账</string>
+    <string name="agy_search_placeholder">跨会话搜索…</string>
+    <string name="agy_search_scope_all">全部</string>
+    <string name="agy_search_scope_text">正文</string>
+    <string name="agy_search_scope_code">代码</string>
+    <string name="agy_stats_context">上下文占用</string>
+    <string name="agy_stats_cache_hit">缓存命中 (cache_read)</string>
+    <string name="agy_stats_compactions">上下文压缩</string>
+    <string name="agy_stats_speed_ttft">生成速度与首字延迟</string>
+    <string name="agy_stats_reference_cost">参考成本</string>
+    <string name="agy_stats_warmup">预热消耗</string>
+    <string name="agy_stats_cache_drop_warnings">缓存跌落告警</string>
+    <string name="kickoff_pack_title">开场加速包</string>
+    <string name="kickoff_pack_desc">为新建 Antigravity 会话自动注入精简探索与阶段清单指引</string>
+    <string name="stage_checklist_title">阶段清单</string>
+    <string name="stage_checklist_all_done">全部完成</string>
+    <string name="auto_allow_title">自动放行</string>
+    <string name="auto_allow_off">关闭</string>
+    <string name="auto_allow_readonly">单次只读</string>
+    <string name="auto_allow_session_similar">本会话同类</string>
+    <string name="auto_allow_trace_prefix">自动放行</string>
+    <string name="rescue_session_action">救援恢复</string>
+    <string name="rescue_session_done">已在新会话中救援恢复</string>
+    <string name="cache_warm_once">预热一次</string>
+    <string name="cache_auto_warmup">自动预热</string>
+    <string name="silent_burn_title">后台空耗告警</string>
+    <string name="silent_burn_stop_now">立即停止</string>
+    <string name="project_ignore_active">已配忽略</string>
+    <string name="project_ignore_saved">已保存 .antigravityignore</string>
+</resources>

@@ -110,6 +110,21 @@ const (
 	// SessionServiceSetSessionModeProcedure is the fully-qualified name of the SessionService's
 	// SetSessionMode RPC.
 	SessionServiceSetSessionModeProcedure = "/aide.session.v1.SessionService/SetSessionMode"
+	// SessionServiceRescueSessionProcedure is the fully-qualified name of the SessionService's
+	// RescueSession RPC.
+	SessionServiceRescueSessionProcedure = "/aide.session.v1.SessionService/RescueSession"
+	// SessionServiceSetSessionAutoAllowProcedure is the fully-qualified name of the SessionService's
+	// SetSessionAutoAllow RPC.
+	SessionServiceSetSessionAutoAllowProcedure = "/aide.session.v1.SessionService/SetSessionAutoAllow"
+	// SessionServiceWarmSessionCacheProcedure is the fully-qualified name of the SessionService's
+	// WarmSessionCache RPC.
+	SessionServiceWarmSessionCacheProcedure = "/aide.session.v1.SessionService/WarmSessionCache"
+	// SessionServiceSetSessionAutoWarmupProcedure is the fully-qualified name of the SessionService's
+	// SetSessionAutoWarmup RPC.
+	SessionServiceSetSessionAutoWarmupProcedure = "/aide.session.v1.SessionService/SetSessionAutoWarmup"
+	// SessionServiceGetSessionStatsProcedure is the fully-qualified name of the SessionService's
+	// GetSessionStats RPC.
+	SessionServiceGetSessionStatsProcedure = "/aide.session.v1.SessionService/GetSessionStats"
 )
 
 // SessionServiceClient is a client for the aide.session.v1.SessionService service.
@@ -225,6 +240,22 @@ type SessionServiceClient interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// RescueSession recovers an interrupted, crashed or backend-lost session
+	// into a new session carrying reconstructed context, completed outputs and
+	// workspace changes while leaving the original session untouched (工单 #211).
+	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.Session, error)
+	// SetSessionAutoAllow changes scoped read-only auto-allow for an ACP session
+	// in workspace-write mode (工单 #210).
+	SetSessionAutoAllow(context.Context, *v1.SetSessionAutoAllowRequest) (*v1.Session, error)
+	// WarmSessionCache sends a minimal keepalive turn on an idle or waiting
+	// Antigravity session to refresh its prompt cache TTL (工单 #214).
+	WarmSessionCache(context.Context, *v1.WarmSessionCacheRequest) (*v1.Session, error)
+	// SetSessionAutoWarmup toggles automatic prompt cache keepalive while a
+	// session waits or pauses near cache expiry (工单 #214).
+	SetSessionAutoWarmup(context.Context, *v1.SetSessionAutoWarmupRequest) (*v1.Session, error)
+	// GetSessionStats returns detailed per-turn and session-level token, cache,
+	// latency, compaction and cost statistics (工单 #208).
+	GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error)
 }
 
 // NewSessionServiceClient constructs a client for the aide.session.v1.SessionService service. By
@@ -394,6 +425,36 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
 			connect.WithClientOptions(opts...),
 		),
+		rescueSession: connect.NewClient[v1.RescueSessionRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceRescueSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("RescueSession")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionAutoAllow: connect.NewClient[v1.SetSessionAutoAllowRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionAutoAllowProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionAutoAllow")),
+			connect.WithClientOptions(opts...),
+		),
+		warmSessionCache: connect.NewClient[v1.WarmSessionCacheRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceWarmSessionCacheProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("WarmSessionCache")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionAutoWarmup: connect.NewClient[v1.SetSessionAutoWarmupRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionAutoWarmupProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionAutoWarmup")),
+			connect.WithClientOptions(opts...),
+		),
+		getSessionStats: connect.NewClient[v1.GetSessionStatsRequest, v1.AntigravitySessionStats](
+			httpClient,
+			baseURL+SessionServiceGetSessionStatsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetSessionStats")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -425,6 +486,11 @@ type sessionServiceClient struct {
 	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
 	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
 	setSessionMode        *connect.Client[v1.SetSessionModeRequest, v1.Session]
+	rescueSession         *connect.Client[v1.RescueSessionRequest, v1.Session]
+	setSessionAutoAllow   *connect.Client[v1.SetSessionAutoAllowRequest, v1.Session]
+	warmSessionCache      *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
+	setSessionAutoWarmup  *connect.Client[v1.SetSessionAutoWarmupRequest, v1.Session]
+	getSessionStats       *connect.Client[v1.GetSessionStatsRequest, v1.AntigravitySessionStats]
 }
 
 // StartSession calls aide.session.v1.SessionService.StartSession.
@@ -649,6 +715,51 @@ func (c *sessionServiceClient) SetSessionMode(ctx context.Context, req *v1.SetSe
 	return nil, err
 }
 
+// RescueSession calls aide.session.v1.SessionService.RescueSession.
+func (c *sessionServiceClient) RescueSession(ctx context.Context, req *v1.RescueSessionRequest) (*v1.Session, error) {
+	response, err := c.rescueSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionAutoAllow calls aide.session.v1.SessionService.SetSessionAutoAllow.
+func (c *sessionServiceClient) SetSessionAutoAllow(ctx context.Context, req *v1.SetSessionAutoAllowRequest) (*v1.Session, error) {
+	response, err := c.setSessionAutoAllow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// WarmSessionCache calls aide.session.v1.SessionService.WarmSessionCache.
+func (c *sessionServiceClient) WarmSessionCache(ctx context.Context, req *v1.WarmSessionCacheRequest) (*v1.Session, error) {
+	response, err := c.warmSessionCache.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionAutoWarmup calls aide.session.v1.SessionService.SetSessionAutoWarmup.
+func (c *sessionServiceClient) SetSessionAutoWarmup(ctx context.Context, req *v1.SetSessionAutoWarmupRequest) (*v1.Session, error) {
+	response, err := c.setSessionAutoWarmup.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetSessionStats calls aide.session.v1.SessionService.GetSessionStats.
+func (c *sessionServiceClient) GetSessionStats(ctx context.Context, req *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error) {
+	response, err := c.getSessionStats.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SessionServiceHandler is an implementation of the aide.session.v1.SessionService service.
 type SessionServiceHandler interface {
 	StartSession(context.Context, *v1.StartSessionRequest) (*v1.StartSessionResponse, error)
@@ -762,6 +873,22 @@ type SessionServiceHandler interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// RescueSession recovers an interrupted, crashed or backend-lost session
+	// into a new session carrying reconstructed context, completed outputs and
+	// workspace changes while leaving the original session untouched (工单 #211).
+	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.Session, error)
+	// SetSessionAutoAllow changes scoped read-only auto-allow for an ACP session
+	// in workspace-write mode (工单 #210).
+	SetSessionAutoAllow(context.Context, *v1.SetSessionAutoAllowRequest) (*v1.Session, error)
+	// WarmSessionCache sends a minimal keepalive turn on an idle or waiting
+	// Antigravity session to refresh its prompt cache TTL (工单 #214).
+	WarmSessionCache(context.Context, *v1.WarmSessionCacheRequest) (*v1.Session, error)
+	// SetSessionAutoWarmup toggles automatic prompt cache keepalive while a
+	// session waits or pauses near cache expiry (工单 #214).
+	SetSessionAutoWarmup(context.Context, *v1.SetSessionAutoWarmupRequest) (*v1.Session, error)
+	// GetSessionStats returns detailed per-turn and session-level token, cache,
+	// latency, compaction and cost statistics (工单 #208).
+	GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -927,6 +1054,36 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceRescueSessionHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceRescueSessionProcedure,
+		svc.RescueSession,
+		connect.WithSchema(sessionServiceMethods.ByName("RescueSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSetSessionAutoAllowHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionAutoAllowProcedure,
+		svc.SetSessionAutoAllow,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionAutoAllow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceWarmSessionCacheHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceWarmSessionCacheProcedure,
+		svc.WarmSessionCache,
+		connect.WithSchema(sessionServiceMethods.ByName("WarmSessionCache")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSetSessionAutoWarmupHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionAutoWarmupProcedure,
+		svc.SetSessionAutoWarmup,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionAutoWarmup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceGetSessionStatsHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceGetSessionStatsProcedure,
+		svc.GetSessionStats,
+		connect.WithSchema(sessionServiceMethods.ByName("GetSessionStats")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.session.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceStartSessionProcedure:
@@ -981,6 +1138,16 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionModeProcedure:
 			sessionServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case SessionServiceRescueSessionProcedure:
+			sessionServiceRescueSessionHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionAutoAllowProcedure:
+			sessionServiceSetSessionAutoAllowHandler.ServeHTTP(w, r)
+		case SessionServiceWarmSessionCacheProcedure:
+			sessionServiceWarmSessionCacheHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionAutoWarmupProcedure:
+			sessionServiceSetSessionAutoWarmupHandler.ServeHTTP(w, r)
+		case SessionServiceGetSessionStatsProcedure:
+			sessionServiceGetSessionStatsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1092,4 +1259,24 @@ func (UnimplementedSessionServiceHandler) ReadAttachment(context.Context, *v1.Re
 
 func (UnimplementedSessionServiceHandler) SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionMode is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.RescueSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionAutoAllow(context.Context, *v1.SetSessionAutoAllowRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionAutoAllow is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) WarmSessionCache(context.Context, *v1.WarmSessionCacheRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.WarmSessionCache is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionAutoWarmup(context.Context, *v1.SetSessionAutoWarmupRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionAutoWarmup is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.GetSessionStats is not implemented"))
 }

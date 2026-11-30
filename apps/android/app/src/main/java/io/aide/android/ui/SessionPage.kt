@@ -89,33 +89,52 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextField
+import io.aide.android.api.AntigravitySessionStats
+import io.aide.android.api.ApiError
 import io.aide.android.api.Question
-import io.aide.android.api.title
 import io.aide.android.api.Session
+import io.aide.android.api.SessionStatus
+import io.aide.android.api.title
 import io.aide.android.model.AppModel
+import io.aide.android.model.ChecklistState
+import io.aide.android.model.ConvParams
 import io.aide.android.model.FeedTelemetry
 import io.aide.android.model.Item
 import io.aide.android.model.SessionFeed
+import io.aide.android.model.StageChecklist
 import io.aide.android.model.agentTitle
-import io.aide.android.model.failureAdvice
-import io.aide.android.model.failureHeadline
-import io.aide.android.model.toldApart
+import io.aide.android.model.autoAllowLabel
+import io.aide.android.model.autoAllowOptions
+import io.aide.android.model.autoAllowTraceLabel
 import io.aide.android.model.buildAnswers
 import io.aide.android.model.choose
 import io.aide.android.model.codingBotState
 import io.aide.android.model.displayTitle
-import io.aide.android.model.isLive
-import io.aide.android.model.ConvParams
-import io.aide.android.model.listedModel
+import io.aide.android.model.effortFor
 import io.aide.android.model.effortLabel
-import io.aide.android.model.withCatalogModels
+import io.aide.android.model.extractStageChecklist
+import io.aide.android.model.failureAdvice
+import io.aide.android.model.failureHeadline
+import io.aide.android.model.isDSHPreset
+import io.aide.android.model.isLive
+import io.aide.android.model.listedModel
 import io.aide.android.model.lostSpanText
+import io.aide.android.model.modeChoice
+import io.aide.android.model.modelEfforts
 import io.aide.android.model.modelTitle
+import io.aide.android.model.normalizeAutoAllow
 import io.aide.android.model.openedNews
 import io.aide.android.model.sessionsByProject
-import kotlinx.coroutines.launch
+import io.aide.android.model.tokensText
+import io.aide.android.model.toldApart
+import io.aide.android.model.usesPermissionPresets
+import io.aide.android.model.withCatalogModels
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A session's whole conversation, live, with the agent's question to answer and a way to interrupt it; the owner's
@@ -124,7 +143,14 @@ import java.util.UUID
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) -> Unit = {}) {
+fun SessionPage(
+    model: AppModel,
+    id: String,
+    back: () -> Unit,
+    open: (String) -> Unit = {},
+    initialTurn: Int = 0,
+    initialSeq: Long = 0,
+) {
     val world by model.world.collectAsState()
     val s = world.sessions[id]?.let(world::shown)
     val names = remember(world.clients) { world.clients.associate { it.clientId to it.label } }
@@ -140,19 +166,57 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
     val list = rememberLazyListState()
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var statsData by remember(id) { mutableStateOf<AntigravitySessionStats?>(null) }
+    var statsLoading by remember(id) { mutableStateOf(false) }
+    var statsError by remember(id) { mutableStateOf<String?>(null) }
+    var jumped by remember(id, initialTurn, initialSeq) { mutableStateOf(false) }
+
+    fun loadStats(sid: String) {
+        showStats = true
+        statsLoading = true
+        statsError = null
+        scope.launch {
+            try {
+                statsData = model.api?.getSessionStats(sid)
+            } catch (e: ApiError) {
+                statsError = e.message.ifEmpty { e.code }
+            } finally {
+                statsLoading = false
+            }
+        }
+    }
+
     // In front of the owner: what is new here is seen, on every device.
     val news = s?.let(::openedNews).orEmpty()
     val front by model.foreground.collectAsState()
     LaunchedEffect(id, news, front) {
         if (front && news.isNotEmpty()) world.sessions[id]?.let { model.markSeen(it) }
     }
-    LaunchedEffect(items.size, items.lastOrNull()) {
+    LaunchedEffect(items.size, items.lastOrNull(), initialTurn, initialSeq) {
+        if (!jumped && items.isNotEmpty() && (initialTurn > 0 || initialSeq > 0)) {
+            val idx = findJumpIndex(items, initialTurn, initialSeq)
+            if (idx >= 0) {
+                jumped = true
+                list.scrollToItem(idx)
+                return@LaunchedEffect
+            }
+        }
         // Follow the end while it is in view (or on first load).
         val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         // The first time, straight to the end; after, a message arriving while the owner is at the end eases into view.
         if (items.isNotEmpty() && last < 0) list.scrollToItem(items.size - 1)
         else if (items.isNotEmpty() && last >= items.size - 3) list.animateScrollToItem(items.size - 1)
     }
+    val checklist = remember(items) { extractStageChecklist(items) }
+    val userTurnOrdinal = remember(items) {
+        var n = 0
+        items.mapNotNull { it as? Item.User }.associate { u ->
+            n++
+            u.key to (if (u.turn > 0) u.turn else n)
+        }
+    }
+
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
@@ -160,23 +224,28 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
                 back,
                 actions = {
                     if (s != null) {
+                        if (s.agent == "antigravity") {
+                            PlainButton(onClick = { loadStats(s.sessionId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
+                                Text(t("Session Stats", "会话细账"), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         BarButton(onClick = { switching = true }) { Icon(Icons.AutoMirrored.Filled.List, t("Sessions", "会话列表")) }
                         BarButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, t("Session settings", "会话设置")) }
                     }
                 },
             ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(s?.let(::displayTitle) ?: id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (s != null) MachineTag(world, s.machineId)
-                        if (s != null) {
-                            // Both parts of its state, and when its machine was last out of touch (docs/session-states.md).
-                            Text(
-                                listOf(statusLine(s, world), lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s)).filter { it.isNotEmpty() }.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s?.let(::displayTitle) ?: id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (s != null) MachineTag(world, s.machineId)
+                    if (s != null) {
+                        // Both parts of its state, and when its machine was last out of touch (docs/session-states.md).
+                        Text(
+                            listOf(statusLine(s, world), lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s)).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                }
             }
         },
         bottomBar = {
@@ -195,7 +264,7 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
                             }
                         }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
-                        s.status == io.aide.android.api.SessionStatus.ARCHIVED && s.workspaceKept -> Column(Modifier.background(aide.bar)) {
+                        s.status == SessionStatus.ARCHIVED && s.workspaceKept -> Column(Modifier.background(aide.bar)) {
                             Hairline()
                             Text(
                                 t("Archived: read-only. Its worktree is kept: it had uncommitted changes, not in the last turn's snapshot. Unarchiving goes on with them.",
@@ -205,124 +274,365 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
                             )
                         }
                     }
+                    if (s.agent == "antigravity" && s.status != SessionStatus.ARCHIVED) {
+                        AntigravityCacheBar(model, s)
+                    }
                     // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != io.aide.android.api.SessionStatus.ARCHIVED) SessionComposer(model, s, open, feedTel, lastSeq = { feed.lastSeq })
+                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, feedTel, lastSeq = { feed.lastSeq })
                 }
             }
         },
     ) { pad ->
         if (s != null && switching) SwitchSheet(model, s, open) { switching = false }
-        if (s != null && settings) SettingsSheet(model, s) { settings = false }
+        if (s != null && settings) SettingsSheet(model, s, onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null) { settings = false }
+        if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
         val away by remember(list, items.size) {
             derivedStateOf {
                 val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                 items.size > 4 && last in 0 until (items.size - 3)
             }
         }
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            val outboxAll by model.outbox.collectAsState()
-            val memoryOnly by model.outboxMemoryOnly.collectAsState()
-            val sid = s?.sessionId.orEmpty()
-            val queued = remember(outboxAll, sid) { if (sid.isEmpty()) emptyList() else OutboxCodec.forSession(outboxAll, sid) }
-            if (loading && items.isEmpty() && queued.isEmpty()) {
-                ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
-            } else {
-                // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
-                val m = world.machines.firstOrNull { it.machineId == s?.machineId }
-                val signIn = items.lastOrNull { it is Item.Error && it.auth || it is Item.TurnEnd && it.auth }?.key
-                    ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
-                // Its pictures come from its machine (工单 #156, #158).
-                val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
-                CompositionLocalProvider(LocalPictureSource provides pictures) {
-                    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(items, key = { it.key }) {
-                            Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
-                                ItemView(it, starter = s?.createdBy.orEmpty(), names = names, agent = agentTitle(s?.agent.orEmpty()))
-                                if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
-                                    Text(
-                                        t("Tasks Aide hands out run with the Claude Code command line, which is not signed in on that machine (the Claude desktop app's sign-in does not carry over). The sign-in button below gives a sign-in address to open on any device; sign in, enter the code back, then send a message to go on.",
-                                            "Aide 派出的任务用 Claude Code 命令行跑，它在那台机器上没登录（Claude Desktop 的登录不会续给它）。点下面的登录按钮会给出登录地址，在任意设备上打开、登录并填回授权码，再发一条消息即可继续。"),
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    ClaudeLogin(model, m)
-                                }
-                            }
-                        }
-                        items(queued, key = { "outbox:${it.id}" }) { msg ->
-                            OutboxItemView(
-                                msg = msg,
-                                // null: the queue could not be written at all; then none of it outlasts the app.
-                                inMemoryOnly = memoryOnly?.contains(msg.id) ?: true,
-                                onRetry = { model.retryOutbox(msg.id) },
-                                onCancel = { model.removeOutbox(msg.id) },
-                            )
-                        }
-                        item { Box(Modifier.heightIn(min = 8.dp)) }
-                    }
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            if (s != null && s.forkedFromSessionId.isNotEmpty()) {
+                val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
+                val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
+                val nativePart = if (s.forkNative) t(" · native fork", " · 原生分支") else ""
+                Row(
+                    Modifier.fillMaxWidth().background(aide.fill)
+                        .then(if (s.forkedFromSessionId in world.sessions) Modifier.clickable { open(s.forkedFromSessionId) } else Modifier)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        t("Branched from “$parentTitle”$turnPart$nativePart", "分支自「$parentTitle」$turnPart$nativePart"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            val liveStreaming = s != null && isLive(s)
-            AnimatedVisibility(
-                away,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                enter = fadeIn(tween(Motion.Short)),
-                exit = fadeOut(tween(Motion.Short)),
-            ) {
+            if (s != null && s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
+                val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
                 Row(
-                    Modifier
-                        .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
-                        .clip(CircleShape)
-                        .background(aide.menu)
-                        .border(1.dp, aide.cardEdge, CircleShape)
-                        .pressable { scope.launch { if (items.isNotEmpty()) list.animateScrollToItem(items.size - 1) } }
-                        .padding(horizontal = 13.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().background(aide.fill)
+                        .then(if (s.rescuedFromSessionId in world.sessions) Modifier.clickable { open(s.rescuedFromSessionId) } else Modifier)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (liveStreaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
                     Text(
-                        if (liveStreaming) t("Streaming · Latest", "正在输出 · 回到底部") else t("Jump to latest", "回到底部"),
-                        style = IosType.Caption,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Positive,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        null,
-                        Modifier.size(16.dp),
-                        tint = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                }
+            }
+            if (checklist != null) {
+                StageChecklistCard(checklist)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val outboxAll by model.outbox.collectAsState()
+                val memoryOnly by model.outboxMemoryOnly.collectAsState()
+                val sid = s?.sessionId.orEmpty()
+                val queued = remember(outboxAll, sid) { if (sid.isEmpty()) emptyList() else OutboxCodec.forSession(outboxAll, sid) }
+                if (loading && items.isEmpty() && queued.isEmpty()) {
+                    ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
+                } else {
+                    // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
+                    val m = world.machines.firstOrNull { it.machineId == s?.machineId }
+                    val signIn = items.lastOrNull { it is Item.Error && it.auth || it is Item.TurnEnd && it.auth }?.key
+                        ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
+                    // Its pictures come from its machine (工单 #156, #158).
+                    val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
+                    val canFork = s != null && s.status != SessionStatus.ARCHIVED && !isLive(s) && (s.workspace != "WORKSPACE_IN_PLACE" || s.agent == "antigravity")
+                    val shareWs = s?.agent == "antigravity"
+                    val onRescue: (() -> Unit)? = if (s != null && s.status != SessionStatus.ARCHIVED && !isLive(s)) ({
+                        scope.launch {
+                            model.rescueSession(s).fold(
+                                { rescued ->
+                                    model.say(t("Rescued in a new session", "已在新会话中救援恢复"))
+                                    open(rescued.sessionId)
+                                },
+                                { e -> model.say(e.message.orEmpty()) },
+                            )
+                        }
+                    }) else null
+                    CompositionLocalProvider(LocalPictureSource provides pictures) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(items, key = { it.key }) {
+                                val userTurn = userTurnOrdinal[it.key] ?: 0
+                                Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
+                                    ItemView(
+                                        it,
+                                        starter = s?.createdBy.orEmpty(),
+                                        names = names,
+                                        agent = agentTitle(s?.agent.orEmpty()),
+                                        onBranchHere = if (canFork && it is Item.User && userTurn > 0) ({
+                                            scope.launch {
+                                                model.forkSession(s, turn = userTurn, prompt = "", shareWorkspace = shareWs).fold(
+                                                    { forked -> open(forked.sessionId) },
+                                                    { e -> model.say(e.message.orEmpty()) },
+                                                )
+                                            }
+                                        }) else null,
+                                        onEditAndBranch = if (canFork && it is Item.User && userTurn > 0) ({ edited ->
+                                            scope.launch {
+                                                model.forkSession(s, turn = (userTurn - 1).coerceAtLeast(0), prompt = edited, shareWorkspace = shareWs).fold(
+                                                    { forked -> open(forked.sessionId) },
+                                                    { e -> model.say(e.message.orEmpty()) },
+                                                )
+                                            }
+                                        }) else null,
+                                        onRescue = onRescue,
+                                    )
+                                    if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
+                                        Text(
+                                            t("Tasks Aide hands out run with the Claude Code command line, which is not signed in on that machine (the Claude desktop app's sign-in does not carry over). The sign-in button below gives a sign-in address to open on any device; sign in, enter the code back, then send a message to go on.",
+                                                "Aide 派出的任务用 Claude Code 命令行跑，它在那台机器上没登录（Claude Desktop 的登录不会续给它）。点下面的登录按钮会给出登录地址，在任意设备上打开、登录并填回授权码，再发一条消息即可继续。"),
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        ClaudeLogin(model, m)
+                                    }
+                                }
+                            }
+                            items(queued, key = { "outbox:${it.id}" }) { msg ->
+                                OutboxItemView(
+                                    msg = msg,
+                                    // null: the queue could not be written at all; then none of it outlasts the app.
+                                    inMemoryOnly = memoryOnly?.contains(msg.id) ?: true,
+                                    onRetry = { model.retryOutbox(msg.id) },
+                                    onCancel = { model.removeOutbox(msg.id) },
+                                )
+                            }
+                            item { Box(Modifier.heightIn(min = 8.dp)) }
+                        }
+                    }
+                }
+                val liveStreaming = s != null && isLive(s)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = away,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    enter = fadeIn(tween(Motion.Short)),
+                    exit = fadeOut(tween(Motion.Short)),
+                ) {
+                    Row(
+                        Modifier
+                            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
+                            .clip(CircleShape)
+                            .background(aide.menu)
+                            .border(1.dp, aide.cardEdge, CircleShape)
+                            .pressable { scope.launch { if (items.isNotEmpty()) list.animateScrollToItem(items.size - 1) } }
+                            .padding(horizontal = 13.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (liveStreaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
+                        Text(
+                            if (liveStreaming) t("Streaming · Latest", "正在输出 · 回到底部") else t("Jump to latest", "回到底部"),
+                            style = IosType.Caption,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            null,
+                            Modifier.size(16.dp),
+                            tint = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** The box under the owner's own session (工单 #91/#92): words and files at once, the macros after /. */
+/** Pinned stage checklist card extracted from assistant Markdown task lists (#209). */
+@Composable
+internal fun StageChecklistCard(checklist: StageChecklist) {
+    var expanded by remember(checklist.allDone) { mutableStateOf(!checklist.allDone) }
+    val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "checklistChevron")
+    val activeItem = checklist.items.firstOrNull { it.state == ChecklistState.InProgress }
+        ?: checklist.items.firstOrNull { it.state == ChecklistState.Pending }
+    Surface(
+        color = aide.card,
+        shape = RoundedCornerShape(Radius.Lg),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg)),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(t("Stage Checklist", "阶段清单"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                HSpace(8)
+                StatusPill("${checklist.completed}/${checklist.total}", if (checklist.allDone) Tone.Good else Tone.Live)
+                HSpace(8)
+                Text(
+                    when {
+                        checklist.allDone -> t("All done", "全部完成")
+                        !expanded && activeItem != null -> activeItem.text
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            AnimatedVisibility(
+                expanded,
+                enter = expandVertically(Motion.spring(IntSize.VisibilityThreshold)) + fadeIn(tween(Motion.Short)),
+                exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
+            ) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Hairline()
+                    checklist.items.forEach { item ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val badge = when (item.state) {
+                                ChecklistState.Completed -> "✓"
+                                ChecklistState.InProgress -> "◐"
+                                ChecklistState.Pending -> "○"
+                            }
+                            val tint = when (item.state) {
+                                ChecklistState.Completed -> Positive
+                                ChecklistState.InProgress -> MaterialTheme.colorScheme.primary
+                                ChecklistState.Pending -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(badge, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = tint, modifier = Modifier.width(18.dp))
+                            Text(
+                                item.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (item.state == ChecklistState.InProgress) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (item.state == ChecklistState.Completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Antigravity prompt-cache warmth countdown, manual warmup button, and auto-warmup toggle (#214). */
+@Composable
+private fun AntigravityCacheBar(model: AppModel, s: Session) {
+    val scope = rememberCoroutineScope()
+    val cs = s.cacheStatus
+    val expEpochSec = remember(cs?.expiresAt) {
+        cs?.expiresAt?.takeIf { it.isNotEmpty() }?.let { runCatching { Instant.parse(it).epochSecond }.getOrNull() } ?: 0L
+    }
+    var nowEpochSec by remember(expEpochSec) { mutableStateOf(Instant.now().epochSecond) }
+    var warming by remember(s.sessionId) { mutableStateOf(false) }
+
+    LaunchedEffect(expEpochSec) {
+        while (expEpochSec > Instant.now().epochSecond) {
+            nowEpochSec = Instant.now().epochSecond
+            delay(1_000)
+        }
+        nowEpochSec = Instant.now().epochSecond
+    }
+
+    val remSec = (expEpochSec - nowEpochSec).coerceAtLeast(0L)
+    val warmNow = remSec > 0L || cs?.warmth?.let { it.contains("warm", ignoreCase = true) || it.contains("hot", ignoreCase = true) } == true
+    val statusWord = when {
+        remSec > 0L -> {
+            val clock = String.format(Locale.US, "%02d:%02d", remSec / 60, remSec % 60)
+            t("Cache warm · $clock", "缓存保鲜 · $clock")
+        }
+        warmNow -> t("Cache warm", "缓存热态")
+        cs != null && (cs.contextTokens > 0 || cs.warmth.contains("cold", ignoreCase = true) || cs.warmth.contains("cool", ignoreCase = true)) -> t("Cache cooled", "缓存已冷却")
+        else -> t("Prompt cache", "提示词缓存")
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            statusWord,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (warmNow) Positive else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        PlainButton(
+            onClick = {
+                if (warming) return@PlainButton
+                warming = true
+                scope.launch {
+                    val err = model.warmSessionCache(s)
+                    warming = false
+                    model.say(err ?: t("Cache warmed", "已完成一次缓存预热"))
+                }
+            },
+            enabled = !warming,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(if (warming) t("Warming…", "预热中…") else t("Warm once", "预热一次"), style = MaterialTheme.typography.labelSmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(t("Auto warmup", "自动预热"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IosSwitch(
+                checked = cs?.autoWarmup == true,
+                onCheckedChange = { on ->
+                    scope.launch {
+                        model.setSessionAutoWarmup(s, on)?.let(model::say)
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** The box under the owner's own session (工单 #91/#92, #218): data-driven Model, Effort, and Mode controls. */
 @Composable
 private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
-    // Its model, as the agent's models list it (工单 #98 补充): another one picked here, the next message starts a new
-    // conversation on it (工单 #67 rule 4), said before and after; never locked to the one it began with.
     val world by model.world.collectAsState()
-    // Antigravity's models: as its sessions offered them (工单 #187 返修, #203).
     val a = withCatalogModels(world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent })
-    val runs = listedModel(s.model, a?.models.orEmpty())
-    var chosen by remember(s.sessionId, runs) { mutableStateOf(runs) }
+    val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
+    val runsModel = listedModel(s.model, a?.models.orEmpty())
+    val runsEffort = s.effort
+    val runsMode = s.mode
+    var chosenModel by remember(s.sessionId, runsModel) { mutableStateOf(runsModel) }
+    var chosenEffort by remember(s.sessionId, runsEffort) { mutableStateOf(runsEffort) }
+    var chosenMode by remember(s.sessionId, runsMode) { mutableStateOf(runsMode) }
     var key by remember(s.sessionId) { mutableStateOf(UUID.randomUUID().toString()) }
-    val other = chosen != runs
+
+    val canLiveMode = (a?.capabilities?.selectMode ?: (s.agent != DSH_AGENT)) && s.agent != DSH_AGENT
+    val modeNeedsFollowOn = chosenMode != runsMode && (!canLiveMode || chosenMode.isEmpty())
+    val other = (chosenModel != runsModel) || (chosenEffort != runsEffort) || modeNeedsFollowOn
+
+    val permission = modeChoice(s.agent, chosenMode, project, a?.modes.orEmpty())
+    val ownMode = a?.own?.mode.orEmpty().let { id -> if (id.isEmpty()) "" else modeLabel(s.agent, a?.modes?.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id)) }
+    val modeOptions = if (a != null && a.modes.isNotEmpty()) {
+        listOf(ParamOption("", permission.defaultLabel ?: if (ownMode.isNotEmpty()) t("Default · $ownMode", "默认 · $ownMode") else t("Default mode", "默认模式"))) +
+            a.modes.map { ParamOption(it.id, modeLabel(s.agent, it)) }
+    } else emptyList()
+    val modeTitle = if (a?.modes.orEmpty().any { isDSHPreset(it.id) } || usesPermissionPresets(s.agent)) t("Permission", "权限") else t("Mode", "模式")
+    val caution = permission.above != null || chosenMode == "danger-full-access" || chosenMode == "bypassPermissions"
+    val effortWhy = if (chosenModel.isNotEmpty() && a?.models.orEmpty().any { it.efforts.isNotEmpty() }) {
+        t("The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it", "所选模型不分推理强度：要调强度，先在「模型」里换一个分强度的模型")
+    } else null
+
     fun send() {
         if (state == ComposerState.Sending || (text.isBlank() && attach.files.isEmpty())) return
         state = ComposerState.Sending
         scope.launch {
             if (other) {
-                model.converse(s.machineId, s.agent, null, ConvParams(s.projectId, chosen), text, key, attach.wire()).fold({ n ->
+                model.converse(s.machineId, s.agent, null, ConvParams(s.projectId, chosenModel, chosenEffort, chosenMode), text, key, attach.wire()).fold({ n ->
                     model.chooseConversation("m:${s.machineId}/${s.agent}", n.sessionId)
                     text = ""; attach.clear(); key = UUID.randomUUID().toString(); state = ComposerState.Idle
-                    model.say(t("New conversation: you changed the model", "已开新对话：换了模型"))
+                    model.say(t("Started follow-on session with new parameters", "已按新参数开启接续会话"))
                     open(n.sessionId)
                 }, { e -> state = ComposerState.Failed(e.message.orEmpty()) { send() } })
                 return@launch
@@ -331,6 +641,17 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             text = ""; attach.clear(); state = ComposerState.Idle
         }
     }
+
+    val why = when {
+        other && permission.above != null -> ComposerWhy("${permission.above} · ${t("Parameters changed: the next message starts a follow-on session", "将按新参数开启接续会话")}", warn = true)
+        other -> ComposerWhy(t("Parameters changed: the next message starts a follow-on session", "将按新参数开启接续会话"))
+        permission.above != null -> ComposerWhy(permission.above, warn = true)
+        else -> null
+    }
+
+    val canPickModel = a != null && (a.models.isNotEmpty() || a.allModels) && (a.capabilities?.let { it.selectModel || it.switchModelInSession } ?: true)
+    val efforts = modelEfforts(a, chosenModel)
+
     Composer(
         text, { text = it; if (state is ComposerState.Failed) state = ComposerState.Idle }, { send() },
         t("Message to ${agentTitle(s.agent)}", "发给 ${agentTitle(s.agent)} 的消息"), state,
@@ -341,19 +662,35 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             if (isLive(s)) SlashCommand("stop", t("Interrupt this turn", "打断这一轮")) { scope.launch { model.interrupt(s) } } else null,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
-        why = if (other) ComposerWhy(t("You changed the model: the next message starts a new conversation", "换了模型：下一条会开新对话")) else null,
-        // Its model, to pick where the agent lets Aide (the desktop's); the effort it runs with, told (工单 #203: icons,
-        // their words in a sheet).
+        why = why,
         chips = {
-            if (a != null && a.models.isNotEmpty() && (a.capabilities?.let { it.selectModel || it.switchModelInSession } ?: true)) {
+            if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ModelControl(s.agent, a, chosen, ranHere = true) { chosen = it }
-                    if (s.effort.isNotEmpty()) EffortControl(s.agent, listOf(s.effort), s.effort, onChange = null)
+                    if (canPickModel) {
+                        ModelControl(s.agent, a, chosenModel, ranHere = true) {
+                            chosenModel = it
+                            chosenEffort = effortFor(a, it, chosenEffort)
+                        }
+                    } else {
+                        Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) { chosenEffort = it }
+                    if (modeOptions.isNotEmpty()) {
+                        ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
+                            chosenMode = nextMode
+                            if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
+                                scope.launch {
+                                    val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
+                                    model.say(model.setMode(s, nextMode) ?: t("Mode is now $label", "权限档已改为 $label"))
+                                }
+                            }
+                        }
+                    }
                 }
             } else Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
         telemetry = {
-            ComposerTelemetryBar(agent = a, modelId = chosen, session = if (other) null else s, feedTelemetry = if (other) null else feedTel)
+            ComposerTelemetryBar(agent = a, modelId = chosenModel, session = if (other) null else s, feedTelemetry = if (other) null else feedTel, model = model, machineId = s.machineId)
         },
     )
 }
@@ -466,27 +803,79 @@ private fun SwitchSheet(model: AppModel, s: Session, open: (String) -> Unit, clo
     }
 }
 
-/** The session's settings (工单 #90): who started it, which agent on which machine, in which project, with what. */
+/** The session's settings (工单 #90, #208, #210): who started it, which agent on which machine, in which project, with what. */
 @Composable
-private fun SettingsSheet(model: AppModel, s: Session, close: () -> Unit) {
+private fun SettingsSheet(model: AppModel, s: Session, onOpenStats: (() -> Unit)? = null, close: () -> Unit) {
     val world by model.world.collectAsState()
     IosSheet(onDismissRequest = close, title = t("Session settings", "会话设置")) {
-        GroupRows(
-            listOf(
-                t("Started by", "发起") to world.senderName(s),
-                t("Agent", "执行") to agentTitle(s.agent),
-                t("Machine", "机器") to world.machineName(s.machineId),
-                t("Project", "项目") to (world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }?.title() ?: s.projectId),
-                t("Model", "模型") to sessionParams(s),
-            ),
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        ) { (k, v) ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                Text(k, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.bodyLarge)
-                Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            GroupRows(
+                listOf(
+                    t("Started by", "发起") to world.senderName(s),
+                    t("Agent", "执行") to agentTitle(s.agent),
+                    t("Machine", "机器") to world.machineName(s.machineId),
+                    t("Project", "项目") to (world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }?.title() ?: s.projectId),
+                    t("Model", "模型") to sessionParams(s),
+                ),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+            ) { (k, v) ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                    Text(k, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.bodyLarge)
+                    Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
+            if (onOpenStats != null) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().aideCard().rowPress(onOpenStats).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t("Session Stats", "会话细账"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Chevron()
+                    }
+                }
+            }
+            if (s.agent != DSH_AGENT) {
+                AutoAllowRow(model, s)
+            }
+            ModeRow(model, s, world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent }?.modes.orEmpty())
         }
-        ModeRow(model, s, world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent }?.modes.orEmpty())
+    }
+}
+
+/** Session-level ACP auto-allow selector (#210): Off / Read-only / Session similar. */
+@Composable
+private fun AutoAllowRow(model: AppModel, s: Session) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    val archived = s.status == SessionStatus.ARCHIVED
+    val current = normalizeAutoAllow(s.acpAutoAllow)
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        Column(Modifier.fillMaxWidth().aideCard().then(if (!archived) Modifier.rowPress { open = true } else Modifier).padding(horizontal = 16.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Auto-allow", "自动放行"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Text(autoAllowLabel(current), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!archived) {
+                    HSpace(4)
+                    Chevron()
+                }
+            }
+            Text(
+                t("Automatically approve low-risk read-only or repeated similar tool calls in this session.", "在本会话内自动放行低风险只读调用或已确认过的同类工具调用。"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IosMenu(open, { open = false }, autoAllowOptions().map { (id, label) ->
+            MenuEntry(label, checked = id == current) {
+                open = false
+                if (id != current) {
+                    scope.launch {
+                        model.say(model.setSessionAutoAllow(s, id) ?: t("Auto-allow is now $label", "自动放行已改为 $label"))
+                    }
+                }
+            }
+        })
     }
 }
 
@@ -504,7 +893,7 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     val fixed = s.agent == DSH_AGENT
-    val archived = s.status == io.aide.android.api.SessionStatus.ARCHIVED
+    val archived = s.status == SessionStatus.ARCHIVED
     val can = !fixed && !archived && modes.isNotEmpty()
     fun name(id: String) = if (id.isEmpty()) t("Default", "默认") else modeLabel(s.agent, modes.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id))
     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)) {
@@ -542,10 +931,21 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
  * those sent from Aide are marked so.
  */
 @Composable
-internal fun ItemView(item: Item, starter: String = "", dsh: Boolean = false, names: Map<String, String> = emptyMap(), agent: String = "") {
+internal fun ItemView(
+    item: Item,
+    starter: String = "",
+    dsh: Boolean = false,
+    names: Map<String, String> = emptyMap(),
+    agent: String = "",
+    onBranchHere: (() -> Unit)? = null,
+    onEditAndBranch: ((String) -> Unit)? = null,
+    onRescue: (() -> Unit)? = null,
+) {
     val pad = Modifier.padding(horizontal = 12.dp)
     when (item) {
         is Item.User -> Column(pad.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            var editing by remember(item.key) { mutableStateOf(false) }
+            var draftText by remember(item.key, item.text) { mutableStateOf(item.text) }
             val by = when {
                 dsh -> when (item.from) {
                     "owner" -> t("Sent from Aide", "经 Aide 发送")
@@ -562,8 +962,55 @@ internal fun ItemView(item: Item, starter: String = "", dsh: Boolean = false, na
             val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
             if (item.files.isNotEmpty()) SentFiles(item.files)
-            if (item.text.isNotEmpty()) Surface(color = aide.bubble, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp)) {
-                SelectionContainer { Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble) }
+            if (editing && onEditAndBranch != null) {
+                Column(Modifier.widthIn(max = 330.dp).aideCard().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draftText,
+                        onValueChange = { draftText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        PlainButton(onClick = { editing = false; draftText = item.text }) {
+                            Text(t("Cancel", "取消"))
+                        }
+                        FilledButton(
+                            onClick = {
+                                val trimmed = draftText.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    editing = false
+                                    onEditAndBranch(trimmed)
+                                }
+                            },
+                            enabled = draftText.isNotBlank(),
+                        ) {
+                            Text(t("Resend in New Branch", "在新分支重发"))
+                        }
+                    }
+                }
+            } else {
+                if (item.text.isNotEmpty()) Surface(color = aide.bubble, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp)) {
+                    SelectionContainer { Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble) }
+                }
+                if (!dsh && (onEditAndBranch != null || onBranchHere != null)) {
+                    Row(Modifier.padding(top = 2.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onEditAndBranch != null && item.text.isNotEmpty()) {
+                            Text(
+                                t("Edit & Branch", "原位编辑"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.dimPress { draftText = item.text; editing = true },
+                            )
+                        }
+                        if (onBranchHere != null) {
+                            Text(
+                                t("Branch here", "从此轮分支"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.dimPress(onClick = onBranchHere),
+                            )
+                        }
+                    }
+                }
             }
         }
         is Item.Agent -> Column(pad) {
@@ -593,12 +1040,57 @@ internal fun ItemView(item: Item, starter: String = "", dsh: Boolean = false, na
             )
             if (r.note.isNotBlank()) MarkdownText(r.note)
         }
-        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent)
-        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent)
+        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
+        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
         is Item.Rollback -> Text(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        is Item.Rescued -> {
+            val r = item.info
+            Surface(color = aide.card, shape = RoundedCornerShape(Radius.Lg), modifier = pad.fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val src = r.fromTitle.ifEmpty { r.fromSessionId.take(12) }
+                    Text(
+                        t("Rescued from “$src” · ${r.recoveredTurns} turn(s) recovered", "已从「$src」救援恢复 · 提取了 ${r.recoveredTurns} 轮上下文"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Positive,
+                    )
+                    if (r.modifiedFiles.isNotEmpty()) {
+                        Text(
+                            t("Modified files: ${r.modifiedFiles.joinToString(", ")}", "已改动文件：${r.modifiedFiles.joinToString("、")}"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (r.recoveredItems.isNotEmpty()) {
+                        Text(
+                            t("Recovered: ${r.recoveredItems.joinToString(", ")}", "已恢复：${r.recoveredItems.joinToString("、")}"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (r.missingItems.isNotEmpty()) {
+                        Text(
+                            t("Missing: ${r.missingItems.joinToString(", ")}", "未恢复：${r.missingItems.joinToString("、")}"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Warning,
+                        )
+                    }
+                }
+            }
+        }
+        is Item.Warmup -> {
+            val w = item.info
+            val kind = if (w.auto) t("Auto cache warmup", "自动缓存预热") else t("Cache warmup", "手动缓存预热")
+            val detail = when {
+                w.error.isNotEmpty() -> t("failed: ${w.error}", "失败：${w.error}")
+                w.hit -> t("hit (${tokensText(w.usage?.cacheReadTokens ?: 0)} read)", "命中（读取 ${tokensText(w.usage?.cacheReadTokens ?: 0)}）")
+                else -> t("done", "完成")
+            }
+            Text("$kind · $detail", pad, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -626,11 +1118,11 @@ private fun resolutionText(r: String) = when (r) {
 }
 
 /**
- * Fluent error card (工单 #105 / #106): 16dp card with 3dp red left bar, clear headline + advice,
- * raw provider message collapsed under Details.
+ * Fluent error card (工单 #105 / #106, #211): 16dp card with 3dp red left bar, clear headline + advice,
+ * raw provider message collapsed under Details, and optional one-click Rescue button.
  */
 @Composable
-private fun FailureView(kind: String, provider: String, raw: String, agent: String) {
+private fun FailureView(kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val who = agent.ifEmpty { t("The agent", "agent") }
@@ -640,6 +1132,13 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
             Text(failureHeadline(kind, who, provider), color = aide.redText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             failureAdvice(kind, who, provider).takeIf { it.isNotEmpty() && (toldApart(kind) || raw.isNotBlank()) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (onRescue != null) {
+                Row(Modifier.padding(top = 2.dp)) {
+                    TintedButton(onClick = onRescue, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
+                        Text(t("Rescue Session", "救援恢复"))
+                    }
+                }
             }
             if (raw.isNotBlank()) {
                 Row(Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -666,6 +1165,7 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
 private fun ToolsView(item: Item.Tools) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, Motion.snappy(), label = "chevron")
+    val groupTrace = item.calls.firstNotNullOfOrNull { autoAllowTraceLabel(it.reason) }
     // One quiet row until opened, as on the desktop: a fill a step above the page, the calls folding out under it.
     Surface(
         color = aide.fill, shape = RoundedCornerShape(Radius.Lg),
@@ -676,15 +1176,23 @@ private fun ToolsView(item: Item.Tools) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
-                if (item.calls.size == 1 && first.line.isNotEmpty()) {
-                    Text(first.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(first.line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
-                    Text(
-                        if (item.calls.size == 1) first.name else t("${item.calls.size} tool calls", "${item.calls.size} 次工具调用") + " · ${item.calls.last().name}",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                Box(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.calls.size == 1 && first.line.isNotEmpty()) {
+                            Text(first.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(first.line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            Text(
+                                if (item.calls.size == 1) first.name else t("${item.calls.size} tool calls", "${item.calls.size} 次工具调用") + " · ${item.calls.last().name}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (groupTrace != null) {
+                    HSpace(6)
+                    Text(groupTrace, style = MaterialTheme.typography.labelSmall, color = Positive, maxLines = 1)
                 }
             }
             AnimatedVisibility(
@@ -701,6 +1209,9 @@ private fun ToolsView(item: Item.Tools) {
                                 Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(c.line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
+                        }
+                        autoAllowTraceLabel(c.reason)?.let { trace ->
+                            Text(trace, style = MaterialTheme.typography.labelSmall, color = Positive)
                         }
                         // The raw arguments, under the line, when the line is not all they say (#37), in the same block as the result.
                         if (c.summary.isNotBlank() && c.summary != c.line) {

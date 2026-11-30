@@ -49,8 +49,8 @@ export function confirmRollback(st: Store, sessionId: string, title: string, to:
  * Opens the sheet that forks a new session from the end of turn `turn` (0: the session's base), its first message
  * `prompt` (the next turn's, to edit); the session forked from is not changed.
  */
-export function confirmFork(st: Store, sessionId: string, turn: number, prompt: string) {
-  st.set({ sheet: { kind: "fork", sessionId, turn, prompt } });
+export function confirmFork(st: Store, sessionId: string, turn: number, prompt: string, shareWorkspace = false) {
+  st.set({ sheet: { kind: "fork", sessionId, turn, prompt, shareWorkspace } });
 }
 
 export function copySessionId(st: Store, s: Session) {

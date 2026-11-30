@@ -53,14 +53,40 @@ export function formatTokPerSec(rate: number): string {
   return rate >= 100 ? String(Math.round(rate)) : rate.toFixed(1);
 }
 
+/** Formats a protobuf Timestamp as 24-hour local HH:MM for quota update labels (工单 #217). */
+export function formatUsageClock(ts: { seconds: bigint; nanos: number } | undefined): string {
+  if (!ts || ts.seconds <= 0n) return "";
+  return new Date(Number(ts.seconds) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+}
+
+/** Formats remaining cache seconds as M:SS (工单 #214). */
+export function formatCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, "0")}`;
+}
+
 function tsMs(ts: { seconds: bigint; nanos: number } | undefined): number {
   if (!ts) return 0;
   return Number(ts.seconds) * 1000 + Math.round(ts.nanos / 1_000_000);
 }
 
-/** Resolves the effective model's context window from AgentStatus + catalog models (or [1m] suffix when known). */
+function fallbackModelContextWindow(modelId: string): number {
+  const s = modelId.trim();
+  if (!s) return 0;
+  if (/\[1m\]$/i.test(s)) return 1_000_000;
+  const normalized = s.replace(/^\[\s*"[^"]*"\s*,\s*"([^"]*)"\s*\]$/, "$1").toLowerCase();
+  const base = normalized.split(/[/:]/).pop() ?? normalized;
+  if (base.startsWith("gemini") || normalized.startsWith("gemini")) return 1_000_000;
+  if (base.startsWith("claude") || normalized.startsWith("claude")) return 200_000;
+  if (base.startsWith("deepseek") || normalized.startsWith("deepseek")) return 128_000;
+  return 0;
+}
+
+/** Resolves the effective model's context window from AgentStatus + catalog models (or [1m] / family fallback when 0, 工单 #218). */
 export function resolveContextWindow(agent: AgentStatus | undefined, modelId = "", sessionModel = ""): number {
-  if (!agent) return /\[1m\]$/i.test(modelId || sessionModel) ? 1_000_000 : 0;
+  if (!agent) return fallbackModelContextWindow(modelId || sessionModel);
   let models = agent.models ?? [];
   let fallbackOwn = agent.own?.model ?? "";
   if (models.length === 0 && agent.modelCatalogs?.length) {
@@ -75,10 +101,13 @@ export function resolveContextWindow(agent: AgentStatus | undefined, modelId = "
   if (target) {
     const found = models.find((m) => m.id === target || m.resolved === target);
     if (found && found.contextWindow > 0) return found.contextWindow;
-  } else if (models.length > 0 && models[0].contextWindow > 0) {
-    return models[0].contextWindow;
+    const fb = fallbackModelContextWindow(found?.resolved || target);
+    if (fb > 0) return fb;
+  } else if (models.length > 0) {
+    if (models[0].contextWindow > 0) return models[0].contextWindow;
+    const fb = fallbackModelContextWindow(models[0].resolved || models[0].id);
+    if (fb > 0) return fb;
   }
-  if (/\[1m\]$/i.test(target)) return 1_000_000;
   return 0;
 }
 

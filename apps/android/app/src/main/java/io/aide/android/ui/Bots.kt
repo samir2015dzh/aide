@@ -224,7 +224,7 @@ fun RemoveBotDialog(model: AppModel, b: Bot, machine: String, close: () -> Unit)
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (Persona) -> Unit, openDevices: () -> Unit = {}, openOwn: (OwnEntry) -> Unit = {}, openSettings: () -> Unit = {}, openRoom: (io.aide.android.api.Room) -> Unit = {}, back: () -> Unit) {
+fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (Persona) -> Unit, openDevices: () -> Unit = {}, openOwn: (OwnEntry) -> Unit = {}, openSettings: () -> Unit = {}, openRoom: (io.aide.android.api.Room) -> Unit = {}, openSearchHit: (io.aide.android.api.AntigravitySearchHitEntry) -> Unit = {}, back: () -> Unit) {
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
@@ -285,7 +285,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                 if (peerShadows.isNotEmpty()) peerShadowItems(peerShadows, openRoom)
                 if (chat != null) chatItems(model, chat, b, directRooms)
                 if (conv != null) conversationItems(model, conv, b, openSession)
-                if (own != null && m != null) ownSessionItems(own, b, m.machineName, openOwn)
+                if (own != null && m != null) ownSessionItems(own, b, m.machineName, openOwn, model = model, openSearchHit = openSearchHit)
             }
             if (conv != null && m != null) ConversationComposer(model, conv, b, m)
             if (chat != null) ChatCompose(model, chat, b)
@@ -470,8 +470,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     // Antigravity's models: as its sessions offered them, each with its efforts (工单 #187 返修, #203).
     val a = withCatalogModels(m.status?.agents?.firstOrNull { it.name == b.agent })
     val base = cur?.let { paramsOf(it, a?.models.orEmpty()) } ?: ConvParams(persona?.projectId?.ifEmpty { null } ?: projects.firstOrNull()?.projectId.orEmpty(), persona?.model.orEmpty(), persona?.effort.orEmpty(), persona?.mode.orEmpty())
-    // Again once it says the model it runs (工单 #99: read back as it starts), so that is no change.
-    LaunchedEffect(cur?.sessionId, c.chosen, cur?.model) { c.params = base }
+    // Again once it says the model/effort/mode it runs (工单 #99, #218: read back as it starts), so that is no change.
+    LaunchedEffect(cur?.sessionId, c.chosen, cur?.model, cur?.effort, cur?.mode) { c.params = base }
     val p = c.params ?: base
     var text by rememberSaveable(b.key) { mutableStateOf("") }
     var key by rememberSaveable(b.key) { mutableStateOf(UUID.randomUUID().toString()) }
@@ -523,6 +523,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         cur != null && changed.isNotEmpty() -> ComposerWhy(t("You changed the ${changed.joinToString(", ") { names[it]!! }}: the next message starts a new conversation", "换了${changed.joinToString("、") { names[it]!! }}：下一条会开新对话"))
         else -> null
     }
+    val modeTitle = if (a?.modes.orEmpty().any { io.aide.android.model.isDSHPreset(it.id) } || io.aide.android.model.usesPermissionPresets(b.agent)) t("Permission", "权限") else t("Mode", "模式")
     Composer(
         text, { text = it; if (c.state is ComposerState.Done || c.state is ComposerState.Failed) c.state = ComposerState.Idle }, { send() },
         t("Message ${b.name}", "给 ${b.name} 发消息"), c.state,
@@ -542,10 +543,10 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
             ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
             // The model left at its default takes its default model's efforts (工单 #180 C), not none.
             EffortControl(b.agent, modelEfforts(a, p.model), p.effort, effortWhy) { c.params = p.copy(effort = it) }
-            ModeControl(b.agent, if (io.aide.android.model.usesPermissionPresets(b.agent)) t("Permission", "权限") else t("Mode", "模式"), p.mode, modeOptions, caution) { c.params = p.copy(mode = it) }
+            ModeControl(b.agent, modeTitle, p.mode, modeOptions, caution) { c.params = p.copy(mode = it) }
         },
         telemetry = {
-            ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur)
+            ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur, model = model, machineId = m.machineId)
         },
     )
 }

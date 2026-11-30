@@ -286,3 +286,8 @@
 .u-tip .u-parts{display:grid;grid-template-columns:auto auto;gap:1px 14px;margin-top:4px;padding-top:4px;border-top:.5px solid color-mix(in srgb,var(--win) 25%,transparent)}
 .u-tip .u-parts>span{display:contents}
 .u-tip .u-parts em{font-style:normal;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.u-burns{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.u-burn-row{flex-wrap:wrap}
+.u-burn-t{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
+.u-burn-t span{color:var(--l2);font-size:12px}
+

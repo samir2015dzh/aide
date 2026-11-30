@@ -401,6 +401,9 @@ func (s *Store) SetProjectDSHPreset(id, preset string) (bool, error) {
 }
 
 func (s *Store) DeleteProject(id string) error {
+	if _, err := s.db.Exec(`DELETE FROM kv WHERE key=?`, projectAutoAllowKey(id)); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`DELETE FROM projects WHERE project_id=?`, id)
 	return err
 }
@@ -452,6 +455,10 @@ type sessionRow struct {
 	// Account is the agent's account it runs with, fixed when it starts
 	// (工单 #191): "" the system default.
 	Account string
+
+	// meta is auxiliary per-session state persisted in kv ("session_meta/<id>").
+	metaLoaded bool
+	meta       sessionMeta
 
 	// seenOnly: this write records only what the owner saw, which is not
 	// activity: updated_at stays, so lists keep their order (MarkSeen).
@@ -580,6 +587,9 @@ func (s *Store) DeleteSession(r *sessionRow) error {
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, insightsKey(r.ID)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, sessionMetaKey(r.ID)); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { agoText, codingAgentShort, livenessOf, sessionStateOf, stateLine } from "@aide/core";
+import {
+  agoText, codingAgentShort, codingAgentTitle, dateOf, livenessOf, sessionStateOf, silentBurnsOf, stateLine, tokensText, type SilentBurnEntry,
+} from "@aide/core";
 import { AgentLogo, Mark } from "@aide/ui";
+import { local } from "./api";
+import { Icon } from "./icons";
 import { useNow, useStore } from "./store";
 import { dispatchers, taskRows, type TaskRow } from "./tasks";
 import "./dsh/dsh.css";
@@ -21,9 +25,10 @@ export function useTaskRows(interval = 5_000): TaskRow[] {
   );
 }
 
-/** How many of the work handed out need a look (asks, failed, stalled, lost), for the sidebar. */
+/** How many of the work handed out need a look (asks, failed, stalled, lost, silent quota burns), for the sidebar. */
 export function useTaskLook(): number {
-  return useTaskRows(30_000).filter((r) => r.rank === 0).length;
+  const st = useStore();
+  return useTaskRows(30_000).filter((r) => r.rank === 0).length + silentBurnsOf(st.machines).length;
 }
 
 /**
@@ -35,9 +40,11 @@ export function useTaskLook(): number {
  */
 export function TasksPage() {
   const { t } = useTranslation("common");
+  const st = useStore();
   const now = useNow(5_000);
   const [only, setOnly] = useState("");
   const rows = useTaskRows();
+  const burns = useMemo(() => silentBurnsOf(st.machines), [st.machines]);
   const who = dispatchers(rows);
   const shown = only ? rows.filter((r) => r.dispatcherId === only) : rows;
   const counts = [0, 1, 2, 3].map((k) => shown.filter((r) => r.rank === k).length);
@@ -46,6 +53,16 @@ export function TasksPage() {
       <section className="dsh-view tasks" aria-label={t("tasks.title")}>
           <h1>{t("tasks.title")}</h1>
           <p className="dsh-note">{t("tasks.note")}</p>
+          {burns.length > 0 && (
+            <section className="tasks-burns" data-testid="tasks-silent-burns" aria-label={t("tasks.silentBurnHead")}>
+              <div className="sec-h">{t("tasks.silentBurnHead")}<span className="n">{burns.length}</span></div>
+              <ul className="held-list">
+                {burns.map((entry) => (
+                  <SilentBurnTaskRow key={entry.key} entry={entry} now={now} />
+                ))}
+              </ul>
+            </section>
+          )}
           {rows.length > 0 && (
             <p className="dsh-note" aria-label={t("tasks.summary")}>
               {[
@@ -71,7 +88,7 @@ export function TasksPage() {
             </div>
           )}
           {/* The same empty state as the overview's (工单 #140 P23): the mark at rest, what will show here. */}
-          {rows.length === 0 && (
+          {rows.length === 0 && burns.length === 0 && (
             <div className="wrest" role="status">
               <Mark size={34} className="wrest-mark" />
               <b>{t("tasks.none")}</b>
@@ -85,6 +102,57 @@ export function TasksPage() {
           </ul>
         </section>
       </div>
+  );
+}
+
+function SilentBurnTaskRow({ entry, now }: { entry: SilentBurnEntry; now: Date }) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
+  const { alert, machineName } = entry;
+  const title = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
+  const since = dateOf(alert.unattendedSince);
+  const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
+  const meta = [
+    codingAgentTitle(alert.agent || "antigravity"),
+    machineName,
+    t("tasks.burnMeta", { turns: alert.burnedTurns, tokens }),
+    alert.costUsd > 0 ? `~$${alert.costUsd.toFixed(4)}` : "",
+    since ? t("tasks.burnSince", { ago: agoText(since, now) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const stopNow = () => {
+    if (!alert.sessionId || busy) return;
+    setBusy(true);
+    void st
+      .run(() => local.interruptSession({ sessionId: alert.sessionId }), t("tasks.stopped", { title }))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <li className="dsh-row held-row task-burn-row" aria-label={title}>
+      <AgentLogo agent={alert.agent || "antigravity"} size={20} />
+      <div className="t">
+        <b>{title}</b>
+        <span>{meta}</span>
+        {alert.detail && <span className="dsh-msg">{alert.detail}</span>}
+      </div>
+      <div className="held-actions">
+        {alert.sessionId !== "" && (
+          <button type="button" className="btn sm primary" data-testid="task-burn-stop" disabled={busy} onClick={stopNow}>
+            <Icon name="stop" className="sm" />
+            {t("tasks.stopNow")}
+          </button>
+        )}
+        {alert.sessionId !== "" && (
+          <button type="button" className="btn sm" onClick={() => st.select(alert.sessionId)}>
+            {t("tasks.open")}
+          </button>
+        )}
+      </div>
+    </li>
   );
 }
 

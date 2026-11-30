@@ -109,6 +109,9 @@ const (
 	// LocalServiceSetAgentClientNameProcedure is the fully-qualified name of the LocalService's
 	// SetAgentClientName RPC.
 	LocalServiceSetAgentClientNameProcedure = "/aide.local.v1.LocalService/SetAgentClientName"
+	// LocalServiceSetAgentKickoffPackProcedure is the fully-qualified name of the LocalService's
+	// SetAgentKickoffPack RPC.
+	LocalServiceSetAgentKickoffPackProcedure = "/aide.local.v1.LocalService/SetAgentKickoffPack"
 	// LocalServiceListMachineReposProcedure is the fully-qualified name of the LocalService's
 	// ListMachineRepos RPC.
 	LocalServiceListMachineReposProcedure = "/aide.local.v1.LocalService/ListMachineRepos"
@@ -146,6 +149,15 @@ const (
 	// LocalServiceSetProjectPermissionProcedure is the fully-qualified name of the LocalService's
 	// SetProjectPermission RPC.
 	LocalServiceSetProjectPermissionProcedure = "/aide.local.v1.LocalService/SetProjectPermission"
+	// LocalServiceSetProjectAutoAllowProcedure is the fully-qualified name of the LocalService's
+	// SetProjectAutoAllow RPC.
+	LocalServiceSetProjectAutoAllowProcedure = "/aide.local.v1.LocalService/SetProjectAutoAllow"
+	// LocalServiceGetProjectIgnoreProcedure is the fully-qualified name of the LocalService's
+	// GetProjectIgnore RPC.
+	LocalServiceGetProjectIgnoreProcedure = "/aide.local.v1.LocalService/GetProjectIgnore"
+	// LocalServiceSetProjectIgnoreProcedure is the fully-qualified name of the LocalService's
+	// SetProjectIgnore RPC.
+	LocalServiceSetProjectIgnoreProcedure = "/aide.local.v1.LocalService/SetProjectIgnore"
 	// LocalServiceListClientsProcedure is the fully-qualified name of the LocalService's ListClients
 	// RPC.
 	LocalServiceListClientsProcedure = "/aide.local.v1.LocalService/ListClients"
@@ -217,6 +229,21 @@ const (
 	// LocalServiceSetSessionModeProcedure is the fully-qualified name of the LocalService's
 	// SetSessionMode RPC.
 	LocalServiceSetSessionModeProcedure = "/aide.local.v1.LocalService/SetSessionMode"
+	// LocalServiceSetSessionAutoAllowProcedure is the fully-qualified name of the LocalService's
+	// SetSessionAutoAllow RPC.
+	LocalServiceSetSessionAutoAllowProcedure = "/aide.local.v1.LocalService/SetSessionAutoAllow"
+	// LocalServiceRescueSessionProcedure is the fully-qualified name of the LocalService's
+	// RescueSession RPC.
+	LocalServiceRescueSessionProcedure = "/aide.local.v1.LocalService/RescueSession"
+	// LocalServiceWarmSessionCacheProcedure is the fully-qualified name of the LocalService's
+	// WarmSessionCache RPC.
+	LocalServiceWarmSessionCacheProcedure = "/aide.local.v1.LocalService/WarmSessionCache"
+	// LocalServiceSetSessionAutoWarmupProcedure is the fully-qualified name of the LocalService's
+	// SetSessionAutoWarmup RPC.
+	LocalServiceSetSessionAutoWarmupProcedure = "/aide.local.v1.LocalService/SetSessionAutoWarmup"
+	// LocalServiceGetSessionStatsProcedure is the fully-qualified name of the LocalService's
+	// GetSessionStats RPC.
+	LocalServiceGetSessionStatsProcedure = "/aide.local.v1.LocalService/GetSessionStats"
 	// LocalServiceStartSessionProcedure is the fully-qualified name of the LocalService's StartSession
 	// RPC.
 	LocalServiceStartSessionProcedure = "/aide.local.v1.LocalService/StartSession"
@@ -334,6 +361,9 @@ const (
 	// LocalServiceReadAntigravitySessionProcedure is the fully-qualified name of the LocalService's
 	// ReadAntigravitySession RPC.
 	LocalServiceReadAntigravitySessionProcedure = "/aide.local.v1.LocalService/ReadAntigravitySession"
+	// LocalServiceSearchAntigravitySessionsProcedure is the fully-qualified name of the LocalService's
+	// SearchAntigravitySessions RPC.
+	LocalServiceSearchAntigravitySessionsProcedure = "/aide.local.v1.LocalService/SearchAntigravitySessions"
 	// LocalServiceListAutomationsProcedure is the fully-qualified name of the LocalService's
 	// ListAutomations RPC.
 	LocalServiceListAutomationsProcedure = "/aide.local.v1.LocalService/ListAutomations"
@@ -456,6 +486,8 @@ type LocalServiceClient interface {
 	// The name Aide gives a coding agent on a machine for itself (工单 #187,
 	// aide.identity.v1.SetAgentClientName).
 	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
+	// Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
+	SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -488,6 +520,11 @@ type LocalServiceClient interface {
 	// Sets the DSH permission preset a project's DSH sessions start with
 	// unless one is chosen for the session (SetProjectPermission).
 	SetProjectPermission(context.Context, *v1.SetProjectPermissionRequest) (*v1.SetProjectPermissionResponse, error)
+	// Sets scoped read-only auto-allow for ACP workspace-write sessions in this project (工单 #210).
+	SetProjectAutoAllow(context.Context, *v1.SetProjectAutoAllowRequest) (*v1.SetProjectAutoAllowResponse, error)
+	// Reads or updates a project's .antigravityignore context ignore file (工单 #216).
+	GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v11.GetProjectIgnoreResponse, error)
+	SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v11.SetProjectIgnoreResponse, error)
 	// Agents.
 	ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error)
 	UpdateClient(context.Context, *v1.UpdateClientRequest) (*v1.UpdateClientResponse, error)
@@ -542,6 +579,12 @@ type LocalServiceClient interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
+	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
+	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
+	WarmSessionCache(context.Context, *v12.WarmSessionCacheRequest) (*v1.SessionResponse, error)
+	SetSessionAutoWarmup(context.Context, *v12.SetSessionAutoWarmupRequest) (*v1.SessionResponse, error)
+	GetSessionStats(context.Context, *v12.GetSessionStatsRequest) (*v12.AntigravitySessionStats, error)
 	// StartSession starts a session on one of the owner's machines as the
 	// owner (created_by "owner"): any project or GitHub repository and coding
 	// agent there, as aide.session.v1.SessionService.StartSession checks
@@ -633,6 +676,8 @@ type LocalServiceClient interface {
 	// One of them and a page of its conversation
 	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
+	// Cross-session full-text search across Antigravity sessions (工单 #208).
+	SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error)
 	// The owner's automations on the machines (工单 #189,
 	// aide.machine.v1.MachineAdminService.ListAutomations).
 	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
@@ -845,6 +890,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetAgentClientName")),
 			connect.WithClientOptions(opts...),
 		),
+		setAgentKickoffPack: connect.NewClient[v1.SetAgentKickoffPackRequest, v1.SetAgentKickoffPackResponse](
+			httpClient,
+			baseURL+LocalServiceSetAgentKickoffPackProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetAgentKickoffPack")),
+			connect.WithClientOptions(opts...),
+		),
 		listMachineRepos: connect.NewClient[v1.ListMachineReposRequest, v1.ListMachineReposResponse](
 			httpClient,
 			baseURL+LocalServiceListMachineReposProcedure,
@@ -921,6 +972,24 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceSetProjectPermissionProcedure,
 			connect.WithSchema(localServiceMethods.ByName("SetProjectPermission")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectAutoAllow: connect.NewClient[v1.SetProjectAutoAllowRequest, v1.SetProjectAutoAllowResponse](
+			httpClient,
+			baseURL+LocalServiceSetProjectAutoAllowProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetProjectAutoAllow")),
+			connect.WithClientOptions(opts...),
+		),
+		getProjectIgnore: connect.NewClient[v1.GetProjectIgnoreRequest, v11.GetProjectIgnoreResponse](
+			httpClient,
+			baseURL+LocalServiceGetProjectIgnoreProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetProjectIgnore")),
+			connect.WithClientOptions(opts...),
+		),
+		setProjectIgnore: connect.NewClient[v1.SetProjectIgnoreRequest, v11.SetProjectIgnoreResponse](
+			httpClient,
+			baseURL+LocalServiceSetProjectIgnoreProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetProjectIgnore")),
 			connect.WithClientOptions(opts...),
 		),
 		listClients: connect.NewClient[v1.ListClientsRequest, v1.ListClientsResponse](
@@ -1071,6 +1140,36 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceSetSessionModeProcedure,
 			connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionAutoAllow: connect.NewClient[v12.SetSessionAutoAllowRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionAutoAllowProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionAutoAllow")),
+			connect.WithClientOptions(opts...),
+		),
+		rescueSession: connect.NewClient[v1.RescueSessionRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceRescueSessionProcedure,
+			connect.WithSchema(localServiceMethods.ByName("RescueSession")),
+			connect.WithClientOptions(opts...),
+		),
+		warmSessionCache: connect.NewClient[v12.WarmSessionCacheRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceWarmSessionCacheProcedure,
+			connect.WithSchema(localServiceMethods.ByName("WarmSessionCache")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionAutoWarmup: connect.NewClient[v12.SetSessionAutoWarmupRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionAutoWarmupProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionAutoWarmup")),
+			connect.WithClientOptions(opts...),
+		),
+		getSessionStats: connect.NewClient[v12.GetSessionStatsRequest, v12.AntigravitySessionStats](
+			httpClient,
+			baseURL+LocalServiceGetSessionStatsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetSessionStats")),
 			connect.WithClientOptions(opts...),
 		),
 		startSession: connect.NewClient[v1.StartSessionRequest, v1.SessionResponse](
@@ -1319,6 +1418,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
 			connect.WithClientOptions(opts...),
 		),
+		searchAntigravitySessions: connect.NewClient[v1.SearchAntigravitySessionsRequest, v1.SearchAntigravitySessionsResponse](
+			httpClient,
+			baseURL+LocalServiceSearchAntigravitySessionsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SearchAntigravitySessions")),
+			connect.WithClientOptions(opts...),
+		),
 		listAutomations: connect.NewClient[v1.ListAutomationsRequest, v1.ListAutomationsResponse](
 			httpClient,
 			baseURL+LocalServiceListAutomationsProcedure,
@@ -1442,6 +1547,7 @@ type localServiceClient struct {
 	setAgentPaused                 *connect.Client[v1.SetAgentPausedRequest, v1.SetAgentPausedResponse]
 	setAgentCategory               *connect.Client[v1.SetAgentCategoryRequest, v1.SetAgentCategoryResponse]
 	setAgentClientName             *connect.Client[v1.SetAgentClientNameRequest, v1.SetAgentClientNameResponse]
+	setAgentKickoffPack            *connect.Client[v1.SetAgentKickoffPackRequest, v1.SetAgentKickoffPackResponse]
 	listMachineRepos               *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
 	listMachineFolders             *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
 	testMachineAgent               *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
@@ -1455,6 +1561,9 @@ type localServiceClient struct {
 	removeProject                  *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
 	renameProject                  *connect.Client[v1.RenameProjectRequest, v1.RenameProjectResponse]
 	setProjectPermission           *connect.Client[v1.SetProjectPermissionRequest, v1.SetProjectPermissionResponse]
+	setProjectAutoAllow            *connect.Client[v1.SetProjectAutoAllowRequest, v1.SetProjectAutoAllowResponse]
+	getProjectIgnore               *connect.Client[v1.GetProjectIgnoreRequest, v11.GetProjectIgnoreResponse]
+	setProjectIgnore               *connect.Client[v1.SetProjectIgnoreRequest, v11.SetProjectIgnoreResponse]
 	listClients                    *connect.Client[v1.ListClientsRequest, v1.ListClientsResponse]
 	updateClient                   *connect.Client[v1.UpdateClientRequest, v1.UpdateClientResponse]
 	renameClient                   *connect.Client[v1.RenameClientRequest, v1.RenameClientResponse]
@@ -1480,6 +1589,11 @@ type localServiceClient struct {
 	readToolOutput                 *connect.Client[v1.ReadToolOutputRequest, v12.ToolOutputChunk]
 	readAttachment                 *connect.Client[v12.ReadAttachmentRequest, v12.ReadAttachmentResponse]
 	setSessionMode                 *connect.Client[v12.SetSessionModeRequest, v1.SessionResponse]
+	setSessionAutoAllow            *connect.Client[v12.SetSessionAutoAllowRequest, v1.SessionResponse]
+	rescueSession                  *connect.Client[v1.RescueSessionRequest, v1.SessionResponse]
+	warmSessionCache               *connect.Client[v12.WarmSessionCacheRequest, v1.SessionResponse]
+	setSessionAutoWarmup           *connect.Client[v12.SetSessionAutoWarmupRequest, v1.SessionResponse]
+	getSessionStats                *connect.Client[v12.GetSessionStatsRequest, v12.AntigravitySessionStats]
 	startSession                   *connect.Client[v1.StartSessionRequest, v1.SessionResponse]
 	sendMessage                    *connect.Client[v1.SendMessageRequest, v1.SessionResponse]
 	interruptSession               *connect.Client[v1.InterruptSessionRequest, v1.SessionResponse]
@@ -1521,6 +1635,7 @@ type localServiceClient struct {
 	continueClaudeSession          *connect.Client[v1.ContinueClaudeSessionRequest, v11.ContinueClaudeSessionResponse]
 	listAntigravitySessions        *connect.Client[v1.ListAntigravitySessionsRequest, v1.ListAntigravitySessionsResponse]
 	readAntigravitySession         *connect.Client[v1.ReadAntigravitySessionRequest, v11.ReadAntigravitySessionResponse]
+	searchAntigravitySessions      *connect.Client[v1.SearchAntigravitySessionsRequest, v1.SearchAntigravitySessionsResponse]
 	listAutomations                *connect.Client[v1.ListAutomationsRequest, v1.ListAutomationsResponse]
 	saveAutomation                 *connect.Client[v1.SaveAutomationRequest, v11.SaveAutomationResponse]
 	deleteAutomation               *connect.Client[v1.DeleteAutomationRequest, v11.DeleteAutomationResponse]
@@ -1786,6 +1901,15 @@ func (c *localServiceClient) SetAgentClientName(ctx context.Context, req *v1.Set
 	return nil, err
 }
 
+// SetAgentKickoffPack calls aide.local.v1.LocalService.SetAgentKickoffPack.
+func (c *localServiceClient) SetAgentKickoffPack(ctx context.Context, req *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error) {
+	response, err := c.setAgentKickoffPack.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListMachineRepos calls aide.local.v1.LocalService.ListMachineRepos.
 func (c *localServiceClient) ListMachineRepos(ctx context.Context, req *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error) {
 	response, err := c.listMachineRepos.CallUnary(ctx, connect.NewRequest(req))
@@ -1897,6 +2021,33 @@ func (c *localServiceClient) RenameProject(ctx context.Context, req *v1.RenamePr
 // SetProjectPermission calls aide.local.v1.LocalService.SetProjectPermission.
 func (c *localServiceClient) SetProjectPermission(ctx context.Context, req *v1.SetProjectPermissionRequest) (*v1.SetProjectPermissionResponse, error) {
 	response, err := c.setProjectPermission.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetProjectAutoAllow calls aide.local.v1.LocalService.SetProjectAutoAllow.
+func (c *localServiceClient) SetProjectAutoAllow(ctx context.Context, req *v1.SetProjectAutoAllowRequest) (*v1.SetProjectAutoAllowResponse, error) {
+	response, err := c.setProjectAutoAllow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetProjectIgnore calls aide.local.v1.LocalService.GetProjectIgnore.
+func (c *localServiceClient) GetProjectIgnore(ctx context.Context, req *v1.GetProjectIgnoreRequest) (*v11.GetProjectIgnoreResponse, error) {
+	response, err := c.getProjectIgnore.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetProjectIgnore calls aide.local.v1.LocalService.SetProjectIgnore.
+func (c *localServiceClient) SetProjectIgnore(ctx context.Context, req *v1.SetProjectIgnoreRequest) (*v11.SetProjectIgnoreResponse, error) {
+	response, err := c.setProjectIgnore.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2110,6 +2261,51 @@ func (c *localServiceClient) ReadAttachment(ctx context.Context, req *v12.ReadAt
 // SetSessionMode calls aide.local.v1.LocalService.SetSessionMode.
 func (c *localServiceClient) SetSessionMode(ctx context.Context, req *v12.SetSessionModeRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionMode.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionAutoAllow calls aide.local.v1.LocalService.SetSessionAutoAllow.
+func (c *localServiceClient) SetSessionAutoAllow(ctx context.Context, req *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionAutoAllow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RescueSession calls aide.local.v1.LocalService.RescueSession.
+func (c *localServiceClient) RescueSession(ctx context.Context, req *v1.RescueSessionRequest) (*v1.SessionResponse, error) {
+	response, err := c.rescueSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// WarmSessionCache calls aide.local.v1.LocalService.WarmSessionCache.
+func (c *localServiceClient) WarmSessionCache(ctx context.Context, req *v12.WarmSessionCacheRequest) (*v1.SessionResponse, error) {
+	response, err := c.warmSessionCache.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionAutoWarmup calls aide.local.v1.LocalService.SetSessionAutoWarmup.
+func (c *localServiceClient) SetSessionAutoWarmup(ctx context.Context, req *v12.SetSessionAutoWarmupRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionAutoWarmup.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetSessionStats calls aide.local.v1.LocalService.GetSessionStats.
+func (c *localServiceClient) GetSessionStats(ctx context.Context, req *v12.GetSessionStatsRequest) (*v12.AntigravitySessionStats, error) {
+	response, err := c.getSessionStats.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2485,6 +2681,15 @@ func (c *localServiceClient) ReadAntigravitySession(ctx context.Context, req *v1
 	return nil, err
 }
 
+// SearchAntigravitySessions calls aide.local.v1.LocalService.SearchAntigravitySessions.
+func (c *localServiceClient) SearchAntigravitySessions(ctx context.Context, req *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error) {
+	response, err := c.searchAntigravitySessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListAutomations calls aide.local.v1.LocalService.ListAutomations.
 func (c *localServiceClient) ListAutomations(ctx context.Context, req *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {
 	response, err := c.listAutomations.CallUnary(ctx, connect.NewRequest(req))
@@ -2696,6 +2901,8 @@ type LocalServiceHandler interface {
 	// The name Aide gives a coding agent on a machine for itself (工单 #187,
 	// aide.identity.v1.SetAgentClientName).
 	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
+	// Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
+	SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -2728,6 +2935,11 @@ type LocalServiceHandler interface {
 	// Sets the DSH permission preset a project's DSH sessions start with
 	// unless one is chosen for the session (SetProjectPermission).
 	SetProjectPermission(context.Context, *v1.SetProjectPermissionRequest) (*v1.SetProjectPermissionResponse, error)
+	// Sets scoped read-only auto-allow for ACP workspace-write sessions in this project (工单 #210).
+	SetProjectAutoAllow(context.Context, *v1.SetProjectAutoAllowRequest) (*v1.SetProjectAutoAllowResponse, error)
+	// Reads or updates a project's .antigravityignore context ignore file (工单 #216).
+	GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v11.GetProjectIgnoreResponse, error)
+	SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v11.SetProjectIgnoreResponse, error)
 	// Agents.
 	ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error)
 	UpdateClient(context.Context, *v1.UpdateClientRequest) (*v1.UpdateClientResponse, error)
@@ -2782,6 +2994,12 @@ type LocalServiceHandler interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
+	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
+	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
+	WarmSessionCache(context.Context, *v12.WarmSessionCacheRequest) (*v1.SessionResponse, error)
+	SetSessionAutoWarmup(context.Context, *v12.SetSessionAutoWarmupRequest) (*v1.SessionResponse, error)
+	GetSessionStats(context.Context, *v12.GetSessionStatsRequest) (*v12.AntigravitySessionStats, error)
 	// StartSession starts a session on one of the owner's machines as the
 	// owner (created_by "owner"): any project or GitHub repository and coding
 	// agent there, as aide.session.v1.SessionService.StartSession checks
@@ -2873,6 +3091,8 @@ type LocalServiceHandler interface {
 	// One of them and a page of its conversation
 	// (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
 	ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error)
+	// Cross-session full-text search across Antigravity sessions (工单 #208).
+	SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error)
 	// The owner's automations on the machines (工单 #189,
 	// aide.machine.v1.MachineAdminService.ListAutomations).
 	ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error)
@@ -3081,6 +3301,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetAgentClientName")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSetAgentKickoffPackHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetAgentKickoffPackProcedure,
+		svc.SetAgentKickoffPack,
+		connect.WithSchema(localServiceMethods.ByName("SetAgentKickoffPack")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListMachineReposHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListMachineReposProcedure,
 		svc.ListMachineRepos,
@@ -3157,6 +3383,24 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetProjectPermissionProcedure,
 		svc.SetProjectPermission,
 		connect.WithSchema(localServiceMethods.ByName("SetProjectPermission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetProjectAutoAllowHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetProjectAutoAllowProcedure,
+		svc.SetProjectAutoAllow,
+		connect.WithSchema(localServiceMethods.ByName("SetProjectAutoAllow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceGetProjectIgnoreHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetProjectIgnoreProcedure,
+		svc.GetProjectIgnore,
+		connect.WithSchema(localServiceMethods.ByName("GetProjectIgnore")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetProjectIgnoreHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetProjectIgnoreProcedure,
+		svc.SetProjectIgnore,
+		connect.WithSchema(localServiceMethods.ByName("SetProjectIgnore")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListClientsHandler := connect.NewUnaryHandlerSimple(
@@ -3307,6 +3551,36 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetSessionModeProcedure,
 		svc.SetSessionMode,
 		connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionAutoAllowHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionAutoAllowProcedure,
+		svc.SetSessionAutoAllow,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionAutoAllow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceRescueSessionHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceRescueSessionProcedure,
+		svc.RescueSession,
+		connect.WithSchema(localServiceMethods.ByName("RescueSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceWarmSessionCacheHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceWarmSessionCacheProcedure,
+		svc.WarmSessionCache,
+		connect.WithSchema(localServiceMethods.ByName("WarmSessionCache")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionAutoWarmupHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionAutoWarmupProcedure,
+		svc.SetSessionAutoWarmup,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionAutoWarmup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceGetSessionStatsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetSessionStatsProcedure,
+		svc.GetSessionStats,
+		connect.WithSchema(localServiceMethods.ByName("GetSessionStats")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceStartSessionHandler := connect.NewUnaryHandlerSimple(
@@ -3555,6 +3829,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("ReadAntigravitySession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSearchAntigravitySessionsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSearchAntigravitySessionsProcedure,
+		svc.SearchAntigravitySessions,
+		connect.WithSchema(localServiceMethods.ByName("SearchAntigravitySessions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListAutomationsHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListAutomationsProcedure,
 		svc.ListAutomations,
@@ -3703,6 +3983,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceSetAgentCategoryHandler.ServeHTTP(w, r)
 		case LocalServiceSetAgentClientNameProcedure:
 			localServiceSetAgentClientNameHandler.ServeHTTP(w, r)
+		case LocalServiceSetAgentKickoffPackProcedure:
+			localServiceSetAgentKickoffPackHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineReposProcedure:
 			localServiceListMachineReposHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineFoldersProcedure:
@@ -3729,6 +4011,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRenameProjectHandler.ServeHTTP(w, r)
 		case LocalServiceSetProjectPermissionProcedure:
 			localServiceSetProjectPermissionHandler.ServeHTTP(w, r)
+		case LocalServiceSetProjectAutoAllowProcedure:
+			localServiceSetProjectAutoAllowHandler.ServeHTTP(w, r)
+		case LocalServiceGetProjectIgnoreProcedure:
+			localServiceGetProjectIgnoreHandler.ServeHTTP(w, r)
+		case LocalServiceSetProjectIgnoreProcedure:
+			localServiceSetProjectIgnoreHandler.ServeHTTP(w, r)
 		case LocalServiceListClientsProcedure:
 			localServiceListClientsHandler.ServeHTTP(w, r)
 		case LocalServiceUpdateClientProcedure:
@@ -3779,6 +4067,16 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionModeProcedure:
 			localServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionAutoAllowProcedure:
+			localServiceSetSessionAutoAllowHandler.ServeHTTP(w, r)
+		case LocalServiceRescueSessionProcedure:
+			localServiceRescueSessionHandler.ServeHTTP(w, r)
+		case LocalServiceWarmSessionCacheProcedure:
+			localServiceWarmSessionCacheHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionAutoWarmupProcedure:
+			localServiceSetSessionAutoWarmupHandler.ServeHTTP(w, r)
+		case LocalServiceGetSessionStatsProcedure:
+			localServiceGetSessionStatsHandler.ServeHTTP(w, r)
 		case LocalServiceStartSessionProcedure:
 			localServiceStartSessionHandler.ServeHTTP(w, r)
 		case LocalServiceSendMessageProcedure:
@@ -3861,6 +4159,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceListAntigravitySessionsHandler.ServeHTTP(w, r)
 		case LocalServiceReadAntigravitySessionProcedure:
 			localServiceReadAntigravitySessionHandler.ServeHTTP(w, r)
+		case LocalServiceSearchAntigravitySessionsProcedure:
+			localServiceSearchAntigravitySessionsHandler.ServeHTTP(w, r)
 		case LocalServiceListAutomationsProcedure:
 			localServiceListAutomationsHandler.ServeHTTP(w, r)
 		case LocalServiceSaveAutomationProcedure:
@@ -4012,6 +4312,10 @@ func (UnimplementedLocalServiceHandler) SetAgentClientName(context.Context, *v1.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentClientName is not implemented"))
 }
 
+func (UnimplementedLocalServiceHandler) SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentKickoffPack is not implemented"))
+}
+
 func (UnimplementedLocalServiceHandler) ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListMachineRepos is not implemented"))
 }
@@ -4062,6 +4366,18 @@ func (UnimplementedLocalServiceHandler) RenameProject(context.Context, *v1.Renam
 
 func (UnimplementedLocalServiceHandler) SetProjectPermission(context.Context, *v1.SetProjectPermissionRequest) (*v1.SetProjectPermissionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetProjectPermission is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetProjectAutoAllow(context.Context, *v1.SetProjectAutoAllowRequest) (*v1.SetProjectAutoAllowResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetProjectAutoAllow is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetProjectIgnore(context.Context, *v1.GetProjectIgnoreRequest) (*v11.GetProjectIgnoreResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetProjectIgnore is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetProjectIgnore(context.Context, *v1.SetProjectIgnoreRequest) (*v11.SetProjectIgnoreResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetProjectIgnore is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListClients(context.Context, *v1.ListClientsRequest) (*v1.ListClientsResponse, error) {
@@ -4162,6 +4478,26 @@ func (UnimplementedLocalServiceHandler) ReadAttachment(context.Context, *v12.Rea
 
 func (UnimplementedLocalServiceHandler) SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionMode is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionAutoAllow is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RescueSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) WarmSessionCache(context.Context, *v12.WarmSessionCacheRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.WarmSessionCache is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionAutoWarmup(context.Context, *v12.SetSessionAutoWarmupRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionAutoWarmup is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetSessionStats(context.Context, *v12.GetSessionStatsRequest) (*v12.AntigravitySessionStats, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetSessionStats is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) StartSession(context.Context, *v1.StartSessionRequest) (*v1.SessionResponse, error) {
@@ -4326,6 +4662,10 @@ func (UnimplementedLocalServiceHandler) ListAntigravitySessions(context.Context,
 
 func (UnimplementedLocalServiceHandler) ReadAntigravitySession(context.Context, *v1.ReadAntigravitySessionRequest) (*v11.ReadAntigravitySessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ReadAntigravitySession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SearchAntigravitySessions(context.Context, *v1.SearchAntigravitySessionsRequest) (*v1.SearchAntigravitySessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SearchAntigravitySessions is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListAutomations(context.Context, *v1.ListAutomationsRequest) (*v1.ListAutomationsResponse, error) {

@@ -417,7 +417,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	if p.DSHPresets { // known before any session
 		dump, err := dumpDSH(ctx, env, append([]string{bin}, append(pre, p.Args...)...))
 		if err == nil {
-			if ps, _ := parseDSHPresets(dump); ps != nil {
+			if ps, _ := parseDSHPresets(dump, env); ps != nil {
 				info.Modes, info.Own.Mode = ps.modes, ps.own
 			}
 		}
@@ -474,25 +474,34 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	}
 	// DSH's presets: a new session's is chosen as its process starts.
 	var presets *dshPresets
+	startMode := spec.Mode
 	if p.DSHPresets && spec.ResumeRef == "" {
 		err := dumpErr
 		if err == nil {
-			presets, err = parseDSHPresets(dump)
+			presets, err = parseDSHPresets(dump, spec.Env)
 		}
 		if err != nil && spec.Mode != "" {
 			return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("%s: mode %q: %v", p.Name(), spec.Mode, err))
 		}
-		if presets != nil && spec.Mode != "" {
-			more, file, err := dshPresetArgs(presets, spec.Mode, spec.TempDir)
-			if err != nil {
-				return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST, fmt.Sprintf("%s: mode %q: %v", p.Name(), spec.Mode, err))
+		if presets != nil {
+			chosenMode := spec.Mode
+			if chosenMode == "" && presets.fromDesktop {
+				chosenMode = presets.own
 			}
-			defer os.Remove(file) // read as the process starts, before it answers
-			args = append(args, more...)
-			spec.Mode = "" // not set over ACP
+			startMode = cmp.Or(chosenMode, presets.own)
+			if chosenMode != "" {
+				more, file, err := dshPresetArgs(presets, chosenMode, spec.TempDir)
+				if err != nil {
+					return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST, fmt.Sprintf("%s: mode %q: %v", p.Name(), chosenMode, err))
+				}
+				defer os.Remove(file) // read as the process starts, before it answers
+				args = append(args, more...)
+				spec.Mode = "" // not set over ACP
+			}
 		}
 	}
 	// The mode Aide's own gate enforces, changed while it runs (工单 #170).
+	origGate := spec.Gate
 	var live *atomic.Value
 	if p.Name() == "antigravity" {
 		live = &atomic.Value{}
@@ -509,8 +518,11 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		return nil, err
 	}
 	s := &session{name: p.Name(), proc: proc, events: make(chan provider.Event, 256), pending: map[int64]func(rpcResult){},
-		gate: spec.Gate, ctx: ctx, known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
+		gate: spec.Gate, origGate: origGate, workDir: spec.WorkDir, startMode: startMode, ctx: ctx,
+		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
+		sessionAllowed: map[string]bool{}, perms: map[string]pendingPerm{},
 		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets}
+	s.SetAutoAllow(spec.ACPAutoAllow)
 	if p.Name() == "antigravity" {
 		key := modelContext(bin, spec.Env)
 		scope := spec.ModelScope
@@ -544,9 +556,10 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 			return fail(provider.Fail(sessionv1.FailureKind_FAILURE_KIND_AUTH, fmt.Sprintf("authenticate (%s): %v; run `%s` once as this user to log in", m, err, p.Command)))
 		}
 	}
-	// The session/new, /resume or /load result (it says the session's
+	// The session/new, /fork, /resume or /load result (it says the session's
 	// configuration).
 	var res json.RawMessage
+	var forkNative bool
 	servers := []any{}
 	for _, m := range spec.MCPServers {
 		env := []any{}
@@ -559,18 +572,34 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	caps := init.AgentCapabilities
 	switch {
 	case spec.ResumeRef == "":
-		res, err = s.call(ctx, "session/new", params)
-		if err != nil {
-			return fail(fmt.Errorf("session/new: %w", classified(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)))
+		if spec.ForkRef != "" && hasCap(caps.SessionCapabilities.Fork) {
+			forkParams := map[string]any{"sessionId": spec.ForkRef, "cwd": spec.WorkDir, "mcpServers": servers}
+			if forkRes, forkErr := s.call(ctx, "session/fork", forkParams); forkErr == nil {
+				var r struct {
+					SessionID string `json:"sessionId"`
+				}
+				json.Unmarshal(forkRes, &r)
+				if r.SessionID != "" {
+					res = forkRes
+					s.sessionID = r.SessionID
+					forkNative = true
+				}
+			}
 		}
-		var r struct {
-			SessionID string `json:"sessionId"`
+		if !forkNative {
+			res, err = s.call(ctx, "session/new", params)
+			if err != nil {
+				return fail(fmt.Errorf("session/new: %w", classified(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED)))
+			}
+			var r struct {
+				SessionID string `json:"sessionId"`
+			}
+			json.Unmarshal(res, &r)
+			if r.SessionID == "" {
+				return fail(errors.New("session/new returned no session id"))
+			}
+			s.sessionID = r.SessionID
 		}
-		json.Unmarshal(res, &r)
-		if r.SessionID == "" {
-			return fail(errors.New("session/new returned no session id"))
-		}
-		s.sessionID = r.SessionID
 	case len(caps.SessionCapabilities.Resume) > 0 && string(caps.SessionCapabilities.Resume) != "null":
 		params["sessionId"] = spec.ResumeRef
 		if res, err = s.call(ctx, "session/resume", params); err != nil {
@@ -621,7 +650,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		cfg.addEfforts(offers) // those of the model chosen, too
 		p.refineCapabilities(cfg.option("thought_level") != nil, len(offers.Modes) > 0)
 	}
-	s.emit(provider.Event{Kind: provider.EventRef, Ref: s.sessionID, Model: cfg.model(), Effort: cfg.effort(), Offers: offers})
+	s.emit(provider.Event{Kind: provider.EventRef, Ref: s.sessionID, Model: cfg.model(), Effort: cfg.effort(), Offers: offers, ForkNative: forkNative})
 	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}); err != nil {
 		return fail(err)
 	}
@@ -723,7 +752,7 @@ func hasCap(raw json.RawMessage) bool {
 // a model is chosen (and changed between turns) through the session's model
 // option or session/set_model, one it does not offer failing the start;
 // reasoning efforts and modes only once a session's configuration shows
-// them (refineCapabilities). Aide sends no session/fork, so no fork.
+// them (refineCapabilities); native session/fork when advertised (#206).
 func (r acpInitResult) toCapabilities() provider.Capabilities {
 	caps := r.AgentCapabilities
 	return provider.Capabilities{
@@ -733,7 +762,7 @@ func (r acpInitResult) toCapabilities() provider.Capabilities {
 		SelectMode:           false,
 		LoginInAide:          false, // ACP credentials stay managed by the agent itself (#108/#110).
 		Usage:                false,
-		Fork:                 false,
+		Fork:                 hasCap(caps.SessionCapabilities.Fork),
 		Rollback:             true,  // Aide's worktree rollback, a fresh conversation after (审计 F).
 		Steer:                false, // ACP Steer returns provider.ErrNoSteer.
 		Resume:               caps.LoadSession || hasCap(caps.SessionCapabilities.Resume),
@@ -915,6 +944,13 @@ func (c *sessionConfig) offers() *provider.Offers {
 // agent offers those of the current model only. An empty value (the
 // agent's own default) is no effort to name.
 func (c *sessionConfig) addEfforts(o *provider.Offers) {
+	c.addEffortsFor(o, c.model())
+}
+
+func (c *sessionConfig) addEffortsFor(o *provider.Offers, modelID string) {
+	if modelID == "" {
+		return
+	}
 	t := c.option("thought_level")
 	if t == nil {
 		return
@@ -926,7 +962,7 @@ func (c *sessionConfig) addEfforts(o *provider.Offers) {
 		}
 	}
 	for i := range o.Models {
-		if o.Models[i].ID == c.model() {
+		if o.Models[i].ID == modelID {
 			o.Models[i].Efforts = efforts
 		}
 	}
@@ -1064,11 +1100,28 @@ type rpcResult struct {
 	err    error
 }
 
+type permOption struct {
+	OptionID string `json:"optionId"`
+	Kind     string `json:"kind"`
+}
+
+type pendingPerm struct {
+	reqID       json.RawMessage
+	options     []permOption
+	tc          toolCall
+	act         provider.ToolAction
+	sessionKey  string
+	destructive bool
+}
+
 type session struct {
 	name      string
 	proc      *provider.Proc
 	events    chan provider.Event
 	gate      provider.Gate
+	origGate  provider.Gate
+	workDir   string
+	startMode string
 	ctx       context.Context
 	sessionID string
 	catalog   func(json.RawMessage, bool)
@@ -1084,6 +1137,7 @@ type session struct {
 	// for a mode changed over ACP (工单 #170).
 	liveMode  *atomic.Value
 	fixedMode bool
+	autoAllow atomic.Value // string: "", "once", "session"
 	// dsh: DeepSeek Harness, whose process's first turn is sent again once
 	// if it failed for a key DSH had not loaded yet (dshkeys.go); sent:
 	// turns sent in this process; firstPrompt: the first one's request.
@@ -1103,6 +1157,9 @@ type session struct {
 	mu      sync.Mutex
 	nextID  int64
 	pending map[int64]func(rpcResult)
+	// Per-turn timestamps for TTFT and streaming duration (工单 #208 / #214).
+	promptSentAt  time.Time
+	firstOutputAt time.Time
 	// The current turn: streamed message text not yet emitted, and the
 	// last complete message (the turn's result).
 	msg  strings.Builder
@@ -1128,6 +1185,11 @@ type session struct {
 	// it ran anyway (reported once).
 	asked   map[string]bool
 	overran map[string]bool
+	// Scoped auto-allow session memory and pending owner permission questions
+	// in workspace-write mode (工单 #210).
+	sessionAllowed map[string]bool
+	perms          map[string]pendingPerm
+	permSeq        int64
 	// forms are elicitation requests waiting for an answer.
 	forms map[string]form
 	// prompting: a turn (session/prompt) is in progress. Outside one the
@@ -1147,6 +1209,67 @@ type session struct {
 	bgSeen     map[string]bool
 	bgPolling  bool
 	bgRunning  atomic.Bool
+}
+
+// SetAutoAllow updates the session's ACPAutoAllow scope mid-session (工单 #210).
+func (s *session) SetAutoAllow(scope string) {
+	norm := strings.ToLower(strings.TrimSpace(scope))
+	if norm == "off" {
+		norm = ""
+	}
+	s.autoAllow.Store(norm)
+	if norm == "" {
+		s.mu.Lock()
+		clear(s.sessionAllowed)
+		s.mu.Unlock()
+	}
+}
+
+func (s *session) autoAllowScope() string {
+	v, _ := s.autoAllow.Load().(string)
+	return v
+}
+
+func (s *session) currentMode() string {
+	if s.liveMode != nil {
+		v, _ := s.liveMode.Load().(string)
+		return v
+	}
+	s.cfgMu.Lock()
+	var m string
+	if s.cfg != nil {
+		if opt := s.cfg.option("mode"); opt != nil {
+			m = opt.current()
+		} else if s.cfg.Modes != nil {
+			m = s.cfg.Modes.CurrentModeID
+		}
+	}
+	s.cfgMu.Unlock()
+	if m != "" {
+		return m
+	}
+	return s.startMode
+}
+
+func (s *session) isAutoAllowWorkspaceWrite() bool {
+	scope := s.autoAllowScope()
+	if scope != "once" && scope != "session" {
+		return false
+	}
+	mode := s.currentMode()
+	if mode == provider.PresetReadOnly || mode == provider.PresetFullAccess {
+		return false
+	}
+	return mode == provider.PresetWorkspaceWrite || (mode == "" && s.liveMode == nil)
+}
+
+func (s *session) isSessionAllowed(key string) bool {
+	if key == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionAllowed[key]
 }
 
 // form is a pending elicitation: its request id and fields in order.
@@ -1250,9 +1373,16 @@ func (s *session) elicit(id json.RawMessage, params json.RawMessage) error {
 	return nil
 }
 
-// Answer fills in the form (accept), or declines it.
+// Answer resolves a pending owner permission question or fills in an
+// elicitation form (accept/decline).
 func (s *session) Answer(ctx context.Context, id string, r provider.Reply) error {
 	s.mu.Lock()
+	perm, isPerm := s.perms[id]
+	if isPerm {
+		delete(s.perms, id)
+		s.mu.Unlock()
+		return s.answerPermission(perm, r)
+	}
 	f, ok := s.forms[id]
 	delete(s.forms, id)
 	s.mu.Unlock()
@@ -1272,6 +1402,68 @@ func (s *session) Answer(ctx context.Context, id string, r provider.Reply) error
 		result = map[string]any{"action": "accept", "content": content}
 	}
 	return s.write(map[string]any{"jsonrpc": "2.0", "id": f.reqID, "result": result})
+}
+
+func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
+	allow := false
+	remember := false
+	reason := "denied by owner"
+	if !r.Declined {
+		for _, a := range r.Answers {
+			txt := strings.TrimSpace(a.Text)
+			switch {
+			case (slices.Contains(a.Selected, PermAllowSession) || txt == PermAllowSession) && !perm.destructive && perm.sessionKey != "":
+				allow = true
+				remember = true
+				reason = "owner-allow-session:" + perm.sessionKey
+			case slices.Contains(a.Selected, PermAllowOnce) || txt == PermAllowOnce:
+				allow = true
+				reason = "owner-allow"
+			case slices.Contains(a.Selected, PermDeny) || txt == PermDeny:
+				allow = false
+				remember = false
+				reason = "denied by owner"
+			}
+		}
+	}
+	ok, err := s.replyPermission(perm.reqID, perm.options, allow)
+	if allow && !ok {
+		d := provider.Decision{Allow: false, Reason: "no allow_once option offered"}
+		s.recordDecision(perm.act, d)
+		return err
+	}
+	if allow && remember {
+		s.mu.Lock()
+		if s.sessionAllowed == nil {
+			s.sessionAllowed = map[string]bool{}
+		}
+		s.sessionAllowed[perm.sessionKey] = true
+		s.mu.Unlock()
+	}
+	s.recordDecision(perm.act, provider.Decision{Allow: allow, Reason: reason})
+	return err
+}
+
+func (s *session) cancelPendingPerms(reason string, sendWire bool) {
+	s.mu.Lock()
+	if len(s.perms) == 0 {
+		s.mu.Unlock()
+		return
+	}
+	pending := make([]pendingPerm, 0, len(s.perms))
+	for k, v := range s.perms {
+		pending = append(pending, v)
+		delete(s.perms, k)
+	}
+	s.mu.Unlock()
+	for _, perm := range pending {
+		if sendWire {
+			if ok, _ := s.replyPermission(perm.reqID, perm.options, false); !ok {
+				s.write(map[string]any{"jsonrpc": "2.0", "id": perm.reqID, "result": map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}})
+			}
+		}
+		s.recordDecision(perm.act, provider.Decision{Allow: false, Reason: reason})
+	}
 }
 
 // value is an answer in the field's schema type.
@@ -1331,6 +1523,7 @@ func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
 func (s *session) Close() error {
+	s.cancelPendingPerms("session closed", true)
 	s.endBackground(s.emit)
 	if s.closes && s.sessionID != "" {
 		// session/close cancels the turn in progress and has the agent keep
@@ -1391,7 +1584,7 @@ func (s *session) call(ctx context.Context, method string, params any) (json.Raw
 		// caller goroutine must not overwrite a newer config_option_update.
 		if r.err == nil && s.catalog != nil {
 			switch method {
-			case "session/new", "session/load", "session/resume", "session/set_config_option":
+			case "session/new", "session/fork", "session/load", "session/resume", "session/set_config_option":
 				s.catalog(r.result, method == "session/new")
 			}
 		}
@@ -1422,6 +1615,8 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.last = ""
 	s.turnCalls, s.turnTool = 0, ""
 	s.held = false
+	s.promptSentAt = time.Now()
+	s.firstOutputAt = time.Time{}
 	s.prompting.Store(true)
 	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
 	if s.sent++; s.sent == 1 {
@@ -1493,13 +1688,15 @@ func (s *session) Steer(context.Context, provider.Input) error {
 
 func (s *session) Interrupt(ctx context.Context) error {
 	s.stopMu.Lock()
-	defer s.stopMu.Unlock()
 	s.interrupted = true
+	s.stopMu.Unlock()
+	s.cancelPendingPerms("interrupted", true)
 	return s.write(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": s.sessionID}})
 }
 
 // turnDone handles the session/prompt response, which ends the turn.
 func (s *session) turnDone(r rpcResult) {
+	endAt := time.Now()
 	s.prompting.Store(false)
 	// A turn that ends on a failure banner fails with it (工单 #182): the
 	// banner is not the agent's reply.
@@ -1529,6 +1726,8 @@ func (s *session) turnDone(r rpcResult) {
 	}
 	s.mu.Lock()
 	last := s.last
+	promptSentAt := s.promptSentAt
+	firstOutputAt := s.firstOutputAt
 	s.mu.Unlock()
 	e := provider.Event{Kind: provider.EventTurnCompleted, Text: last}
 	if r.err != nil {
@@ -1549,10 +1748,31 @@ func (s *session) turnDone(r rpcResult) {
 			OutputTokens      uint64 `json:"outputTokens"`
 			CachedReadTokens  uint64 `json:"cachedReadTokens"`
 			CachedWriteTokens uint64 `json:"cachedWriteTokens"`
+			ThinkingTokens    uint64 `json:"thinkingTokens"`
+			ThoughtTokens     uint64 `json:"thoughtTokens"`
 		} `json:"usage"`
 	}
 	json.Unmarshal(r.result, &p)
-	e.Usage = provider.Usage{InputTokens: p.Usage.InputTokens + p.Usage.CachedReadTokens + p.Usage.CachedWriteTokens, OutputTokens: p.Usage.OutputTokens}
+	totalInput := p.Usage.InputTokens + p.Usage.CachedReadTokens + p.Usage.CachedWriteTokens
+	var ttftMs, streamingMs uint64
+	if !promptSentAt.IsZero() && !firstOutputAt.IsZero() {
+		if d := firstOutputAt.Sub(promptSentAt).Milliseconds(); d > 0 {
+			ttftMs = uint64(d)
+		}
+		if d := endAt.Sub(firstOutputAt).Milliseconds(); d > 0 {
+			streamingMs = uint64(d)
+		}
+	}
+	e.Usage = provider.Usage{
+		InputTokens:      totalInput,
+		OutputTokens:     p.Usage.OutputTokens,
+		CacheReadTokens:  p.Usage.CachedReadTokens,
+		CacheWriteTokens: p.Usage.CachedWriteTokens,
+		ThinkingTokens:   cmp.Or(p.Usage.ThinkingTokens, p.Usage.ThoughtTokens),
+		ContextTokens:    totalInput,
+		TtftMs:           ttftMs,
+		StreamingMs:      streamingMs,
+	}
 	switch p.StopReason {
 	case "end_turn", "":
 	case "cancelled":
@@ -1597,6 +1817,9 @@ type message struct {
 
 func (s *session) read() {
 	defer func() {
+		s.mu.Lock()
+		clear(s.perms)
+		s.mu.Unlock()
 		// Nothing follows its background tasks now: said before events close
 		// (the reader keeps reading them).
 		s.endBackground(func(e provider.Event) { s.events <- e })
@@ -1641,6 +1864,7 @@ func (s *session) read() {
 // toolCall is an ACP ToolCall (or the fields of a ToolCallUpdate).
 type toolCall struct {
 	ToolCallID string `json:"toolCallId"`
+	Name       string `json:"name"`
 	Title      string `json:"title"`
 	Kind       string `json:"kind"`
 	Status     string `json:"status"`
@@ -1657,6 +1881,17 @@ type toolCall struct {
 			Text string `json:"text"`
 		} `json:"content"`
 	} `json:"content"`
+}
+
+func (s *session) markFirstOutput() {
+	if !s.prompting.Load() {
+		return
+	}
+	s.mu.Lock()
+	if s.firstOutputAt.IsZero() {
+		s.firstOutputAt = time.Now()
+	}
+	s.mu.Unlock()
 }
 
 func (s *session) handleUpdate(params json.RawMessage) {
@@ -1680,7 +1915,10 @@ func (s *session) handleUpdate(params json.RawMessage) {
 		if s.catalog != nil {
 			s.catalog(paramsForOptions(u.ConfigOptions), false)
 		}
+	case "agent_thought_chunk":
+		s.markFirstOutput()
 	case "agent_message_chunk":
+		s.markFirstOutput()
 		var c struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
@@ -1707,13 +1945,27 @@ func (s *session) handleUpdate(params json.RawMessage) {
 			}
 		}
 	case "tool_call", "tool_call_update":
+		s.markFirstOutput()
 		// ToolCall.content is an array; agent_message_chunk's is a block.
 		json.Unmarshal(u.Content, &u.toolCall.Content)
 		s.flush()
 		tc := s.merge(u.toolCall)
 		// Decide once the call has its input, or at the latest when it runs.
 		done := u.Status == "completed" || u.Status == "failed"
-		if hasInput(tc.RawInput) || len(tc.Locations) > 0 || u.Status == "in_progress" || done {
+		if s.isAutoAllowWorkspaceWrite() {
+			// When scoped auto-allow is active in workspace-write mode, wait for
+			// session/request_permission before deciding pending calls; decide
+			// unasked calls once they actually start or finish.
+			if u.Status == "in_progress" || done {
+				d, seen := s.getDecision(tc.ToolCallID)
+				if !seen {
+					d = s.decideUnaskedAutoAllow(tc)
+				}
+				if !d.Allow && (u.Status == "in_progress" || u.Status == "completed") {
+					s.unaskedDenied(tc, d)
+				}
+			}
+		} else if hasInput(tc.RawInput) || len(tc.Locations) > 0 || u.Status == "in_progress" || done {
 			if d := s.decide(tc); !d.Allow && (u.Status == "in_progress" || u.Status == "completed") {
 				s.unaskedDenied(tc, d)
 			}
@@ -1736,6 +1988,9 @@ func (s *session) merge(u toolCall) toolCall {
 		tc = &toolCall{ToolCallID: u.ToolCallID}
 		s.known[u.ToolCallID] = tc
 		s.turnCalls++
+	}
+	if u.Name != "" {
+		tc.Name = u.Name
 	}
 	if u.Title != "" {
 		tc.Title = u.Title
@@ -1769,24 +2024,54 @@ func hasInput(raw json.RawMessage) bool {
 	return len(raw) > 0 && string(raw) != "null"
 }
 
-// decide runs the gate once per tool call and reports the call.
-func (s *session) decide(tc toolCall) provider.Decision {
+func (s *session) getDecision(callID string) (provider.Decision, bool) {
 	s.mu.Lock()
-	d, seen := s.calls[tc.ToolCallID]
-	s.mu.Unlock()
-	if seen {
-		return d
-	}
-	a := Classify(tc)
-	d = provider.Decision{Allow: true}
-	if s.gate != nil {
-		d = s.gate(s.ctx, a)
-	}
+	defer s.mu.Unlock()
+	d, ok := s.calls[callID]
+	return d, ok
+}
+
+func (s *session) recordDecision(a provider.ToolAction, d provider.Decision) provider.Decision {
 	s.mu.Lock()
-	s.calls[tc.ToolCallID] = d
+	if prev, seen := s.calls[a.CallID]; seen {
+		s.mu.Unlock()
+		return prev
+	}
+	s.calls[a.CallID] = d
 	s.mu.Unlock()
 	s.emit(provider.Event{Kind: provider.EventToolCall, CallID: a.CallID, ToolKind: a.Kind, ToolName: a.Name, Summary: a.Summary, Decision: &d})
 	return d
+}
+
+// decide runs the gate once per tool call and reports the call.
+func (s *session) decide(tc toolCall) provider.Decision {
+	if d, seen := s.getDecision(tc.ToolCallID); seen {
+		return d
+	}
+	a := Classify(tc)
+	d := provider.Decision{Allow: true}
+	if s.gate != nil {
+		d = s.gate(s.ctx, a)
+	}
+	return s.recordDecision(a, d)
+}
+
+func (s *session) decideUnaskedAutoAllow(tc toolCall) provider.Decision {
+	act := Classify(tc)
+	if s.origGate != nil {
+		if gd := s.origGate(s.ctx, act); !gd.Allow {
+			return s.recordDecision(act, gd)
+		}
+	}
+	destructive := isDestructive(act, tc.Kind, s.workDir)
+	cat, readOnlySafe, key := ClassifyAutoAllow(act, tc.Kind, s.workDir)
+	if readOnlySafe {
+		return s.recordDecision(act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
+	}
+	if !destructive && key != "" && s.isSessionAllowed(key) {
+		return s.recordDecision(act, provider.Decision{Allow: true, Reason: "session-allow:" + key})
+	}
+	return s.decide(tc)
 }
 
 // unaskedDenied handles a call the gate denied that the agent reports
@@ -1865,51 +2150,133 @@ func rawText(raw json.RawMessage) string {
 	return string(raw)
 }
 
-func (s *session) handleRequest(id json.RawMessage, method string, params json.RawMessage) {
+func (s *session) replyPermission(id json.RawMessage, options []permOption, allow bool) (bool, error) {
+	// Never pick allow_always/reject_always: the agent would remember
+	// the choice beyond this session.
+	want := "reject_once"
+	if allow {
+		want = "allow_once"
+	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": id}
+	for _, o := range options {
+		if o.Kind == want {
+			reply["result"] = map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": o.OptionID}}
+			return true, s.write(reply)
+		}
+	}
+	reply["error"] = map[string]any{"code": -32603, "message": "Aide: no " + want + " option offered"}
+	return false, s.write(reply)
+}
+
+func (s *session) permission(id json.RawMessage, params json.RawMessage) {
+	var p struct {
+		ToolCall toolCall     `json:"toolCall"`
+		Options  []permOption `json:"options"`
+	}
+	json.Unmarshal(params, &p)
+	s.mu.Lock()
+	if s.asked == nil {
+		s.asked = map[string]bool{}
+	}
+	s.asked[p.ToolCall.ToolCallID] = true
+	s.mu.Unlock()
+	tc := s.merge(p.ToolCall)
+	if !s.isAutoAllowWorkspaceWrite() {
+		d := s.decide(tc)
+		s.replyPermission(id, p.Options, d.Allow)
+		return
+	}
+	if d, seen := s.getDecision(tc.ToolCallID); seen {
+		s.replyPermission(id, p.Options, d.Allow)
+		return
+	}
+	act := Classify(tc)
+	if s.origGate != nil {
+		if gd := s.origGate(s.ctx, act); !gd.Allow {
+			s.replyPermission(id, p.Options, false)
+			s.recordDecision(act, gd)
+			return
+		}
+	}
+	destructive := isDestructive(act, tc.Kind, s.workDir)
+	cat, readOnlySafe, sessionKey := ClassifyAutoAllow(act, tc.Kind, s.workDir)
+	if readOnlySafe {
+		if ok, _ := s.replyPermission(id, p.Options, true); ok {
+			s.recordDecision(act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
+		} else {
+			s.recordDecision(act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
+		}
+		return
+	}
+	if !destructive && sessionKey != "" && s.isSessionAllowed(sessionKey) {
+		if ok, _ := s.replyPermission(id, p.Options, true); ok {
+			s.recordDecision(act, provider.Decision{Allow: true, Reason: "session-allow:" + sessionKey})
+		} else {
+			s.recordDecision(act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
+		}
+		return
+	}
+	// Non-whitelisted call in workspace-write mode: ask the owner asynchronously
+	// without blocking the stdout reader goroutine.
+	opts := []provider.Option{
+		{Label: PermAllowOnce, Description: "Allow this tool call once"},
+	}
+	if !destructive && sessionKey != "" {
+		opts = append(opts, provider.Option{Label: PermAllowSession, Description: "Allow similar calls in this session"})
+	}
+	opts = append(opts, provider.Option{Label: PermDeny, Description: "Deny this tool call"})
+
+	what := cmp.Or(act.Summary, tc.Title, string(act.Kind))
+	text := fmt.Sprintf("Allow %s?", what)
+	if act.Command != "" && !strings.Contains(text, act.Command) {
+		text += "\n" + act.Command
+	}
+	for _, pth := range actionPaths(act) {
+		if !strings.Contains(text, pth) {
+			text += "\n" + pth
+		}
+	}
+	s.mu.Lock()
+	s.permSeq++
+	qID := fmt.Sprintf("perm:%d", s.permSeq)
+	if s.perms == nil {
+		s.perms = map[string]pendingPerm{}
+	}
+	s.perms[qID] = pendingPerm{
+		reqID:       id,
+		options:     p.Options,
+		tc:          tc,
+		act:         act,
+		sessionKey:  sessionKey,
+		destructive: destructive,
+	}
+	s.mu.Unlock()
+	q := &provider.Question{
+		ID: qID,
+		Items: []provider.QuestionItem{{
+			ID:      "1",
+			Header:  "Permission",
+			Text:    text,
+			Options: opts,
+		}},
+	}
+	s.emit(provider.Event{Kind: provider.EventQuestion, CallID: act.CallID, Question: q})
+}
+
+func (s *session) handleRequest(id json.RawMessage, method string, params json.RawMessage) {
 	switch method {
 	case "session/request_permission":
-		var p struct {
-			ToolCall toolCall `json:"toolCall"`
-			Options  []struct {
-				OptionID string `json:"optionId"`
-				Kind     string `json:"kind"`
-			} `json:"options"`
-		}
-		json.Unmarshal(params, &p)
-		s.mu.Lock()
-		if s.asked == nil {
-			s.asked = map[string]bool{}
-		}
-		s.asked[p.ToolCall.ToolCallID] = true
-		s.mu.Unlock()
-		d := s.decide(s.merge(p.ToolCall))
-		// Never pick allow_always/reject_always: the agent would remember
-		// the choice beyond this session.
-		want := "reject_once"
-		if d.Allow {
-			want = "allow_once"
-		}
-		for _, o := range p.Options {
-			if o.Kind == want {
-				reply["result"] = map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": o.OptionID}}
-				break
-			}
-		}
-		if reply["result"] == nil {
-			reply["error"] = map[string]any{"code": -32603, "message": "Aide: no " + want + " option offered"}
-		}
+		s.permission(id, params)
+		return
 	case "elicitation/create", "session/create_elicitation":
 		if err := s.elicit(id, params); err != nil {
-			reply["error"] = map[string]any{"code": -32602, "message": "Aide: " + err.Error()}
-			break
+			s.write(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32602, "message": "Aide: " + err.Error()}})
 		}
 		return // answered by Answer
 	default:
 		// fs/*, terminal/* (not advertised) and vendor extensions.
-		reply["error"] = map[string]any{"code": -32601, "message": "method not supported by Aide: " + method}
+		s.write(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32601, "message": "method not supported by Aide: " + method}})
 	}
-	s.write(reply)
 }
 
 // Classify maps an ACP tool call to a normalized action.
@@ -1924,6 +2291,39 @@ func Classify(tc toolCall) provider.ToolAction {
 	for _, c := range tc.Content {
 		if c.Type == "diff" && c.Path != "" && !contains(a.Paths, c.Path) {
 			a.Paths = append(a.Paths, c.Path)
+		}
+	}
+	if tc.Kind != "execute" {
+		if bt := firstNonEmpty(provider.BatchToolName(tc.Name), provider.BatchToolName(tc.Title)); bt != "" {
+			a.Name = bt
+			for _, p := range batchToolPaths(bt, tc.RawInput) {
+				if !contains(a.Paths, p) {
+					a.Paths = append(a.Paths, p)
+				}
+			}
+			if a.Summary == "" || provider.BatchToolName(a.Summary) == bt {
+				if t := provider.ToolTitle(bt, tc.RawInput); t != "" {
+					a.Summary = t
+				}
+			}
+			switch bt {
+			case "batch_search":
+				a.Kind = provider.ToolSearch
+			case "quick_outline":
+				a.Kind = provider.ToolRead
+			case "apply_edits":
+				if verify := applyEditsVerify(tc.RawInput); verify != "" {
+					a.Kind = provider.ToolShell
+					a.Command = verify
+				} else {
+					a.Kind = provider.ToolEdit
+				}
+			}
+			if a.Summary == "" {
+				a.Summary = strings.Join(a.Paths, ", ")
+			}
+			a.Summary, _ = provider.Truncate(a.Summary, 500)
+			return a
 		}
 	}
 	switch tc.Kind {
@@ -1949,6 +2349,119 @@ func Classify(tc toolCall) provider.ToolAction {
 	}
 	a.Summary, _ = provider.Truncate(a.Summary, 500)
 	return a
+}
+
+func batchToolPaths(bt string, raw json.RawMessage) []string {
+	var in map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
+		return nil
+	}
+	rawCwd, _ := in["cwd"].(string)
+	rawCwd = strings.TrimSpace(rawCwd)
+	var out []string
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
+		}
+		if rawCwd != "" && !filepath.IsAbs(p) {
+			p = filepath.Join(rawCwd, p)
+		}
+		if !contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	switch bt {
+	case "apply_edits":
+		for _, item := range rawList(in["edits"]) {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file"} {
+				if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
+					add(s)
+					break
+				}
+			}
+		}
+	case "quick_outline":
+		for _, k := range []string{"paths", "files"} {
+			for _, item := range rawList(in[k]) {
+				if s, ok := item.(string); ok {
+					add(s)
+				}
+			}
+		}
+		for _, k := range []string{"path", "file", "file_path", "filePath"} {
+			if s, ok := in[k].(string); ok {
+				add(s)
+			}
+		}
+	case "batch_search":
+		for _, item := range rawList(in["paths"]) {
+			if s, ok := item.(string); ok {
+				add(s)
+			}
+		}
+		for _, k := range []string{"path", "dir", "directory"} {
+			if s, ok := in[k].(string); ok {
+				add(s)
+			}
+		}
+		for _, item := range rawList(in["queries"]) {
+			if m, ok := item.(map[string]any); ok {
+				for _, k := range []string{"path", "dir", "directory"} {
+					if s, ok := m[k].(string); ok {
+						add(s)
+					}
+				}
+				for _, pItem := range rawList(m["paths"]) {
+					if s, ok := pItem.(string); ok {
+						add(s)
+					}
+				}
+			}
+		}
+		if len(out) == 0 && rawCwd != "" {
+			out = append(out, rawCwd)
+		}
+	}
+	return out
+}
+
+func applyEditsVerify(raw json.RawMessage) string {
+	var in map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	switch v := in["verify"].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case []any:
+		var parts []string
+		for _, x := range v {
+			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
+				parts = append(parts, strings.TrimSpace(s))
+			}
+		}
+		return strings.Join(parts, " ")
+	case map[string]any:
+		for _, k := range []string{"command", "cmd", "script"} {
+			if s, ok := v[k].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+		if len(v) > 0 {
+			b, _ := json.Marshal(v)
+			return string(b)
+		}
+	case bool:
+		if v {
+			return "verify"
+		}
+	}
+	return ""
 }
 
 func command(raw json.RawMessage) string {

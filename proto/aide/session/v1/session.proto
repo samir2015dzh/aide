@@ -171,6 +171,32 @@ service SessionService {
   rpc SetSessionMode(SetSessionModeRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // RescueSession recovers an interrupted, crashed or backend-lost session
+  // into a new session carrying reconstructed context, completed outputs and
+  // workspace changes while leaving the original session untouched (工单 #211).
+  rpc RescueSession(RescueSessionRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // SetSessionAutoAllow changes scoped read-only auto-allow for an ACP session
+  // in workspace-write mode (工单 #210).
+  rpc SetSessionAutoAllow(SetSessionAutoAllowRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // WarmSessionCache sends a minimal keepalive turn on an idle or waiting
+  // Antigravity session to refresh its prompt cache TTL (工单 #214).
+  rpc WarmSessionCache(WarmSessionCacheRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // SetSessionAutoWarmup toggles automatic prompt cache keepalive while a
+  // session waits or pauses near cache expiry (工单 #214).
+  rpc SetSessionAutoWarmup(SetSessionAutoWarmupRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // GetSessionStats returns detailed per-turn and session-level token, cache,
+  // latency, compaction and cost statistics (工单 #208).
+  rpc GetSessionStats(GetSessionStatsRequest) returns (AntigravitySessionStats) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
 }
 
 enum SessionStatus {
@@ -335,6 +361,11 @@ message StartSessionRequest {
   // agent offers (AgentStatus.modes); unset: the machine's default for the
   // agent, else the agent's own.
   string mode = 13;
+  // Scoped read-only auto-allow for ACP workspace-write sessions (工单 #210):
+  // "" (project default / off), "off", "once" or "session".
+  string acp_auto_allow = 21;
+  // Optional automatic prompt cache keepalive while waiting or paused (工单 #214).
+  bool auto_warmup = 22;
 }
 
 // Attachment is a file sent with a message (at most 20 files and 32 MiB
@@ -419,6 +450,13 @@ message Usage {
   // the agent does not say. Not a sum like the fields above: in
   // SessionProgress.usage it is the latest turn's that said it.
   uint64 context_tokens = 5;
+  // Prompt cache tokens read and created in the turn, thinking tokens, and
+  // timing metrics when reported (工单 #208 / #214).
+  uint64 cache_read_tokens = 6;
+  uint64 cache_write_tokens = 7;
+  uint64 thinking_tokens = 8;
+  uint64 ttft_ms = 9;
+  uint64 streaming_ms = 10;
 }
 
 message SessionProgress {
@@ -563,6 +601,17 @@ message Session {
   // the one it started with, or changed to (SetSessionMode, 工单 #170); ""
   // when none was chosen (the agent's own default).
   string mode = 29;
+  // Lineage when branched from an earlier session (工单 #206): fork_native is
+  // true only when the provider inherited the trajectory natively.
+  string forked_from_session_id = 30;
+  uint32 forked_from_turn = 31;
+  bool fork_native = 32;
+  // Lineage when rescued from a failed or broken session (工单 #211).
+  string rescued_from_session_id = 33;
+  // Effective ACP scoped auto-allow setting: "" (off), "once" or "session" (工单 #210).
+  string acp_auto_allow = 34;
+  // Prompt cache warmth, countdown and keepalive accounting (工单 #214).
+  SessionCacheStatus cache_status = 35;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by
@@ -700,6 +749,8 @@ message SessionEvent {
     MessageSent message_sent = 22;
     RolledBack rolled_back = 23;
     WorkspaceRequest workspace_request = 24;
+    SessionRescued session_rescued = 25;
+    CacheWarmupEvent cache_warmup = 26;
   }
 }
 
@@ -1020,6 +1071,9 @@ message ForkSessionRequest {
   string idempotency_key = 4;
   // The new session's title; empty: from the prompt, as a start's.
   string title = 5;
+  // Share the workspace folder as it stands now without rolling files back or
+  // creating a separate worktree (工单 #206: Antigravity branch / inline edit).
+  bool share_workspace = 6;
 }
 
 message MarkSessionSeenRequest {
@@ -1277,4 +1331,126 @@ message ClearCheckpointsRequest {
 message ClearCheckpointsResponse {
   uint32 removed = 1;
   uint32 remaining = 2;
+}
+
+message SessionRescued {
+  string from_session_id = 1;
+  string from_title = 2;
+  uint32 recovered_turns = 3;
+  repeated string modified_files = 4;
+  repeated string recovered_items = 5;
+  repeated string missing_items = 6;
+}
+
+message CacheWarmupEvent {
+  bool auto = 1;
+  Usage usage = 2;
+  bool hit = 3;
+  string error = 4;
+}
+
+message SessionCacheStatus {
+  // "hot", "warm", "cold", "under_threshold" or "unknown".
+  string warmth = 1;
+  uint32 ttl_seconds = 2;
+  google.protobuf.Timestamp last_request_at = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  uint64 context_tokens = 5;
+  uint32 warmup_count = 6;
+  uint64 warmup_input_tokens = 7;
+  uint64 warmup_output_tokens = 8;
+  bool auto_warmup = 9;
+  string unavailable_reason = 10;
+  string last_drop_cause = 11;
+  uint64 last_drop_wasted_tokens = 12;
+}
+
+message RescueSessionRequest {
+  string session_id = 1;
+  string prompt = 2;
+  string model = 3;
+  string idempotency_key = 4;
+  string title = 5;
+}
+
+message SetSessionAutoAllowRequest {
+  string session_id = 1;
+  // "" or "off" (disabled), "once" or "session".
+  string acp_auto_allow = 2;
+}
+
+message WarmSessionCacheRequest {
+  string session_id = 1;
+}
+
+message SetSessionAutoWarmupRequest {
+  string session_id = 1;
+  bool auto_warmup = 2;
+}
+
+message GetSessionStatsRequest {
+  string session_id = 1;
+}
+
+message ContextCategoryStat {
+  string key = 1;
+  string label = 2;
+  uint64 tokens = 3;
+  bool estimated = 4;
+}
+
+message CompactionCheckpointStat {
+  uint32 step_index = 1;
+  bool active = 2;
+  uint64 summary_tokens_est = 3;
+  google.protobuf.Timestamp timestamp = 4;
+}
+
+message AntigravityTurnStat {
+  uint32 turn = 1;
+  uint32 step_index = 2;
+  string model = 3;
+  uint64 uncached_input_tokens = 4;
+  uint64 cache_read_tokens = 5;
+  uint64 cache_write_tokens = 6;
+  uint64 output_tokens = 7;
+  uint64 thinking_tokens = 8;
+  uint64 context_tokens = 9;
+  double cache_hit_percent = 10;
+  uint64 ttft_ms = 11;
+  uint64 streaming_ms = 12;
+  double tokens_per_second = 13;
+  double cost_usd = 14;
+  // "" (none), "cleared", "dropped" or "missed" (short-interval cache drop).
+  string cache_anomaly = 15;
+  uint64 gap_ms = 16;
+  google.protobuf.Timestamp timestamp = 17;
+}
+
+message AntigravitySessionStats {
+  string session_id = 1;
+  // "archive_db", "archive_transcript", "acp" or "merged".
+  string source = 2;
+  string model = 3;
+  uint64 context_used_tokens = 4;
+  uint64 context_max_tokens = 5;
+  repeated ContextCategoryStat context_categories = 6;
+  uint64 uncached_input_tokens = 7;
+  uint64 cache_read_tokens = 8;
+  uint64 cache_write_tokens = 9;
+  uint64 output_tokens = 10;
+  uint64 thinking_tokens = 11;
+  double cache_hit_percent = 12;
+  uint32 compaction_count = 13;
+  repeated CompactionCheckpointStat compactions = 14;
+  uint64 avg_ttft_ms = 15;
+  double tokens_per_second = 16;
+  double peak_tokens_per_second = 17;
+  double reference_cost_usd = 18;
+  uint32 warmup_count = 19;
+  uint64 warmup_input_tokens = 20;
+  uint64 warmup_output_tokens = 21;
+  uint32 cache_anomaly_count = 22;
+  repeated AntigravityTurnStat turns = 23;
+  SessionCacheStatus cache_status = 24;
 }

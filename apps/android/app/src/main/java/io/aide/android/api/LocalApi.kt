@@ -110,6 +110,8 @@ class LocalApi(port: Long, token: String) {
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
 
+    suspend fun interruptSession(sessionId: String): Session? = interrupt(sessionId)
+
     // Contacts (docs/personas.md), kept on the owner's server for every device.
 
     suspend fun listPersonas(): List<Persona> = call<Empty, ListPersonasResponse>("ListPersonas", Empty()).personas
@@ -125,8 +127,24 @@ class LocalApi(port: Long, token: String) {
         call("TalkToPersona", TalkToPersonaRequest(id, text, key), timeoutSeconds = 60)
 
     /** Starts a task: an agent on a machine, in one of its projects (工单 #41: no contact needed first). */
-    suspend fun startSession(machineId: String, projectId: String, agent: String, prompt: String, key: String, model: String = "", effort: String = "", mode: String = "", files: List<AttachmentIn> = emptyList()): Session? =
-        call<StartSessionRequest, SessionResponse>("StartSession", StartSessionRequest(machineId, StartSessionBody(key, projectId, agent, prompt, model, effort, mode, files)), timeoutSeconds = 120).session
+    suspend fun startSession(
+        machineId: String,
+        projectId: String,
+        agent: String,
+        prompt: String,
+        key: String,
+        model: String = "",
+        effort: String = "",
+        mode: String = "",
+        files: List<AttachmentIn> = emptyList(),
+        acpAutoAllow: String = "",
+        autoWarmup: Boolean = false,
+    ): Session? =
+        call<StartSessionRequest, SessionResponse>(
+            "StartSession",
+            StartSessionRequest(machineId, StartSessionBody(key, projectId, agent, prompt, model, effort, mode, files, acpAutoAllow, autoWarmup)),
+            timeoutSeconds = 120,
+        ).session
 
     /** The owner's next message in a conversation (工单 #67 rule 1, #115 weak-network dedup). */
     suspend fun sendMessage(
@@ -149,6 +167,83 @@ class LocalApi(port: Long, token: String) {
     suspend fun setSessionMode(sessionId: String, mode: String): Session? =
         call<SetSessionModeRequest, SessionResponse>("SetSessionMode", SetSessionModeRequest(sessionId, mode)).session
 
+    suspend fun forkSession(
+        sessionId: String,
+        turn: Int = 0,
+        prompt: String = "",
+        idempotencyKey: String = java.util.UUID.randomUUID().toString(),
+        title: String = "",
+        shareWorkspace: Boolean = false,
+    ): Session? =
+        call<ForkSessionRequest, SessionResponse>(
+            "ForkSession",
+            ForkSessionRequest(sessionId, turn, prompt, idempotencyKey, title, shareWorkspace),
+            timeoutSeconds = 120,
+        ).session
+
+    suspend fun rescueSession(
+        sessionId: String,
+        prompt: String = "",
+        model: String = "",
+        idempotencyKey: String = java.util.UUID.randomUUID().toString(),
+        title: String = "",
+    ): Session? =
+        call<RescueSessionRequest, SessionResponse>(
+            "RescueSession",
+            RescueSessionRequest(sessionId, prompt, model, idempotencyKey, title),
+            timeoutSeconds = 120,
+        ).session
+
+    suspend fun setSessionAutoAllow(sessionId: String, acpAutoAllow: String): Session? =
+        call<SetSessionAutoAllowRequest, SessionResponse>("SetSessionAutoAllow", SetSessionAutoAllowRequest(sessionId, acpAutoAllow)).session
+
+    suspend fun setProjectAutoAllow(machineId: String, projectId: String, acpAutoAllow: String) {
+        call<SetProjectAutoAllowRequest, JsonElement>("SetProjectAutoAllow", SetProjectAutoAllowRequest(machineId, projectId, acpAutoAllow))
+    }
+
+    suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean) {
+        call<SetAgentKickoffPackRequest, JsonElement>("SetAgentKickoffPack", SetAgentKickoffPackRequest(machineId, agent, enabled))
+    }
+
+    suspend fun warmSessionCache(sessionId: String): Session? =
+        call<WarmSessionCacheRequest, SessionResponse>("WarmSessionCache", WarmSessionCacheRequest(sessionId), timeoutSeconds = 60).session
+
+    suspend fun setSessionAutoWarmup(sessionId: String, autoWarmup: Boolean): Session? =
+        call<SetSessionAutoWarmupRequest, SessionResponse>("SetSessionAutoWarmup", SetSessionAutoWarmupRequest(sessionId, autoWarmup)).session
+
+    suspend fun getSessionStats(sessionId: String): AntigravitySessionStats =
+        call("GetSessionStats", GetSessionStatsRequest(sessionId), timeoutSeconds = 60)
+
+    suspend fun listAntigravitySessions(machineId: String = ""): ListAntigravitySessionsResponse =
+        call("ListAntigravitySessions", ListAntigravitySessionsRequest(machineId), timeoutSeconds = 60)
+
+    suspend fun readAntigravitySession(
+        machineId: String,
+        sessionId: String,
+        beforeSeq: Long = 0,
+        afterSeq: Long = 0,
+        limit: Int = 200,
+    ): ReadAntigravitySessionResponse =
+        call(
+            "ReadAntigravitySession",
+            ReadAntigravitySessionRequest(machineId = machineId, sessionId = sessionId, afterSeq = afterSeq, beforeSeq = beforeSeq, limit = limit),
+            timeoutSeconds = 60,
+        )
+
+    suspend fun searchAntigravitySessions(
+        query: String,
+        machineId: String = "",
+        scope: String = "all",
+        limit: Int = 50,
+    ): SearchAntigravitySessionsResponse =
+        call("SearchAntigravitySessions", SearchAntigravitySessionsRequest(machineId = machineId, query = query, scope = scope, limit = limit), timeoutSeconds = 60)
+
+    suspend fun getProjectIgnore(machineId: String, projectId: String): GetProjectIgnoreResponse =
+        call("GetProjectIgnore", GetProjectIgnoreRequest(machineId, projectId))
+
+    suspend fun setProjectIgnore(machineId: String, projectId: String, content: String): SetProjectIgnoreResponse =
+        call("SetProjectIgnore", SetProjectIgnoreRequest(machineId, projectId, content))
+
     suspend fun deleteSession(sessionId: String) {
         call<SessionIdRequest, JsonElement>("DeleteSession", SessionIdRequest(sessionId))
     }
@@ -157,8 +252,17 @@ class LocalApi(port: Long, token: String) {
     suspend fun startAgentLogin(machineId: String, agent: String, cancel: Boolean, code: String = ""): AgentLogin? =
         call<StartAgentLoginRequest, StartAgentLoginResponse>("StartMachineAgentLogin", StartAgentLoginRequest(machineId, agent, cancel, code), timeoutSeconds = 60).login
 
-    suspend fun checkAgents(machineId: String) {
-        call<MachineIdRequest, JsonElement>("CheckAgents", MachineIdRequest(machineId), timeoutSeconds = 60)
+    suspend fun checkAgents(
+        machineId: String = "",
+        rescanHidden: Boolean = false,
+        onPurpose: Boolean = true,
+        agent: String = "",
+    ) {
+        call<CheckAgentsRequest, JsonElement>(
+            "CheckAgents",
+            CheckAgentsRequest(machineId = machineId, rescanHidden = rescanHidden, onPurpose = onPurpose, agent = agent),
+            timeoutSeconds = 60,
+        )
     }
 
     suspend fun openDirectRoom(clientId: String): OpenDirectRoomResponse = call("OpenDirectRoom", OpenDirectRoomRequest(clientId))

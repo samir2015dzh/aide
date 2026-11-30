@@ -68,12 +68,28 @@ export function BotSettings({ b, m }: { b: Bot; m?: Machine }) {
 function Connection({ b, m }: { b: Bot; m?: Machine }) {
   const { t } = useTranslation("common");
   const tf = useTranslation("firstrun").t;
+  const st = useStore();
   const now = useNow(30_000);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshErr, setRefreshErr] = useState("");
   const detail = stateDetail(b.state);
   const login = !!m && b.state.fix === "claudeLogin";
   const a = m?.status?.agents.find((x) => x.name === b.agent);
   const usage = a ? usageText(a, tf, now) : "";
   if (!detail && !login && !usage) return null;
+  const refreshUsage = async () => {
+    if (!m || !b.agent || refreshing) return;
+    setRefreshing(true);
+    setRefreshErr("");
+    try {
+      await local.checkAgents({ machineId: m.machineId, onPurpose: true, agent: b.agent });
+      await st.refresh();
+    } catch (e) {
+      setRefreshErr(errorText(e));
+    } finally {
+      setRefreshing(false);
+    }
+  };
   return (
     <section aria-label={t("bots.connection")}>
       <div className="bot-sec-h">{t("bots.connection")}</div>
@@ -84,7 +100,17 @@ function Connection({ b, m }: { b: Bot; m?: Machine }) {
             <ClaudeLogin m={m!} waiting={claudeLoginWaiting(m!)} />
           </div>
         )}
-        {usage && <Row k={t("agentSettings.usage")}><span className="mono agent-usage">{usage}</span></Row>}
+        {usage && (
+          <Row k={t("agentSettings.usage")}>
+            <span className="mono agent-usage">{usage}</span>
+            {m && b.agent && (
+              <button type="button" className="btn sm" disabled={refreshing} onClick={() => void refreshUsage()}>
+                {refreshing ? tf("prepare.usageRefreshing") : tf("prepare.usageRefresh")}
+              </button>
+            )}
+            {refreshErr && <span className="err">{refreshErr}</span>}
+          </Row>
+        )}
       </div>
     </section>
   );
@@ -119,6 +145,7 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
         </section>
       )}
       {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
+      {!b.client && a && b.agent === "antigravity" && <KickoffPackControl m={m} agent={b.agent} enabled={a.kickoffPack} guidance={a.kickoffGuidance} />}
       {!b.client && a && a.accounts.length > 0 && <AgentAccounts m={m} a={a} />}
       <Identity b={b} m={m} />
       {/* The home of its model, projects, pausing and hiding (工单 #193): the machine's page links here. */}
@@ -252,6 +279,54 @@ function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name
         <div className="frow col">
           <span className="muted">{t("clientName.means")}</span>
           <span className="muted">{t("clientName.cost")}</span>
+          {error && (
+            <span className="err" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Startup workspace snapshot & stage-checklist guidance pack for Antigravity (工单 #209).
+ */
+function KickoffPackControl({ m, agent, enabled, guidance }: { m: Machine; agent: string; enabled: boolean; guidance: string }) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (next: boolean) => {
+    setError("");
+    setBusy(true);
+    local
+      .setAgentKickoffPack({ machineId: m.machineId, agent, enabled: next })
+      .then(
+        async () => {
+          st.show(t(next ? "kickoffPack.on" : "kickoffPack.off"));
+          await st.refresh();
+        },
+        (e) => setError(errorText(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section aria-label={t("kickoffPack.title")}>
+      <div className="fgroup">
+        <div className="frow client-name">
+          <span>{t("kickoffPack.title")}</span>
+          <Switch on={enabled} label={t("kickoffPack.title")} set={set} disabled={busy} />
+        </div>
+        <div className="frow col">
+          <span className="muted">{t("kickoffPack.means")}</span>
+          {guidance !== "" && (
+            <details className="kickoff-details">
+              <summary className="link">{t("kickoffPack.viewGuidance")}</summary>
+              <pre className="mono sel-text kickoff-pre">{guidance}</pre>
+            </details>
+          )}
           {error && (
             <span className="err" role="alert">
               {error}

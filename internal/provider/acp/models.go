@@ -173,9 +173,78 @@ func modelOptions(data json.RawMessage) ([]provider.Model, string, string) {
 		}
 		walk(choices, "")
 		addLevels(models, current, data)
+		for i := range models {
+			EnrichAntigravityModel(&models[i])
+		}
 		return models, current, "known"
 	}
 	return nil, "", "unknown"
+}
+
+// EnrichAntigravityModel populates ContextWindow and reference per-million
+// token USD costs when unset on an Antigravity model (工单 #208 / #214,
+// adapted from agy-powertools reference table).
+func EnrichAntigravityModel(m *provider.Model) {
+	if m == nil {
+		return
+	}
+	ctxWin, inCost, outCost := antigravityModelRef(m.ID)
+	if m.ContextWindow == 0 && ctxWin > 0 {
+		m.ContextWindow = ctxWin
+	}
+	if m.InputCostPerMillion == 0 && inCost > 0 {
+		m.InputCostPerMillion = inCost
+	}
+	if m.OutputCostPerMillion == 0 && outCost > 0 {
+		m.OutputCostPerMillion = outCost
+	}
+}
+
+func antigravityModelRef(id string) (ctxWin uint32, inCost, outCost float64) {
+	_, base := modelParts(strings.ToLower(strings.TrimSpace(id)))
+	base = strings.TrimSuffix(base, "-thinking")
+	lookup := base
+	if fam, _, ok := levelOf(lookup); ok {
+		lookup = fam
+	}
+	const gemini1M = 1_048_576
+	const claude200K = 200_000
+	switch lookup {
+	case "gemini-4-carbon", "gemini-4-argon":
+		return gemini1M, 2, 10
+	case "gemini-4-neon":
+		return gemini1M, 3, 15
+	case "gemini-4-hydrogen":
+		return gemini1M, 1.5, 7.5
+	case "gemini-3.5-flash":
+		return gemini1M, 1.5, 9
+	case "gemini-3.1-pro", "gemini-3.1-pro-preview", "gemini-3-pro", "gemini-3-pro-preview":
+		return gemini1M, 2, 12
+	case "gemini-3-flash", "gemini-3-flash-preview":
+		return gemini1M, 0.5, 3
+	case "gemini-2.5-pro":
+		return gemini1M, 1.25, 10
+	case "gemini-2.5-flash":
+		return gemini1M, 0.3, 2.5
+	case "claude-opus-5-5":
+		return claude200K, 4, 20
+	case "claude-sonnet-5-5":
+		return claude200K, 2, 10
+	case "claude-opus-4-5", "claude-opus-4-6":
+		return claude200K, 5, 25
+	case "claude-sonnet-4-5", "claude-sonnet-4-6":
+		return claude200K, 3, 15
+	case "claude-haiku-4-5":
+		return claude200K, 1, 5
+	}
+	switch {
+	case strings.HasPrefix(lookup, "gemini"):
+		return gemini1M, 0, 0
+	case strings.HasPrefix(lookup, "claude"):
+		return claude200K, 0, 0
+	default:
+		return 0, 0, 0
+	}
 }
 
 // thinkingLevels are the levels a model family may be split into, in the order Antigravity's server lists them

@@ -13,8 +13,13 @@ export const usesPermissionPresets = (agent: string) => agent === dshAgent || ag
 
 /** DSH's own presets (@deepseek-ai/dsh-permission-presets), least allowed first; any other its configuration has keeps its name. */
 const dshPresets = ["read-only", "workspace-write", "danger-full-access"] as const;
-type DSHPreset = (typeof dshPresets)[number];
-const isDSHPreset = (id: string): id is DSHPreset => (dshPresets as readonly string[]).includes(id);
+export type DSHPreset = (typeof dshPresets)[number];
+export const isDSHPreset = (id: string): id is DSHPreset => (dshPresets as readonly string[]).includes(id);
+
+/** Whether an agent's offered modes are the standard three-tier permission presets (工单 #218: data-driven label & controls). */
+export function hasPermissionPresets(modes: readonly { id: string }[]): boolean {
+  return modes.length > 0 && modes.every((m) => isDSHPreset(m.id));
+}
 
 /** Claude Code's own modes (工单 #200), by the ids its CLI takes, and the preset each lets it act within unasked. */
 const claudeModeTiers = {
@@ -28,19 +33,18 @@ const claudeModeTiers = {
 type ClaudeMode = keyof typeof claudeModeTiers;
 const isClaudeMode = (id: string): id is ClaudeMode => Object.hasOwn(claudeModeTiers, id);
 
-/** A mode as people call it: a DSH preset by the name DSH gives it ("仅可查看"), else its agent's name for it, else its id. */
+/** A mode as people call it: any standard preset by its localized name ("仅可查看"), else Claude's own mode, else its agent's name or id. */
 export function modeLabel(agent: string, m: { id: string; name?: string }): string {
-  // Claude Code's modes are these presets too (工单 #180 C), as Aide's gate enforces them, and its own (工单 #200).
-  if ((usesPermissionPresets(agent) || agent === "claude") && isDSHPreset(m.id)) return t(`dshPreset.${m.id}`);
+  if (isDSHPreset(m.id)) return t(`dshPreset.${m.id}`);
   if (agent === "claude" && isClaudeMode(m.id)) return t(`claudeMode.${m.id}`);
   return m.name || m.id;
 }
 
-/** The preset a project's DSH/Antigravity sessions start with when none is chosen, and its Claude Code sessions' too ("": agent's own); "" for another agent. */
-export function projectPreset(agent: string, p?: { dshPreset?: string }): string {
+/** The preset a project's preset-based sessions start with when none is chosen, and its Claude Code sessions' too ("": agent's own); "" for another agent. */
+export function projectPreset(agent: string, p?: { dshPreset?: string }, modes: readonly { id: string }[] = []): string {
   const preset = p?.dshPreset ?? "";
   if (agent === "claude") return isDSHPreset(preset) ? preset : "";
-  return usesPermissionPresets(agent) ? preset : "";
+  return usesPermissionPresets(agent) || hasPermissionPresets(modes) ? preset : "";
 }
 
 /** Whether a Claude Code mode ("": its default, full access) stays within a project's preset (工单 #200). */
@@ -52,9 +56,9 @@ export function withinProject(agent: string, mode: string, preset: string): bool
 }
 
 /** Whether a session's mode allows more than its project's preset: a preset further down the list, or one that can't be told apart. */
-export function aboveProject(agent: string, mode: string, preset: string): boolean {
+export function aboveProject(agent: string, mode: string, preset: string, modes: readonly { id: string }[] = []): boolean {
   if (agent === "claude") return Boolean(mode) && !withinProject(agent, mode, preset);
-  if (!usesPermissionPresets(agent) || !mode || !preset || mode === preset) return false;
+  if (!(usesPermissionPresets(agent) || hasPermissionPresets(modes)) || !mode || !preset || mode === preset) return false;
   const a = isDSHPreset(mode) ? dshPresets.indexOf(mode) : -1;
   const b = isDSHPreset(preset) ? dshPresets.indexOf(preset) : -1;
   return a < 0 || b < 0 || a > b;
@@ -66,14 +70,14 @@ export function aboveProject(agent: string, mode: string, preset: string): boole
  * Code, that it can't start so (工单 #200: the project's preset is its ceiling).
  */
 export function modeChoice(agent: string, mode: string, project: { name?: string; projectId: string; dshPreset?: string } | undefined, modes: readonly { id: string; name?: string }[]) {
-  const preset = projectPreset(agent, project);
+  const preset = projectPreset(agent, project, modes);
   const name = (id: string) => modeLabel(agent, modes.find((m) => m.id === id) ?? { id });
   const vars = { project: project?.name?.trim() || project?.projectId || "", preset: name(preset), mode: name(mode) };
   return {
     /** The default choice's label, when the project sets one ("项目默认：仅可查看"); undefined: the box's own. */
     defaultLabel: preset ? t("permission.projectDefault", { preset: name(preset) }) : undefined,
     /** Said over the box when the choice is above the project's. */
-    above: aboveProject(agent, mode, preset) ? t(agent === "claude" ? "permission.aboveCeiling" : "permission.above", vars) : undefined,
+    above: aboveProject(agent, mode, preset, modes) ? t(agent === "claude" ? "permission.aboveCeiling" : "permission.above", vars) : undefined,
     /** Whether a mode can be chosen here: for Claude Code, one within the project's preset (工单 #200). */
     within: (id: string) => withinProject(agent, id, preset),
   };

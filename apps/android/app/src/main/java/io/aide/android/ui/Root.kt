@@ -68,10 +68,11 @@ import io.aide.android.model.AppModel
 
 /** A page over the tabs. */
 sealed interface Route {
-    data class Session(val id: String) : Route
-    /** One of a coding agent's own sessions, from its bot's page (工单 #76): DSH's, the Claude desktop app's. */
+    data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    /** One of a coding agent's own sessions, from its bot's page (工单 #76, #207): DSH's, Claude's, Antigravity's. */
     data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
     data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
+    data class AntigravitySession(val entry: io.aide.android.api.AntigravitySessionEntry, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
     /** A contact, from its bot's page (docs/personas.md); an empty one adds. */
     data class EditContact(val persona: io.aide.android.api.Persona) : Route
     /** A bot's own page (工单 #57). */
@@ -146,13 +147,46 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     val top = at.route
     if (top != null) {
         when (top) {
-            is Route.Session -> SessionPage(model, top.id, back = { stack.removeAt(stack.lastIndex) }, open = { stack[stack.lastIndex] = Route.Session(it) })
+            is Route.Session -> SessionPage(model, top.id, back = { stack.removeAt(stack.lastIndex) }, open = { stack[stack.lastIndex] = Route.Session(it) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
             is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { stack.removeAt(stack.lastIndex) })
             is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { stack.removeAt(stack.lastIndex) })
-            is Route.Bot -> BotPage(model, top.key, openSession = { stack.add(Route.Session(it)) }, edit = { stack.add(Route.EditContact(it)) }, back = { stack.removeAt(stack.lastIndex) },
-                openDevices = { stack.clear(); tab = Tab.Devices }, openSettings = { stack.add(Route.BotSettings(top.key)) },
+            is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { stack.removeAt(stack.lastIndex) })
+            is Route.Bot -> BotPage(
+                model, top.key,
+                openSession = { stack.add(Route.Session(it)) },
+                edit = { stack.add(Route.EditContact(it)) },
+                openDevices = { stack.clear(); tab = Tab.Devices },
+                openOwn = { e ->
+                    stack.add(
+                        when (e) {
+                            is OwnEntry.Dsh -> Route.DSHSession(e.entry)
+                            is OwnEntry.Agy -> Route.AntigravitySession(e.entry)
+                            is OwnEntry.Claude -> Route.ClaudeSession(e.entry)
+                        },
+                    )
+                },
+                openSettings = { stack.add(Route.BotSettings(top.key)) },
                 openRoom = { stack.add(Route.Room(it.hostMachineId, it.roomId)) },
-                openOwn = { e -> stack.add(if (e is OwnEntry.Dsh) Route.DSHSession(e.entry) else Route.ClaudeSession((e as OwnEntry.Claude).entry)) })
+                openSearchHit = { hitEntry ->
+                    val h = hitEntry.hit
+                    if (h.isAppSession || h.sessionId !in world.sessions) {
+                        stack.add(
+                            Route.AntigravitySession(
+                                io.aide.android.api.AntigravitySessionEntry(
+                                    machineId = hitEntry.machineId,
+                                    machineName = hitEntry.machineName,
+                                    session = io.aide.android.api.AntigravitySession(sessionId = h.sessionId, title = h.title, cwd = h.cwd),
+                                ),
+                                initialTurn = h.turn,
+                                initialSeq = h.eventSeq,
+                            ),
+                        )
+                    } else {
+                        stack.add(Route.Session(h.sessionId, initialTurn = h.turn, initialSeq = h.eventSeq))
+                    }
+                },
+                back = { stack.removeAt(stack.lastIndex) },
+            )
             is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, back = { stack.removeAt(stack.lastIndex) })
             is Route.EditContact -> ContactEditPage(model, top.persona) { stack.removeAt(stack.lastIndex) }
             is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { stack.removeAt(stack.lastIndex) })

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
-import { ToolCallSchema } from "@aide/proto/session";
+import { SessionEventSchema, ToolCallSchema } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { groupSteps, replyEnds, stepSummary, toolObject, toolVerb, turnTimeLine } from "./steps";
+import { extractSessionChecklist, groupSteps, parseChecklist, parseUpdateSteps, replyEnds, stepSummary, toolObject, toolVerb, turnTimeLine } from "./steps";
 import type { TranscriptItem } from "./transcript";
 import { now } from "./testing";
 
@@ -48,5 +48,81 @@ describe("steps", () => {
     expect(turnTimeLine(t(-5), t(-10), now)).toBeNull();
     expect(turnTimeLine(t(-5), t(-60), now)).toMatch(/^今天 /);
     expect(turnTimeLine(t(-24 * 60), undefined, now)).toMatch(/^昨天 /);
+  });
+
+  test("parseChecklist keeps leaf checkboxes only and strips bold/code markers (#209)", () => {
+    const md = [
+      "- [ ] **Phase 1**: Setup",
+      "  - [x] Read `config.ts`",
+      "  - [/] Update **schema**",
+      "- [ ] Phase 2: Verify",
+      "1. [-] Run `pnpm test`",
+      "2) [X] Check types",
+    ].join("\n");
+    expect(parseChecklist(md)).toEqual([
+      { title: "Read config.ts", status: "complete" },
+      { title: "Update schema", status: "running" },
+      { title: "Phase 2: Verify", status: "pending" },
+      { title: "Run pnpm test", status: "running" },
+      { title: "Check types", status: "complete" },
+    ]);
+  });
+
+  test("parseUpdateSteps and extractSessionChecklist track latest turn progress (#209)", () => {
+    const upd = parseUpdateSteps([
+      {
+        type: "PLANNER_RESPONSE",
+        step_index: 4,
+        created_at: "2026-11-30T10:00:00Z",
+        tool_calls: [
+          {
+            name: "mcp:update_steps",
+            args: {
+              steps: JSON.stringify([
+                { title: "Inspect", status: "done" },
+                { title: "Patch", status: "in_progress" },
+              ]),
+            },
+          },
+        ],
+      },
+    ]);
+    expect(upd.tasks).toEqual([
+      { title: "Inspect", status: "complete" },
+      { title: "Patch", status: "running" },
+    ]);
+    expect(upd.stepIndex).toBe(4);
+
+    const events = [
+      create(SessionEventSchema, { seq: 1n, kind: { case: "turnStarted", value: { turn: 1 } } }),
+      create(SessionEventSchema, { seq: 2n, kind: { case: "agentMessage", value: { text: "- [x] Old 1\n- [x] Old 2" } } }),
+      create(SessionEventSchema, { seq: 3n, kind: { case: "turnStarted", value: { turn: 2 } } }),
+      create(SessionEventSchema, { seq: 4n, kind: { case: "agentMessage", value: { text: "- [ ] Only one" } } }),
+    ];
+    expect(extractSessionChecklist(events)).toBeUndefined();
+
+    const withChecklist = [
+      ...events,
+      create(SessionEventSchema, { seq: 5n, kind: { case: "agentMessage", value: { text: "- [x] Step A\n- [/] Step B\n- [ ] Step C" } } }),
+    ];
+    expect(extractSessionChecklist(withChecklist)).toEqual({
+      items: [
+        { title: "Step A", status: "complete" },
+        { title: "Step B", status: "running" },
+        { title: "Step C", status: "pending" },
+      ],
+      completed: 1,
+      total: 3,
+      percent: 33,
+      status: "running",
+    });
+
+    // Live draft overrides earlier message in the same turn.
+    expect(extractSessionChecklist(withChecklist, "- [x] Step A\n- [x] Step B\n- [x] Step C")).toMatchObject({
+      completed: 3,
+      total: 3,
+      percent: 100,
+      status: "complete",
+    });
   });
 });

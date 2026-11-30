@@ -134,5 +134,14 @@
     "machines": "Machines online",
     "machinesOffline_one": "Machines online · {{count}} offline",
     "machinesOffline_other": "Machines online · {{count}} offline"
+  },
+  "silentBurn": {
+    "title": "Silent Burn · {{title}}",
+    "safetyTitle": "Safety Monitor · {{title}}",
+    "detail": "{{agent}} · {{turns}} turns · {{tokens}} tokens · unattended since {{since}}",
+    "detailPlain": "{{agent}} · {{turns}} turns · {{tokens}} tokens",
+    "cost": " · ~${{cost}}",
+    "stopNow": "Stop Now",
+    "stopped": "Stopped “{{title}}”"
   }
 }
