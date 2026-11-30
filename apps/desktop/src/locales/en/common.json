@@ -720,7 +720,19 @@
     "notChosenHow": "{{agent}} doesn’t let Aide choose {{what}}: it runs as its own settings say; to change it, change it in {{agent}}’s own settings",
     "effortNotThisModel": "The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it",
     "claudeAskMode": "Claude Code’s own ask-each-time mode isn’t one Aide can approve for: to approve each step, use it in Claude Code itself",
-    "defaultModeIs": "Default · {{mode}}"
+    "defaultModeIs": "Default · {{mode}}",
+    "telemetry": {
+      "label": "Usage telemetry",
+      "context": "Context",
+      "contextTip": "Context used {{used}} / {{max}} tokens ({{pct}}%)",
+      "contextWindowTip": "Model context window {{max}} tokens",
+      "tokensTip": "Session total {{used}} tokens",
+      "rateTip": "Output token throughput",
+      "rem": "{{pct}}% left",
+      "quotaTip": "{{name}}: {{used}}% used, {{rem}}% remaining",
+      "week": "7d",
+      "day": "24h"
+    }
   },
   "conv": {
     "list": "Conversations",

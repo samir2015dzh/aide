@@ -379,8 +379,8 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
       heat1: s.getPropertyValue("--heat1").trim().toLowerCase(),
     };
   });
-  expect(darkTokens.page).toBe("#1b1a19");
-  expect(darkTokens.tableHead).toBe("#292827");
+  expect(darkTokens.page).toBe("#11141c");
+  expect(darkTokens.tableHead).toBe("#242834");
   expect(darkTokens.accentFg).toBe("#479ef5");
   expect(darkTokens.heat1).toBe("#363a45");
 

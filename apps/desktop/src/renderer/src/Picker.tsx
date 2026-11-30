@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 export type PickerOption<T extends string | number> = { value: T; label: string; sub?: string; icon?: ReactNode; disabled?: boolean } | null;
 
 export function Picker<T extends string | number>({
-  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen,
+  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer,
 }: {
   value: T;
   /** null: a separator. */
@@ -28,6 +28,10 @@ export function Picker<T extends string | number>({
   showLabel?: boolean;
   /** As its menu opens: a list that may be stale asks again (工单 #129 返修: model lists). */
   onOpen?: () => void;
+  /** Quiet leading glyph when the chosen option carries no icon of its own. */
+  leadIcon?: ReactNode;
+  /** Optional inline footer control group rendered below the menu options (e.g. reasoning effort slider inside Model menu). */
+  footer?: ReactNode;
 }) {
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
   const menuAnim = useLeaving(open ? open : null);
@@ -75,12 +79,13 @@ export function Picker<T extends string | number>({
       btn.current?.focus();
     }
   };
+  const hasIcon = Boolean(chosen?.icon || leadIcon);
   return (
     <>
       <button
         type="button"
         ref={btn}
-        className={`picker ${chip ? "chip" : ""} ${size} ${open ? "on" : ""} ${className}`}
+        className={`picker ${chip ? "chip" : ""} ${hasIcon ? "has-ic" : ""} ${size} ${open ? "on" : ""} ${className}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!open}
@@ -89,7 +94,7 @@ export function Picker<T extends string | number>({
         onClick={(e) => (open ? setOpen(false) : (onOpen?.(), setOpen(e.detail ? "mouse" : "key")))}
         onKeyDown={(e) => (e.key === "ArrowDown" || e.key === "ArrowUp") && !open && (e.preventDefault(), onOpen?.(), setOpen("key"))}
       >
-        {chosen?.icon}
+        {chosen?.icon ?? leadIcon}
         {showLabel && <span className="picker-k">{label}</span>}
         <span className="picker-v">{chosen?.label ?? placeholder}</span>
         <Icon name={chip ? "chevD" : "chevUD"} className="sm picker-c" />
@@ -120,6 +125,12 @@ export function Picker<T extends string | number>({
               ) : (
                 <div key={`sep${i}`} className="msep" role="separator" />
               ),
+            )}
+            {footer && (
+              <>
+                <div className="msep" role="separator" />
+                <div className="picker-foot">{footer}</div>
+              </>
             )}
           </div>,
           document.body,

@@ -87,7 +87,7 @@ export function Attention({ now }: { now: Date }) {
             <Row key={s.sessionId} icon="alert" tint="r" title={displayTitle(s)} detail={`${senderLine(st, s)} · ${failureLine(s) || i18n.t("common:team.lastTurnFailed")}`}>
               {canRetry && (
                 <button
-                  className="btn"
+                  className="btn soft-accent"
                   disabled={pending}
                   onClick={() =>
                     once(s.sessionId, () =>

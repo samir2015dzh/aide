@@ -22,6 +22,7 @@ import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./Composer";
+import { ComposerTelemetry } from "./ComposerTelemetry";
 import { OwnSession, OwnSessions } from "./OwnSessions";
 import { BotSettings } from "./AgentSettings";
 import { TaskItem, useTaskRows } from "../TasksPage";
@@ -547,13 +548,35 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   // The same four, in the same order, for every coding agent (工单 #140 P11: three on one page, four on another), each
   // saying what it is; what an agent does not let Aide choose shows as its own default, not as a missing slot.
   // What Aide can't choose opens too (工单 #180 C): its agent's own setting, and in place why and where to change it.
-  const fixed = (label: string, why = t("composer.notChosenHow", { agent: codingAgentTitle(b.agent), what: label })) => (
-    <Picker chip showLabel size="sm" label={label} value="" onChange={() => {}}
+  const fixed = (label: string, iconName: string, why = t("composer.notChosenHow", { agent: codingAgentTitle(b.agent), what: label })) => (
+    <Picker chip showLabel size="sm" leadIcon={<Icon name={iconName} className="sm" />} label={label} value="" onChange={() => {}}
       options={[{ value: "", label: t("composer.agentsOwn", { agent: codingAgentTitle(b.agent) }) }, { value: "\0why", label: why, disabled: true }]} />
   );
   // A model that takes no effort while others do: choosing one of them is the way (工单 #180 C).
   const effortWhy = params.model && (a?.models.some((x) => x.efforts.length > 0) ?? false) ? t("composer.effortNotThisModel") : undefined;
   const modeLabelText = t(b.agent === dshAgent ? "composer.permission" : "composer.param.mode");
+  const effortChoices = [{ value: "", label: t("composer.defaultEffort") }, ...efforts.map((e) => ({ value: e, label: t(`firstrun:prepare.efforts.${e}`, { defaultValue: e }) }))];
+  const effortFooter = efforts.length > 0 ? (
+    <div role="group" aria-label={t("composer.param.effort")}>
+      <div className="picker-eff-h">
+        <span>{t("composer.param.effort")}</span>
+      </div>
+      <div className="picker-eff-seg">
+        {effortChoices.map((opt) => (
+          <button
+            key={opt.value || "_def"}
+            type="button"
+            className={params.effort === opt.value ? "on" : ""}
+            aria-pressed={params.effort === opt.value}
+            onClick={() => setParams((prev) => ({ ...prev, effort: opt.value }))}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : undefined;
+  const isFullAccess = Boolean(permission.above) || params.mode === "danger-full-access" || params.mode === "bypassPermissions";
   const chips = (
     <>
       {projects.length > 0 && (
@@ -561,15 +584,15 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           options={projects.map((p) => ({ value: p.projectId, label: projectTitle(p), icon: <Icon name="folder" className="sm" /> }))} />
       )}
       {(a?.models.length ?? 0) > 0 || modelsLater
-        ? <Picker chip showLabel size="sm" label={t("composer.param.model")} value={params.model} options={models} onChange={(v) => setParams({ ...params, model: v, effort: "" })} onOpen={() => freshModels(m)} />
-        : fixed(t("composer.param.model"))}
+        ? <Picker chip showLabel size="sm" leadIcon={<Icon name="sparkle" className="sm" />} footer={effortFooter} label={t("composer.param.model")} value={params.model} options={models} onChange={(v) => { const nextEff = modelEfforts(a, v); setParams({ ...params, model: v, effort: nextEff.includes(params.effort) ? params.effort : "" }); }} onOpen={() => freshModels(m)} />
+        : fixed(t("composer.param.model"), "sparkle")}
       {efforts.length > 0 ? (
-        <Picker chip showLabel size="sm" label={t("composer.param.effort")} value={params.effort} onChange={(v) => setParams({ ...params, effort: v })}
-          options={[{ value: "", label: t("composer.defaultEffort") }, ...efforts.map((e) => ({ value: e, label: t(`firstrun:prepare.efforts.${e}`, { defaultValue: e }) }))]} />
-      ) : fixed(t("composer.param.effort"), effortWhy)}
+        <Picker chip showLabel size="sm" leadIcon={<Icon name="gauge" className="sm" />} className={params.effort ? "is-tuned" : ""} label={t("composer.param.effort")} value={params.effort} onChange={(v) => setParams({ ...params, effort: v })}
+          options={effortChoices} />
+      ) : fixed(t("composer.param.effort"), "gauge", effortWhy)}
       {(a?.modes.length ?? 0) > 0
-        ? <Picker chip showLabel size="sm" label={modeLabelText} value={params.mode} options={modes} onChange={(v) => setParams({ ...params, mode: v })} />
-        : fixed(modeLabelText)}
+        ? <Picker chip showLabel size="sm" leadIcon={<Icon name="shield" className="sm" />} className={isFullAccess ? "is-caution" : params.mode ? "is-tuned" : ""} label={modeLabelText} value={params.mode} options={modes} onChange={(v) => setParams({ ...params, mode: v })} />
+        : fixed(modeLabelText, "shield")}
     </>
   );
   const row = (s: Session, archived = false) => {
@@ -761,6 +784,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
             : why
         }
         chips={chips}
+        telemetry={<ComposerTelemetry agent={a} modelId={params.model} session={fresh ? undefined : current} />}
         attach={attach}
         commands={[
           { id: "plan", name: "plan", label: t("composer.cmd.plan"), run: () => setText("!plan ") },

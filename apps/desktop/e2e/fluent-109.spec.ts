@@ -24,15 +24,15 @@ test("工单 #109 / #107: Desktop Fluent titlebar, sidebar, bot flyout, settings
   const navBorder = await page.locator("aside.side .side-nav").evaluate((el) => getComputedStyle(el).borderBottomStyle);
   expect(navBorder).toBe("none");
 
-  // 2. Fluent light page token (#f3f2f1 = rgb(243, 242, 241)) & person DeviceFace.
+  // 2. Fluent Mica light page token (#eef2f7) & person DeviceFace.
   await expect(page.locator(".side-foot [data-face=person]")).toBeVisible();
   const lightBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim());
-  expect(lightBg.toLowerCase()).toBe("#f3f2f1");
+  expect(lightBg.toLowerCase()).toBe("#eef2f7");
   await snap(page, "desktop-overview-light");
 
   await page.emulateMedia({ colorScheme: "dark" });
   const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim());
-  expect(darkBg.toLowerCase()).toBe("#1b1a19");
+  expect(darkBg.toLowerCase()).toBe("#11141c");
   await snap(page, "desktop-overview-dark");
   await page.emulateMedia({ colorScheme: "light" });
 

@@ -1,29 +1,29 @@
-/* The box to write in (工单 #92, after Claude's input box): a rounded box, the line on top, + at its foot on the left,
-   the microphone and send on the right; under it what became of the message (工单 #61) and, on the right, the choices. */
+/* 方案一：云母浮岛输入框 + 栏内无框轻灵微钮 + 底部无中点用量统计条 */
 .composer{margin-top:10px;display:flex;flex-direction:column;gap:6px}
-.composer-why{display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12px;color:var(--orange-t)}
+.composer-why{display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--orange-t)}
 .composer-why.quiet{color:var(--l2)}
-.composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 10px 8px;border-radius:var(--radius-card);background:var(--surface-acrylic);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--color-border),var(--shadow-card);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
-.composer-box:focus-within{background:var(--surface-card-hover);box-shadow:var(--rim-top),inset 0 -1.5px 0 var(--color-fluent-blue),0 0 0 1px var(--color-fluent-blue),0 0 0 3.5px var(--color-accent-tint),var(--shadow-card)}
+.composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 10px 8px;border-radius:18px;background:var(--surface-composer);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--shadow-composer);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
+.composer-box:focus-within{background:var(--surface-solid-white);box-shadow:var(--shadow-composer-focus)}
 .composer-box.off{opacity:.6}
 .composer-box.over{box-shadow:0 0 0 2px var(--color-fluent-blue),0 0 0 5px var(--color-accent-tint),var(--shadow-card)}
 .composer-drop{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:inherit;background:var(--surface-card);color:var(--l1);pointer-events:none}
 .composer-drop span{color:var(--l3);font-size:12px}
 .composer-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 4px 2px}
-.composer-in{resize:none;border:0;outline:none;background:transparent;font:inherit;font-size:var(--fs-text-l);line-height:22px;padding:4px 6px;color:var(--l1);min-height:48px;max-height:200px}
+.composer-in{resize:none;border:0;outline:none;background:transparent;font:inherit;font-size:var(--fs-text-l);line-height:22px;padding:4px 6px;color:var(--l1);min-height:46px;max-height:200px}
 .composer-in::placeholder{color:var(--l2)}
-.composer-bar{display:flex;align-items:center;gap:6px}
-.composer-gap{flex:1}
-.composer-round{flex:none;width:32px;height:32px;border-radius:var(--radius-control);border:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-fast) var(--ease-fluent)}
+.composer-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 4px;padding-top:2px}
+.composer-gap{flex:1 1 8px}
+.composer-acts{display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex:none}
+.composer-round{flex:none;width:30px;height:30px;border-radius:10px;border:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-fast) var(--ease-fluent)}
 .composer-round:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
 .composer-round:active:not(:disabled){transform:scale(.94)}
-.composer-send{background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
+.composer-send{border-radius:999px;background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
 .composer-send:hover:not(:disabled){background:var(--color-accent-hover);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary-hover);transform:translateY(-1px)}
 .composer-send:active:not(:disabled){background:var(--color-accent-pressed);box-shadow:none;transform:scale(.94)}
 .composer-send:disabled{background:var(--surface-hover);color:var(--color-text-disabled);box-shadow:none}
 .composer-send .busy>i{border-color:rgba(255,255,255,.35);border-top-color:#fff}
-.composer-plus{position:relative}
-.composer-menu{position:absolute;left:0;bottom:40px;z-index:5}
+.composer-plus{position:relative;flex:none}
+.composer-menu{position:absolute;left:0;bottom:38px;z-index:5}
 .composer-cmds{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:5;max-height:240px;overflow:auto}
 .composer-cmds .mi{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left}
 .composer-cmds .mi b{font-weight:600;min-width:84px}
@@ -39,15 +39,51 @@
 .composer-file-t span{color:var(--l2)}
 .composer-file-x{position:absolute;top:3px;right:3px;width:18px;height:18px;border:0;border-radius:var(--radius-pill);display:inline-flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);color:#fff;padding:0}
 .composer-file-x .ic{width:10px;height:10px}
-.composer-foot{display:flex;align-items:center;gap:8px;min-height:24px}
-/* Nothing to say and no chips: no empty band under the box (工单 #140 P26); the status stays, at no height, for what comes. */
-.composer-foot:not(:has(.composer-params)):has(> .composer-state:empty){min-height:0}
-.composer-state:empty{min-height:0}
-.composer-state{flex:1;min-width:0;min-height:16px;padding:0 14px;font-size:12px;color:var(--l2);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* 栏内无框轻灵微钮（Ghost Micro-Buttons） */
+.composer-params{display:flex;flex-wrap:wrap;align-items:center;gap:2px;min-width:0}
+.composer-bar .picker.chip{height:28px;padding:0 7px 0 8px;gap:5px;border:0;border-radius:8px;background:transparent;box-shadow:none;font-size:12px;font-weight:500;color:var(--l2);max-width:220px}
+.composer-bar .picker.chip:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
+.composer-bar .picker.chip.on,.composer-bar .picker.chip:focus-visible{background:var(--accent-bg);color:var(--accent-t);border:0;box-shadow:none}
+.composer-bar .picker.chip .ic{width:13.5px;height:13.5px;color:currentColor;opacity:.82;flex:none}
+.composer-bar .picker.chip .picker-c{width:12px;height:12px;opacity:.62;margin-left:-1px}
+.composer-bar .picker.chip.has-ic .picker-k{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.composer-bar .picker.chip.has-ic .picker-k::after{content:none}
+.composer-bar .picker.chip.is-tuned{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.composer-bar .picker.chip.is-caution{background:var(--orange-bg);color:var(--orange-t)}
+.composer-param{font-size:12px;color:var(--l2);padding:2px 6px;white-space:nowrap}
+/* 模型浮层内嵌推理强度滑块条 */
+.picker-foot{padding:4px 6px 2px;display:flex;flex-direction:column;gap:5px}
+.picker-eff-h{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--l2);padding:0 2px}
+.picker-eff-seg{display:flex;flex-wrap:wrap;gap:2px;padding:2.5px;border-radius:9px;background:var(--seg-track)}
+.picker-eff-seg button{flex:1 1 auto;min-width:38px;height:24px;padding:0 8px;border:0;border-radius:7px;background:transparent;font:inherit;font-size:11.5px;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-fast) var(--ease-fluent)}
+.picker-eff-seg button:hover:not(.on){color:var(--l1);background:var(--surface-hover)}
+.picker-eff-seg button.on{background:var(--seg-on);color:var(--accent-t);font-weight:600;box-shadow:var(--seg-sh)}
+/* 底部状态与用量统计条（无中点分隔，等宽数字对齐） */
+.composer-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;min-height:20px;padding:0 6px}
+.composer-foot:not(:has(.ctel)):has(> .composer-state:empty){min-height:0}
+.composer-state:empty{display:none}
+.composer-state{min-width:0;min-height:16px;padding:0 4px;font-size:12px;color:var(--l2);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .composer-state.error{color:var(--red-t)}
 .composer-state.done{color:var(--green)}
-.composer-params{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding-right:6px}
-.composer-param{font-size:12px;color:var(--l2);padding:2px 8px}
+.ctel{margin-left:auto;display:inline-flex;flex-wrap:wrap;align-items:center;gap:0;font-size:11.5px;color:var(--l2);font-variant-numeric:tabular-nums;line-height:1.3}
+.ctel-slot{display:inline-flex;align-items:center}
+.ctel-sep{width:1px;height:10px;background:var(--sep);margin:0 8px;flex:none}
+.ctel-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ctel-ring{width:12px;height:12px;transform:rotate(-90deg);flex:none}
+.ctel-ring circle{fill:none;stroke-width:1.8}
+.ctel-ring .trk{stroke:var(--fill3)}
+.ctel-ring .arc{stroke:var(--color-fluent-blue);stroke-linecap:round;transition:stroke-dashoffset var(--duration-normal) var(--ease-fluent)}
+.ctel-ctx.tone-warn .ctel-ring .arc{stroke:var(--orange)}
+.ctel-ctx.tone-warn{color:var(--orange-t)}
+.ctel-ctx.tone-bad .ctel-ring .arc{stroke:var(--red)}
+.ctel-ctx.tone-bad{color:var(--red-t)}
+.ctel-ic{width:12px;height:12px;color:var(--accent-t);opacity:.85}
+.ctel-bar{width:24px;height:4px;border-radius:999px;background:var(--fill3);overflow:hidden;display:inline-flex;flex:none}
+.ctel-bar>i{display:block;height:100%;border-radius:999px;background:var(--color-fluent-blue)}
+.ctel-quota.tone-warn .ctel-bar>i{background:var(--orange)}
+.ctel-quota.tone-warn{color:var(--orange-t)}
+.ctel-quota.tone-bad .ctel-bar>i{background:var(--red)}
+.ctel-quota.tone-bad{color:var(--red-t)}
 .composer .room-mentions .chip{padding:1px 9px}
 @media (prefers-reduced-motion:reduce){.composer-box{transition:none}}
 .composer .composer-in,.composer .composer-in:focus,.composer .composer-in:focus-visible{outline:none;box-shadow:none;border:0;background:transparent}

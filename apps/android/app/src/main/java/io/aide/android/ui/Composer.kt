@@ -18,8 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,12 +32,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -63,15 +65,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
@@ -83,9 +84,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import io.aide.android.api.AgentStatus
 import io.aide.android.api.AttachmentIn
+import io.aide.android.api.Session
 import io.aide.android.model.AppModel
 import io.aide.android.model.AttachKind
+import io.aide.android.model.FeedTelemetry
 import io.aide.android.model.PASTED_TYPE
 import io.aide.android.model.PendingFile
 import io.aide.android.model.SentPictures
@@ -221,6 +225,7 @@ fun Composer(
     why: ComposerWhy? = null,
     plus: List<PlusItem> = emptyList(),
     chips: (@Composable () -> Unit)? = null,
+    telemetry: (@Composable () -> Unit)? = null,
     attach: Attachments? = null,
     commands: List<SlashCommand> = emptyList(),
     mentions: (@Composable () -> Unit)? = null,
@@ -285,27 +290,16 @@ fun Composer(
         }
         val fieldInteraction = remember { MutableInteractionSource() }
         val focused by fieldInteraction.collectIsFocusedAsState()
-        val boxShape = RoundedCornerShape(Radius.Lg)
-        val accentLineColor by animateColorAsState(
-            targetValue = when {
-                !enabled -> Color.Transparent
-                focused -> aide.accent
-                else -> aide.controlAccentLine
-            },
+        val boxShape = RoundedCornerShape(18.dp)
+        val borderColor by animateColorAsState(
+            targetValue = if (focused && enabled) aide.accent else aide.cardEdge,
             animationSpec = tween(Motion.Short, easing = Motion.EaseOut),
-            label = "composerAccent",
+            label = "composerBorder",
         )
-        val accentLineWidth by animateDpAsState(if (focused && enabled) 2.dp else 1.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "composerLineW")
         Column(
             Modifier.fillMaxWidth().clip(boxShape).background(aide.card)
-                .border(1.dp, if (focused && enabled) aide.accent else aide.controlBorder, boxShape)
-                .drawBehind {
-                    if (enabled && accentLineColor != Color.Transparent) {
-                        val h = accentLineWidth.toPx()
-                        drawRect(accentLineColor, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
-                    }
-                }
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .border(if (focused && enabled) 1.5.dp else 1.dp, borderColor, boxShape)
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             mentions?.let {
@@ -341,7 +335,7 @@ fun Composer(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), maxLines = 6,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (items.isNotEmpty()) {
                     var open by remember { mutableStateOf(false) }
                     Box {
@@ -349,38 +343,51 @@ fun Composer(
                         IosMenu(open, { open = false }, items.map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
                     }
                 }
-                Box(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    chips?.let {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) { it() }
+                    }
+                }
                 // The system's speech input (RecognizerIntent): what was said goes into the line.
                 RoundButton(enabled = enabled, filled = false, onClick = {
                     tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {
                         listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
                     }
-                }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(20.dp)) }
-                HSpace(4)
+                }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
                 RoundButton(enabled = can, filled = true, onClick = onSend) {
-                    if (sending) ActivityIndicator(size = 18.dp, color = Color.White)
-                    else Icon(Icons.Filled.KeyboardArrowUp, t("Send", "发送"), Modifier.size(22.dp))
+                    if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
+                    else Icon(Icons.Filled.KeyboardArrowUp, t("Send", "发送"), Modifier.size(21.dp))
                 }
             }
         }
-        // Under the box: what became of the last message (工单 #61), what was not added and why (工单 #91), on the
-        // left; the choices it goes with on the right.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                val refused = attach?.refused.orEmpty()
-                when {
-                    refused.isNotEmpty() -> StateLine(refused.joinToString("\n"), Warning)
-                    hint.isNotEmpty() -> StateLine(hint, aide.faint)
-                    state == ComposerState.Sending -> StateLine(t("Sending…", "正在发送…"), aide.faint)
-                    state is ComposerState.Done -> StateLine(state.text, Positive)
-                    state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(state.text, style = MaterialTheme.typography.labelMedium, color = Warning, modifier = Modifier.weight(1f, fill = false))
-                        state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressable(it)) }
+        // Under the box: what became of the last message on the left, live usage telemetry on the right.
+        val refused = attach?.refused.orEmpty()
+        val hasStatus = refused.isNotEmpty() || hint.isNotEmpty() || state !is ComposerState.Idle
+        if (hasStatus || telemetry != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasStatus) {
+                    Box(Modifier.weight(1f, fill = telemetry == null)) {
+                        when {
+                            refused.isNotEmpty() -> StateLine(refused.joinToString("\n"), Warning)
+                            hint.isNotEmpty() -> StateLine(hint, aide.faint)
+                            state == ComposerState.Sending -> StateLine(t("Sending…", "正在发送…"), aide.faint)
+                            state is ComposerState.Done -> StateLine(state.text, Positive)
+                            state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(state.text, style = MaterialTheme.typography.labelMedium, color = Warning, modifier = Modifier.weight(1f, fill = false))
+                                state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressable(it)) }
+                            }
+                            else -> {}
+                        }
                     }
-                    else -> {}
+                } else {
+                    Box(Modifier.weight(1f))
                 }
+                telemetry?.invoke()
             }
-            chips?.let { FlowRow(Modifier.padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) { it() } }
         }
     }
 }
@@ -437,8 +444,9 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
         else -> Color.Transparent
     }
     val fg = if (filled && enabled) Color.White else if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
+    val btnShape = if (filled) CircleShape else RoundedCornerShape(10.dp)
     Box(
-        Modifier.size(34.dp).clip(RoundedCornerShape(Radius.Inner)).background(bg).then(if (enabled) Modifier.pressable(onClick) else Modifier),
+        Modifier.size(32.dp).clip(btnShape).background(bg).then(if (enabled) Modifier.pressable(onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) { content() }
@@ -446,21 +454,157 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
 }
 
 /**
- * Fluent dropdown selector chip in the composer (工单 #106: 10dp rounded bordered dropdown button).
+ * Borderless ghost micro-button selector in the composer bar (Scheme 1).
  */
 @Composable
 fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, notes: List<String> = emptyList(), chip: ((T) -> String?)? = null, onChange: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Radius.Md)
+    val shape = RoundedCornerShape(8.dp)
+    val bg = if (open) aide.accentSubtle else Color.Transparent
+    val fg = if (open) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     Box {
         Row(
-            Modifier.heightIn(min = 32.dp).clip(shape).background(aide.card).border(1.dp, aide.controlBorder, shape).pressable { open = true }.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.heightIn(min = 28.dp).clip(shape).background(bg).pressable { open = true }.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(chip?.invoke(value) ?: options.firstOrNull { it.first == value }?.second ?: label, style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-            Icon(Icons.Filled.KeyboardArrowDown, label, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(chip?.invoke(value) ?: options.firstOrNull { it.first == value }?.second ?: label, style = IosType.Caption, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Filled.KeyboardArrowDown, label, Modifier.size(14.dp), tint = fg)
         }
         IosMenu(open, { open = false }, options.map { (v, l) -> MenuEntry(l, checked = v == value) { open = false; onChange(v) } } + notes.map { MenuEntry(it, enabled = false) {} })
+    }
+}
+
+internal fun formatCompactTokens(tokens: Long): String {
+    if (tokens <= 0L) return "0"
+    if (tokens >= 1_000_000L) {
+        val m = tokens / 1_000_000.0
+        val s = String.format(java.util.Locale.US, if (m >= 10.0) "%.1f" else "%.2f", m).trimEnd('0').trimEnd('.')
+        return "${s}M"
+    }
+    if (tokens >= 1_000L) {
+        val k = tokens / 1_000.0
+        if (k >= 100.0) return "${Math.round(k)}K"
+        val s = String.format(java.util.Locale.US, "%.1f", k).trimEnd('0').trimEnd('.')
+        return "${s}K"
+    }
+    return tokens.toString()
+}
+
+internal fun formatTokPerSec(rate: Double): String {
+    if (!rate.isFinite() || rate <= 0.0) return ""
+    return if (rate >= 100.0) Math.round(rate).toString() else String.format(java.util.Locale.US, "%.1f", rate)
+}
+
+internal fun shortUsageGroup(label: String): String =
+    label.replace(Regex("\\s+models?$", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE), "/")
+        .trim()
+
+/**
+ * Clean, zero-middle-dot telemetry strip under the composer: context window, tok/s, and remaining quota.
+ */
+@Composable
+fun ComposerTelemetryBar(
+    agent: AgentStatus?,
+    modelId: String = "",
+    session: Session? = null,
+    feedTelemetry: FeedTelemetry? = null,
+) {
+    val targetId = modelId.ifEmpty { session?.model.orEmpty() }.ifEmpty { agent?.defaults?.model.orEmpty() }.ifEmpty { agent?.own?.model.orEmpty() }
+    val contextMax = remember(agent, targetId) {
+        val fromModel = if (targetId.isNotEmpty()) {
+            agent?.models?.firstOrNull { it.id == targetId || it.resolved == targetId }?.contextWindow ?: 0
+        } else {
+            agent?.models?.firstOrNull()?.contextWindow ?: 0
+        }
+        when {
+            fromModel > 0 -> fromModel.toLong()
+            targetId.endsWith("[1m]", ignoreCase = true) -> 1_000_000L
+            else -> 0L
+        }
+    }
+    val progUsage = session?.progress?.usage
+    val contextUsed = when {
+        (feedTelemetry?.usedTokens ?: 0L) > 0L -> feedTelemetry!!.usedTokens
+        progUsage != null -> progUsage.inputTokens + progUsage.outputTokens
+        else -> 0L
+    }
+    val tokPerSec = feedTelemetry?.tokPerSec ?: 0.0
+    val rateStr = formatTokPerSec(tokPerSec)
+    val windows = agent?.usage?.windows.orEmpty().take(2)
+    if (contextUsed <= 0L && contextMax <= 0L && rateStr.isEmpty() && windows.isEmpty()) return
+
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val sepColor = aide.cardEdge
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        var count = 0
+        @Composable
+        fun Sep() {
+            if (count > 0) Box(Modifier.width(1.dp).height(10.dp).background(sepColor))
+            count++
+        }
+
+        if (contextUsed > 0L || contextMax > 0L) {
+            Sep()
+            val ratio = if (contextMax > 0L && contextUsed > 0L) (contextUsed.toFloat() / contextMax.toFloat()).coerceIn(0f, 1f) else if (contextUsed > 0L) 0.28f else 0f
+            val ringColor = when {
+                ratio >= 0.9f -> aide.redText
+                ratio >= 0.75f -> Warning
+                else -> aide.accent
+            }
+            val trackColor = aide.fill2
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Canvas(Modifier.size(11.dp)) {
+                    val sw = 1.7.dp.toPx()
+                    drawCircle(color = trackColor, style = Stroke(width = sw))
+                    if (ratio > 0f) {
+                        drawArc(color = ringColor, startAngle = -90f, sweepAngle = 360f * ratio, useCenter = false, style = Stroke(width = sw, cap = StrokeCap.Round))
+                    }
+                }
+                val label = when {
+                    contextUsed > 0L && contextMax > 0L -> "${formatCompactTokens(contextUsed)} / ${formatCompactTokens(contextMax)}"
+                    contextUsed > 0L -> "${formatCompactTokens(contextUsed)} tok"
+                    else -> t("Context ${formatCompactTokens(contextMax)}", "上下文 ${formatCompactTokens(contextMax)}")
+                }
+                Text(label, fontSize = 11.sp, color = if (ratio >= 0.75f) ringColor else muted, maxLines = 1)
+            }
+        }
+
+        if (rateStr.isNotEmpty()) {
+            Sep()
+            Text("$rateStr tok/s", fontSize = 11.sp, color = muted, maxLines = 1)
+        }
+
+        windows.forEach { w ->
+            Sep()
+            val used = Math.round(w.utilization).toInt().coerceIn(0, 100)
+            val rem = (100 - used).coerceIn(0, 100)
+            val barColor = when {
+                rem <= 10 -> aide.redText
+                rem <= 25 -> Warning
+                else -> aide.accent
+            }
+            val winName = when (w.key) {
+                "five_hour" -> "5h"
+                "seven_day" -> t("7d", "周")
+                "window_1440m" -> t("24h", "日")
+                else -> w.key.replace("seven_day_", "7d ")
+            }
+            val grp = shortUsageGroup(w.label)
+            val prefix = listOf(grp, winName).filter { it.isNotEmpty() }.joinToString(" ")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(aide.fill2)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(rem / 100f).clip(CircleShape).background(barColor))
+                }
+                val txt = if (prefix.isNotEmpty()) t("$prefix $rem% left", "$prefix 剩余 $rem%") else t("$rem% left", "剩余 $rem%")
+                Text(txt, fontSize = 11.sp, color = if (rem <= 25) barColor else muted, maxLines = 1)
+            }
+        }
     }
 }
 

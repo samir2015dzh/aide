@@ -489,6 +489,9 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
             }
             if (a != null && a.modes.isNotEmpty()) ChipPicker(if (io.aide.android.model.usesPermissionPresets(b.agent)) t("Permission", "权限") else t("Mode", "模式"), p.mode, listOf("" to (permission.defaultLabel ?: t("Default mode", "默认模式"))) + a.modes.map { it.id to modeLabel(b.agent, it) }) { c.params = p.copy(mode = it) }
         },
+        telemetry = {
+            ComposerTelemetryBar(agent = a, modelId = p.model, session = if (fresh) null else cur)
+        },
     )
 }
 

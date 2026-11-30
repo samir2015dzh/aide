@@ -93,6 +93,7 @@ import io.aide.android.api.Question
 import io.aide.android.api.title
 import io.aide.android.api.Session
 import io.aide.android.model.AppModel
+import io.aide.android.model.FeedTelemetry
 import io.aide.android.model.Item
 import io.aide.android.model.SessionFeed
 import io.aide.android.model.agentTitle
@@ -132,6 +133,7 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
         onDispose { job.cancel() }
     }
     val items by feed.items.collectAsState()
+    val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
     val list = rememberLazyListState()
     var switching by remember { mutableStateOf(false) }
@@ -181,8 +183,8 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
                 Column {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).aideCard(RoundedCornerShape(Radius.Lg))) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusDot(s)
                                 HSpace(8)
                                 Text(statusLine(s, world), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -202,7 +204,7 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
                         }
                     }
                     // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != io.aide.android.api.SessionStatus.ARCHIVED) SessionComposer(model, s, open, lastSeq = { feed.lastSeq })
+                    if (q == null && s.createdBy == "owner" && s.status != io.aide.android.api.SessionStatus.ARCHIVED) SessionComposer(model, s, open, feedTel, lastSeq = { feed.lastSeq })
                 }
             }
         },
@@ -296,7 +298,7 @@ fun SessionPage(model: AppModel, id: String, back: () -> Unit, open: (String) ->
 
 /** The box under the owner's own session (工单 #91/#92): words and files at once, the macros after /. */
 @Composable
-private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, lastSeq: () -> Long = { 0L }) {
+private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
@@ -340,13 +342,16 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
         // Its model, to pick; the rest it runs with, told.
         chips = {
             if (a != null && a.models.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ModelChip(s.agent, a, chosen, ranHere = true) { chosen = it }
                     if (s.effort.isNotEmpty()) {
                         Text(s.effort, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        telemetry = {
+            ComposerTelemetryBar(agent = a, modelId = chosen, session = if (other) null else s, feedTelemetry = if (other) null else feedTel)
         },
     )
 }
