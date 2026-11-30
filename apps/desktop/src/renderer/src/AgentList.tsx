@@ -14,7 +14,7 @@ import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
 import { autoResumedAt, pauseOf, usageResetAt } from "./agentPause";
 import { local } from "./api";
-import { ClaudeLogin, claudeLoginWaiting, ConnRowView } from "./Connections";
+import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView } from "./Connections";
 import { presenceDot } from "./presence";
 import { Icon } from "./icons";
 import { errorText, useNow, useStore } from "./store";
@@ -132,11 +132,20 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
     const bare = rows.length === 1;
     // A bare row with nothing but when it was checked adds nothing to the entry (工单 #193): not shown.
     if (bare && !adds(rows[0], m)) return null;
+    // Its parts all signed in as the entry says, adding nothing but their versions (工单 #195): one quiet line.
+    const signedIn = e.main.beyond !== undefined;
+    if (!bare && signedIn && rows.every((r) => r.beyond !== undefined && !r.note && !r.lacks && !r.fix)) {
+      return (
+        <div className="ag-conn">
+          <ConnPartsLine rows={rows} />
+        </div>
+      );
+    }
     return (
       <div className="ag-conn">
         {/* When the machine checked them, once for the entry: on its last row. */}
         {rows.map((r, i) => (
-          <ConnRowView key={r.id} r={r} m={m} recheck={recheck} logo={false} bare={bare} part when={i === rows.length - 1} />
+          <ConnRowView key={r.id} r={r} m={m} recheck={recheck} logo={false} bare={bare} part when={i === rows.length - 1} signedIn={signedIn} />
         ))}
       </div>
     );

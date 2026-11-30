@@ -11,6 +11,7 @@
 .dotc.bad{background:var(--red)}
 .conn-lacks,.conn-fix{margin:0;font-size:12px;line-height:1.5;color:var(--l2)}
 .conn-when{font-size:11px;color:var(--l3)}
+.conn-parts{margin:0;padding:7px 12px 8px 0;font-size:11.5px;color:var(--l3,var(--l2))}
 .conn-row .dsh-install{margin-top:4px}
 .conn-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px}
 .conn-cat{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:12px}

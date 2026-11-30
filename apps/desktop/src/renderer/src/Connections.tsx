@@ -57,7 +57,7 @@ export function AgentConnection({ m, agent }: { m: Machine; agent: string }) {
  * One connection row: what it is, its state, what that means, its fix, and when it was checked (when: unless the page
  * says that once for all its rows, 工单 #193).
  */
-export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = false, when = true }: { r: ConnRow; m: Machine; recheck: () => void; logo?: boolean; bare?: boolean; part?: boolean; when?: boolean }) {
+export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = false, when = true, signedIn = false }: { r: ConnRow; m: Machine; recheck: () => void; logo?: boolean; bare?: boolean; part?: boolean; when?: boolean; signedIn?: boolean }) {
   const { t } = useTranslation("common");
   const now = useNow(30_000);
   return (
@@ -69,7 +69,8 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
         {!bare && part && (
           <div className="conn-line conn-part">
             <span className="conn-part-name">{r.id === "claude-cli" ? t("conn.partCli") : r.id === "deepseek-bridge" ? t("conn.partBridge") : r.title}</span>
-            <span>{r.text}</span>
+            {/* Signed in under an entry that already says so (工单 #195): only what it adds, its version, if anything. */}
+            <span>{signedIn && r.beyond !== undefined ? r.beyond : r.text}</span>
           </div>
         )}
         {!bare && !part && (
@@ -87,6 +88,25 @@ export function ConnRowView({ r, m, recheck, logo = true, bare = false, part = f
         {when && <small className="conn-when">{r.checkedAt ? t("conn.checkedAt", { when: agoText(r.checkedAt, now) }) : r.state === "checking" ? "" : t("conn.neverChecked")}</small>}
       </div>
     </div>
+  );
+}
+
+/**
+ * An entry's parts on one quiet line, when each is signed in as the entry above says and adds nothing but its version
+ * (工单 #195): "Claude Desktop · 命令行 2.1.330 · 刚刚检测", not a row for each saying little.
+ */
+export function ConnPartsLine({ rows }: { rows: ConnRow[] }) {
+  const { t } = useTranslation("common");
+  const now = useNow(30_000);
+  const checked = rows.map((r) => r.checkedAt).find(Boolean);
+  const parts = rows.map((r) => {
+    const name = r.id === "claude-cli" ? t("conn.partCli") : r.id === "deepseek-bridge" ? t("conn.partBridge") : r.title;
+    return r.beyond ? `${name} ${r.beyond}` : name;
+  });
+  return (
+    <p className="conn-parts" role="group" aria-label={rows.map((r) => r.title).join(" · ")}>
+      {[...parts, checked ? t("conn.checkedAt", { when: agoText(checked, now) }) : ""].filter(Boolean).join(" · ")}
+    </p>
   );
 }
 
