@@ -22,7 +22,8 @@ import {
 import { desktopOutbox } from "./outbox";
 import "./changes.css";
 
-type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string };
+/** base..head: the snapshot the pages are of; a page of another is not joined to them. */
+type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string; head: string };
 type Anchor = { path: string; side: NoteSide; line: number; text: string };
 /** The one note being written: a new one on a line, or an existing one edited. */
 type Editing = { id?: string; at?: Anchor; body: string };
@@ -57,7 +58,7 @@ export function Changes({ s }: { s: Session }) {
     if (!loaded.current) {
       loaded.current = true;
       const noted = new Set(loadNotes(s.sessionId).map((n) => n.path));
-      setShown(new Set(d.files.filter((f) => !f.binary && (d.files.length <= openAtFirst || noted.has(f.path))).map((f) => f.path)));
+      setShown(new Set(d.files.filter((f) => !f.binary && (d.files.length <= openAtFirst || noted.has(f.path) || noted.has(f.oldPath))).map((f) => f.path)));
     }
   }, [s.sessionId]);
 
@@ -66,7 +67,7 @@ export function Changes({ s }: { s: Session }) {
     const mine = ++seq.current;
     setBusy(true);
     local.getDiff({ sessionId: s.sessionId }).then(
-      (r) => mine === seq.current && take({ text: r.diff, files: parseDiff(r.diff), truncated: r.truncated, next: r.nextOffset, stat: r.stat, base: r.baseCommit }),
+      (r) => mine === seq.current && take({ text: r.diff, files: parseDiff(r.diff), truncated: r.truncated, next: r.nextOffset, stat: r.stat, base: r.baseCommit, head: r.headCommit }),
       (e) => mine === seq.current && setError(errorText(e)),
     ).finally(() => mine === seq.current && setBusy(false));
   }, [s.sessionId, inPlace, take]);
@@ -81,6 +82,8 @@ export function Changes({ s }: { s: Session }) {
     local.getDiff({ sessionId: s.sessionId, offset: data.next }).then(
       (r) => {
         if (mine !== seq.current) return;
+        // A turn ended since the first page: the offset is into another diff, so read the new one from its start.
+        if (r.baseCommit !== data.base || r.headCommit !== data.head) return load();
         const text = data.text + r.diff;
         take({ ...data, text, files: parseDiff(text), truncated: r.truncated, next: r.nextOffset });
       },

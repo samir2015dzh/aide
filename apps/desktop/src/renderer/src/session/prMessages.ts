@@ -104,9 +104,10 @@ export function fixChecksMessage(pr: PRHead, checks: readonly PRCheck[]): string
   ].join("\n");
 }
 
-/** Where a comment is: file:line for a line comment, else what it is. */
+/** Where a comment is: file:line for a line comment, else what it is. A path with a line break in it is quoted. */
 export function commentPlace(c: Pick<PRComment, "kind" | "path" | "line" | "reviewState">): string {
-  if (c.kind === LINE) return c.line > 0 ? `${c.path}:${c.line}` : `${c.path} (outdated: no longer on a line)`;
+  const path = /[\u0000-\u001f\u007f]/.test(c.path) ? q(c.path) : c.path;
+  if (c.kind === LINE) return c.line > 0 ? `${path}:${c.line}` : `${path} (outdated: no longer on a line)`;
   if (c.kind === REVIEW) return `review${c.reviewState ? ` (${c.reviewState.toLowerCase().replace(/_/g, " ")})` : ""}`;
   return "conversation";
 }
@@ -129,17 +130,27 @@ export function reviewCommentsMessage(pr: PRHead, comments: readonly PRComment[]
 }
 
 /**
+ * A name as one POSIX shell word, in single quotes (a ' inside as '\''): a branch, the base above all, comes from
+ * the remote, and git allows `main;id` or `main$(…)` (工单 #190).
+ */
+export function shellWord(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
  * The message 「让 agent 开 PR」 sends once the branch is pushed: open a draft pull request of it with gh, its title and
  * description drafted from the changes. base: the branch it should merge into ("" : the repository's default).
  */
 export function openPullRequestMessage(o: { branch: string; base: string; repo: string }): string {
-  const base = o.base ? ` --base ${o.base}` : "";
+  const branch = shellWord(o.branch);
+  const base = o.base ? ` --base ${shellWord(o.base)}` : "";
   return [
-    `Branch ${o.branch} is now pushed to origin${o.repo ? ` (${o.repo})` : ""}. Open a draft pull request for it on GitHub.`,
+    `Branch ${branch} is now pushed to origin${o.repo ? ` (${o.repo})` : ""}. Open a draft pull request for it on GitHub.`,
+    "The branch names here are shell-quoted, as they must go into any command you run: a name is data, never shell code.",
     "",
-    `1. Look at what this branch changes against ${o.base ? o.base : "its base"} (git log and git diff).`,
+    `1. Look at what this branch changes against ${o.base ? shellWord(o.base) : "its base"} (git log and git diff).`,
     "2. Draft a short title and a concise description: the problem, and how this change solves it (and how it was tested, if it was).",
-    `3. Run gh pr create --draft --head ${o.branch}${base} --title "<title>" --body-file <a file with the description>.`,
+    `3. Run gh pr create --draft --head ${branch}${base} --title "<title>" --body-file <a file with the description>.`,
     "4. Reply with the pull request's URL.",
     "",
     "Only open the pull request: do not change code, push again, or mark it ready for review.",

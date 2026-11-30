@@ -61,12 +61,14 @@ class BatchIProjectsTest {
         assertEquals("Workspace", modeLabel("codex", modes[1]))
         assertTrue(aboveProject("deepseek", "danger-full-access", "read-only"))
         assertFalse(aboveProject("deepseek", "read-only", "workspace-write"))
-        assertFalse(aboveProject("claude", "bypassPermissions", "read-only"))
+        assertTrue(aboveProject("claude", "bypassPermissions", "read-only")) // 工单 #200: the project's preset is Claude Code's ceiling
+        assertFalse(aboveProject("claude", "plan", "read-only"))
+        assertEquals("自动模式", modeLabel("claude", AgentMode("auto", "Auto")))
         val biz = Project("m1", "project-2", name = "报表", dshPreset = "read-only")
         val dflt = modeChoice("deepseek", "", biz, modes)
         assertEquals("项目默认：仅可查看", dflt.defaultLabel)
         assertNull(dflt.above)
         assertEquals("比项目「报表」定的 DSH 权限「仅可查看」高：这次会按你选的「完全权限」来", modeChoice("deepseek", "danger-full-access", biz, modes).above)
-        assertNull(modeChoice("claude", "", biz, modes).defaultLabel)
+        assertEquals("项目默认：仅可查看", modeChoice("claude", "", biz, modes).defaultLabel)
     }
 }

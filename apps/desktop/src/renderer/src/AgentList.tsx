@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
 import { AgentProblem, type ACPRegistryEntry, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
-import { withCatalogModels, agentEntry, agoText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type ConnRow, type MachineConnections } from "@aide/core";
+import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type ConnRow, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
@@ -36,8 +36,20 @@ export const ready = (a: AgentStatus) => a.available && (a.loggedIn || a.loginUn
 /** Found (or its app is), but it can't run: it says why rather than counting as not installed. */
 export const broken = (a: AgentStatus) => !a.available && !a.checking && a.problem !== AgentProblem.UNSPECIFIED && a.problem !== AgentProblem.NOT_FOUND;
 
-/** Why a broken agent can't run, and what to do. */
-export function whyBroken(a: AgentStatus, t: TFunction<"firstrun">): string {
+/**
+ * Why a broken agent can't run, and what to do; with what that rests on (工单 #201, as a sign-in's 工单 #180-B): when
+ * its last check failed, what it found, and how many checks in a row.
+ */
+export function whyBroken(a: AgentStatus, t: TFunction<"firstrun">, now = new Date()): string {
+  const why = whyBrokenOnly(a, t);
+  const f = a.lastFailure;
+  if (!f) return why;
+  // The failure's own words, when they say more than the reason above (a check with no answer: how long it waited).
+  const own = f.reason && !why.includes(f.reason) ? f.reason : "";
+  return `${why} ${checkFailureText({ ...a, lastFailure: { ...f, reason: own } }, now) ?? ""}`.trim();
+}
+
+function whyBrokenOnly(a: AgentStatus, t: TFunction<"firstrun">): string {
   const v = { agent: codingAgentTitle(a.name), binary: shortPath(a.binary), detail: a.detail };
   switch (a.problem) {
     case AgentProblem.APP_WITHOUT_CLI:
@@ -488,7 +500,9 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
           )}
         </span>
       </div>}
-      {a && broken(a) && <p className="ag-why">{whyBroken(a, t)}</p>}
+      {a && broken(a) && <p className="ag-why">{whyBroken(a, t, now)}</p>}
+      {/* A check with no answer it still shows as it was for (工单 #201): said, with when. */}
+      {a && a.available && a.lastFailure?.held && <p className="ag-why">{checkFailureText(a, now)}</p>}
       {/* Claude Code is signed in from Aide (工单 #51, #108), never sent to a terminal; on its bot's settings, under 连接. */}
       {a && a.available && !a.loggedIn && agent === "claude" && !bare && (
         <div className="ag-login">

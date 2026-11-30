@@ -314,7 +314,8 @@ offered.
   phone, which then says what came of it: up to date, the new version with
   its release notes (the release's page), or why it failed (GitHub
   unreachable, no feed for Android in the latest release, not signed, not
-  readable), with the detail under it.
+  readable), with the detail under it. While the quiet check runs, Settings
+  says it is checking and Check for Updates waits.
 - **Download and Install** (下载并安装) downloads the APK into the app's cache
   (`cacheDir/update`, the old one removed first) with its progress, stops as
   soon as it is larger than the feed's size, and keeps it only if its size and
@@ -325,7 +326,15 @@ offered.
   always asks the owner to confirm the install**, and the app says so; the
   new version replaces the app, keeping its data and login (same key, §6.1,
   and a higher `versionCode`). Cancelled, the downloaded APK waits under
-  **Install** (安装).
+  **Install** (安装). Android shows the confirmation only to an app in front,
+  so a download that ends in the background also waits under Install; while
+  the app waits on the confirmation, **Install Again** (重新安装) hands the
+  same APK over in a new session, for a confirmation that never showed or
+  was left unanswered. The APK is checked again (size, SHA-256) before each
+  install, and **Try Again** after a failed install uses it without
+  downloading it again. When the app starts, the cache keeps only an APK of a
+  version newer than the running one. Any error of the download is a failure
+  to try again, never a crash.
 - **Install unknown apps.** Until the owner allows Aide to install apps
   (`canRequestPackageInstalls`), Download and Install explains it and opens
   Android's "Install unknown apps" setting at Aide's switch

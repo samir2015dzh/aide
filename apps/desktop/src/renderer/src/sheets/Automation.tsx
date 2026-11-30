@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { AutomationEntry, AutomationZone } from "@aide/proto/local";
 import { projectTitle } from "@aide/core";
 import { AgentLogo, codingAgentTitle } from "@aide/ui";
-import { clock, kindName, kindNumber, kinds, zoneText, type Day, type KindName } from "../automations";
+import { agentSettings, clock, kindName, kindNumber, kinds, zoneText, type Day, type KindName } from "../automations";
 import { Icon } from "../icons";
 import { local } from "../api";
 import { Picker } from "../Picker";
@@ -53,9 +53,7 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
         automation: {
           automationId: was?.automationId ?? "",
           enabled: was?.enabled ?? false,
-          model: was?.model ?? "",
-          effort: was?.effort ?? "",
-          mode: was?.mode ?? "",
+          ...agentSettings(was, agent),
           name: name.trim(),
           projectId: project!.projectId,
           agent,
@@ -160,7 +158,11 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
           </span>
         </div>
       </div>
-      {machine && <p className="sheet-note muted">{t("automation.zone", { machine: machine.machineName, zone: zoneText(z?.timeZone ?? "", z?.utcOffsetSeconds ?? 0) })}</p>}
+      {machine && (
+        <p className="sheet-note muted">
+          {z ? t("automation.zone", { machine: machine.machineName, zone: zoneText(z) }) : t("automation.zoneUnknown", { machine: machine.machineName })}
+        </p>
+      )}
       <label className="wk-lab" htmlFor="au-prompt">{t("automation.prompt")}</label>
       <textarea id="au-prompt" className="field ns-prompt" rows={5} placeholder={t("automation.promptPlaceholder", { agent: codingAgentTitle(agent) })} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {!was && <p className="sheet-note muted">{t("automation.offNote")}</p>}

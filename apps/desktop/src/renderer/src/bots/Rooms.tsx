@@ -5,6 +5,7 @@ import { agoText, allBots, dateOf, displayTitle, listTime, projectTitle, type Bo
 import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, type RoomMemberCheck, type RoomMessage } from "@aide/proto/machine";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
+import { forgetNotes } from "../diffNotes";
 import { StateText } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
@@ -506,7 +507,7 @@ export function DeleteRoomSheet({ machineId, roomId, name, members }: { machineI
       await local.deleteRoom({ machineId, roomId });
       const failed: string[] = [];
       if (withSessions) {
-        for (const m of sessions) await local.deleteSession({ sessionId: m.sessionId }).catch(() => failed.push(m.name));
+        for (const m of sessions) await local.deleteSession({ sessionId: m.sessionId }).then(() => forgetNotes(m.sessionId), () => failed.push(m.name));
       }
       st.set({ sheet: null, selection: { kind: "overview" } });
       st.show(failed.length ? t("rooms.deletedSomeKept", { name, names: failed.join("、") }) : t(withSessions ? "rooms.deletedWith" : "rooms.deleted", { name, count: sessions.length }));

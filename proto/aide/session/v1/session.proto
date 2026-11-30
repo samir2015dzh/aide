@@ -414,6 +414,11 @@ message Usage {
   // True when cost_usd was estimated from open model pricing data (工单 #114)
   // rather than reported by the agent; UI must label it as an estimate.
   bool cost_estimated = 4;
+  // How full the agent's context is: the prompt of the turn's last model
+  // request (cached tokens included), what a context meter shows; 0 when
+  // the agent does not say. Not a sum like the fields above: in
+  // SessionProgress.usage it is the latest turn's that said it.
+  uint64 context_tokens = 5;
 }
 
 message SessionProgress {

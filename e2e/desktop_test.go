@@ -66,7 +66,7 @@ type freshOwner struct {
 // windowsSpecs are the specs that run on Windows too (docs/windows.md §14);
 // the others are the Mac's (its menu bar, Touch ID, moving to
 // Applications, the process limit).
-var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "diffnotes": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true}
+var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "diffnotes": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true, "archiveddelete": true}
 
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
@@ -249,7 +249,7 @@ esac
 			if name == "held" {
 				heldMessage(t, f)
 			}
-			if name == "rosterdelete" || name == "batchj-botsettings" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97)
+			if name == "rosterdelete" || name == "batchj-botsettings" || name == "personalconvs" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97, #202)
 				f.owner.loginAgent([]string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}, "Muse", nil)
 			}
 			if name == "newsession" { // acme/widget on its GitHub, and an agent's session there

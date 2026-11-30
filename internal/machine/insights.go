@@ -206,12 +206,16 @@ func reviewSession(id, title string, diff *sessionv1.DiffStat, evs []*sessionv1.
 			}
 			cur.EndedAt = e.Ts
 			cur.DiffStat = &sessionv1.DiffStat{FilesChanged: tc.DiffStat.GetFilesChanged(), Insertions: tc.DiffStat.GetInsertions(), Deletions: tc.DiffStat.GetDeletions()}
-			cur.Usage = &sessionv1.Usage{InputTokens: tc.Usage.GetInputTokens(), OutputTokens: tc.Usage.GetOutputTokens(), CostUsd: tc.Usage.GetCostUsd(), CostEstimated: tc.Usage.GetCostEstimated()}
+			cur.Usage = &sessionv1.Usage{InputTokens: tc.Usage.GetInputTokens(), OutputTokens: tc.Usage.GetOutputTokens(), CostUsd: tc.Usage.GetCostUsd(), CostEstimated: tc.Usage.GetCostEstimated(),
+				ContextTokens: tc.Usage.GetContextTokens()}
 			in.Usage.InputTokens += cur.Usage.InputTokens
 			in.Usage.OutputTokens += cur.Usage.OutputTokens
 			in.Usage.CostUsd += cur.Usage.CostUsd
 			if cur.Usage.CostEstimated {
 				in.Usage.CostEstimated = true
+			}
+			if cur.Usage.ContextTokens > 0 { // the latest, as in the session's progress
+				in.Usage.ContextTokens = cur.Usage.ContextTokens
 			}
 			prevFail = false
 			if tc.IsError {

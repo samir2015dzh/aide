@@ -323,6 +323,7 @@
     "openSession": "Open Session",
     "next": "Next: {{when}}",
     "off": "Off",
+    "zoneUnknown": "time zone not known",
     "when": {
       "hourly": "Every hour at :{{minute}}",
       "daily": "Every day at {{time}}",

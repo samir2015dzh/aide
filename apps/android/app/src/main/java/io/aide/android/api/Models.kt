@@ -63,6 +63,10 @@ data class LostSpan(val from: String = "", val to: String = "")
 @Serializable
 data class SignInSeen(val signedIn: Boolean = false, val at: String = "", val why: String = "")
 
+/** A check of an agent that failed (工单 #201): what it found, when (RFC 3339), how many in a row; held: not counted yet. */
+@Serializable
+data class AgentCheckFailure(val reason: String = "", val at: String = "", val inARow: Int = 0, val problem: String = "", val held: Boolean = false)
+
 @Serializable
 data class AgentStatus(
     val name: String = "",
@@ -77,6 +81,8 @@ data class AgentStatus(
     val checking: Boolean = false,
     /** The models it offers here, to pick a contact's from. */
     val models: List<AgentModel> = emptyList(),
+    /** An ACP agent's models as its sessions here found them, by where (Antigravity's: none machine-wide, 工单 #187 返修, #203). */
+    val modelCatalogs: List<AgentModelCatalog> = emptyList(),
     /** Its per-session modes (permission presets) here. */
     val modes: List<AgentMode> = emptyList(),
     /** What its sessions run with when none is chosen: the machine's defaults for it, else its own (工单 #99). */
@@ -92,6 +98,8 @@ data class AgentStatus(
     val update: AgentUpdate? = null,
     /** What its sign-in rests on when its last run here decided it (工单 #180); null when its own check did. */
     val signInSeen: SignInSeen? = null,
+    /** Its last failed check while none answered since (工单 #201): what its state rests on; null none. */
+    val lastFailure: AgentCheckFailure? = null,
     /** Why it is not available: an AgentProblem name ("AGENT_PROBLEM_NOT_FOUND", …); "" when it is. */
     val problem: String = "",
     /** When the check the rest says came from ended (RFC 3339); "" never checked. */
@@ -168,6 +176,22 @@ data class AgentModel(
     val capabilities: List<String> = emptyList(),
     val inputCostPerMillion: Double = 0.0,
     val outputCostPerMillion: Double = 0.0,
+)
+
+/**
+ * aide.machine.v1.AgentModelCatalog: the models an ACP agent's session offered (each with its reasoning efforts, 工单
+ * #197), where (scope) and when; state "known" when it said them. defaultModel: what a new session starts on.
+ */
+@Serializable
+data class AgentModelCatalog(
+    val scope: String = "",
+    val source: String = "",
+    val state: String = "",
+    val models: List<AgentModel> = emptyList(),
+    val defaultModel: String = "",
+    val currentModel: String = "",
+    @Serializable(with = Int64::class) val observedAtUnixMs: Long = 0,
+    @Serializable(with = Int64::class) val expiresAtUnixMs: Long = 0,
 )
 
 @Serializable
@@ -340,6 +364,8 @@ data class SessionUsage(
     @Serializable(with = Int64::class) val outputTokens: Long = 0,
     val costUsd: Double = 0.0,
     val costEstimated: Boolean = false,
+    /** How full the context is (the latest request's prompt); 0: the agent doesn't say. Not a sum, unlike the tokens above. */
+    @Serializable(with = Int64::class) val contextTokens: Long = 0,
 )
 
 @Serializable
@@ -752,6 +778,10 @@ data class TalkToPersonaResponse(
     val notice: String = "", val noticeAt: String = "",
     /** Read-only shadow conversation aggregating 1:1 agent mailbox traffic (工单 #124). */
     val shadow: Boolean = false,
+    /** Put away by the owner (工单 #202): off its bot's conversations, and not the one its page opens on. */
+    val archived: Boolean = false,
+    /** A direct conversation's own title (工单 #202): the owner's first message in it, worked out by its host; "" before. */
+    val title: String = "",
 )
 @Serializable data class RoomDelivery(val botKey: String = "", val state: String = "", val reason: String = "", val copyId: String = "", val reminded: Boolean = false, val untaken: Boolean = false)
 @Serializable data class RoomMessage(
@@ -774,6 +804,6 @@ data class TalkToPersonaResponse(
 @Serializable data class CheckRoomMembersRequest(val members: List<CreateRoomMember>)
 @Serializable data class RoomMemberCheck(val botKey: String = "", val problem: String = "", val detail: String = "", val lastSeen: String = "")
 @Serializable data class CheckRoomMembersResponse(val members: List<RoomMemberCheck> = emptyList())
-@Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null)
+@Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null, val archived: Boolean? = null)
 @Serializable data class UpdateRoomRequest(val machineId: String, val room: RoomPatch)
 @Serializable data class RoomRef(val machineId: String, val roomId: String)

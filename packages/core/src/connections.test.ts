@@ -7,7 +7,7 @@ import { agentEntry, bridgeView, clientCategory, grantCategory, grantsByCategory
 import { codingAgentShort, codingAgentTitle } from "./agents";
 import { FailureKind, FailureSchema } from "@aide/proto/session";
 import { codingBotState, personalBotState } from "./roster";
-import { failureAdvice } from "./text";
+import { failureAdvice, shortTime } from "./text";
 
 const now = new Date("2026-11-22T10:00:00Z");
 const checked = timestampFromDate(new Date("2026-11-22T09:58:00Z"));
@@ -43,6 +43,26 @@ describe("connections", () => {
     expect([seen.text, seen.lacks]).toEqual(["未登录", "Antigravity 上次在 Aide 里运行时说它没登录（authentication required）：可以在连接页点「运行测试」再验一次。"]);
     const plain = machineConnections(machine([{ name: "antigravity", available: true, loggedIn: false }]), now).rows[0];
     expect(plain.lacks).toBe("Antigravity 装了但没登录：这台机器上暂时不能把任务派给它。");
+  });
+
+  // 工单 #201: "can't run" says what it rests on (what its check found, when, how many in a row); a check with no answer
+  // is "no answer", never "can't run"; one held (it worked before) leaves the agent as it was, and says so.
+  test("an agent's failed check says why and when", () => {
+    const at = new Date("2026-11-22T09:57:00Z");
+    const when = shortTime(at, now);
+    const row = (o: object) => machineConnections(machine([{ name: "antigravity", version: "1.2.3", ...o }]), now).rows[0];
+    const silent = row({ available: false, problem: AgentProblem.TIMED_OUT, detail: "no answer to ACP's handshake within 45s",
+      lastFailure: { reason: "no answer to ACP's handshake within 45s", at: timestampFromDate(at), inARow: 3, problem: AgentProblem.TIMED_OUT } });
+    expect([silent.state, silent.text, silent.lacks]).toEqual(["missing", "检查无回应", `最近一次检查（${when}）的结果：no answer to ACP's handshake within 45s（连续 3 次）。`]);
+    const failed = row({ available: false, problem: AgentProblem.FAILED, detail: "initialize: it ended before answering (exit status 1)",
+      lastFailure: { reason: "initialize: it ended before answering (exit status 1)", at: timestampFromDate(at), inARow: 1, problem: AgentProblem.FAILED } });
+    expect([failed.text, failed.lacks]).toEqual(["运行不了", `最近一次检查（${when}）的结果：initialize: it ended before answering (exit status 1)（连续 1 次）。`]);
+    const held = row({ available: true, loggedIn: true, lastFailure: { reason: "no answer to ACP's handshake within 45s", at: timestampFromDate(at), inARow: 1, held: true, problem: AgentProblem.TIMED_OUT } });
+    expect([held.state, held.text]).toEqual(["ok", "可以用 · 1.2.3"]);
+    expect(held.lacks).toBe(`最近一次检查（${when}）没得到回应（no answer to ACP's handshake within 45s，连续 1 次）。单次没回应不算运行不了：连续几次都没回应之前，仍按上次有回应的检查显示。`);
+    // A machine before 工单 #201 sends no failure: what it said, as before.
+    expect(row({ available: false, problem: AgentProblem.FAILED, detail: "boom" }).lacks).toBe("boom");
+    expect(codingBotState(machine([{ name: "antigravity", available: false, problem: AgentProblem.TIMED_OUT }]), "antigravity", now)?.word).toBe("检查无回应");
   });
 
   test("Claude Desktop signed in and the command line not are two rows that say so (工单 #44)", () => {

@@ -307,10 +307,10 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	if len(info.Models) == 0 {
 		info.Models = Models
 	}
-	// Its permission modes, as Aide's gate enforces them (工单 #180 C): it
-	// runs with --dangerously-skip-permissions and Aide's PreToolUse hook
-	// decides each tool, so no mode chosen is what it always was here.
-	info.Modes, info.Own.Mode = provider.PresetModes(), DefaultMode
+	// Its permission modes: its own, auto among them (工单 #200, modes.go),
+	// then the presets Aide's gate enforces (工单 #180 C); no mode chosen is
+	// full access, what it always was here.
+	info.Modes, info.Own.Mode = Modes(), DefaultMode
 	return info
 }
 
@@ -346,9 +346,10 @@ func (p *Provider) SignedIn(ctx context.Context, home string) bool {
 // access, as its sessions always ran here (工单 #180 C keeps them so).
 const DefaultMode = provider.PresetFullAccess
 
-// ValidMode: one of the presets, or none (DefaultMode).
+// ValidMode: one of its own modes or the presets (Modes), or none
+// (DefaultMode).
 func ValidMode(mode string) bool {
-	return mode == "" || slices.ContainsFunc(provider.PresetModes(), func(m provider.Mode) bool { return m.ID == mode })
+	return mode == "" || slices.ContainsFunc(Modes(), func(m provider.Mode) bool { return m.ID == mode })
 }
 
 // Models are the aliases Claude Code takes for its latest models, for one
@@ -376,8 +377,9 @@ func Args(spec provider.StartSpec) []string {
 	// token, would start a turn Aide never asked for. --settings outranks
 	// the user's and the project's settings.
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
-		"--include-partial-messages", "--permission-prompt-tool", "stdio", "--dangerously-skip-permissions",
-		"--settings", `{"crossSessionInbound":"refuse"}`}
+		"--include-partial-messages", "--permission-prompt-tool", "stdio"}
+	args = append(args, permissionArgs(spec.Mode)...)
+	args = append(args, "--settings", `{"crossSessionInbound":"refuse"}`)
 	for _, d := range spec.ReadDirs {
 		args = append(args, "--add-dir", d)
 	}
@@ -411,15 +413,16 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	if bin == "" {
 		return nil, errors.New("claude not found")
 	}
-	// Its mode is enforced by Aide's gate, for each call with the mode it has
-	// then (SetMode, 工单 #170 / #180 C).
+	// A preset is enforced by Aide's gate, for each call with the mode it
+	// has then (SetMode, 工单 #170 / #180 C); one of its own modes by Claude
+	// Code, within the ceiling the gate holds it to (工单 #200).
 	if !ValidMode(spec.Mode) {
 		return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST,
-			fmt.Sprintf("claude: mode %q: not offered (available: read-only, workspace-write, danger-full-access)", spec.Mode))
+			fmt.Sprintf("claude: mode %q: not offered (available: %s)", spec.Mode, modeList()))
 	}
 	mode := &atomic.Value{}
 	mode.Store(cmp.Or(spec.Mode, DefaultMode))
-	gate := provider.LivePresetGate(func() string { return mode.Load().(string) }, spec.WorkDir, spec.Gate)
+	gate := modeGate(mode, spec)
 	proc, err := provider.StartProc(ctx, bin, Args(spec), spec.WorkDir, spec.Env)
 	if err != nil {
 		return nil, err
@@ -474,7 +477,7 @@ type session struct {
 	proc   *provider.Proc
 	events chan provider.Event
 	gate   provider.Gate
-	mode   *atomic.Value // string: the preset its gate enforces now
+	mode   *atomic.Value // string: its mode now, a preset its gate enforces or one of Claude Code's own
 	ctx    context.Context
 	log    *slog.Logger
 	// desktop is how the Claude desktop app is to list a new session, once
@@ -489,21 +492,29 @@ type session struct {
 	inTurn     bool
 	sent, seen int
 	held       *provider.Event
+	// ctxTokens is the prompt of the main conversation's last model request
+	// since the last result: how full the context is (a result's usage
+	// adds up all of the turn's requests).
+	ctxTokens uint64
 	// asks are AskUserQuestion permission requests waiting for an answer,
 	// by request id; askCalls are their tool calls (no tool events: the
 	// question is the event).
 	asks     map[string]askRequest
 	askCalls map[string]bool
+	// perms are what Claude Code, in one of its own modes, asks permission
+	// for, by request id (工单 #200); ref is its session id.
+	perms map[string]json.RawMessage
+	ref   string
 }
 
-// SetMode changes the preset its gate enforces from its next tool call on
-// (工单 #180 C): Aide's gate, not Claude Code, holds the mode.
+// SetMode changes its mode from its next tool call on (工单 #180 C): a
+// preset Aide's gate enforces, or one of Claude Code's own, which Claude
+// Code is told to take while it runs (工单 #200, setMode).
 func (s *session) SetMode(_ context.Context, mode string) error {
 	if mode == "" || !ValidMode(mode) {
-		return fmt.Errorf("mode %q: not offered (available: read-only, workspace-write, danger-full-access)", mode)
+		return fmt.Errorf("mode %q: not offered (available: %s)", mode, modeList())
 	}
-	s.mode.Store(mode)
-	return nil
+	return s.setMode(mode)
 }
 
 type askRequest struct {
@@ -526,6 +537,9 @@ type askQuestion struct {
 // with the answers (by question text) added to the tool's input, or
 // denied with the reason.
 func (s *session) Answer(ctx context.Context, id string, r provider.Reply) error {
+	if ok, err := s.answerPermission(id, r); ok {
+		return err
+	}
 	s.mu.Lock()
 	a, ok := s.asks[id]
 	delete(s.asks, id)
@@ -701,7 +715,17 @@ func (s *session) read() {
 		case "system":
 			if l.Subtype == "init" && l.SessionID != "" {
 				s.listInDesktop(l.SessionID)
-				s.emit(provider.Event{Kind: provider.EventRef, Ref: l.SessionID, Model: l.Model})
+				s.mu.Lock()
+				s.ref = l.SessionID
+				s.mu.Unlock()
+				s.emit(provider.Event{Kind: provider.EventRef, Ref: l.SessionID, Model: l.Model, Mode: s.reportedMode(b)})
+			} else if m := s.reportedMode(b); m != "" {
+				// It changed its mode (工单 #200): left plan for the one it
+				// was in once the plan was approved, say.
+				s.mu.Lock()
+				ref := s.ref
+				s.mu.Unlock()
+				s.emit(provider.Event{Kind: provider.EventRef, Ref: ref, Mode: m})
 			}
 		case "stream_event":
 			var ev struct {
@@ -717,8 +741,20 @@ func (s *session) read() {
 		case "assistant":
 			var m struct {
 				Content []content `json:"content"`
+				Usage   *struct {
+					InputTokens uint64 `json:"input_tokens"`
+					CacheCreate uint64 `json:"cache_creation_input_tokens"`
+					CacheRead   uint64 `json:"cache_read_input_tokens"`
+				} `json:"usage"`
 			}
 			json.Unmarshal(l.Message, &m)
+			if u := m.Usage; u != nil && l.ParentToolID == "" { // a subagent's requests have their own context
+				if n := u.InputTokens + u.CacheCreate + u.CacheRead; n > 0 {
+					s.mu.Lock()
+					s.ctxTokens = n
+					s.mu.Unlock()
+				}
+			}
 			for _, c := range m.Content {
 				if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
 					s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: c.Text})
@@ -761,6 +797,7 @@ func (s *session) read() {
 				}
 			}
 			s.mu.Lock()
+			e.Usage.ContextTokens, s.ctxTokens = s.ctxTokens, 0
 			if s.held != nil {
 				e.Usage = addUsage(s.held.Usage, e.Usage)
 			}
@@ -778,8 +815,11 @@ func (s *session) read() {
 	})
 }
 
+// addUsage adds b, the later result's usage, to a; the context is the
+// later one's (a's when b's says none).
 func addUsage(a, b provider.Usage) provider.Usage {
-	return provider.Usage{InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens, CostUSD: a.CostUSD + b.CostUSD}
+	return provider.Usage{InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens, CostUSD: a.CostUSD + b.CostUSD,
+		ContextTokens: cmp.Or(b.ContextTokens, a.ContextTokens)}
 }
 
 // ResultFailure classifies a result line (nil: the turn succeeded). The
@@ -887,6 +927,13 @@ func (s *session) handleControl(id string, raw json.RawMessage) {
 			return // answered by Answer
 		}
 		resp = map[string]any{"behavior": "deny", "message": "Aide could not read this question; ask in your reply instead."}
+	case req.Subtype == "can_use_tool" && IsNative(s.mode.Load().(string)):
+		// In one of its own modes, what Claude Code would ask the person
+		// is asked (工单 #200): a call, or its plan once it has one.
+		if s.askPermission(id, raw) {
+			return // answered by Answer
+		}
+		resp = map[string]any{"behavior": "deny", "message": "Aide could not read this permission request."}
 	case req.Subtype == "can_use_tool" && req.ToolName == "ExitPlanMode":
 		resp = map[string]any{"behavior": "deny", "message": "This session does not use plan mode: go ahead with the plan."}
 	case req.Subtype == "hook_callback":
@@ -903,6 +950,11 @@ func (s *session) handleControl(id string, raw json.RawMessage) {
 		}
 		resp = map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PreToolUse",
 			"permissionDecision": decision, "permissionDecisionReason": d.Reason}}
+		if d.Allow && IsNative(s.mode.Load().(string)) {
+			// No say: Claude Code's own mode decides; an allow would skip
+			// it (工单 #200).
+			resp = map[string]any{}
+		}
 	default:
 		// Other permission prompts: deny, as without a permission host.
 		// The hook already decided on the tool.

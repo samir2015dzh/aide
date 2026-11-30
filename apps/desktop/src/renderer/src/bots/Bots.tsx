@@ -21,6 +21,7 @@ import { Picker, type PickerOption } from "../Picker";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
+import { confirmDelete } from "../Sidebar";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./Composer";
 import { ComposerTelemetry } from "./ComposerTelemetry";
 import { OwnSession, OwnSessions } from "./OwnSessions";
@@ -444,6 +445,56 @@ function saveChoice(bot: string, v: string) {
 }
 
 /**
+ * A bot page's "全部对话" flyout (#107 §0.5c #4A), a coding agent's conversations' or a personal agent's (工单 #202):
+ * opened and shut by its button, shut by a click outside it or Esc, ↑/↓ through its rows.
+ */
+function useConvList() {
+  const [listOpen, setListOpen] = useState(false);
+  const flyout = useLeaving(listOpen ? true : null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const allBtnRef = useRef<HTMLButtonElement>(null);
+  // Closed from inside (×, a conversation chosen), focus goes back to the button that opened it, not to the page.
+  const closeList = () => {
+    if (flyoutRef.current?.contains(document.activeElement)) allBtnRef.current?.focus();
+    setListOpen(false);
+  };
+  useEffect(() => {
+    if (!listOpen) return;
+    const outside = (e: MouseEvent) => {
+      const el = e.target as Node;
+      // A sheet over the page (deleting's confirmation, 工单 #199) is not outside: the list stays to say how it went.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (!flyoutRef.current?.contains(el) && !allBtnRef.current?.contains(el)) setListOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Esc in a sheet or dialog opened over the page closes that, not this too.
+      const dialog = (e.target as Element | null)?.closest?.('[role="dialog"], [role="alertdialog"]');
+      if ((dialog && dialog !== flyoutRef.current) || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setListOpen(false);
+      allBtnRef.current?.focus();
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [listOpen]);
+  const onFlyoutKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(flyoutRef.current?.querySelectorAll<HTMLElement>(".conv-main, .bot-work, .conv-group:not(.static)") ?? [])];
+    if (items.length === 0) return;
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === "ArrowDown" ? (i + 1) % items.length : i <= 0 ? items.length - 1 : i - 1;
+    items[next]?.focus();
+  };
+  return { open: listOpen, setOpen: setListOpen, flyout, flyoutRef, btnRef: allBtnRef, close: closeList, onKey: onFlyoutKey };
+}
+
+/**
  * A coding agent's conversations (工单 #67) and the box to write to it (工单 #66): which one the next message goes on in
  * (its title and when it started, rule 3), a button for a new one (rule 2), every one to go back to (rule 5), the
  * archived ones apart (rule 6), and the work others handed it.
@@ -472,7 +523,12 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const attach = useAttachments();
   const [showArchived, setShowArchived] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
+  const { open: listOpen, setOpen: setListOpen, flyout, flyoutRef, btnRef: allBtnRef, close: closeList, onKey: onFlyoutKey } = useConvList();
+  // How deleting an archived conversation went, said in the list it was deleted from (工单 #199), until it closes.
+  const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string } | null>(null);
+  useEffect(() => {
+    if (!listOpen) setListNote(null);
+  }, [listOpen]);
   const totalConvs = convs.open.length + convs.archived.length + convs.others.length;
   const stuck = current ? stuckWhy(current, st.projects, m) : undefined;
   const fresh = !current || paramsChanged(current, params, a?.models);
@@ -514,6 +570,15 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       (res) => setState({ kind: "done", text: t(!on ? "conv.unarchived" : res.session?.workspaceKept ? "conv.archivedKept" : "conv.archived", { title: displayTitle(s) }) }),
       (e) => setState({ kind: "error", text: errorText(e) }),
     );
+  // Only an archived conversation is deleted here (工单 #199: archive first, then delete), once confirmed, for good:
+  // its record, events and turns go from the machine (Sessions.Delete), its diff notes from this computer.
+  const remove = (s: Session) => {
+    const title = displayTitle(s);
+    setListNote(null);
+    confirmDelete(st, s, (failed) =>
+      setListNote(failed === undefined ? { tone: "done", text: t("conv.deleted", { title }) } : { tone: "error", text: t("conv.deleteFailed", { title, why: failed }) }),
+    );
+  };
   // What the next message does, said over the box before it is sent.
   const why = !usable
     ? { text: t("bots.cantSend", { word: b.state.word, line: b.state.line }), tone: "warn" as const }
@@ -541,9 +606,10 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const ownMode = a?.own?.mode ? modeLabel(b.agent, a.modes.find((x) => x.id === a.own?.mode) ?? { id: a.own.mode }) : "";
   const modes: PickerOption<string>[] = [
     { value: "", label: permission.defaultLabel ?? (ownMode ? t("composer.defaultModeIs", { mode: ownMode }) : t("composer.defaultMode")) },
-    ...(a?.modes ?? []).map((x) => ({ value: x.id, label: modeLabel(b.agent, x) })),
-    // Claude Code's own ask-each-time mode is not one Aide offers (工单 #180 C): said where the modes are, with where to get it.
-    ...(b.agent === "claude" ? [{ value: "\0ask", label: t("composer.claudeAskMode"), disabled: true }] : []),
+    // One past the project's preset can't be chosen for Claude Code (工单 #200): the line over the box says why.
+    ...(a?.modes ?? []).map((x) => ({ value: x.id, label: modeLabel(b.agent, x), disabled: !permission.within(x.id) })),
+    // Claude Code's own modes, auto among them (工单 #200): how they run here, and where auto can't, said where they are.
+    ...(b.agent === "claude" ? [{ value: "\0note", label: t("composer.claudeModesNote"), disabled: true }] : []),
   ];
   // The same four, in the same order, for every coding agent (工单 #140 P11: three on one page, four on another), each
   // saying what it is; what an agent does not let Aide choose shows as its own default, not as a missing slot.
@@ -615,6 +681,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         <button className="tb" title={t(archived ? "conv.unarchive" : "conv.archive")} aria-label={t(archived ? "conv.unarchive" : "conv.archive")} onClick={() => void archive(s, !archived)}>
           <Icon name={archived ? "unarchive" : "archive"} />
         </button>
+        {archived && (
+          <button className="tb conv-del" title={t("conv.delete")} aria-label={t("conv.delete")} onClick={() => remove(s)}>
+            <Icon name="trash" />
+          </button>
+        )}
       </div>
     );
   };
@@ -629,45 +700,6 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   // The archived stay apart in their group, folded (工单 #66/#67 rule 6); the count under the card says how many
   // there are of each (#135 P33), so the list need not unfold to match it.
   const toggleList = () => setListOpen((v) => !v);
-  const flyout = useLeaving(listOpen ? true : null);
-  const flyoutRef = useRef<HTMLDivElement>(null);
-  const allBtnRef = useRef<HTMLButtonElement>(null);
-  // Closed from inside (×, a conversation chosen), focus goes back to the button that opened it, not to the page.
-  const closeList = () => {
-    if (flyoutRef.current?.contains(document.activeElement)) allBtnRef.current?.focus();
-    setListOpen(false);
-  };
-  useEffect(() => {
-    if (!listOpen) return;
-    const outside = (e: MouseEvent) => {
-      const el = e.target as Node;
-      if (!flyoutRef.current?.contains(el) && !allBtnRef.current?.contains(el)) setListOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      // Esc in a sheet or dialog opened over the page closes that, not this too.
-      const dialog = (e.target as Element | null)?.closest?.('[role="dialog"], [role="alertdialog"]');
-      if ((dialog && dialog !== flyoutRef.current) || document.querySelector('[aria-modal="true"]')) return;
-      e.preventDefault();
-      setListOpen(false);
-      allBtnRef.current?.focus();
-    };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [listOpen]);
-  const onFlyoutKey = (e: ReactKeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...(flyoutRef.current?.querySelectorAll<HTMLElement>(".conv-main, .bot-work, .conv-group:not(.static)") ?? [])];
-    if (items.length === 0) return;
-    e.preventDefault();
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === "ArrowDown" ? (i + 1) % items.length : i <= 0 ? items.length - 1 : i - 1;
-    items[next]?.focus();
-  };
   const recentOthers = current ? convs.open.filter((s) => s.sessionId !== current.sessionId).slice(0, 3) : convs.open.slice(0, 3);
   const shownCount = (current ? 1 : 0) + recentOthers.length;
   const excerpt = current?.progress?.lastMessageExcerpt?.trim() ?? "";
@@ -716,6 +748,12 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               </button>
             )}
             {showArchived && convs.archived.map((s) => row(s, true))}
+            {listNote && (
+              <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
+                <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
+                {listNote.text}
+              </div>
+            )}
             {convs.others.length > 0 && <div className="conv-group static">{t("conv.others")}</div>}
             {convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
             <OwnSessions b={b} m={m} />
@@ -841,9 +879,10 @@ function DirectChat({ b }: { b: Bot }) {
   const [creating, setCreating] = useState(false);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const [key, setKey] = useState(() => crypto.randomUUID());
+  const now = useNow(30_000);
   const clientId = b.client!.clientId;
   // All direct conversations for this bot (newest first) so old rooms stay reviewable (工单 #123).
-  const directRooms = useMemo(
+  const allRooms = useMemo(
     () =>
       st.machines
         .flatMap((m) => m.status?.rooms ?? [])
@@ -860,6 +899,39 @@ function DirectChat({ b }: { b: Bot }) {
         .sort((x, y) => Number(y.updatedAt?.seconds ?? 0n) - Number(x.updatedAt?.seconds ?? 0n)),
     [st.machines, b.key],
   );
+  // Archived, brought back or deleted here (工单 #202): so at once, until the machines' status says so too.
+  const [put, setPut] = useState<Record<string, "archived" | "open" | "deleted">>({});
+  const directRooms = useMemo(
+    () => allRooms.filter((r) => put[r.roomId] !== "deleted").map((r) => (put[r.roomId] ? { ...r, archived: put[r.roomId] === "archived" } : r)),
+    [allRooms, put],
+  );
+  useEffect(() => {
+    const agreed = Object.keys(put).filter((id) => {
+      const r = allRooms.find((x) => x.roomId === id);
+      return put[id] === "deleted" ? !r : r?.archived === (put[id] === "archived");
+    });
+    if (agreed.length) setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => !agreed.includes(id))));
+  }, [allRooms]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openRooms = directRooms.filter((r) => !r.archived);
+  const archivedRooms = directRooms.filter((r) => r.archived);
+  const { open: listOpen, setOpen: setListOpen, flyout, flyoutRef, btnRef: allBtnRef, close: closeList, onKey: onFlyoutKey } = useConvList();
+  const [showArchived, setShowArchived] = useState(false);
+  // How archiving or deleting one went, said in the list (工单 #199), until it closes.
+  const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string } | null>(null);
+  useEffect(() => {
+    if (!listOpen) setListNote(null);
+  }, [listOpen]);
+  // Where the page opens: the conversation with news last, not archived, of all the owner's machines' — the phone's
+  // too (工单 #202: the same on both).
+  const openNewest = () =>
+    local.openDirectRoom({ clientId }).then((r) => {
+      if (!r.room) return;
+      setRoom(r.room);
+      setFresh(undefined);
+      setMsgs([]);
+      setLight(r.room.mode === RoomMode.LIGHT);
+      setError("");
+    }, (e) => setError(errorText(e)));
   useEffect(() => {
     let gone = false;
     local.openDirectRoom({ clientId }).then((r) => {
@@ -918,6 +990,7 @@ function DirectChat({ b }: { b: Bot }) {
     setState({ kind: "sending" });
     try {
       const m = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text, idempotencyKey: key, lightChat: light });
+      setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId))); // written in, it is back (the host unarchives it, 工单 #202)
       setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
       setText("");
       setKey(crypto.randomUUID());
@@ -932,6 +1005,7 @@ function DirectChat({ b }: { b: Bot }) {
     setState({ kind: "sending" });
     try {
       const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat });
+      setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId)));
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });
     } catch (err) {
@@ -939,32 +1013,117 @@ function DirectChat({ b }: { b: Bot }) {
     }
   };
   const activeRoom = fresh ?? room;
+  // A conversation by its own title and when it last had news (工单 #202), not by its agent's name they all have.
+  const convTitle = (r: Room) => r.title || t("rooms.untitledChat");
+  const convWhen = (r: Room) => listTime(new Date(Number(r.updatedAt?.seconds ?? 0n) * 1000), now);
+  const pick = (r: Room, close = true) => {
+    if (r.roomId !== activeRoom?.roomId) {
+      setRoom(r);
+      setFresh(r);
+      setMsgs([]);
+      setLight(r.mode === RoomMode.LIGHT);
+      setState({ kind: "idle" });
+    }
+    if (close) closeList();
+  };
+  // The one shown gone (archived, deleted): the newest of the rest, else a new one (OpenDirectRoom makes it).
+  const leave = (id: string) => {
+    if (activeRoom?.roomId !== id) return;
+    const next = openRooms.find((r) => r.roomId !== id);
+    if (next) pick(next, false); // the list stays open, to say how it went
+    else void openNewest();
+  };
+  // Archived (工单 #202, as a session's row is, 工单 #165): off the list at once, said with an undo.
+  const archiveRoom = async (r: Room, on: boolean) => {
+    const title = convTitle(r);
+    setListNote(null);
+    setPut((p) => ({ ...p, [r.roomId]: on ? "archived" : "open" }));
+    try {
+      const res = await local.updateRoom({ machineId: r.hostMachineId, room: { roomId: r.roomId, archived: on } });
+      if (res.archived !== on) throw new Error(t("rooms.archiveNeedsUpdate")); // a host from before 工单 #202
+      if (on) {
+        st.show(t("conv.archived", { title }), () => void archiveRoom(r, false));
+        leave(r.roomId);
+      } else st.show(t("conv.unarchived", { title }));
+    } catch (e) {
+      setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== r.roomId)));
+      setListNote({ tone: "error", text: errorText(e) });
+    }
+  };
+  // Deleted (only an archived one, as 工单 #199 a session), once confirmed, for good: the room and its messages.
+  const removeRoom = (r: Room) => {
+    const title = convTitle(r);
+    setListNote(null);
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("rooms.deleteChatTitle", { title }),
+        message: t("rooms.deleteChatMessage"),
+        button: t("sessionMenu.deleteButton"),
+        run: () =>
+          local.deleteRoom({ machineId: r.hostMachineId, roomId: r.roomId }).then(
+            () => {
+              setPut((p) => ({ ...p, [r.roomId]: "deleted" }));
+              setListNote({ tone: "done", text: t("conv.deleted", { title }) });
+              leave(r.roomId);
+            },
+            (e) => setListNote({ tone: "error", text: t("conv.deleteFailed", { title, why: errorText(e) }) }),
+          ),
+      },
+    });
+  };
+  const activeArchived = !!activeRoom && (directRooms.find((r) => r.roomId === activeRoom.roomId)?.archived ?? activeRoom.archived);
+  const roomRow = (r: Room) => {
+    const isCur = r.roomId === activeRoom?.roomId;
+    const title = convTitle(r);
+    return (
+      <div key={r.roomId} className={`conv-row ${isCur ? "cur" : ""}`} role="listitem" aria-current={isCur || undefined}>
+        <button className="conv-main" onClick={() => pick(r)} title={t("conv.goOnTip")}>
+          <span className="conv-t">
+            <b>{title}</b>
+            <span>{convWhen(r)}{r.lastLine ? ` · ${r.lastLine}` : ""}</span>
+          </span>
+          {isCur && <span className="conv-badge">{t("conv.current")}</span>}
+        </button>
+        <button className="tb" title={t(r.archived ? "conv.unarchive" : "conv.archive")} aria-label={t(r.archived ? "conv.unarchive" : "conv.archive")} onClick={() => void archiveRoom(r, !r.archived)}>
+          <Icon name={r.archived ? "unarchive" : "archive"} />
+        </button>
+        {r.archived && (
+          <button className="tb conv-del" title={t("conv.delete")} aria-label={t("conv.delete")} onClick={() => removeRoom(r)}>
+            <Icon name="trash" />
+          </button>
+        )}
+      </div>
+    );
+  };
   // A message can't go to it now (its inbox not set up, 工单 #161): said over the box before one is written, not found
   // out by sending.
   const cant = b.state.usable === "no" ? { text: b.state.line, tone: "warn" as const } : undefined;
+  // Archived, the one shown says so; writing in it brings it back (the host does, 工单 #202).
+  const why = cant ?? (activeArchived ? { text: t("conv.archivedNote"), tone: "quiet" as const, action: { label: t("conv.unarchive"), run: () => void archiveRoom(activeRoom!, false) } } : undefined);
   return (
     <main className="bot-main bot-chat">
       <div className="bot-chat-bar">
-        {directRooms.length > 1 && activeRoom ? (
-          <Picker
-            size="sm"
-            label={t("rooms.historyChats")}
-            value={activeRoom.roomId}
-            onChange={(id) => {
-              const picked = directRooms.find((x) => x.roomId === id);
-              if (picked) {
-                setRoom(picked);
-                setFresh(picked);
-                setLight(picked.mode === RoomMode.LIGHT);
-                setState({ kind: "idle" });
-              }
-            }}
-            options={directRooms.map((r) => ({ value: r.roomId, label: r.name }))}
-          />
-        ) : (
-          <span className="bot-chat-title">{activeRoom?.name ?? b.name}</span>
-        )}
+        {/* Which conversation this is, by its title and when (工单 #202); the others are in 全部对话, not a list that grows. */}
+        <span className="bot-chat-title" role="status">
+          {activeRoom ? (
+            <>
+              <span className="conv-head-k">{t(activeArchived ? "conv.archivedIs" : "conv.currentIs")}</span>
+              <b>{convTitle(activeRoom)}</b>
+              <span className="muted"> · {convWhen(activeRoom)}</span>
+            </>
+          ) : b.name}
+        </span>
         <div className="bot-chat-acts">
+          <button
+            ref={allBtnRef}
+            className={`btn sm conv-all-btn ${listOpen ? "primary" : ""}`}
+            aria-expanded={listOpen}
+            aria-haspopup="dialog"
+            onClick={() => setListOpen((v) => !v)}
+          >
+            {directRooms.length > 0 ? t("bots.allConvsCount", { count: directRooms.length }) : t("bots.allConvs")}
+          </button>
           <div className="seg" role="group" aria-label={t("rooms.chatMode")}>
             {/* What each mode does, said where it is chosen (工单 #140 P27). */}
             <button type="button" className={!light ? "on" : ""} aria-pressed={!light} title={t("rooms.taskModeHint")} onClick={() => toggleMode(false)}>{t("rooms.taskMode")}</button>
@@ -976,6 +1135,32 @@ function DirectChat({ b }: { b: Bot }) {
           </button>
         </div>
       </div>
+      {flyout.shown && (
+        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
+          <div className="conv-flyout-h">
+            <span>{directRooms.length > 0 ? t("bots.allConvsCount", { count: directRooms.length }) : t("bots.allConvs")}</span>
+            <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
+              <Icon name="x" className="sm" />
+            </button>
+          </div>
+          <div role="list" aria-label={t("conv.list")}>
+            {openRooms.map(roomRow)}
+            {archivedRooms.length > 0 && (
+              <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                {t("conv.archivedGroup", { count: archivedRooms.length })}
+                <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
+              </button>
+            )}
+            {showArchived && archivedRooms.map(roomRow)}
+            {listNote && (
+              <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
+                <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
+                {listNote.text}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {peerShadows.length > 0 && (
         <div className="bot-peer-strip" role="region" aria-label={t("rooms.peerChats")}>
           <span className="muted">{t("rooms.peerChats")}：</span>
@@ -992,7 +1177,7 @@ function DirectChat({ b }: { b: Bot }) {
         {activeRoom && <RoomTimeline room={activeRoom} msgs={msgs} resend={(m) => void resend(m)} />}
       </div>
       <p className="bot-mode-note">{t(light ? "rooms.lightHint" : "rooms.taskModeHint")}</p>
-      <Composer value={text} onChange={setText} onSend={() => void send()} placeholder={t("composer.placeholder", { name: b.name })} state={state} disabled={!room || !!cant} why={cant} />
+      <Composer value={text} onChange={setText} onSend={() => void send()} placeholder={t("composer.placeholder", { name: b.name })} state={state} disabled={!room || !!cant} why={why} />
     </main>
   );
 }

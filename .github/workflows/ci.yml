@@ -218,15 +218,47 @@ jobs:
           { echo "race detector in every shard: ${RACE:-off} (1 = on, every binary)"; echo '```'; cat "$RUNNER_TEMP/ledger.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         env:
           RACE: ${{ needs.select.outputs.race }}
+  # Upgrading from the latest releases (工单 #198: 0.2.20 could not open the
+  # machine database 0.2.19 left): each one's relay, aided and aide set up
+  # an owner, a machine and sessions, and this commit's take them over
+  # (TestUpgradeFromRelease; in the e2e shards it is skipped).
+  upgrade:
+    needs: select
+    if: needs.select.outputs.mode != 'docs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: upgrade from the latest releases
+        shell: bash
+        run: |
+          # The three latest releases before this commit (a release's own tag left out).
+          tags=$(git tag --list 'v*' --sort=-v:refname --merged HEAD | grep -vxF "$(git tag --points-at HEAD)" | head -3)
+          echo "from: $tags" | tee -a "$GITHUB_STEP_SUMMARY"
+          go test -c -o "$RUNNER_TEMP/e2e.test" ./e2e/
+          go build -o "$RUNNER_TEMP/bin-head/" ./cmd/aide-relay ./cmd/aided ./cmd/aide
+          for t in $tags; do
+            git worktree add --detach "$RUNNER_TEMP/src-$t" "$t"
+            (cd "$RUNNER_TEMP/src-$t" && go build -o "$RUNNER_TEMP/bin-$t/" ./cmd/aide-relay ./cmd/aided ./cmd/aide)
+          done
+          for t in $tags; do
+            echo "::group::from $t"
+            (cd e2e && AIDE_E2E_BIN_DIR="$RUNNER_TEMP/bin-head" AIDE_E2E_UPGRADE_FROM="$RUNNER_TEMP/bin-$t" "$RUNNER_TEMP/e2e.test" -test.run '^TestUpgradeFromRelease$' -test.count=1 -test.v -test.timeout=10m)
+            echo "::endgroup::"
+          done
   # One check for the whole Linux line, whatever select skipped: red when any
   # part of it failed, green when each passed or was skipped by select.
   linux:
-    needs: [select, go, e2e-build, e2e, e2e-ledger]
+    needs: [select, go, e2e-build, e2e, e2e-ledger, upgrade]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
-          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }}
+          RESULTS: select=${{ needs.select.result }} go=${{ needs.go.result }} e2e-build=${{ needs.e2e-build.result }} e2e=${{ needs.e2e.result }} e2e-ledger=${{ needs.e2e-ledger.result }} upgrade=${{ needs.upgrade.result }}
           MODE: ${{ needs.select.outputs.mode }}
         run: |
           echo "mode: $MODE; $RESULTS"

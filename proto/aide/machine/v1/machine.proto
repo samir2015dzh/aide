@@ -417,6 +417,11 @@ message AgentStatus {
   // The environment variable that names the agent's folder
   // ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_HOME").
   string account_variable = 36;
+  // Its last check that failed, while no check has answered since (工单
+  // #201): why, when, how many in a row. Unavailable, this is what that
+  // rests on; available (held), a check with no answer that does not
+  // count yet: the agent shows as its last check that answered found it.
+  AgentCheckFailure last_failure = 37;
 }
 
 // AgentAccount is one account of a coding agent on a machine (工单 #191):
@@ -1841,6 +1846,14 @@ message Room {
   // Read-only shadow conversation aggregating 1:1 mailbox exchanges between
   // two personal agents (工单 #124).
   bool shadow = 20;
+  // The owner put this conversation away (工单 #202): a direct room off its
+  // bot's list of conversations, and not the one its page opens on; the
+  // owner's next word in it brings it back. UpdateRoom sets it.
+  bool archived = 21;
+  // A direct room's own title (工单 #202): the owner's first message in it,
+  // in a line, worked out by the host; empty before the owner writes. Its
+  // conversations are told apart by it (its name is the agent's).
+  string title = 22;
 }
 
 enum RoomMode {
@@ -2021,6 +2034,9 @@ message UpdateRoomRequest {
   optional string name = 2;
   optional RoomMode mode = 3;
   optional uint32 max_rounds = 4;
+  // Archive (true) or bring back (false) a conversation (工单 #202); not
+  // activity, so the room keeps its updated_at.
+  optional bool archived = 5;
 }
 
 message StopRoomRequest {
@@ -2084,4 +2100,18 @@ enum RoomMemberProblem {
   ROOM_MEMBER_PROBLEM_AGENT_UNCONFIRMED = 10;
   // The coding agent, or its machine, is paused by the owner.
   ROOM_MEMBER_PROBLEM_AGENT_PAUSED = 11;
+}
+
+// AgentCheckFailure is a check of a coding agent that failed (工单 #201).
+message AgentCheckFailure {
+  // What it found: what the agent printed, or that it gave no answer in
+  // how long.
+  string reason = 1;
+  google.protobuf.Timestamp at = 2;
+  // Checks that failed in a row, this one included.
+  uint32 in_a_row = 3;
+  AgentProblem problem = 4;
+  // Not counted yet: a check with no answer while the agent worked at its
+  // last check; it shows unavailable only after a few in a row.
+  bool held = 5;
 }

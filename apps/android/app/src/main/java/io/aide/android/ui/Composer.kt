@@ -348,7 +348,7 @@ fun Composer(
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) { it() }
                     }
                 }
@@ -524,11 +524,10 @@ fun ComposerTelemetryBar(
             else -> 0L
         }
     }
-    val progUsage = session?.progress?.usage
+    // How full the context is, as the agent says (the session's summed tokens never are); 0: unknown.
     val contextUsed = when {
         (feedTelemetry?.usedTokens ?: 0L) > 0L -> feedTelemetry!!.usedTokens
-        progUsage != null -> progUsage.inputTokens + progUsage.outputTokens
-        else -> 0L
+        else -> session?.progress?.usage?.contextTokens ?: 0L
     }
     val tokPerSec = feedTelemetry?.tokPerSec ?: 0.0
     val rateStr = formatTokPerSec(tokPerSec)
@@ -551,7 +550,7 @@ fun ComposerTelemetryBar(
 
         if (contextUsed > 0L || contextMax > 0L) {
             Sep()
-            val ratio = if (contextMax > 0L && contextUsed > 0L) (contextUsed.toFloat() / contextMax.toFloat()).coerceIn(0f, 1f) else if (contextUsed > 0L) 0.28f else 0f
+            val ratio = if (contextMax > 0L && contextUsed > 0L) (contextUsed.toFloat() / contextMax.toFloat()).coerceIn(0f, 1f) else 0f
             val ringColor = when {
                 ratio >= 0.9f -> aide.redText
                 ratio >= 0.75f -> Warning

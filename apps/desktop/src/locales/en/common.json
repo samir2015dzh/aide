@@ -525,7 +525,10 @@
     "taskMode": "Task",
     "chatMode": "Chat mode",
     "newChat": "New chat",
-    "historyChats": "Conversations",
+    "untitledChat": "New conversation",
+    "archiveNeedsUpdate": "The machine that keeps this conversation runs an older Aide that can't archive it yet: update it first.",
+    "deleteChatTitle": "Delete the conversation “{{title}}”?",
+    "deleteChatMessage": "The conversation and every message in it will be permanently deleted from the machine that keeps it. This can’t be undone.",
     "shadowBadge": "Read-only",
     "shadowTitle": "Agent-to-agent conversation (read-only)",
     "shadowReadOnly": "Read-only · 1:1 agent mailbox history (kept 90 days; relay stores ciphertext only). Reply in each agent's own room.",
@@ -719,14 +722,14 @@
     "sentFiles": "Files sent with it",
     "notChosenHow": "{{agent}} doesn’t let Aide choose {{what}}: it runs as its own settings say; to change it, change it in {{agent}}’s own settings",
     "effortNotThisModel": "The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it",
-    "claudeAskMode": "Claude Code’s own ask-each-time mode isn’t one Aide can approve for: to approve each step, use it in Claude Code itself",
+    "claudeModesNote": "Claude Code’s own modes run as it runs them; what it asks you comes up here as a question. Auto needs your Claude account and model to have it: where they don’t, Claude Code runs in another mode, and the session shows the one it runs in",
     "defaultModeIs": "Default · {{mode}}",
     "telemetry": {
       "label": "Usage telemetry",
       "context": "Context",
       "contextTip": "Context used {{used}} / {{max}} tokens ({{pct}}%)",
-      "contextWindowTip": "Model context window {{max}} tokens",
-      "tokensTip": "Session total {{used}} tokens",
+      "contextWindowTip": "Model context window {{max}} tokens; how full it is is unknown (the agent doesn’t say)",
+      "tokensTip": "Context used {{used}} tokens (the model’s context window is unknown)",
       "rateTip": "Output token throughput",
       "rem": "{{pct}}% left",
       "quotaTip": "{{name}}: {{used}}% used, {{rem}}% remaining",
@@ -764,7 +767,10 @@
     "countHint": "Showing {{shown}} of {{total}} ({{detail}})",
     "partOpen": "{{count}} open",
     "partArchived": "{{count}} archived",
-    "partOthers": "{{count}} handed over"
+    "partOthers": "{{count}} handed over",
+    "delete": "Delete",
+    "deleted": "Deleted “{{title}}”",
+    "deleteFailed": "Couldn’t delete “{{title}}”: {{why}}"
   },
   "link": {
     "reconnecting": "The link to Aide on this computer broke: reconnecting…"

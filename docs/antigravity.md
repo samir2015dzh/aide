@@ -180,7 +180,9 @@ Each catalog contains:
   tells the current model's only) keeps the levels known before. Nothing is
   guessed for a model with no variants listed. A session's `effort` is set
   through that option after its model, and refused at the start if the agent
-  does not offer it.
+  does not offer it. The desktop's composer and the Android app's (工单 #203)
+  take the models and their efforts from the latest `known` catalog, the
+  default model's efforts when no model is chosen.
 - `default_model`: the initial selection of a **new** session, before any
   per-session override; never a default inferred from a resumed session or
   subsequent model change. `current_model` tracks the current selection.

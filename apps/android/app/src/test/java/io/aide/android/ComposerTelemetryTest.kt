@@ -33,11 +33,26 @@ class ComposerTelemetryTest {
             SessionEvent(
                 seq = 2,
                 ts = "2026-11-30T10:00:04Z",
-                turnCompleted = TurnCompleted(usage = SessionUsage(inputTokens = 36_000, outputTokens = 240)),
+                turnCompleted = TurnCompleted(usage = SessionUsage(inputTokens = 36_000, outputTokens = 240, contextTokens = 30_000)),
             ),
         )
         val snap = measureEventsTelemetry(events)
-        assertEquals(36_240L, snap.usedTokens)
+        assertEquals(30_000L, snap.usedTokens)
         assertEquals(60.0, snap.tokPerSec, 0.001)
+    }
+
+    @Test
+    fun summedTokensAreNotTheContextAndNoStartGivesNoRate() {
+        // A tool-heavy turn's input adds up all its requests; it says no context, and its start isn't loaded.
+        val events = listOf(
+            SessionEvent(
+                seq = 2,
+                ts = "2026-11-30T10:01:40Z",
+                turnCompleted = TurnCompleted(usage = SessionUsage(inputTokens = 960_000, outputTokens = 4_000)),
+            ),
+        )
+        val snap = measureEventsTelemetry(events)
+        assertEquals(0L, snap.usedTokens)
+        assertEquals(0.0, snap.tokPerSec, 0.0)
     }
 }

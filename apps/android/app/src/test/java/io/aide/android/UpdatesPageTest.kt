@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -30,6 +31,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -40,6 +42,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * 工单 #192 on Settings › This phone: Check for Updates reads the latest release's signed feed (a server playing
@@ -57,6 +60,9 @@ class UpdatesPageTest {
     private val files = mutableMapOf<String, MockResponse>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val feedPath = "/samir2015dzh/aide/releases/latest/download/RELEASES-android.json"
+    private val apkPath = "/samir2015dzh/aide/releases/download/v1.2.3/Aide-1.2.3.apk"
+    /** The APK's request fails with what isn't the network's (OkHttp passes an interceptor's exception on). */
+    @Volatile private var apkThrows = false
 
     private fun resource(name: String): ByteArray = javaClass.getResourceAsStream("/update/$name")!!.use { it.readBytes() }
     private fun bytes(b: ByteArray) = MockResponse().setBody(Buffer().write(b))
@@ -64,6 +70,11 @@ class UpdatesPageTest {
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        // Each test from a phone that doesn't let Aide install apps yet and has no APK cached: what a test before
+        // allowed or downloaded is not this one's (the order tests run in is not theirs to choose).
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(false)
+        File(context.cacheDir, "update").deleteRecursively()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = synchronized(files) { files[request.path.orEmpty()] } ?: MockResponse().setResponseCode(404)
         }
@@ -80,17 +91,20 @@ class UpdatesPageTest {
     }
 
     // The app's own Updater, its requests to github.com sent to the server instead (path kept).
-    // Written into the installer on the main thread: the session is there by the time the page says so.
-    private fun updater(current: String) = Updater(
+    // Written into the installer on the main thread: the session is there by the time the page says so. The app is
+    // in front unless inFront says otherwise.
+    private fun updater(current: String, inFront: () -> Boolean = { true }) = Updater(
         ApplicationProvider.getApplicationContext(), scope, current,
         newSource = {
             val http = OkHttpClient.Builder().addInterceptor { chain ->
+                if (apkThrows && chain.request().url.encodedPath.endsWith(".apk")) throw IllegalStateException("not the network's")
                 val url = chain.request().url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
                 chain.proceed(chain.request().newBuilder().url(url).build())
             }.build()
             ReleaseSource(releasePublicKey(resource("fixture-pubkey.pem").decodeToString()), ANDROID_FEED_URL, http)
         },
         installOn = Dispatchers.Main.immediate,
+        inFront = inFront,
     )
 
     @Test fun aNewerReleaseIsOfferedDownloadedCheckedAndHandedToAndroidsInstaller() {
@@ -158,6 +172,90 @@ class UpdatesPageTest {
         rule.onNodeWithText("检查更新").performClick()
         rule.waitUntil(10_000) { count("更新信息没有 Aide 发布密钥的签名，已忽略。") > 0 }
         assertEquals(0, count("下载并安装"))
+    }
+
+    @Test fun aDownloadThatEndsInTheBackgroundWaitsForInstall() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        synchronized(files) { files[apkPath] = bytes(resource("apk-fixture.bin")) }
+        var front = false
+        val u = updater("1.0.0") { front }
+        rule.setContent { AideTheme { Column { VersionRows(u) } } }
+        rule.onNodeWithText("检查更新").performClick()
+        rule.waitUntil(10_000) { count("下载并安装") > 0 }
+        rule.onNodeWithText("下载并安装").performClick()
+        // Android would drop the installer's confirmation started from the background: it waits for Install.
+        rule.waitUntil(10_000) { count("1.2.3 已下载并校验。安装时 Android 会请你确认。") > 0 }
+        assertTrue(u.state.value is AppUpdate.Ready)
+        assertEquals(emptyList<Any>(), context.packageManager.packageInstaller.allSessions)
+        front = true
+        rule.onNodeWithText("安装").performClick()
+        rule.waitUntil(10_000) { count("重新安装") > 0 }
+        assertTrue(u.state.value is AppUpdate.Installing)
+        assertEquals(1, context.packageManager.packageInstaller.allSessions.size)
+    }
+
+    @Test fun anUnansweredInstallIsAskedAgainAndAFailedOneRetriedWithoutDownloadingAgain() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        synchronized(files) { files[apkPath] = bytes(resource("apk-fixture.bin")) }
+        val u = updater("1.0.0")
+        rule.setContent { AideTheme { Column { VersionRows(u) } } }
+        rule.onNodeWithText("检查更新").performClick()
+        rule.waitUntil(10_000) { count("下载并安装") > 0 }
+        rule.onNodeWithText("下载并安装").performClick()
+        rule.waitUntil(10_000) { count("重新安装") > 0 }
+        val requests = server.requestCount
+        val first = context.packageManager.packageInstaller.allSessions.single().sessionId
+        // Android's confirmation never showed, or the owner left it: the same APK in a new session, the last one
+        // abandoned.
+        rule.onNodeWithText("重新安装").performClick()
+        rule.waitForIdle()
+        assertTrue(u.state.value.toString(), u.state.value is AppUpdate.Installing)
+        val again = context.packageManager.packageInstaller.allSessions.single().sessionId
+        assertNotEquals(first, again)
+        // The replaced session's answer is not this install's.
+        rule.runOnIdle {
+            u.installStatus(Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE).putExtra(PackageInstaller.EXTRA_SESSION_ID, first))
+        }
+        assertTrue(u.state.value is AppUpdate.Installing)
+        // The installer fails: Try Again installs the APK checked in the cache, not downloaded again.
+        rule.runOnIdle {
+            u.installStatus(Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE).putExtra(PackageInstaller.EXTRA_SESSION_ID, again))
+        }
+        rule.waitUntil(5_000) { count("重试") > 0 }
+        rule.onNodeWithText("Android 的安装程序没有完成安装。").assertExists()
+        rule.onNodeWithText("重试").performClick()
+        rule.waitUntil(10_000) { count("重新安装") > 0 }
+        assertEquals(requests, server.requestCount)
+        assertTrue(File(context.cacheDir, "update/Aide-1.2.3.apk").exists())
+    }
+
+    @Test fun anErrorThatIsNotTheNetworksFailsTheDownloadNotTheApp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        apkThrows = true
+        val u = updater("1.0.0")
+        rule.setContent { AideTheme { Column { VersionRows(u) } } }
+        rule.onNodeWithText("检查更新").performClick()
+        rule.waitUntil(10_000) { count("下载并安装") > 0 }
+        rule.onNodeWithText("下载并安装").performClick()
+        rule.waitUntil(10_000) { count("连不上 GitHub：请检查网络后重试。") > 0 }
+        rule.onNodeWithText("重试").assertExists()
+        assertFalse(File(context.cacheDir, "update/Aide-1.2.3.apk").exists())
+    }
+
+    @Test fun theQuietCheckAtTheStartShowsAsChecking() {
+        // A slow feed: the check is still on when the page is looked at.
+        synchronized(files) { files[feedPath] = bytes(resource("RELEASES-android.json")).setHeadersDelay(1, TimeUnit.SECONDS) }
+        val u = updater("1.0.0")
+        rule.setContent { AideTheme { Column { VersionRows(u) } } }
+        var found: String? = null
+        rule.runOnIdle { u.checkQuietly { found = it.version } }
+        rule.waitUntil(5_000) { count("正在检查更新…") > 0 }
+        rule.onNodeWithText("检查更新").assertIsNotEnabled()
+        rule.waitUntil(10_000) { count("新版本 1.2.3 已发布（0.0 MB）。") > 0 }
+        assertEquals("1.2.3", found)
     }
 
     @Test fun aDevelopmentBuildNeverChecks() {

@@ -83,7 +83,13 @@ The usage endpoint is not asked for an added account. That source needs the
 token, which Aide never reads from an account's folder.
 
 A check that started under one account and finished after the owner
-switched is not taken for the new account.
+switched is not taken for the new account, nor after switching back to the
+first one: only a check that began after the last switch counts. The same
+holds for a plan-usage reading. After a switch, Claude Code's plan usage is
+read once the new account's check has found it signed in.
+
+A test run (Run Test) or a sign-in from Aide belongs to the account that
+was active when it started, even if the owner switches while it runs.
 
 ## 4. Operations (owner only)
 
@@ -102,8 +108,9 @@ switched is not taken for the new account.
 - **remove** `id`: forgets the account and deletes **only** the folder Aide
   made for it. Removal is refused in these cases:
   - the account is the active one (select another first);
-  - a sign-in to it is under way;
-  - a session's process using it is running.
+  - a sign-in to it is under way or being set up;
+  - a session's process using it is running or starting, or a test run is
+    using it.
 
   An id that is not 16 hex digits is never taken for a path. A link inside
   the folder is removed without being followed. A later session that
@@ -152,7 +159,8 @@ was last active, or from a sign-in or a session of it.
 - Desktop: `apps/desktop/src/renderer/src/bots/AgentAccounts.tsx`, on the
   agent's settings page.
 - Tests:
-  - `internal/machine/agentaccounts_test.go`;
+  - `internal/machine/agentaccounts_test.go`, `agentaccounts_race_test.go`
+    (switching or removing while a check, a start or a sign-in is under way);
   - `internal/provider/{claude,codex,acp}/home_test.go`;
   - `apps/desktop/e2e/accounts.spec.ts` (world: `e2e/accounts_test.go`).
 - The scripted agents keep their sign-in in the account's folder:

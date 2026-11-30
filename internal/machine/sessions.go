@@ -28,6 +28,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/internal/resident"
@@ -138,10 +139,11 @@ type Sessions struct {
 	signedIn func(agent, account string, in bool, why string)
 	// account is the account of agent new sessions start with, and
 	// accountEnv what a session's process with account is given (its
-	// folder's variable; an error when that account was removed); both nil
-	// in tests (工单 #191, agentaccounts.go).
+	// folder's variable; an error when that account was removed), the
+	// account held from removal until release; both nil in tests (工单
+	// #191, agentaccounts.go).
 	account    func(agent string) string
-	accountEnv func(agent, account string) ([]string, error)
+	accountEnv func(agent, account string) (env []string, release func(), err error)
 	// estimateCost estimates USD cost from open reference pricing when a turn
 	// reports tokens without a provider-reported cost (工单 #114); nil in tests.
 	estimateCost func(agent, model string, inputTokens, outputTokens uint64) (float64, bool)
@@ -533,30 +535,8 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if !info.Available {
 		return nil, reason.New(connect.CodeFailedPrecondition, "agent_unavailable", unavailable(req.Agent, info), "agent", req.Agent)
 	}
-	// The client's model, effort and mode, else the machine's defaults;
-	// what neither sets follows the agent's own configuration. A DSH
-	// session's permission preset not chosen for it is its project's, when
-	// the project has one (SetProjectPermission), before the machine's.
-	set := s.defaults(req.Agent)
-	projectMode := ""
-	if req.Agent == dshAgent || req.Agent == "antigravity" {
-		projectMode = proj.DSHPreset
-	}
-	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
-	if req.Agent == "antigravity" {
-		// Aide's gate is its only enforcement: no mode is the default it
-		// advertises (workspace-write), recorded as the session's mode.
-		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
-	}
-	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
-		// Its models are its sessions' catalogs, not the machine's list (工单 #197): an effort none told of yet
-		// is the agent's to refuse, at the start, not Aide's to call one it takes none of.
-		info.SomeEfforts = true
-	}
-	if err := checkSettings(req.Agent, info, req.Model, req.Effort, cmp.Or(set.Model, info.Own.Model)); err != nil {
-		return nil, err
-	}
-	if err := checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode)); err != nil {
+	set, err := s.startSettings(req, proj, prov, info, false)
+	if err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
@@ -653,6 +633,59 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// startSettings is what a session of req in proj runs with, refusing a
+// model, effort or mode the agent does not offer here. The client's model,
+// effort and mode, else the machine's defaults; what neither sets follows
+// the agent's own configuration. A DSH session's permission preset not
+// chosen for it is its project's, when the project has one
+// (SetProjectPermission), before the machine's. later: the session starts
+// later (an automation's, checked as it is saved, 工单 #189), so what an
+// ACP agent tells only once a session of it ran here, its modes and its
+// models' efforts, is not refused while not told yet.
+func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Project, prov provider.Provider, info provider.Info, later bool) (provider.Settings, error) {
+	set := s.defaults(req.Agent)
+	projectMode := ""
+	if req.Agent == dshAgent || req.Agent == "antigravity" && hasMode(info, proj.DSHPreset) {
+		// Antigravity takes it where it has a mode of that name (the three
+		// presets DSH and it share, 工单 #111); one of DSH's own presets is
+		// no reason to refuse its sessions, which then start with the
+		// machine's default for it.
+		projectMode = proj.DSHPreset
+	}
+	ceiling := claudeCeiling(req.Agent, proj)
+	if ceiling != "" {
+		// A Claude Code session is held to its project's preset (工单 #200),
+		// which it starts in when none is chosen for it, as DSH's do.
+		projectMode = ceiling
+	}
+	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
+	if req.Agent == "antigravity" {
+		// Aide's gate is its only enforcement: no mode is the default it
+		// advertises (workspace-write), recorded as the session's mode.
+		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
+	}
+	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
+		// Its models are its sessions' catalogs, not the machine's list (工单 #197): an effort none told of yet
+		// is the agent's to refuse, at the start, not Aide's to call one it takes none of.
+		info.SomeEfforts = true
+	}
+	_, isACP := prov.(*acp.Provider)
+	untold := later && isACP
+	if untold && len(info.Models) == 0 {
+		info.SomeEfforts = true
+	}
+	if err := checkSettings(req.Agent, info, req.Model, req.Effort, cmp.Or(set.Model, info.Own.Model)); err != nil {
+		return set, err
+	}
+	if untold && len(info.Modes) == 0 {
+		return set, nil
+	}
+	if err := checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode)); err != nil {
+		return set, err
+	}
+	return set, checkCeiling(req.Agent, proj, set.Mode)
 }
 
 func (s *Sessions) activeFor(clientID string) int {
@@ -1529,9 +1562,20 @@ func (s *Sessions) archiveInAgent(ctx context.Context, r *sessionRow, archived b
 	if !ok || r.ProviderRef == "" {
 		return
 	}
+	// In the account the session started with (工单 #191), as it resumes.
+	var env []string
+	if s.accountEnv != nil {
+		var err error
+		var release func()
+		if env, release, err = s.accountEnv(r.Agent, r.Account); err != nil {
+			s.log.Warn("archiving in the agent's apps", "session", r.ID, "archived", archived, "err", err)
+			return
+		}
+		defer release() // its folder in use until the agent answered
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if err := a.Archive(ctx, r.ProviderRef, archived); err != nil {
+	if err := a.Archive(ctx, r.ProviderRef, archived, env); err != nil {
 		s.log.Warn("archiving in the agent's apps", "session", r.ID, "archived", archived, "err", err)
 	}
 }
@@ -1662,6 +1706,11 @@ func (s *Sessions) SetMode(ctx context.Context, p *Principal, id, mode string) (
 	}
 	if err := checkMode(r.Agent, s.info(r.Agent), mode); err != nil {
 		return nil, err
+	}
+	if proj, err := s.st.Project(r.ProjectID); err == nil {
+		if err := checkCeiling(r.Agent, proj, mode); err != nil {
+			return nil, err
+		}
 	}
 	l.mu.Lock()
 	ps, from := l.sess, l.row.Mode
@@ -2218,6 +2267,8 @@ func (s *Sessions) prepare(l *live) {
 	}
 	spec.Instructions = workspacePrompt(proj.Path)
 	spec.Project = proj.ID
+	// Held to its project's preset as it is now (工单 #200), resumed too.
+	spec.Ceiling = claudeCeiling(l.row.Agent, proj)
 	if s.requester != nil {
 		spec.Requester = s.requester(l.row.CreatedBy)
 	}
@@ -2241,13 +2292,16 @@ func (s *Sessions) prepare(l *live) {
 		return
 	}
 	// The account it started with, resumed or not (工单 #191): its folder,
-	// whatever account is active now.
+	// whatever account is active now. Held while the agent starts with it,
+	// to the end here, when its process is the session's (l.sess, which
+	// releaseAccount sees) or did not start: never removed under it.
 	if s.accountEnv != nil {
-		extra, err := s.accountEnv(agent, account)
+		extra, release, err := s.accountEnv(agent, account)
 		if err != nil {
 			fail(err)
 			return
 		}
+		defer release()
 		spec.Env = append(spec.Env, extra...)
 	}
 	startAt := time.Now()
@@ -2361,6 +2415,11 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 		}
 		s.log.Warn("agent process exited during a turn", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
 		s.interruptTurn(l, ps, &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: msg})
+	} else if mine {
+		// Ended on its own between turns: the next message resumes it
+		// ("agent started" resumed=true), said here so the log tells why
+		// (工单 #201).
+		s.log.Info("agent process ended while idle", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
 	}
 	s.dispatch()
 }
@@ -2389,9 +2448,20 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		if e.Model != "" {
 			l.row.AgentModel, l.row.AgentEffort = e.Model, e.Effort
 		}
+		// The mode the agent says it runs in is the session's (工单 #200):
+		// what it says it runs with is what runs, never a choice it did not
+		// take.
+		from := l.row.Mode
+		if e.Mode != "" {
+			l.row.Mode = e.Mode
+		}
 		row := snapshotRow(l.row)
 		l.mu.Unlock()
 		s.w.put(writeOp{row: row})
+		if e.Mode != "" && e.Mode != from {
+			s.audit.Log(AuditRecord{Kind: "session.mode", Subject: row.Agent, Session: row.ID, Decision: "allow", Detail: fmt.Sprintf("from=%s to=%s reported=true", cmp.Or(from, "default"), e.Mode)})
+			s.log.Info("the agent runs in another mode", "session", row.ID, "from", from, "to", e.Mode)
+		}
 		if e.Offers != nil && s.offered != nil {
 			s.offered(row.Agent, *e.Offers)
 		}
@@ -2654,6 +2724,9 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 		in += "m"
 	}
 	msg := fmt.Sprintf("%s (retrying in %s, %d of %d)", strings.TrimSpace(f.Message), in, n+1, budget)
+	// Its process goes and the retry resumes it ("agent started" resumed=true):
+	// said here, so the log tells why it started again (工单 #201).
+	s.log.Warn("turn retries by itself", "session", l.id, "kind", f.Kind.String(), "wait", wait, "retry", n+1, "of", budget, "err", strings.TrimSpace(f.Message))
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg, Failure: pf}}})
@@ -2728,7 +2801,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		}
 	}
 	tc := &sessionv1.TurnCompleted{Turn: turn, Result: e.Text, IsError: e.IsError,
-		Usage: &sessionv1.Usage{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens, CostUsd: costUSD, CostEstimated: costEstimated},
+		Usage: &sessionv1.Usage{InputTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens, CostUsd: costUSD, CostEstimated: costEstimated,
+			ContextTokens: e.Usage.ContextTokens},
 		Shown: s.keepShown(id, workDir, shown)}
 	if e.IsError {
 		f := e.Failure
@@ -2800,6 +2874,9 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	p.Usage.CostUsd += tc.Usage.CostUsd
 	if tc.Usage.CostEstimated {
 		p.Usage.CostEstimated = true
+	}
+	if tc.Usage.ContextTokens > 0 { // the latest, not a sum; a turn that says none leaves the context as it was
+		p.Usage.ContextTokens = tc.Usage.ContextTokens
 	}
 	p.LastFailure = tc.Failure
 	l.row.Result = e.Text
@@ -3215,6 +3292,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 						l.sess = nil
 					}
 					l.mu.Unlock()
+					s.log.Info("idle agent process let go", "session", l.id, "pid", ps.Pgid(), "idle", now.Sub(idleSince).Round(time.Second))
 					go ps.Close()
 				}
 			}

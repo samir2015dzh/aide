@@ -196,11 +196,14 @@ function fileOf(files: DiffFile[], path: string): DiffFile | undefined {
 /**
  * Finds each note's line in a new diff: the line on its side with its text at its number, or else the one with its
  * text nearest that number; none, and the note is stale (its number kept). `complete` false (a truncated diff):
- * a note whose file is not loaded yet, or is the last one loaded (perhaps cut short), keeps what it was.
+ * a note whose file is not loaded yet, or is the last one loaded (perhaps cut short), keeps what it was. A note
+ * found through a renamed file's old path takes the file's path (工单 #188): noteOn and the message go by it, so the
+ * note shows on its line and is sent under the name the file has now.
  */
 export function reanchor(notes: DiffNote[], files: DiffFile[], complete = true): DiffNote[] {
-  return notes.map((n) => {
-    const f = fileOf(files, n.path);
+  return notes.map((was) => {
+    const f = fileOf(files, was.path);
+    const n = f && f.path !== was.path ? { ...was, path: f.path } : was;
     if (!complete && (!f || f === files.at(-1))) return n;
     if (!f) return n.stale ? n : { ...n, stale: true };
     let best: number | undefined;
@@ -246,6 +249,15 @@ export function loadNotes(sessionId: string): DiffNote[] {
     return Array.isArray(v) ? v.filter((n) => n && typeof n.id === "string" && typeof n.path === "string") : [];
   } catch {
     return [];
+  }
+}
+
+/** A deleted session's notes go with it. */
+export function forgetNotes(sessionId: string) {
+  try {
+    localStorage.removeItem(key(sessionId));
+  } catch {
+    // Nothing kept to remove.
   }
 }
 

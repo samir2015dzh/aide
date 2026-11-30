@@ -37,9 +37,11 @@ type keptModels struct {
 // with what was kept of its models; asking it (once) when nothing was kept
 // for it, or for another version than it now is. What is kept is the
 // active account's (工单 #191): another's models or sign-in never stand for
-// it.
-func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) provider.Info {
-	key := n.activeKey(name)
+// it. c is the account it ran under: the caller takes info only while
+// n.stillLocked(c); one selected meanwhile has its own check.
+func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) (info provider.Info, c accountCheck) {
+	c = n.accountNow(name)
+	key := c.key
 	k, ok := n.keptFor(key)
 	ctx := context.Background()
 	if onPurpose || !ok {
@@ -50,11 +52,16 @@ func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) pro
 	if n.usageOn() {
 		ctx = provider.AskUsage(ctx)
 	}
-	info := p.Discover(ctx)
+	info = p.Discover(ctx)
 	if info.ModelsSkipped && info.Available && (!ok || k.Version != info.Version) {
 		info = p.Discover(provider.OnPurpose(ctx)) // a version never asked: once
 	}
-	n.noteCheckedUsage(name, key, info)
+	if !n.still(c) {
+		// Another account was selected while it ran: what it found may be
+		// either's, kept for neither (the caller drops it).
+		return info, c
+	}
+	n.checkedUsage(c, info)
 	switch {
 	case !info.Available:
 	case info.ModelsSkipped:
@@ -67,7 +74,8 @@ func (n *Machine) discover(name string, p provider.Provider, onPurpose bool) pro
 			info.LoggedIn, info.LoginUnconfirmed, info.SignInSeen = seen.In, false, &seen
 		}
 	}
-	return info
+	// One check alone does not decide what shows (工单 #201, agentsteady.go).
+	return n.steadied(c, info, onPurpose), c
 }
 
 // keptFor is what was kept for key (accountKey: an agent's name, or its

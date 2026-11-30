@@ -6,6 +6,8 @@ import io.aide.android.model.UpdateFailure
 import io.aide.android.model.QUIET_CHECK_EVERY_MS
 import io.aide.android.model.checksForUpdates
 import io.aide.android.model.copyVerified
+import io.aide.android.model.isVerifiedApk
+import io.aide.android.model.keepsUpdateFile
 import io.aide.android.model.newerVersion
 import io.aide.android.model.parseAndroidFeed
 import io.aide.android.model.quietCheckDue
@@ -21,6 +23,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
@@ -176,6 +179,9 @@ class AppUpdateTest {
             feed("url" to "\"http://example.invalid/Aide.apk\""),
             feed("url" to "\"file:///sdcard/Aide.apk\""),
             feed("url" to "42"),
+            // https:// but no address OkHttp can fetch: its download would throw, not fail (工单 #192).
+            feed("url" to "\"https://\""),
+            feed("url" to "\"https://example.invalid:99999/Aide.apk\""),
             feed("sha256" to "\"${"0F".repeat(32)}\""),
             feed("sha256" to "\"abc\""),
             feed("size" to "\"1000\""),
@@ -202,6 +208,35 @@ class AppUpdateTest {
         // It stops at the feed's size: nothing past it is written.
         assertTrue(longer.size() <= apk.size)
         assertEquals(UpdateFailure.Mismatch, failure { copyVerified(ByteArrayInputStream(apk), ByteArrayOutputStream(), r.copy(sha256 = "0".repeat(64))) })
+    }
+
+    @Test fun aKeptApkIsReusedOnlyWhileStillTheFeedsApk() {
+        val apk = "the APK".repeat(1000).encodeToByteArray()
+        val sha = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
+        val r = AndroidRelease("1.0.0", "https://example.invalid/a.apk", sha, apk.size.toLong(), "https://example.invalid/n")
+        val file = File.createTempFile("aide-update", ".apk")
+        try {
+            file.writeBytes(apk)
+            assertTrue(isVerifiedApk(file, r))
+            file.writeBytes(apk.copyOf().also { it[10] = (it[10] + 1).toByte() })
+            assertFalse(isVerifiedApk(file, r))
+            file.writeBytes(apk.copyOf(apk.size - 1))
+            assertFalse(isVerifiedApk(file, r))
+            file.delete()
+            assertFalse(isVerifiedApk(file, r))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun theUpdateCacheKeepsOnlyANewerVersionsApk() {
+        assertTrue(keepsUpdateFile("Aide-1.2.3.apk", "1.2.2"))
+        assertTrue(keepsUpdateFile("Aide-1.2.3.apk", "1.2.3-rc1"))
+        // Installed (the app now runs it), or older.
+        assertFalse(keepsUpdateFile("Aide-1.2.3.apk", "1.2.3"))
+        assertFalse(keepsUpdateFile("Aide-1.2.2.apk", "1.2.3"))
+        // Not a download the app names.
+        for (name in listOf("Aide-latest.apk", "Aide-1.2.3.apk.tmp", "other.apk", "Aide-.apk", "")) assertFalse(name, keepsUpdateFile(name, "1.0.0"))
     }
 
     @Test fun theQuietCheckRunsAtMostOnceADay() {

@@ -318,7 +318,8 @@ type Project struct {
 	Name string
 	// DSHPreset is the DSH permission preset its DSH sessions start with
 	// when none is chosen for the session (SetProjectPermission); empty:
-	// DSH's own configuration.
+	// DSH's own configuration. Antigravity's sessions take it too where
+	// Antigravity has a mode of that name.
 	DSHPreset string
 }
 

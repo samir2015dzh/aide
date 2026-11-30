@@ -250,14 +250,21 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 	defer cancel()
 	start := time.Now()
 	n.audit.Log(AuditRecord{Kind: "test", Subject: name})
-	// With the active account's folder (工单 #191): its sign-in is the one tried.
-	acct, _ := n.accountEnv(name, n.activeAccount(name))
+	// With the active account's folder (工单 #191): its sign-in is the one
+	// tried, and what the test shows is that account's, whichever is
+	// active when it ends.
+	account := n.activeAccount(name)
+	acct, release, err := n.accountEnv(name, account)
+	if err != nil {
+		return &machinev1.TestAgentResponse{Reply: err.Error(), Millis: uint32(time.Since(start).Milliseconds())}, nil
+	}
+	defer release()
 	sess, err := p.Start(ctx, provider.StartSpec{WorkDir: dir, TempDir: tmp, Prompt: testPrompt, Env: append(shellenv.Env(tmp), acct...),
 		Gate: func(context.Context, provider.ToolAction) provider.Decision {
 			return provider.Decision{Reason: "a test turn uses no tools"}
 		}})
 	if err != nil {
-		n.testSawSignIn(name, provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN))
+		n.testSawSignIn(name, account, provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN))
 		return &machinev1.TestAgentResponse{Reply: err.Error(), Millis: uint32(time.Since(start).Milliseconds())}, nil
 	}
 	defer sess.Close()
@@ -277,7 +284,7 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 			case provider.EventAgentMessage:
 				reply = strings.TrimSpace(e.Text)
 			case provider.EventError:
-				n.testSawSignIn(name, eventFailure(e))
+				n.testSawSignIn(name, account, eventFailure(e))
 				return &machinev1.TestAgentResponse{Reply: e.Text, Millis: uint32(time.Since(start).Milliseconds())}, nil
 			case provider.EventTurnCompleted:
 				if reply == "" {
@@ -288,11 +295,11 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 				ok := !e.IsError && reply != "" && !notSignedInReply.MatchString(reply)
 				switch {
 				case ok:
-					n.agentSignedIn(name, true, "")
+					n.sessionSignedIn(name, account, true, "")
 				case notSignedInReply.MatchString(reply):
-					n.agentSignedIn(name, false, reply)
+					n.sessionSignedIn(name, account, false, reply)
 				case e.IsError:
-					n.testSawSignIn(name, eventFailure(e))
+					n.testSawSignIn(name, account, eventFailure(e))
 				}
 				return &machinev1.TestAgentResponse{Ok: ok, Reply: reply, Millis: uint32(time.Since(start).Milliseconds())}, nil
 			}
@@ -304,10 +311,11 @@ func (n *Machine) TestAgent(ctx context.Context, name string) (*machinev1.TestAg
 // (工单 #180): a turn that failed "not logged in" is signed out, as a session's
 // is (Sessions.sawSignIn); any other failure says nothing of it. One that
 // answered is signed in (TestAgent): Run Test confirms an ACP agent's sign-in
-// as a session does, not only the task it starts.
-func (n *Machine) testSawSignIn(name string, f *provider.Failure) {
+// as a session does, not only the task it starts. account is the one the
+// test ran with (工单 #191).
+func (n *Machine) testSawSignIn(name, account string, f *provider.Failure) {
 	if f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_AUTH {
-		n.agentSignedIn(name, false, f.Message)
+		n.sessionSignedIn(name, account, false, f.Message)
 	}
 }
 

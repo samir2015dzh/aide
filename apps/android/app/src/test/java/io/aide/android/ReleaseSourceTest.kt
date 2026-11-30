@@ -123,5 +123,7 @@ class ReleaseSourceTest {
         files["/storage/Aide-1.2.3.apk"] = MockResponse().setResponseCode(503)
         assertEquals(UpdateFailure.Network, failure { source().download(r, apkFile) {} })
         assertFalse(apkFile.exists())
+        // An address OkHttp can't parse is a failure, not its IllegalArgumentException (工单 #192).
+        assertEquals(UpdateFailure.BadFeed, failure { source().download(r.copy(url = "https://"), apkFile) {} })
     }
 }

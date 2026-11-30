@@ -204,6 +204,10 @@
     "unconfirmedVersion": "未确认 · {{version}}",
     "notInstalled": "未安装",
     "broken": "运行不了",
+    "noAnswer": "检查无回应",
+    "checkFailed": "最近一次检查（{{when}}）的结果：{{why}}（连续 {{count}} 次）。",
+    "checkFailedAt": "最近一次检查失败在 {{when}}（连续 {{count}} 次）。",
+    "checkHeld": "最近一次检查（{{when}}）没得到回应（{{why}}，连续 {{count}} 次）。单次没回应不算运行不了：连续几次都没回应之前，仍按上次有回应的检查显示。",
     "detected": "已检测到",
     "detectedVersion": "已检测到 · {{version}}",
     "ready": "可以用",
@@ -289,8 +293,17 @@
     "workspace-write": "工作区内修改",
     "danger-full-access": "完全权限"
   },
+  "claudeMode": {
+    "default": "手动（逐项询问）",
+    "acceptEdits": "自动接受编辑",
+    "plan": "计划模式",
+    "auto": "自动模式",
+    "dontAsk": "不询问（要问的一律拒绝）",
+    "bypassPermissions": "跳过权限检查"
+  },
   "permission": {
     "projectDefault": "项目默认：{{preset}}",
-    "above": "比项目「{{project}}」定的 DSH 权限「{{preset}}」高：这次会按你选的「{{mode}}」来"
+    "above": "比项目「{{project}}」定的 DSH 权限「{{preset}}」高：这次会按你选的「{{mode}}」来",
+    "aboveCeiling": "项目「{{project}}」给 Claude Code 定的权限上限是「{{preset}}」，「{{mode}}」越过了它：这样开不了会话。请改选上限以内的模式，或在项目里放宽权限"
   }
 }

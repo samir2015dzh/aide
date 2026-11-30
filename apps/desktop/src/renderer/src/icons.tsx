@@ -26,6 +26,8 @@ const paths: Record<string, string> = {
   stop: "<rect x=\"4.3\" y=\"4.3\" width=\"7.4\" height=\"7.4\" rx=\"1.6\"/>",
   archive: "<rect x=\"2\" y=\"2.8\" width=\"12\" height=\"3.4\" rx=\"1\"/><path d=\"M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M6.4 9h3.2\"/>",
   unarchive: "<rect x=\"2\" y=\"2.8\" width=\"12\" height=\"3.4\" rx=\"1\"/><path d=\"M3.2 6.2v6c0 .7.5 1.2 1.2 1.2h7.2c.7 0 1.2-.5 1.2-1.2v-6M8 11.6V8.2M6.5 9.6L8 8.1l1.5 1.5\"/>",
+  // A bin with its lid: to delete for good (工单 #199: an archived conversation).
+  trash: "<path d=\"M2.6 4.2h10.8M6.2 4.2V2.8c0-.4.3-.7.7-.7h2.2c.4 0 .7.3.7.7v1.4\"/><path d=\"M3.8 4.2l.7 8.6c.1.6.5 1.1 1.2 1.1h4.6c.7 0 1.1-.5 1.2-1.1l.7-8.6M6.6 6.8v4.4M9.4 6.8v4.4\"/>",
   // A window with a card floating at its right: the session's info card.
   infoCard: "<rect x=\"1.8\" y=\"2.8\" width=\"12.4\" height=\"10.4\" rx=\"2.4\"/><rect x=\"8.3\" y=\"5.1\" width=\"3.8\" height=\"5.8\" rx=\"1\" fill=\"currentColor\" stroke=\"none\"/>",
   info: "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M8 7.3v3.9M8 5v.1\"/>",

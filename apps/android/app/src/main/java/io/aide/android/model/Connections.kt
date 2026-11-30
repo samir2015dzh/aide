@@ -6,6 +6,8 @@ import io.aide.android.api.Machine
 import io.aide.android.ui.t
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 // A machine's connections (工单 #49), as the desktop's @aide/core connections.ts works them out, row for row and in
 // the same words: Claude Desktop and the Claude Code command line apart (#44), DSH and its bridge plugin apart (#46),
@@ -54,12 +56,34 @@ private fun unavailableLabel(a: AgentStatus) = when (a.problem) {
     else -> t("Can't run", "运行不了")
 }
 
-/** What a check with no answer means, else what the machine said. */
-private fun unavailableDetail(a: AgentStatus): String? =
-    if (a.problem == TIMED_OUT) t(
-        "Found, but it didn't answer Aide's check within 20 seconds: the check got no answer, which doesn't mean it's broken. Check again.",
-        "找到了，但 Aide 检查时它 20 秒内没有回应：这是检查没得到回答，不一定是它坏了。可以再检查一次。",
-    ) else a.detail.ifEmpty { null }
+/** What a check with no answer means, else what the machine said; with what its last failed check found, when (工单 #201). */
+private fun unavailableDetail(a: AgentStatus): String? {
+    val failure = checkFailureText(a)
+    if (a.problem == TIMED_OUT) return listOfNotNull(
+        t(
+            "Found, but it didn't answer Aide's check in time: the check got no answer, which doesn't mean it's broken. Check again.",
+            "找到了，但 Aide 检查时它没在限时内回应：这是检查没得到回答，不一定是它坏了。可以再检查一次。",
+        ),
+        failure,
+    ).joinToString(" ")
+    return failure ?: a.detail.ifEmpty { null }
+}
+
+private val failureClock: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
+
+/**
+ * What its state rests on when its last check failed (工单 #201, as a sign-in's 工单 #180-B): what it found, when, how
+ * many checks in a row; held (a check with no answer while it worked), that one alone does not count. As the desktop's.
+ */
+fun checkFailureText(a: AgentStatus): String? {
+    val f = a.lastFailure ?: return null
+    val at = instantOrNull(f.at)?.let { failureClock.format(it) } ?: "—"
+    val why = f.reason.ifEmpty { "—" }
+    return if (f.held) t(
+        "Its last check ($at) got no answer ($why, ${f.inARow} in a row). One alone doesn’t count: it shows as its last answered check found it until a few in a row go unanswered.",
+        "最近一次检查（$at）没得到回应（$why，连续 ${f.inARow} 次）。单次没回应不算运行不了：连续几次都没回应之前，仍按上次有回应的检查显示。",
+    ) else t("Its last check ($at) found: $why — ${f.inARow} check(s) in a row.", "最近一次检查（$at）的结果：$why（连续 ${f.inARow} 次）。")
+}
 
 enum class BridgeView { UNPREPARED, PREPARED, INSTALLED, NOT_RUNNING, OUTDATED, UNKNOWN, INSTALLING, INSTALL_FAILED, INSTALL_RESTART }
 
@@ -234,6 +258,13 @@ private fun dshRows(a: AgentStatus): List<ConnRow> {
 }
 
 private fun agentRow(a: AgentStatus): ConnRow {
+    val r = agentRowOf(a)
+    // Found, with a check that got no answer held (工单 #201): it shows as it was, and says so.
+    val held = if (a.available && a.lastFailure?.held == true) checkFailureText(a) else null
+    return if (held == null) r else r.copy(lacks = listOfNotNull(r.lacks, held).joinToString(" "))
+}
+
+private fun agentRowOf(a: AgentStatus): ConnRow {
     val at = checked(a)
     val title = agentTitle(a.name)
     return when {

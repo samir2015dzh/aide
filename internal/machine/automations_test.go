@@ -10,11 +10,13 @@ import (
 	_ "time/tzdata" // the zones below, wherever the tests run
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp"
 )
 
 func zone(t *testing.T, name string) *time.Location {
@@ -315,7 +317,7 @@ func TestAutomationOneRunAtATime(t *testing.T) {
 
 // TestAutomationRunNow: run now works on one turned off, starting its
 // session and recording a manual run; a start that fails records why and
-// is said so.
+// is said so, with the code the start gave (工单 #189: not all a precondition).
 func TestAutomationRunNow(t *testing.T) {
 	h, _ := autoHarness(t)
 	ctx := context.Background()
@@ -333,7 +335,7 @@ func TestAutomationRunNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = h.n.RunAutomation(ctx, a.AutomationId)
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "demo") {
+	if connect.CodeOf(err) != connect.CodeNotFound || !strings.Contains(err.Error(), "demo") {
 		t.Fatalf("run now without its project: %v", err)
 	}
 	got := h.automation(a.AutomationId)
@@ -417,4 +419,196 @@ func TestAutomationsAreTheOwners(t *testing.T) {
 	if _, err := svc.ListAutomations(owner, &machinev1.ListAutomationsRequest{}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestAutomationSaveRefusesWhatItsStartWould: a mode, effort, macro or
+// session reference every run's start would refuse is refused as it is
+// saved, not taken and then failed on at each run.
+func TestAutomationSaveRefusesWhatItsStartWould(t *testing.T) {
+	h, _ := autoHarness(t)
+	ok := sched(machinev1.AutomationSchedule_KIND_DAILY, 9, 0, 0)
+	with := func(mode, effort, prompt string) *machinev1.Automation {
+		return &machinev1.Automation{Name: "x", ProjectId: "demo", Agent: "fake", Mode: mode, Effort: effort, Prompt: prompt, Schedule: ok}
+	}
+	for _, c := range []struct {
+		name string
+		a    *machinev1.Automation
+		want string
+	}{
+		{"a mode the agent does not have", with("no-such-mode", "", "say hi"), "no session modes"},
+		{"an effort the agent does not take", with("", "high", "say hi"), "no reasoning effort"},
+		{"an unknown macro", with("", "", "!nosuchmacro do it"), "unknown macro"},
+		{"a session that is not there", with("", "", "go on from #s_nothere"), "s_nothere"},
+	} {
+		_, err := h.n.SaveAutomation(c.a)
+		if connect.CodeOf(err) != connect.CodeInvalidArgument && connect.CodeOf(err) != connect.CodeNotFound || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+	a := h.mustSave(with("", "", "!plan the work"))
+	a.Mode = "no-such-mode"
+	if _, err := h.n.SaveAutomation(a); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("changed to a mode it does not have: %v", err)
+	}
+	if got := h.automation(a.AutomationId); got.Mode != "" {
+		t.Fatalf("kept: %v", got)
+	}
+}
+
+// TestAutomationSaveTakesWhatMayHoldByItsRun: what the machine can't know
+// yet is not refused: the settings of an agent that is not available now,
+// and the modes an ACP agent tells only once a session of it ran here;
+// once told, a mode it does not have is.
+func TestAutomationSaveTakesWhatMayHoldByItsRun(t *testing.T) {
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+	t.Setenv("FAKE_ACP_MODES", "ask,auto")
+	gemini := &acp.Provider{Agent: acp.Agent{Name: "gemini", Command: "fakeacp", Args: []string{"acp"}}, Binary: fakeACP(t)}
+	gone := &acp.Provider{Agent: acp.Agent{Name: "qwen", Command: "nothere"}, Binary: filepath.Join(t.TempDir(), "none")}
+	h := newHarnessWith(t, Limits{}, map[string]provider.Provider{"gemini": gemini, "qwen": gone})
+	h.n.autos.now = func() time.Time { return time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC) }
+	h.n.autos.loc = time.UTC
+	ok := sched(machinev1.AutomationSchedule_KIND_DAILY, 9, 0, 0)
+	save := func(agent, mode, effort string) error {
+		_, err := h.n.SaveAutomation(&machinev1.Automation{Name: "x", ProjectId: "demo", Agent: agent, Mode: mode, Effort: effort, Prompt: "say hi", Schedule: ok})
+		return err
+	}
+	if err := save("qwen", "whatever", "max"); err != nil {
+		t.Fatalf("an agent not available now: %v", err)
+	}
+	if len(h.n.sessions.info("gemini").Modes) != 0 {
+		t.Fatal("the fake ACP agent told its modes before a session")
+	}
+	if err := save("gemini", "auto", "high"); err != nil {
+		t.Fatalf("an ACP agent's mode and effort before it told them: %v", err)
+	}
+	s, err := h.s.Start(context.Background(), h.p, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "gemini", Prompt: "say hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.s.Archive(context.Background(), h.p, s.SessionId) })
+	h.wait(s.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if err := save("gemini", "auto", ""); err != nil {
+		t.Fatalf("a mode it told: %v", err)
+	}
+	if err := save("gemini", "nope", ""); connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "ask, auto") {
+		t.Fatalf("a mode it told it does not have: %v", err)
+	}
+}
+
+// TestAutomationZoneFollowsTheComputer: the machine's zone changed while
+// aided runs (stood in for by $TZ, read as /etc/localtime's link is) is the
+// one the list names, with its offset, and the one the scheduler plans by.
+func TestAutomationZoneFollowsTheComputer(t *testing.T) {
+	h, _ := autoHarness(t)
+	h.n.autos.loc = nil // the computer's
+	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	h.n.autos.now = func() time.Time { return now }
+	for _, c := range []struct {
+		zone   string
+		offset int32
+	}{{"Europe/Berlin", 3600}, {"Asia/Shanghai", 8 * 3600}, {"America/New_York", -5 * 3600}} {
+		t.Setenv("TZ", c.zone)
+		res, err := h.n.Automations()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.TimeZone != c.zone || res.UtcOffsetSeconds != c.offset {
+			t.Fatalf("in %s the list says %s %d", c.zone, res.TimeZone, res.UtcOffsetSeconds)
+		}
+		a := h.enable(h.mustSave(newAutomation("daily "+c.zone, "say hi", sched(machinev1.AutomationSchedule_KIND_DAILY, 9, 0, 0))))
+		if got := a.NextRunAt.AsTime().In(zone(t, c.zone)); got.Hour() != 9 || got.Minute() != 0 {
+			t.Fatalf("in %s daily 09:00 is planned at %s", c.zone, got)
+		}
+	}
+}
+
+// TestAutomationGoneBeforeItsStart: one deleted, turned off or rescheduled
+// after the scheduler found it due, before its session started, does not
+// start one.
+func TestAutomationGoneBeforeItsStart(t *testing.T) {
+	h, now := autoHarness(t)
+	ctx := context.Background()
+	daily := sched(machinev1.AutomationSchedule_KIND_DAILY, 9, 0, 0)
+	deleted := h.enable(h.mustSave(newAutomation("deleted", "say hi", daily)))
+	off := h.enable(h.mustSave(newAutomation("off", "say hi", daily)))
+	moved := h.enable(h.mustSave(newAutomation("moved", "say hi", daily)))
+	kept := h.enable(h.mustSave(newAutomation("kept", "say hi", daily)))
+	*now = time.Date(2026, 11, 30, 9, 0, 1, 0, now.Location())
+	due := h.n.dueAutomations(*now)
+	if len(due) != 4 {
+		t.Fatalf("due: %v", due)
+	}
+	if err := h.n.DeleteAutomation(deleted.AutomationId); err != nil {
+		t.Fatal(err)
+	}
+	off = h.automation(off.AutomationId)
+	off.Enabled = false
+	h.mustSave(off)
+	moved = h.automation(moved.AutomationId)
+	moved.Schedule = sched(machinev1.AutomationSchedule_KIND_DAILY, 10, 0, 0)
+	h.mustSave(moved)
+	for _, d := range due {
+		h.n.startDue(ctx, d, *now)
+	}
+	if got := h.automation(off.AutomationId); got.LastRun != nil {
+		t.Fatalf("turned off: %v", got.LastRun)
+	}
+	if got := h.automation(moved.AutomationId); got.LastRun != nil {
+		t.Fatalf("rescheduled: %v", got.LastRun)
+	}
+	got := h.automation(kept.AutomationId)
+	if got.LastRun.GetOutcome() != machinev1.AutomationRun_OUTCOME_STARTED {
+		t.Fatalf("kept: %v", got.LastRun)
+	}
+	h.wait(got.LastSessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	if h.rec.count() != 1 {
+		t.Fatalf("%d sessions started", h.rec.count())
+	}
+	if len(h.n.autos.busy) != 0 {
+		t.Fatalf("still busy: %v", h.n.autos.busy)
+	}
+}
+
+// TestAutomationDueWhileARunNowStarts: a run due while run now is starting
+// its session waits for it, then is skipped for that session: not recorded
+// with the session before's, then over by run now's.
+func TestAutomationDueWhileARunNowStarts(t *testing.T) {
+	h, now := autoHarness(t)
+	ctx := context.Background()
+	a := h.enable(h.mustSave(newAutomation("slow", "sleep 20s", sched(machinev1.AutomationSchedule_KIND_HOURLY, 0, 0, 0))))
+	*now = time.Date(2026, 11, 30, 9, 0, 0, 0, now.Location())
+	h.n.automationTick(ctx, *now)
+	first := h.automation(a.AutomationId).LastSessionId
+	h.wait(first, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	h.s.Interrupt(ctx, h.p, first)
+	h.wait(first, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+
+	// 10:00 comes due while run now is starting its session.
+	h.n.autos.mu.Lock()
+	h.n.markBusy(a.AutomationId, true)
+	h.n.autos.mu.Unlock()
+	*now = time.Date(2026, 11, 30, 10, 0, 0, 0, now.Location())
+	before := h.automation(a.AutomationId)
+	h.n.automationTick(ctx, *now)
+	if got := h.automation(a.AutomationId); !proto.Equal(got.LastRun, before.LastRun) || !got.NextRunAt.AsTime().Equal(*now) {
+		t.Fatalf("judged while run now starts: %v", got)
+	}
+	h.n.markBusy(a.AutomationId, false)
+	res, err := h.n.RunAutomation(ctx, a.AutomationId) // its start, done
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual := res.Session.SessionId
+	h.wait(manual, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	*now = now.Add(30 * time.Second)
+	h.n.automationTick(ctx, *now)
+	got := h.automation(a.AutomationId)
+	if got.LastRun.GetOutcome() != machinev1.AutomationRun_OUTCOME_SKIPPED || got.LastRun.SessionId != manual || got.LastSessionId != manual {
+		t.Fatalf("after run now: %v", got)
+	}
+	if want := time.Date(2026, 11, 30, 11, 0, 0, 0, now.Location()); !got.NextRunAt.AsTime().Equal(want) {
+		t.Fatalf("next run %s, want %s", got.NextRunAt.AsTime(), want)
+	}
+	h.s.Interrupt(ctx, h.p, manual)
+	h.wait(manual, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 }

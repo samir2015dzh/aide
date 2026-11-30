@@ -18,6 +18,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
@@ -535,7 +536,16 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if c2.DshPreset == "" {
 			return "project " + c2.ProjectId + ": DSH sessions start with DSH's own permission preset", nil
 		}
-		return "project " + c2.ProjectId + ": DSH sessions start with " + c2.DshPreset, nil
+		// Claude Code's sessions are held to it too (工单 #200): said, as a
+		// change to them.
+		held := ""
+		if claude.Tier(c2.DshPreset) == c2.DshPreset {
+			held = "; Claude Code sessions start with it when none is chosen, and none goes past it"
+		}
+		if hasMode(n.sessions.info("antigravity"), c2.DshPreset) {
+			return "project " + c2.ProjectId + ": DSH and Antigravity sessions start with " + c2.DshPreset + held, nil
+		}
+		return "project " + c2.ProjectId + ": DSH sessions start with " + c2.DshPreset + held, nil
 	case *identityv1.AdminCommand_SetAgentClientName:
 		if err := n.setAgentClientName(c.SetAgentClientName); err != nil {
 			return "", connect.NewError(connect.CodeInvalidArgument, err)

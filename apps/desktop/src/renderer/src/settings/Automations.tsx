@@ -43,8 +43,7 @@ export function Automations() {
   const zoneOf = (machineId: string) => zones.find((z) => z.machineId === machineId);
   const when = (d: Date | undefined, machineId: string) => {
     if (!d) return "";
-    const z = zoneOf(machineId);
-    return `${machineTime(d, i18n.language, z?.timeZone ?? "", z?.utcOffsetSeconds ?? 0)} (${agoText(d, now)})`;
+    return `${machineTime(d, i18n.language, zoneOf(machineId))} (${agoText(d, now)})`;
   };
   const save = (e: AutomationEntry, enabled: boolean) => {
     const a = e.automation!;
@@ -83,7 +82,6 @@ export function Automations() {
         <div className="fgroup" role="list" aria-label={t("automations.head")}>
           {res.automations.map((e) => {
             const a = e.automation!;
-            const z = zoneOf(e.machineId);
             const run = a.lastRun;
             const outcome = outcomeName(run);
             const at = when(dateOf(run?.at), e.machineId);
@@ -94,7 +92,7 @@ export function Automations() {
                 <div className="ft">
                   <div className="fn">{a.name}</div>
                   <div className="fdesc">
-                    {[`${e.machineName || e.machineId}/${a.projectId}`, codingAgentTitle(a.agent), scheduleWords(t, a.schedule), zoneText(z?.timeZone ?? "", z?.utcOffsetSeconds ?? 0)].join(" · ")}
+                    {[`${e.machineName || e.machineId}/${a.projectId}`, codingAgentTitle(a.agent), scheduleWords(t, a.schedule), zoneText(zoneOf(e.machineId)) ?? t("automations.zoneUnknown")].join(" · ")}
                   </div>
                   <div className={`fdesc au-last ${outcome === "failed" ? "warn" : ""}`}>
                     <span>{last}</span>

@@ -63,7 +63,14 @@ func newFarOwnerMac(t *testing.T, oneWay time.Duration, daemonEnv []string, gran
 
 func newOwnerMacAt(t *testing.T, oneWay time.Duration, daemonEnv []string, grant *localv1.GrantSpec, daemonArgs ...string) *ownerMac {
 	t.Helper()
-	w := &ownerMac{t: t, bin: binaries(t), tmp: t.TempDir(), daemonArgs: daemonArgs}
+	return newOwnerMacWith(t, binaries(t), oneWay, daemonEnv, grant, daemonArgs...)
+}
+
+// newOwnerMacWith is newOwnerMacAt with the relay, the owner's aided and the
+// agent CLI from bin (TestUpgradeFromRelease: an earlier release's).
+func newOwnerMacWith(t *testing.T, bin string, oneWay time.Duration, daemonEnv []string, grant *localv1.GrantSpec, daemonArgs ...string) *ownerMac {
+	t.Helper()
+	w := &ownerMac{t: t, bin: bin, tmp: t.TempDir(), daemonArgs: daemonArgs}
 	w.ownerDebug = fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	w.daemonEnv = append(slices.Clone(daemonEnv), "AIDE_DEBUG_ADDR="+w.ownerDebug)
 	sockDir, _ := os.MkdirTemp(shortTemp, "hm")

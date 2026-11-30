@@ -101,6 +101,17 @@ func TestAutomations(t *testing.T) {
 	if r.code != 0 || upd.Automation.Schedule.Text != "Fridays at 17:30" {
 		t.Fatalf("update: %d %s %s", r.code, r.stdout, r.stderr)
 	}
+	// Weekly again without --day keeps its day.
+	if upd, r := cli("automation", "update", a.ID, "--schedule", "weekly", "--at", "18:00"); r.code != 0 || upd.Automation.Schedule.Text != "Fridays at 18:00" {
+		t.Fatalf("update keeping the day: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	// What each run's start would refuse is refused as it is saved.
+	if _, r := cli("automation", "update", a.ID, "--prompt", "!nosuch say x"); r.code != 2 || !strings.Contains(r.stdout, "unknown macro") {
+		t.Fatalf("an unknown macro: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if _, r := cli("automation", "update", a.ID, "--mode", "no-such-mode"); r.code != 2 || !strings.Contains(r.stdout, "mode") || !strings.Contains(r.stdout, `"kind": "usage"`) {
+		t.Fatalf("a mode claude does not have: %d %s %s", r.code, r.stdout, r.stderr)
+	}
 	if _, r := cli("automation", "create", "--project", "owner-mac/demo", "--name", "x", "--prompt", "say x", "--schedule", "daily", "--at", "25:00"); r.code != 2 {
 		t.Fatalf("a bad time: %d %s", r.code, r.stdout)
 	}

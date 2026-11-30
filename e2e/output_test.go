@@ -57,7 +57,7 @@ func TestCLIOutputContract(t *testing.T) {
 		}
 		return m
 	}
-	sessionKeys := []string{"session_id", "title", "project", "machine", "machine_id", "project_id", "agent", "agent_session_id", "workspace", "branch", "repo", "repo_branch", "status",
+	sessionKeys := []string{"session_id", "title", "project", "machine", "machine_id", "project_id", "agent", "agent_session_id", "mode", "workspace", "branch", "repo", "repo_branch", "status",
 		"turns", "current_tool", "last_message", "result", "question", "last_failure", "diff_stat", "usage", "last_event_seq", "created_by", "created_at", "updated_at",
 		"state", "link", "state_text", "stale", "machine_online", "read_at", "heartbeat_at", "heartbeat_age_seconds", "last_event_at", "last_event_age_seconds", "stalled_seconds"}
 	checkSession := func(what string, s any) map[string]any {

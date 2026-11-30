@@ -101,6 +101,12 @@
 //	FAKE_ACP_NO_VERSION_FLAG=1        no --version flag: it ends at once on it, as a
 //	                                  gflags server does on a flag it does not know
 //	                                  (Antigravity's, 工单 #175)
+//	FAKE_ACP_START=<path>             how it starts, read at each start from
+//	                                  the file (none: at once): "sleep <d>"
+//	                                  before it reads stdin (a slow cold
+//	                                  start, 工单 #201), "fail <text>" prints
+//	                                  <text> and ends with status 1 before
+//	                                  answering (a server that cannot run)
 //	FAKE_ACP_PRESETS=<default>        DSH's permission presets (read-only,
 //	                                  workspace-write, danger-full-access;
 //	                                  <default> is "" or one of them): its
@@ -272,6 +278,24 @@ func save(sid string, h *history) {
 	os.WriteFile(filepath.Join(stateDir, sid+".json"), b, 0o600)
 }
 
+// coldStart is how this start goes, as FAKE_ACP_START's file says.
+func coldStart() {
+	b, err := os.ReadFile(os.Getenv("FAKE_ACP_START"))
+	if err != nil {
+		return
+	}
+	how, arg, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
+	switch how {
+	case "sleep":
+		if d, err := time.ParseDuration(arg); err == nil {
+			time.Sleep(d)
+		}
+	case "fail":
+		fmt.Fprintln(os.Stderr, arg)
+		os.Exit(1)
+	}
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		if os.Getenv("FAKE_ACP_NO_VERSION_FLAG") == "1" {
@@ -285,6 +309,7 @@ func main() {
 		dumpConfig()
 		return
 	}
+	coldStart()
 	authed = authHome() && homeSignedIn()
 	patched(os.Args)
 	if stateDir == "" {

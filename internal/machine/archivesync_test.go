@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,12 +18,17 @@ type archivingApp struct {
 	fake.Provider
 	mu  sync.Mutex
 	app map[string]bool
+	env map[string][]string // each conversation's last Archive's
 }
 
-func (a *archivingApp) Archive(_ context.Context, ref string, archived bool) error {
+func (a *archivingApp) Archive(_ context.Context, ref string, archived bool, env []string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.app[ref] = archived
+	if a.env == nil {
+		a.env = map[string][]string{}
+	}
+	a.env[ref] = env
 	return nil
 }
 
@@ -100,5 +106,60 @@ func TestArchiveSync(t *testing.T) {
 	}
 	if _, err := os.Stat(h.s.archiveSeenPath()); err != nil {
 		t.Fatal("what was seen is not kept")
+	}
+}
+
+// homedArchivingApp is archivingApp taking accounts (工单 #191), its folder told in FAKE_HOME.
+type homedArchivingApp struct {
+	archivingApp
+	provider.Home
+}
+
+func (*homedArchivingApp) HomeVar() string { return "FAKE_HOME" }
+
+// TestArchiveInTheSessionsAccount (工单 #191): a session is archived in its agent's apps in the account it started
+// with, as it resumes, not the one active now: one from before any account (the system default) while another is
+// active, and one of an account after going back to the system default.
+func TestArchiveInTheSessionsAccount(t *testing.T) {
+	app := &homedArchivingApp{archivingApp: archivingApp{app: map[string]bool{}}}
+	h := newHarnessWith(t, Limits{}, map[string]provider.Provider{"fake": app})
+	ctx := context.Background()
+	owner := &Principal{Kind: PrincipalOwner}
+	ref := func(id string) string {
+		t.Helper()
+		h.wait(id, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if rows, _ := h.s.st.Sessions(`session_id = ?`, id); len(rows) == 1 && rows[0].ProviderRef != "" {
+				return rows[0].ProviderRef
+			}
+		}
+		t.Fatal("no provider ref")
+		return ""
+	}
+	archivedWith := func(id string) []string {
+		t.Helper()
+		r := ref(id)
+		if _, err := h.s.Archive(ctx, owner, id); err != nil {
+			t.Fatal(err)
+		}
+		app.mu.Lock()
+		defer app.mu.Unlock()
+		if !app.app[r] {
+			t.Fatalf("%s not archived in the app", id)
+		}
+		return app.env[r]
+	}
+	before := h.start("hello")
+	ref(before)
+	work := h.addAccount("fake", "work")
+	h.selectAccount("fake", work.Id)
+	during := h.start("hello")
+	ref(during)
+	if env := archivedWith(before); len(env) != 0 {
+		t.Fatalf("a session of the system default, archived while another account is active: %v", env)
+	}
+	h.selectAccount("fake", "")
+	if env := archivedWith(during); strings.Join(env, " ") != "FAKE_HOME="+work.Dir {
+		t.Fatalf("a session of an account, archived on the system default: %v", env)
 	}
 }

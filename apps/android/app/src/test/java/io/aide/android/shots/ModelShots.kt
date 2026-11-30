@@ -7,7 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -89,7 +89,8 @@ class ModelShots {
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText(chip).performClick()
+        // The model control is its maker's logo since 工单 #203, read out as what it is set to; a tap opens its sheet.
+        rule.onNodeWithContentDescription("模型：$chip，", substring = true).performClick()
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -100,7 +101,7 @@ class ModelShots {
 
     @Test fun claudeModels() {
         open(world(AgentStatus("deepseek", available = true, loggedIn = true)), "m:m1/claude", "默认 · Sonnet 5.5", "31-bot-claude-models")
-        listOf("默认 · Sonnet 5.5 · claude-sonnet-5-5", "Sonnet 5.5 · claude-sonnet-5-5", "Fable 5.2 · claude-fable-5-2", "Opus 5.5 · claude-opus-5-5", "Haiku 5.5 · claude-haiku-5-5").forEach(::shown)
+        listOf("默认 · Sonnet 5.5", "Sonnet 5.5", "Fable 5.2", "Opus 5.5", "Haiku 5.5", "claude-sonnet-5-5", "claude-opus-5-5").forEach(::shown)
         assertEquals(0, rule.onAllNodesWithText("Opus").fetchSemanticsNodes().size) // never the family alone
     }
 
@@ -111,11 +112,15 @@ class ModelShots {
 
     private val ran = Session(sessionId = "s1", machineId = "m1", projectId = "aide", agent = "deepseek", status = SessionStatus.IDLE, createdBy = "owner", title = "看看配置", model = "deepseek/deepseek-v4-flash", createdAt = "2026-11-23T05:00:00Z", updatedAt = "2026-11-23T05:01:00Z")
     private val dsh = AgentStatus("deepseek", available = true, loggedIn = true, models = dshModels, own = AgentDefaults(model = "deepseek/deepseek-v4-flash"))
+    // Each model's title, its ID in full and where from under it (工单 #203: a sheet's rows).
     private val dshList = listOf(
-        "默认 · DeepSeek-V4.1-Flash · deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account",
-        "DeepSeek-V4.1-Flash · deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account",
-        "deepseek-v4-pro · deepseek/deepseek-v4-pro · DeepSeek",
-        "group/deepseek-v4.1 · magpie/group/deepseek-v4.1 · magpie",
+        "默认 · DeepSeek-V4.1-Flash",
+        "DeepSeek-V4.1-Flash",
+        "deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account",
+        "deepseek-v4-pro",
+        "deepseek/deepseek-v4-pro · DeepSeek",
+        "group/deepseek-v4.1",
+        "magpie/group/deepseek-v4.1 · magpie",
     )
 
     @Test fun dshModels() {

@@ -757,10 +757,32 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /**
+     * Deletes an archived conversation for good (工单 #199): on its machine its record, events and turns go, and it
+     * leaves the list here at once (the watch says so too); null when it worked, else why.
+     */
+    suspend fun deleteConversation(s: Session): String? = try {
+        api!!.deleteSession(s.sessionId)
+        val w = _world.value
+        _world.value = w.copy(sessions = mergeSessions(w.sessions, emptyList(), listOf(s.sessionId)))
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
     /** Changes a session's mode while it runs (工单 #170); null when it worked, else why. */
     suspend fun setMode(s: Session, mode: String): String? = try {
         api!!.setSessionMode(s.sessionId, mode)?.let { replace(it) }
         null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** Archives a personal agent's conversation, or brings it back (工单 #202); null when it worked, else why. */
+    suspend fun archiveRoom(r: io.aide.android.api.Room, on: Boolean): String? = try {
+        val got = api!!.updateRoom(r.hostMachineId, io.aide.android.api.RoomPatch(r.roomId, archived = on))
+        // A host from before 工单 #202 leaves it as it was.
+        if (got.archived != on) t("The machine that keeps this conversation runs an older Aide that can't archive it yet: update it first.", "保存这条对话的机器上 Aide 版本较旧，还不能归档：先更新它。") else null
     } catch (e: Exception) {
         humanError(e)
     }

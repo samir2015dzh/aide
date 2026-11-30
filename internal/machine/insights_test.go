@@ -201,6 +201,37 @@ func TestSessionInsights(t *testing.T) {
 	}
 }
 
+// The session's usage adds up its turns' tokens; how full the context is
+// is the latest turn's that said it, not a sum (the context meter's).
+func TestProgressContextTokens(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	id := h.start("tokens 100 50 4000\nsay one")
+	h.wait(id, idle)
+	h.send(id, "tokens 30 10\nsay two")
+	u := h.wait(id, idle).Progress.Usage
+	if u.InputTokens != 130 || u.OutputTokens != 60 || u.ContextTokens != 4000 {
+		t.Fatalf("after a turn that says no context: %v", u)
+	}
+	h.send(id, "tokens 20 5 6000\nsay three")
+	u = h.wait(id, idle).Progress.Usage
+	if u.InputTokens != 150 || u.OutputTokens != 65 || u.ContextTokens != 6000 {
+		t.Fatalf("usage %v", u)
+	}
+	var turns []uint64
+	for _, e := range h.events(id) {
+		if tc := e.GetTurnCompleted(); tc != nil {
+			turns = append(turns, tc.Usage.GetContextTokens())
+		}
+	}
+	if !slices.Equal(turns, []uint64{4000, 0, 6000}) {
+		t.Fatalf("turns' context %v", turns)
+	}
+	in, err := h.s.Insights(context.Background(), h.p, &sessionv1.GetSessionInsightsRequest{SessionId: id})
+	if err != nil || in.Usage.ContextTokens != 6000 || in.Turns[0].Usage.ContextTokens != 4000 {
+		t.Fatalf("insights %v %v", in, err)
+	}
+}
+
 // A rollback discards the latest turns of its numbers, which come again;
 // each question's wait stays with the turn it was asked in.
 func TestReviewRollback(t *testing.T) {

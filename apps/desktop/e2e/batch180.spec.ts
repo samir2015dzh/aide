@@ -62,18 +62,18 @@ test("C: Claude Code with the default model: effort and mode open, and a new con
   const efforts = page.getByRole("menu", { name: "推理强度" }).getByRole("menuitemradio");
   await expect(efforts).toHaveText(["默认强度", "低", "中", "高", "超高", "最高"]);
   await page.keyboard.press("Escape");
-  // Its modes: the three presets, and in place why its own ask-each-time is not one of them.
+  // Its modes (工单 #200): its own, auto among them, then the three presets, and in place how its own run here.
   const mode = bot.getByRole("button", { name: "模式", exact: true });
   await mode.click();
   const modes = page.getByRole("menu", { name: "模式" }).getByRole("menuitemradio");
-  await expect(modes).toHaveText(["默认 · 完全权限", "仅可查看", "工作区内修改", "完全权限", /逐项询问/]);
+  await expect(modes).toHaveText(["默认 · 完全权限", "手动（逐项询问）", "自动接受编辑", "计划模式", "自动模式", "不询问（要问的一律拒绝）", "跳过权限检查", "仅可查看", "工作区内修改", "完全权限", /自动模式要你的 Claude 账号和模型支持/]);
   await expect(modes.last()).toBeDisabled();
   await snap(page, "180-c-modes");
   await page.keyboard.press("Escape");
   await pick(effort, "高");
-  await pick(mode, "工作区内修改");
+  await pick(mode, "自动模式");
   await expect(effort.locator(".picker-v")).toHaveText("高");
-  await expect(mode.locator(".picker-v")).toHaveText("工作区内修改");
+  await expect(mode.locator(".picker-v")).toHaveText("自动模式");
   await snap(page, "180-c-chosen");
   const box = bot.getByRole("textbox", { name: /^给 Claude/ });
   await box.fill("hello");
@@ -85,7 +85,7 @@ test("C: Claude Code with the default model: effort and mode open, and a new con
     const all = ((await r.json()).sessions ?? []) as { agent: string; mode?: string; effort?: string; createdAt?: string }[];
     return all.filter((x) => x.agent === "claude").sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "")).pop();
   });
-  expect(s?.mode).toBe("workspace-write");
+  expect(s?.mode).toBe("auto");
   expect(s?.effort).toBe("high");
   await app.close();
 });

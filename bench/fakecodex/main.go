@@ -24,8 +24,14 @@
 //	                         one another Codex process has open (a file
 //	                         <thread>.busy), as Codex 0.169 does, which
 //	                         thread/fork still copies; each of these calls
-//	                         is appended to calls in it
+//	                         is appended to calls in it; and each thread's
+//	                         token total (<thread>.tokens), which a resumed
+//	                         thread's goes on from, as Codex's does
 //
+// Each model request (one per command, and the reply's) adds 100 input and
+// 50 output tokens to the thread's total, reported with
+// thread/tokenUsage/updated as Codex does: the thread's total so far and
+// the request's own (last).
 // model/list offers gpt-fake-big (the default) and gpt-fake-small;
 // config/read answers FAKE_CODEX_CONFIG, a JSON object (default {});
 // thread/start answers the model and reasoning effort the thread runs with.
@@ -147,6 +153,7 @@ func threads(m msg) bool {
 type state struct {
 	mu       sync.Mutex
 	thread   string
+	tokens   [2]int // the thread's total: input, output
 	cwd      string
 	turn     int
 	cancel   chan struct{}
@@ -224,6 +231,11 @@ func main() {
 			st.mu.Lock()
 			st.cwd = p.Cwd
 			st.thread = p.ThreadID
+			st.tokens = [2]int{}
+			if dir := os.Getenv("FAKE_CODEX_THREADS"); dir != "" && st.thread != "" { // a fork copies the total too
+				b, _ := os.ReadFile(filepath.Join(dir, st.thread+".tokens"))
+				fmt.Sscan(string(b), &st.tokens[0], &st.tokens[1])
+			}
 			if st.thread == "" || m.Method == "thread/fork" { // a fork is a new thread
 
 				st.thread = fmt.Sprintf("thr_%d_%d", os.Getpid(), time.Now().UnixNano())
@@ -273,6 +285,25 @@ func (st *state) item() string {
 	return fmt.Sprintf("item_%d", st.nextItem)
 }
 
+// request counts a model request's tokens into the thread's total and
+// reports it.
+func (st *state) request(turnID string) {
+	const in, out = 100, 50
+	st.mu.Lock()
+	st.tokens[0] += in
+	st.tokens[1] += out
+	thread, total := st.thread, st.tokens
+	st.mu.Unlock()
+	if dir := os.Getenv("FAKE_CODEX_THREADS"); dir != "" {
+		os.WriteFile(filepath.Join(dir, thread+".tokens"), []byte(fmt.Sprint(total[0], total[1])), 0o644)
+	}
+	count := func(in, out int) map[string]any {
+		return map[string]any{"totalTokens": in + out, "inputTokens": in, "cachedInputTokens": 0, "outputTokens": out, "reasoningOutputTokens": 0}
+	}
+	notify("thread/tokenUsage/updated", map[string]any{"threadId": thread, "turnId": turnID,
+		"tokenUsage": map[string]any{"total": count(total[0], total[1]), "last": count(in, out), "modelContextWindow": 272000}})
+}
+
 func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 	notify("turn/started", map[string]any{"turn": map[string]any{"id": turnID}})
 	steps := deltas + commands*2 + messages + writes*2 + 1
@@ -290,6 +321,7 @@ func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 	}
 	output := strings.Repeat("x", outBytes)
 	for i := 0; i < commands; i++ {
+		st.request(turnID) // the request that ran the command
 		id := st.item()
 		notify("item/started", map[string]any{"item": map[string]any{"id": id, "type": "commandExecution", "command": "echo fake", "status": "inProgress"}})
 		if !wait() {
@@ -348,7 +380,7 @@ func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 	}
 	final := "done: " + prompt
 	notify("item/completed", map[string]any{"item": map[string]any{"id": msgID, "type": "agentMessage", "text": final}})
-	notify("thread/tokenUsage/updated", map[string]any{"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 100, "outputTokens": 50}}})
+	st.request(turnID)
 	notify("turn/completed", map[string]any{"turn": map[string]any{"id": turnID, "status": "completed"}})
 }
 

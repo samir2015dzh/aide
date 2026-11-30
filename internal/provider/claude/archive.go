@@ -18,7 +18,7 @@ import (
 
 // Archive archives (or unarchives) the session ref in the desktop app's
 // index, where it has a record; none (no app, or not listed): nothing to do.
-func (p *Provider) Archive(_ context.Context, ref string, archived bool) error {
+func (p *Provider) Archive(_ context.Context, ref string, archived bool, _ []string) error {
 	home, _ := os.UserHomeDir()
 	for _, idx := range desktopIndexes(home, os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")) {
 		files, _ := filepath.Glob(filepath.Join(idx, "*", "*", "local_"+ref+".json"))

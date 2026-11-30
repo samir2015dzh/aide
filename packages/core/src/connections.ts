@@ -3,7 +3,7 @@ import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeState, t
 import { kindNamed } from "@aide/ui";
 import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
-import { agoText } from "./text";
+import { agoText, shortTime } from "./text";
 import { modelGroups } from "./machines";
 
 // Connections (工单 #49): one account of what a machine's coding agents are
@@ -159,9 +159,9 @@ export function machineConnections(m: Machine, now: Date): MachineConnections {
   const rows: ConnRow[] = [];
   for (const a of m.status?.agents ?? []) {
     if (a.hidden) continue;
-    if (a.name === "claude") rows.push(...claudeRows(a));
-    else if (a.name === "deepseek") rows.push(...dshRows(a));
-    else if (a.available || a.problem !== AgentProblem.NOT_FOUND || a.checking) rows.push(agentRow(a));
+    if (a.name === "claude") rows.push(...claudeRows(a, now));
+    else if (a.name === "deepseek") rows.push(...dshRows(a, now));
+    else if (a.available || a.problem !== AgentProblem.NOT_FOUND || a.checking) rows.push(agentRow(a, now));
   }
   for (const r of rows) {
     // Not heard from now, or checked too long ago: what it last said is not what is.
@@ -194,7 +194,35 @@ export function agentEntry(c: MachineConnections, agent: string): { rows: ConnRo
   return { rows, main, state: main.state, text: main.text };
 }
 
-function claudeRows(a: AgentStatus): ConnRow[] {
+/**
+ * Why a found agent is not available, in a word or two: a check with no answer is not a program that fails (工单 #175,
+ * as the phone and the machine's list say it).
+ */
+function brokenText(a: AgentStatus): string {
+  if (a.problem === AgentProblem.NOT_FOUND) return t("conn.notInstalled");
+  return a.problem === AgentProblem.TIMED_OUT ? t("conn.noAnswer") : t("conn.broken");
+}
+
+/**
+ * What its state rests on when its last check failed (工单 #201, as a sign-in's 工单 #180-B): what it found, when, and
+ * how many checks in a row; for one held (a check with no answer while it worked), that one alone does not count.
+ */
+export function checkFailureText(a: AgentStatus, now: Date): string | undefined {
+  const f = a.lastFailure;
+  if (!f) return undefined;
+  const at = f.at?.seconds ? new Date(Number(f.at.seconds) * 1000) : undefined;
+  const v = { why: f.reason || "—", when: at ? shortTime(at, now) : "—", count: f.inARow };
+  // No words of its own (said already, as whyBroken does): when, and how many in a row.
+  if (!f.reason && !f.held) return t("conn.checkFailedAt", v);
+  return t(f.held ? "conn.checkHeld" : "conn.checkFailed", v);
+}
+
+/** Why a found agent can't run: its last failed check, else what the machine said. */
+function brokenWhy(a: AgentStatus, now: Date): string | undefined {
+  return checkFailureText(a, now) ?? (a.detail || undefined);
+}
+
+function claudeRows(a: AgentStatus, now: Date): ConnRow[] {
   const checkedAt = checkedDate(a);
   if (a.checking && !checkedAt) return [{ id: "claude-cli", agent: "claude", title: t("conn.claudeCLI"), state: "checking", text: t("conn.checking") }];
   const rows: ConnRow[] = [];
@@ -242,22 +270,22 @@ function claudeRows(a: AgentStatus): ConnRow[] {
     cli.fix = "claudeCLI";
   } else {
     cli.state = "missing";
-    cli.text = a.problem === AgentProblem.NOT_FOUND ? t("conn.notInstalled") : t("conn.broken");
-    cli.lacks = a.problem === AgentProblem.NOT_FOUND ? t("conn.cliNotFound") : a.detail;
+    cli.text = brokenText(a);
+    cli.lacks = a.problem === AgentProblem.NOT_FOUND ? t("conn.cliNotFound") : brokenWhy(a, now);
     cli.fix = "install";
   }
   rows.push(cli);
   return rows;
 }
 
-function dshRows(a: AgentStatus): ConnRow[] {
+function dshRows(a: AgentStatus, now: Date): ConnRow[] {
   const checkedAt = checkedDate(a);
   const title = "DSH";
   if (a.checking && !checkedAt) return [{ id: "deepseek", agent: "deepseek", title, state: "checking", text: t("conn.checking") }];
   if (!a.available) {
     return [{ id: "deepseek", agent: "deepseek", title, state: "missing", checkedAt, fix: "install",
-      text: a.problem === AgentProblem.NOT_FOUND ? t("conn.notInstalled") : t("conn.broken"),
-      lacks: a.problem === AgentProblem.NOT_FOUND ? undefined : a.detail }];
+      text: brokenText(a),
+      lacks: a.problem === AgentProblem.NOT_FOUND ? undefined : brokenWhy(a, now) }];
   }
   // A line a provider, its models listed by their IDs (工单 #136 P18), a long list cut with how many more.
   const models = modelGroups(a.models).map((g) => {
@@ -345,12 +373,19 @@ function loginEnded(a: AgentStatus): string | undefined {
   }
 }
 
-function agentRow(a: AgentStatus): ConnRow {
+function agentRow(a: AgentStatus, now: Date): ConnRow {
+  const r = agentRowOf(a, now);
+  // Found, with a check that got no answer held (工单 #201): it shows as it was, and says so.
+  const held = a.available && a.lastFailure?.held ? checkFailureText(a, now) : undefined;
+  return held ? { ...r, lacks: [r.lacks, held].filter(Boolean).join(" ") } : r;
+}
+
+function agentRowOf(a: AgentStatus, now: Date): ConnRow {
   const checkedAt = checkedDate(a);
   const r: ConnRow = { id: a.name, agent: a.name, title: codingAgentTitle(a.name), state: "ok", text: "", checkedAt };
   if (a.checking && !checkedAt) return { ...r, state: "checking", text: t("conn.checking") };
   if (!a.available) {
-    return { ...r, state: "missing", text: a.problem === AgentProblem.NOT_FOUND ? t("conn.notInstalled") : t("conn.broken"), lacks: a.detail || undefined, fix: "install" };
+    return { ...r, state: "missing", text: brokenText(a), lacks: brokenWhy(a, now), fix: "install" };
   }
   // Signing in from Aide (工单 #183: Antigravity's ACP server): under way, it says so; not signed in, the row offers it.
   const inAide = !!a.capabilities?.loginInAide && a.name !== "claude";

@@ -133,6 +133,7 @@ type Machine struct {
 	updating    map[string]bool             // agents whose CLI updater runs now
 	paused      bool
 	infos       map[string]provider.Info // what the last check of each coding agent found
+	runs        map[string]*checkRun     // each agent's checks that failed in a row (agentsteady.go)
 	dshBridge   *machinev1.DSHBridge     // the DSH bridge plugin, as the last check of DSH found it
 	logins      map[string]*agentLogin   // sign-ins started from Aide (agentlogin.go)
 	hidden      map[string]hiddenAgent   // the coding agents the owner hid (hiddenagents.go)
@@ -198,6 +199,14 @@ type Machine struct {
 	// accounts are each coding agent's accounts and the active one
 	// (agentaccounts.go).
 	accounts map[string]*agentAccounts
+	// accountGen counts each agent's account selects: a check or reading
+	// begun under one count is not taken under another (agentaccounts.go).
+	accountGen map[string]uint64
+	// accountHolds are the accounts (accountKey) a process is starting or
+	// running with that removal must wait for, accountUses how many times
+	// each was taken (agentaccounts.go, holdAccount).
+	accountHolds map[string]int
+	accountUses  map[string]uint64
 	// offers are what ACP agents' sessions offered (defaults.go).
 	offers      map[string]provider.Offers
 	offersAt    map[string]time.Time // when a session offered them (zero: kept by an earlier Aide)
@@ -280,7 +289,7 @@ func Open(cfg Config) (*Machine, error) {
 		return nil, err
 	}
 	n := &Machine{cfg: cfg, log: cfg.Logger, st: st, key: key, lock: lock, inboxWake: make(chan struct{}, 1), machineID: identity.MachineID(identity.MarshalPublicKey(key.Public())),
-		infos: map[string]provider.Info{}, logins: map[string]*agentLogin{}, usageNoCLI: map[string]bool{}, agentUsage: agentUsages{}, releases: map[string]releaseRead{}, updating: map[string]bool{}, hidden: map[string]hiddenAgent{}, offers: map[string]provider.Offers{}, offersAt: map[string]time.Time{}, probeLogged: map[string]time.Time{}, probeFailed: map[string]string{}, defaults: map[string]*identityv1.AgentDefaults{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{}, kept: map[string]keptModels{},
+		infos: map[string]provider.Info{}, logins: map[string]*agentLogin{}, usageNoCLI: map[string]bool{}, agentUsage: agentUsages{}, releases: map[string]releaseRead{}, updating: map[string]bool{}, hidden: map[string]hiddenAgent{}, offers: map[string]provider.Offers{}, offersAt: map[string]time.Time{}, probeLogged: map[string]time.Time{}, probeFailed: map[string]string{}, defaults: map[string]*identityv1.AgentDefaults{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{}, kept: map[string]keptModels{}, accountGen: map[string]uint64{}, accountHolds: map[string]int{}, accountUses: map[string]uint64{},
 		statusKick: make(chan struct{}, 1), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
 	if n.audit, err = OpenAudit(filepath.Join(cfg.DataDir, "audit"), key); err != nil {
 		return nil, err
@@ -483,11 +492,13 @@ func (n *Machine) providerInfo(name string) provider.Info {
 	if (ok && i.Available) || p == nil {
 		return i
 	}
-	i = n.discover(name, p, false)
+	i, c := n.discover(name, p, false)
 	i.CheckedAt = time.Now()
 	n.mu.Lock()
 	i = n.withOffers(name, i)
-	n.infos[name] = i
+	if n.stillLocked(c) { // else another account's now: its own check is under way (工单 #191)
+		n.infos[name] = i
+	}
 	n.mu.Unlock()
 	return i
 }
@@ -499,27 +510,26 @@ func (n *Machine) providerInfo(name string) provider.Info {
 // What it showed is kept (passive.go) for an agent whose check cannot tell
 // (工单 #112: an ACP agent's).
 func (n *Machine) agentSignedIn(name string, in bool, why string) {
-	seen := n.sawSignIn(n.activeKey(name), in, why)
+	n.sessionSignedIn(name, n.activeAccount(name), in, why)
+}
+
+// sessionSignedIn is what a session of the agent with account (工单 #191)
+// just showed of its sign-in: the agent's, when account is the active one;
+// else only that account's, kept for it. A run started under one account
+// and ended after another was selected is the first one's.
+func (n *Machine) sessionSignedIn(name, account string, in bool, why string) {
+	seen := n.sawSignIn(accountKey(name, account), in, why)
 	n.mu.Lock()
-	i, ok := n.infos[name]
-	if ok && i.Available {
+	active := account == n.accounts[name].activeID()
+	if i, ok := n.infos[name]; active && ok && i.Available {
 		// What it rests on now (工单 #180): this run.
 		i.LoggedIn, i.LoginUnconfirmed, i.SignInSeen = in, false, &seen
 		n.infos[name] = i
 	}
 	n.mu.Unlock()
-}
-
-// sessionSignedIn is what a session of the agent with account (工单 #191)
-// just showed of its sign-in: the agent's, when account is the active one;
-// else only that account's, kept for it.
-func (n *Machine) sessionSignedIn(name, account string, in bool, why string) {
-	if account == n.activeAccount(name) {
-		n.agentSignedIn(name, in, why)
-		return
+	if !active {
+		n.noteAccountSignIn(name, account, in)
 	}
-	n.sawSignIn(accountKey(name, account), in, why)
-	n.noteAccountSignIn(name, account, in)
 }
 
 // kickStatus has ReportStatus sent again (link.go). It carries only the
@@ -602,7 +612,7 @@ func (n *Machine) checkAgents(force, onPurpose bool, maxAge time.Duration) <-cha
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				info := n.discover(name, p, onPurpose)
+				info, c := n.discover(name, p, onPurpose)
 				info.CheckedAt = time.Now()
 				var bridge *machinev1.DSHBridge
 				if name == "deepseek" && info.Available {
@@ -613,14 +623,20 @@ func (n *Machine) checkAgents(force, onPurpose bool, maxAge time.Duration) <-cha
 					}
 				}
 				n.mu.Lock()
-				if n.provider(name) == p { // not removed or changed meanwhile
+				// Ran under an account no longer active (工单 #191): not taken
+				// for the one active now, whose own check (selectAccount's)
+				// says when it is done.
+				current := n.stillLocked(c)
+				if current && n.provider(name) == p { // not removed or changed meanwhile
 					n.checkedOffers(name, p, info)
 					n.infos[name] = n.withOffers(name, info)
 					if name == "deepseek" {
 						n.dshBridge = bridge
 					}
 				}
-				delete(n.pending, name)
+				if current {
+					delete(n.pending, name)
+				}
 				n.mu.Unlock()
 				// Its release channel, once what it found shows: a slow
 				// network holds back no status, only the check's end.
@@ -681,6 +697,8 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			}
 			a.Update = n.updateOfLocked(name, i.Version)
 			a.SignInSeen = signInSeenProto(i.SignInSeen)
+			// What its state rests on when a check failed (工单 #201).
+			a.LastFailure = n.checkFailureLocked(name)
 			a.Usage = n.agentUsage[name] // asked at its check (工单 #143); Claude Code's below
 			if name == "claude" {
 				a.Usage = n.usage // the last reading; a refresh is kicked below
@@ -713,6 +731,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 		a.Pause, a.AutoResumedAt = n.pauseOfLocked(name)
 		a.Category, a.ClientName = n.categories[name], n.clientNames[name]
 		a.SignInSeen = signInSeenProto(i.SignInSeen)
+		a.LastFailure = n.checkFailureLocked(name)
 		n.agentModels(a, i)
 		st.Agents = append(st.Agents, a)
 	}

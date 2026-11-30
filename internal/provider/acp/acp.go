@@ -336,6 +336,23 @@ func scriptThere(script string) bool {
 
 var versionRE = regexp.MustCompile(`\d+\.\d+\.\d+[-\w.]*`)
 
+// checkTimeout bounds a check's start of the agent (its handshake; its
+// models' probe, apart). An ACP server's cold start took 15–20 s on a busy
+// machine (工单 #201: Antigravity's, every session), so the 20 s this was
+// sat right on it, and a check that only got its answer late said the
+// agent did not answer: shown unavailable, then available at the next
+// check. 45 s leaves more than twice that.
+const checkTimeout = 45 * time.Second
+
+// CheckTimeout is checkTimeout, or what $AIDE_ACP_CHECK_TIMEOUT says
+// (tests and development: a check that times out without waiting 45 s).
+func CheckTimeout() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("AIDE_ACP_CHECK_TIMEOUT")); err == nil && d > 0 {
+		return d
+	}
+	return checkTimeout
+}
+
 func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info := provider.Info{Name: p.Name()}
 	bin, pre, env := p.command()
@@ -350,7 +367,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	}
 	info.Binary = bin
 	outer := ctx // the plan usage ask has a bound of its own (agyusage.go)
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, CheckTimeout())
 	defer cancel()
 	env = append(p.probeEnv(), env...)
 	// Here and runs: it answers ACP's initialize, which names its version
@@ -386,7 +403,11 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 			info.LoggedIn, info.LoginUnconfirmed = false, true
 		}
 		info.Modes, info.Own.Mode = slices.Clone(antigravityModes), antigravityDefaultMode
-		p.discoverModels(ctx, bin, pre, env)
+		// Its models start it a second time: a bound of their own, not
+		// what the handshake left of the check's (工单 #201).
+		mctx, mcancel := context.WithTimeout(outer, CheckTimeout())
+		p.discoverModels(mctx, bin, pre, env)
+		mcancel()
 		// Its plan usage, when the check asks it on purpose and it is signed
 		// in (工单 #185).
 		if provider.AsksUsage(outer) && provider.IsOnPurpose(outer) && info.LoggedIn {
@@ -1086,6 +1107,11 @@ type session struct {
 	// last complete message (the turn's result).
 	msg  strings.Builder
 	last string
+	// turnCalls, turnTool: the tool calls the current turn made, and the
+	// last one's title: where a turn its backend broke off had got to
+	// (工单 #201, backendFailure).
+	turnCalls int
+	turnTool  string
 	// onUpdate, when set, sees every session/update as it came (the plan
 	// usage ask's, agyusage.go).
 	onUpdate func(params json.RawMessage)
@@ -1394,6 +1420,7 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	}
 	s.msg.Reset()
 	s.last = ""
+	s.turnCalls, s.turnTool = 0, ""
 	s.held = false
 	s.prompting.Store(true)
 	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
@@ -1484,7 +1511,11 @@ func (s *session) turnDone(r rpcResult) {
 		json.Unmarshal(r.result, &stop)
 		if stop.StopReason == "end_turn" || stop.StopReason == "" {
 			s.mu.Lock()
-			if banner = streamedFailure(s.msg.String()); banner != nil {
+			banner = streamedFailure(s.msg.String())
+			if banner == nil && s.name == "antigravity" {
+				banner = backendFailure(s.msg.String(), s.last, s.turnCalls, s.turnTool)
+			}
+			if banner != nil {
 				s.msg.Reset()
 			}
 			s.held = false
@@ -1704,9 +1735,11 @@ func (s *session) merge(u toolCall) toolCall {
 	if tc == nil {
 		tc = &toolCall{ToolCallID: u.ToolCallID}
 		s.known[u.ToolCallID] = tc
+		s.turnCalls++
 	}
 	if u.Title != "" {
 		tc.Title = u.Title
+		s.turnTool = u.Title
 	}
 	if u.Kind != "" {
 		tc.Kind = u.Kind

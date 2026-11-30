@@ -275,6 +275,10 @@ type Usage struct {
 	InputTokens  uint64
 	OutputTokens uint64
 	CostUSD      float64
+	// ContextTokens is how full the context is: the prompt of the turn's
+	// last model request (cached tokens included); 0 when the agent does
+	// not say. Not a sum: the turn's input counts every request.
+	ContextTokens uint64
 }
 
 // Event is a normalized provider event.
@@ -287,6 +291,10 @@ type Event struct {
 	Model, Effort string
 	// EventRef of a new ACP session: what it offers.
 	Offers *Offers
+	// EventRef: the mode the agent says it now runs in, when it differs
+	// from the session's (Claude Code in one of its own modes, 工单 #200);
+	// it is the session's mode from then on.
+	Mode string
 
 	Text string // AgentMessage, AgentDraft, TurnCompleted (result), Error
 
@@ -353,8 +361,12 @@ type StartSpec struct {
 	// for this session only (Claude Code and Codex; Speed: Codex).
 	Effort string
 	Speed  identityv1.AgentSpeed
-	// Mode, like Model, is the session mode (ACP agents).
+	// Mode, like Model, is the session mode (ACP agents, Claude Code).
 	Mode string
+	// Ceiling is the preset Aide's gate holds the session to whatever its
+	// Mode (one of the presets; "": none), for an agent that decides its
+	// own calls in its own modes (Claude Code, 工单 #200).
+	Ceiling string
 	// ResumeRef resumes a previous provider session (Claude session id or
 	// Codex thread id) instead of starting a new one.
 	ResumeRef string
@@ -455,7 +467,11 @@ type Backgrounder interface {
 // a session there too keeps those lists to the sessions still in use
 // (Codex). ref is the session's provider reference.
 type Archiver interface {
-	Archive(ctx context.Context, ref string, archived bool) error
+	// Archive archives (or unarchives) the conversation ref. env is what
+	// the account the conversation is in gives its processes (its folder,
+	// as its sessions are given it, 工单 #191); nil: the system default,
+	// whatever account is active now.
+	Archive(ctx context.Context, ref string, archived bool, env []string) error
 }
 
 // ArchiveReader is an Archiver whose apps keep whether each conversation is

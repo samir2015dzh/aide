@@ -2017,7 +2017,9 @@ func (o *Owner) InstallDSHBridge(ctx context.Context, req *localv1.InstallDSHBri
 }
 
 // OpenDirectRoom is the direct room with a personal agent (ROOMS-DESIGN, G2-a):
-// the one a machine of the owner's hosts already, else one made on this
+// of those the owner's machines host, the one with news last, not archived
+// (工单 #202: the first machine's newest made the desktop, whose own machine
+// comes first, and the phone open on different ones); else one made on this
 // device's own machine, else on the first machine online (by name), so the
 // desktop and the phone find the same conversation.
 func (o *Owner) OpenDirectRoom(ctx context.Context, req *localv1.OpenDirectRoomRequest) (*localv1.OpenDirectRoomResponse, error) {
@@ -2033,6 +2035,7 @@ func (o *Owner) OpenDirectRoom(ctx context.Context, req *localv1.OpenDirectRoomR
 		return a.MachineName < b.MachineName
 	})
 	var host *localv1.Machine
+	var all []*machinev1.Room
 	for _, m := range machines {
 		if !m.Online && !m.Local {
 			continue
@@ -2044,12 +2047,13 @@ func (o *Owner) OpenDirectRoom(ctx context.Context, req *localv1.OpenDirectRoomR
 		if err != nil {
 			continue // an older machine, or out of reach now
 		}
-		if r := newestDirectRoom(rooms.Rooms, req.ClientId); r != nil {
-			return &localv1.OpenDirectRoomResponse{Room: r}, nil
-		}
+		all = append(all, rooms.Rooms...)
 		if host == nil {
 			host = m
 		}
+	}
+	if r := newestDirectRoom(all, req.ClientId); r != nil {
+		return &localv1.OpenDirectRoomResponse{Room: r}, nil
 	}
 	if host == nil {
 		return nil, reason.New(connect.CodeUnavailable, "no_host_online", "no machine of yours is online to keep the conversation: start Aide on one")
@@ -2066,12 +2070,12 @@ func (o *Owner) OpenDirectRoom(ctx context.Context, req *localv1.OpenDirectRoomR
 
 // newestDirectRoom is the direct room with a personal agent its host has had
 // news in last, as the machine's own OpenDirectRoom picks it (工单 #123: a bot
-// has several conversations; the newest is the one it opens on), nil when
-// there is none. A host's rooms come in no order.
+// has several conversations; the newest is the one it opens on), archived ones
+// left out (工单 #202), nil when there is none. Rooms come in no order.
 func newestDirectRoom(rooms []*machinev1.Room, clientID string) *machinev1.Room {
 	var best *machinev1.Room
 	for _, r := range rooms {
-		if !r.Direct || r.Shadow || len(r.Members) != 1 || r.Members[0].Address != clientID {
+		if !r.Direct || r.Shadow || r.Archived || len(r.Members) != 1 || r.Members[0].Address != clientID {
 			continue
 		}
 		if best == nil || r.UpdatedAt.AsTime().After(best.UpdatedAt.AsTime()) {

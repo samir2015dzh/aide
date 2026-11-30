@@ -78,7 +78,7 @@ func TestModes(t *testing.T) {
 			t.Errorf("mode %q then %q: %v, want %v", c.mode, c.then, got, c.want)
 		}
 	}
-	if _, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Mode: "plan"}); err == nil {
+	if _, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Mode: "yolo"}); err == nil {
 		t.Fatal("a mode it does not offer must be refused")
 	}
 }
