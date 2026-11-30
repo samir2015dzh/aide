@@ -84,6 +84,12 @@ func (n *Machine) usageDue() bool {
 	if !n.usageAt.IsZero() && time.Since(n.usageAt) < usageEvery {
 		return false
 	}
+	if _, ok := n.infos["claude"]; !ok && n.pending["claude"] {
+		// The account's check is under way (just selected, 工单 #191):
+		// read once it says whether Claude Code is signed in to it, not
+		// "signed out" now and then nothing for usageEvery.
+		return false
+	}
 	n.usageFetch = true
 	return true
 }
@@ -94,12 +100,23 @@ func (n *Machine) usageDue() bool {
 func (n *Machine) refreshUsage() {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	key := n.activeKey("claude")
-	u, older := n.readUsage(ctx)
+	// The account in use (工单 #191), its folder ("" the system default)
+	// and its check, read together: a select sets all three under n.mu.
+	n.mu.Lock()
+	c := n.accountNowLocked("claude")
+	account := ""
+	if h := n.homed("claude"); h != nil {
+		account = h.HomeDir()
+	}
+	info := n.infos["claude"]
+	n.mu.Unlock()
+	key := c.key
+	u, older := n.readUsage(ctx, account, info)
 
 	n.mu.Lock()
-	if accountKey("claude", n.accounts["claude"].activeID()) != key {
-		// Another account was selected meanwhile: this reading is not its.
+	if !n.stillLocked(c) {
+		// Another account was selected meanwhile (back to this one
+		// included): this reading is not its.
 		n.usageFetch = false
 		n.mu.Unlock()
 		return
@@ -123,16 +140,12 @@ func (n *Machine) refreshUsage() {
 	n.logUsage(pb, prev)
 }
 
-// readUsage reads the usage once, from the first source that has it. When
-// none has, older is Claude Code's cache when it had windows too old to be
-// the reading.
-func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.Usage) {
+// readUsage reads the usage once, from the first source that has it, for
+// the account whose folder is account ("" the system default), i what its
+// check found of Claude Code. When none has, older is Claude Code's cache
+// when it had windows too old to be the reading.
+func (n *Machine) readUsage(ctx context.Context, account string, i provider.Info) (u claude.Usage, older *claude.Usage) {
 	var tried []string
-	// The account in use (工单 #191): its folder, "" the system default.
-	account := ""
-	if h := n.homed("claude"); h != nil {
-		account = h.HomeDir()
-	}
 	// 1. Claude Code's cache.
 	if n.usageCache != nil {
 		c := n.usageCache.Read(account)
@@ -150,7 +163,6 @@ func (n *Machine) readUsage(ctx context.Context) (u claude.Usage, older *claude.
 	// 2. Claude Code's /usage.
 	if n.usageCLI != nil {
 		n.mu.Lock()
-		i := n.infos["claude"]
 		key := i.Binary + "@" + i.Version
 		noCLI := n.usageNoCLI[key]
 		n.mu.Unlock()
@@ -313,8 +325,9 @@ const kAgentUsage = "agent_usage/"
 // to usageSources.
 type agentUsageSource struct {
 	agent string
-	// checked takes what the agent's check answered of it (工单 #143).
-	checked func(n *Machine, u provider.PlanUsage)
+	// checked takes what the agent's check under account c answered of it
+	// (工单 #143, #191).
+	checked func(n *Machine, c accountCheck, u provider.PlanUsage)
 	// load reads its last good reading kept, as stale until a new one.
 	load func(n *Machine)
 }
@@ -329,8 +342,8 @@ var usageSources = []agentUsageSource{
 	{agent: "antigravity", checked: checkedOnly("antigravity"), load: loadChecked("antigravity")}, // 工单 #185
 }
 
-func checkedOnly(name string) func(*Machine, provider.PlanUsage) {
-	return func(n *Machine, u provider.PlanUsage) { n.noteAgentChecked(name, u) }
+func checkedOnly(name string) func(*Machine, accountCheck, provider.PlanUsage) {
+	return func(n *Machine, c accountCheck, u provider.PlanUsage) { n.noteAgentChecked(name, c, u) }
 }
 
 func loadChecked(name string) func(*Machine) {
@@ -351,26 +364,38 @@ func (n *Machine) usageOn() bool {
 	return n.usageSrc != nil || n.usageCLI != nil || n.usageCache != nil
 }
 
-// noteCheckedUsage takes what an agent's check answered of its plan usage,
-// into the reading of its usage source: a check that ran for another
-// account than the one now active (工单 #191) is not taken.
+// noteCheckedUsage takes what an agent's check of the account key answered
+// of its plan usage, when that account is the active one.
 func (n *Machine) noteCheckedUsage(name, key string, i provider.Info) {
-	if i.PlanUsage == nil || n.activeKey(name) != key {
+	if c := n.accountNow(name); c.key == key {
+		n.checkedUsage(c, i)
+	}
+}
+
+// checkedUsage takes what an agent's check under account c answered of its
+// plan usage, into the reading of its usage source: a check that ran for
+// another account than the one now active (工单 #191) is not taken.
+func (n *Machine) checkedUsage(c accountCheck, i provider.Info) {
+	if i.PlanUsage == nil {
 		return
 	}
 	for _, src := range usageSources {
-		if src.agent == name {
-			src.checked(n, *i.PlanUsage)
+		if src.agent == c.agent {
+			src.checked(n, c, *i.PlanUsage)
 		}
 	}
 }
 
-func (n *Machine) noteClaudeChecked(u provider.PlanUsage) {
+func (n *Machine) noteClaudeChecked(c accountCheck, u provider.PlanUsage) {
 	if u.Unavailable != "" {
 		n.log.Debug("Claude Code's check gave no plan usage; the usage sources stand", "detail", u.Detail)
 		return
 	}
 	n.mu.Lock()
+	if !n.stillLocked(c) {
+		n.mu.Unlock()
+		return // another account's now
+	}
 	prev := n.usage
 	if prev != nil && len(prev.Windows) > 0 && !prev.Stale && prev.FetchedAt.AsTime().After(u.At) {
 		n.mu.Unlock()
@@ -381,14 +406,18 @@ func (n *Machine) noteClaudeChecked(u provider.PlanUsage) {
 	n.usageAt = time.Now()
 	n.mu.Unlock()
 	if b, err := proto.Marshal(pb); err == nil {
-		n.st.Set(kClaudeUsage+accountSuffix(n.activeKey("claude")), b)
+		n.st.Set(kClaudeUsage+accountSuffix(c.key), b) // the account it is of, whichever is active by now
 	}
 	n.logUsage(pb, prev)
 	n.kickStatus()
 }
 
-func (n *Machine) noteAgentChecked(name string, u provider.PlanUsage) {
+func (n *Machine) noteAgentChecked(name string, c accountCheck, u provider.PlanUsage) {
 	n.mu.Lock()
+	if !n.stillLocked(c) {
+		n.mu.Unlock()
+		return // another account's now
+	}
 	prev := n.agentUsage[name]
 	var pb *machinev1.ClaudeUsage
 	switch {
@@ -407,7 +436,7 @@ func (n *Machine) noteAgentChecked(name string, u provider.PlanUsage) {
 		n.agentUsage[name] = pb
 	}
 	n.mu.Unlock()
-	key := kAgentUsage + n.activeKey(name)
+	key := kAgentUsage + c.key // the account it is of, whichever is active by now
 	switch {
 	case pb == nil:
 		n.st.Set(key, []byte{}) // cleared

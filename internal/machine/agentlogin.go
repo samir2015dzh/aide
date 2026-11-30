@@ -114,10 +114,17 @@ func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code stri
 	if p == nil {
 		return nil, reason.New(connect.CodeNotFound, "claude_not_set_up", "Claude Code is not set up on this machine")
 	}
-	account, home, err := n.loginTarget(name, account)
+	account, home, release, err := n.loginTarget(name, account)
 	if err != nil {
 		return nil, err
 	}
+	// Held until the sign-in ended (the goroutine below); let go here when
+	// it does not start.
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	ctx, stop := context.WithTimeout(context.Background(), LoginTimeout)
 	cmd := p.LoginCommand(ctx, home)
 	if cmd == nil {
@@ -171,7 +178,10 @@ func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code stri
 			stop()
 		}
 	}()
+	done := release
+	release = nil
 	go func() {
+		defer done()
 		err := wait()
 		stdin.Close()
 		n.mu.Lock()
@@ -260,7 +270,7 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 	if p == nil || !installed {
 		return nil, reason.New(connect.CodeFailedPrecondition, "login_agent_missing", name+" is not installed on this machine: install it first")
 	}
-	account, home, err := n.loginTarget(name, account)
+	account, home, release, err := n.loginTarget(name, account)
 	if err != nil {
 		return nil, err
 	}
@@ -288,6 +298,7 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 	n.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "agent.login", Subject: "owner", Decision: "allow", Detail: name})
 	go func() {
+		defer release() // held until the sign-in ended
 		err := p.Login(ctx, "oauth-personal", io.MultiWriter(url, &tail), env...)
 		cancelled := errors.Is(ctx.Err(), context.Canceled)
 		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
@@ -302,7 +313,7 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 			n.mu.Lock()
 		} else {
 			if err == nil { // its server took the sign-in: a fact, as a session's is
-				n.agentSignedIn(name, true, "")
+				n.sessionSignedIn(name, account, true, "")
 			}
 			<-n.CheckAgentsOnPurpose()
 			n.mu.Lock()

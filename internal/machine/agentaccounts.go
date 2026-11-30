@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -169,21 +170,97 @@ func (n *Machine) activeKey(agent string) string { return accountKey(agent, n.ac
 
 // accountEnv is what a process of agent for account is given: its
 // folder's variable ("" the system default: nothing). An account removed
-// since is refused: what its sessions knew went with its folder.
-func (n *Machine) accountEnv(agent, account string) ([]string, error) {
+// since is refused: what its sessions knew went with its folder. The
+// account is held (holdAccount) until release, which the caller calls once
+// the process is no longer starting: a session's once it is the session's
+// (releaseAccount then sees it), anything else's once it ended.
+func (n *Machine) accountEnv(agent, account string) (env []string, release func(), err error) {
 	if account == "" {
-		return nil, nil
+		return nil, func() {}, nil
 	}
 	h := n.homed(agent)
-	n.mu.Lock()
-	known := n.accounts[agent].find(account) >= 0
-	n.mu.Unlock()
 	dir, err := accountDir(n.accountsRoot(), agent, account)
-	if h == nil || !known || err != nil {
-		return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED,
-			"the account this session started with was removed from Aide, and its folder with it: start a new session")
+	if h == nil || err != nil {
+		return nil, nil, accountGone()
 	}
-	return []string{h.HomeVar() + "=" + dir}, nil
+	release, ok := n.holdAccount(agent, account)
+	if !ok {
+		return nil, nil, accountGone()
+	}
+	return []string{h.HomeVar() + "=" + dir}, release, nil
+}
+
+func accountGone() error {
+	return provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED,
+		"the account this session started with was removed from Aide, and its folder with it: start a new session")
+}
+
+// holdAccount takes agent's account for a process about to start with its
+// folder (a session's, a test's, a sign-in's): it is not removed until
+// release is called (removeAccount). Taking and removing are decided under
+// n.mu, so a process either holds an account still listed or is refused,
+// never started with a folder being deleted. The system default ("")
+// takes nothing; ok is false for an account no longer listed.
+func (n *Machine) holdAccount(agent, account string) (release func(), ok bool) {
+	if account == "" {
+		return func() {}, true
+	}
+	key := accountKey(agent, account)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.accounts[agent].find(account) < 0 {
+		return nil, false
+	}
+	if n.accountHolds == nil {
+		n.accountHolds = map[string]int{}
+	}
+	if n.accountUses == nil {
+		n.accountUses = map[string]uint64{}
+	}
+	n.accountHolds[key]++
+	n.accountUses[key]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			n.mu.Lock()
+			if n.accountHolds[key]--; n.accountHolds[key] <= 0 {
+				delete(n.accountHolds, key)
+			}
+			n.mu.Unlock()
+		})
+	}, true
+}
+
+// accountCheck is the account a check or a plan-usage reading of agent
+// began under: its key, and the count of agent's selects then (gen). What
+// it found is taken only while that count stands: a select meanwhile, back
+// to the same account included, makes it another account's (docs §3).
+type accountCheck struct {
+	agent, key string
+	gen        uint64
+}
+
+// accountNow is agent's active account, for a check about to begin.
+func (n *Machine) accountNow(agent string) accountCheck {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.accountNowLocked(agent)
+}
+
+// accountNowLocked is accountNow; n.mu is held.
+func (n *Machine) accountNowLocked(agent string) accountCheck {
+	return accountCheck{agent: agent, key: accountKey(agent, n.accounts[agent].activeID()), gen: n.accountGen[agent]}
+}
+
+// stillLocked: no account of c's agent was selected since c began; n.mu
+// is held.
+func (n *Machine) stillLocked(c accountCheck) bool { return n.accountGen[c.agent] == c.gen }
+
+// still is stillLocked, taking n.mu.
+func (n *Machine) still(c accountCheck) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.stillLocked(c)
 }
 
 // ChangeAgentAccount adds, renames, selects or removes an account of a
@@ -314,6 +391,18 @@ func (n *Machine) selectAccount(agent string, h provider.Homed, id string) (*mac
 		os.MkdirAll(dir, 0o700)
 	}
 	h.SetHome(dir)
+	// A check under way is the last account's: not taken for this one
+	// (accountCheck). Nothing it found shows meanwhile; this one's own
+	// check is due.
+	if n.accountGen == nil {
+		n.accountGen = map[string]uint64{}
+	}
+	n.accountGen[agent]++
+	delete(n.infos, agent)
+	if n.pending == nil {
+		n.pending = map[string]bool{}
+	}
+	n.pending[agent] = true
 	n.swapUsageLocked(agent)
 	out := n.accountProtoLocked(agent, a.byID(id))
 	n.mu.Unlock()
@@ -325,12 +414,15 @@ func (n *Machine) selectAccount(agent string, h provider.Homed, id string) (*mac
 
 // removeAccount forgets agent's account id and deletes the folder Aide
 // made for it, and only that. Not the active one (select another first),
-// not one a sign-in or a session at work uses; its sessions' idle
-// processes are let go first.
+// not one a sign-in or a session at work uses, nor one a process is
+// starting with (holdAccount); its sessions' idle processes are let go
+// first.
 func (n *Machine) removeAccount(agent, id string) error {
 	if _, err := accountDir(n.accountsRoot(), agent, id); err != nil {
 		return reason.New(connect.CodeNotFound, "account_missing", "no such account of this agent here")
 	}
+	key := accountKey(agent, id)
+	inUse := reason.New(connect.CodeFailedPrecondition, "account_in_use", "a session, a test or a sign-in is starting with this account: wait for it, or stop it, first")
 	// refused says why it can't go now; n.mu is held.
 	refused := func() error {
 		a := n.accounts[agent]
@@ -343,10 +435,14 @@ func (n *Machine) removeAccount(agent, id string) error {
 		if l := n.logins[agent]; l != nil && l.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING && l.st.Account == id {
 			return reason.New(connect.CodeFailedPrecondition, "account_login_waiting", "a sign-in to this account is under way: finish or cancel it first")
 		}
+		if n.accountHolds[key] > 0 {
+			return inUse
+		}
 		return nil
 	}
 	n.mu.Lock()
 	err := refused()
+	uses := n.accountUses[key]
 	n.mu.Unlock()
 	if err != nil {
 		return err
@@ -359,6 +455,12 @@ func (n *Machine) removeAccount(agent, id string) error {
 		n.mu.Unlock()
 		return err
 	}
+	if n.accountUses[key] != uses {
+		// Taken since releaseAccount looked (and maybe let go already, its
+		// process now a session's it did not see): not removed under it.
+		n.mu.Unlock()
+		return inUse
+	}
 	a := n.accounts[agent]
 	i := a.find(id)
 	removed := a.List[i]
@@ -368,6 +470,7 @@ func (n *Machine) removeAccount(agent, id string) error {
 		n.mu.Unlock()
 		return err
 	}
+	delete(n.accountUses, key) // no longer listed: never taken again
 	n.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "agent.account", Subject: "owner", Decision: "allow", Detail: agent + " remove " + id})
 	if err := removeAccountDir(n.accountsRoot(), agent, id); err != nil {
@@ -497,21 +600,29 @@ func loginCommand(agent, dir, goos string) string {
 
 // loginTarget is the account a sign-in from Aide is for: account, or the
 // active one when "", and the folder to give the agent when it is not the
-// active one ("" when it is: its own home is set).
-func (n *Machine) loginTarget(agent, account string) (id, dir string, err error) {
+// active one ("" when it is: its own home is set). The account is held
+// (holdAccount) until release, which the caller calls once the sign-in
+// ended: not removed before the sign-in shows in n.logins, nor after.
+func (n *Machine) loginTarget(agent, account string) (id, dir string, release func(), err error) {
+	missing := reason.New(connect.CodeNotFound, "account_missing", "no such account of this agent here")
 	active := n.activeAccount(agent)
 	if account == "" || account == active {
-		return active, "", nil
+		release, ok := n.holdAccount(agent, active)
+		if !ok {
+			return "", "", nil, missing
+		}
+		return active, "", release, nil
 	}
-	n.mu.Lock()
-	known := n.accounts[agent].find(account) >= 0
-	n.mu.Unlock()
 	dir, derr := accountDir(n.accountsRoot(), agent, account)
-	if !known || derr != nil || n.homed(agent) == nil {
-		return "", "", reason.New(connect.CodeNotFound, "account_missing", "no such account of this agent here")
+	if derr != nil || n.homed(agent) == nil {
+		return "", "", nil, missing
 	}
-	os.MkdirAll(dir, 0o700)
-	return account, dir, nil
+	release, ok := n.holdAccount(agent, account)
+	if !ok {
+		return "", "", nil, missing
+	}
+	os.MkdirAll(dir, 0o700) // held: not removed meanwhile
+	return account, dir, release, nil
 }
 
 // swapUsageLocked puts in place the plan usage kept for agent's account now

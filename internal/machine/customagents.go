@@ -376,13 +376,17 @@ func (n *Machine) recheck(name string, p provider.Provider) {
 	n.pending[name] = true
 	n.mu.Unlock()
 	go func() {
-		info := n.discover(name, p, false)
+		info, c := n.discover(name, p, false)
 		info.CheckedAt = time.Now() // a check like any other: not "never checked"
 		n.mu.Lock()
-		if n.provider(name) == p {
-			n.infos[name] = n.withOffers(name, info)
+		// One that ran under an account no longer active is not taken: the
+		// select that made another active checks it (工单 #191).
+		if n.stillLocked(c) {
+			if n.provider(name) == p {
+				n.infos[name] = n.withOffers(name, info)
+			}
+			delete(n.pending, name)
 		}
-		delete(n.pending, name)
 		n.mu.Unlock()
 	}()
 }

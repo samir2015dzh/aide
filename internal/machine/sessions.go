@@ -139,10 +139,11 @@ type Sessions struct {
 	signedIn func(agent, account string, in bool, why string)
 	// account is the account of agent new sessions start with, and
 	// accountEnv what a session's process with account is given (its
-	// folder's variable; an error when that account was removed); both nil
-	// in tests (工单 #191, agentaccounts.go).
+	// folder's variable; an error when that account was removed), the
+	// account held from removal until release; both nil in tests (工单
+	// #191, agentaccounts.go).
 	account    func(agent string) string
-	accountEnv func(agent, account string) ([]string, error)
+	accountEnv func(agent, account string) (env []string, release func(), err error)
 	// estimateCost estimates USD cost from open reference pricing when a turn
 	// reports tokens without a provider-reported cost (工单 #114); nil in tests.
 	estimateCost func(agent, model string, inputTokens, outputTokens uint64) (float64, bool)
@@ -1556,10 +1557,12 @@ func (s *Sessions) archiveInAgent(ctx context.Context, r *sessionRow, archived b
 	var env []string
 	if s.accountEnv != nil {
 		var err error
-		if env, err = s.accountEnv(r.Agent, r.Account); err != nil {
+		var release func()
+		if env, release, err = s.accountEnv(r.Agent, r.Account); err != nil {
 			s.log.Warn("archiving in the agent's apps", "session", r.ID, "archived", archived, "err", err)
 			return
 		}
+		defer release() // its folder in use until the agent answered
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -2273,13 +2276,16 @@ func (s *Sessions) prepare(l *live) {
 		return
 	}
 	// The account it started with, resumed or not (工单 #191): its folder,
-	// whatever account is active now.
+	// whatever account is active now. Held while the agent starts with it,
+	// to the end here, when its process is the session's (l.sess, which
+	// releaseAccount sees) or did not start: never removed under it.
 	if s.accountEnv != nil {
-		extra, err := s.accountEnv(agent, account)
+		extra, release, err := s.accountEnv(agent, account)
 		if err != nil {
 			fail(err)
 			return
 		}
+		defer release()
 		spec.Env = append(spec.Env, extra...)
 	}
 	startAt := time.Now()
