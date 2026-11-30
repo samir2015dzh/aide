@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
-import type { AutomationRun, AutomationSchedule } from "@aide/proto/machine";
+import type { Automation, AutomationRun, AutomationSchedule } from "@aide/proto/machine";
+import type { AutomationZone } from "@aide/proto/local";
 
 // Automations (工单 #189, docs/automations.md) in words: their schedules,
 // which are in their machine's own local time zone, and their last runs.
@@ -46,22 +47,40 @@ export function scheduleWords(t: TFunction<"settings">, s: Pick<AutomationSchedu
   return t(`automations.when.${kind}`, { time });
 }
 
-/** A machine's time zone and its offset now: "Asia/Shanghai (UTC+8)", "UTC+5:30" without a name. */
-export function zoneText(zone: string, offsetSeconds: number): string {
-  const sign = offsetSeconds < 0 ? "-" : "+";
-  const abs = Math.abs(offsetSeconds);
+/**
+ * The model, effort and mode an automation's edit sheet (which does not show them) saves it with: what it had, while
+ * its agent is the one it had; none for another agent, whose sessions then run with the machine's defaults for it.
+ */
+export function agentSettings(was: Pick<Automation, "agent" | "model" | "effort" | "mode"> | undefined, agent: string): Pick<Automation, "model" | "effort" | "mode"> {
+  return was && was.agent === agent ? { model: was.model, effort: was.effort, mode: was.mode } : { model: "", effort: "", mode: "" };
+}
+
+/** A machine's time zone as it gave it with its automations; undefined when it gave none: not known. */
+export type MachineZone = Pick<AutomationZone, "timeZone" | "utcOffsetSeconds"> | undefined;
+
+/**
+ * A machine's time zone and its offset now: "Asia/Shanghai (UTC+8)", "UTC+5:30" without a name; undefined when the
+ * zone is not known (not "UTC+0").
+ */
+export function zoneText(z: MachineZone): string | undefined {
+  if (!z) return undefined;
+  const sign = z.utcOffsetSeconds < 0 ? "-" : "+";
+  const abs = Math.abs(z.utcOffsetSeconds);
   const h = Math.floor(abs / 3600);
   const m = Math.floor((abs % 3600) / 60);
   const off = `UTC${sign}${h}${m ? `:${pad(m)}` : ""}`;
-  return zone && zone !== off ? `${zone} (${off})` : off;
+  return z.timeZone && z.timeZone !== off ? `${z.timeZone} (${off})` : off;
 }
 
 /**
  * When an instant falls on the machine's clock, which its schedule names: its zone when the zone is one this app
- * knows by its IANA name, else the offset the machine gave; "11月30日 09:00", "Nov 30, 09:00".
+ * knows by its IANA name, else the offset the machine gave; "11月30日 09:00", "Nov 30, 09:00". On this computer's
+ * clock when the machine's zone is not known.
  */
-export function machineTime(d: Date, lang: string, zone: string, offsetSeconds: number): string {
+export function machineTime(d: Date, lang: string, z: MachineZone): string {
   const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  if (!z) return new Intl.DateTimeFormat(lang, opts).format(d);
+  const { timeZone: zone, utcOffsetSeconds: offsetSeconds } = z;
   // Only an IANA name ("Asia/Shanghai"): an abbreviation is ambiguous (China's CST is Intl's US Central).
   if (zone.includes("/")) {
     try {

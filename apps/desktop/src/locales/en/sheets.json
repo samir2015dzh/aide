@@ -248,6 +248,7 @@
     "minute": "Minute past the hour",
     "day": "Day",
     "zone": "On {{machine}}'s own clock: {{zone}}.",
+    "zoneUnknown": "On {{machine}}'s own clock, whose time zone isn't known here yet.",
     "prompt": "Prompt",
     "promptPlaceholder": "What {{agent}} should do each time",
     "offNote": "It is made turned off: run it once to try it, then turn it on in the list.",

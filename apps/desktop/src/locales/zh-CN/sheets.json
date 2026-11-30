@@ -245,6 +245,7 @@
     "minute": "每小时的第几分",
     "day": "星期",
     "zone": "按 {{machine}} 自己的本地时间：{{zone}}。",
+    "zoneUnknown": "按 {{machine}} 自己的本地时间；它的时区这里还不知道。",
     "prompt": "提示词",
     "promptPlaceholder": "每次让 {{agent}} 做什么",
     "offNote": "新建的定时任务是关着的：先试跑一次，满意再在列表里打开。",
