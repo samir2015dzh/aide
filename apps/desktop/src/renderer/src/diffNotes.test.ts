@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, notesMessage, parseDiff, reanchor, unquote, type DiffNote } from "./diffNotes.ts";
+import { anchorOf, forgetNotes, loadNotes, noteOn, notesMessage, parseDiff, reanchor, saveNotes, unquote, type DiffNote } from "./diffNotes.ts";
 
 const diff = [
   "diff --git a/src/app.ts b/src/app.ts",
@@ -116,6 +116,22 @@ test("notes follow their line's text when lines move, and go stale (kept) when i
   assert.equal(reanchor([note({ side: "old", text: "const b = 2;", line: 9 })], files)[0].line, 2);
 });
 
+test("a note on a file since renamed takes the new path: it shows on its line and is sent under that name", () => {
+  const body = ["@@ -1,3 +1,3 @@", " one", "-two", "+TWO", " three", ""];
+  const [before] = parseDiff(["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", ...body].join("\n"));
+  const n = note({ ...anchorOf(before, before.hunks[0].lines[2])! });
+  assert.equal(n.path, "a.ts");
+  const after = parseDiff(["diff --git a/a.ts b/b.ts", "similarity index 80%", "rename from a.ts", "rename to b.ts", "--- a/a.ts", "+++ b/b.ts", ...body].join("\n"));
+  const [moved] = reanchor([n], after);
+  assert.deepEqual([moved.path, moved.line, moved.stale], ["b.ts", 2, false]);
+  assert.ok(after[0].hunks[0].lines.some((l) => noteOn(moved, after[0], l)), "shown inline");
+  assert.equal(notesMessage([moved], "", (x) => x.path).split("\n")[2], "b.ts");
+  // Its line gone in the renamed file: stale under the new name; a truncated diff whose last file it is renames it too.
+  const changed = parseDiff(["diff --git a/a.ts b/b.ts", "rename from a.ts", "rename to b.ts", "--- a/a.ts", "+++ b/b.ts", "@@ -1,3 +1,3 @@", " one", "-two", "+2", " three", ""].join("\n"));
+  assert.deepEqual(reanchor([n], changed).map((x) => [x.path, x.stale]), [["b.ts", true]]);
+  assert.deepEqual(reanchor([n], after, false).map((x) => [x.path, x.stale]), [["b.ts", false]]);
+});
+
 test("a truncated diff leaves notes on files not (fully) loaded as they were", () => {
   const files = parseDiff(diff).slice(0, 2);
   const out = reanchor([note({ path: "old.txt", text: "gone", side: "old", line: 1 }), note({ path: "new file.md", text: "nope" })], files, false);
@@ -148,4 +164,25 @@ test("the open notes go to the agent in one message, by file and line, each with
       "  不要魔数。",
     ].join("\n"),
   );
+});
+
+test("a deleted session's notes are taken off this computer, and only its", () => {
+  const kept = new Map<string, string>();
+  const was = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
+  });
+  try {
+    saveNotes("s1", [note({})]);
+    saveNotes("s2", [note({ id: "m" })]);
+    forgetNotes("s1");
+    assert.deepEqual(loadNotes("s1"), []);
+    assert.deepEqual(loadNotes("s2").map((n) => n.id), ["m"]);
+  } finally {
+    if (was) Object.defineProperty(globalThis, "localStorage", was);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+  // Without storage, nothing is thrown.
+  forgetNotes("s2");
 });

@@ -11,6 +11,7 @@ import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
 import { local } from "./api";
+import { forgetNotes } from "./diffNotes";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { keys } from "./platform";
@@ -65,7 +66,7 @@ export function confirmDelete(st: Store, s: Session) {
       title: i18n.t("common:sessionMenu.deleteTitle", { title }),
       message,
       button: i18n.t("common:sessionMenu.deleteButton"),
-      run: () => local.deleteSession({ sessionId: s.sessionId }),
+      run: () => local.deleteSession({ sessionId: s.sessionId }).then(() => forgetNotes(s.sessionId)),
       done: i18n.t("common:sessionMenu.deleted", { title }),
     },
   });
