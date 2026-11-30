@@ -18,6 +18,35 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import java.io.File
+import java.time.Instant
+
+data class FeedTelemetry(val usedTokens: Long = 0, val tokPerSec: Double = 0.0)
+
+internal fun measureEventsTelemetry(events: List<SessionEvent>): FeedTelemetry {
+    var used = 0L
+    var rate = 0.0
+    for (i in events.indices.reversed()) {
+        val tc = events[i].turnCompleted ?: continue
+        val u = tc.usage
+        val inTok = u?.inputTokens ?: 0L
+        val outTok = u?.outputTokens ?: 0L
+        if (used == 0L && inTok + outTok > 0L) used = inTok + outTok
+        if (rate == 0.0 && outTok > 0L) {
+            val endMs = runCatching { Instant.parse(events[i].ts).toEpochMilli() }.getOrDefault(0L)
+            var startMs = 0L
+            for (j in (i - 1) downTo 0) {
+                if (events[j].turnStarted != null) {
+                    startMs = runCatching { Instant.parse(events[j].ts).toEpochMilli() }.getOrDefault(0L)
+                    break
+                }
+            }
+            val dtSec = if (endMs > startMs) (endMs - startMs) / 1000.0 else 0.0
+            if (dtSec >= 0.15) rate = outTok / dtSec
+        }
+        if (used > 0L && rate > 0.0) break
+    }
+    return FeedTelemetry(usedTokens = used, tokPerSec = rate)
+}
 
 /**
  * A conversation's events as kept on disk: its last [SessionFeed.MAX_CACHED_EVENTS] stored events; whole
@@ -48,6 +77,10 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
     private var saveDirty = false
     private val _items = MutableStateFlow<List<Item>>(emptyList())
     val items = _items.asStateFlow()
+    private val _telemetry = MutableStateFlow(FeedTelemetry())
+    val telemetry = _telemetry.asStateFlow()
+    private var draftStartMs = 0L
+    private var draftBaseChars = 0
     private val _loading = MutableStateFlow(true)
     val loading = _loading.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -110,6 +143,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
             val shown = Transcript()
             for (e in held.events) shown.add(e)
             _items.value = shown.items()
+            _telemetry.value = measureEventsTelemetry(held.events)
             _loading.value = false
             lastSeq = held.events.last().seq
             model.reconcileOutbox(sessionId, held.events)
@@ -139,7 +173,24 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                         }
                         if (caughtUp) {
                             scheduleSave()
-                            model.reconcileOutbox(sessionId, cachedEvents.toList())
+                            val snapEvents = cachedEvents.toList()
+                            model.reconcileOutbox(sessionId, snapEvents)
+                            _telemetry.value = measureEventsTelemetry(snapEvents)
+                            draftStartMs = 0L
+                            draftBaseChars = 0
+                        }
+                    } else if (e.agentDraft != null && caughtUp) {
+                        val txt = e.agentDraft.text
+                        val nowMs = System.currentTimeMillis()
+                        if (draftStartMs == 0L || txt.length < draftBaseChars) {
+                            draftStartMs = nowMs
+                            draftBaseChars = txt.length
+                        } else {
+                            val dtSec = (nowMs - draftStartMs) / 1000.0
+                            val delta = txt.length - draftBaseChars
+                            if (dtSec >= 0.25 && delta > 0) {
+                                _telemetry.value = _telemetry.value.copy(tokPerSec = delta / 3.6 / dtSec)
+                            }
                         }
                     }
                     if (caughtUp) {

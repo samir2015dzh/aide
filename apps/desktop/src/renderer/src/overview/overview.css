@@ -1,18 +1,28 @@
 /* The overview's additions to the prototype's styles (styles/app.css). */
 
-/* 概览一览卡（DESIGN-107 §2）：中性亚克力卡 + 状态色数字/标志，去掉整张橙底 */
+/* 概览一览卡（方案一：圆角图标座 + 内嵌胶囊指示条 + 运行态微扫光） */
 .ov-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.ov-tile{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:0;text-align:left;font:inherit;border-radius:var(--radius-card);background:var(--surface-card);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--sep),var(--shadow-card);transition:background-color var(--duration-normal) var(--ease-fluent),transform var(--duration-normal) var(--ease-fluent),box-shadow var(--duration-normal) var(--ease-fluent)}
+.ov-tile{position:relative;overflow:hidden;display:flex;flex-direction:row;align-items:center;gap:13px;padding:14px 16px;border:0;text-align:left;font:inherit;border-radius:14px;background:var(--surface-card);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--sep),var(--shadow-card);transition:background-color var(--duration-normal) var(--ease-fluent),transform var(--snappy-dur,var(--duration-normal)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-normal) var(--ease-fluent)}
 .ov-tile:hover{background:var(--surface-card-hover);transform:translateY(-2px);box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic-hover),0 0 0 1px var(--sep),var(--shadow-card-hover)}
 .ov-tile:active{transform:scale(.985)}
-.ov-tile b{font-size:28px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;color:var(--l1)}
-.ov-tile b small{font-size:16px;color:var(--l2);font-weight:400}
-.ov-tile span{font-size:13px;font-weight:600;color:var(--l2)}
+.ov-tile-ic{width:38px;height:38px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--surface-hover);color:var(--l2);transition:transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+.ov-tile:hover .ov-tile-ic{transform:scale(1.04)}
+.ov-tile-ic .ic{width:17px;height:17px}
+.ov-tile-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ov-tile b{font-size:26px;line-height:1.12;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--l1)}
+.ov-tile b small{font-size:15px;color:var(--l2);font-weight:400}
+.ov-tile span{font-size:12.5px;font-weight:600;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-tile em{font-style:normal;font-size:12px;color:var(--l2)}
-.ov-tile.need.on{border-left:3px solid var(--color-caution)}
+.ov-tile.need.on{background:linear-gradient(135deg,color-mix(in srgb,var(--color-caution) 10%,var(--surface-card)),var(--surface-card))}
+.ov-tile.need.on::before{content:"";position:absolute;left:5px;top:13px;bottom:13px;width:3.5px;border-radius:var(--radius-pill);background:var(--color-caution)}
+.ov-tile.need.on .ov-tile-ic{background:var(--orange-bg);color:var(--orange-t)}
 .ov-tile.need.on b{color:var(--orange-t)}
+.ov-tile.done .ov-tile-ic{background:var(--green-bg);color:var(--green)}
 .ov-tile.done b{color:var(--green)}
+.ov-tile.run .ov-tile-ic{background:var(--accent-bg);color:var(--accent-t)}
 .ov-tile.run b{color:var(--accent-t)}
+.ov-tile.run.on::after{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--live),transparent);animation:wc-sweep 2.4s linear infinite;pointer-events:none}
+.ov-tile.mach .ov-tile-ic{background:var(--surface-hover);color:var(--l1)}
 
 .ov-warn{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--radius-card);border-left:3px solid var(--color-caution);background:var(--orange-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-caution) 24%,transparent);font-size:12.5px;color:var(--orange-t)}
 .ov-warn .ic{flex:none}

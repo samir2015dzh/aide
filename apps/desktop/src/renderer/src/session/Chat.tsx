@@ -20,6 +20,7 @@ import { archive, grantLabel, machineName, unarchive } from "../Sidebar";
 import { WritesTo } from "../MachineTag";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
+import { ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { modelOptions } from "../modelOptions";
 import { Picker } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
@@ -118,8 +119,9 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
           </>
         }
-        control={live ? (onHeight, lift) => <ControlArea s={s} grant={grant} events={events} onHeight={onHeight} lift={lift} /> : undefined}
-        dock={writing ? (onHeight) => <MessageBox s={s} onHeight={onHeight} /> : undefined}
+        control={live ? (onHeight, lift, jumpToEnd) => <ControlArea s={s} grant={grant} events={events} onHeight={onHeight} lift={lift} jumpToEnd={jumpToEnd} /> : undefined}
+        mergeJump={live && !pendingQuestion(s)}
+        dock={writing ? (onHeight) => <MessageBox s={s} events={events} draft={draft} onHeight={onHeight} /> : undefined}
       />
       </PicturesContext.Provider>
     </ContentScope>
@@ -133,7 +135,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down.
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, dock, follow }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, mergeJump = false, dock, follow }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -141,7 +143,9 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   head?: ReactNode;
   foot?: ReactNode;
   unread?: ReactNode;
-  control?: (onHeight: (h: number) => void, lift: number) => ReactNode;
+  control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; toEnd: () => void }) => ReactNode;
+  /** When true, the live jump-to-bottom button merges into the live control dock instead of stacking a second pill. */
+  mergeJump?: boolean;
   dock?: (onHeight: (h: number) => void) => ReactNode;
   follow?: unknown;
 }) {
@@ -270,20 +274,22 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
           {foot}
         </div>}
       </div>
-      <button
-        className={`tobottom ${away ? "on" : ""} ${live ? "live" : ""}`}
-        style={{ "--dock": `${bottom}px` } as CSSProperties}
-        aria-label={t("chat.toBottom")}
-        title={t("chat.toBottom")}
-        tabIndex={away ? 0 : -1}
-        aria-hidden={!away}
-        onClick={toEnd}
-      >
-        {live && <i className="tobottom-dot" aria-hidden="true" />}
-        <span>{t(live ? "chat.toBottomLive" : "chat.toBottom")}</span>
-        <Icon name="arrowDown" className="sm" />
-      </button>
-      {control?.(setCtlHeight, dock ? dockHeight : 0)}
+      {!mergeJump && (
+        <button
+          className={`tobottom ${away ? "on" : ""} ${live ? "live" : ""}`}
+          style={{ "--dock": `${bottom}px` } as CSSProperties}
+          aria-label={t("chat.toBottom")}
+          title={t("chat.toBottom")}
+          tabIndex={away ? 0 : -1}
+          aria-hidden={!away}
+          onClick={toEnd}
+        >
+          {live && <i className="tobottom-dot" aria-hidden="true" />}
+          <span>{t(live ? "chat.toBottomLive" : "chat.toBottom")}</span>
+          <Icon name="arrowDown" className="sm" />
+        </button>
+      )}
+      {control?.(setCtlHeight, dock ? dockHeight : 0, { away, toEnd })}
       {dock?.(setDockHeight)}
     </>
   );
@@ -909,14 +915,45 @@ export function FailLine({ id, sessionId = "", turn, failure, title, message }: 
   );
 }
 
-/** The bottom of a live turn: a pending question above, what runs now and Interrupt below. */
-function ControlArea({ s, grant, events, onHeight, lift }: { s: Session; grant: string; events: SessionEvent[]; onHeight: (h: number) => void; lift: number }) {
+/** The bottom of a live turn: a pending question above, what runs now, merged jump-to-bottom, and Interrupt below. */
+function ControlArea({
+  s,
+  grant,
+  events,
+  onHeight,
+  lift,
+  jumpToEnd,
+}: {
+  s: Session;
+  grant: string;
+  events: SessionEvent[];
+  onHeight: (h: number) => void;
+  lift: number;
+  jumpToEnd?: { away: boolean; toEnd: () => void };
+}) {
   const { t } = useTranslation("session");
   const st = useStore();
   const q = pendingQuestion(s);
+  const showMergedJump = !q && Boolean(jumpToEnd?.away);
   return (
     <ControlBar panel={q && <QuestionPanel key={q.questionId} s={s} q={q} />} onHeight={onHeight} lift={lift}>
       <LiveStatus s={s} grant={grant} events={events} />
+      {showMergedJump && (
+        <>
+          <span className="ctl-sep" />
+          <button
+            type="button"
+            className="tobottom on live in-dock"
+            aria-label={t("chat.toBottom")}
+            title={t("chat.toBottom")}
+            onClick={jumpToEnd!.toEnd}
+          >
+            <i className="tobottom-dot" aria-hidden="true" />
+            <span>{t("chat.toBottomLive")}</span>
+            <Icon name="arrowDown" className="sm" />
+          </button>
+        </>
+      )}
       <span className="ctl-sep" />
       <button className="ctl-btn" title={t("control.interruptTitle", { keys: keys("CmdOrCtrl+.") })} onClick={() => interrupt(st, s)}>
         <Icon name="stop" />
@@ -957,7 +994,7 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
  * input method composes. Sent while a turn runs, the message joins it or runs next, as the agent takes it; while
  * the agent asks, it is the answer. Failures become a toast and the text stays.
  */
-function MessageBox({ s, onHeight }: { s: Session; onHeight: (h: number) => void }) {
+function MessageBox({ s, events, draft, onHeight }: { s: Session; events: SessionEvent[]; draft: string; onHeight: (h: number) => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const [text, setText] = useState("");
@@ -1029,11 +1066,12 @@ function MessageBox({ s, onHeight }: { s: Session; onHeight: (h: number) => void
         chips={
           <>
             {(a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel || a.capabilities.switchModelInSession) && (
-              <Picker chip size="sm" label={tc("composer.param.model")} value={model} options={modelOptions(tc, a, runs)} onChange={setModel} onOpen={() => freshModels(st.machines.find((m) => m.machineId === s.machineId))} />
+              <Picker chip size="sm" leadIcon={<Icon name="sparkle" className="sm" />} label={tc("composer.param.model")} value={model} options={modelOptions(tc, a, runs)} onChange={setModel} onOpen={() => freshModels(st.machines.find((m) => m.machineId === s.machineId))} />
             )}
             <SessionParams s={s} withModel={(a?.models.length ?? 0) === 0 || Boolean(a?.capabilities && !a.capabilities.selectModel && !a.capabilities.switchModelInSession)} />
           </>
         }
+        telemetry={<ComposerTelemetry agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} draft={other ? "" : draft} />}
       />
     </div>
   );

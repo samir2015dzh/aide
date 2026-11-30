@@ -335,10 +335,19 @@ data class Question(
 data class Answer(val itemId: String = "", val selected: List<String> = emptyList(), val text: String = "")
 
 @Serializable
+data class SessionUsage(
+    @Serializable(with = Int64::class) val inputTokens: Long = 0,
+    @Serializable(with = Int64::class) val outputTokens: Long = 0,
+    val costUsd: Double = 0.0,
+    val costEstimated: Boolean = false,
+)
+
+@Serializable
 data class SessionProgress(
     val phase: String = "",
     val lastMessageExcerpt: String = "",
     val currentTool: String = "",
+    val usage: SessionUsage? = null,
     val lastFailure: Failure? = null,
     val pendingQuestion: Question? = null,
     val turnStartedAt: String = "",
@@ -470,7 +479,14 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 @Serializable data class ToolCall(val callId: String = "", val kind: String = "", val name: String = "", val summary: String = "", val decision: String = "", val reason: String = "", val title: String = "")
 @Serializable data class ToolResult(val callId: String = "", val summary: String = "", val isError: Boolean = false, val truncated: Boolean = false, val preview: Boolean = false)
 /** shown: the pictures its replies showed, kept with the session (工单 #158), by the path the reply wrote. */
-@Serializable data class TurnCompleted(val result: String = "", val isError: Boolean = false, val commit: String = "", val failure: Failure? = null, val shown: List<AttachmentInfo> = emptyList())
+@Serializable data class TurnCompleted(
+    val result: String = "",
+    val isError: Boolean = false,
+    val usage: SessionUsage? = null,
+    val commit: String = "",
+    val failure: Failure? = null,
+    val shown: List<AttachmentInfo> = emptyList(),
+)
 @Serializable data class ErrorEvent(val message: String = "", val failure: Failure? = null)
 @Serializable data class QuestionAsked(val question: Question? = null)
 @Serializable data class QuestionResolved(val questionId: String = "", val resolution: String = "", val by: String = "", val answers: List<Answer> = emptyList(), val clientMessageIds: List<String> = emptyList())

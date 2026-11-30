@@ -6,8 +6,8 @@
 .bot-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:var(--size-roster-row);padding:6px 10px;border:0;border-radius:var(--radius-card);background:none;text-align:left;font:inherit;color:inherit;transition:background-color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
 .bot-row:hover{background:var(--surface-hover)}
 .bot-row:active{transform:scale(.99)}
-.bot-row.sel{background:var(--surface-selected)}
-.bot-row.sel::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--duration-fast) var(--ease-fluent)}
+.bot-row.sel{background:var(--surface-selected);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.bot-row.sel::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue);animation:pill-in var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 /* 置顶 bot 磁贴 */
 .bot-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--sep);margin-bottom:4px}
 .bot-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px 5px;border:0;border-radius:var(--radius-card);background:none;font:inherit;color:inherit;min-width:0;transition:background-color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
@@ -35,7 +35,7 @@
 .bot-pill[data-dot=bad]{background:var(--red-bg);color:var(--red-t)}
 
 .bot-page{display:flex;flex-direction:column;height:100%;min-height:0}
-.bot-head{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 24px;border-bottom:1px solid var(--sep);background:var(--surface-acrylic);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));--bav-ring:var(--surface-page)}
+.bot-head{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 24px;border-bottom:1px solid var(--sep);background:transparent;--bav-ring:var(--surface-stage)}
 .bot-settings{margin-left:auto}
 .bot-pin{color:var(--l2)}
 .bot-pin.on{color:var(--accent-t)}
