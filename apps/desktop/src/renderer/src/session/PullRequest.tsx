@@ -62,75 +62,72 @@ function PullRequestSection({ s }: { s: Session }) {
     void load(false);
   }, [load, wanted, s.sessionId]);
   const counts = pr ? countChecks(pr.checks) : undefined;
-  return (
-    <aside className="insp" aria-label={t("pr.title")}>
-      <h3 className="insp-h">{t("pr.title")}</h3>
-      <ul className="insp-facts pr-facts">
-        {!wanted ? (
-          <li>
-            <button className="insp-pick" onClick={() => setWanted(true)}>
-              <Icon name="branch" />
-              <span>{t("pr.show")}</span>
-            </button>
-          </li>
-        ) : error !== "" ? (
-          <li className="pr-wrap pr-err" role="alert">
-            <Icon name="warn" />
-            <span>{error}</span>
-          </li>
-        ) : !pr ? (
-          <li>
-            <Icon name="clock" />
-            <span className="dim">{t("pr.loading")}</span>
-          </li>
-        ) : pr.gh === GhStatus.MISSING ? (
-          <li className="pr-wrap pr-err">
-            <Icon name="warn" />
-            <span>{t("pr.ghMissing")}</span>
-          </li>
-        ) : pr.gh === GhStatus.SIGNED_OUT ? (
-          <li className="pr-wrap pr-err">
-            <Icon name="warn" />
-            <span>{t("pr.ghSignedOut")}</span>
-          </li>
-        ) : pr.none ? (
-          <>
-            <li className="pr-wrap">
-              <Icon name="branch" />
-              <span className="dim">{t("pr.none")}</span>
-            </li>
-            <li className="pr-act">
-              <button className="btn sm" disabled={!canSend(s)} title={canSend(s) ? undefined : t("pr.notYours")}
-                onClick={() => setCompose(openPullRequestMessage({ branch: pr.branch, base: s.repoBranch, repo: pr.repo }))}>
-                {t("pr.openPr")}
-              </button>
-            </li>
-          </>
-        ) : (
-          <>
-            <li>
-              <button className="insp-pick" onClick={() => setShown(true)}>
-                <Icon name="branch" />
-                <span>
-                  #{pr.number} {pr.title}
-                </span>
-              </button>
-            </li>
-            <li className="pr-wrap pr-summary">
-              <span className={counts && counts.failed > 0 ? "pr-err" : "dim"}>
-                {t(`pr.state.${stateKey(pr)}`)}
-                {counts && counts.failed > 0 ? ` · ${t("pr.failedCount", { count: counts.failed })}` : ""}
-                {pr.comments.length > 0 ? ` · ${t("pr.commentCount", { count: pr.comments.length })}` : ""}
-              </span>
-            </li>
-          </>
-        )}
-      </ul>
-      {shown && pr && !pr.none && pr.gh === GhStatus.OK && (
-        <PullRequestDialog s={s} pr={pr} loading={loading} onRefresh={() => void load(true)} onClose={() => setShown(false)} />
-      )}
-      {compose !== undefined && <OpenPullRequest s={s} initial={compose} onClose={() => setCompose(undefined)} onDone={() => void load(true)} />}
-    </aside>
+  // Rows of the settings' list of links (工单 #193), not a section of its own; its dialogs open from its rows.
+  const dialog = shown && pr && !pr.none && pr.gh === GhStatus.OK && (
+    <PullRequestDialog s={s} pr={pr} loading={loading} onRefresh={() => void load(true)} onClose={() => setShown(false)} />
+  );
+  const opening = compose !== undefined && <OpenPullRequest s={s} initial={compose} onClose={() => setCompose(undefined)} onDone={() => void load(true)} />;
+  return !wanted ? (
+    <li>
+      <button className="insp-pick" onClick={() => setWanted(true)}>
+        <Icon name="branch" />
+        <span>{t("pr.show")}</span>
+      </button>
+    </li>
+  ) : error !== "" ? (
+    <li className="pr-wrap pr-err" role="alert">
+      <Icon name="warn" />
+      <span>{error}</span>
+    </li>
+  ) : !pr ? (
+    <li>
+      <Icon name="clock" />
+      <span className="dim">{t("pr.loading")}</span>
+    </li>
+  ) : pr.gh === GhStatus.MISSING ? (
+    <li className="pr-wrap pr-err">
+      <Icon name="warn" />
+      <span>{t("pr.ghMissing")}</span>
+    </li>
+  ) : pr.gh === GhStatus.SIGNED_OUT ? (
+    <li className="pr-wrap pr-err">
+      <Icon name="warn" />
+      <span>{t("pr.ghSignedOut")}</span>
+    </li>
+  ) : pr.none ? (
+    <>
+      <li className="pr-wrap">
+        <Icon name="branch" />
+        <span className="dim">{t("pr.none")}</span>
+      </li>
+      <li className="pr-act">
+        <button className="btn sm" disabled={!canSend(s)} title={canSend(s) ? undefined : t("pr.notYours")}
+          onClick={() => setCompose(openPullRequestMessage({ branch: pr.branch, base: s.repoBranch, repo: pr.repo }))}>
+          {t("pr.openPr")}
+        </button>
+        {opening}
+      </li>
+    </>
+  ) : (
+    <>
+      <li>
+        <button className="insp-pick" onClick={() => setShown(true)}>
+          <Icon name="branch" />
+          <span>
+            #{pr.number} {pr.title}
+          </span>
+        </button>
+        {dialog}
+        {opening}
+      </li>
+      <li className="pr-wrap pr-summary">
+        <span className={counts && counts.failed > 0 ? "pr-err" : "dim"}>
+          {t(`pr.state.${stateKey(pr)}`)}
+          {counts && counts.failed > 0 ? ` · ${t("pr.failedCount", { count: counts.failed })}` : ""}
+          {pr.comments.length > 0 ? ` · ${t("pr.commentCount", { count: pr.comments.length })}` : ""}
+        </span>
+      </li>
+    </>
   );
 }
 

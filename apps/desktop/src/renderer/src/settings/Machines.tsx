@@ -3,10 +3,11 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { Machine } from "@aide/proto/local";
 import { SessionStatus } from "@aide/proto/session";
-import { agoText, dateOf, isActive, machineConnections, machineKind, platformTitle, rootPlatform } from "@aide/core";
+import { agoText, allBots, codingAgentTitle, dateOf, isActive, machineConnections, machineKind, platformTitle, rootPlatform } from "@aide/core";
 import { DeviceFace, Mark } from "@aide/ui";
 import { AgentList, AgentPage, sortAgents } from "../AgentList";
 import { LocalGrants } from "../Connections";
+import { useRoster } from "../bots/Bots";
 import { useCheckAgents } from "../agents";
 import { local } from "../api";
 import { Problems } from "../health";
@@ -29,15 +30,21 @@ export function Machines({ open, select, ask }: { open: string; select: (id: str
   const { t } = useTranslation("settings");
   const st = useStore();
   const now = useNow(30_000);
+  const roster = useRoster();
   // "<machine>" opens a machine; "<machine>/<agent>", one of its agents.
   const [id, agent] = open.split("/");
   const m = st.machines.find((x) => x.machineId === id);
-  if (m && agent)
+  if (m && agent) {
+    // Its model, projects, pausing and hiding live on its bot's settings (工单 #193): this page links there.
+    const key = `m:${m.machineId}/${agent}`;
+    const bot = allBots(roster).find((b) => b.key === key);
+    const home = { name: bot?.name ?? codingAgentTitle(agent), open: () => (window.aide?.showInMain({ botSettings: key }), window.close()) };
     return (
       <div className="form">
-        <AgentPage key={open} m={m} agent={agent} />
+        <AgentPage key={open} m={m} agent={agent} home={home} />
       </div>
     );
+  }
   if (m) return <MachineDetail key={m.machineId} m={m} ask={ask} open={(a) => select(`${m.machineId}/${a}`)} />;
   // A machine only has this machine alone.
   if (st.status?.machineOnly) {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answerMenu, launch, mapHeight, snap, thisComputer, sessionList, navTo } from "./app";
+import { launch, mapHeight, snap, thisComputer, sessionList, navTo } from "./app";
 
 test("map height waits for the first resize delivery after navigation", async () => {
   const { app, page } = await launch();
@@ -43,15 +43,12 @@ test("map height waits for the first resize delivery after navigation", async ()
 // Work (the overview): what needs the owner, the link map of grants,
 // machines and projects, what runs now (questions and failures first), what
 // finished last and a year of usage, from the fixture's sessions.
-test("正在运行 is a card per live session: status, time worked, who started it and where, questions and failures first", async () => {
+test("正在运行 is a card per running session: status, time worked, who started it and where; questions and failures wait under 需要你处理", async () => {
   const { app, page } = await launch();
   const work = page.getByRole("region", { name: "正在运行" });
   const cards = work.getByRole("listitem");
-  await expect(cards).toHaveCount(4);
-  await expect(cards.first()).toContainText("选颜色");
-  await expect(cards.first()).toContainText("等你回答");
-  await expect(cards.filter({ hasText: "限流" })).toContainText("出错");
-  await expect(cards.filter({ hasText: "崩溃" })).toContainText("已崩溃");
+  // A session that asks or failed is said once, under 需要你处理 (工单 #193), not here again.
+  await expect(cards).toHaveCount(1);
   const running = cards.filter({ hasText: "跑很久" });
   await expect(running).toContainText("运行中");
   await expect(running.locator(".wc-time")).toHaveText(/^\d+:\d\d$/);
@@ -59,14 +56,18 @@ test("正在运行 is a card per live session: status, time worked, who started 
   // What is not asked for is not there: no coding-agent counts, no tool phase.
   await expect(work).not.toContainText("Gemini CLI");
   await expect(work).not.toContainText("sleep 1800");
-  // The question and the failures wait under 需要你处理 too (docs/her-team.md §14.4), and the overview at the sidebar's
-  // top counts them (工单 #102; the account's avatar did, 工单 #63).
+  // The question and the failures wait under 需要你处理 (docs/her-team.md §14.4), and the overview at the sidebar's
+  // top counts them (工单 #102; the account's avatar did, 工单 #63): the tile, the section and the sidebar count the
+  // same list (工单 #193).
   const needs = page.getByRole("region", { name: "需要你处理" });
   for (const title of ["选颜色", "限流", "崩溃"]) await expect(needs).toContainText(title);
-  await expect(page.getByRole("navigation", { name: "导航" }).getByRole("button", { name: /^概览/ }).locator(".nav-count")).toHaveText(/^\d+$/);
+  const n = (await needs.locator(".sec-h .n").innerText()).trim();
+  expect(Number(n)).toBeGreaterThanOrEqual(3);
+  await expect(page.locator(".ov-tile.need b")).toHaveText(n);
+  await expect(page.getByRole("navigation", { name: "导航" }).getByRole("button", { name: /^概览/ }).locator(".nav-count")).toHaveText(n);
   await snap(page, "overview");
   await cards.first().click();
-  await expect(page.getByRole("heading", { name: "选颜色" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "跑很久" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "概览" })).toHaveCount(0);
   await app.close();
 });
@@ -101,11 +102,9 @@ test("pointers are macOS's: the hand on text links only, the arrow on the map's 
 test("a node clicked on the link map narrows 正在干活, names the condition and marks it on each card", async () => {
   const { app, page } = await launch();
   const map = page.getByRole("region", { name: "链路" });
-  // The headline: today's sessions, how they ended, and today's tokens (the same as 用量's 今天).
+  // The headline: today's sessions and how they ended; today's tokens are 用量's 今天 alone (工单 #193).
   const today = map.getByRole("status", { name: "今天" });
-  await expect(today).toHaveText(/^今天 6 个任务 · 完成 2 · 出错 2 · \d+ tokens$/);
-  const tokens = (await today.textContent())!.match(/(\d+) tokens/)![1];
-  await expect(page.getByRole("region", { name: "用量" }).locator(".u-kpi").first()).toContainText(tokens);
+  await expect(today).toHaveText(/^今天 6 个任务 · 完成 2 · 出错 2$/);
   const bot = map.getByRole("button", { name: "bot", exact: true });
   await expect(bot).toContainText("个人 Agent"); // its grant is not about to expire
   // Hovering a grant shows where it may work: here, every machine and project.
@@ -128,8 +127,8 @@ test("a node clicked on the link map narrows 正在干活, names the condition a
     await node.click();
     await expect(node).toHaveAttribute("aria-pressed", "true");
     await expect(condition).toContainText(text);
-    await expect(condition).toContainText("4 个");
-    await expect(cards).toHaveCount(4);
+    await expect(condition).toContainText("1 个");
+    await expect(cards).toHaveCount(1);
     await expect(cards.first().locator(".hit")).toHaveText(new RegExp(`${mark}$`));
   }
   await page.mouse.move(0, 0);
@@ -257,15 +256,14 @@ test("the overview stays centered when resizing the window or hiding the sidebar
   }
 });
 
-// 工单 #165: a session the overview shows as a card (here a failed one) is archived from its card's menu, as from its
-// row in the list; it leaves the overview at once and the line that says so undoes it.
-test("a card's menu archives its session, and the line that says so undoes it", async () => {
+// 工单 #165: a failed session the overview shows is archived from it, as from its row in the list; it leaves the overview
+// at once and the line that says so undoes it. A failed one is shown under 需要你处理 alone (工单 #193), archived there.
+test("a failed session is archived from the overview, and the line that says so undoes it", async () => {
   const { app, page } = await launch();
   try {
-    const card = page.locator(".wcard", { hasText: "限流" });
+    const card = page.getByRole("region", { name: "需要你处理" }).getByRole("listitem").filter({ hasText: "限流" });
     await expect(card).toHaveCount(1);
-    await answerMenu(app, "archive");
-    await card.click({ button: "right" });
+    await card.getByRole("button", { name: "归档" }).click();
     const said = page.getByRole("status").filter({ hasText: "已归档「限流」" });
     await expect(said).toBeVisible();
     await expect(card).toHaveCount(0);

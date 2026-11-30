@@ -39,6 +39,7 @@ import io.aide.android.model.roster
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.BotPage
 import io.aide.android.ui.BotSettingsPage
+import io.aide.android.ui.DevicesTab
 import io.aide.android.ui.Root
 import io.aide.android.ui.SessionsTab
 import io.aide.android.ui.statusLine
@@ -132,7 +133,7 @@ class BatchJBotSettingsTest {
         show { BotPage(model, "m:m1/deepseek", openSession = {}, edit = {}) {} }
         rule.onNodeWithText("设置").assertIsDisplayed()
         rule.onNodeWithText("任务动态").assertIsDisplayed()
-        for (gone in listOf("它的设置", "机器", "项目", "类别", "自动判断 · 本机编码 Agent", "名字和头像", "名字与头像", "给它起名字、换头像", "暂停", "从 Aide 里移除…", "接入凭据")) {
+        for (gone in listOf("它的设置", "机器", "项目", "类别", "自动判断 · 本机编码 Agent", "名字和头像", "名字与头像", "给它起名字、换头像", "暂停", "从列表中隐藏…", "接入凭据")) {
             assertEquals("「$gone」is not on the bot page", 0, count(gone))
         }
     }
@@ -153,14 +154,28 @@ class BatchJBotSettingsTest {
             scrollTo(once)
             assertEquals("「$once」once", 1, count(once))
         }
-        scrollTo("从 Aide 里移除…")
-        assertEquals(1, count("从 Aide 里移除…"))
+        scrollTo("从列表中隐藏…")
+        assertEquals(1, count("从列表中隐藏…"))
         assertEquals("the two of before are one", 0, count("名字与头像"))
         // Its kind as it is in force (#93): one row, its menu offering the three.
         rule.onNodeWithText("自动判断 · 本机编码 Agent").performClick()
         rule.waitForIdle()
         assertEquals(1, count("个人 Agent"))
         assertEquals(1, count("本机编码 Agent · workstation"))
+    }
+
+    // 工单 #193: pausing and hiding live on the bot's settings only; a machine's agent links there, and checking again is
+    // the machine's, once — no "Manage" menu, no per-agent recheck, no title summary repeating the tiles.
+    @Test fun aMachinesAgentLinksToItsSettings() {
+        var opened = ""
+        show { DevicesTab(model, openSettings = { opened = it }) {} }
+        rule.onAllNodesWithText("设置").onFirst().performClick()
+        rule.waitForIdle()
+        assertTrue("opened a bot's settings: $opened", opened.startsWith("m:m1/"))
+        scrollTo("重新检查 Agent")
+        assertEquals(1, count("重新检查 Agent"))
+        assertEquals(0, count("重新检测"))
+        assertEquals(0, count("管理"))
     }
 
     @Test fun aGrantsSettingsHaveItsCardOnce() {
@@ -232,10 +247,10 @@ class BatchJBotSettingsTest {
         rule.waitForIdle()
         rule.onNodeWithText("设置").performClick()
         rule.waitForIdle()
-        scrollTo("从 Aide 里移除…")
-        rule.onNodeWithText("从 Aide 里移除…").performClick()
+        scrollTo("从列表中隐藏…")
+        rule.onNodeWithText("从列表中隐藏…").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("移除").performClick()
+        rule.onNodeWithText("隐藏").performClick()
         rule.waitUntil(5_000) { asked["SetAgentHidden"].orEmpty().isNotEmpty() }
         assertTrue(asked["SetAgentHidden"]!!.single().contains("\"hidden\":true"))
         deepseek { it.copy(hidden = true) }

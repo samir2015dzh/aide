@@ -201,7 +201,10 @@
       "qoder": "Qoder 的编码 Agent 命令行（qodercli）。",
       "codebuddy": "腾讯云官方的 CodeBuddy Code 编码 Agent。",
       "grok": "xAI 官方的 Grok 编码 Agent 命令行。"
-    }
+    },
+    "changeIn": "在 {{bot}} 设置里改",
+    "changeScope": "修改能用的范围",
+    "changeInNote": "它的默认模型、项目、暂停和隐藏都在那里改。"
   },
   "erased": {
     "done": "Aide 已全部清空",

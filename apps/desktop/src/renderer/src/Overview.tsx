@@ -33,7 +33,7 @@ export function Overview() {
           {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
           <Attention now={now} />
           <section aria-label={t("map.title")}>
-            <LinkMap pick={pick} onPick={setPick} now={now} usage={usage} />
+            <LinkMap pick={pick} onPick={setPick} now={now} />
           </section>
           <div id="ov-working">
             <Working pick={pick} onClear={() => setPick("")} />

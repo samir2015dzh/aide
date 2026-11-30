@@ -734,20 +734,17 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
   }
 });
 
-test("工单 #177: 检查器快捷键在 1280px 任务列旁可开、概览重试双击只发一次、全部对话浮层关闭交还焦点且 Esc 不越层", async () => {
+test("工单 #177/#193: 1280px 任务列旁没有第二份会话列表（快捷键也不叫出）、概览重试双击只发一次、全部对话浮层关闭交还焦点且 Esc 不越层", async () => {
   const command = (c: string) =>
     app.evaluate((_, c) => (globalThis as unknown as { aideTest: { mainWindow(): { webContents: { send(ch: string, c: string): void } } } }).aideTest.mainWindow().webContents.send("command", c), c);
 
-  // #2：1280px、左侧任务列展开时会话列表已退让；菜单与快捷键的「显示检查器」照样把它叫出来（覆层），再按一次收起
+  // #2, 工单 #193：1280px、左侧任务列展开时任务列就是会话列表，右侧不再有第二份，也没有它的开关；快捷键不叫出它
   await sessionList(page);
   await page.locator(".srow", { has: page.locator(".stitle", { hasText: titles.bigIdle }) }).first().click();
   await expect(page.locator(".ctitle h2")).toHaveText(titles.bigIdle);
-  const infoBtn = page.locator(".ctool").getByRole("button", { name: "会话列表" });
-  await expect(infoBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".ctool").getByRole("button", { name: "会话列表" })).toHaveCount(0);
   await command("toggleInspector");
-  await expect(infoBtn).toHaveAttribute("aria-pressed", "true");
-  await command("toggleInspector");
-  await expect(infoBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("complementary", { name: "会话列表" })).toHaveCount(0);
 
   // #3：概览「重试」双击，等回音期间按钮不可点，「继续」只发一次
   await navTo(page, /^概览/);

@@ -12,6 +12,7 @@ import { Dialog } from "./markdown/Dialog";
  * The session's review (docs/session-insights.md), which its machine works
  * out from the session's events when asked: shown as the Markdown that goes
  * into a delivery record, to copy whole, or just the better prompt it suggests.
+ * One row of the settings' list of links (工单 #193), not a section of its own.
  */
 export function Insights({ s }: { s: Session }) {
   const { t } = useTranslation("session");
@@ -19,16 +20,11 @@ export function Insights({ s }: { s: Session }) {
   const [shown, setShown] = useState<SessionInsights>();
   const open = () => st.run(async () => setShown(await local.getSessionInsights({ sessionId: s.sessionId })));
   return (
-    <aside className="insp" aria-label={t("insights.title")}>
-      <h3 className="insp-h">{t("insights.title")}</h3>
-      <ul className="insp-facts">
-        <li>
-          <button className="insp-pick" onClick={open}>
-            <Icon name="checklist" />
-            <span>{t("insights.show")}</span>
-          </button>
-        </li>
-      </ul>
+    <li>
+      <button className="insp-pick" onClick={open}>
+        <Icon name="checklist" />
+        <span>{t("insights.show")}</span>
+      </button>
       {shown && (
         <Dialog label={t("insights.title")} width={760} onClose={() => setShown(undefined)}>
           <div className="insights">
@@ -41,6 +37,6 @@ export function Insights({ s }: { s: Session }) {
           </div>
         </Dialog>
       )}
-    </aside>
+    </li>
   );
 }

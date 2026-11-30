@@ -7,20 +7,9 @@ import { Icon } from "../icons";
 import { useStore } from "../store";
 import { confirmRollback } from "./actions";
 
-/**
- * Per-turn workspace checkpoints stored under hidden git refs (工单 #113).
- * Shows each turn's checkpoint (turn number, timestamp, diff summary), allows
- * paired conversation + workspace rollback ("回到这个点") when supported by
- * the provider, explains explicitly when disabled (non-git / in-place) or
- * refused (provider lacks conversation rollback), and lets the owner clear
- * retained checkpoints manually.
- */
-export function Checkpoints({ s }: { s: Session }) {
-  const { t } = useTranslation("session");
-  const st = useStore();
+/** The session's checkpoints as its machine lists them, read again as its turns end; undefined until they come. */
+export function useCheckpoints(s: Session): [ListCheckpointsResponse | undefined, (d: ListCheckpointsResponse) => void] {
   const [data, setData] = useState<ListCheckpointsResponse>();
-  const [busy, setBusy] = useState(false);
-
   const load = useCallback(() => {
     let active = true;
     local.listSessionCheckpoints({ sessionId: s.sessionId }).then(
@@ -31,8 +20,42 @@ export function Checkpoints({ s }: { s: Session }) {
       active = false;
     };
   }, [s.sessionId]);
-
   useEffect(() => load(), [load, s.progress?.turnCount, s.status]);
+  return [data, setData];
+}
+
+/** Nothing to show of them but one line (none yet, or none kept here): a row of the settings' list, not a section (工单 #193). */
+export function checkpointsLine(data: ListCheckpointsResponse | undefined): boolean {
+  return !!data && (!data.enabled || (data.checkpoints.length === 0 && (data.canRollback || !data.rollbackRefusedReason)));
+}
+
+/** That one line, as a row of the settings' list. */
+export function CheckpointsLine({ data }: { data: ListCheckpointsResponse }) {
+  const { t } = useTranslation("session");
+  return (
+    <li>
+      <Icon name="clock" />
+      {data.enabled ? (
+        <span className="dim" title={t("checkpoints.empty")}>{t("checkpoints.empty")}</span>
+      ) : (
+        <span className="dim" data-testid="checkpoints-disabled" title={data.disabledReason || t("checkpoints.disabled")}>{data.disabledReason || t("checkpoints.disabled")}</span>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Per-turn workspace checkpoints stored under hidden git refs (工单 #113).
+ * Shows each turn's checkpoint (turn number, timestamp, diff summary), allows
+ * paired conversation + workspace rollback ("回到这个点") when supported by
+ * the provider, explains explicitly when refused (provider lacks conversation
+ * rollback), and lets the owner clear retained checkpoints manually. Disabled
+ * (non-git / in-place) or none yet is one line in the settings' list instead.
+ */
+export function Checkpoints({ s, data, setData }: { s: Session; data: ListCheckpointsResponse; setData: (d: ListCheckpointsResponse) => void }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
 
   const lastTurn = s.progress?.turnCount ?? 0;
   const idle = s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED;
@@ -53,11 +76,6 @@ export function Checkpoints({ s }: { s: Session }) {
   return (
     <aside className="insp" aria-label={t("checkpoints.title")}>
       <h3 className="insp-h">{t("checkpoints.title")}</h3>
-      {!data ? (
-        <p className="dim">{t("checkpoints.loading")}</p>
-      ) : !data.enabled ? (
-        <p className="dim" data-testid="checkpoints-disabled">{data.disabledReason || t("checkpoints.disabled")}</p>
-      ) : (
         <>
           {!data.canRollback && data.rollbackRefusedReason && (
             <p className="dim" data-testid="checkpoints-refused">{data.rollbackRefusedReason}</p>
@@ -111,7 +129,6 @@ export function Checkpoints({ s }: { s: Session }) {
             )}
           </div>
         </>
-      )}
     </aside>
   );
 }

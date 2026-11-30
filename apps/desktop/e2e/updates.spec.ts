@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { clickToClose, launch, snap, sessionList } from "./app";
+import { clickToClose, launch, openFromSearch, snap, sessionList } from "./app";
 import { installer, restartInstaller, type Hook } from "./install-app";
 
 test.skip(process.platform !== "darwin", "macOS updates");
@@ -276,8 +276,8 @@ test("a restart restores the selected session, layout and unfinished answer", as
     // Wide enough for the info card beside the conversation, so that its button hides the card for good (the
     // layout's choice, kept) rather than only for now (a peek, not kept): CI's small display leaves no room.
     await instance.page.setViewportSize({ width: 1440, height: 860 });
-    const list = (await sessionList(instance.page));
-    await list.getByRole("listitem").filter({ hasText: "选颜色" }).click();
+    // From the search: beside the task column the session has no list of its own to hide (工单 #193).
+    await openFromSearch(instance.page, "选颜色");
     await instance.page.getByRole("radio", { name: /蓝/ }).click();
     await instance.page.getByRole("textbox", { name: "你的回答" }).fill("Keep this unfinished answer");
     await instance.page.getByRole("button", { name: "会话列表" }).click();

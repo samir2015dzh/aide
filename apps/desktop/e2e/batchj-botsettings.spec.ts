@@ -21,7 +21,7 @@ async function height(name: string, scroller: Locator) {
 /** What a bot's page must not have any more: no setting of any kind (工单 #97). */
 async function noSettings(bot: Locator) {
   for (const name of ["名字和头像", "类别", "暂停", "接入凭据", "能用什么", "项目与管理"]) await expect(bot.getByRole("region", { name, exact: true })).toHaveCount(0);
-  for (const name of ["名字和头像", "名字和头像…", "类别", "从 Aide 里移除…", "断开…", "修改能用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
+  for (const name of ["名字和头像", "名字和头像…", "类别", "从列表中隐藏…", "断开…", "修改能用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(bot.getByRole("switch")).toHaveCount(0);
 }
 
@@ -51,12 +51,15 @@ test("a coding agent's page has no settings; its settings page has each once, an
 
   // Its settings: each there once.
   const settings = await openSettings(page, bot, "DSH");
-  for (const name of ["连接", "能用什么", "类别", "名字和头像", "项目与管理", "暂停", "从 Aide 里移除…"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
+  // Its projects once, in one block with adding and its scope (工单 #193): no 项目 row above, no heading over a heading.
+  for (const name of ["连接", "能用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏…"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
+  await expect(settings.getByRole("region", { name: "项目与管理", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("region", { name: "能用什么" })).not.toContainText("项目");
   await expect(settings.getByText("名字和头像", { exact: true })).toHaveCount(1);
   await expect(settings.getByRole("button", { name: /名字和头像|给它起名字/ })).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "能用什么" })).toContainText("owner-mac（它在这台上运行）");
-  await expect(settings.getByRole("button", { name: "修改能用的范围" })).toBeVisible();
-  await expect(settings.getByRole("button", { name: "添加项目…" })).toBeVisible();
+  await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改能用的范围" })).toBeVisible();
+  await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "添加项目…" })).toBeVisible();
   // Its kind, the app's own picker (its look waits on the Fluent design, 工单 #107).
   await expect(settings.getByRole("button", { name: "类别" })).toHaveText(/自动判断 · 本机编码 Agent/);
   await height("dsh-settings", settings.locator(".bset"));
@@ -100,11 +103,12 @@ test("a coding agent's page has no settings; its settings page has each once, an
   await again.getByRole("button", { name: "恢复", exact: true }).click();
   await expect(again.locator(".bot-pill")).not.toHaveText("已暂停", { timeout: 30_000 });
 
-  // Removed from Aide there: asked first, then gone from the roster, and the window back on the overview.
-  await again.getByRole("button", { name: "从 Aide 里移除…" }).click();
+  // Hidden from the list there (named so everywhere, 工单 #193): asked first, then gone from the roster, and the window
+  // back on the overview.
+  await again.getByRole("button", { name: "从列表中隐藏…" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet).toContainText("把 深思 从 Aide 里移除？");
-  await sheet.getByRole("button", { name: "移除", exact: true }).click();
+  await expect(sheet).toContainText("把 深思 从列表中隐藏？");
+  await sheet.getByRole("button", { name: "隐藏", exact: true }).click();
   await expect(mac.getByRole("button", { name: /^深思/ })).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
 });
@@ -121,7 +125,8 @@ test("a personal agent's page has no grant card; its settings have its grant, it
 
   const settings = await openSettings(page, bot, "Muse");
   const grant = settings.getByRole("region", { name: "接入凭据" });
-  await expect(grant).toContainText("能用什么");
+  // Its heading heads the grant's rows: no second heading right under it (工单 #193).
+  await expect(grant.getByText("能用什么", { exact: true })).toHaveCount(0);
   await expect(grant).toContainText("有效期");
   await expect(grant.getByRole("button", { name: "类别" })).toBeVisible();
   await expect(grant.getByRole("switch", { name: "执行命令" })).toBeVisible();
@@ -203,6 +208,13 @@ test("the overview and 任务动态 are first in the sidebar; a task's state the
     // Each of its groups as the feed ranks it: waiting / needs a look first.
     await expect(board.getByRole("region").first()).toHaveAccessibleName("等待 / 要看一眼");
     if (name === "bot") await height("bot-page board", board);
+    // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
+    if (name === "Gemini CLI") {
+      const gemini = page.getByRole("region", { name, exact: true });
+      await expect(gemini.locator(".conv-head")).toContainText("写第一条");
+      await expect(gemini.getByText(/还没有任务/)).toHaveCount(0);
+      await expect(gemini.getByRole("list", { name: "对话" }).locator(".bot-empty")).toHaveCount(0);
+    }
     await snap(page, `after-${name === "bot" ? "bot" : "gemini"}-page`);
   }
   // Every row on 任务动态 is on one of the boards: Gemini CLI's (the agent doing all the world's work) has them all.

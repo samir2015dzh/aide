@@ -47,7 +47,6 @@ class BatchGTest {
         assertEquals(NotReady.UNKNOWN, workClaude.state.why)
         val c = botCounts(r.all)
         assertEquals(Triple(1, 3, 4), Triple(c.ready, c.unknown, c.total))
-        assertEquals("可用 1 · 未知 3 · 共 4", c.text)
     }
 
     @Test

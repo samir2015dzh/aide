@@ -27,15 +27,17 @@ test("Claude Code's command line signed in from this Mac's page, no terminal", a
   const { app, page } = await launch();
   const { machines } = await api<{ machines: { machineId: string; local?: boolean }[] }>(page, "ListMachines");
   const settings = await openSettings(app, page, `machines/${machines.find((m) => m.local)!.machineId}`);
-  const row = settings.getByRole("list", { name: "编码 Agent" }).getByRole("group", { name: "Claude Code 命令行" });
-  await expect(row).toContainText("未登录", { timeout: 30_000 });
-  await expect(row).toContainText("会在这台电脑上打开浏览器");
+  // Its command line alone is its one entry: the state is the entry's, the row under it what it adds (工单 #193).
+  const entry = settings.getByRole("list", { name: "编码 Agent" }).getByRole("listitem", { name: "Claude Code" });
+  const row = entry.getByRole("group", { name: "Claude Code 命令行" });
+  await expect(entry).toContainText("未登录", { timeout: 30_000 });
+  await expect(row).toContainText("给出登录地址");
   await snap(settings, "batche-login-before");
   await row.getByRole("button", { name: "在这台电脑上登录" }).click();
-  await expect(row).toContainText("正在登录…");
+  await expect(entry).toContainText("正在登录…");
   await expect(row.getByRole("button", { name: "取消登录" })).toBeVisible();
   await snap(settings, "batche-login-waiting");
-  await expect(row).toContainText("已登录", { timeout: 30_000 });
+  await expect(entry).toContainText("已登录", { timeout: 30_000 });
   await snap(settings, "batche-login-done");
   await app.close();
 });

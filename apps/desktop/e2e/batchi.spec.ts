@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { launch, sessionList, snap } from "./app";
+import { launch, navTo, openFromSearch, sessionList, snap } from "./app";
 
 // 批 I, the session page (工单 #90–#92): its right side lists the sessions to switch to, by project, its settings in a
 // menu; the box to write in is Claude's — + for images, files and audio, / for commands, what it runs with under it —
@@ -31,6 +31,11 @@ test("the session page: its sessions by project to switch to, its settings in a 
   await page.setViewportSize({ width: 1440, height: 860 });
   await start(page, "say 右栏");
   const list = page.getByRole("complementary", { name: "会话列表" });
+  // Beside the task column it was started from, that column is the list (工单 #193); opened from the search, its own.
+  await expect(list).toHaveCount(0);
+  await navTo(page, /^概览/);
+  await openFromSearch(page, "say 右栏");
+  await expect(page.getByRole("heading", { name: "say 右栏" })).toBeVisible();
   await expect(list).toBeVisible();
   // At the top a new session, and which project folder's sessions to show; nothing else stays there.
   await expect(list.getByRole("button", { name: "新会话" })).toBeVisible();
@@ -58,7 +63,7 @@ test("the session page: its sessions by project to switch to, its settings in a 
   const menu = page.getByRole("dialog", { name: "会话设置" });
   await expect(card.getByRole("listitem")).toHaveText([/你 发起$/, "Gemini CLI 执行", /这台/, "demo", /^aide\//]);
   await expect(card.getByRole("button", { name: "机器设置" })).toBeVisible();
-  await expect(menu.getByRole("complementary", { name: "复盘" }).getByRole("button", { name: "复盘这个任务" })).toBeVisible();
+  await expect(menu.getByRole("complementary", { name: "更多" }).getByRole("button", { name: "复盘这个任务" })).toBeVisible();
   await snap(page, "batchi-session-settings");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

@@ -134,7 +134,7 @@ export async function answerMenu(app: ElectronApplication, id: string) {
 }
 
 
-export { navTo, sessionList } from "./sessions";
+export { navTo, openFromSearch, sessionList } from "./sessions";
 
 /** Measure after navigation's column transition and the map's resize delivery. */
 export async function mapHeight(map: Locator): Promise<number> {

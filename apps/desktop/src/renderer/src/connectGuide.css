@@ -28,6 +28,12 @@
 .cg-status.unconfirmed>i{background:var(--l3)}
 .cg-status.signIn>i,.cg-status.appOnly>i{background:var(--orange)}
 .cg-status.broken>i,.cg-status.missing>i{background:var(--red)}
+/* When the machine last checked, once for the line (工单 #193), beside Check Again. */
+.cg-when{flex:none;font-size:11px;color:var(--l3)}
+/* What the machine's rows add under the status line: DSH's models, the sign-in button, Claude Desktop, DSH's plugin. */
+.cg-conn{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.cg-more{margin:8px 14px 0}
+.cg-conn>.conn-note,.cg-conn>.conn-lacks,.cg-conn>.conn-fix{padding:0 14px}
 .cg-box{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--win2);border-radius:var(--r-card)}
 .cg-box>p{margin:0}
 .cg-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
