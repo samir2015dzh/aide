@@ -21,6 +21,7 @@ import { Picker, type PickerOption } from "../Picker";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
+import { confirmDelete } from "../Sidebar";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./Composer";
 import { ComposerTelemetry } from "./ComposerTelemetry";
 import { OwnSession, OwnSessions } from "./OwnSessions";
@@ -473,6 +474,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const attach = useAttachments();
   const [showArchived, setShowArchived] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  // How deleting an archived conversation went, said in the list it was deleted from (工单 #199), until it closes.
+  const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string } | null>(null);
+  useEffect(() => {
+    if (!listOpen) setListNote(null);
+  }, [listOpen]);
   const totalConvs = convs.open.length + convs.archived.length + convs.others.length;
   const stuck = current ? stuckWhy(current, st.projects, m) : undefined;
   const fresh = !current || paramsChanged(current, params, a?.models);
@@ -514,6 +520,15 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       (res) => setState({ kind: "done", text: t(!on ? "conv.unarchived" : res.session?.workspaceKept ? "conv.archivedKept" : "conv.archived", { title: displayTitle(s) }) }),
       (e) => setState({ kind: "error", text: errorText(e) }),
     );
+  // Only an archived conversation is deleted here (工单 #199: archive first, then delete), once confirmed, for good:
+  // its record, events and turns go from the machine (Sessions.Delete), its diff notes from this computer.
+  const remove = (s: Session) => {
+    const title = displayTitle(s);
+    setListNote(null);
+    confirmDelete(st, s, (failed) =>
+      setListNote(failed === undefined ? { tone: "done", text: t("conv.deleted", { title }) } : { tone: "error", text: t("conv.deleteFailed", { title, why: failed }) }),
+    );
+  };
   // What the next message does, said over the box before it is sent.
   const why = !usable
     ? { text: t("bots.cantSend", { word: b.state.word, line: b.state.line }), tone: "warn" as const }
@@ -615,6 +630,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         <button className="tb" title={t(archived ? "conv.unarchive" : "conv.archive")} aria-label={t(archived ? "conv.unarchive" : "conv.archive")} onClick={() => void archive(s, !archived)}>
           <Icon name={archived ? "unarchive" : "archive"} />
         </button>
+        {archived && (
+          <button className="tb conv-del" title={t("conv.delete")} aria-label={t("conv.delete")} onClick={() => remove(s)}>
+            <Icon name="trash" />
+          </button>
+        )}
       </div>
     );
   };
@@ -641,6 +661,8 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
     if (!listOpen) return;
     const outside = (e: MouseEvent) => {
       const el = e.target as Node;
+      // A sheet over the page (deleting's confirmation, 工单 #199) is not outside: the list stays to say how it went.
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (!flyoutRef.current?.contains(el) && !allBtnRef.current?.contains(el)) setListOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
@@ -716,6 +738,12 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
               </button>
             )}
             {showArchived && convs.archived.map((s) => row(s, true))}
+            {listNote && (
+              <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
+                <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
+                {listNote.text}
+              </div>
+            )}
             {convs.others.length > 0 && <div className="conv-group static">{t("conv.others")}</div>}
             {convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
             <OwnSessions b={b} m={m} />

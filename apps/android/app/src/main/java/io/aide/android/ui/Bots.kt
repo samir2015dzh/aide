@@ -317,6 +317,9 @@ class Conversation(val botKey: String) {
     var params by mutableStateOf<ConvParams?>(null)
     var state by mutableStateOf<ComposerState>(ComposerState.Idle)
     var showArchived by mutableStateOf(false)
+    /** The archived conversation asked to be deleted (工单 #199), and how deleting went, said under the list (failed or not). */
+    var deleting by mutableStateOf<Session?>(null)
+    var deleteNote by mutableStateOf<Pair<Boolean, String>?>(null)
 }
 
 @Composable
@@ -364,13 +367,23 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                 Box(Modifier.groupRow(i, rows.size)) {
                     ConversationRow(s, s.sessionId == cur?.sessionId, world, onChoose = { c.chosen = s.sessionId; model.chooseConversation(b.key, s.sessionId) }, onOpen = { openSession(s.sessionId) }, onArchive = {
                         scope.launch { model.archive(s, s.status != SessionStatus.ARCHIVED)?.let { why -> c.state = ComposerState.Failed(why) } }
-                    })
+                    }, onDelete = if (s.status == SessionStatus.ARCHIVED) ({ c.deleteNote = null; c.deleting = s }) else null)
                 }
             } }
             if (convs.archived.isNotEmpty()) Text(
                 if (c.showArchived) t("Hide archived", "收起已归档") else t("Archived (${convs.archived.size})", "已归档（${convs.archived.size}）"),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { c.showArchived = !c.showArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
             )
+            // How deleting an archived one went, here where it was deleted (工单 #199).
+            c.deleteNote?.let { (failed, text) ->
+                Text(text, style = MaterialTheme.typography.bodySmall, color = if (failed) Warning else Positive, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
+            c.deleting?.let { s ->
+                DeleteConversationDialog(model, s, cancel = { c.deleting = null }) { why ->
+                    c.deleting = null
+                    c.deleteNote = if (why == null) false to t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else true to t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why")
+                }
+            }
             if (convs.others.isNotEmpty()) {
                 SectionHeader(t("Handed to it by other agents", "别的 agent 派给它的"), count = convs.others.size)
                 Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
@@ -383,8 +396,38 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
     }
 }
 
+/**
+ * Deleting an archived conversation (工单 #199), asked first: it goes for good, with what was said in it; the work it
+ * did stays on its branch. Only the archived have it: an open one is archived first.
+ */
 @Composable
-private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit) {
+private fun DeleteConversationDialog(model: AppModel, s: Session, cancel: () -> Unit, done: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val title = displayTitle(s)
+    IosAlert(
+        onDismissRequest = { if (!busy) cancel() },
+        title = t("Delete “$title”?", "删除「$title」？"),
+        message = if (s.branch.isNotEmpty()) t(
+            "Its record and conversation will be permanently deleted; this can’t be undone. The agent’s changes remain on branch ${s.branch}.",
+            "任务记录和对话会被永久删除，无法恢复。Agent 做的改动仍保留在分支 ${s.branch} 上。",
+        ) else t("Its record and conversation will be permanently deleted; this can’t be undone.", "任务记录和对话会被永久删除，无法恢复。"),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !busy, onClick = cancel),
+            AlertAction(if (busy) t("Deleting…", "正在删…") else t("Delete", "删除"), AlertRole.Destructive, enabled = !busy) {
+                busy = true
+                scope.launch {
+                    val why = model.deleteConversation(s)
+                    busy = false
+                    done(why)
+                }
+            },
+        ),
+    )
+}
+
+@Composable
+private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().background(if (current) aide.fill else Color.Transparent).rowPress(onChoose).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -395,6 +438,7 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
         }
         TextLink(t("Open", "打开"), onOpen)
         TextLink(if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onArchive)
+        if (onDelete != null) TextLink(t("Delete", "删除"), onDelete)
     }
 }
 

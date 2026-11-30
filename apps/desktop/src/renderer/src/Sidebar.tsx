@@ -15,7 +15,7 @@ import { forgetNotes } from "./diffNotes";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { keys } from "./platform";
-import { useNow, useStore, type Store } from "./store";
+import { errorText, useNow, useStore, type Store } from "./store";
 import { ConnectLink, StateText, useStateView } from "./components";
 import { SidebarRoster } from "./bots/Bots";
 
@@ -52,8 +52,12 @@ export function unarchive(st: Store, s: Session) {
   st.run(() => local.unarchiveSession({ sessionId: s.sessionId }));
 }
 
-/** Delete, once confirmed: what goes for good, what stays (the branch), and that a turn in progress is interrupted. */
-export function confirmDelete(st: Store, s: Session) {
+/**
+ * Delete, once confirmed: what goes for good, what stays (the branch), and that a turn in progress is interrupted.
+ * With inPlace (工单 #199: the archived conversations' list), how it went is said there, not in a toast: inPlace() once
+ * deleted, inPlace(why) when it wasn't.
+ */
+export function confirmDelete(st: Store, s: Session, inPlace?: (failed?: string) => void) {
   const title = displayTitle(s);
   const message = [
     i18n.t(s.branch ? "common:sessionMenu.deleteMessage" : "common:sessionMenu.deleteMessageNoBranch", { branch: s.branch }),
@@ -66,8 +70,11 @@ export function confirmDelete(st: Store, s: Session) {
       title: i18n.t("common:sessionMenu.deleteTitle", { title }),
       message,
       button: i18n.t("common:sessionMenu.deleteButton"),
-      run: () => local.deleteSession({ sessionId: s.sessionId }).then(() => forgetNotes(s.sessionId)),
-      done: i18n.t("common:sessionMenu.deleted", { title }),
+      run: () => {
+        const deleted = local.deleteSession({ sessionId: s.sessionId }).then(() => forgetNotes(s.sessionId));
+        return inPlace ? deleted.then(() => inPlace(), (e) => inPlace(errorText(e))) : deleted;
+      },
+      done: inPlace ? undefined : i18n.t("common:sessionMenu.deleted", { title }),
     },
   });
 }

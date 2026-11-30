@@ -746,7 +746,10 @@
     "countHint": "当前展示 {{shown}} 条，共 {{total}} 条（{{detail}}）",
     "partOpen": "{{count}} 条未归档",
     "partArchived": "{{count}} 条已归档",
-    "partOthers": "{{count}} 条由其它 agent 派发"
+    "partOthers": "{{count}} 条由其它 agent 派发",
+    "delete": "删除",
+    "deleted": "已删除「{{title}}」",
+    "deleteFailed": "没删掉「{{title}}」：{{why}}"
   },
   "link": {
     "reconnecting": "与这台电脑上 Aide 后台的连接中断，正在重连…"

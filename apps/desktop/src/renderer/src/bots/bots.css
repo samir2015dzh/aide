@@ -170,6 +170,11 @@
 .conv-group{display:flex;align-items:center;gap:6px;margin-top:10px;padding:6px 10px;border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--l2);text-align:left}
 .conv-group .shut{transform:rotate(-90deg)}
 .conv-group.static{cursor:default}
+/* Deleting an archived conversation (工单 #199): the bin in red under the pointer, and how it went, in the list. */
+.conv-row .tb.conv-del:hover{color:var(--red-t)}
+.conv-note{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:6px 10px;border-radius:var(--radius-control);font-size:12.5px;background:var(--green-bg);color:var(--l1)}
+.conv-note.done .ic{color:var(--green)}
+.conv-note.error{background:var(--red-bg);color:var(--red-t)}
 
 .room-away{display:flex;align-items:center;gap:8px;margin:10px 24px 0;padding:8px 12px;border-radius:var(--radius-card);background:var(--orange-bg);color:var(--orange-t);font-size:12.5px}
 .room-rename{width:min(320px,50vw);height:32px;font-size:16px}

@@ -764,7 +764,10 @@
     "countHint": "Showing {{shown}} of {{total}} ({{detail}})",
     "partOpen": "{{count}} open",
     "partArchived": "{{count}} archived",
-    "partOthers": "{{count}} handed over"
+    "partOthers": "{{count}} handed over",
+    "delete": "Delete",
+    "deleted": "Deleted “{{title}}”",
+    "deleteFailed": "Couldn’t delete “{{title}}”: {{why}}"
   },
   "link": {
     "reconnecting": "The link to Aide on this computer broke: reconnecting…"
