@@ -330,10 +330,11 @@ func (l *localService) SetAgentDefaults(ctx context.Context, req *localv1.SetAge
 }
 
 // CheckAgents checks a machine's coding agents again: another machine end
-// to end, waiting for it; this device's own in the background.
+// to end, waiting for it; this device's own in the background unless a
+// single agent was requested synchronously (工单 #217).
 func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgentsRequest) (*localv1.CheckAgentsResponse, error) {
 	if req.MachineId != "" && (l.o().local() == nil || l.o().local().MachineID() != req.MachineId) {
-		return &localv1.CheckAgentsResponse{}, l.o().RecheckAgents(ctx, req.MachineId, req.RescanHidden)
+		return &localv1.CheckAgentsResponse{}, l.o().RecheckAgents(ctx, req.MachineId, req.RescanHidden, req.Agent)
 	}
 	m, ok, err := l.o().onlyMachine()
 	if !ok {
@@ -344,6 +345,9 @@ func (l *localService) CheckAgents(ctx context.Context, req *localv1.CheckAgents
 	}
 	if err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(req.Agent) != "" {
+		return &localv1.CheckAgentsResponse{}, m.CheckAgentsSync(ctx, req.RescanHidden, req.Agent)
 	}
 	if req.RescanHidden {
 		m.RescanAgents()
@@ -388,6 +392,25 @@ func (l *localService) SetAgentClientName(ctx context.Context, req *localv1.SetA
 	err := l.o().SetAgentClientName(ctx, req.MachineId, req.Agent, req.ClientName)
 	l.o().wrote(ctx, err, false, req.MachineId)
 	return &localv1.SetAgentClientNameResponse{}, err
+}
+
+// SetAgentKickoffPack enables or disables the startup workspace snapshot and
+// behavior guidance pack for an agent on a machine (工单 #209).
+func (l *localService) SetAgentKickoffPack(ctx context.Context, req *localv1.SetAgentKickoffPackRequest) (*localv1.SetAgentKickoffPackResponse, error) {
+	if req.Agent == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which coding agent?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetAgentKickoffPack{SetAgentKickoffPack: &identityv1.SetAgentKickoffPack{Agent: req.Agent, Enabled: req.Enabled}}
+			})
+		}
+		return &localv1.SetAgentKickoffPackResponse{}, err
+	}
+	err := l.o().SetAgentKickoffPack(ctx, req.MachineId, req.Agent, req.Enabled)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetAgentKickoffPackResponse{}, err
 }
 
 // SetAgentPaused pauses a coding agent on a machine, or resumes it.
@@ -562,6 +585,33 @@ func (l *localService) ReadAntigravitySession(ctx context.Context, req *localv1.
 		return m.ReadAntigravitySession(&machinev1.ReadAntigravitySessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View})
 	}
 	return l.o().ReadAntigravitySession(ctx, req)
+}
+
+func (l *localService) SearchAntigravitySessions(ctx context.Context, req *localv1.SearchAntigravitySessionsRequest) (*localv1.SearchAntigravitySessionsResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyThisMachine(m, req.MachineId)
+		}
+		if err != nil {
+			return nil, err
+		}
+		res := m.SearchAntigravitySessions(&machinev1.SearchAntigravitySessionsRequest{
+			Query: req.Query,
+			Scope: req.Scope,
+			Limit: req.Limit,
+		})
+		info := m.Info()
+		out := &localv1.SearchAntigravitySessionsResponse{}
+		for _, h := range res.Hits {
+			out.Hits = append(out.Hits, &localv1.AntigravitySearchHitEntry{
+				MachineId:   info.MachineId,
+				MachineName: info.MachineName,
+				Hit:         h,
+			})
+		}
+		return out, nil
+	}
+	return l.o().SearchAntigravitySessions(ctx, req)
 }
 
 // ListAutomations, SaveAutomation, DeleteAutomation and RunAutomation (工单
@@ -888,6 +938,57 @@ func (l *localService) SetProjectPermission(ctx context.Context, req *localv1.Se
 	return &localv1.SetProjectPermissionResponse{}, err
 }
 
+func (l *localService) SetProjectAutoAllow(ctx context.Context, req *localv1.SetProjectAutoAllowRequest) (*localv1.SetProjectAutoAllowResponse, error) {
+	if req.ProjectId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which project?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetProjectAutoAllow{SetProjectAutoAllow: &identityv1.SetProjectAutoAllow{ProjectId: req.ProjectId, AcpAutoAllow: req.AcpAutoAllow}}
+			})
+		}
+		return &localv1.SetProjectAutoAllowResponse{}, err
+	}
+	err := l.o().SetProjectAutoAllow(ctx, req)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetProjectAutoAllowResponse{}, err
+}
+
+func (l *localService) GetProjectIgnore(ctx context.Context, req *localv1.GetProjectIgnoreRequest) (*machinev1.GetProjectIgnoreResponse, error) {
+	if req.ProjectId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which project?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyThisMachine(m, req.MachineId)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return m.GetProjectIgnore(req.ProjectId)
+	}
+	return l.o().GetProjectIgnore(ctx, req)
+}
+
+func (l *localService) SetProjectIgnore(ctx context.Context, req *localv1.SetProjectIgnoreRequest) (*machinev1.SetProjectIgnoreResponse, error) {
+	if req.ProjectId == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which project?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyThisMachine(m, req.MachineId)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return m.SetProjectIgnore(req.ProjectId, req.Content)
+	}
+	res, err := l.o().SetProjectIgnore(ctx, req)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return res, err
+}
+
 func (l *localService) RemoveProject(ctx context.Context, req *localv1.RemoveProjectRequest) (*localv1.RemoveProjectResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err == nil {
@@ -1051,6 +1152,63 @@ func (l *localService) SetSessionMode(ctx context.Context, req *sessionv1.SetSes
 	return &localv1.SessionResponse{Session: sess}, nil
 }
 
+func (l *localService) SetSessionAutoAllow(ctx context.Context, req *sessionv1.SetSessionAutoAllowRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetSessionAutoAllow(ctx, req.SessionId, req.AcpAutoAllow))
+	}
+	return sessionResponse(l.o().SetSessionAutoAllow(ctx, req))
+}
+
+func (l *localService) RescueSession(ctx context.Context, req *localv1.RescueSessionRequest) (*localv1.SessionResponse, error) {
+	ask := &sessionv1.RescueSessionRequest{
+		SessionId:      req.SessionId,
+		Prompt:         req.Prompt,
+		Model:          req.Model,
+		IdempotencyKey: req.IdempotencyKey,
+		Title:          req.Title,
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.Rescue(ctx, ask))
+	}
+	return sessionResponse(l.o().RescueSession(ctx, ask))
+}
+
+func (l *localService) WarmSessionCache(ctx context.Context, req *sessionv1.WarmSessionCacheRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.WarmSessionCache(ctx, req.SessionId))
+	}
+	return sessionResponse(l.o().WarmSessionCache(ctx, req))
+}
+
+func (l *localService) SetSessionAutoWarmup(ctx context.Context, req *sessionv1.SetSessionAutoWarmupRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetSessionAutoWarmup(ctx, req.SessionId, req.AutoWarmup))
+	}
+	return sessionResponse(l.o().SetSessionAutoWarmup(ctx, req))
+}
+
+func (l *localService) GetSessionStats(ctx context.Context, req *sessionv1.GetSessionStatsRequest) (*sessionv1.AntigravitySessionStats, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.SessionStats(ctx, req.SessionId)
+	}
+	return l.o().GetSessionStats(ctx, req.SessionId)
+}
+
 func (l *localService) ReadAttachment(ctx context.Context, req *sessionv1.ReadAttachmentRequest) (*sessionv1.ReadAttachmentResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
@@ -1187,7 +1345,14 @@ func (l *localService) RollbackSession(ctx context.Context, req *localv1.Rollbac
 }
 
 func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {
-	fork := &sessionv1.ForkSessionRequest{SessionId: req.SessionId, Turn: req.Turn, Prompt: req.Prompt, IdempotencyKey: req.IdempotencyKey, Title: req.Title}
+	fork := &sessionv1.ForkSessionRequest{
+		SessionId:      req.SessionId,
+		Turn:           req.Turn,
+		Prompt:         req.Prompt,
+		IdempotencyKey: req.IdempotencyKey,
+		Title:          req.Title,
+		ShareWorkspace: req.ShareWorkspace,
+	}
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
 			return nil, err

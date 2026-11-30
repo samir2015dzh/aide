@@ -1,7 +1,7 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import {
-  applyWatch, codingAgentTitle, displayTitle, emptyWorld, filterNotices, noticeDiff, noticeSnapshots, pendingQuestion, questionAcks, quietSessions, roomNotices, roomSnapshots, t as coreT,
+  applyWatch, codingAgentTitle, displayTitle, emptyWorld, filterNotices, noticeDiff, noticeSnapshots, pendingQuestion, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, t as coreT,
   withKnownState, type NoticeSnapshot, type RoomSnapshot,
 } from "@aide/core";
 import { LocalService, type Client, type GetStatusResponse, type Machine } from "@aide/proto/local";
@@ -182,6 +182,15 @@ function noticeQuiet() {
   }
 }
 
+// Unattended silent quota burn alerts (工单 #215): told once per episode.
+const silentBurnTold = new Set<string>();
+function noticeSilentBurns() {
+  for (const b of silentBurnNotices(world.machines, silentBurnTold)) {
+    silentBurnTold.add(b.key);
+    post(`burn-${b.sessionId}`, b.title, b.body, `open:${b.sessionId}`);
+  }
+}
+
 // --- Following aided ---
 
 export function watch() {
@@ -218,7 +227,10 @@ export function watch() {
         else linkDown("relay", "app");
       }
       if (w.sessions !== before.sessions || w.machines !== before.machines) noticeSessions();
-      if (w.machines !== before.machines && !world.status?.machineOnly) noticeRooms();
+      if (w.machines !== before.machines && !world.status?.machineOnly) {
+        noticeRooms();
+        noticeSilentBurns();
+      }
       if (w !== before) changed();
     },
     down: (why, detail) => {

@@ -2,17 +2,24 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
-import { FailureKind, SessionLink, SessionStatus, type AttachmentInfo, type Failure, type Session, type SessionEvent, type ToolCall, type ToolResult } from "@aide/proto/session";
 import {
-  agoText, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn, failureAdvice, failureHeadline, groupSteps, isActive, isArchivable, isFailed,
-  interrupter, isInterruption, isInterruptible, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
-  turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText, type OutboxMessage, type Step,
+  FailureKind, SessionLink, SessionStatus,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+} from "@aide/proto/session";
+import {
+  agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
+  extractSessionChecklist, failureAdvice, failureHeadline, groupSteps, hasPermissionPresets, isActive, isArchivable, isFailed,
+  interrupter, isInterruption, isInterruptible, modeChoice, modeLabel, modelEfforts, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
+  turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
+  type OutboxMessage, type StageChecklist, type Step,
   modelSwitchHelps, retryableFailure, withContext,
   withCatalogModels,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
+import { consumeSessionJump, peekSessionJump, subscribeSessionJump } from "../agy/searchJump";
 import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
+import { formatCompactTokens } from "../composerTelemetry";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
@@ -20,9 +27,9 @@ import { archive, grantLabel, machineName, unarchive } from "../Sidebar";
 import { WritesTo } from "../MachineTag";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
-import { ComposerTelemetry } from "../bots/ComposerTelemetry";
+import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { modelOptions } from "../modelOptions";
-import { Picker } from "../Picker";
+import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SessionParams, sessionCommands } from "./compose";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
@@ -54,6 +61,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const who = mine ? t("chat.you") : grant;
   const running = isActive(s);
   const items = useMemo(() => groupSteps(transcript(events, running)), [events, running]);
+  const checklist = useMemo(() => extractSessionChecklist(events, draft), [events, draft]);
   const pictures = useMemo(() => shownPictures(events), [events]);
   const ends = useMemo(() => replyEnds(items, running), [items, running]);
   const live = isInterruptible(s);
@@ -64,9 +72,10 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const agentCaps = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent)?.capabilities;
   const canRollback = agentCaps ? agentCaps.rollback : true;
   const rollable = canRollback && s.workspace !== Workspace.IN_PLACE && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
-  // Each turn's prompt can also fork a new session from before it, the session left as it is: any time, even while a
-  // turn runs (from the turns completed), as a fork starts a fresh conversation of its own (not in place: no snapshots).
-  const forkable = s.workspace !== Workspace.IN_PLACE;
+  // Worktree sessions fork on a snapshot branch; Antigravity sessions branch while sharing the workspace (#206).
+  // Non-Antigravity IN_PLACE sessions have no per-turn snapshots, so they offer neither rollback nor fork.
+  const forkable = s.workspace !== Workspace.IN_PLACE || s.agent === "antigravity";
+  const shareWorkspace = s.agent === "antigravity";
   // The session's current failure is told once, at the end; the rows leave it out.
   const failure = s.progress?.lastFailure;
   const current = isFailed(s) ? failure : undefined;
@@ -76,6 +85,76 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const settled = useMemo(() => rowsOf(items, ends, current), [items, ends, current?.kind, current?.message]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
   const rows = useMemo(() => (draft === "" ? settled : [...settled, draftRow(next, draft)]), [settled, draft, next]);
+
+  // Cross-session search jump-to-match (#208).
+  const [jumpNonce, setJumpNonce] = useState(() => peekSessionJump(s.sessionId)?.nonce ?? 0);
+  useEffect(
+    () =>
+      subscribeSessionJump(() => {
+        const p = peekSessionJump(s.sessionId);
+        if (p) setJumpNonce(p.nonce);
+      }),
+    [s.sessionId],
+  );
+  const [jumpTarget, setJumpTarget] = useState<{ key: string; nonce: number }>();
+  useEffect(() => {
+    const pending = peekSessionJump(s.sessionId);
+    if (!pending || rows.length === 0) return;
+    let matched: ChatRow | undefined;
+    if (pending.eventSeq !== undefined) {
+      matched =
+        rows.find(
+          (r) =>
+            r.it.seq === pending.eventSeq ||
+            (r.it.kind === "tools" && r.it.calls.some((c) => c.seq === pending.eventSeq || c.resultSeq === pending.eventSeq)),
+        ) ?? rows.findLast((r) => r.it.seq <= pending.eventSeq!);
+    } else if (pending.turn !== undefined && pending.turn > 0) {
+      let seenTurns = 0;
+      for (const it of items) {
+        if (it.kind === "user") {
+          seenTurns++;
+          if (seenTurns === pending.turn) {
+            matched = rows.find((r) => r.it.seq >= it.seq);
+            break;
+          }
+        }
+      }
+    }
+    if (matched) {
+      consumeSessionJump(s.sessionId);
+      setJumpTarget({ key: matched.key, nonce: pending.nonce });
+    }
+  }, [s.sessionId, rows, items, jumpNonce]);
+
+  const editResend = async (turn: number, edited: string) => {
+    try {
+      const forked = (
+        await local.forkSession({
+          sessionId: s.sessionId,
+          turn,
+          prompt: edited,
+          idempotencyKey: crypto.randomUUID(),
+          shareWorkspace,
+        })
+      ).session;
+      await st.refresh();
+      if (forked) {
+        if (s.createdBy === "owner") {
+          try {
+            localStorage.setItem(`bot-conv:m:${s.machineId}/${s.agent}`, forked.sessionId);
+          } catch {
+            // Storage unavailable: leave previous pointer untouched.
+          }
+        }
+        st.show(t("actions.forked", { title: displayTitle(forked) }));
+        st.select(forked.sessionId);
+      }
+    } catch (e) {
+      st.show(errorText(e));
+      throw e;
+    }
+  };
+
   const outbox = useSessionOutbox(s.sessionId);
   const machineConnected = Boolean(st.machines.find((m) => m.machineId === s.machineId)?.online);
   useEffect(() => {
@@ -86,6 +165,17 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   }, [s.sessionId, machineConnected]);
   // Nothing of a conversation that has events yet: they are still on their way, or can't come.
   const unread = items.length === 0 && draft === "" && outbox.length === 0 && (s.progress?.lastEventSeq ?? 0n) > 0n;
+  const parent = s.forkedFromSessionId ? st.sessions.find((x) => x.sessionId === s.forkedFromSessionId) : undefined;
+  const parentTitle = parent ? displayTitle(parent) : s.forkedFromSessionId.slice(0, 8);
+  const lineageKey = s.forkNative
+    ? s.forkedFromTurn > 0
+      ? "chat.branchedNative"
+      : "chat.branchedNativeBase"
+    : s.forkedFromTurn > 0
+      ? "chat.branchedReconstructed"
+      : "chat.branchedReconstructedBase";
+  const hasRescuedEvent = items.some((x) => x.kind === "rescued");
+
   return (
     <ContentScope value={s.sessionId}>
       <PicturesContext.Provider value={pictures}>
@@ -94,28 +184,56 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         initial={rowHeights}
         label={t("chat.log")}
         follow={s.status}
+        top={checklist ? <StageChecklistBar key={s.sessionId} checklist={checklist} /> : undefined}
+        jump={jumpTarget}
         unread={unread ? <Unread s={s} /> : undefined}
         head={
-          s.status === SessionStatus.ARCHIVED && (
-            <div className="anote">
-              <Icon name="archive" className="sm" />
-              {t(s.workspaceKept ? "chat.archivedKept" : "chat.archived")}
-              <button className="link" onClick={() => unarchive(st, s)}>{t("chat.unarchive")}</button>
-            </div>
-          )
+          <>
+            {s.status === SessionStatus.ARCHIVED && (
+              <div className="anote">
+                <Icon name="archive" className="sm" />
+                {t(s.workspaceKept ? "chat.archivedKept" : "chat.archived")}
+                <button className="link" onClick={() => unarchive(st, s)}>{t("chat.unarchive")}</button>
+              </div>
+            )}
+            {s.forkedFromSessionId !== "" && (
+              <div className="anote lineage-note" data-testid="session-lineage">
+                <Icon name="branch" className="sm" />
+                <span>{t(lineageKey, { title: parentTitle, turn: s.forkedFromTurn })}</span>
+                <button type="button" className="link" onClick={() => st.select(s.forkedFromSessionId)}>
+                  {t("chat.openOriginal")}
+                </button>
+              </div>
+            )}
+            {s.rescuedFromSessionId !== "" && !hasRescuedEvent && (
+              <div className="anote lineage-note" data-testid="session-rescued-link">
+                <Icon name="retry" className="sm" />
+                <span>{t("chat.rescuedLinkOnly")}</span>
+                <button type="button" className="link" onClick={() => st.select(s.rescuedFromSessionId)}>
+                  {t("chat.openOriginal")}
+                </button>
+              </div>
+            )}
+            {!writing && s.cacheStatus && (
+              <div className="anote">
+                <CacheStatusSlot s={s} cs={s.cacheStatus} />
+              </div>
+            )}
+          </>
         }
         row={(r) => {
           const at = points.get(r.it.seq);
           const prompt = r.it.kind === "user" ? r.it.text : "";
           const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt) : undefined;
-          const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} />;
+          const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
+          const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
+          return <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
         }}
         foot={
           <>
             {outbox.length > 0 && <OutboxRows items={outbox} />}
             <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} />
-            {isFailed(s) && (failure || s.error !== "") && <Failed s={s} failure={failure} grant={who} />}
+            {isFailed(s) && (failure || s.error !== "" || s.status === SessionStatus.CRASHED) && <Failed s={s} failure={failure} grant={who} />}
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
           </>
         }
@@ -135,11 +253,12 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
  * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down.
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, head, foot, unread, control, mergeJump = false, dock, follow }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
   row: (r: R) => ReactNode;
+  top?: ReactNode;
   head?: ReactNode;
   foot?: ReactNode;
   unread?: ReactNode;
@@ -148,6 +267,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
   mergeJump?: boolean;
   dock?: (onHeight: (h: number) => void) => ReactNode;
   follow?: unknown;
+  jump?: { key: string; nonce: number };
 }) {
   const { t } = useTranslation("session");
   const live = control !== undefined;
@@ -185,6 +305,32 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
     if (el) lastTop.current = el.scrollTop;
   }, [rows, bottom, follow]);
+
+  useEffect(() => {
+    if (!jump) return;
+    const el = scroll.current;
+    if (!el) return;
+    const idx = rows.findIndex((r) => r.key === jump.key);
+    if (idx < 0) return;
+    atEnd.current = false;
+    el.scrollTop = Math.floor((idx / Math.max(1, rows.length)) * Math.max(0, el.scrollHeight - el.clientHeight));
+    lastTop.current = el.scrollTop;
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    const raf = requestAnimationFrame(() => {
+      const node = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(jump.key)}"]`);
+      if (node) {
+        node.scrollIntoView({ block: "center" });
+        lastTop.current = el.scrollTop;
+        node.classList.add("agy-jump-hit");
+        clearTimer = setTimeout(() => node.classList.remove("agy-jump-hit"), 1800);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (clearTimer) clearTimeout(clearTimer);
+    };
+  }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Fonts, formulas, diagrams and tables can resize without a new event. Reading above the end, the row at the top
   // of the view stays where it is; at the end, the end stays in view.
   const anchor = useRef<{ key: string; top: number } | null>(null);
@@ -256,6 +402,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, hea
 
   return (
     <>
+      {top}
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
           {head}
@@ -391,7 +538,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 type ChatRow = VirtualRow & { it: Step; end: boolean; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36 };
+const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -430,10 +577,10 @@ function draws(it: Step, previous: Date | undefined, current: Failure | undefine
 
 /**
  * starter: who started the session ("owner" or a client id). rollback: rolls back to before this turn's prompt, once
- * confirmed. fork: forks a new session from before it.
+ * confirmed. fork: forks a new session from before it. editResend: edits this prompt in place and branches from here.
  */
 type RowProps = {
-  it: Step; rowKey: string; end: boolean; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void; fork?: () => void;
+  it: Step; rowKey: string; end: boolean; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void; fork?: () => void; editResend?: (edited: string) => Promise<void>;
 };
 
 /**
@@ -446,7 +593,7 @@ const Row = memo(
   (a, b) =>
     sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
     a.clients === b.clients && a.grant === b.grant && a.starter === b.starter && a.previous?.getTime() === b.previous?.getTime() &&
-    !a.rollback === !b.rollback && !a.fork === !b.fork,
+    !a.rollback === !b.rollback && !a.fork === !b.fork && !a.editResend === !b.editResend,
 );
 
 function sameStep(a: Step, b: Step): boolean {
@@ -467,7 +614,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, previous, rollback, fork }: RowProps) {
+function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -482,7 +629,7 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
           : it.from === "owner"
             ? t("chat.fromYou")
             : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} rollback={rollback} fork={fork} files={it.attachments} />;
+      return <UserBubble text={it.text} at={it.at} by={by} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -513,6 +660,10 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
     }
     case "rollback":
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;
+    case "rescued":
+      return <RescuedBanner rescued={it.rescued} />;
+    case "cacheWarmup":
+      return <CacheWarmupRow warmup={it.warmup} />;
     case "message":
       // A message between the session and another of the owner's agents: who, and what became of it.
       return (
@@ -549,15 +700,223 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
   }
 }
 
-/** What was sent to the agent, on the right; no name (the info card says who). On hover, when it was sent, and Copy. */
-/** by: who wrote it, when that isn't who the conversation belongs to. */
-export function UserBubble({ text, at, by, rollback, fork, files = [] }: { text: string; at?: Date; by?: string; rollback?: () => void; fork?: () => void; files?: AttachmentInfo[] }) {
+/** Pinned stage checklist progress bar parsed from agent markdown checklists (#209). */
+export function StageChecklistBar({ checklist }: { checklist: StageChecklist }) {
+  const { t } = useTranslation("session");
+  const done = checklist.completed === checklist.total && checklist.total > 0;
+  const [expanded, setExpanded] = useState(false);
+  const prevDone = useRef(done);
+  useEffect(() => {
+    if (done && !prevDone.current) setExpanded(false);
+    prevDone.current = done;
+  }, [done]);
+
+  const activeItem = checklist.items.find((x) => x.status === "running") ?? checklist.items.find((x) => x.status === "pending");
+
   return (
-    <div className="um">
+    <div
+      className={`stage-checklist ${done ? "done" : ""} ${expanded ? "open" : ""}`}
+      data-testid="stage-checklist"
+      role="region"
+      aria-label={t("chat.checklistLabel")}
+    >
+      <button
+        type="button"
+        className="stage-checklist-bar"
+        aria-expanded={expanded}
+        title={t(expanded ? "chat.checklistCollapse" : "chat.checklistExpand")}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <Icon name={done ? "check" : "checklist"} className={`sm ${done ? "ok-ic" : ""}`} />
+        <b className="stage-checklist-cnt">{t("chat.checklistProgress", { completed: checklist.completed, total: checklist.total })}</b>
+        <span className="stage-checklist-track" aria-hidden="true">
+          <i style={{ width: `${checklist.percent}%` }} />
+        </span>
+        <span className="stage-checklist-cur">
+          {done ? t("chat.checklistDone", { total: checklist.total }) : activeItem?.title ?? t("chat.checklistLabel")}
+        </span>
+        <Icon name="caret" className={`sm chev ${expanded ? "open" : ""}`} />
+      </button>
+      {expanded && (
+        <ul className="stage-checklist-items">
+          {checklist.items.map((item, idx) => (
+            <li key={`${idx}:${item.title}`} className={`st-${item.status}`}>
+              {item.status === "complete" ? (
+                <Icon name="check" className="sm ok-ic" />
+              ) : item.status === "running" ? (
+                <span className="mini-spin" aria-hidden="true" />
+              ) : item.status === "failed" ? (
+                <Icon name="alert" className="sm" />
+              ) : (
+                <i className="stage-dot" aria-hidden="true" />
+              )}
+              <span>{item.title}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const RESCUE_ITEM_KEYS = {
+  "session event timeline": "chat.rescueItem.timeline",
+  "session event timeline was empty": "chat.rescueItem.timelineEmpty",
+  "unstreamed mid-turn model thoughts/output from interrupted turn": "chat.rescueItem.unstreamed",
+  "provider conversation reference unavailable; local archive not linked": "chat.rescueItem.noRef",
+  "local Antigravity conversation archive": "chat.rescueItem.archive",
+  "local Antigravity conversation archive not found on disk": "chat.rescueItem.archiveMissing",
+  "brain artifacts": "chat.rescueItem.brain",
+  "no brain artifacts (task.md / implementation_plan.md) on disk": "chat.rescueItem.brainMissing",
+  "workspace git status": "chat.rescueItem.git",
+} as const;
+
+/** Rescued session provenance banner (#211): recovered turns, workspace files, recovered items and unrecovered gaps. */
+function RescuedBanner({ rescued }: { rescued: SessionRescued }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const trItem = (raw: string) =>
+    Object.prototype.hasOwnProperty.call(RESCUE_ITEM_KEYS, raw)
+      ? t(RESCUE_ITEM_KEYS[raw as keyof typeof RESCUE_ITEM_KEYS])
+      : raw;
+  const fromTitle =
+    rescued.fromTitle ||
+    st.sessions.find((x) => x.sessionId === rescued.fromSessionId)?.title ||
+    rescued.fromSessionId.slice(0, 8);
+  return (
+    <div className="rescued-card" data-testid="session-rescued-banner" role="status">
+      <div className="rescued-head">
+        <Icon name="check" className="sm ok-ic" />
+        <b>{t("chat.rescuedTitle", { title: fromTitle, turns: rescued.recoveredTurns })}</b>
+        {rescued.fromSessionId !== "" && (
+          <button type="button" className="link" onClick={() => st.select(rescued.fromSessionId)}>
+            {t("chat.openOriginal")}
+          </button>
+        )}
+      </div>
+      {rescued.modifiedFiles.length > 0 && (
+        <div className="rescued-line mono">{t("chat.rescuedFiles", { files: rescued.modifiedFiles.join(", ") })}</div>
+      )}
+      {rescued.recoveredItems.length > 0 && (
+        <div className="rescued-line">{t("chat.rescuedRecovered", { items: rescued.recoveredItems.map(trItem).join(" · ") })}</div>
+      )}
+      {rescued.missingItems.length > 0 && (
+        <div className="rescued-line warn">{t("chat.rescuedMissing", { items: rescued.missingItems.map(trItem).join(" · ") })}</div>
+      )}
+    </div>
+  );
+}
+
+/** Compact prompt cache keepalive / manual warmup trace (#214). */
+function CacheWarmupRow({ warmup }: { warmup: CacheWarmupEvent }) {
+  const { t } = useTranslation("session");
+  if (warmup.error !== "") {
+    return (
+      <div className="tnote warmup-note warn" data-testid="cache-warmup-row">
+        {t("chat.warmupFailed", { error: warmup.error })}
+      </div>
+    );
+  }
+  const inTok = Number((warmup.usage?.inputTokens ?? 0n) + (warmup.usage?.cacheReadTokens ?? 0n));
+  const outTok = Number(warmup.usage?.outputTokens ?? 0n);
+  const tokens = `${formatCompactTokens(inTok)} in / ${formatCompactTokens(outTok)} out`;
+  const key = warmup.hit ? (warmup.auto ? "chat.warmupAutoHit" : "chat.warmupManualHit") : "chat.warmupDone";
+  return (
+    <div className="tnote warmup-note" data-testid="cache-warmup-row">
+      <Icon name="bolt" className="sm" />
+      <span>{t(key, { tokens })}</span>
+    </div>
+  );
+}
+
+/** What was sent to the agent, on the right; no name (the info card says who). On hover, when it was sent, Copy, Fork, and Inline Edit (#206). */
+/** by: who wrote it, when that isn't who the conversation belongs to. */
+export function UserBubble({
+  text,
+  at,
+  by,
+  rollback,
+  fork,
+  editResend,
+  files = [],
+}: {
+  text: string;
+  at?: Date;
+  by?: string;
+  rollback?: () => void;
+  fork?: () => void;
+  editResend?: (edited: string) => Promise<void>;
+  files?: AttachmentInfo[];
+}) {
+  const { t } = useTranslation("session");
+  const [editing, setEditing] = useState(false);
+  const [draftText, setDraftText] = useState(text);
+  const [busy, setBusy] = useState(false);
+
+  const submitEdit = async () => {
+    if (!editResend || busy || draftText.trim() === "") return;
+    setBusy(true);
+    try {
+      await editResend(draftText);
+      setEditing(false);
+    } catch {
+      // Toast already surfaced; preserve edited draft in place.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={`um ${editing ? "editing" : ""}`}>
       {by && <div className="um-by">{by}</div>}
       {files.length > 0 && <SentFiles files={files} />}
-      {text !== "" && <div className="bub sel-text">{text}</div>}
-      <Copy text={text} at={at} rollback={rollback} fork={fork} />
+      {editing ? (
+        <div className="um-edit">
+          <textarea
+            className="field um-edit-in"
+            data-testid="inline-edit-input"
+            value={draftText}
+            rows={Math.min(8, Math.max(2, draftText.split("\n").length))}
+            disabled={busy}
+            autoFocus
+            onChange={(e) => setDraftText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !busy) {
+                e.preventDefault();
+                setEditing(false);
+              } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !busy && draftText.trim() !== "") {
+                e.preventDefault();
+                void submitEdit();
+              }
+            }}
+          />
+          <div className="um-edit-acts">
+            <button type="button" className="btn sm" disabled={busy} onClick={() => setEditing(false)}>
+              {t("actions.inlineEditCancel")}
+            </button>
+            <button
+              type="button"
+              className="btn sm primary"
+              data-testid="inline-edit-submit"
+              disabled={busy || draftText.trim() === ""}
+              onClick={() => void submitEdit()}
+            >
+              {t(busy ? "actions.forking" : "actions.inlineEditSubmit")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {text !== "" && <div className="bub sel-text">{text}</div>}
+          <Copy
+            text={text}
+            at={at}
+            rollback={rollback}
+            fork={fork}
+            onEdit={editResend ? () => (setDraftText(text), setEditing(true)) : undefined}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -654,13 +1013,18 @@ export function TimeLine({ at, previous }: { at: Date | undefined; previous: Dat
   return text ? <div className="tdiv">{text}</div> : null;
 }
 
-/** Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back to before it and forking from there. */
-function Copy({ text, at, rollback, fork }: { text: string; at?: Date; rollback?: () => void; fork?: () => void }) {
+/** Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back, forking, or editing in place. */
+function Copy({ text, at, rollback, fork, onEdit }: { text: string; at?: Date; rollback?: () => void; fork?: () => void; onEdit?: () => void }) {
   const { t } = useTranslation("session");
   const [done, setDone] = useState(false);
   return (
     <div className="msg-act">
       {at && <SentAt at={at} />}
+      {onEdit && (
+        <button className="tb" data-testid="inline-edit" aria-label={t("actions.inlineEdit")} title={t("actions.inlineEdit")} onClick={onEdit}>
+          <Icon name="edit" className="sm" />
+        </button>
+      )}
       {rollback && (
         <button className="tb" aria-label={t("actions.rollback")} title={t("actions.rollback")} onClick={rollback}>
           <Icon name="undo" className="sm" />
@@ -731,6 +1095,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
   // A machine from before whole outputs kept only their start.
   const note = whole.failed ? t("chat.outputUnreadable") : result && !partialOutput(result) && result.truncated ? t("chat.truncated") : "";
   const output = denied ? call.reason : whole.text !== "" ? whole.text + (note ? `\n${note}` : "") : "";
+  const trace = autoAllowTrace(call);
   return (
     <ToolLine
       verb={toolVerb(call, running)}
@@ -740,6 +1105,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
       running={running || whole.reading}
       failed={failed}
       output={output}
+      badge={trace ? t("chat.autoAllowedBadge", { category: trace.category }) : undefined}
       open={open}
       onToggle={() => setOpen(!open)}
     />
@@ -751,7 +1117,7 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
  * opened (`output`; nothing to open without one). The one at work spins; a failed one is red. prose: its output is
  * words, not a program's (a thought).
  */
-export function ToolLine({ verb, object, title, shell, running, failed, output, open, onToggle, prose = false }: {
+export function ToolLine({ verb, object, title, shell, running, failed, output, badge, open, onToggle, prose = false }: {
   verb: string;
   object: string;
   title: string;
@@ -759,6 +1125,7 @@ export function ToolLine({ verb, object, title, shell, running, failed, output, 
   running: boolean;
   failed: boolean;
   output: string;
+  badge?: string;
   open: boolean;
   onToggle: () => void;
   prose?: boolean;
@@ -776,6 +1143,7 @@ export function ToolLine({ verb, object, title, shell, running, failed, output, 
         ) : (
           <span className="sm2" title={title}>{object}</span>
         )}
+        {badge && <span className="tool-trace-pill" data-testid="tool-auto-allow-pill">{badge}</span>}
         {output && <Icon name="caret" className="chev" />}
       </button>
       {output && <div className="out sel-text">{output}</div>}
@@ -821,11 +1189,34 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
   // retry), or on another model, which is a new conversation (工单 #67 rule 4) carrying this one's context.
   const tc = useTranslation("common").t;
   const [busy, setBusy] = useState(false);
+  const canRescue = !!m && (m.online || m.local) && s.status !== SessionStatus.ARCHIVED;
   const mine = s.createdBy === "owner" && !!m && (m.online || m.local) && (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED);
   const a = withCatalogModels(m?.status?.agents.find((x) => x.name === s.agent));
   const runs = listedModel(s.model, a?.models ?? []);
   const others = modelOptions(tc, a, runs).filter((o) => o && o.value !== "" && o.value !== runs);
   const canSwitch = mine && modelSwitchHelps(kind) && others.length > 0 && (!a?.capabilities || a.capabilities.selectModel);
+  const rescue = async () => {
+    setBusy(true);
+    try {
+      const to = (await local.rescueSession({ sessionId: s.sessionId, idempotencyKey: crypto.randomUUID() })).session;
+      await st.refresh();
+      if (to) {
+        if (s.createdBy === "owner") {
+          try {
+            localStorage.setItem(`bot-conv:m:${s.machineId}/${s.agent}`, to.sessionId);
+          } catch {
+            // Without storage the bot page stays as it was.
+          }
+        }
+        st.show(t("chat.rescuedToast", { title: displayTitle(to) }));
+        st.select(to.sessionId);
+      }
+    } catch (e) {
+      st.show(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const retry = () => {
     setBusy(true);
     void st.run(() => local.sendMessage({ sessionId: s.sessionId, text: t("chat.retryPrompt"), attachments: [] }), t("chat.retried")).finally(() => setBusy(false));
@@ -852,6 +1243,12 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
       message={message}
       actions={
         <>
+          {canRescue && (
+            <button type="button" className="btn sm primary" data-testid="session-rescue" disabled={busy} onClick={() => void rescue()}>
+              <Icon name="retry" className="sm" />
+              {t(busy ? "chat.rescuing" : "chat.rescueButton")}
+            </button>
+          )}
           {login && <ClaudeLogin m={m} waiting={claudeLoginWaiting(m)} />}
           {mine && retryableFailure(kind) && (
             <button className="link" data-testid="failure-retry" disabled={busy} onClick={retry}>{t("chat.retry")}</button>
@@ -1014,15 +1411,77 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     };
   }, [onHeight]);
   const agent = codingAgentTitle(s.agent);
-  // Its model, as the agent's models list it (工单 #98 补充): another one picked here, the next message starts a new
-  // conversation on it (工单 #67 rule 4), said before and after; never locked to the one it began with.
+  // Its model, effort, and mode/permission, data-driven from AgentStatus (#98, #218): changing model or effort (or
+  // mode on mode_fixed providers) starts a new conversation with the chosen settings; in-place mode-capable sessions
+  // update via local.setSessionMode while continuing in the same session.
   const tc = useTranslation("common").t;
-  const a = withCatalogModels(st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent));
+  const tf = useTranslation("firstrun").t;
+  const m = st.machines.find((x) => x.machineId === s.machineId);
+  const a = withCatalogModels(m?.status?.agents.find((x) => x.name === s.agent));
   const runs = listedModel(s.model, a?.models ?? []);
   const [model, setModel] = useState(runs);
   useEffect(() => setModel(runs), [s.sessionId, runs]);
+  const [effort, setEffort] = useState(s.effort);
+  useEffect(() => setEffort(s.effort), [s.sessionId, s.effort]);
+  const [newMode, setNewMode] = useState<string | null>(null);
+  useEffect(() => setNewMode(null), [s.sessionId, s.mode]);
+  const [autoAllow, setAutoAllow] = useState(s.acpAutoAllow || "off");
+  useEffect(() => setAutoAllow(s.acpAutoAllow || "off"), [s.sessionId, s.acpAutoAllow]);
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const other = model !== runs;
+
+  const efforts = modelEfforts(a, model);
+  const hasModes = (a?.modes.length ?? 0) > 0;
+  const canSetModeInPlace = (!a?.capabilities || a.capabilities.selectMode) && s.agent !== "deepseek";
+  const effectiveMode = newMode ?? s.mode;
+  const isAcp = (a?.protocolVersion ?? 0) > 0 || !["claude", "codex", "fake"].includes(s.agent);
+
+  const changed: ("model" | "effort" | "mode")[] = [
+    ...(model !== runs ? (["model"] as const) : []),
+    ...(effort !== s.effort ? (["effort"] as const) : []),
+    ...(newMode !== null && newMode !== s.mode ? (["mode"] as const) : []),
+  ];
+  const other = changed.length > 0;
+  const whatChanged = changed
+    .map((k) => (k === "mode" && hasPermissionPresets(a?.modes ?? []) ? tc("composer.permission") : tc(`composer.param.${k}`)))
+    .join(coreT("conn.listSeparator"));
+
+  const project = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId);
+  const permission = modeChoice(s.agent, effectiveMode, project, a?.modes ?? []);
+  const ownMode = a?.own?.mode ? modeLabel(s.agent, a.modes.find((x) => x.id === a.own?.mode) ?? { id: a.own.mode }) : "";
+  const modeLabelText = tc(hasPermissionPresets(a?.modes ?? []) ? "composer.permission" : "composer.param.mode");
+  const modeOpts: PickerOption<string>[] = [
+    { value: "", label: permission.defaultLabel ?? (ownMode ? tc("composer.defaultModeIs", { mode: ownMode }) : tc("composer.defaultMode")) },
+    ...(a?.modes ?? []).map((x) => ({ value: x.id, label: modeLabel(s.agent, x), disabled: !permission.within(x.id) })),
+    ...(s.agent === "claude" ? [{ value: "\0note", label: tc("composer.claudeModesNote"), disabled: true }] : []),
+  ];
+  const effortChoices: PickerOption<string>[] = [
+    { value: "", label: tc("composer.defaultEffort") },
+    ...efforts.map((e) => ({ value: e, label: tf(`prepare.efforts.${e}`, { defaultValue: e }) })),
+  ];
+  const isFullAccess = Boolean(permission.above) || effectiveMode === "danger-full-access" || effectiveMode === "bypassPermissions";
+  const hasModelPicker = (a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel || a.capabilities.switchModelInSession);
+
+  const onPickMode = (next: string) => {
+    if (canSetModeInPlace && model === runs && effort === s.effort && newMode === null) {
+      if (next === s.mode) return;
+      const name = next === "" ? t("inspector.modeDefault") : modeLabel(s.agent, a?.modes.find((x) => x.id === next) ?? { id: next });
+      void st.run(() => local.setSessionMode({ sessionId: s.sessionId, mode: next }), t("inspector.modeChanged", { mode: name }));
+    } else {
+      setNewMode(next === s.mode ? null : next);
+    }
+  };
+
+  const onPickAutoAllow = (next: string) => {
+    setAutoAllow(next);
+    if (!other) {
+      const label = t(next === "once" ? "inspector.autoAllowOnce" : next === "session" ? "inspector.autoAllowSession" : "inspector.autoAllowOff");
+      void st.run(
+        () => local.setSessionAutoAllow({ sessionId: s.sessionId, acpAutoAllow: next === "off" ? "" : next }),
+        t("inspector.autoAllowChanged", { value: label }),
+      );
+    }
+  };
+
   const send = async () => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
@@ -1030,7 +1489,22 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
       const attachments = await attachmentsOf(attach.files);
       await rememberSent(attachments);
       if (other) {
-        const to = (await local.startSession({ machineId: s.machineId, session: { idempotencyKey: key, agent: s.agent, projectId: s.projectId, prompt: text, model, attachments } })).session;
+        const to = (
+          await local.startSession({
+            machineId: s.machineId,
+            session: {
+              idempotencyKey: key,
+              agent: s.agent,
+              projectId: s.projectId,
+              prompt: text,
+              model,
+              effort,
+              mode: effectiveMode,
+              acpAutoAllow: isAcp ? (autoAllow === "off" ? "" : autoAllow) : "",
+              attachments,
+            },
+          })
+        ).session;
         setKey(crypto.randomUUID());
         if (to) {
           try {
@@ -1038,7 +1512,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
           } catch {
             // Without storage the bot page goes on in the one last active: this one.
           }
-          st.show(tc("composer.newBecause", { what: tc("composer.param.model") }));
+          st.show(tc("composer.newBecause", { what: whatChanged }));
           st.select(to.sessionId);
         }
       } else {
@@ -1062,16 +1536,74 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
         state={state}
         attach={attach}
         commands={sessionCommands(st, s, setText)}
-        why={other ? { text: tc("conv.willStartNew", { what: tc("composer.param.model") }), tone: "quiet" } : undefined}
+        why={
+          permission.above
+            ? { text: permission.above, tone: "warn" }
+            : other
+              ? { text: tc("conv.willStartNew", { what: whatChanged }), tone: "quiet" }
+              : undefined
+        }
         chips={
           <>
-            {(a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel || a.capabilities.switchModelInSession) && (
-              <Picker chip size="sm" leadIcon={<Icon name="sparkle" className="sm" />} label={tc("composer.param.model")} value={model} options={modelOptions(tc, a, runs)} onChange={setModel} onOpen={() => freshModels(st.machines.find((m) => m.machineId === s.machineId))} />
+            {hasModelPicker && (
+              <Picker
+                chip
+                size="sm"
+                leadIcon={<Icon name="sparkle" className="sm" />}
+                label={tc("composer.param.model")}
+                value={model}
+                options={modelOptions(tc, a, runs)}
+                onChange={(v) => {
+                  setModel(v);
+                  const nextEff = modelEfforts(a, v);
+                  if (effort && !nextEff.includes(effort)) setEffort("");
+                }}
+                onOpen={() => freshModels(m)}
+              />
             )}
-            <SessionParams s={s} withModel={(a?.models.length ?? 0) === 0 || Boolean(a?.capabilities && !a.capabilities.selectModel && !a.capabilities.switchModelInSession)} />
+            {efforts.length > 0 && (
+              <Picker
+                chip
+                size="sm"
+                leadIcon={<Icon name="gauge" className="sm" />}
+                className={effort ? "is-tuned" : ""}
+                label={tc("composer.param.effort")}
+                value={effort}
+                options={effortChoices}
+                onChange={setEffort}
+              />
+            )}
+            {hasModes && (
+              <Picker
+                chip
+                size="sm"
+                leadIcon={<Icon name="shield" className="sm" />}
+                className={isFullAccess ? "is-caution" : effectiveMode ? "is-tuned" : ""}
+                label={modeLabelText}
+                value={effectiveMode}
+                options={modeOpts}
+                onChange={onPickMode}
+              />
+            )}
+            {isAcp && (effectiveMode === "workspace-write" || s.acpAutoAllow !== "") && (
+              <Picker
+                chip
+                size="sm"
+                className={autoAllow !== "off" ? "is-tuned" : ""}
+                label={t("chat.autoAllowChip")}
+                value={autoAllow}
+                options={[
+                  { value: "off", label: t("inspector.autoAllowOff") },
+                  { value: "once", label: t("inspector.autoAllowOnce") },
+                  { value: "session", label: t("inspector.autoAllowSession") },
+                ]}
+                onChange={onPickAutoAllow}
+              />
+            )}
+            <SessionParams s={s} withModel={!hasModelPicker} withEffort={efforts.length === 0} />
           </>
         }
-        telemetry={<ComposerTelemetry agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} draft={other ? "" : draft} />}
+        telemetry={<ComposerTelemetry machineId={s.machineId} agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} draft={other ? "" : draft} />}
       />
     </div>
   );

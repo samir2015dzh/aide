@@ -1,5 +1,5 @@
 /* 方案一：云母浮岛输入框 + 栏内无框轻灵微钮 + 底部无中点用量统计条 */
-.composer{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.composer{margin-top:10px;display:flex;flex-direction:column;gap:6px;flex:none}
 .composer-why{display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--orange-t)}
 .composer-why.quiet{color:var(--l2)}
 .composer-box{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 10px 8px;border-radius:18px;background:var(--surface-composer);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--shadow-composer);transition:box-shadow var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
@@ -84,6 +84,24 @@
 .ctel-quota.tone-warn{color:var(--orange-t)}
 .ctel-quota.tone-bad .ctel-bar>i{background:var(--red)}
 .ctel-quota.tone-bad{color:var(--red-t)}
+.ctel-quota-btn,.ctel-quota-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font:inherit;color:inherit;background:transparent;border:0;padding:1px 5px;margin:-1px -5px;border-radius:6px}
+.ctel-quota-btn{cursor:pointer;transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
+.ctel-quota-btn:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
+.ctel-quota-btn:disabled{opacity:.72;cursor:default}
+.ctel-subsep{color:var(--l3);margin:0 2px}
+.ctel-updated{color:var(--l3)}
+.ctel-status{color:var(--l2)}
+.ctel-status.ok{color:var(--green)}
+.ctel-status.warn{color:var(--orange-t)}
+.ctel-cache{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px}
+.ctel-cache-lbl.hot{color:var(--green)}
+.ctel-cache-lbl.warn{color:var(--orange-t)}
+.ctel-cache-lbl.cold,.ctel-cache-lbl.muted{color:var(--l3)}
+.ctel-pill.warn{padding:1px 6px;border-radius:999px;background:var(--orange-bg);color:var(--orange-t);font-size:11px}
+.ctel-act{border:0;border-radius:6px;padding:1px 6px;font:inherit;font-size:11px;background:var(--surface-hover);color:var(--l2);cursor:pointer}
+.ctel-act:hover:not(:disabled){color:var(--l1);background:var(--surface-pressed)}
+.ctel-act.on{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.ctel-act:disabled{opacity:.5;cursor:default}
 .composer .room-mentions .chip{padding:1px 9px}
 @media (prefers-reduced-motion:reduce){.composer-box{transition:none}}
 .composer .composer-in,.composer .composer-in:focus,.composer .composer-in:focus-visible{outline:none;box-shadow:none;border:0;background:transparent}

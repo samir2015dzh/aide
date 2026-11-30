@@ -79,6 +79,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                                 }
                             }
                             clients.forEach { AideClientRow(it, now) }
+                            MachineProjects(model, m, world.projects.filter { it.machineId == m.machineId })
                             MachineFoot(model, m, empty = g.bots.isEmpty())
                         }
                     }

@@ -4,6 +4,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -29,6 +31,7 @@ import (
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/acpregistry"
+	"github.com/samir2015dzh/aide/internal/agyapp"
 	"github.com/samir2015dzh/aide/internal/flock"
 	"github.com/samir2015dzh/aide/internal/legacy"
 	"github.com/samir2015dzh/aide/internal/modelcatalog"
@@ -219,6 +222,13 @@ type Machine struct {
 	custom   map[string]provider.Provider
 	// autos is the owner's automations' scheduler (automations.go).
 	autos automations
+
+	kickoffPacks       map[string]bool
+	burnMon            burnMonitor
+	eventUsageAt       map[string]time.Time
+	eventUsageTimers   map[string]*time.Timer
+	sessionUsageTokens map[string]uint64
+	usageClosed        bool
 }
 
 const (
@@ -290,6 +300,7 @@ func Open(cfg Config) (*Machine, error) {
 	}
 	n := &Machine{cfg: cfg, log: cfg.Logger, st: st, key: key, lock: lock, inboxWake: make(chan struct{}, 1), machineID: identity.MachineID(identity.MarshalPublicKey(key.Public())),
 		infos: map[string]provider.Info{}, logins: map[string]*agentLogin{}, usageNoCLI: map[string]bool{}, agentUsage: agentUsages{}, releases: map[string]releaseRead{}, updating: map[string]bool{}, hidden: map[string]hiddenAgent{}, offers: map[string]provider.Offers{}, offersAt: map[string]time.Time{}, probeLogged: map[string]time.Time{}, probeFailed: map[string]string{}, defaults: map[string]*identityv1.AgentDefaults{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{}, kept: map[string]keptModels{}, accountGen: map[string]uint64{}, accountHolds: map[string]int{}, accountUses: map[string]uint64{},
+		kickoffPacks: map[string]bool{}, eventUsageAt: map[string]time.Time{}, eventUsageTimers: map[string]*time.Timer{}, sessionUsageTokens: map[string]uint64{},
 		statusKick: make(chan struct{}, 1), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
 	if n.audit, err = OpenAudit(filepath.Join(cfg.DataDir, "audit"), key); err != nil {
 		return nil, err
@@ -315,6 +326,9 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.w = newWriter(st, n.log, n.sessions.deliver, n.sessions.changed)
 	n.sessions.mcp = n.mcpServers
 	n.sessions.gone = n.forgetSession
+	n.sessions.kickoffEnabled = n.kickoffEnabled
+	n.sessions.agyFolders = n.agyFoldersForAccount
+	n.sessions.burnAck = n.acknowledgeBurnForSession
 	n.sessions.requester = func(id string) string { return n.knownClients()[id].Label }
 	if c, ok := cfg.Providers["claude"].(*claude.Provider); ok && c.Log == nil {
 		c.Log = n.log
@@ -334,8 +348,22 @@ func Open(cfg Config) (*Machine, error) {
 		n.sessionNotice(s, e)
 		n.sessionNews(s, e)
 		n.roomTurn(s, e) // a session that talks for a room (rooms.go)
-		if _, ok := e.Kind.(*sessionv1.SessionEvent_TurnCompleted); ok {
+		if tc, ok := e.Kind.(*sessionv1.SessionEvent_TurnCompleted); ok {
 			n.turnEnded(s.id)
+			var tot uint64
+			if u := tc.TurnCompleted.GetUsage(); u != nil {
+				tot = u.InputTokens + u.OutputTokens
+			}
+			n.sessions.mu.Lock()
+			if l := n.sessions.live[s.id]; l != nil {
+				l.mu.Lock()
+				if pu := l.row.Progress.GetUsage(); pu != nil {
+					tot = max(tot, pu.InputTokens+pu.OutputTokens)
+				}
+				l.mu.Unlock()
+			}
+			n.sessions.mu.Unlock()
+			n.noteSessionUsageActivity(s.id, s.agent, tot, true)
 		}
 	}
 	n.sessions.registerMetrics()
@@ -348,6 +376,7 @@ func (n *Machine) loadState() error {
 	n.loadPausedAgents()
 	n.loadAgentCategories()
 	n.loadAgentClientNames()
+	n.loadAgentKickoffPacks()
 	n.loadAgentAccounts()
 	was, _ := n.st.Get(kHer)
 	n.herData = len(was) > 0 && herHomeExists()
@@ -390,6 +419,7 @@ func (n *Machine) loadState() error {
 
 func (n *Machine) Close() error {
 	n.stopResumeTimers()
+	n.stopEventUsageTimers()
 	n.sessions.w.close()
 	err := n.st.Close()
 	n.audit.Close()
@@ -662,6 +692,59 @@ func (n *Machine) checkAgents(force, onPurpose bool, maxAge time.Duration) <-cha
 	return done
 }
 
+// CheckSingleAgentOnPurpose synchronously refreshes a single coding agent on
+// purpose (including plan usage when enabled; 工单 #217).
+func (n *Machine) CheckSingleAgentOnPurpose(ctx context.Context, agent string) error {
+	agent = strings.TrimSpace(agent)
+	if agent == "" {
+		select {
+		case <-n.CheckAgentsOnPurpose():
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	p := n.provider(agent)
+	if p == nil {
+		return cerr(connect.CodeInvalidArgument, "unknown agent %q", agent)
+	}
+	n.mu.Lock()
+	if n.pending == nil {
+		n.pending = map[string]bool{}
+	}
+	n.pending[agent] = true
+	n.mu.Unlock()
+
+	info, c := n.discoverCtx(ctx, agent, p, true)
+	info.CheckedAt = time.Now()
+	var bridge *machinev1.DSHBridge
+	if agent == "deepseek" && info.Available {
+		if home, err := dshnative.Home(shellenv.Environ()); err == nil {
+			bridge = n.dshBridgeState(ctx, home)
+		}
+	}
+	n.mu.Lock()
+	current := n.stillLocked(c)
+	if current && n.provider(agent) == p {
+		n.checkedOffers(agent, p, info)
+		n.infos[agent] = n.withOffers(agent, info)
+		if agent == "deepseek" {
+			n.dshBridge = bridge
+		}
+	}
+	if current && n.checking == nil {
+		delete(n.pending, agent)
+	}
+	n.mu.Unlock()
+
+	if agent == "claude" && n.usageOn() && info.PlanUsage == nil {
+		n.refreshUsage()
+	}
+	_ = n.readRelease(agent, p, info, true)
+	n.kickStatus()
+	return nil
+}
+
 // Discover checks every coding agent now and returns what it found.
 func (n *Machine) Discover(ctx context.Context) map[string]provider.Info {
 	select {
@@ -712,6 +795,8 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			}
 			if name == "antigravity" {
 				a.Login = n.loginOfLocked(name) // its sign-in from Aide (工单 #183)
+				a.KickoffPack = n.kickoffEnabledLocked(name)
+				a.KickoffGuidance = AntigravityKickoffGuidance
 			}
 			st.Agents = append(st.Agents, a)
 		}
@@ -748,6 +833,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Rooms = n.roomsInStatus()
 	st.RoomOutbox = n.roomOutboxInStatus()
 	st.ModelCatalog = n.modelCatalogStatus()
+	st.SilentBurns = n.silentBurns(time.Now())
 	return st
 }
 
@@ -957,9 +1043,10 @@ func (n *Machine) modelCatalogStatus() *machinev1.ModelCatalogSync {
 
 // estimateTurnCost estimates USD cost from open reference pricing when the
 // agent reported tokens without a cost (工单 #114). It resolves aliases via
-// the agent's last discovered model list, using strict exact match only.
+// the agent's last discovered model list, using strict exact match only,
+// and falls back to Antigravity reference pricing for "antigravity" (工单 #208).
 func (n *Machine) estimateTurnCost(agent, model string, inputTokens, outputTokens uint64) (float64, bool) {
-	if n.catalog == nil || (inputTokens == 0 && outputTokens == 0) {
+	if inputTokens == 0 && outputTokens == 0 {
 		return 0, false
 	}
 	resolved := ""
@@ -979,7 +1066,17 @@ func (n *Machine) estimateTurnCost(agent, model string, inputTokens, outputToken
 		}
 	}
 	n.mu.Unlock()
-	return n.catalog.EstimateCostUSD(model, resolved, inputTokens, outputTokens)
+	if n.catalog != nil {
+		if cost, ok := n.catalog.EstimateCostUSD(model, resolved, inputTokens, outputTokens); ok {
+			return cost, true
+		}
+	}
+	if agent == "antigravity" {
+		if cost, ok := agyapp.EstimateReferenceCost(cmp.Or(resolved, model), inputTokens, 0, 0, outputTokens); ok {
+			return cost, true
+		}
+	}
+	return 0, false
 }
 
 func signInSeenProto(s *provider.SignInSeen) *machinev1.SignInSeen {

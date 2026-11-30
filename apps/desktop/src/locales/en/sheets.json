@@ -257,5 +257,18 @@
     "saving": "Saving…",
     "created": "Made {{name}}, turned off.",
     "saved": "Saved {{name}}."
+  },
+  "projectIgnore": {
+    "title": "Context Ignore List · {{name}}",
+    "sub": "Files and folders matching these rules are excluded from Antigravity’s workspace context and snapshots.",
+    "loading": "Reading .antigravityignore…",
+    "exists": "File exists",
+    "notCreated": "Not created yet (saving creates it)",
+    "starters": "Quick add:",
+    "insertStarter": "Insert Starter Template",
+    "placeholder": "# One pattern per line, like .gitignore\nnode_modules/\ndist/\nbuild/",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved .antigravityignore for “{{name}}”"
   }
 }

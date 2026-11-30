@@ -60,17 +60,17 @@ fun stuckWhy(s: Session, projects: List<Project>, m: Machine?): Stuck? = when {
     else -> null
 }
 
-/** Its choices; its model the one it runs, as the agent's models list it (an alias that runs it here, 工单 #99). */
-fun paramsOf(s: Session, models: List<AgentModel> = emptyList()) = ConvParams(s.projectId, listedModel(s.model, models), s.effort, "")
+/** Its choices; its model the one it runs, as the agent's models list it (an alias that runs it here, 工单 #99), and its mode (#218). */
+fun paramsOf(s: Session, models: List<AgentModel> = emptyList()) = ConvParams(s.projectId, listedModel(s.model, models), s.effort, s.mode)
 
-/** Which choices differ from the conversation's own (its mode is not kept: any mode chosen is a change). */
+/** Which choices differ from the conversation's own. */
 fun changedParams(s: Session, p: ConvParams, models: List<AgentModel> = emptyList()): List<String> {
     val o = paramsOf(s, models)
     return listOfNotNull(
         "project".takeIf { o.projectId != p.projectId },
         "model".takeIf { o.model != p.model },
         "effort".takeIf { o.effort != p.effort },
-        "mode".takeIf { p.mode.isNotEmpty() },
+        "mode".takeIf { o.mode != p.mode },
     )
 }
 

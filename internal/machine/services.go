@@ -18,6 +18,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/agyignore"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
@@ -145,6 +146,26 @@ func (s *sessionService) ClearCheckpoints(ctx context.Context, req *sessionv1.Cl
 	return s.n.sessions.ClearCheckpoints(ctx, principalFrom(ctx), req.SessionId, req.KeepLatest)
 }
 
+func (s *sessionService) RescueSession(ctx context.Context, req *sessionv1.RescueSessionRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.Rescue(ctx, principalFrom(ctx), req)
+}
+
+func (s *sessionService) SetSessionAutoAllow(ctx context.Context, req *sessionv1.SetSessionAutoAllowRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetAutoAllow(ctx, principalFrom(ctx), req.GetSessionId(), req.GetAcpAutoAllow())
+}
+
+func (s *sessionService) WarmSessionCache(ctx context.Context, req *sessionv1.WarmSessionCacheRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.WarmCache(ctx, principalFrom(ctx), req.GetSessionId())
+}
+
+func (s *sessionService) SetSessionAutoWarmup(ctx context.Context, req *sessionv1.SetSessionAutoWarmupRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetAutoWarmup(ctx, principalFrom(ctx), req.GetSessionId(), req.GetAutoWarmup())
+}
+
+func (s *sessionService) GetSessionStats(ctx context.Context, req *sessionv1.GetSessionStatsRequest) (*sessionv1.AntigravitySessionStats, error) {
+	return s.n.sessions.SessionStats(ctx, principalFrom(ctx), req.GetSessionId())
+}
+
 type machineService struct{ n *Machine }
 
 func (s *machineService) GetInfo(ctx context.Context, req *machinev1.GetInfoRequest) (*machinev1.GetInfoResponse, error) {
@@ -154,12 +175,21 @@ func (s *machineService) GetInfo(ctx context.Context, req *machinev1.GetInfoRequ
 	// Again).
 	switch {
 	case req.Recheck && principalFrom(ctx).Kind == PrincipalOwner:
-		select {
-		case <-s.n.CheckAgentsOnPurpose(): // the owner's Check Again (工单 #112)
-			if req.RescanHidden { // the owner rescans on purpose
+		if agent := strings.TrimSpace(req.GetAgent()); agent != "" {
+			if err := s.n.CheckSingleAgentOnPurpose(ctx, agent); err != nil {
+				return nil, err
+			}
+			if req.RescanHidden {
 				s.n.rescanHidden()
 			}
-		case <-ctx.Done():
+		} else {
+			select {
+			case <-s.n.CheckAgentsOnPurpose(): // the owner's Check Again (工单 #112)
+				if req.RescanHidden { // the owner rescans on purpose
+					s.n.rescanHidden()
+				}
+			case <-ctx.Done():
+			}
 		}
 	case principalFrom(ctx).Kind == PrincipalClient:
 		select {
@@ -198,7 +228,8 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 			continue
 		}
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,
-			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Agents: pr.Agents, Name: pr.Name, DshPreset: pr.DSHPreset}
+			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Agents: pr.Agents, Name: pr.Name, DshPreset: pr.DSHPreset,
+			AcpAutoAllow: s.n.st.ProjectAutoAllow(pr.ID), HasAntigravityIgnore: agyignore.HasRules(pr.Path)}
 		if base {
 			mp.Base = projectBase(ctx, pr)
 		}
@@ -398,7 +429,8 @@ func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminComman
 	case *identityv1.AdminCommand_AddProject, *identityv1.AdminCommand_RemoveProject, *identityv1.AdminCommand_SetPaused, *identityv1.AdminCommand_SetName,
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
-		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName:
+		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
+		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects and their names, pausing, the name, agent defaults, hiding or pausing an agent) may be sent without a signature"))
@@ -546,6 +578,30 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 			return "project " + c2.ProjectId + ": DSH and Antigravity sessions start with " + c2.DshPreset + held, nil
 		}
 		return "project " + c2.ProjectId + ": DSH sessions start with " + c2.DshPreset + held, nil
+	case *identityv1.AdminCommand_SetProjectAutoAllow:
+		c2 := c.SetProjectAutoAllow
+		scope, err := normalizeAutoAllowScope(c2.AcpAutoAllow)
+		if err != nil {
+			return "", err
+		}
+		ok, err := n.st.SetProjectAutoAllow(c2.ProjectId, scope)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", connect.NewError(connect.CodeNotFound, fmt.Errorf("no project %q here", c2.ProjectId))
+		}
+		n.sessions.changes().project(c2.ProjectId)
+		return "project " + c2.ProjectId + ": ACP auto-allow=" + cmp.Or(scope, "off"), nil
+	case *identityv1.AdminCommand_SetAgentKickoffPack:
+		c2 := c.SetAgentKickoffPack
+		if err := n.setAgentKickoffPack(c2); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		if c2.Enabled {
+			return c2.Agent + " kickoff pack enabled", nil
+		}
+		return c2.Agent + " kickoff pack disabled", nil
 	case *identityv1.AdminCommand_SetAgentClientName:
 		if err := n.setAgentClientName(c.SetAgentClientName); err != nil {
 			return "", connect.NewError(connect.CodeInvalidArgument, err)
@@ -598,7 +654,7 @@ var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("un
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.Rooms = nil, nil, nil, nil
+		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.SilentBurns = nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
 			a.Login = nil // its address to open is the owner's alone (工单 #118)
 			a.ModelCatalogs = slices.DeleteFunc(a.ModelCatalogs, func(c *machinev1.AgentModelCatalog) bool {

@@ -34,15 +34,22 @@ export function ForkSheet({ sheet }: { sheet: Extract<Sheet, { kind: "fork" }> }
     e.preventDefault();
     if (!ready || busy) return;
     await act.go(async () => {
-      const s = (await local.forkSession({ sessionId: sheet.sessionId, turn: sheet.turn, prompt, idempotencyKey: key })).session!;
+      const s = (await local.forkSession({ sessionId: sheet.sessionId, turn: sheet.turn, prompt, idempotencyKey: key, shareWorkspace: Boolean(sheet.shareWorkspace) })).session!;
       st.show(t("actions.forked", { title: displayTitle(s) }));
       setStarted(s.sessionId);
     });
   };
+  const messageKey = sheet.shareWorkspace
+    ? sheet.turn > 0
+      ? "actions.forkMessageShare"
+      : "actions.forkMessageShareBase"
+    : sheet.turn > 0
+      ? "actions.forkMessage"
+      : "actions.forkMessageBase";
   return (
     <form onSubmit={fork}>
       <h3 id="sheet-title">{sheet.turn > 0 ? t("actions.forkTitle", { turn: sheet.turn }) : t("actions.forkTitleBase")}</h3>
-      <p className="sub">{sheet.turn > 0 ? t("actions.forkMessage", { turn: sheet.turn }) : t("actions.forkMessageBase")}</p>
+      <p className="sub">{t(messageKey, { turn: sheet.turn })}</p>
       <label className="wk-lab" htmlFor="fork-prompt">{t("actions.forkPrompt")}</label>
       <textarea
         id="fork-prompt"

@@ -13,3 +13,6 @@
 .task-state { flex: none; font-size: 12px; white-space: nowrap; }
 .task-state.warn { color: var(--orange-t); font-weight: 600; }
 .task-state.busy { color: var(--accent-t); font-weight: 600; }
+.tasks-burns { margin: 8px 0 14px; }
+.task-burn-row { background: color-mix(in srgb, var(--orange-bg) 55%, var(--win2)); }
+

@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -85,17 +88,20 @@ class ComposerControlsTest {
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         asked.clear()
+        // The session as the machine reads it back: the effort & mode it set (工单 #197, #218).
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val method = request.path.orEmpty().substringAfterLast('/')
                 val body = request.body.readUtf8()
                 synchronized(asked) { asked.getOrPut(method) { mutableListOf() } += body }
                 val out = when (method) {
-                    // The session as the machine reads it back: the effort it set (工单 #197: model first, then its level).
                     "StartSession" -> {
                         val s = Json.parseToJsonElement(body).jsonObject["session"]!!.jsonObject
+                        val ag = s["agent"]?.jsonPrimitive?.content ?: "antigravity"
+                        val mdl = s["model"]?.jsonPrimitive?.content?.ifEmpty { if (ag == "deepseek") "deepseek-v4.1" else "gemini-4-carbon" } ?: "gemini-4-carbon"
                         val effort = s["effort"]?.jsonPrimitive?.content.orEmpty()
-                        """{"session":{"sessionId":"n1","machineId":"m1","projectId":"aide","agent":"antigravity","status":"SESSION_STATUS_RUNNING","createdBy":"owner","title":"跑一下","model":"gemini-4-carbon","effort":"$effort","createdAt":"${Instant.now()}","updatedAt":"${Instant.now()}"}}"""
+                        val mode = s["mode"]?.jsonPrimitive?.content.orEmpty()
+                        """{"session":{"sessionId":"n1","machineId":"m1","projectId":"aide","agent":"$ag","status":"SESSION_STATUS_RUNNING","createdBy":"owner","title":"跑一下","model":"$mdl","effort":"$effort","mode":"$mode","createdAt":"${Instant.now()}","updatedAt":"${Instant.now()}"}}"""
                     }
                     else -> "{}"
                 }
@@ -112,9 +118,9 @@ class ComposerControlsTest {
 
     @After fun tearDown() = server.shutdown()
 
-    private fun world(sessions: List<Session> = emptyList()) = World(
+    private fun world(sessions: List<Session> = emptyList(), agents: List<AgentStatus> = listOf(antigravity)) = World(
         status = GetStatusResponse(initialized = true, relayConnected = true, version = "0.2.20", account = "owner"),
-        machines = listOf(Machine(machineId = "m1", machineName = "alexwork", online = true, version = "0.2.20", status = MachineStatus(platform = "windows/amd64", maxSessions = 4, version = "0.2.20", agents = listOf(antigravity)))),
+        machines = listOf(Machine(machineId = "m1", machineName = "work-pc", online = true, version = "0.2.20", status = MachineStatus(platform = "windows/amd64", maxSessions = 4, version = "0.2.20", agents = agents))),
         projects = listOf(Project("m1", "aide", name = "Aide")),
         sessions = sessions.associateBy { it.sessionId },
         watched = true,
@@ -199,7 +205,7 @@ class ComposerControlsTest {
 
     // The default names the permission it is, as the desktop's (工单 #180 C).
     @Test fun theDefaultPermissionNamesItsPreset() {
-        world.value = world().let { w -> w.copy(machines = w.machines.map { m -> m.copy(status = m.status!!.copy(agents = listOf(antigravity.copy(own = AgentDefaults(mode = "workspace-write"))))) }) }
+        world.value = world(agents = listOf(antigravity.copy(own = AgentDefaults(mode = "workspace-write"))))
         bot()
         control("权限：默认 · 工作区内修改").assertIsDisplayed()
     }
@@ -221,14 +227,109 @@ class ComposerControlsTest {
         assertTrue("the box keeps its width: ${field.right - field.left}", field.right - field.left >= 280.dp)
     }
 
-    // Its conversation's page: the model is the same control; the effort it runs with, read back, shown and not chosen there.
-    @Test fun aConversationShowsTheEffortItRuns() {
-        val s = Session(sessionId = "s1", machineId = "m1", projectId = "aide", agent = "antigravity", status = SessionStatus.IDLE, createdBy = "owner", title = "跑一下", model = "gemini-4-carbon", effort = "high", createdAt = "2026-11-30T05:00:00Z", updatedAt = "2026-11-30T05:01:00Z")
+    // #218: SessionPage renders interactive Model, Effort, and Mode controls; Antigravity changes Mode in-place via SetSessionMode.
+    @Test fun aConversationOffersEffortAndLiveModeControls() {
+        val s = Session(sessionId = "s1", machineId = "m1", projectId = "aide", agent = "antigravity", status = SessionStatus.IDLE, createdBy = "owner", title = "跑一下", model = "gemini-4-carbon", effort = "high", mode = "read-only", createdAt = "2026-11-30T05:00:00Z", updatedAt = "2026-11-30T05:01:00Z")
         world.value = world(listOf(s))
         show { SessionPage(model, "s1", back = {}) }
         control("模型：gemini-4-carbon").assertIsDisplayed()
-        control("推理强度：高").assertIsDisplayed().performClick()
+        control("推理强度：高").assertIsDisplayed()
+        control("权限：仅可查看").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertTrue(count("推理强度在开对话时选定：要换，到它的 agent 页开新对话时选") > 0)
+        tap("工作区内修改")
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SetSessionMode"] != null } }
+        val modeReq = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SetSessionMode").single() }).jsonObject
+        assertEquals("s1", modeReq["sessionId"]?.jsonPrimitive?.content)
+        assertEquals("workspace-write", modeReq["mode"]?.jsonPrimitive?.content)
+
+        // Changing effort marks follow-on session ("将按新参数开启接续会话").
+        control("推理强度：高").performClick()
+        rule.waitForIdle()
+        tap("低")
+        assertTrue(count("将按新参数开启接续会话") > 0)
+    }
+
+    // #218: DSH SessionPage renders Model, Effort, and Permission controls; changing Effort/Permission starts a follow-on session and navigates to it.
+    @Test fun dshSessionPageStartsFollowOnSessionWithChosenEffortAndMode() {
+        val dshModel = AgentModel("deepseek-v4.1", efforts = listOf("low", "medium", "high"))
+        val dshAgent = AgentStatus(
+            "deepseek", available = true, loggedIn = true, checkedAt = Instant.now().toString(),
+            own = AgentDefaults(model = "deepseek-v4.1", mode = "read-only"),
+            models = listOf(dshModel),
+            modes = listOf(AgentMode("read-only"), AgentMode("workspace-write"), AgentMode("danger-full-access")),
+        )
+        val s = Session(sessionId = "dsh1", machineId = "m1", projectId = "aide", agent = "deepseek", status = SessionStatus.IDLE, createdBy = "owner", title = "DSH 会话", model = "deepseek-v4.1", effort = "medium", mode = "read-only", createdAt = "2026-11-30T05:00:00Z", updatedAt = "2026-11-30T05:01:00Z")
+        world.value = world(listOf(s), agents = listOf(dshAgent))
+        var openedId by androidx.compose.runtime.mutableStateOf("dsh1")
+        show {
+            val curWorld by model.world.collectAsState()
+            val activeId = if (openedId in curWorld.sessions) openedId else "dsh1"
+            SessionPage(model, activeId, back = {}, open = { next ->
+                // Simulate Watch reading back the newly started session into world.
+                val created = Session(sessionId = next, machineId = "m1", projectId = "aide", agent = "deepseek", status = SessionStatus.IDLE, createdBy = "owner", title = "继续", model = "deepseek-v4.1", effort = "high", mode = "workspace-write", createdAt = "2026-11-30T05:02:00Z", updatedAt = "2026-11-30T05:02:00Z")
+                world.value = world(listOf(s, created), agents = listOf(dshAgent))
+                openedId = next
+            })
+        }
+        control("模型：deepseek-v4.1").assertIsDisplayed()
+        control("推理强度：中").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        tap("高")
+        control("权限：仅可查看").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        tap("工作区内修改")
+        assertTrue(count("将按新参数开启接续会话") > 0)
+
+        rule.onNode(hasSetTextAction()).performTextReplacement("继续推进")
+        rule.onNodeWithContentDescription("发送").performClick()
+        rule.waitUntil(5_000) { openedId == "n1" }
+        rule.waitForIdle()
+        val sent = Json.parseToJsonElement(synchronized(asked) { asked.getValue("StartSession").single() }).jsonObject["session"]!!.jsonObject
+        assertEquals("deepseek", sent["agent"]?.jsonPrimitive?.content)
+        assertEquals("deepseek-v4.1", sent["model"]?.jsonPrimitive?.content)
+        assertEquals("high", sent["effort"]?.jsonPrimitive?.content)
+        assertEquals("workspace-write", sent["mode"]?.jsonPrimitive?.content)
+        control("推理强度：高").assertIsDisplayed()
+        control("权限：工作区内修改").assertIsDisplayed()
+    }
+
+    // #217: ComposerTelemetryBar shows Updated HH:MM, refreshes on tap via CheckAgents(onPurpose=true, agent=...), and keeps old reading visible on failure.
+    @Test fun telemetryBarShowsTimestampAndRefreshesInPlace() {
+        val withUsage = antigravity.copy(
+            usage = io.aide.android.api.ClaudeUsage(
+                windows = listOf(io.aide.android.api.UsageWindow(key = "five_hour", utilization = 42.0)),
+                fetchedAt = "2026-11-30T09:35:00Z",
+            ),
+        )
+        world.value = world(agents = listOf(withUsage))
+        bot()
+        val expectedClock = io.aide.android.ui.usageClock("2026-11-30T09:35:00Z")
+        assertTrue(rule.onAllNodesWithText("更新于 $expectedClock", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onNodeWithContentDescription("刷新套餐用量").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["CheckAgents"] != null } }
+        val checkReq = Json.parseToJsonElement(synchronized(asked) { asked.getValue("CheckAgents").single() }).jsonObject
+        assertEquals("m1", checkReq["machineId"]?.jsonPrimitive?.content)
+        assertEquals("antigravity", checkReq["agent"]?.jsonPrimitive?.content)
+        assertEquals("true", checkReq["onPurpose"]?.jsonPrimitive?.content)
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("已更新", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Now simulate a failed refresh while keeping stale quota reading visible.
+        val staleFailed = antigravity.copy(
+            usage = io.aide.android.api.ClaudeUsage(
+                windows = listOf(io.aide.android.api.UsageWindow(key = "five_hour", utilization = 42.0)),
+                fetchedAt = "2026-11-30T09:35:00Z",
+                stale = true,
+                detail = "rate limited by upstream",
+            ),
+        )
+        world.value = world(agents = listOf(staleFailed))
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("刷新套餐用量").performClick()
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithText("刷新失败：rate limited by upstream", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(rule.onAllNodesWithText("5h 剩余 58%", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 }

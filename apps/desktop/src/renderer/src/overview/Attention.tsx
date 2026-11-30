@@ -1,7 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
-import { dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, teamState } from "@aide/core";
+import {
+  agoText, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState, tokensText,
+} from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
@@ -21,28 +23,36 @@ export function expiringClients(st: Store, now: Date): Client[] {
 }
 
 /**
- * What waits on the owner, as "Needs You" lists it: machines kept from working, sessions that ask or whose turn failed,
- * grants about to expire (a machine only, its own health and sessions). Its count is the overview's tile and the
- * sidebar's mark (工单 #193): one number for one list.
+ * What waits on the owner, as "Needs You" lists it: silent quota burns, machines kept from working, sessions that ask
+ * or whose turn failed, grants about to expire (a machine only, its own health and sessions). Its count is the
+ * overview's tile and the sidebar's mark (工单 #193): one number for one list.
  */
 export function needsYou(st: Store, now: Date) {
+  const burns = silentBurnsOf(st.machines);
   const team = teamState(st.sessions);
   const expiring = st.status?.machineOnly ? [] : expiringClients(st, now);
   const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
-  return { sick, waiting: team.waiting, failed: team.failed, expiring, count: sick.length + team.waiting.length + team.failed.length + expiring.length };
+  return {
+    burns,
+    sick,
+    waiting: team.waiting,
+    failed: team.failed,
+    expiring,
+    count: burns.length + sick.length + team.waiting.length + team.failed.length + expiring.length,
+  };
 }
 
 /**
- * "Needs You": what waits on the owner. Machines kept from working first;
- * then the sessions that ask a question, answered here when one click can
- * (docs/her-team.md §14.4), and those whose turn failed; then grants about
- * to expire.
+ * "Needs You": what waits on the owner. Silent quota burns and machines kept
+ * from working first; then the sessions that ask a question, answered here
+ * when one click can (docs/her-team.md §14.4), and those whose turn failed;
+ * then grants about to expire.
  * A machine only has only its own health here.
  */
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { sick, waiting, failed, expiring, count } = needsYou(st, now);
+  const { burns, sick, waiting, failed, expiring, count } = needsYou(st, now);
   // A failed session being retried or archived: its buttons wait for the answer, so a second click sends nothing.
   // inflight is checked at the click, before React shows busy.
   const inflight = useRef(new Set<string>());
@@ -61,6 +71,53 @@ export function Attention({ now }: { now: Date }) {
     <section id="ov-attention" aria-label={t("attention.title")}>
       <div className="sec-h">{t("attention.title")}<span className="n">{count}</span></div>
       <div className="card attn" role="list">
+        {burns.map(({ key, alert }) => {
+          const sessionTitle = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
+          const sinceDate = dateOf(alert.unattendedSince);
+          const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
+          const agent = codingAgentTitle(alert.agent || "antigravity");
+          const baseDetail = sinceDate
+            ? t("silentBurn.detail", { agent, turns: alert.burnedTurns, tokens, since: agoText(sinceDate, now) })
+            : t("silentBurn.detailPlain", { agent, turns: alert.burnedTurns, tokens });
+          const costPart = alert.costUsd > 0 ? t("silentBurn.cost", { cost: alert.costUsd.toFixed(4) }) : "";
+          const fullDetail = [baseDetail + costPart, alert.detail].filter(Boolean).join(" · ");
+          const actionId = `burn:${key}`;
+          const pending = busy.has(actionId);
+          return (
+            <Row
+              key={key}
+              icon="warn"
+              tint="r"
+              title={t(alert.kind === "safety_monitor" ? "silentBurn.safetyTitle" : "silentBurn.title", { title: sessionTitle })}
+              detail={fullDetail}
+              wrap
+            >
+              {alert.sessionId !== "" && (
+                <button
+                  className="btn soft-accent"
+                  data-testid="silent-burn-stop"
+                  disabled={pending}
+                  onClick={() =>
+                    once(actionId, () =>
+                      st.run(
+                        () => local.interruptSession({ sessionId: alert.sessionId }),
+                        t("silentBurn.stopped", { title: sessionTitle }),
+                      ),
+                    )
+                  }
+                >
+                  <Icon name="stop" className="sm" />
+                  {t("silentBurn.stopNow")}
+                </button>
+              )}
+              {alert.sessionId !== "" && (
+                <button className="btn" onClick={() => st.select(alert.sessionId)}>
+                  {t("attention.open")}
+                </button>
+              )}
+            </Row>
+          );
+        })}
         {sick.map(({ m, p }) => (
           <Row key={`${m.machineId}:${p.kind}`} icon="warn" tint={severe(p) ? "r" : "y"} title={problemTitle(m, p)} detail={problemBody(p)} wrap>
             {opensActivityMonitor(m, p) ? (

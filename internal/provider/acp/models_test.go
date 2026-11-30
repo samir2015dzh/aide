@@ -273,3 +273,49 @@ func TestAntigravityModelLevels(t *testing.T) {
 		t.Fatalf("after an update: %v", got)
 	}
 }
+
+func TestAntigravityModelEnrichment(t *testing.T) {
+	data := json.RawMessage(`{"configOptions":[{"id":"model","category":"model","type":"select","currentValue":"gemini-4-carbon","options":[
+		{"value":"gemini-4-carbon","name":"Gemini 4 Carbon"},
+		{"value":"gemini-4-argon","name":"Gemini 4 Argon"},
+		{"value":"gemini-4-neon","name":"Gemini 4 Neon"},
+		{"value":"gemini-4-hydrogen","name":"Gemini 4 Hydrogen"},
+		{"value":"gemini-custom-exp","name":"Gemini Custom"},
+		{"value":"claude-opus-5-5","name":"Claude Opus 5.5"},
+		{"value":"claude-sonnet-5-5","name":"Claude Sonnet 5.5"},
+		{"value":"claude-custom-exp","name":"Claude Custom"},
+		{"value":"other-model","name":"Other"}
+	]}]}`)
+	models, _, state := modelOptions(data)
+	if state != "known" || len(models) != 9 {
+		t.Fatalf("state=%s len=%d", state, len(models))
+	}
+	byID := map[string]provider.Model{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	check := func(id string, ctxWin uint32, inCost, outCost float64) {
+		t.Helper()
+		m := byID[id]
+		if m.ContextWindow != ctxWin || m.InputCostPerMillion != inCost || m.OutputCostPerMillion != outCost {
+			t.Fatalf("%s: got ctx=%d in=%v out=%v, want ctx=%d in=%v out=%v",
+				id, m.ContextWindow, m.InputCostPerMillion, m.OutputCostPerMillion, ctxWin, inCost, outCost)
+		}
+	}
+	check("gemini-4-carbon", 1_048_576, 2, 10)
+	check("gemini-4-argon", 1_048_576, 2, 10)
+	check("gemini-4-neon", 1_048_576, 3, 15)
+	check("gemini-4-hydrogen", 1_048_576, 1.5, 7.5)
+	check("gemini-custom-exp", 1_048_576, 0, 0)
+	check("claude-opus-5-5", 200_000, 4, 20)
+	check("claude-sonnet-5-5", 200_000, 2, 10)
+	check("claude-custom-exp", 200_000, 0, 0)
+	check("other-model", 0, 0, 0)
+
+	// Existing non-zero fields are never overwritten.
+	preset := provider.Model{ID: "gemini-4-carbon", ContextWindow: 500_000, InputCostPerMillion: 9, OutputCostPerMillion: 99}
+	EnrichAntigravityModel(&preset)
+	if preset.ContextWindow != 500_000 || preset.InputCostPerMillion != 9 || preset.OutputCostPerMillion != 99 {
+		t.Fatalf("overwrote non-zero values: %+v", preset)
+	}
+}

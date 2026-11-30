@@ -413,7 +413,10 @@ export function usageGroup(label: string): string {
 export function usageText(a: AgentStatus, t: T, now = new Date()): string {
   const u = a.usage;
   if (!u) return "";
-  if (u.windows.length === 0) return u.unavailable ? t("prepare.usageNone") : "";
+  if (u.windows.length === 0) {
+    if (!u.unavailable) return "";
+    return u.detail ? t("prepare.usageNoneDetail", { detail: u.detail }) : t("prepare.usageNone");
+  }
   const label = (k: string) =>
     k === "five_hour" ? t("prepare.usage5h") : k === "seven_day" ? t("prepare.usageWeek") : k === "window_1440m" ? t("prepare.usageDay") : k.replace("seven_day_", "7d ");
   // Antigravity's limits are by group of models (工单 #185): "Gemini 周 9% · Claude/GPT 周 0%".
@@ -421,7 +424,8 @@ export function usageText(a: AgentStatus, t: T, now = new Date()): string {
   const at = u.fetchedAt ? new Date(Number(u.fetchedAt.seconds) * 1000) : undefined;
   const when = at ? agoText(at, now) : "";
   const read = !when ? "" : u.stale ? t("prepare.usageLastRead", { when }) : t("prepare.usageReadAt", { when });
-  return [`${t("prepare.usageLabel")} ${parts.join(" · ")}`, read].filter(Boolean).join(" · ");
+  const fail = (u.stale || u.unavailable === "failed") && u.detail ? t("prepare.usageRefreshFailed", { detail: u.detail }) : "";
+  return [`${t("prepare.usageLabel")} ${parts.join(" · ")}`, read, fail].filter(Boolean).join(" · ");
 }
 
 const logins: Record<string, { key: TerminalCommand; text: string }> = {
@@ -810,9 +814,11 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
   const dsh = m?.status?.agents.find((a) => a.name === dshAgent);
   const presets = dsh && allows(dshAgent) ? dsh.modes : [];
   const preset = presets.find((x) => x.id === p.dshPreset);
+  const autoAllowVal = p.acpAutoAllow === "once" || p.acpAutoAllow === "session" ? p.acpAutoAllow : "";
   const more = async () => {
     const id = await window.aide?.popupMenu([
       { id: "rename", label: t("prepare.renameItem") },
+      { id: "ignore", label: t("prepare.ignoreItem") },
       { separator: true },
       { id: "worktree", label: t("prepare.worktreeItem"), checked: worktree },
       { id: "inPlace", label: t("prepare.inPlaceItem"), checked: !worktree },
@@ -825,6 +831,11 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
           ]
         : []),
       { separator: true },
+      { id: "autoAllowHead", label: t("prepare.autoAllowHead"), enabled: false },
+      { id: "autoAllow:", label: t("prepare.autoAllowOff"), checked: autoAllowVal === "" },
+      { id: "autoAllow:once", label: t("prepare.autoAllowOnce"), checked: autoAllowVal === "once" },
+      { id: "autoAllow:session", label: t("prepare.autoAllowSession"), checked: autoAllowVal === "session" },
+      { separator: true },
       { id: "agentsHead", label: t("prepare.agentsHead"), enabled: false },
       // The last one it is for can't be taken off here: that is removing it, below.
       ...agents.map((a) => ({ id: `agent:${a}`, label: codingAgentTitle(a), checked: allows(a), enabled: !(allows(a) && agents.filter(allows).length === 1) })),
@@ -832,10 +843,17 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
       { id: "remove", label: t("prepare.removeProject") },
     ]);
     if (id === "rename") return setNaming(projectTitle(p));
+    if (id === "ignore") return st.set({ sheet: { kind: "projectIgnore", machineId: p.machineId, projectId: p.projectId, projectName: projectTitle(p) } });
     if (id === "worktree" && !worktree) await st.run(() => save(p, p.agents, Workspace.WORKTREE));
     if (id === "inPlace" && worktree) await st.run(() => save(p, p.agents, Workspace.IN_PLACE));
     if (id?.startsWith("preset:") && id.slice(7) !== p.dshPreset) {
       await st.run(() => local.setProjectPermission({ machineId: p.machineId, projectId: p.projectId, dshPreset: id.slice(7) }));
+    }
+    if (id?.startsWith("autoAllow:")) {
+      const next = id.slice("autoAllow:".length);
+      if (next !== autoAllowVal) {
+        await st.run(() => local.setProjectAutoAllow({ machineId: p.machineId, projectId: p.projectId, acpAutoAllow: next }));
+      }
     }
     if (id?.startsWith("agent:")) {
       // For all of them: every one but this, by name.
@@ -871,7 +889,15 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
               </button>
             </>
           )}
-          <em>{[how, ...(agent ? [] : p.agents.map(codingAgentTitle)), ...(preset ? [t("prepare.permissionTag", { preset: modeLabel(dshAgent, preset) })] : [])].join(" · ")}</em>
+          <em>
+            {[
+              how,
+              ...(agent ? [] : p.agents.map(codingAgentTitle)),
+              ...(preset ? [t("prepare.permissionTag", { preset: modeLabel(dshAgent, preset) })] : []),
+              ...(autoAllowVal ? [t(`prepare.autoAllowTag.${autoAllowVal}`)] : []),
+              ...(p.hasAntigravityIgnore ? [t("prepare.ignoreTag")] : []),
+            ].join(" · ")}
+          </em>
         </span>
         <span className="mono" title={p.path}>
           {p.path}

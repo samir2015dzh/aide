@@ -501,8 +501,14 @@ internal fun shortUsageGroup(label: String): String =
         .replace(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE), "/")
         .trim()
 
+internal fun usageClock(ts: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val inst = io.aide.android.model.instantOrNull(ts) ?: return ""
+    return java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(zone).format(inst)
+}
+
 /**
- * Clean, zero-middle-dot telemetry strip under the composer: context window, tok/s, and remaining quota.
+ * Clean, zero-middle-dot telemetry strip under the composer: context window, tok/s, remaining quota,
+ * and clickable usage refresh with timestamp & failure reason (工单 #217).
  */
 @Composable
 fun ComposerTelemetryBar(
@@ -510,7 +516,10 @@ fun ComposerTelemetryBar(
     modelId: String = "",
     session: Session? = null,
     feedTelemetry: FeedTelemetry? = null,
+    model: AppModel? = null,
+    machineId: String = session?.machineId.orEmpty(),
 ) {
+    val scope = rememberCoroutineScope()
     val targetId = modelId.ifEmpty { session?.model.orEmpty() }.ifEmpty { agent?.defaults?.model.orEmpty() }.ifEmpty { agent?.own?.model.orEmpty() }
     val contextMax = remember(agent, targetId) {
         val fromModel = if (targetId.isNotEmpty()) {
@@ -531,8 +540,19 @@ fun ComposerTelemetryBar(
     }
     val tokPerSec = feedTelemetry?.tokPerSec ?: 0.0
     val rateStr = formatTokPerSec(tokPerSec)
-    val windows = agent?.usage?.windows.orEmpty().take(2)
-    if (contextUsed <= 0L && contextMax <= 0L && rateStr.isEmpty() && windows.isEmpty()) return
+    val usage = agent?.usage
+    val windows = usage?.windows.orEmpty().take(2)
+    val fetchedHm = remember(usage?.fetchedAt) { usageClock(usage?.fetchedAt.orEmpty()) }
+    val hasUsageBlock = windows.isNotEmpty() ||
+        fetchedHm.isNotEmpty() ||
+        usage?.unavailable?.isNotEmpty() == true ||
+        usage?.detail?.isNotEmpty() == true ||
+        (agent?.capabilities?.usage == true && model != null)
+
+    var refreshing by remember(machineId, agent?.name) { mutableStateOf(false) }
+    var refreshOutcome by remember(machineId, agent?.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    if (contextUsed <= 0L && contextMax <= 0L && rateStr.isEmpty() && !hasUsageBlock) return
 
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val sepColor = aide.cardEdge
@@ -579,29 +599,98 @@ fun ComposerTelemetryBar(
             Text("$rateStr tok/s", fontSize = 11.sp, color = muted, maxLines = 1)
         }
 
-        windows.forEach { w ->
+        if (hasUsageBlock) {
             Sep()
-            val used = Math.round(w.utilization).toInt().coerceIn(0, 100)
-            val rem = (100 - used).coerceIn(0, 100)
-            val barColor = when {
-                rem <= 10 -> aide.redText
-                rem <= 25 -> Warning
-                else -> aide.accent
-            }
-            val winName = when (w.key) {
-                "five_hour" -> "5h"
-                "seven_day" -> t("7d", "周")
-                "window_1440m" -> t("24h", "日")
-                else -> w.key.replace("seven_day_", "7d ")
-            }
-            val grp = shortUsageGroup(w.label)
-            val prefix = listOf(grp, winName).filter { it.isNotEmpty() }.joinToString(" ")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(aide.fill2)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(rem / 100f).clip(CircleShape).background(barColor))
+            val canTap = model != null && agent != null && !refreshing
+            val tapMod = if (canTap) {
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .semantics { contentDescription = t("Refresh plan usage", "刷新套餐用量") }
+                    .pressable {
+                        refreshing = true
+                        refreshOutcome = null
+                        scope.launch {
+                            val err = model!!.refreshAgentUsage(machineId, agent!!.name)
+                            refreshing = false
+                            if (err != null) {
+                                refreshOutcome = false to t("Refresh failed: $err", "刷新失败：$err")
+                            } else {
+                                val latest = model.world.value.machines
+                                    .firstOrNull { machineId.isEmpty() || it.machineId == machineId }
+                                    ?.status?.agents?.firstOrNull { it.name == agent.name }?.usage
+                                val failed = latest != null && (latest.stale || (latest.windows.isEmpty() && (latest.unavailable.isNotEmpty() || latest.detail.isNotEmpty())))
+                                if (failed) {
+                                    val detail = latest!!.detail.ifEmpty { latest.unavailable }
+                                    refreshOutcome = false to if (detail.isNotEmpty()) t("Refresh failed: $detail", "刷新失败：$detail") else t("Refresh failed", "刷新失败")
+                                } else {
+                                    refreshOutcome = true to t("Updated", "已更新")
+                                }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 2.dp, vertical = 1.dp)
+            } else Modifier
+
+            Row(
+                modifier = tapMod,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                windows.forEach { w ->
+                    val used = Math.round(w.utilization).toInt().coerceIn(0, 100)
+                    val rem = (100 - used).coerceIn(0, 100)
+                    val barColor = when {
+                        rem <= 10 -> aide.redText
+                        rem <= 25 -> Warning
+                        else -> aide.accent
+                    }
+                    val winName = when (w.key) {
+                        "five_hour" -> "5h"
+                        "seven_day" -> t("7d", "周")
+                        "window_1440m" -> t("24h", "日")
+                        else -> w.key.replace("seven_day_", "7d ")
+                    }
+                    val grp = shortUsageGroup(w.label)
+                    val prefix = listOf(grp, winName).filter { it.isNotEmpty() }.joinToString(" ")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(aide.fill2)) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(rem / 100f).clip(CircleShape).background(barColor))
+                        }
+                        val txt = if (prefix.isNotEmpty()) t("$prefix $rem% left", "$prefix 剩余 $rem%") else t("$rem% left", "剩余 $rem%")
+                        Text(txt, fontSize = 11.sp, color = if (rem <= 25) barColor else muted, maxLines = 1)
+                    }
                 }
-                val txt = if (prefix.isNotEmpty()) t("$prefix $rem% left", "$prefix 剩余 $rem%") else t("$rem% left", "剩余 $rem%")
-                Text(txt, fontSize = 11.sp, color = if (rem <= 25) barColor else muted, maxLines = 1)
+
+                if (windows.isEmpty() && !refreshing && refreshOutcome == null) {
+                    val unavailText = if (usage?.detail?.isNotEmpty() == true) {
+                        t("Refresh failed: ${usage.detail}", "刷新失败：${usage.detail}")
+                    } else if (usage?.unavailable?.isNotEmpty() == true) {
+                        t("Quota unavailable", "额度读不到")
+                    } else {
+                        t("Refresh quota", "刷新额度")
+                    }
+                    Text(unavailText, fontSize = 11.sp, color = if (usage?.detail?.isNotEmpty() == true) Warning else muted, maxLines = 1)
+                }
+
+                if (fetchedHm.isNotEmpty()) {
+                    Text(t("Updated $fetchedHm", "更新于 $fetchedHm"), fontSize = 11.sp, color = muted, maxLines = 1)
+                }
+
+                when {
+                    refreshing -> Text(t("Refreshing…", "刷新中…"), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    refreshOutcome != null -> Text(
+                        refreshOutcome!!.second,
+                        fontSize = 11.sp,
+                        color = if (refreshOutcome!!.first) Positive else Warning,
+                        maxLines = 1,
+                    )
+                    usage?.stale == true && usage.detail.isNotEmpty() -> Text(
+                        t("Refresh failed: ${usage.detail}", "刷新失败：${usage.detail}"),
+                        fontSize = 11.sp,
+                        color = Warning,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

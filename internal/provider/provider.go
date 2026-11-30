@@ -126,10 +126,13 @@ type ScopedModels interface {
 // Source is where the agent offers it from (DSH: its provider, or each
 // provider line it comes by, " · " between; 工单 #98 补充).
 type Model struct {
-	ID, Name string
-	Efforts  []string
-	Resolved string `json:",omitempty"`
-	Source   string `json:",omitempty"`
+	ID, Name             string
+	Efforts              []string
+	Resolved             string  `json:",omitempty"`
+	Source               string  `json:",omitempty"`
+	ContextWindow        uint32  `json:",omitempty"`
+	InputCostPerMillion  float64 `json:",omitempty"`
+	OutputCostPerMillion float64 `json:",omitempty"`
 }
 
 // Mode is one session mode an agent offers (an ACP agent's permission or
@@ -272,13 +275,18 @@ func SplitAnswer(answer string, labels []string) (selected []string, text string
 }
 
 type Usage struct {
-	InputTokens  uint64
-	OutputTokens uint64
-	CostUSD      float64
+	InputTokens      uint64
+	OutputTokens     uint64
+	CacheReadTokens  uint64
+	CacheWriteTokens uint64
+	ThinkingTokens   uint64
+	CostUSD          float64
 	// ContextTokens is how full the context is: the prompt of the turn's
 	// last model request (cached tokens included); 0 when the agent does
 	// not say. Not a sum: the turn's input counts every request.
 	ContextTokens uint64
+	TtftMs        uint64
+	StreamingMs   uint64
 }
 
 // Event is a normalized provider event.
@@ -295,6 +303,9 @@ type Event struct {
 	// from the session's (Claude Code in one of its own modes, 工单 #200);
 	// it is the session's mode from then on.
 	Mode string
+	// ForkNative is true on EventRef when ACP session/fork natively forked
+	// StartSpec.ForkRef (工单 #206).
+	ForkNative bool
 
 	Text string // AgentMessage, AgentDraft, TurnCompleted (result), Error
 
@@ -370,8 +381,16 @@ type StartSpec struct {
 	// ResumeRef resumes a previous provider session (Claude session id or
 	// Codex thread id) instead of starting a new one.
 	ResumeRef string
+	// ForkRef names a source provider session to fork natively via ACP
+	// session/fork when supported (工单 #206).
+	ForkRef string
 	// NewRef is the session id to use for a new Claude session.
 	NewRef string
+	// ACPAutoAllow configures scoped auto-allow in workspace-write mode for
+	// ACP sessions (工单 #210): "" = off, "once" = auto-allow whitelisted
+	// read-only calls and ask owner on writes/execs, "session" = same plus
+	// remember session-scoped owner approvals in memory.
+	ACPAutoAllow string
 	// Title is the session's title, for agents whose own apps list their
 	// sessions by name (Codex).
 	Title string
@@ -430,6 +449,12 @@ type Provider interface {
 	Name() string
 	Discover(ctx context.Context) Info
 	Start(ctx context.Context, spec StartSpec) (Session, error)
+}
+
+// AutoAllowSetter is a Session whose ACPAutoAllow scope can be updated while
+// the session is live (工单 #210).
+type AutoAllowSetter interface {
+	SetAutoAllow(scope string)
 }
 
 // ModeSetter is a Session whose mode (an ACP agent's permission or approval

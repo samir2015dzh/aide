@@ -172,6 +172,8 @@ message GetInfoRequest {
   // With recheck, the owner rescans on purpose: a hidden agent that now
   // runs where it did not when hidden, or is found elsewhere, shows again.
   bool rescan_hidden = 2;
+  // Optional single coding agent name to recheck on purpose (工单 #217).
+  string agent = 3;
 }
 
 message GetInfoResponse {
@@ -220,6 +222,9 @@ message MachineStatus {
   repeated RoomOutbox room_outbox = 18;
   // Open model data sync status (工单 #114: models.dev + litellm).
   ModelCatalogSync model_catalog = 19;
+  // Background silent quota burn alerts for unattended sessions or safety
+  // monitor escalations (工单 #215).
+  repeated SilentBurnAlert silent_burns = 20;
 }
 
 // RoomOutbox is what waits at the post office for a room's host: replies
@@ -422,6 +427,10 @@ message AgentStatus {
   // rests on; available (held), a check with no answer that does not
   // count yet: the agent shows as its last check that answered found it.
   AgentCheckFailure last_failure = 37;
+  // Whether the startup workspace snapshot & behavior guidance pack is active
+  // for this agent, and the exact guidance prompt text (工单 #209).
+  bool kickoff_pack = 38;
+  string kickoff_guidance = 39;
 }
 
 // AgentAccount is one account of a coding agent on a machine (工单 #191):
@@ -639,6 +648,9 @@ message ClaudeUsage {
   // The plan, when the source says it (get_usage: "max"; Codex: "pro");
   // empty otherwise (工单 #143).
   string plan = 8;
+  // When the latest refresh attempt ran, even if it failed while keeping the
+  // last good reading (工单 #217).
+  google.protobuf.Timestamp last_attempt_at = 9;
 }
 
 // UsageWindow is one rate-limit window's reading: how full it is (0-100)
@@ -742,6 +754,10 @@ message Project {
   // The DSH permission preset its DSH sessions start with unless one is
   // chosen for the session (SetProjectPermission); empty: DSH's own.
   string dsh_preset = 10;
+  // Project-level default ACP scoped read-only auto-allow (工单 #210).
+  string acp_auto_allow = 11;
+  // Whether <path>/.antigravityignore exists and has rules (工单 #216).
+  bool has_antigravity_ignore = 12;
 }
 
 message ListProjectsResponse {
@@ -953,6 +969,19 @@ service MachineAdminService {
   // only. Owner only.
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (ReadAntigravitySessionResponse) {
     option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Full-text search across Antigravity sessions on this machine (app archive
+  // and Aide-managed Antigravity sessions; 工单 #208). Owner only.
+  rpc SearchAntigravitySessions(SearchAntigravitySessionsRequest) returns (SearchAntigravitySessionsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Reads or updates a project's .antigravityignore context ignore file on
+  // this machine (工单 #216). Owner only.
+  rpc GetProjectIgnore(GetProjectIgnoreRequest) returns (GetProjectIgnoreResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc SetProjectIgnore(SetProjectIgnoreRequest) returns (SetProjectIgnoreResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
   }
   // The owner's automations on this machine (工单 #189;
   // docs/automations.md): a prompt the machine starts as a new session of
@@ -1551,6 +1580,10 @@ message AntigravitySession {
   string error = 7;
   // The owner's messages and its replies.
   uint32 turns = 8;
+  string model = 9;
+  uint32 tool_calls = 10;
+  uint32 error_count = 11;
+  uint32 user_turns = 12;
 }
 
 message ReadAntigravitySessionRequest {
@@ -1564,10 +1597,11 @@ message ReadAntigravitySessionRequest {
 
 message ReadAntigravitySessionResponse {
   AntigravitySession session = 1;
-  // Oldest first: the owner's messages and Antigravity's replies.
+  // Oldest first: the owner's messages, Antigravity's replies, tool calls and errors.
   repeated aide.session.v1.SessionEvent events = 2;
   bool has_more_before = 3;
   bool has_more_after = 4;
+  aide.session.v1.AntigravitySessionStats stats = 5;
 }
 
 // AutomationSchedule is when an automation runs, in the machine's local
@@ -2114,4 +2148,66 @@ message AgentCheckFailure {
   // Not counted yet: a check with no answer while the agent worked at its
   // last check; it shows unavailable only after a few in a row.
   bool held = 5;
+}
+
+message SilentBurnAlert {
+  string session_id = 1;
+  string title = 2;
+  string agent = 3;
+  // "unattended_session" or "safety_monitor".
+  string kind = 4;
+  google.protobuf.Timestamp unattended_since = 5;
+  uint64 burned_input_tokens = 6;
+  uint64 burned_output_tokens = 7;
+  uint32 burned_turns = 8;
+  double cost_usd = 9;
+  string detail = 10;
+}
+
+message SearchAntigravitySessionsRequest {
+  string query = 1;
+  // "all", "text" or "code".
+  string scope = 2;
+  uint32 limit = 3;
+}
+
+message AntigravitySearchHit {
+  string session_id = 1;
+  bool is_app_session = 2;
+  string title = 3;
+  uint32 turn = 4;
+  uint64 event_seq = 5;
+  uint32 step_index = 6;
+  // "prompt", "response", "code", "command" or "output".
+  string kind = 7;
+  string snippet = 8;
+  uint32 match_index = 9;
+  uint32 match_length = 10;
+  google.protobuf.Timestamp timestamp = 11;
+  string cwd = 12;
+}
+
+message SearchAntigravitySessionsResponse {
+  repeated AntigravitySearchHit hits = 1;
+}
+
+message GetProjectIgnoreRequest {
+  string project_id = 1;
+}
+
+message GetProjectIgnoreResponse {
+  string project_id = 1;
+  string path = 2;
+  bool exists = 3;
+  string content = 4;
+}
+
+message SetProjectIgnoreRequest {
+  string project_id = 1;
+  string content = 2;
+}
+
+message SetProjectIgnoreResponse {
+  string path = 1;
+  bool exists = 2;
 }

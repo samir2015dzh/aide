@@ -1,7 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QueryWorkResponse } from "@aide/proto/local";
-import { codingAgentShort, dayKey, language, tokensText, usageGroups, usageParts, usageRequest, usageYear, type UsageCell, type UsageGroup, type UsagePart } from "@aide/core";
+import {
+  agoText, codingAgentShort, codingAgentTitle, dateOf, dayKey, language, silentBurnsOf, tokensText, usageGroups, usageParts, usageRequest, usageYear,
+  type UsageCell, type UsageGroup, type UsagePart,
+} from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
@@ -66,6 +69,8 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
   });
   // Machines counted only up to their last sync, or still taking their history.
   const st = useStore();
+  const burns = useMemo(() => silentBurnsOf(st.machines), [st.machines]);
+  const [stopping, setStopping] = useState("");
   const name = (id: string) => st.machines.find((m) => m.machineId === id)?.machineName ?? id;
   // A part by its name, never its id (工单 #139): this Mac as the text names it elsewhere, a machine since removed says so.
   const machineOf = (id: string) => st.machines.find((m) => m.machineId === id);
@@ -80,6 +85,50 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
     <section aria-label={t("usage.title")}>
       <div className="sec-h">{t("usage.title")}</div>
       <div className="card usage" ref={card}>
+        {burns.length > 0 && (
+          <div className="u-burns" data-testid="usage-silent-burns">
+            {burns.map(({ key, alert }) => {
+              const title = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
+              const sinceDate = dateOf(alert.unattendedSince);
+              const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
+              const agent = codingAgentTitle(alert.agent || "antigravity");
+              const detail = sinceDate
+                ? t("silentBurn.detail", { agent, turns: alert.burnedTurns, tokens, since: agoText(sinceDate, now) })
+                : t("silentBurn.detailPlain", { agent, turns: alert.burnedTurns, tokens });
+              const costPart = alert.costUsd > 0 ? t("silentBurn.cost", { cost: alert.costUsd.toFixed(4) }) : "";
+              return (
+                <div key={key} className="ov-warn u-burn-row">
+                  <Icon name="warn" className="sm" />
+                  <div className="u-burn-t">
+                    <b>{t(alert.kind === "safety_monitor" ? "silentBurn.safetyTitle" : "silentBurn.title", { title })}</b>
+                    <span>{[detail + costPart, alert.detail].filter(Boolean).join(" · ")}</span>
+                  </div>
+                  {alert.sessionId !== "" && (
+                    <button
+                      type="button"
+                      className="btn sm primary"
+                      disabled={stopping === key}
+                      onClick={() => {
+                        setStopping(key);
+                        void st
+                          .run(() => local.interruptSession({ sessionId: alert.sessionId }), t("silentBurn.stopped", { title }))
+                          .finally(() => setStopping(""));
+                      }}
+                    >
+                      <Icon name="stop" className="sm" />
+                      {t("silentBurn.stopNow")}
+                    </button>
+                  )}
+                  {alert.sessionId !== "" && (
+                    <button type="button" className="btn sm" onClick={() => st.select(alert.sessionId)}>
+                      {t("attention.open")}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="u-top">
           <div className="u-big">
             <small>{t("usage.year")}</small>

@@ -2,9 +2,10 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { AgentModel } from "@aide/proto/machine";
 import { SessionStatus, type Session } from "@aide/proto/session";
-import { codingAgentTitle, listedModel, modelChoices, modelMetadataSummary, modelTitle } from "@aide/core";
+import { codingAgentTitle, listedModel, modeLabel, modelChoices, modelMetadataSummary, modelTitle } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { local } from "../api";
+import { CacheStatusSlot } from "../bots/ComposerTelemetry";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { copy } from "../settings/common";
@@ -16,17 +17,11 @@ import { PullRequest } from "./PullRequest";
 import { Checkpoints, CheckpointsLine, checkpointsLine, useCheckpoints } from "./Checkpoints";
 import { claudeResumeURL } from "../../../shared/claudeDesktop";
 
-type Menu = { of: "project" | "branch" | "mode"; anchor: HTMLElement; keyboard: boolean };
+type Menu = { of: "project" | "branch" | "mode" | "autoAllow"; anchor: HTMLElement; keyboard: boolean };
 
 /**
  * The session's settings, in the menu from the toolbar's gear (工单 #90;
- * SessionPage's SettingsMenu). The session's environment: who started it,
- * which coding agent runs it, on which machine (its settings a click away),
- * in which project (and the GitHub repository and branch it came from, for
- * a session started in one), on which branch; the project and the branch
- * open a menu to copy them, the branch's also to push it (Aide never
- * pushes unasked), and on this Mac the project's to open its folder. Under it,
- * its context: the model and reasoning effort it runs with, once known.
+ * SessionPage's SettingsMenu).
  */
 export function Inspector({ s }: { s: Session }) {
   const { t } = useTranslation("session");
@@ -44,8 +39,6 @@ export function Inspector({ s }: { s: Session }) {
   const toggle = (of: Menu["of"]) => (e: MouseEvent<HTMLElement>) =>
     setMenu(menu?.of === of ? undefined : { of, anchor: e.currentTarget, keyboard: e.detail === 0 });
   const open = (to: "files" | "terminal") => window.aide?.openFolder(path, to);
-  // A Claude Code session on this computer goes on in the Claude desktop app, once Aide is done with it (工单 #131). Its
-  // Claude Code session id is not in what lists show (machine.BasicSession): read from the full session when asked.
   const inClaude = s.agent === "claude" && here;
   const busy = [SessionStatus.QUEUED, SessionStatus.PREPARING, SessionStatus.RUNNING, SessionStatus.WAITING_INPUT].includes(s.status);
   const openInClaude = () =>
@@ -57,17 +50,35 @@ export function Inspector({ s }: { s: Session }) {
       },
       (e) => st.show(errorText(e)),
     );
-  // Its mode (an ACP agent's permission preset), changed while it lives (工单 #170): the next tool call is decided by
-  // the new one. DSH chooses its preset as a session starts and keeps it: said, not offered.
-  const modes = m?.status?.agents.find((a) => a.name === s.agent)?.modes ?? [];
-  const modeName = (id: string) => modes.find((x) => x.id === id)?.name || id;
-  const fixedMode = s.agent === "deepseek";
+  const agentInfo = m?.status?.agents.find((a) => a.name === s.agent);
+  const modes = agentInfo?.modes ?? [];
+  const modeName = (id: string) => modeLabel(s.agent, modes.find((x) => x.id === id) ?? { id });
+  const fixedMode = s.agent === "deepseek" || Boolean(agentInfo?.capabilities && !agentInfo.capabilities.selectMode);
   const changeable = !fixedMode && modes.length > 0 && s.status !== SessionStatus.ARCHIVED;
   const setMode = (mode: string) =>
     st.run(() => local.setSessionMode({ sessionId: s.sessionId, mode }), t("inspector.modeChanged", { mode: modeName(mode) }));
+
+  // Scoped read-only auto-allow for ACP workspace-write sessions (工单 #210).
+  const isACP = Boolean((agentInfo?.protocolVersion ?? 0) > 0 || !["claude", "codex", "fake"].includes(s.agent));
+  const showAutoAllow = isACP && (s.mode === "workspace-write" || s.mode === "" || s.acpAutoAllow !== "");
+  const curAutoAllow = s.acpAutoAllow === "once" || s.acpAutoAllow === "session" ? s.acpAutoAllow : "off";
+  const autoAllowLabel = (v: string) =>
+    v === "once" ? t("inspector.autoAllowOnce") : v === "session" ? t("inspector.autoAllowSession") : t("inspector.autoAllowOff");
+  const setAutoAllow = (v: string) => {
+    const next = v === "off" ? "" : v;
+    return st.run(
+      () => local.setSessionAutoAllow({ sessionId: s.sessionId, acpAutoAllow: next }),
+      t("inspector.autoAllowChanged", { value: autoAllowLabel(v) }),
+    );
+  };
+
   const items: MenuEntry[] =
     menu?.of === "mode"
-      ? modes.filter((x) => x.id !== s.mode).map((x) => ({ id: x.id, label: x.name || x.id, run: () => setMode(x.id) }))
+      ? modes.filter((x) => x.id !== s.mode).map((x) => ({ id: x.id, label: modeLabel(s.agent, x), run: () => setMode(x.id) }))
+      : menu?.of === "autoAllow"
+      ? (["off", "once", "session"] as const)
+          .filter((v) => v !== curAutoAllow)
+          .map((v) => ({ id: v, label: autoAllowLabel(v), run: () => setAutoAllow(v) }))
       : menu?.of === "project"
       ? [
           { id: "copy", label: t("inspector.copyPath"), run: () => copy(st, path) },
@@ -161,10 +172,33 @@ export function Inspector({ s }: { s: Session }) {
               )}
             </li>
           )}
+          {showAutoAllow && (
+            <li>
+              {s.status !== SessionStatus.ARCHIVED ? (
+                <button className="insp-pick" aria-haspopup="menu" aria-expanded={menu?.of === "autoAllow"} onClick={toggle("autoAllow")}>
+                  <Icon name="bolt" />
+                  <span><Trans t={t} i18nKey="inspector.autoAllow" values={{ value: autoAllowLabel(curAutoAllow) }} components={{ b: <b /> }} /></span>
+                </button>
+              ) : (
+                <>
+                  <Icon name="bolt" />
+                  <span className="dim"><Trans t={t} i18nKey="inspector.autoAllow" values={{ value: autoAllowLabel(curAutoAllow) }} components={{ b: <b /> }} /></span>
+                </>
+              )}
+            </li>
+          )}
         </ul>
         {menu && <PopMenu label={t(`inspector.${menu.of}Menu`)} items={items} anchor={menu.anchor} keyboard={menu.keyboard} onClose={() => setMenu(undefined)} />}
       </aside>
-      {(s.model !== "" || s.effort !== "") && <Context s={s} models={m?.status?.agents.find((a) => a.name === s.agent)?.models} />}
+      {s.cacheStatus && (
+        <aside className="insp" aria-label={t("inspector.cacheTitle")}>
+          <h3 className="insp-h">{t("inspector.cacheTitle")}</h3>
+          <div style={{ paddingTop: 4 }}>
+            <CacheStatusSlot s={s} cs={s.cacheStatus} />
+          </div>
+        </aside>
+      )}
+      {(s.model !== "" || s.effort !== "") && <Context s={s} models={agentInfo?.models} />}
       {/* Links and one-line facts are rows under one heading (工单 #193); checkpoints with something to show, their own. */}
       <aside className="insp" aria-label={t("inspector.more")}>
         <h3 className="insp-h">{t("inspector.more")}</h3>

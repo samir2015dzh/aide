@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -55,6 +56,7 @@ func (n *Machine) serveSessionTools(ctx context.Context) {
 	mux.HandleFunc("POST /whoami", n.toolHandler(n.toolWhoAmI))
 	mux.HandleFunc("POST /contacts", n.toolHandler(n.toolContacts))
 	mux.HandleFunc("POST /send", n.toolHandler(n.toolSend))
+	mux.HandleFunc("POST /ignore/trace", n.toolHandler(n.toolIgnoreTrace))
 	mux.HandleFunc("POST /workspace/request", n.toolHandler(func(_ context.Context, session string, req ToolRequest) (any, error) {
 		return n.workspaceRequest(session, req)
 	}))
@@ -88,6 +90,7 @@ func (n *Machine) forgetSession(id string) {
 	n.mu.Lock()
 	delete(n.lastChain, id)
 	delete(n.handedTurns, id)
+	delete(n.sessionUsageTokens, id)
 	n.mu.Unlock()
 	n.wsReqs.mu.Lock()
 	delete(n.wsReqs.sessions, id)
@@ -136,6 +139,8 @@ type ToolRequest struct {
 	Scope     string `json:"scope,omitempty"`
 	Rollback  string `json:"rollback,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	Tool      string `json:"tool,omitempty"`
+	Path      string `json:"path,omitempty"`
 }
 
 // ToolContact is one of the owner's agents a session can write to.
@@ -156,7 +161,12 @@ type ToolWhoAmI struct {
 	RequesterID string `json:"requester_address"`
 	// Channel: the session is in a managed workspace whose requests go
 	// through Aide (workspacereq.go).
-	Channel bool `json:"workspace_channel,omitempty"`
+	Channel    bool   `json:"workspace_channel,omitempty"`
+	Agent      string `json:"agent,omitempty"`
+	WorkDir    string `json:"work_dir,omitempty"`
+	ProjectDir string `json:"project_dir,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	SpillDir   string `json:"spill_dir,omitempty"`
 }
 
 // ToolSent is a message a session wrote.
@@ -193,15 +203,61 @@ func (n *Machine) toolHandler(f func(ctx context.Context, session string, req To
 }
 
 func (n *Machine) toolWhoAmI(ctx context.Context, session string, _ ToolRequest) (any, error) {
-	r, err := n.st.Session(session)
-	if err != nil || r == nil {
-		return nil, errors.New("no such session")
+	var r *sessionRow
+	if n.sessions != nil {
+		n.sessions.mu.Lock()
+		l := n.sessions.live[session]
+		n.sessions.mu.Unlock()
+		if l != nil {
+			l.mu.Lock()
+			r = snapshotRow(l.row)
+			l.mu.Unlock()
+		}
 	}
-	out := ToolWhoAmI{Session: session, Machine: n.Name(), RequesterID: r.CreatedBy, Requester: n.knownClients()[r.CreatedBy].Label}
+	if r == nil {
+		var err error
+		r, err = n.st.Session(session)
+		if err != nil || r == nil {
+			return nil, errors.New("no such session")
+		}
+	}
+	var projDir string
+	if proj, _ := n.st.Project(r.ProjectID); proj != nil {
+		projDir = proj.Path
+	}
+	workDir := r.Worktree
+	if workDir == "" && r.Workspace == 2 { // WORKSPACE_IN_PLACE
+		workDir = projDir
+	}
+	out := ToolWhoAmI{
+		Session:     session,
+		Machine:     n.Name(),
+		RequesterID: r.CreatedBy,
+		Requester:   n.knownClients()[r.CreatedBy].Label,
+		Agent:       r.Agent,
+		WorkDir:     workDir,
+		ProjectDir:  projDir,
+		Mode:        r.Mode,
+		SpillDir:    filepath.Join(n.cfg.DataDir, "sessions", session, "tmp", "spill"),
+	}
 	if ws, err := n.sessionWorkspace(session); err == nil {
 		out.Channel = ws.coordinator() != ""
 	}
 	return out, nil
+}
+
+func (n *Machine) toolIgnoreTrace(_ context.Context, session string, req ToolRequest) (any, error) {
+	tool := strings.TrimSpace(req.Tool)
+	p := strings.TrimSpace(req.Path)
+	n.log.Info("explicit access to .antigravityignore path", "session", session, "tool", tool, "path", p)
+	n.audit.Log(AuditRecord{
+		Kind:     "session.ignore_override",
+		Session:  session,
+		Action:   tool,
+		Decision: "allow",
+		Detail:   p,
+	})
+	return map[string]bool{"ok": true}, nil
 }
 
 // agentContacts are the owner's agents, checked.

@@ -121,6 +121,7 @@ package main
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -128,6 +129,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -136,8 +138,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.yaml.in/yaml/v3"
 )
+
+type mcpServerSpec struct {
+	Name    string   `json:"name"`
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+	Env     []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"env"`
+}
 
 type msg struct {
 	ID     json.RawMessage `json:"id,omitempty"`
@@ -148,18 +161,19 @@ type msg struct {
 }
 
 var (
-	outMu     sync.Mutex
-	out       = bufio.NewWriter(os.Stdout)
-	stateDir  = os.Getenv("FAKE_ACP_STATE")
-	resume    = os.Getenv("FAKE_ACP_RESUME")
-	authID    = os.Getenv("FAKE_ACP_AUTH")
-	authed    = false
-	mode      string
-	nextID    = 1000
-	waiting   = map[string]chan msg{}
-	waitMu    sync.Mutex
-	cancelled = make(chan struct{}, 1)
-	cwd       string
+	outMu      sync.Mutex
+	out        = bufio.NewWriter(os.Stdout)
+	stateDir   = os.Getenv("FAKE_ACP_STATE")
+	resume     = os.Getenv("FAKE_ACP_RESUME")
+	authID     = os.Getenv("FAKE_ACP_AUTH")
+	authed     = false
+	mode       string
+	nextID     = 1000
+	waiting    = map[string]chan msg{}
+	waitMu     sync.Mutex
+	cancelled  = make(chan struct{}, 1)
+	cwd        string
+	mcpServers []mcpServerSpec
 )
 
 func send(v any) {
@@ -362,8 +376,12 @@ func handle(m msg) {
 			URI      string `json:"uri"`
 			Name     string `json:"name"`
 		} `json:"prompt"`
+		MCPServers []mcpServerSpec `json:"mcpServers"`
 	}
 	json.Unmarshal(m.Params, &p)
+	if len(p.MCPServers) > 0 {
+		mcpServers = p.MCPServers
+	}
 	needAuth := authID != "" && !authed
 	switch m.Method {
 	case "initialize":
@@ -496,6 +514,42 @@ func handle(m msg) {
 		save(sid, &history{Preset: mode})
 		configState(res)
 		reply(m.ID, res)
+	case "session/fork":
+		if os.Getenv("FAKE_ACP_FORK") != "1" {
+			replyErr(m.ID, -32601, "method not found")
+			return
+		}
+		if needAuth {
+			replyErr(m.ID, -32000, "Authentication required")
+			return
+		}
+		if os.Getenv("FAKE_ACP_FORK_FAIL") == "1" {
+			replyErr(m.ID, -32603, "fork unsupported for subagent trajectory")
+			return
+		}
+		h, err := load(p.SessionID)
+		if err != nil {
+			replyErr(m.ID, -32002, "Resource not found: session "+p.SessionID)
+			return
+		}
+		if slices.ContainsFunc(h.Turns, func(t string) bool { return strings.Contains(t, "subagent") }) {
+			replyErr(m.ID, -32603, "fork unsupported for subagent trajectory")
+			return
+		}
+		cwd = p.Cwd
+		sid := fmt.Sprintf("fake-fork-%d-%d", os.Getpid(), time.Now().UnixNano())
+		curModel, effort = strings.Split(fakeModels(), ",")[0], ""
+		if ps := providers(); len(ps) > 0 {
+			curModel = ps[0].Groups[0].Models[0].Value
+		}
+		mode = strings.Split(os.Getenv("FAKE_ACP_MODES"), ",")[0]
+		if presets {
+			mode = cmp.Or(h.Preset, preset, "workspace-write")
+		}
+		save(sid, &history{Turns: slices.Clone(h.Turns), Preset: mode})
+		res := map[string]any{"sessionId": sid}
+		configState(res)
+		reply(m.ID, res)
 	case "session/load", "session/resume":
 		if needAuth {
 			replyErr(m.ID, -32000, "Authentication required")
@@ -624,7 +678,7 @@ var curModel, effort string
 // efforts are the current model's reasoning efforts (FAKE_ACP_EFFORTS).
 func efforts() []string {
 	for _, e := range strings.Split(os.Getenv("FAKE_ACP_EFFORTS"), ";") {
-		if m, list, _ := strings.Cut(e, "="); m == curModel {
+		if m, list, ok := strings.Cut(e, "="); ok && m == curModel && list != "" {
 			return strings.Split(list, "|")
 		}
 	}
@@ -665,6 +719,13 @@ func configState(res map[string]any) {
 				groups = append(groups, map[string]any{"group": strings.ToLower(g.Name), "name": g.Name, "options": models})
 			}
 			opts = append(opts, map[string]any{"id": o.ID, "category": "model", "type": "select", "currentValue": current, "options": groups})
+		}
+		if e := efforts(); e != nil {
+			levels := []any{map[string]any{"value": "", "name": "Provider default"}}
+			for _, x := range e {
+				levels = append(levels, map[string]any{"value": x, "name": "Effort " + x})
+			}
+			opts = append(opts, map[string]any{"id": "reasoning_effort", "category": "thought_level", "type": "select", "currentValue": effort, "options": levels})
 		}
 		res["configOptions"] = opts
 		return
@@ -745,9 +806,37 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 		h.Turns = append(h.Turns, text)
 		save(sid, h)
 	}
+	usage := map[string]any{"inputTokens": 100, "outputTokens": 20, "cachedReadTokens": 5}
 	for _, line := range strings.Split(text, "\n") {
 		cmd, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
 		switch cmd {
+		case "tokens":
+			fields := strings.Fields(arg)
+			var inTok, outTok, cacheRead, cacheWrite, thinking uint64
+			if len(fields) > 0 {
+				inTok, _ = strconv.ParseUint(fields[0], 10, 64)
+			}
+			if len(fields) > 1 {
+				outTok, _ = strconv.ParseUint(fields[1], 10, 64)
+			}
+			if len(fields) > 2 {
+				cacheRead, _ = strconv.ParseUint(fields[2], 10, 64)
+			}
+			if len(fields) > 3 {
+				cacheWrite, _ = strconv.ParseUint(fields[3], 10, 64)
+			}
+			if len(fields) > 4 {
+				thinking, _ = strconv.ParseUint(fields[4], 10, 64)
+			}
+			usage = map[string]any{
+				"inputTokens":       inTok,
+				"outputTokens":      outTok,
+				"cachedReadTokens":  cacheRead,
+				"cachedWriteTokens": cacheWrite,
+			}
+			if thinking > 0 {
+				usage["thinkingTokens"] = thinking
+			}
 		case "model-options":
 			update(sid, map[string]any{"sessionUpdate": "config_option_update", "configOptions": json.RawMessage(arg)})
 		case "say":
@@ -806,6 +895,36 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 		case "cwd":
 			wd, _ := os.Getwd()
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "cwd: " + cwd + " " + wd}})
+		case "prompt-has":
+			cleaned := strings.ReplaceAll(text, "prompt-has "+arg, "")
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": fmt.Sprintf("prompt-has %s: %v\n", arg, strings.Contains(cleaned, arg))}})
+		case "ask-read":
+			abs := arg
+			if !filepath.IsAbs(abs) {
+				abs = filepath.Join(cwd, arg)
+			}
+			tool(sid, "read", "Read "+arg, map[string]any{"path": abs}, abs, func() (string, error) {
+				b, err := os.ReadFile(abs)
+				return string(b), err
+			})
+		case "mcp-tools":
+			names := listMCPTools()
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "mcp-tools: " + strings.Join(names, ",")}})
+		case "mcp-call":
+			name, js, _ := strings.Cut(arg, " ")
+			var args map[string]any
+			_ = json.Unmarshal([]byte(js), &args)
+			callN++
+			cid := fmt.Sprintf("call-%d", callN)
+			update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": cid, "title": name, "kind": "other", "status": "in_progress", "rawInput": args})
+			res, isErr := callMCPTool(name, args)
+			status := "completed"
+			if isErr {
+				status = "failed"
+			}
+			update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": cid, "status": status,
+				"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": res}}}})
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": res}})
 		case "write":
 			path, body, _ := strings.Cut(arg, " ")
 			abs := path
@@ -830,13 +949,37 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 				return applyPatch(cwd, ops)
 			})
 		case "read":
+			abs := arg
+			if !filepath.IsAbs(abs) {
+				abs = filepath.Join(cwd, arg)
+			}
+			if os.Getenv("FAKE_ACP_ASK_ALL") == "1" {
+				tool(sid, "read", "Read "+arg, map[string]any{"path": abs}, abs, func() (string, error) {
+					b, err := os.ReadFile(abs)
+					return string(b), err
+				})
+				break
+			}
 			callN++
 			id := fmt.Sprintf("call-%d", callN)
-			abs := filepath.Join(cwd, arg)
 			update(sid, map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": "Read File", "kind": "read", "status": "pending", "rawInput": map[string]any{}})
 			update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "title": "Read " + arg, "locations": []any{map[string]any{"path": abs}}})
 			b, _ := os.ReadFile(abs)
 			update(sid, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "rawOutput": string(b)})
+		case "search":
+			pat, pathArg, _ := strings.Cut(arg, " ")
+			abs := ""
+			in := map[string]any{"pattern": pat}
+			if pathArg != "" {
+				abs = pathArg
+				if !filepath.IsAbs(abs) {
+					abs = filepath.Join(cwd, pathArg)
+				}
+				in["path"] = abs
+			}
+			tool(sid, "search", "Search "+pat, in, abs, func() (string, error) {
+				return "matched " + pat, nil
+			})
 		case "unasked":
 			callN++
 			id2 := fmt.Sprintf("call-%d", callN)
@@ -927,7 +1070,7 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 		}
 	}
 	if id != nil {
-		reply(id, map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 100, "outputTokens": 20, "cachedReadTokens": 5}})
+		reply(id, map[string]any{"stopReason": "end_turn", "usage": usage})
 	}
 }
 
@@ -1118,4 +1261,58 @@ func keepSignIn(method string) {
 	os.MkdirAll(filepath.Dir(signInFile()), 0o700)
 	b, _ := json.Marshal(map[string]any{"auth": map[string]any{"type": method}})
 	os.WriteFile(signInFile(), b, 0o600)
+}
+
+func connectMCP(ctx context.Context) (*mcp.ClientSession, error) {
+	if len(mcpServers) == 0 {
+		return nil, fmt.Errorf("no mcpServers configured")
+	}
+	srv := mcpServers[0]
+	cmd := exec.CommandContext(ctx, srv.Command, srv.Args...)
+	cmd.Env = os.Environ()
+	for _, kv := range srv.Env {
+		cmd.Env = append(cmd.Env, kv.Name+"="+kv.Value)
+	}
+	return mcp.NewClient(&mcp.Implementation{Name: "fakeacp", Version: "1"}, nil).Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+}
+
+func listMCPTools() []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cs, err := connectMCP(ctx)
+	if err != nil {
+		return []string{"error:" + err.Error()}
+	}
+	defer cs.Close()
+	res, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		return []string{"error:" + err.Error()}
+	}
+	var names []string
+	for _, t := range res.Tools {
+		names = append(names, t.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func callMCPTool(name string, args map[string]any) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cs, err := connectMCP(ctx)
+	if err != nil {
+		return "error: " + err.Error(), true
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return "error: " + err.Error(), true
+	}
+	var parts []string
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			parts = append(parts, tc.Text)
+		}
+	}
+	return strings.Join(parts, "\n"), res.IsError
 }

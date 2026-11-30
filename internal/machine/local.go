@@ -56,6 +56,28 @@ func (l *Local) CheckAgents(onPurpose bool) {
 	l.n.CheckAgents(true, 0)
 }
 
+// CheckAgentsSync waits for an on-purpose check (or single-agent check) to finish (工单 #217).
+func (l *Local) CheckAgentsSync(ctx context.Context, rescanHidden bool, agent string) error {
+	if strings.TrimSpace(agent) != "" {
+		if err := l.n.CheckSingleAgentOnPurpose(ctx, agent); err != nil {
+			return err
+		}
+		if rescanHidden {
+			l.n.rescanHidden()
+		}
+		return nil
+	}
+	select {
+	case <-l.n.CheckAgentsOnPurpose():
+		if rescanHidden {
+			l.n.rescanHidden()
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // TestAgent runs Test on this device's own machine.
 // StartAgentLogin signs a coding agent in here (Machine.StartAgentLogin).
 func (l *Local) StartAgentLogin(agent string, cancel bool, code ...string) (*machinev1.AgentLogin, error) {
@@ -169,6 +191,18 @@ func (l *Local) AntigravitySessions() *machinev1.ListAntigravitySessionsResponse
 
 func (l *Local) ReadAntigravitySession(req *machinev1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
 	return l.n.ReadAntigravitySession(req)
+}
+
+func (l *Local) SearchAntigravitySessions(req *machinev1.SearchAntigravitySessionsRequest) *machinev1.SearchAntigravitySessionsResponse {
+	return l.n.SearchAntigravitySessions(req)
+}
+
+func (l *Local) GetProjectIgnore(projectID string) (*machinev1.GetProjectIgnoreResponse, error) {
+	return l.n.GetProjectIgnore(projectID)
+}
+
+func (l *Local) SetProjectIgnore(projectID, content string) (*machinev1.SetProjectIgnoreResponse, error) {
+	return l.n.SetProjectIgnore(projectID, content)
 }
 
 // Automations, SaveAutomation, DeleteAutomation and RunAutomation are the
@@ -344,6 +378,26 @@ func (l *Local) ListCheckpoints(ctx context.Context, id string) (*sessionv1.List
 
 func (l *Local) ClearCheckpoints(ctx context.Context, id string, keepLatest uint32) (*sessionv1.ClearCheckpointsResponse, error) {
 	return l.n.sessions.ClearCheckpoints(ctx, l.p, id, keepLatest)
+}
+
+func (l *Local) SetSessionAutoAllow(ctx context.Context, id, scope string) (*sessionv1.Session, error) {
+	return l.n.sessions.SetAutoAllow(ctx, l.p, id, scope)
+}
+
+func (l *Local) Rescue(ctx context.Context, req *sessionv1.RescueSessionRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.Rescue(ctx, l.p, req)
+}
+
+func (l *Local) WarmSessionCache(ctx context.Context, id string) (*sessionv1.Session, error) {
+	return l.n.sessions.WarmCache(ctx, l.p, id)
+}
+
+func (l *Local) SetSessionAutoWarmup(ctx context.Context, id string, autoWarmup bool) (*sessionv1.Session, error) {
+	return l.n.sessions.SetAutoWarmup(ctx, l.p, id, autoWarmup)
+}
+
+func (l *Local) SessionStats(ctx context.Context, id string) (*sessionv1.AntigravitySessionStats, error) {
+	return l.n.sessions.SessionStats(ctx, l.p, id)
 }
 
 // WorkSeq is where this machine's work counts are (work.go).

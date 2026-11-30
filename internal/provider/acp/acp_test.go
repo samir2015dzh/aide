@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -824,5 +825,163 @@ func TestCheckWaitsForAColdStart(t *testing.T) {
 	info = p.Discover(context.Background())
 	if info.Available || info.Problem != provider.ProblemFailed || !strings.Contains(info.Detail, "cannot open its database") {
 		t.Fatalf("one that ends before answering: %+v", info)
+	}
+}
+
+// 工单 #206: native ACP session/fork copies session history into a new session
+// ID and sets ForkNative=true on EventRef; when unadvertised or rejected (e.g.
+// subagent trajectory or FAKE_ACP_FORK_FAIL=1), Start falls back cleanly to
+// session/new with ForkNative=false.
+func TestSessionForkAndFallback(t *testing.T) {
+	f := newFixture(t, "FAKE_ACP_FORK=1")
+	s1, err := f.start("say turn-one", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs1, _ := collect(t, s1)
+	srcRef := of(evs1, provider.EventRef)[0].Ref
+	s1.Close()
+
+	// 1. Native session/fork succeeds.
+	sFork, err := f.p.Start(context.Background(), provider.StartSpec{
+		WorkDir: f.dir, TempDir: t.TempDir(), ForkRef: srcRef, Prompt: "history", Env: f.env, Gate: f.gate.gate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evsFork, doneFork := collect(t, sFork)
+	sFork.Close()
+	refFork := of(evsFork, provider.EventRef)[0]
+	if !refFork.ForkNative || refFork.Ref == "" || refFork.Ref == srcRef || doneFork.Text != "history: 2 turns" {
+		t.Fatalf("native fork: ref=%+v done=%+v", refFork, doneFork)
+	}
+
+	// Source session itself was not mutated by the fork's turn.
+	sOrig, err := f.start("history", srcRef, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, doneOrig := collect(t, sOrig)
+	sOrig.Close()
+	if doneOrig.Text != "history: 2 turns" {
+		t.Fatalf("source session mutated: %+v", doneOrig)
+	}
+
+	// 2. Fallback when agent does not advertise sessionCapabilities.fork.
+	fNoCap := newFixture(t)
+	fNoCap.state = f.state
+	fNoCap.env = append(os.Environ(), "FAKE_ACP_STATE="+f.state)
+	sNoCap, err := fNoCap.p.Start(context.Background(), provider.StartSpec{
+		WorkDir: f.dir, TempDir: t.TempDir(), ForkRef: srcRef, Prompt: "history", Env: fNoCap.env,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evsNoCap, doneNoCap := collect(t, sNoCap)
+	sNoCap.Close()
+	if ref := of(evsNoCap, provider.EventRef)[0]; ref.ForkNative || doneNoCap.Text != "history: 1 turns" {
+		t.Fatalf("unadvertised fork fallback: ref=%+v done=%+v", ref, doneNoCap)
+	}
+
+	// 3. Fallback when session/fork returns an error (subagent trajectory or FAKE_ACP_FORK_FAIL=1).
+	sSub, err := f.start("say spawned subagent task", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evsSub, _ := collect(t, sSub)
+	subRef := of(evsSub, provider.EventRef)[0].Ref
+	sSub.Close()
+
+	sFallback, err := f.p.Start(context.Background(), provider.StartSpec{
+		WorkDir: f.dir, TempDir: t.TempDir(), ForkRef: subRef, Prompt: "history", Env: f.env,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evsFb, doneFb := collect(t, sFallback)
+	sFallback.Close()
+	if ref := of(evsFb, provider.EventRef)[0]; ref.ForkNative || doneFb.Text != "history: 1 turns" {
+		t.Fatalf("subagent fork error fallback: ref=%+v done=%+v", ref, doneFb)
+	}
+
+	failEnv := append(append([]string{}, f.env...), "FAKE_ACP_FORK_FAIL=1")
+	sFailEnv, err := f.p.Start(context.Background(), provider.StartSpec{
+		WorkDir: f.dir, TempDir: t.TempDir(), ForkRef: srcRef, Prompt: "history", Env: failEnv,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	evsFailEnv, doneFailEnv := collect(t, sFailEnv)
+	sFailEnv.Close()
+	if ref := of(evsFailEnv, provider.EventRef)[0]; ref.ForkNative || doneFailEnv.Text != "history: 1 turns" {
+		t.Fatalf("FAKE_ACP_FORK_FAIL fallback: ref=%+v done=%+v", ref, doneFailEnv)
+	}
+}
+
+// 工单 #208 / #214: turnDone preserves CacheReadTokens, CacheWriteTokens,
+// ThinkingTokens, ContextTokens, TtftMs, and StreamingMs.
+func TestUsageCacheTimingAndThinking(t *testing.T) {
+	f := newFixture(t)
+	s, err := f.start("sleep 20ms\nstream hello world\ntokens 200 40 80 15 12", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_, done := collect(t, s)
+	u := done.Usage
+	if u.InputTokens != 295 || u.OutputTokens != 40 || u.CacheReadTokens != 80 || u.CacheWriteTokens != 15 || u.ThinkingTokens != 12 || u.ContextTokens != 295 {
+		t.Fatalf("usage tokens: %+v", u)
+	}
+	if u.TtftMs == 0 || u.StreamingMs == 0 {
+		t.Fatalf("expected positive timing metrics, got: %+v", u)
+	}
+}
+
+// 工单 #212: Classify recognizes Aide MCP batch tools, extracts apply_edits
+// paths (array and JSON-stringified array, resolved against rawInput.cwd) for
+// PresetGate workspace checks, and treats apply_edits with verify as ToolShell.
+func TestClassifyBatchTools(t *testing.T) {
+	ws, _ := filepath.EvalSymlinks(t.TempDir())
+	outside, _ := filepath.EvalSymlinks(t.TempDir())
+	gate := provider.PresetGate("workspace-write", ws, nil)
+
+	bs := Classify(toolCall{ToolCallID: "c1", Name: "mcp__aide__batch_search", RawInput: json.RawMessage(`{"queries":["foo","bar"]}`)})
+	if bs.Kind != provider.ToolSearch || bs.Name != "batch_search" || bs.Summary != "Batch search (2 queries)" {
+		t.Fatalf("batch_search: %+v", bs)
+	}
+
+	qo := Classify(toolCall{ToolCallID: "c2", Title: "aide/quick_outline", RawInput: json.RawMessage(`{"paths":["a.go","b.go"]}`)})
+	if qo.Kind != provider.ToolRead || qo.Name != "quick_outline" || qo.Summary != "Outline 2 files" || len(qo.Paths) != 2 {
+		t.Fatalf("quick_outline: %+v", qo)
+	}
+
+	aeIn := Classify(toolCall{
+		ToolCallID: "c3",
+		Name:       "mcp__aide__apply_edits",
+		RawInput:   json.RawMessage(fmt.Sprintf(`{"cwd":%q,"edits":[{"path":"sub/a.go"},{"path":"sub/b.go"}]}`, filepath.Join(ws, "pkg"))),
+	})
+	if aeIn.Kind != provider.ToolEdit || aeIn.Summary != "Apply edits (2 files)" || len(aeIn.Paths) != 2 {
+		t.Fatalf("apply_edits in workspace: %+v", aeIn)
+	}
+	if d := gate(context.Background(), aeIn); !d.Allow {
+		t.Fatalf("PresetGate should allow in-workspace apply_edits: %+v", d)
+	}
+
+	aeStrEscape := Classify(toolCall{
+		ToolCallID: "c4",
+		Title:      "apply_edits",
+		RawInput:   json.RawMessage(fmt.Sprintf(`{"cwd":%q,"edits":%q}`, ws, fmt.Sprintf(`[{"path":"ok.go"},{"path":%q}]`, filepath.Join(outside, "escape.go")))),
+	})
+	if d := gate(context.Background(), aeStrEscape); d.Allow {
+		t.Fatalf("PresetGate must deny stringified apply_edits escaping workspace: %+v", d)
+	}
+
+	aeVerify := Classify(toolCall{
+		ToolCallID: "c5",
+		Name:       "aide/apply_edits",
+		RawInput:   json.RawMessage(`{"edits":[{"path":"a.go"}],"verify":"go test ./..."}`),
+	})
+	if aeVerify.Kind != provider.ToolShell || aeVerify.Command != "go test ./..." || len(aeVerify.Paths) != 1 {
+		t.Fatalf("apply_edits with verify: %+v", aeVerify)
 	}
 }

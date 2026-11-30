@@ -91,6 +91,8 @@ service LocalService {
   // The name Aide gives a coding agent on a machine for itself (工单 #187,
   // aide.identity.v1.SetAgentClientName).
   rpc SetAgentClientName(SetAgentClientNameRequest) returns (SetAgentClientNameResponse);
+  // Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
+  rpc SetAgentKickoffPack(SetAgentKickoffPackRequest) returns (SetAgentKickoffPackResponse);
   // A machine's git repositories under its home folder, for Add a Project.
   rpc ListMachineRepos(ListMachineReposRequest) returns (ListMachineReposResponse);
   // The folders in one of a machine's folders, for Add a Project.
@@ -125,6 +127,11 @@ service LocalService {
   // Sets the DSH permission preset a project's DSH sessions start with
   // unless one is chosen for the session (SetProjectPermission).
   rpc SetProjectPermission(SetProjectPermissionRequest) returns (SetProjectPermissionResponse);
+  // Sets scoped read-only auto-allow for ACP workspace-write sessions in this project (工单 #210).
+  rpc SetProjectAutoAllow(SetProjectAutoAllowRequest) returns (SetProjectAutoAllowResponse);
+  // Reads or updates a project's .antigravityignore context ignore file (工单 #216).
+  rpc GetProjectIgnore(GetProjectIgnoreRequest) returns (aide.machine.v1.GetProjectIgnoreResponse);
+  rpc SetProjectIgnore(SetProjectIgnoreRequest) returns (aide.machine.v1.SetProjectIgnoreResponse);
 
   // Agents.
   rpc ListClients(ListClientsRequest) returns (ListClientsResponse);
@@ -182,6 +189,12 @@ service LocalService {
   rpc ReadAttachment(aide.session.v1.ReadAttachmentRequest) returns (aide.session.v1.ReadAttachmentResponse);
   // A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
   rpc SetSessionMode(aide.session.v1.SetSessionModeRequest) returns (SessionResponse);
+  // Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
+  rpc SetSessionAutoAllow(aide.session.v1.SetSessionAutoAllowRequest) returns (SessionResponse);
+  rpc RescueSession(RescueSessionRequest) returns (SessionResponse);
+  rpc WarmSessionCache(aide.session.v1.WarmSessionCacheRequest) returns (SessionResponse);
+  rpc SetSessionAutoWarmup(aide.session.v1.SetSessionAutoWarmupRequest) returns (SessionResponse);
+  rpc GetSessionStats(aide.session.v1.GetSessionStatsRequest) returns (aide.session.v1.AntigravitySessionStats);
   // StartSession starts a session on one of the owner's machines as the
   // owner (created_by "owner"): any project or GitHub repository and coding
   // agent there, as aide.session.v1.SessionService.StartSession checks
@@ -273,6 +286,8 @@ service LocalService {
   // One of them and a page of its conversation
   // (aide.machine.v1.MachineAdminService.ReadAntigravitySession).
   rpc ReadAntigravitySession(ReadAntigravitySessionRequest) returns (aide.machine.v1.ReadAntigravitySessionResponse);
+  // Cross-session full-text search across Antigravity sessions (工单 #208).
+  rpc SearchAntigravitySessions(SearchAntigravitySessionsRequest) returns (SearchAntigravitySessionsResponse);
   // The owner's automations on the machines (工单 #189,
   // aide.machine.v1.MachineAdminService.ListAutomations).
   rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse);
@@ -774,6 +789,8 @@ message CheckAgentsRequest {
   // Otherwise the check is passive. Another machine's check is always the
   // owner's own.
   bool on_purpose = 3;
+  // Optional single coding agent name to refresh synchronously (工单 #217).
+  string agent = 4;
 }
 
 message SetAgentHiddenRequest {
@@ -811,6 +828,14 @@ message SetAgentClientNameRequest {
 }
 
 message SetAgentClientNameResponse {}
+
+message SetAgentKickoffPackRequest {
+  string machine_id = 1;
+  string agent = 2;
+  bool enabled = 3;
+}
+
+message SetAgentKickoffPackResponse {}
 
 message CheckAgentsResponse {}
 
@@ -913,6 +938,8 @@ message Project {
   // The DSH permission preset its DSH sessions start with unless one is
   // chosen for the session (SetProjectPermission); empty: DSH's own.
   string dsh_preset = 9;
+  string acp_auto_allow = 10;
+  bool has_antigravity_ignore = 11;
 }
 
 message ListProjectsRequest {
@@ -963,6 +990,25 @@ message SetProjectPermissionRequest {
 }
 
 message SetProjectPermissionResponse {}
+
+message SetProjectAutoAllowRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  string acp_auto_allow = 3;
+}
+
+message SetProjectAutoAllowResponse {}
+
+message GetProjectIgnoreRequest {
+  string machine_id = 1;
+  string project_id = 2;
+}
+
+message SetProjectIgnoreRequest {
+  string machine_id = 1;
+  string project_id = 2;
+  string content = 3;
+}
 
 message Client {
   string client_id = 1;
@@ -1405,6 +1451,15 @@ message ForkSessionRequest {
   string prompt = 3;
   string idempotency_key = 4;
   string title = 5;
+  bool share_workspace = 6;
+}
+
+message RescueSessionRequest {
+  string session_id = 1;
+  string prompt = 2;
+  string model = 3;
+  string idempotency_key = 4;
+  string title = 5;
 }
 
 message StopScreenRequest {}
@@ -1712,4 +1767,22 @@ message UpdateRoomRequest {
 message RoomRef {
   string machine_id = 1;
   string room_id = 2;
+}
+
+message SearchAntigravitySessionsRequest {
+  string machine_id = 1;
+  string query = 2;
+  string scope = 3;
+  uint32 limit = 4;
+}
+
+message AntigravitySearchHitEntry {
+  string machine_id = 1;
+  string machine_name = 2;
+  aide.machine.v1.AntigravitySearchHit hit = 3;
+}
+
+message SearchAntigravitySessionsResponse {
+  repeated AntigravitySearchHitEntry hits = 1;
+  repeated Unreachable unreachable = 2;
 }

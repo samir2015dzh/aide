@@ -137,12 +137,62 @@ func (p *Provider) probeDSH(ctx context.Context, bin string, pre, env []string, 
 	o := c.offers()
 	if c.SessionID != "" {
 		o = settled(ctx, s, c.SessionID, &c.sessionConfig, o, time.Second, dshSettleReads)
+		probeModelEfforts(ctx, s, c.SessionID, &c.sessionConfig, o)
 		s.call(ctx, "session/close", map[string]any{"sessionId": c.SessionID})
 	}
 	if len(o.Models) == 0 {
 		return nil, "no model offered"
 	}
 	return o, ""
+}
+
+// probeModelEfforts queries thought_level options for every remaining model
+// in o.Models (including custom_llm router models such as magpie/*) while the
+// scratch session is open, bounded so discovery stays fast (工单 #218).
+func probeModelEfforts(ctx context.Context, s *session, id string, c *sessionConfig, o *provider.Offers) {
+	if o == nil || len(o.Models) <= 1 {
+		return
+	}
+	initialModel := o.Own.Model
+	optByModel := map[string]string{}
+	for _, opt := range c.modelOptions() {
+		for _, ch := range opt.choices() {
+			if ch.Value != "" && optByModel[ch.Value] == "" {
+				optByModel[ch.Value] = opt.ID
+			}
+		}
+	}
+	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	switched := false
+	for i := range o.Models {
+		mid := o.Models[i].ID
+		if mid == "" || mid == initialModel || len(o.Models[i].Efforts) > 0 {
+			continue
+		}
+		cfgID := optByModel[mid]
+		if cfgID == "" {
+			continue
+		}
+		if pctx.Err() != nil {
+			break
+		}
+		cctx, ccancel := context.WithTimeout(pctx, 2*time.Second)
+		res, err := s.call(cctx, "session/set_config_option", map[string]any{"sessionId": id, "configId": cfgID, "value": mid})
+		ccancel()
+		var now sessionConfig
+		if err != nil || json.Unmarshal(res, &now) != nil || len(now.ConfigOptions) == 0 {
+			continue
+		}
+		switched = true
+		c.ConfigOptions = now.ConfigOptions
+		c.addEffortsFor(o, mid)
+	}
+	if switched && initialModel != "" && optByModel[initialModel] != "" && ctx.Err() == nil {
+		cctx, ccancel := context.WithTimeout(ctx, 2*time.Second)
+		s.call(cctx, "session/set_config_option", map[string]any{"sessionId": id, "configId": optByModel[initialModel], "value": initialModel})
+		ccancel()
+	}
 }
 
 func stepFailed(step string, ctx context.Context) string {
@@ -167,7 +217,16 @@ const dshSettleReads = 6
 // again, setting the model it runs to itself (an answer is every option as
 // it now is), every wait, until two answers name the same models.
 func settled(ctx context.Context, s *session, id string, c *sessionConfig, o *provider.Offers, wait time.Duration, reads int) *provider.Offers {
-	m := c.option("model")
+	var m *configOption
+	for _, opt := range c.modelOptions() {
+		if opt.current() != "" {
+			m = opt
+			break
+		}
+	}
+	if m == nil {
+		m = c.option("model")
+	}
 	if m == nil || m.current() == "" {
 		return o
 	}

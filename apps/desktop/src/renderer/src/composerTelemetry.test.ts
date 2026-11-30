@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeTelemetry, formatCompactTokens, formatTokPerSec, type StreamRateState } from "./composerTelemetry.ts";
+import { computeTelemetry, formatCompactTokens, formatCountdown, formatTokPerSec, formatUsageClock, resolveContextWindow, type StreamRateState } from "./composerTelemetry.ts";
 
 const winLabel = (k: string) => (k === "five_hour" ? "5h" : k === "seven_day" ? "周" : k);
 
@@ -162,4 +162,23 @@ test("the live rate of a reply after a tool call is measured from that reply's s
     const second = computeTelemetry({ events: ev2, draft: "Now I" + "y".repeat(360), streamState: ss, nowMs: 1_034_000, windowLabel: winLabel });
     assert.ok(Math.abs(second.tokPerSec - 50) < 0.1, `seen empty ${seenEmpty}: ${second.tokPerSec}`);
   }
+});
+
+test("resolveContextWindow falls back to gemini/claude/deepseek family windows when contextWindow is 0 (#218)", () => {
+  const zeroModels = {
+    name: "antigravity",
+    models: [
+      { id: "gemini-2.5-pro", resolved: "", contextWindow: 0 },
+      { id: "claude-sonnet-4-5", resolved: "", contextWindow: 0 },
+      { id: '["deepseek","deepseek-reasoner"]', resolved: "", contextWindow: 0 },
+    ],
+    modelCatalogs: [],
+  } as never;
+  assert.equal(resolveContextWindow(zeroModels, "gemini-2.5-pro"), 1_000_000);
+  assert.equal(resolveContextWindow(zeroModels, "claude-sonnet-4-5"), 200_000);
+  assert.equal(resolveContextWindow(zeroModels, '["deepseek","deepseek-reasoner"]'), 128_000);
+  assert.equal(resolveContextWindow(undefined, "", "gemini-2.5-flash"), 1_000_000);
+  assert.equal(formatCountdown(252), "4:12");
+  assert.equal(formatUsageClock(undefined), "");
+  assert.match(formatUsageClock({ seconds: 1_700_000_000n, nanos: 0 }), /^\d{2}:\d{2}$/);
 });

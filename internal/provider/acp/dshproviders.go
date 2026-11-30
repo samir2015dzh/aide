@@ -81,6 +81,38 @@ func isProvidersRow(e *yaml.Node) bool {
 	return id != nil && id.Value == "llm-pi-ai" || name != nil && name.Value == dshProvidersPlugin
 }
 
+// dshDesktopDefaultPreset reads permission.defaultPreset from the desktop
+// profile's cordis.patch.yml when present (工单 #218).
+func dshDesktopDefaultPreset(env []string, rowID string) string {
+	home := dshHome(env)
+	if home == "" {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(home, "profiles", "desktop", "cordis.patch.yml"))
+	if err != nil {
+		return ""
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(b, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.SequenceNode {
+		return ""
+	}
+	for _, e := range doc.Content[0].Content {
+		if e.Kind != yaml.MappingNode {
+			continue
+		}
+		id, name := value(e, "id"), value(e, "name")
+		matchID := id != nil && (id.Value == "permission" || (rowID != "" && id.Value == rowID))
+		matchName := name != nil && name.Value == dshPresetsPlugin
+		if !matchID && !matchName {
+			continue
+		}
+		if d := value(value(e, "config"), "defaultPreset"); d != nil && d.Tag == "!!str" && strings.TrimSpace(d.Value) != "" {
+			return strings.TrimSpace(d.Value)
+		}
+	}
+	return ""
+}
+
 // dshProvidersPatch is the overlay giving the llm-pi-ai row of dump (the
 // acp profile, as dsh composes it) the providers of desktop it does not
 // have, and their names; nil when there are none to add, or the row is

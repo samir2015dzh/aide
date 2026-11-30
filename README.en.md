@@ -19,7 +19,7 @@
   <a href="#manual-quick-start">Quick Start</a> ·
   <a href="#run-your-own-relay-server">Self-Hosted Server</a> ·
   <a href="#daily-commands--exit-codes">Command Reference</a> ·
-  <a href="docs/aide-rename.md">Names from Before</a>
+  <a href="docs/aide-rename.md">Migrating from Hermesh</a>
 </p>
 
 ---
@@ -32,7 +32,7 @@
 
 The mark is the **aide's star**: the dot in the center is you, the outer ring your orbit, and the small star in the gap your aide—circling you, ready to carry the word.
 
-> Aide started as a fork of an open-source project and now evolves independently without tracking upstream. Existing server volumes, machine identities, and installations from before the rename keep working seamlessly; see [docs/aide-rename.md](docs/aide-rename.md).
+> When migrating from Hermesh, existing server volumes, machine credentials, and local installations carry over seamlessly; see [docs/aide-rename.md](docs/aide-rename.md).
 
 ---
 
@@ -403,7 +403,7 @@ aide machine exec vps-1 --workdir '~/code/demo' -- git status -sb
 ## Documentation Index & Development
 
 - **Operations & CLI**: [docs/accounts.md](docs/accounts.md) · [docs/aided.md](docs/aided.md) · [docs/machine-ops.md](docs/machine-ops.md) · [docs/machine-updates.md](docs/machine-updates.md) · [docs/cli.md](docs/cli.md) · [docs/cli-output.md](docs/cli-output.md) · [docs/mcp-gateway.md](docs/mcp-gateway.md) · [docs/agent-messages.md](docs/agent-messages.md) · [docs/rooms.md](docs/rooms.md)
-- **Feature Guides**: [docs/antigravity.md](docs/antigravity.md) · [docs/dsh-takeover.md](docs/dsh-takeover.md) · [docs/diff-notes.md](docs/diff-notes.md) · [docs/pull-requests.md](docs/pull-requests.md) · [docs/automations.md](docs/automations.md) · [docs/agent-accounts.md](docs/agent-accounts.md) · [docs/workspace-requests.md](docs/workspace-requests.md) · [docs/session-insights.md](docs/session-insights.md) · [docs/aide-rename.md](docs/aide-rename.md)
+- **Feature Guides**: [docs/antigravity.md](docs/antigravity.md) · [docs/dsh-takeover.md](docs/dsh-takeover.md) · [docs/diff-notes.md](docs/diff-notes.md) · [docs/pull-requests.md](docs/pull-requests.md) · [docs/automations.md](docs/automations.md) · [docs/agent-accounts.md](docs/agent-accounts.md) · [docs/workspace-requests.md](docs/workspace-requests.md) · [docs/session-insights.md](docs/session-insights.md) · [Migrating from Hermesh (docs/aide-rename.md)](docs/aide-rename.md)
 - **Development & Platforms**: [docs/development.md](docs/development.md) · [docs/technical-design.md](docs/technical-design.md) · [docs/desktop-app.md](docs/desktop-app.md) · [docs/windows.md](docs/windows.md) · [docs/android-app.md](docs/android-app.md) · [assets/brand](assets/brand)
 
 ---

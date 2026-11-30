@@ -1,5 +1,5 @@
 /* DeepSeek Harness's own sessions (DSHSessions.tsx). */
-.dsh{display:flex;height:100%;min-height:0}
+.dsh{display:flex;flex:1;height:100%;min-height:0}
 .dsh-list{width:320px;flex:none;border-right:1px solid var(--sep);overflow-y:auto;padding:var(--sp-2)}
 .dsh-list h1{font-size:15px;font-weight:var(--font-weight-semibold);margin:var(--sp-2) var(--sp-2) 2px}
 .dsh-list .dsh-note{font-size:12px;color:var(--l2);margin:0 var(--sp-2) var(--sp-2)}
@@ -14,7 +14,7 @@
 .dsh-dot.idle{background:var(--orange)}
 .dsh-dot.unknown{background:transparent;box-shadow:inset 0 0 0 1.5px var(--l3)}
 .dsh-dot.lost{background:transparent;box-shadow:inset 0 0 0 1.5px var(--l4)}
-.dsh-view{flex:1;min-width:0;overflow-y:auto;padding:var(--sp-4) var(--sp-5)}
+.dsh-view{flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;padding:var(--sp-4) var(--sp-5)}
 .dsh-view .dsh-head{margin-bottom:var(--sp-3)}
 .dsh-view .dsh-head h2{font-size:16px;margin:0 0 4px}
 .dsh-view .dsh-head span{font-size:12px;color:var(--l2)}
@@ -53,7 +53,7 @@
 /* The message area, as the session page's (session.css .mbox): one rounded box, the text, then a bar with the
    take-over switch, DSH's model and permission, the state of what was sent, and Send. Always there; read only
    until taken over. */
-.dsh-compose{position:sticky;bottom:0;max-width:var(--conversation-width);padding:var(--sp-3) 0 var(--sp-2);margin-top:var(--sp-3);background:linear-gradient(to bottom,transparent,var(--win) 14px)}
+.dsh-compose{position:sticky;bottom:0;max-width:var(--conversation-width);width:100%;padding:var(--sp-3) 0 var(--sp-2);margin-top:auto;background:linear-gradient(to bottom,transparent,var(--win) 14px)}
 .dsh-box{background:var(--win);border-radius:20px;box-shadow:0 0 0 .5px var(--menu-bd),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.06);padding:8px 8px 6px 12px;transition:box-shadow .15s var(--ease-out)}
 .dsh-box:focus-within{box-shadow:0 0 0 1px var(--l4),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.08)}
 .dsh-box textarea{display:block;width:100%;min-height:44px;max-height:240px;resize:none;border:0;outline:0;background:transparent;color:var(--l1);font:inherit;font-size:var(--chat-size,14px);line-height:1.55;padding:2px 0 6px;box-sizing:border-box}
@@ -112,3 +112,31 @@
 .agy-rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .agy-rc-acts .dsh-note{margin:0;font-size:12px;color:var(--l2)}
 .agy-rc-acts .field{flex:1;min-width:240px}
+
+/* 工单 #207 / #208: Antigravity detailed session ledger, cache stats, and jump highlight */
+.agy-stats-card{max-width:var(--conversation-width);margin:0 0 var(--sp-3);padding:12px 14px;border-radius:var(--r-lg,12px);background:var(--surface-card,var(--win2));box-shadow:inset 0 0 0 1px var(--sep);display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.agy-stats-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.agy-stats-ctx{display:flex;flex-direction:column;gap:6px}
+.agy-stats-ctx-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.agy-ctx-bar{height:5px;border-radius:999px;background:var(--fill2);overflow:hidden}
+.agy-ctx-bar>i{display:block;height:100%;border-radius:999px;background:var(--color-fluent-blue,var(--accent))}
+.agy-cat-list,.agy-stats-badges{display:flex;flex-wrap:wrap;gap:6px}
+.agy-cat-pill,.agy-badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--l2)}
+.agy-cat-pill b,.agy-badge b{color:var(--l1)}
+.agy-cat-pill em{font-style:normal;color:var(--l3,var(--l2))}
+.agy-badge.active{background:var(--accent-bg);color:var(--accent-t)}
+.agy-badge.warn{background:var(--orange-bg);color:var(--orange-t)}
+.agy-stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.agy-kpi{padding:8px 10px;border-radius:var(--r-md,8px);background:var(--fill);display:flex;flex-direction:column;gap:2px}
+.agy-kpi small{font-size:11px;color:var(--l2)}
+.agy-kpi b{font-size:14px;color:var(--l1)}
+.agy-kpi span{font-size:11px}
+.agy-turns-fold>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--l2);user-select:none}
+.agy-turns-wrap{margin-top:8px;overflow-x:auto}
+.agy-turns-tbl{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
+.agy-turns-tbl th,.agy-turns-tbl td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--sep)}
+.agy-turns-tbl th{font-weight:600;color:var(--l2)}
+.agy-turns-tbl tr.anomaly{background:var(--orange-bg)}
+.agy-anomaly-pill{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:600;background:var(--red-bg);color:var(--red-t)}
+.agy-ev.agy-jump-hit{border-radius:var(--r-md,8px);background:color-mix(in srgb,var(--accent) 14%,transparent);transition:background-color .4s}
+

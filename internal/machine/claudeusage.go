@@ -247,20 +247,23 @@ func (n *Machine) keptUsage(key string) *machinev1.ClaudeUsage {
 // outcome still show. With no last reading, the unavailability is reported
 // as it is.
 func usageToProto(u claude.Usage, prev *machinev1.ClaudeUsage) *machinev1.ClaudeUsage {
+	now := timestamppb.Now()
 	if u.Unavailable != "" && prev != nil && len(prev.Windows) > 0 {
 		out := proto.Clone(prev).(*machinev1.ClaudeUsage)
 		out.Stale = true
 		out.Renew = u.Renew
 		out.Detail = u.Detail
+		out.LastAttemptAt = now
 		return out
 	}
 	pb := &machinev1.ClaudeUsage{
-		FetchedAt:   timestamppb.New(u.FetchedAt),
-		Unavailable: u.Unavailable,
-		Renew:       u.Renew,
-		Detail:      u.Detail,
-		Source:      u.Source,
-		Plan:        u.Plan,
+		FetchedAt:     timestamppb.New(u.FetchedAt),
+		Unavailable:   u.Unavailable,
+		Renew:         u.Renew,
+		Detail:        u.Detail,
+		Source:        u.Source,
+		Plan:          u.Plan,
+		LastAttemptAt: now,
 	}
 	for _, w := range u.Windows {
 		uw := &machinev1.UsageWindow{Key: w.Key, Utilization: w.Utilization, Label: w.Label}
@@ -387,8 +390,28 @@ func (n *Machine) checkedUsage(c accountCheck, i provider.Info) {
 }
 
 func (n *Machine) noteClaudeChecked(c accountCheck, u provider.PlanUsage) {
-	if u.Unavailable != "" {
+	if u.Unavailable == provider.UsageNone {
 		n.log.Debug("Claude Code's check gave no plan usage; the usage sources stand", "detail", u.Detail)
+		return
+	}
+	if u.Unavailable != "" {
+		n.mu.Lock()
+		if !n.stillLocked(c) {
+			n.mu.Unlock()
+			return
+		}
+		prev := n.usage
+		if prev != nil && len(prev.Windows) > 0 {
+			n.usage = usageToProto(claude.Usage{Unavailable: u.Unavailable, Detail: u.Detail}, prev)
+		} else {
+			n.usage = &machinev1.ClaudeUsage{
+				Unavailable:   "failed",
+				Detail:        u.Detail,
+				LastAttemptAt: timestamppb.Now(),
+			}
+		}
+		n.mu.Unlock()
+		n.kickStatus()
 		return
 	}
 	n.mu.Lock()
@@ -423,8 +446,14 @@ func (n *Machine) noteAgentChecked(name string, c accountCheck, u provider.PlanU
 	switch {
 	case u.Unavailable == "":
 		pb = usageToProto(claude.Usage{Windows: u.Windows, FetchedAt: u.At, Source: name + "_check", Plan: u.Plan}, nil)
-	case u.Unavailable == provider.UsageFailed && prev != nil:
+	case u.Unavailable == provider.UsageFailed && prev != nil && len(prev.Windows) > 0:
 		pb = usageToProto(claude.Usage{Unavailable: u.Unavailable, Detail: u.Detail}, prev)
+	case u.Unavailable == provider.UsageFailed:
+		pb = &machinev1.ClaudeUsage{
+			Unavailable:   "failed",
+			Detail:        u.Detail,
+			LastAttemptAt: timestamppb.Now(),
+		}
 	}
 	if pb == nil && prev == nil {
 		n.mu.Unlock()
@@ -454,4 +483,171 @@ func (n *Machine) loadAgentUsage(name string) {
 	if u := n.keptUsage(kAgentUsage + n.activeKey(name)); u != nil {
 		n.agentUsage[name] = u
 	}
+}
+
+// Event-triggered usage refresh (工单 #217): refreshes plan usage after a
+// turn completes or >= 25,000 cumulative session tokens are consumed,
+// rate-limited per agent with a 60s cooldown and short settle delay.
+var (
+	eventUsageCooldown    = 60 * time.Second
+	eventUsageSettleDelay = 2 * time.Second
+)
+
+const eventUsageTokenDelta uint64 = 25_000
+
+func hasUsageSource(agent string) bool {
+	for _, s := range usageSources {
+		if s.agent == agent {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Machine) noteSessionUsageActivity(sessionID, agent string, totalTokens uint64, turnCompleted bool) {
+	if !hasUsageSource(agent) || !n.usageOn() {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.usageClosed {
+		return
+	}
+	if n.sessionUsageTokens == nil {
+		n.sessionUsageTokens = map[string]uint64{}
+	}
+	prevTok := n.sessionUsageTokens[sessionID]
+	deltaTriggered := totalTokens >= prevTok+eventUsageTokenDelta
+	if !turnCompleted && !deltaTriggered {
+		return
+	}
+	if totalTokens > prevTok {
+		n.sessionUsageTokens[sessionID] = totalTokens
+	}
+	if n.eventUsageAt == nil {
+		n.eventUsageAt = map[string]time.Time{}
+	}
+	if last := n.eventUsageAt[agent]; !last.IsZero() && time.Since(last) < eventUsageCooldown {
+		return
+	}
+	if n.eventUsageTimers == nil {
+		n.eventUsageTimers = map[string]*time.Timer{}
+	}
+	if n.eventUsageTimers[agent] != nil {
+		return // already armed to fire shortly
+	}
+	delay := eventUsageSettleDelay
+	n.eventUsageTimers[agent] = time.AfterFunc(delay, func() {
+		n.runEventUsageRefresh(agent)
+	})
+}
+
+func (n *Machine) runEventUsageRefresh(agent string) {
+	n.mu.Lock()
+	delete(n.eventUsageTimers, agent)
+	if n.usageClosed {
+		n.mu.Unlock()
+		return
+	}
+	if last := n.eventUsageAt[agent]; !last.IsZero() && time.Since(last) < eventUsageCooldown {
+		n.mu.Unlock()
+		return
+	}
+	n.eventUsageAt[agent] = time.Now()
+	n.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	if agent == "claude" {
+		n.refreshClaudeUsageLocal(ctx)
+		return
+	}
+	p := n.provider(agent)
+	if p == nil {
+		return
+	}
+	c := n.accountNow(agent)
+	info := p.Discover(provider.AskUsage(provider.OnPurpose(ctx)))
+	if !n.still(c) {
+		return
+	}
+	n.checkedUsage(c, info)
+}
+
+// refreshClaudeUsageLocal reads Claude usage strictly from local cache or
+// local CLI without ever calling the remote HTTP usage endpoint (工单 #217).
+func (n *Machine) refreshClaudeUsageLocal(ctx context.Context) {
+	n.mu.Lock()
+	c := n.accountNowLocked("claude")
+	account := ""
+	if h := n.homed("claude"); h != nil {
+		account = h.HomeDir()
+	}
+	info := n.infos["claude"]
+	cache := n.usageCache
+	cli := n.usageCLI
+	n.mu.Unlock()
+
+	var u claude.Usage
+	found := false
+	if cache != nil {
+		cu := cache.Read(account)
+		cu.Source = "claude_code_cache"
+		if cu.Unavailable == "" && time.Since(cu.FetchedAt) < eventUsageCooldown {
+			u = cu
+			found = true
+		}
+	}
+	if !found && cli != nil && info.Available && info.LoggedIn && info.Binary != "" {
+		n.mu.Lock()
+		key := info.Binary + "@" + info.Version
+		noCLI := n.usageNoCLI[key]
+		n.mu.Unlock()
+		if !noCLI {
+			var env []string
+			if account != "" {
+				env = []string{claude.HomeVar + "=" + account}
+			}
+			cu := cli.Read(ctx, info.Binary, env...)
+			switch cu.Unavailable {
+			case "":
+				cu.Source = "claude_code"
+				u = cu
+				found = true
+			case claude.CLIUnsupported:
+				n.mu.Lock()
+				n.usageNoCLI[key] = true
+				n.mu.Unlock()
+			}
+		}
+	}
+	if !found {
+		return
+	}
+	n.mu.Lock()
+	if !n.stillLocked(c) || n.usageClosed {
+		n.mu.Unlock()
+		return
+	}
+	prev := n.usage
+	pb := usageToProto(u, prev)
+	n.usage = pb
+	n.usageAt = time.Now()
+	n.mu.Unlock()
+	if b, err := proto.Marshal(pb); err == nil {
+		n.st.Set(kClaudeUsage+accountSuffix(c.key), b)
+	}
+	n.logUsage(pb, prev)
+	n.kickStatus()
+}
+
+func (n *Machine) stopEventUsageTimers() {
+	n.mu.Lock()
+	n.usageClosed = true
+	for k, t := range n.eventUsageTimers {
+		t.Stop()
+		delete(n.eventUsageTimers, k)
+	}
+	n.mu.Unlock()
 }

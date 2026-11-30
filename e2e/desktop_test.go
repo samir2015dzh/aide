@@ -66,7 +66,7 @@ type freshOwner struct {
 // windowsSpecs are the specs that run on Windows too (docs/windows.md §14);
 // the others are the Mac's (its menu bar, Touch ID, moving to
 // Applications, the process limit).
-var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "diffnotes": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true, "archiveddelete": true}
+var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": true, "dsh": true, "shell": true, "motion": true, "search": true, "overview": true, "sheets": true, "settings": true, "session": true, "sessionlist": true, "rollback": true, "diffnotes": true, "workspace": true, "tasks": true, "batchk": true, "ui-polish-132": true, "archiveddelete": true, "batch205": true}
 
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
@@ -212,6 +212,20 @@ esac
 			}
 			if name == "agysessions" { // Antigravity here, and the Antigravity app's own conversations (工单 #184)
 				more = append(more, agyAppWorld(t)...)
+			}
+			if name == "batch205" { // Cross-platform Antigravity world for #205/#206/#208/#209/#211/#217
+				gemini := t.TempDir()
+				os.MkdirAll(filepath.Join(gemini, "antigravity-acp"), 0o700)
+				os.WriteFile(filepath.Join(gemini, "antigravity-acp", "settings.json"), []byte(`{"auth":{"type":"oauth-personal"}}`), 0o600)
+				usage := `### Session Usage\n- **Session total:** 800 tokens\n\n### Quota Limits\n- **Gemini Models**\n  - **Weekly Limit Remaining:** 86% remaining (resets Oct 09, 2026, 08:00 UTC)\n- **Claude and GPT models**\n  - **Weekly Limit Remaining:** 94% remaining`
+				more = append(more,
+					"GEMINI_HOME="+gemini,
+					"AIDE_ANTIGRAVITY_BIN="+filepath.Join(binaries(t), "fakeacp"+exe),
+					"FAKE_ACP_AGY_STORE="+gemini,
+					"FAKE_ACP_AGENT_VERSION=1.5.2",
+					"FAKE_ACP_USAGE="+usage,
+					"FAKE_ACP_FORK=1",
+				)
 			}
 			var ghDir string
 			if name == "prpanel" { // a gh of the test's own, with a pull request of a session's branch (工单 #190)

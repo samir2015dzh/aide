@@ -18,7 +18,7 @@
   <a href="#手动部署与快速开始">快速开始</a> ·
   <a href="#自建中继服务器详解">自建服务器</a> ·
   <a href="#日常使用与命令速查">命令速查</a> ·
-  <a href="docs/aide-rename.md">改名前兼容说明</a> ·
+  <a href="docs/aide-rename.md">从 Hermesh 迁移</a> ·
   <a href="README.en.md"><strong>English</strong></a>
 </p>
 
@@ -32,7 +32,7 @@
 
 图标叫**「副官星」**：中间的实点是你，外圈是你的轨道，轨道缺口里的小星是你的副官——绕着你转，随时替你传令。
 
-> Aide 起源于开源项目的分支，现已完全独立演进，不再跟踪上游。改名前建立的服务器数据卷、机器凭证与本地安装可直接平滑衔接，详见 [docs/aide-rename.md](docs/aide-rename.md)。
+> 从 Hermesh 迁移过来时，改名前建立的服务器数据卷、机器凭证与本地安装可直接平滑衔接，步骤详见 [docs/aide-rename.md](docs/aide-rename.md)。
 
 ---
 
@@ -599,7 +599,7 @@ Aide 针对「单人自托管机队」设计，安全模型与代价公开透明
   - 同一编码 Agent 多账号切换：[docs/agent-accounts.md](docs/agent-accounts.md)
   - 受管工作区申请通道：[docs/workspace-requests.md](docs/workspace-requests.md)
   - 会话复盘洞察与工作量统计：[docs/session-insights.md](docs/session-insights.md)、[docs/work-stats.md](docs/work-stats.md)
-  - 改名前安装与数据兼容说明：[docs/aide-rename.md](docs/aide-rename.md)
+  - 从 Hermesh 迁移说明：[docs/aide-rename.md](docs/aide-rename.md)
 - **架构与二次开发**
   - 本地构建、测试与发版流程：[docs/development.md](docs/development.md)
   - 系统技术设计总览：[docs/technical-design.md](docs/technical-design.md)

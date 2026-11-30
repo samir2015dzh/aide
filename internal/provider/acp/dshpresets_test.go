@@ -50,7 +50,7 @@ func TestDSHPresets(t *testing.T) {
 	if err != nil || ps == nil {
 		t.Fatal(ps, err)
 	}
-	if len(ps.modes) != 3 || ps.modes[0].ID != "read-only" || ps.modes[1].Name != "Workspace" || ps.modes[2].ID != "danger-full-access" || ps.own != "" || ps.id != "permission" {
+	if len(ps.modes) != 3 || ps.modes[0].ID != "read-only" || ps.modes[1].Name != "Workspace" || ps.modes[2].ID != "danger-full-access" || ps.own != "workspace-write" || ps.id != "permission" {
 		t.Fatalf("%+v", ps)
 	}
 	b, err := ps.patch("read-only")
@@ -70,9 +70,23 @@ func TestDSHPresets(t *testing.T) {
 		again.own != "read-only" || len(again.modes) != 3 || !strings.Contains(string(b), "description: !!js") {
 		t.Fatalf("patch:\n%s", b)
 	}
+	// Desktop cordis.patch.yml defaultPreset is honored when acp dump omits defaultPreset,
+	// and ignored when invalid; when workspace-write is absent, modes[0].ID is used.
+	dEnv := desktopHome(t, "- id: permission\n  config:\n    defaultPreset: read-only\n")
+	if psDesk, _ := parseDSHPresets([]byte(dshDump), dEnv); psDesk == nil || psDesk.own != "read-only" || !psDesk.fromDesktop {
+		t.Fatalf("desktop defaultPreset: %+v", psDesk)
+	}
+	badDesk := desktopHome(t, "- id: permission\n  config:\n    defaultPreset: unknown-preset\n")
+	if psBad, _ := parseDSHPresets([]byte(dshDump), badDesk); psBad == nil || psBad.own != "workspace-write" || psBad.fromDesktop {
+		t.Fatalf("invalid desktop defaultPreset fallback: %+v", psBad)
+	}
+	noWW := "- id: permission\n  name: '@deepseek-ai/dsh-permission-presets'\n  config:\n    presets:\n      read-only:\n        sandbox: read-only\n      custom-plan:\n        sandbox: read-only\n"
+	if psFirst, _ := parseDSHPresets([]byte(noWW)); psFirst == nil || psFirst.own != "read-only" {
+		t.Fatalf("modes[0] fallback: %+v", psFirst)
+	}
 	// A default already configured is replaced, not repeated.
-	ps2, _ := parseDSHPresets([]byte(strings.Replace(dshDump, "    presets:\n", "    defaultPreset: danger-full-access\n    presets:\n", 1)))
-	if ps2.own != "danger-full-access" {
+	ps2, _ := parseDSHPresets([]byte(strings.Replace(dshDump, "    presets:\n", "    defaultPreset: danger-full-access\n    presets:\n", 1)), dEnv)
+	if ps2.own != "danger-full-access" || ps2.fromDesktop {
 		t.Fatalf("own: %+v", ps2)
 	}
 	if b, _ := ps2.patch("workspace-write"); strings.Count(string(b), "defaultPreset") != 1 || !strings.Contains(string(b), "defaultPreset: workspace-write") {
@@ -84,7 +98,7 @@ func TestDSHPresets(t *testing.T) {
 
 	// No config: the plugin's own presets, and the patch sets the default only.
 	ps3, _ := parseDSHPresets([]byte("- id: perm\n  name: '@deepseek-ai/dsh-permission-presets'\n"))
-	if len(ps3.modes) != 2 || ps3.modes[0].ID != "workspace-write" {
+	if len(ps3.modes) != 2 || ps3.modes[0].ID != "workspace-write" || ps3.own != "workspace-write" {
 		t.Fatalf("%+v", ps3)
 	}
 	if b, _ := ps3.patch("danger-full-access"); string(b) != "- config:\n    defaultPreset: danger-full-access\n  id: perm\n" {
@@ -101,16 +115,20 @@ func TestDSHPresets(t *testing.T) {
 // DSH's permission presets are its modes, known before a session; each
 // session's process starts with the one chosen, so two sessions at once
 // with different presets each have their own: the read-only one cannot
-// write, the other can. Unchosen, a session has DSH's own default. A
-// resumed session keeps its preset; one DSH does not have fails before
-// its process starts, and no overlay is left behind.
+// write, the other can. Unchosen, a session has DSH's own default
+// (never empty when modes are offered, 工单 #218). A resumed session keeps
+// its preset; one DSH does not have fails before its process starts, and no
+// overlay is left behind.
 func TestDSHPresetModes(t *testing.T) {
 	for _, own := range []string{"", "read-only"} {
-		f := newFixture(t, "FAKE_ACP_PRESETS="+own, "FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=v4-pro", "FAKE_ACP_RESUME=resume")
+		dshHomeDir := t.TempDir()
+		t.Setenv("DSH_HOME", dshHomeDir)
+		t.Setenv("FAKE_ACP_PRESETS", own) // the machine's environment, which agents are checked in
+		f := newFixture(t, "FAKE_ACP_PRESETS="+own, "FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=v4-pro", "FAKE_ACP_RESUME=resume", "DSH_HOME="+dshHomeDir)
 		f.p = &Provider{Agent: Agent{Name: "deepseek", Command: "dsh", Args: []string{"--profile", "acp"}, DSHPresets: true}, Binary: fakeBin}
 		modes := []provider.Mode{{ID: "read-only", Name: "read-only"}, {ID: "workspace-write", Name: "workspace-write"}, {ID: "danger-full-access", Name: "danger-full-access"}}
-		t.Setenv("FAKE_ACP_PRESETS", own) // the machine's environment, which agents are checked in
-		if info := f.p.Discover(context.Background()); !info.Available || !reflect.DeepEqual(info.Modes, modes) || info.Own.Mode != own {
+		wantOwn := cmp.Or(own, "workspace-write")
+		if info := f.p.Discover(context.Background()); !info.Available || !reflect.DeepEqual(info.Modes, modes) || info.Own.Mode != wantOwn {
 			t.Fatalf("discovered: %+v", info)
 		}
 		type ran struct {
@@ -146,7 +164,7 @@ func TestDSHPresetModes(t *testing.T) {
 			t.Fatalf("workspace-write: %+v", b)
 		}
 		for _, r := range []ran{a, b} {
-			if o := r.ref.Offers; o == nil || !reflect.DeepEqual(o.Modes, modes) || o.Own.Mode != own || len(o.Models) != 1 {
+			if o := r.ref.Offers; o == nil || !reflect.DeepEqual(o.Modes, modes) || o.Own.Mode != wantOwn || len(o.Models) != 1 {
 				t.Fatalf("offers: %+v", r.ref.Offers)
 			}
 			if left, _ := os.ReadDir(r.tmp); len(left) != 0 {
@@ -154,7 +172,7 @@ func TestDSHPresetModes(t *testing.T) {
 			}
 		}
 		// Unchosen: DSH's own default.
-		if c := run("", "", t.TempDir()); c.text != "config: v4-pro  "+cmp.Or(own, "workspace-write") {
+		if c := run("", "", t.TempDir()); c.text != "config: v4-pro  "+wantOwn {
 			t.Fatalf("unchosen: %+v", c)
 		}
 		// Resumed (a new process), the session keeps its preset.
@@ -323,5 +341,42 @@ func TestNormalizeModels(t *testing.T) {
 	}
 	if again := NormalizeModels(got, `["deepseek","deepseek-v4-flash"]`); !reflect.DeepEqual(again, want) {
 		t.Fatalf("again %+v", again)
+	}
+}
+
+// 工单 #218: probeDSH populates reasoning efforts across all DSH models
+// (including magpie/* custom_llm router models), restores the initial model,
+// and honors desktop cordis.patch.yml permission.defaultPreset when acp dump
+// omits defaultPreset.
+func TestDSHProbeCustomProviderEfforts(t *testing.T) {
+	home := t.TempDir()
+	desktopDir := filepath.Join(home, "profiles", "desktop")
+	if err := os.MkdirAll(desktopDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(desktopDir, "cordis.patch.yml"), []byte("- id: permission\n  config:\n    defaultPreset: read-only\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	effortsEnv := `["deepseek","deepseek-v4-flash"]=low|high;["deepseek","deepseek-v4-pro"]=medium|high;["magpie","group/deepseek-v4.1"]=low|medium|high|max`
+	t.Setenv("DSH_HOME", home)
+	t.Setenv("FAKE_ACP_PRESETS", "")
+	t.Setenv("FAKE_ACP_CONFIG", "1")
+	t.Setenv("FAKE_ACP_PROVIDERS", dshProviders)
+	t.Setenv("FAKE_ACP_EFFORTS", effortsEnv)
+	t.Setenv("FAKE_ACP_CLOSE", "1")
+	t.Setenv("FAKE_ACP_STATE", t.TempDir())
+
+	p := &Provider{Agent: Agent{Name: "deepseek", Command: "dsh", Args: []string{"--profile", "acp"}, DSHPresets: true}, Binary: fakeBin}
+	info := p.Discover(provider.OnPurpose(context.Background()))
+	if !info.Available || info.Own.Mode != "read-only" || info.Own.Model != `["deepseek","deepseek-v4-flash"]` || !info.SomeEfforts {
+		t.Fatalf("discover info: %+v", info)
+	}
+	wantModels := []provider.Model{
+		{ID: `["deepseek","deepseek-v4-flash"]`, Name: "DeepSeek · deepseek-v4-flash", Source: "DeepSeek · DeepSeek Account", Efforts: []string{"low", "high"}},
+		{ID: `["deepseek","deepseek-v4-pro"]`, Name: "DeepSeek · deepseek-v4-pro", Source: "DeepSeek", Efforts: []string{"medium", "high"}},
+		{ID: `["magpie","group/deepseek-v4.1"]`, Name: "magpie · group/deepseek-v4.1", Source: "magpie", Efforts: []string{"low", "medium", "high", "max"}},
+	}
+	if !reflect.DeepEqual(info.Models, wantModels) {
+		t.Fatalf("probed models:\n got: %+v\nwant: %+v", info.Models, wantModels)
 	}
 }

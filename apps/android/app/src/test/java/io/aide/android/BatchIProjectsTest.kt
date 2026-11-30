@@ -58,7 +58,8 @@ class BatchIProjectsTest {
     fun dshsPresetsByDshsNamesTheProjectsDefaultAndAChoiceAboveItSaid() {
         val modes = listOf(AgentMode("read-only"), AgentMode("workspace-write", "Workspace"), AgentMode("danger-full-access"), AgentMode("plan", "Plan"))
         assertEquals(listOf("仅可查看", "工作区内修改", "完全权限", "Plan"), modes.map { modeLabel("deepseek", it) })
-        assertEquals("Workspace", modeLabel("codex", modes[1]))
+        assertEquals("工作区内修改", modeLabel("codex", modes[1]))
+        assertEquals("Plan", modeLabel("codex", modes[3]))
         assertTrue(aboveProject("deepseek", "danger-full-access", "read-only"))
         assertFalse(aboveProject("deepseek", "read-only", "workspace-write"))
         assertTrue(aboveProject("claude", "bypassPermissions", "read-only")) // 工单 #200: the project's preset is Claude Code's ceiling

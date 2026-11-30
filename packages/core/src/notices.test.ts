@@ -3,7 +3,7 @@ import { MachineSchema } from "@aide/proto/local";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { DiffStatSchema, FailureKind, FailureSchema, SessionSchema, SessionSeenSchema, SessionStatus } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { filterNotices, noticeDiff, noticeSnapshot, noticeSnapshots, questionAcks, quietSessions, roomNotices, roomSnapshots, type NoticeItem } from "./notices";
+import { filterNotices, noticeDiff, noticeSnapshot, noticeSnapshots, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, silentBurnsOf, type NoticeItem } from "./notices";
 import { RoomSchema } from "@aide/proto/machine";
 import { ask, at, progressOf, session } from "./testing";
 
@@ -145,5 +145,35 @@ describe("rooms and quiet bots (工单 #69, #70)", () => {
     const got = quietSessions([quiet, stirred, young, idle], now, new Set());
     expect(got.map((x) => x.session.sessionId)).toEqual(["q"]);
     expect(quietSessions([quiet], now, new Set([got[0].key]))).toEqual([]);
+  });
+
+  test("silent burn alerts surface across machines once per unattended episode (#215)", () => {
+    const m = create(MachineSchema, {
+      machineId: "m1",
+      machineName: "DevBox",
+      status: {
+        silentBurns: [
+          {
+            sessionId: "s_burn",
+            title: "Refactor parser",
+            agent: "antigravity",
+            kind: "unattended_session",
+            unattendedSince: { seconds: 1700000000n, nanos: 0 },
+            burnedInputTokens: 120_000n,
+            burnedOutputTokens: 5_000n,
+            burnedTurns: 6,
+            costUsd: 0.42,
+          },
+        ],
+      },
+    });
+    const entries = silentBurnsOf([m]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].alert.sessionId).toBe("s_burn");
+    const first = silentBurnNotices([m], new Set());
+    expect(first).toHaveLength(1);
+    expect(first[0].title).toContain("Antigravity");
+    expect(first[0].body).toContain("Refactor parser");
+    expect(silentBurnNotices([m], new Set([first[0].key]))).toEqual([]);
   });
 });

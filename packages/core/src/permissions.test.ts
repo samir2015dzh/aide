@@ -1,19 +1,26 @@
 import { describe, expect, test } from "vitest";
-import { aboveProject, modeChoice, modeLabel, projectPreset, withinProject } from "./permissions";
+import { aboveProject, hasPermissionPresets, modeChoice, modeLabel, projectPreset, withinProject } from "./permissions";
 
 const modes = [{ id: "read-only", name: "read-only" }, { id: "workspace-write", name: "Workspace" }, { id: "danger-full-access", name: "" }, { id: "plan", name: "Plan" }];
 const biz = { projectId: "project-2", name: "报表", dshPreset: "read-only" };
 
-describe("DSH's permission presets (工单 #89)", () => {
-  test("named as DSH names them; another agent's modes and DSH's other presets by their own names", () => {
+describe("DSH's permission presets (工单 #89 / #218)", () => {
+  test("standard presets get localized labels regardless of agent name; non-presets keep their own names", () => {
     expect(modes.map((m) => modeLabel("deepseek", m))).toEqual(["仅可查看", "工作区内修改", "完全权限", "Plan"]);
-    expect(modeLabel("codex", { id: "read-only", name: "Read Only" })).toBe("Read Only");
+    expect(modeLabel("codex", { id: "read-only", name: "Read Only" })).toBe("仅可查看");
+    expect(modeLabel("gemini", { id: "workspace-write", name: "workspace-write" })).toBe("工作区内修改");
+    expect(modeLabel("codex", { id: "custom-mode", name: "Custom Mode" })).toBe("Custom Mode");
     // 工单 #180 C: Claude Code offers the presets too.
     expect(modeLabel("claude", { id: "workspace-write", name: "workspace-write" })).toBe("工作区内修改");
+    expect(hasPermissionPresets(modes.slice(0, 3))).toBe(true);
+    expect(hasPermissionPresets(modes)).toBe(false);
+    expect(hasPermissionPresets([])).toBe(false);
   });
 
-  test("a project's preset is its DSH sessions' default, and its Claude Code sessions'", () => {
+  test("a project's preset is its DSH sessions' default, its Claude Code sessions', and any preset-mode agent's", () => {
     expect(projectPreset("deepseek", biz)).toBe("read-only");
+    expect(projectPreset("gemini", biz, modes.slice(0, 3))).toBe("read-only");
+    expect(projectPreset("gemini", biz, [{ id: "plan" }])).toBe("");
     expect(projectPreset("claude", biz)).toBe("read-only"); // 工单 #200: its ceiling, and its default
     expect(projectPreset("claude", { dshPreset: "plan" })).toBe(""); // a DSH preset that is none of the three
     expect(projectPreset("deepseek", { dshPreset: "" })).toBe("");

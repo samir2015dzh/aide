@@ -144,6 +144,9 @@ func NormalizeModels(ms []provider.Model, current string) []provider.Model {
 	for i := range out {
 		if k := slices.IndexFunc(ms, func(m provider.Model) bool { return m.ID == out[i].ID }); k >= 0 {
 			out[i].Efforts, out[i].Resolved = ms[k].Efforts, ms[k].Resolved
+			out[i].ContextWindow = ms[k].ContextWindow
+			out[i].InputCostPerMillion = ms[k].InputCostPerMillion
+			out[i].OutputCostPerMillion = ms[k].OutputCostPerMillion
 		}
 	}
 	return out

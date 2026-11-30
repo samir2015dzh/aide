@@ -84,8 +84,15 @@ func (n *Machine) offered(agent string, o provider.Offers) {
 	n.log.Info("agent offers models", "agent", agent, "models", len(o.Models), "by_source", bySource(o.Models))
 	n.mu.Lock()
 	for i, m := range o.Models {
-		if k := slices.IndexFunc(n.offers[agent].Models, func(x provider.Model) bool { return x.ID == m.ID }); m.Efforts == nil && k >= 0 {
-			o.Models[i].Efforts = n.offers[agent].Models[k].Efforts
+		if m.Efforts == nil {
+			if k := slices.IndexFunc(n.offers[agent].Models, func(x provider.Model) bool { return x.ID == m.ID }); k >= 0 {
+				o.Models[i].Efforts = n.offers[agent].Models[k].Efforts
+			}
+		}
+		if o.Models[i].Efforts == nil {
+			if k := slices.IndexFunc(n.infos[agent].Models, func(x provider.Model) bool { return x.ID == m.ID }); k >= 0 {
+				o.Models[i].Efforts = n.infos[agent].Models[k].Efforts
+			}
 		}
 	}
 	at := time.Now()
@@ -305,7 +312,10 @@ func checkSettings(agent string, i provider.Info, model, effort, runs string) er
 // this machine's defaults and the agent's own configuration. n.mu is held.
 func (n *Machine) agentModels(a *machinev1.AgentStatus, i provider.Info) {
 	for _, m := range i.Models {
-		a.Models = append(a.Models, n.enrichAgentModel(&machinev1.AgentModel{Id: m.ID, Name: m.Name, Efforts: m.Efforts, Resolved: m.Resolved, Source: m.Source}))
+		a.Models = append(a.Models, n.enrichAgentModel(&machinev1.AgentModel{
+			Id: m.ID, Name: m.Name, Efforts: m.Efforts, Resolved: m.Resolved, Source: m.Source,
+			ContextWindow: m.ContextWindow, InputCostPerMillion: m.InputCostPerMillion, OutputCostPerMillion: m.OutputCostPerMillion,
+		}))
 	}
 	a.Defaults = n.defaults[a.Name]
 	for _, m := range i.Modes {
@@ -322,7 +332,10 @@ func (n *Machine) agentModels(a *machinev1.AgentStatus, i provider.Info) {
 				v.ObservedAtUnixMs, v.ExpiresAtUnixMs = c.ObservedAt.UnixMilli(), c.ExpiresAt.UnixMilli()
 			}
 			for _, m := range c.Models {
-				v.Models = append(v.Models, n.enrichAgentModel(&machinev1.AgentModel{Id: m.ID, Name: m.Name, Efforts: m.Efforts, Resolved: m.Resolved, Source: m.Source}))
+				v.Models = append(v.Models, n.enrichAgentModel(&machinev1.AgentModel{
+					Id: m.ID, Name: m.Name, Efforts: m.Efforts, Resolved: m.Resolved, Source: m.Source,
+					ContextWindow: m.ContextWindow, InputCostPerMillion: m.InputCostPerMillion, OutputCostPerMillion: m.OutputCostPerMillion,
+				}))
 			}
 			a.ModelCatalogs = append(a.ModelCatalogs, v)
 		}

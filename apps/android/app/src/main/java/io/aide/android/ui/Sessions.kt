@@ -138,13 +138,14 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                         onClick = if (b.unseen.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(unseenStart) } }) else null,
                     )
                 }
+                SilentBurnAlerts(model, machineFilter = picked, openSession = open)
             } }
             section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
             section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
             section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
             section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
             // A year of tokens by coding agent or by machine, last as on the desktop's overview (工单 #142).
-            item(key = "usage") { UsageCard(model) }
+            item(key = "usage") { UsageCard(model, openSession = open, showSilentBurns = false) }
             if (world.sessions.isEmpty() && world.watched) {
                 item { Text(t("No sessions yet.", "还没有会话。"), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }

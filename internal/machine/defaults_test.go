@@ -435,3 +435,68 @@ func TestProbeGivesWayToASession(t *testing.T) {
 		t.Fatalf("a newer probe: %q", got)
 	}
 }
+
+// TestOfferedPreservesProbedMultiModelEfforts (工单 #218): starting a session
+// on one DSH model (which reports efforts only for the active model) preserves
+// multi-model reasoning efforts probed earlier in infos[agent].Models as well
+// as those kept in offers[agent].Models.
+func TestOfferedPreservesProbedMultiModelEfforts(t *testing.T) {
+	flash := provider.Model{
+		ID:      `["deepseek-official","deepseek-v4-flash"]`,
+		Name:    "DeepSeek · deepseek-v4-flash",
+		Efforts: []string{"low", "high"},
+	}
+	pro := provider.Model{
+		ID:      `["deepseek-official","deepseek-v4-pro"]`,
+		Name:    "DeepSeek · deepseek-v4-pro",
+		Efforts: []string{"medium", "high", "xhigh"},
+	}
+	dsh := &probed{models: []provider.Model{flash, pro}, at: time.Now().Add(-time.Minute)}
+	h := newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"deepseek": dsh})
+	<-h.n.CheckAgents(false, AgentsOnce)
+
+	// Session 1 runs on flash: ACP session offer has Efforts on flash, nil on pro.
+	h.n.offered("deepseek", provider.Offers{
+		Models: []provider.Model{
+			{ID: flash.ID, Name: flash.Name, Efforts: []string{"low", "high"}},
+			{ID: pro.ID, Name: pro.Name, Efforts: nil},
+		},
+		Own: provider.Settings{Model: flash.ID},
+	})
+
+	var st *machinev1.AgentStatus
+	for _, a := range h.n.Status().Agents {
+		if a.Name == "deepseek" {
+			st = a
+		}
+	}
+	if st == nil || len(st.Models) != 2 {
+		t.Fatalf("status models: %+v", st)
+	}
+	if got := strings.Join(st.Models[0].Efforts, ","); got != "low,high" {
+		t.Fatalf("flash efforts = %q, want low,high", got)
+	}
+	if got := strings.Join(st.Models[1].Efforts, ","); got != "medium,high,xhigh" {
+		t.Fatalf("pro probed efforts wiped: got %q, want medium,high,xhigh", got)
+	}
+
+	// Session 2 offers nil on both: both preserve their known efforts from offers.
+	h.n.offered("deepseek", provider.Offers{
+		Models: []provider.Model{
+			{ID: flash.ID, Name: flash.Name, Efforts: nil},
+			{ID: pro.ID, Name: pro.Name, Efforts: nil},
+		},
+		Own: provider.Settings{Model: pro.ID},
+	})
+	for _, a := range h.n.Status().Agents {
+		if a.Name == "deepseek" {
+			st = a
+		}
+	}
+	if got := strings.Join(st.Models[0].Efforts, ","); got != "low,high" {
+		t.Fatalf("flash efforts after second offer = %q", got)
+	}
+	if got := strings.Join(st.Models[1].Efforts, ","); got != "medium,high,xhigh" {
+		t.Fatalf("pro efforts after second offer = %q", got)
+	}
+}

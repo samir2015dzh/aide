@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,31 +44,50 @@ private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT
 fun usageGroup(label: String): String =
     label.replace(Regex("\\s+models?$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE), "/").trim()
 
-/** An agent's plan usage in one line with when it was read (工单 #86; Codex's too, #143/#157, as the desktop's usageText); kept after a refresh that failed, "last reading". */
-fun usageLine(a: AgentStatus, now: Instant = Instant.now()): String {
+/** An agent's plan usage in one line, showing HH:MM + detail when refresh fails (工单 #86, #143/#157, #217). */
+fun usageLine(a: AgentStatus, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
     val u = a.usage ?: return ""
-    if (u.windows.isEmpty()) return if (u.unavailable.isNotEmpty()) t("Plan usage not read yet", "套餐用量还没读到") else ""
+    val hmFmt = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+    val attemptHm = instantOrNull(u.lastAttemptAt.ifEmpty { u.fetchedAt })?.let { hmFmt.format(it) }
+    if (u.windows.isEmpty()) {
+        if (u.unavailable.isEmpty() && u.detail.isEmpty()) return ""
+        return when {
+            u.detail.isNotEmpty() && attemptHm != null -> t("Plan usage unavailable ($attemptHm): ${u.detail}", "套餐用量读不到（$attemptHm）：${u.detail}")
+            u.detail.isNotEmpty() -> t("Plan usage unavailable: ${u.detail}", "套餐用量读不到：${u.detail}")
+            else -> t("Plan usage not read yet", "套餐用量还没读到")
+        }
+    }
     val label = { k: String -> when (k) { "five_hour" -> "5h"; "seven_day" -> t("Week", "周"); "window_1440m" -> t("Day", "日"); else -> k.replace("seven_day_", "7d ") } }
     // Antigravity's limits are by group of models (工单 #185): "Gemini 周 9% · Claude/GPT 周 0%".
     val parts = u.windows.joinToString(" · ") { listOf(usageGroup(it.label), label(it.key), "${Math.round(it.utilization)}%").filter { p -> p.isNotEmpty() }.joinToString(" ") }
-    val at = instantOrNull(u.fetchedAt)?.let { agoText(it, now) }
+    val ago = instantOrNull(u.fetchedAt)?.let { agoText(it, now) }
     val read = when {
-        at == null -> ""
-        u.stale -> t(" · last reading, $at", " · 上次读数 · $at")
-        else -> t(" · read $at", " · ${at}读数")
+        u.stale && u.detail.isNotEmpty() -> {
+            val base = if (ago != null) t(" · last reading, $ago", " · 上次读数 · $ago") else ""
+            val failEn = if (attemptHm != null) " ($attemptHm)" else ""
+            val failZh = if (attemptHm != null) "（$attemptHm）" else ""
+            base + t(" · Refresh failed$failEn: ${u.detail}", " · 刷新失败$failZh：${u.detail}")
+        }
+        u.stale && ago != null -> t(" · last reading, $ago", " · 上次读数 · $ago")
+        ago != null -> t(" · read $ago", " · ${ago}读数")
+        else -> ""
     }
     return t("Plan ", "套餐 ") + parts + read
 }
 
 @Composable
 fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
-    val world = model.world.value
-    val a = m.status?.agents.orEmpty().firstOrNull { it.name == b.agent } ?: return
+    val world by model.world.collectAsState()
+    val liveMachine = world.machines.firstOrNull { it.machineId == m.machineId } ?: m
+    val a = liveMachine.status?.agents.orEmpty().firstOrNull { it.name == b.agent } ?: return
     val scope = rememberCoroutineScope()
     val projects = world.projects.filter { it.machineId == m.machineId && (it.agents.isEmpty() || b.agent in it.agents) }
     var kindOpen by remember { mutableStateOf(false) }
     var pauseOpen by remember { mutableStateOf(false) }
     var hiding by remember { mutableStateOf(false) }
+    var refreshingUsage by remember(m.machineId, a.name) { mutableStateOf(false) }
+    var refreshNote by remember(m.machineId, a.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showKickoffPreview by remember(m.machineId, a.name) { mutableStateOf(false) }
     val kindText = { k: String -> when (k) { "personal" -> t("Personal agent", "个人 Agent"); "local" -> t("Coding agent · ${m.machineName}", "本机编码 Agent · ${m.machineName}"); else -> t("Told from what it is · coding agent", "自动判断 · 本机编码 Agent") } }
     if (hiding) IosAlert(
         onDismissRequest = { hiding = false },
@@ -84,9 +104,91 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
             SettingRow(t("Machine", "机器"), t("${m.machineName} (where it runs)", "${m.machineName}（它在这台上运行）"))
             Hairline(Modifier.padding(start = 16.dp))
             SettingRow(t("Projects", "项目"), projects.joinToString(t(", ", "、")) { world.projectTitle(it.machineId, it.projectId) }.ifEmpty { t("No project yet", "还没有项目") })
-            usageLine(a).takeIf { it.isNotEmpty() }?.let {
+            usageLine(a).takeIf { it.isNotEmpty() }?.let { line ->
                 Hairline(Modifier.padding(start = 16.dp))
-                SettingRow(t("Plan usage", "套餐用量"), it)
+                Column(
+                    Modifier.fillMaxWidth()
+                        .then(
+                            if (liveMachine.online && !refreshingUsage) Modifier.rowPress {
+                                refreshingUsage = true
+                                refreshNote = null
+                                scope.launch {
+                                    val err = model.refreshAgentUsage(m.machineId, a.name)
+                                    refreshingUsage = false
+                                    if (err != null) {
+                                        refreshNote = false to t("Refresh failed: $err", "刷新失败：$err")
+                                    } else {
+                                        val latest = model.world.value.machines.firstOrNull { it.machineId == m.machineId }?.status?.agents?.firstOrNull { it.name == a.name }?.usage
+                                        val failed = latest != null && (latest.stale || (latest.windows.isEmpty() && (latest.unavailable.isNotEmpty() || latest.detail.isNotEmpty())))
+                                        if (failed) {
+                                            val d = latest!!.detail.ifEmpty { latest.unavailable }
+                                            refreshNote = false to if (d.isNotEmpty()) t("Refresh failed: $d", "刷新失败：$d") else t("Refresh failed", "刷新失败")
+                                        } else {
+                                            refreshNote = true to t("Updated", "已更新")
+                                        }
+                                    }
+                                }
+                            } else Modifier,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(t("Plan usage", "套餐用量"), style = MaterialTheme.typography.bodyLarge)
+                        Text(line, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    }
+                    when {
+                        refreshingUsage -> Text(t("Refreshing…", "刷新中…"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        refreshNote != null -> Text(refreshNote!!.second, style = MaterialTheme.typography.labelSmall, color = if (refreshNote!!.first) Positive else Warning)
+                    }
+                }
+            }
+            if (a.name == "antigravity") {
+                Hairline(Modifier.padding(start = 16.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(t("Kickoff Pack", "开场加速包"), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                t("Injects workspace snapshot & stage checklist guidance on new sessions", "新会话启动时注入工作区快照与阶段清单指引"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IosSwitch(
+                            checked = a.kickoffPack,
+                            enabled = liveMachine.online,
+                            onCheckedChange = { on -> scope.launch { model.setAgentKickoffPack(m.machineId, a.name, on) } },
+                        )
+                    }
+                    val guidance = a.kickoffGuidance.trim().ifEmpty {
+                        t(
+                            "Includes git branch/status, top-level directory snapshot, and leaf-level Markdown checklist (`- [ ]` / `- [/]` / `- [x]`) convention.",
+                            "包含 Git 分支与工作区状态摘要、顶层目录快照，以及叶子级 Markdown 阶段清单（`- [ ]` / `- [/]` / `- [x]`）进度约定。",
+                        )
+                    }
+                    Text(
+                        if (showKickoffPreview) t("Hide guidance preview", "收起指引预览") else t("Guidance preview", "查看指引预览"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.dimPress { showKickoffPreview = !showKickoffPreview }.padding(vertical = 2.dp),
+                    )
+                    if (showKickoffPreview) {
+                        androidx.compose.material3.Surface(
+                            color = aide.inset,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.Sm),
+                        ) {
+                            Text(
+                                guidance,
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             // Its kind: on its grant's page when it has one of its own.
             if (b.client == null) {

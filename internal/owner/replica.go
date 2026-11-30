@@ -838,7 +838,8 @@ func goneFrom(held, now map[string]*sessionv1.Session, next *sessionv1.SessionCu
 
 func localProject(machineID string, p *machinev1.Project) *localv1.Project {
 	return &localv1.Project{MachineId: machineID, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
-		Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset}
+		Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset,
+		AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore}
 }
 
 // followSessions follows a machine without MachineService.Watch: its
@@ -999,6 +1000,21 @@ func (r *replica) sessionWritten(id string, sess *sessionv1.Session, deleted boo
 		} else if sess != nil {
 			keepLater(f.sessions, machine.BasicSession(sess))
 		}
+	}
+}
+
+func (r *replica) statusWritten(machineID string, st *machinev1.MachineStatus) {
+	if st == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.src == nil {
+		return
+	}
+	if f := r.src.feeds[machineID]; f != nil {
+		f.status = st
+		r.kickLocked()
 	}
 }
 

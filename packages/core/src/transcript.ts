@@ -2,11 +2,13 @@ import {
   FailureKind,
   QuestionResolution,
   type AttachmentInfo,
+  type CacheWarmupEvent,
   type ErrorEvent,
   type Failure,
   type Question,
   type QuestionResolved,
   type SessionEvent,
+  type SessionRescued,
   type ToolCall,
   type ToolResult,
   type TurnCompleted,
@@ -26,8 +28,8 @@ export type TranscriptItem =
   | { kind: "user"; seq: bigint; text: string; at: Date | undefined; from: string; fromName: string; attachments?: AttachmentInfo[] }
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined }
   /** A tool call with its result, once there is one; running: the agent is still in it. */
-  /** resultSeq: its result's event, when it has one. */
-  | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean }
+  /** resultSeq: its result's event, when it has one; decision/reason preserved even when "allow" for auto-allow trace badges (工单 #210). */
+  | { kind: "tool"; seq: bigint; call: ToolCall; result: ToolResult | undefined; resultSeq?: bigint; running: boolean; decision?: string; reason?: string }
   | { kind: "question"; seq: bigint; question: Question; resolution: QuestionResolved | undefined }
   | { kind: "turnEnd"; seq: bigint; end: TurnCompleted }
   | { kind: "error"; seq: bigint; error: ErrorEvent }
@@ -43,7 +45,23 @@ export type TranscriptItem =
    * A managed workspace's request to its coordinator, or a change to one
    * (docs/workspace-requests.md): shown, never acted on, here.
    */
-  | { kind: "workspaceRequest"; seq: bigint; request: WorkspaceRequest };
+  | { kind: "workspaceRequest"; seq: bigint; request: WorkspaceRequest }
+  /** Rescued session lineage summary (工单 #211). */
+  | { kind: "rescued"; seq: bigint; rescued: SessionRescued; at: Date | undefined }
+  /** Prompt cache keepalive warmup record (工单 #214). */
+  | { kind: "cacheWarmup"; seq: bigint; warmup: CacheWarmupEvent; at: Date | undefined };
+
+/** Extracts scoped read-only auto-allow trace info when decision === "allow" and reason carries auto-allow / session-allow (工单 #210). */
+export function autoAllowTrace(call: { decision?: string; reason?: string; kind?: string }): { scope: "once" | "session"; category: string } | undefined {
+  if (call.decision !== "allow" || !call.reason) return undefined;
+  if (call.reason.startsWith("auto-allow:")) {
+    return { scope: "once", category: call.reason.slice("auto-allow:".length).trim() || call.kind || "read" };
+  }
+  if (call.reason.startsWith("session-allow:")) {
+    return { scope: "session", category: call.reason.slice("session-allow:".length).trim() || call.kind || "read" };
+  }
+  return undefined;
+}
 
 /**
  * transcript pairs tool calls with their results and questions with their
@@ -80,7 +98,16 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
       case "toolCall": {
         const c = e.kind.value;
         const result = results.get(c.callId);
-        items.push({ kind: "tool", seq, call: c, result, resultSeq: resultSeqs.get(c.callId), running: !result && running && seq === lastCall && c.decision !== "deny" });
+        items.push({
+          kind: "tool",
+          seq,
+          call: c,
+          result,
+          resultSeq: resultSeqs.get(c.callId),
+          running: !result && running && seq === lastCall && c.decision !== "deny",
+          decision: c.decision,
+          reason: c.reason,
+        });
         break;
       }
       case "questionAsked": {
@@ -109,6 +136,12 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
       }
       case "workspaceRequest":
         items.push({ kind: "workspaceRequest", seq, request: e.kind.value });
+        break;
+      case "sessionRescued":
+        items.push({ kind: "rescued", seq, rescued: e.kind.value, at });
+        break;
+      case "cacheWarmup":
+        items.push({ kind: "cacheWarmup", seq, warmup: e.kind.value, at });
         break;
     }
   }

@@ -2,7 +2,7 @@
    state, two count tiles and a footer (the menu bar's own spacing). */
 :root{--tp-tile:rgba(255,255,255,.7)}
 @media (prefers-color-scheme:dark){:root{--tp-tile:rgba(255,255,255,.06)}}
-html,body{height:auto}
+html:has(.tp),body:has(.tp){height:auto}
 .tp{display:flex;flex-direction:column;color:var(--l1);font-size:13px;user-select:none;-webkit-user-select:none}
 .tp-head{display:flex;align-items:center;gap:8px;padding:13px 13px 0}
 .tp-word{flex:1;font-family:"Inter",var(--font);font-weight:600;letter-spacing:-.02em;font-size:14px}
