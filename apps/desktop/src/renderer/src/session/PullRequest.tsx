@@ -146,6 +146,8 @@ function PullRequestDialog({ s, pr, loading, onRefresh, onClose }: { s: Session;
   const checks = useMemo(() => sortChecks(pr.checks), [pr.checks]);
   const failed = checks.filter((c) => classifyCheck(c) === "failed");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // Only the chosen comments still on the PR: a refresh can take some away (工单 #190).
+  const picked = useMemo(() => pr.comments.filter((c) => chosen.has(c.id)), [pr.comments, chosen]);
   const writable = canSend(s);
   const head = { number: pr.number, title: pr.title, url: pr.url };
   const send = (text: string) => {
@@ -212,9 +214,9 @@ function PullRequestDialog({ s, pr, loading, onRefresh, onClose }: { s: Session;
           <div className="pr-sec-h">
             <h4>{t("pr.comments")}</h4>
             {pr.comments.length > 0 && (
-              <button className="btn sm" disabled={!writable || chosen.size === 0}
-                onClick={() => send(reviewCommentsMessage(head, pr.comments.filter((c) => chosen.has(c.id))))}>
-                {t("pr.sendComments", { count: chosen.size })}
+              <button className="btn sm" disabled={!writable || picked.length === 0}
+                onClick={() => send(reviewCommentsMessage(head, picked))}>
+                {t("pr.sendComments", { count: picked.length })}
               </button>
             )}
           </div>
