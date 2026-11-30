@@ -306,7 +306,7 @@ A computer that runs no coding agents can approve instead: aided device.`}
 	run.Flags().DurationVar(&idleTimeout, "idle-timeout", 0, "stop a turn whose agent writes nothing for this long while no tool runs (default 15m; 0: never)")
 	run.Flags().DurationVar(&toolTimeout, "tool-timeout", 0, "stop a turn whose agent writes nothing for this long while a tool runs (default 2h; 0: never)")
 	run.Flags().DurationVar(&turnTimeout, "turn-timeout", 0, "stop a turn that runs longer than this even while it makes progress (default: no limit)")
-	run.Flags().DurationVar(&retryDelay, "retry-delay", 0, "a turn stopped by a rate limit or a model at capacity goes on by itself after this long, then 4 and 10 times as long, before it fails (default 30s; 0: it fails at once)")
+	run.Flags().DurationVar(&retryDelay, "retry-delay", 0, "a turn stopped by a rate limit, a model at capacity or a dropped connection goes on by itself after this long (a dropped connection: at most 5s), then 4 and 10 times as long, before it fails (default 30s; 0: it fails at once)")
 	runFlagSet = run.Flags().Changed
 
 	var name, account string

@@ -180,6 +180,8 @@ Some agents give up on a rate limit at once: Codex retries a model at capacity (
 - While it waits the session stays `running` (the watchdog leaves it alone). A message from the turn's asker starts the retry at once, with the message after the note; an interrupt ends the turn, interrupted.
 - The agent's model is never switched, though Codex's message suggests it.
 - Codex sends a turn's failure twice, as an `error` notification (`willRetry: false`) and in `turn/completed`; the adapter reports it once, at the turn's end, so each retry shows one line.
+- A turn that ends with `NETWORK` (a dropped connection: EOF, broken pipe, "network issue", …) is retried the same way (工单 #182, after upstream hermesh c59679c2), with the first wait at most 5s (then 4 and 10 times as long) and a note saying it was a network error; an attempt that had run 2 minutes or more is retried once only. No new state: the waits, notes and status are those above.
+- When the retries run out on `NETWORK`, or a turn ends `AGENT_CRASHED`, the agent's process goes (it may be left broken); the conversation is kept, and the next message starts a fresh process that resumes it.
 
 ---
 

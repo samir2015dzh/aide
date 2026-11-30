@@ -2391,10 +2391,14 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 			e.Failure = &provider.Failure{Kind: provider.Classify(e.Text), Message: e.Text}
 		}
 		switch e.Failure.GetKind() {
-		case sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT:
+		case sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, sessionv1.FailureKind_FAILURE_KIND_NETWORK:
 			if s.retryLater(l, ps, e.Failure) {
 				return
 			}
+			// Out of retries: the process goes, the conversation stays (工单 #182).
+			s.recycleProcess(l, ps)
+		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED:
+			s.recycleProcess(l, ps)
 		case sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED:
 			l.mu.Lock()
 			retry := l.resumedStart && l.turnTools == 0
@@ -2509,6 +2513,54 @@ var retryFactors = []time.Duration{1, 4, 10}
 // (the fake provider knows it by "automatic retry").
 const retryNote = "[Aide] Your last reply was stopped by a rate limit or capacity error from the model provider. This is an automatic retry: continue from where you stopped."
 
+// networkRetryNote is retryNote after a dropped connection (工单 #182).
+const networkRetryNote = "[Aide] Your last reply was stopped by a network error reaching the model provider. This is an automatic retry: continue from where you stopped."
+
+// networkRetryBase caps the first wait after a network failure (工单 #182,
+// after upstream hermesh c59679c2): a dropped connection is usually back at
+// once, unlike a rate limit; the waits then grow as retryFactors say.
+const networkRetryBase = 5 * time.Second
+
+// networkLongAttempt: a network failure after an attempt that ran this long
+// is retried once only — it had done much, and a second loss is likely the
+// network's, not a blip (upstream's rule).
+const networkLongAttempt = 2 * time.Minute
+
+// retryPlan is the wait before retry n (from 0) after f, and how many
+// retries a turn has for it; started is when the failed attempt's process
+// started.
+func (s *Sessions) retryPlan(f *provider.Failure, n int, started time.Time) (wait time.Duration, budget int) {
+	base, budget := s.limits.RetryDelay, len(retryFactors)
+	if f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK {
+		base = min(base, networkRetryBase)
+		if !started.IsZero() && time.Since(started) >= networkLongAttempt {
+			budget = 1
+		}
+	}
+	if n < len(retryFactors) {
+		wait = base * retryFactors[n]
+	}
+	return wait, budget
+}
+
+// recycleProcess lets the agent's process go after a turn failed in a way
+// that may have left it broken (a lost connection, a crash): the next turn
+// starts a fresh one that resumes the same conversation (ProviderRef kept).
+func (s *Sessions) recycleProcess(l *live, ps provider.Session) {
+	if ps == nil {
+		return
+	}
+	l.mu.Lock()
+	mine := l.sess == ps
+	if mine {
+		l.sess, l.row.Pgid = nil, 0
+	}
+	l.mu.Unlock()
+	if mine {
+		go ps.Close()
+	}
+}
+
 // retryLater keeps a turn that failed on a rate limit going: some agents
 // give up on one at once (Codex on a model at capacity). The agent process
 // goes; after a wait the conversation is resumed and told to continue,
@@ -2518,12 +2570,13 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	s.storeDraft(l) // a reply cut short stays as far as it got
 	l.mu.Lock()
 	n := l.retries
-	if s.limits.RetryDelay <= 0 || n >= len(retryFactors) || l.finishing || l.sess != ps || l.row.ProviderRef == "" {
+	wait, budget := s.retryPlan(f, n, l.procStarted)
+	if s.limits.RetryDelay <= 0 || n >= budget || l.finishing || l.sess != ps || l.row.ProviderRef == "" {
 		l.mu.Unlock()
 		return false
 	}
-	wait := s.limits.RetryDelay * retryFactors[n]
 	l.retries++
+	l.lastErr, l.lastErrAt = f, time.Now() // what the retry's note and status say
 	l.sess, l.row.Pgid = nil, 0
 	l.tools = map[string]string{}
 	var t *time.Timer
@@ -2542,7 +2595,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	if in != wait.String() {
 		in += "m"
 	}
-	msg := fmt.Sprintf("%s (retrying in %s, %d of %d)", strings.TrimSpace(f.Message), in, n+1, len(retryFactors))
+	msg := fmt.Sprintf("%s (retrying in %s, %d of %d)", strings.TrimSpace(f.Message), in, n+1, budget)
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg, Failure: pf}}})
@@ -2556,7 +2609,11 @@ func (s *Sessions) startRetry(l *live, m message) {
 	l.retryTimer = nil
 	// The note records no message of its own, even if a failed start keeps
 	// it for the next turn.
-	p := message{text: retryNote, quiet: true}
+	note, why := retryNote, "retrying after a rate limit"
+	if l.lastErr.GetKind() == sessionv1.FailureKind_FAILURE_KIND_NETWORK {
+		note, why = networkRetryNote, "retrying after a network error"
+	}
+	p := message{text: note, quiet: true}
 	withM := m.text != "" || len(m.files) > 0
 	if withM {
 		p = p.join(m)
@@ -2566,7 +2623,7 @@ func (s *Sessions) startRetry(l *live, m message) {
 	if withM { // a restarted turn records no prompt of its own
 		s.emitUser(l, m)
 	}
-	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "retrying after a rate limit")
+	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, why)
 	s.dispatch()
 }
 
