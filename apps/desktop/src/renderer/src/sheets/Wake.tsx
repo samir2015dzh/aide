@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { WakeCheck, WakeRing } from "@aide/proto/local";
+import type { OpenWakeLinkResponse, WakeCheck, WakeRing } from "@aide/proto/local";
 import { agoText, dateOf } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { useNow, useStore, type Sheet } from "../store";
 import { ErrorLine, useAction } from "./common";
+import { problemText, stepText, urlProblem } from "../doorbells";
 
 // An agent's doorbell (docs/agent-names.md §7): the webhook Aide calls
 // when messages wait for the agent, or one of its bots. Only a bot that can
@@ -15,10 +16,14 @@ import { ErrorLine, useAction } from "./common";
 // routine's URL and key, and a first ring. The key goes from here to
 // Aide's vault; neither the bot nor its model ever sees it.
 
-type Step = "webhook" | "check" | "manage";
+type Step = "approve" | "webhook" | "check" | "manage";
 
-/** Why a webhook didn't take a call, from its answer: the reason Aide gave, in the app's words. */
-export function wakeReason(status: number, reason: string): string {
+/**
+ * Why a webhook didn't take a call, in the app's words: where the relay's ring stopped (工单 #228, #229: the relay
+ * rings it, as it will for messages), or how the webhook answered; else the reason Aide gave.
+ */
+export function wakeReason(status: number, reason: string, step = "", target = ""): string {
+  if (step && step !== "http") return stepText(step, target, reason);
   if (status === 400) return i18n.t("sheets:wake.reason400");
   if (status === 401 || status === 403) return i18n.t("sheets:wake.reasonKey", { status });
   if (status === 404 || status === 410) return i18n.t("sheets:wake.reasonURL", { status });
@@ -26,6 +31,20 @@ export function wakeReason(status: number, reason: string): string {
   if (status >= 500) return i18n.t("sheets:wake.reasonFailed", { status });
   if (status === 0 && reason) return i18n.t("sheets:wake.reasonUnreachable");
   return reason;
+}
+
+/** A doorbell's state in the app's words: on, broken (it stopped ringing), failing (it rings, but doesn't get through). */
+export function stateText(state: string): string {
+  return i18n.t(state === "on" ? "sheets:wake.on" : state === "failing" ? "sheets:wake.failing" : "sheets:wake.broken");
+}
+
+/** A URL's host, which a failing ring names. */
+export function hostOf(u: string): string {
+  try {
+    return new URL(u).host;
+  } catch {
+    return u;
+  }
 }
 
 /** The Authorization header a key goes in: Grok's routines take a bearer key. */
@@ -69,8 +88,12 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
   const { t } = useTranslation("sheets");
   const st = useStore();
   const now = useNow(30_000);
+  // From a link or a request waiting in Needs You (工单 #228): what the agent gave, approved as it is; else typed.
+  const fromRequest = !!(sheet.code || sheet.requestId);
+  const [req, setReq] = useState<OpenWakeLinkResponse>();
+  const [given, setGiven] = useState(false);
   // Steps only for setting one up from a link; changing one's URL and key is a page of its own.
-  const order: Step[] = sheet.code ? ["webhook", "check"] : [];
+  const order: Step[] = fromRequest ? [req?.url && given ? "approve" : "webhook", "check"] : [];
   const [step, setStep] = useState<Step>(sheet.wake ? "manage" : "webhook");
   const [wake, setWake] = useState(sheet.wake);
   const name = sheet.wake?.name ?? sheet.name ?? "";
@@ -83,6 +106,19 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
   const close = () => st.set({ sheet: null });
   const who = name || sheet.agent;
   const replacing = !!sheet.wake;
+  useEffect(() => {
+    if (!fromRequest) return;
+    void act.go(() =>
+      local.openWakeLink({ code: sheet.code ?? "", requestId: sheet.requestId ?? "" }).then((o) => {
+        setReq(o);
+        if (o.url) {
+          setGiven(true);
+          setStep((s) => (s === "webhook" ? "approve" : s));
+        }
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet.code, sheet.requestId]);
   // As it is now: it may have rung since the list was read.
   useEffect(() => {
     if (!sheet.wake) return;
@@ -93,13 +129,15 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
     }, () => {});
   }, [sheet.clientId, sheet.wake]);
 
-  const save = async (keep: boolean) => {
+  const save = async (keep: boolean, asGiven = given && step !== "webhook") => {
+    setGiven(asGiven);
     setStep("check");
     setCheck(undefined);
     await act.go(async () => {
-      // From a link, the link names the agent and the name (and works once).
-      const to = sheet.code ? { code: sheet.code } : { clientId: sheet.clientId, name };
-      const res = await local.setWake({ ...to, url: url.trim(), authorization: bearer(key), keep });
+      // From a link or a request, it names the agent and the name (and works once); as given, the relay takes the
+      // webhook and key the agent gave (工单 #228).
+      const to = sheet.code ? { code: sheet.code } : sheet.requestId ? { requestId: sheet.requestId } : { clientId: sheet.clientId, name };
+      const res = await local.setWake({ ...to, url: asGiven ? "" : url.trim(), authorization: asGiven ? "" : bearer(key), keep });
       setCheck(res.check);
       setSaved(!!res.wake);
       setSecret(res.signingSecret);
@@ -148,7 +186,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
         <h3 id="sheet-title">{t("wake.manageTitle", { name: who })}</h3>
         <p className="sub">{t("wake.manageSub")}</p>
         <div className="wk-kv" role="list">
-          <div role="listitem"><span>{t("wake.state")}</span><b className={wake.state === "on" ? "wk-state" : "wk-state bad"}><i />{wake.state === "on" ? t("wake.on") : t("wake.broken")}</b></div>
+          <div role="listitem"><span>{t("wake.state")}</span><b className={wake.state === "on" ? "wk-state" : "wk-state bad"}><i />{stateText(wake.state)}</b></div>
           <div role="listitem"><span>{t("wake.webhook")}</span><b className="mono sel-text">{wake.url}</b></div>
           <div role="listitem"><span>{t("wake.waiting")}</span><b>{wake.waiting}</b></div>
         </div>
@@ -162,7 +200,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
             <div role="listitem"><span>{t("wake.never")}</span></div>
           )}
         </div>
-        {wake.state !== "on" && <p className="sheet-err">{wakeReason(wake.lastStatus, wake.reason)}</p>}
+        {wake.state !== "on" && <p className="sheet-err">{wakeReason(wake.lastStatus, wake.reason, wake.step, hostOf(wake.url))}</p>}
         {check?.ok && <p className="sheet-note muted">{t("wake.checkedOK")}</p>}
         <ErrorLine text={act.error} />
         <div className="sheet-foot">
@@ -175,22 +213,51 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
     );
   }
 
+  const typed = urlProblem(url);
+  const problems = req?.problems ?? [];
   return (
     <>
       {kicker}
+      {step === "approve" && req && (
+        <>
+          <h3 id="sheet-title">{t("wake.approveTitle", { name: who })}</h3>
+          <p className="sub">{t("wake.approveSub", { agent: who })}</p>
+          <div className="wk-kv" role="list">
+            <div role="listitem"><span>{t("wake.webhook")}</span><b className="mono sel-text">{req.url}</b></div>
+            <div role="listitem"><span>{t("wake.keyGiven")}</span><b className="mono">{req.authorizationHint || t("wake.noKey")}</b></div>
+            {req.signingSecretHint && <div role="listitem"><span>{t("wake.secretGiven")}</span><b className="mono">{req.signingSecretHint}</b></div>}
+          </div>
+          {req.authorizationHint && <p className="sheet-note muted">{t("wake.hintNote")}</p>}
+          {problems.length > 0 && (
+            <div className="sheet-err" role="alert">
+              <b>{t("wake.problemsTitle")}</b>
+              <ul>{problems.map((p) => <li key={p.field + p.code}>{problemText(p)}</li>)}</ul>
+              <span>{t("wake.problemsFix", { agent: who })}</span>
+            </div>
+          )}
+          <ErrorLine text={act.error} />
+          <div className="sheet-foot">
+            <button className="btn left" onClick={() => (setGiven(false), setStep("webhook"))}>{t("wake.editInstead")}</button>
+            <button className="btn" onClick={close}>{t("cancel")}</button>
+            <button className="btn primary" disabled={problems.length > 0 || act.busy} onClick={() => save(false, true)}>{t("wake.approve")}</button>
+          </div>
+        </>
+      )}
       {step === "webhook" && (
         <>
           <h3 id="sheet-title">{sheet.code ? t("wake.linkTitle", { name: who }) : t("wake.webhookTitle")}</h3>
           <p className="sub">{sheet.code ? t("wake.linkSub", { agent: who }) : t("wake.webhookSub")}</p>
           <label className="wk-lab" htmlFor="wk-url">{t("wake.url")}</label>
-          <input id="wk-url" className="field mono" placeholder="https://…" value={url} autoFocus onChange={(e) => paste(e.target.value, "url")} />
+          <input id="wk-url" className="field mono" placeholder="https://…" value={url} autoFocus aria-invalid={!!typed} onChange={(e) => paste(e.target.value, "url")} />
+          {typed && <p className="sheet-err" role="alert">{problemText(typed)}</p>}
           <label className="wk-lab" htmlFor="wk-key">{t("wake.key")}</label>
           <input id="wk-key" className="field" type="password" placeholder={t("wake.keyPlaceholder")} value={key} onChange={(e) => paste(e.target.value, "key")}
-            onKeyDown={(e) => e.key === "Enter" && url.trim() && save(false)} />
+            onKeyDown={(e) => e.key === "Enter" && url.trim() && !typed && save(false, false)} />
           <p className="sheet-note muted">{sheet.code ? `${t("wake.webhookSub")} ${t("wake.pasteNote")}` : t("wake.pasteNote")}</p>
+          <ErrorLine text={act.error} />
           <div className="sheet-foot">
             {replacing ? <button className="btn left" onClick={() => setStep("manage")}>{t("wake.back")}</button> : <button className="btn left" onClick={close}>{t("cancel")}</button>}
-            <button className="btn primary" disabled={!url.trim()} onClick={() => save(false)}>{t("wake.tryNow")}</button>
+            <button className="btn primary" disabled={!url.trim() || !!typed} onClick={() => save(false, false)}>{t("wake.tryNow")}</button>
           </div>
         </>
       )}
@@ -213,7 +280,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
             <div className="big-ok" role="status">
               <span className="okc bad">!</span>
               <b style={{ fontSize: 15 }} id="sheet-title">{saved ? t("wake.savedBroken") : t("wake.failed")}</b>
-              <span className="muted" style={{ fontSize: 12.5 }}>{check ? wakeReason(check.status, check.reason) : act.error}</span>
+              <span className="muted" style={{ fontSize: 12.5 }}>{check ? wakeReason(check.status, check.reason, check.step, check.target) : act.error}</span>
             </div>
           )}
           {saved && secret && !isGrok(url) && (
@@ -228,8 +295,8 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
                 <button className="btn primary" onClick={close}>{t("done")}</button>
               ) : (
                 <>
-                  {check && <button className="btn left" onClick={() => save(true)}>{t("wake.saveAnyway")}</button>}
-                  <button className="btn primary" onClick={() => setStep("webhook")}>{t("wake.goBack")}</button>
+                  {check && <button className="btn left" onClick={() => save(true, given)}>{t("wake.saveAnyway")}</button>}
+                  <button className="btn primary" onClick={() => setStep(given ? "approve" : "webhook")}>{t("wake.goBack")}</button>
                 </>
               )}
             </div>

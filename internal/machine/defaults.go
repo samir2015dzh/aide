@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
@@ -189,7 +191,18 @@ func (n *Machine) setAgentDefaults(d *identityv1.AgentDefaults) error {
 	case d.Mode != "" && !slices.ContainsFunc(modes, func(m provider.Mode) bool { return m.ID == d.Mode }):
 		return errors.New("the agent offers no such mode here")
 	}
-	d = &identityv1.AgentDefaults{Agent: d.Agent, Model: d.Model, Effort: d.Effort, Speed: d.Speed, Mode: d.Mode}
+	if d.Project != "" {
+		p, err := n.st.Project(d.Project)
+		switch {
+		case err != nil:
+			return err
+		case p == nil:
+			return fmt.Errorf("no project %q here", d.Project)
+		case !p.AllowsAgent(d.Agent):
+			return fmt.Errorf("project %q is not set up for %s: its default must be one of its workspaces", d.Project, d.Agent)
+		}
+	}
+	d = &identityv1.AgentDefaults{Agent: d.Agent, Model: d.Model, Effort: d.Effort, Speed: d.Speed, Mode: d.Mode, Project: d.Project}
 	if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
 		return err
 	}
@@ -206,6 +219,64 @@ func (n *Machine) agentDefaults(agent string) provider.Settings {
 	defer n.mu.Unlock()
 	d := n.defaults[agent]
 	return provider.Settings{Model: d.GetModel(), Effort: d.GetEffort(), Speed: d.GetSpeed(), Mode: d.GetMode()}
+}
+
+// adoptDefaultProject makes project the default workspace of each agent it
+// is for (every coding agent here, for agents empty) that has none.
+func (n *Machine) adoptDefaultProject(project string, agents []string) {
+	if len(agents) == 0 {
+		agents = slices.Collect(maps.Keys(n.providers()))
+	}
+	n.mu.Lock()
+	var changed []*identityv1.AgentDefaults
+	for _, a := range agents {
+		d := n.defaults[a]
+		if d.GetProject() != "" || n.provider(a) == nil {
+			continue
+		}
+		c := &identityv1.AgentDefaults{Agent: a}
+		if d != nil {
+			c = proto.CloneOf(d)
+		}
+		c.Project = project
+		n.defaults[a] = c
+		changed = append(changed, c)
+	}
+	n.mu.Unlock()
+	for _, d := range changed {
+		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
+			n.log.Warn("setting a default workspace", "agent", d.Agent, "err", err)
+		}
+	}
+}
+
+// forgetDefaultProject clears project as every agent's default workspace,
+// once it is removed.
+func (n *Machine) forgetDefaultProject(project string) {
+	n.mu.Lock()
+	var changed []*identityv1.AgentDefaults
+	for a, d := range n.defaults {
+		if d.GetProject() == project {
+			c := proto.CloneOf(d)
+			c.Project = ""
+			n.defaults[a] = c
+			changed = append(changed, c)
+		}
+	}
+	n.mu.Unlock()
+	for _, d := range changed {
+		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
+			n.log.Warn("clearing a removed project as a default", "agent", d.Agent, "err", err)
+		}
+	}
+}
+
+// defaultProject is the project agent's sessions start in when the client
+// names none (工单 #230); "" for none.
+func (n *Machine) defaultProject(agent string) string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.defaults[agent].GetProject()
 }
 
 // dshAgent is DSH's name among the coding agents: its modes are its

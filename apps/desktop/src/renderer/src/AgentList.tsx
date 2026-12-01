@@ -546,7 +546,7 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
         </div>
       )}
       {home && <p className="ag-note">{t("prepare.changeInNote")}</p>}
-      {a && !home && (withCatalogModels(a).models.length > 0 || a.modes.length > 0) && <Defaults a={withCatalogModels(a)} m={m} />}
+      {a && !home && <Defaults a={withCatalogModels(a)} m={m} />}
       {a && !home && a.modelCatalogs.length > 0 && <ModelCatalogs a={a} />}
       {!home && <section aria-label={t("prepare.projectsHead")}>
         <div className="ag-group">{t("prepare.projectsHead")}</div>
@@ -687,7 +687,10 @@ function Defaults({ a, m }: { a: AgentStatus; m: Machine }) {
   const { t } = useTranslation("firstrun");
   const st = useStore();
   const title = codingAgentTitle(a.name);
-  const d = { model: a.defaults?.model ?? "", effort: a.defaults?.effort ?? "", speed: a.defaults?.speed ?? AgentSpeed.UNSPECIFIED, mode: a.defaults?.mode ?? "" };
+  // Each save sends them all (SetAgentDefaults replaces them): the default workspace (工单 #230) too.
+  const d = { model: a.defaults?.model ?? "", effort: a.defaults?.effort ?? "", speed: a.defaults?.speed ?? AgentSpeed.UNSPECIFIED, mode: a.defaults?.mode ?? "", project: a.defaults?.project ?? "" };
+  const mine = projectsFor(st.projects.filter((p) => p.machineId === m.machineId), a.name);
+  const defaultProject = mine.find((p) => p.projectId === d.project);
   const own = a.own;
   const same = (v: string) => (v ? t("prepare.sameAsValue", { agent: title, value: v }) : t("prepare.sameAs", { agent: title }));
   const effortsOf = (id: string) => a.models.find((x) => x.id === id)?.efforts;
@@ -700,6 +703,19 @@ function Defaults({ a, m }: { a: AgentStatus; m: Machine }) {
     set(id);
   };
   const rows = [
+    // Where its sessions start when none is named (工单 #230): one of its projects, never a list's first.
+    {
+      key: "project",
+      label: t("prepare.defaultProject"),
+      value: defaultProject ? projectTitle(defaultProject) : mine.length ? t("prepare.noDefaultProject") : t("prepare.noProjectsYet"),
+      open: () =>
+        mine.length
+          ? pick(
+              [{ id: "", label: t("prepare.noDefaultProject"), checked: !d.project }, ...mine.map((p) => ({ id: p.projectId, label: projectTitle(p), checked: d.project === p.projectId }))],
+              (v) => save({ ...d, project: v }),
+            )
+          : undefined,
+    },
     {
       key: "model",
       label: t("prepare.model"),
@@ -815,8 +831,19 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
   const presets = dsh && allows(dshAgent) ? dsh.modes : [];
   const preset = presets.find((x) => x.id === p.dshPreset);
   const autoAllowVal = p.acpAutoAllow === "once" || p.acpAutoAllow === "session" ? p.acpAutoAllow : "";
+  // The agent's default workspace (工单 #230), marked in its list and set from it.
+  const status = agent ? m?.status?.agents.find((a) => a.name === agent) : undefined;
+  const isDefault = !!status && status.defaults?.project === p.projectId;
+  const setDefault = (project: string) =>
+    st.run(() =>
+      local.setAgentDefaults({
+        machineId: p.machineId,
+        defaults: { agent: agent!, model: status?.defaults?.model ?? "", effort: status?.defaults?.effort ?? "", speed: status?.defaults?.speed ?? AgentSpeed.UNSPECIFIED, mode: status?.defaults?.mode ?? "", project },
+      }),
+    );
   const more = async () => {
     const id = await window.aide?.popupMenu([
+      ...(status ? [{ id: "default", label: isDefault ? t("prepare.unsetDefaultItem") : t("prepare.setDefaultItem"), checked: isDefault }, { separator: true as const }] : []),
       { id: "rename", label: t("prepare.renameItem") },
       { id: "ignore", label: t("prepare.ignoreItem") },
       { separator: true },
@@ -862,6 +889,7 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
       const next = allows(a) ? now.filter((x) => x !== a) : [...now, a];
       if (next.length > 0) await st.run(() => save(p, next));
     }
+    if (id === "default") await setDefault(isDefault ? "" : p.projectId);
     if (id === "remove") await st.run(() => local.removeProject({ machineId: p.machineId, projectId: p.projectId }));
   };
   return (
@@ -891,6 +919,7 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
           )}
           <em>
             {[
+              ...(isDefault ? [t("prepare.defaultTag")] : []),
               how,
               ...(agent ? [] : p.agents.map(codingAgentTitle)),
               ...(preset ? [t("prepare.permissionTag", { preset: modeLabel(dshAgent, preset) })] : []),

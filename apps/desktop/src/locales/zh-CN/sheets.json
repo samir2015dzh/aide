@@ -96,7 +96,7 @@
     "pasteNote": "整段一起贴进任意一格也行。密钥只存在 Aide 里，bot 看不到。",
     "tryNow": "叫醒一次试试",
     "trying": "正在叫醒…",
-    "tryingSub": "Aide 叫醒它一次，在等的消息它会顺便读掉。",
+    "tryingSub": "Aide 的中继叫醒它一次（和以后有消息时走同一条路），在等的消息它会顺便读掉。",
     "ok": "设置好了",
     "okSub": "刚才叫醒了一次，它那边会多一次运行。以后有新消息，Aide 都会这样叫醒它。",
     "okCost": "每叫醒一次，bot 就运行一次。",
@@ -130,7 +130,40 @@
     "reasonURL": "对方回复 {{status}}：没有这个 webhook，检查一下地址",
     "reasonBusy": "对方正忙（429）：过一会儿再试",
     "reasonFailed": "对方出错了（{{status}}）：过一会儿再试",
-    "reasonUnreachable": "Aide 连不上这个 webhook"
+    "reasonUnreachable": "Aide 的中继连不上这个 webhook",
+    "failing": "失效中",
+    "approveTitle": "批准 {{name}} 的门铃",
+    "approveSub": "{{agent}} 请 Aide 在有消息等它时调用下面这个端点。核对地址和密钥指纹，没问题就批准；批准后由 Aide 的中继先试叫一次，和以后有消息时走同一条路。",
+    "keyGiven": "密钥",
+    "noKey": "（不带密钥）",
+    "hintNote": "这里只显示密钥的首尾几位和指纹，密钥全文不会出现。",
+    "approve": "批准并试叫一次",
+    "editInstead": "改为手动填写…",
+    "problemsTitle": "这个请求现在还用不了：",
+    "problemsFix": "请让 {{agent}} 改好后重新发起，或改为手动填写。",
+    "reasonStep": {
+      "dns": "Aide 的中继找不到 {{target}}：从中继那边解析不了这个域名",
+      "address": "Aide 的中继不叫 {{target}}：它既不是公网地址，也不在 tailnet（100.64.0.0/10）里",
+      "connect": "Aide 的中继连不上 {{target}}：对方没有接受连接",
+      "timeout": "Aide 的中继等 {{target}} 回应超时：从中继那边访问得到它吗？",
+      "tls": "Aide 的中继连上了 {{target}}，但不信任它的证书",
+      "redirect": "{{target}} 回了一个跳转，中继不跟随跳转：请填跳转后的地址"
+    },
+    "problem": {
+      "url": {
+        "invalid": "地址不完整：请填以 https:// 开头的完整网址",
+        "not_https": "地址必须以 https:// 开头（Aide 只通过 TLS 叫醒）",
+        "private_address": "Aide 的中继访问不到这个地址：它既不是公网地址，也不在 tailnet（100.64.0.0/10）里",
+        "credentials_in_url": "地址里带了用户名或密码：请把密钥放在 Authorization 里，不要写进网址"
+      },
+      "authorization": {
+        "invalid": "密钥不是一行：请原样给出端点要求的 Authorization 值"
+      },
+      "signing_secret": {
+        "invalid": "签名密钥格式不对：应为 whsec_ 加 base64"
+      }
+    },
+    "secretGiven": "签名密钥（它自己的）"
   },
   "erase": {
     "title": "全部清空 Aide？",
@@ -202,7 +235,9 @@
     "starting": "正在启动…",
     "start": "启动",
     "started": "已启动「{{title}}」",
-    "howToConnect": "怎么连接 DSH、Claude Desktop…"
+    "howToConnect": "怎么连接 DSH、Claude Desktop…",
+    "pickProject": "请选工作区（未设默认）",
+    "defaultTag": "默认"
   },
   "contacts": {
     "addTitle": "添加联系人",

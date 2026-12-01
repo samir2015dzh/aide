@@ -106,6 +106,11 @@ test("#122 onboarding prompts include keepalive, 3-platform inbox watching, and 
   for (const phrase of ["Keepalive", "Inbox watching", "daemon/gateway", "Webhook-woken", "Session-based", "message_list", "message_wake", "message_ack", "held=true", "real message"]) {
     assert.ok(enCommon.personal.connectMessage.includes(phrase), `en connectMessage missing ${phrase}`);
   }
+  // 工单 #227: the webhook doorbell first, polling after, an external hook only as a last resort.
+  const inOrder = (text: string, words: string[]) => words.map((w) => text.indexOf(w)).every((i, n, a) => i >= 0 && (n === 0 || i > a[n - 1]));
+  assert.ok(inOrder(zhCommon.personal.connectMessage, ["首选 webhook 门铃", "次选", "末选"]));
+  assert.ok(inOrder(enCommon.personal.connectMessage, ["First choice, the webhook doorbell", "Otherwise", "Last resort"]));
+  assert.ok(inOrder(zhConnect.assistants.connectedBody, ["首选", "次选", "兜底"]) && inOrder(zhConnect.assistants.mcp3, ["首选", "次选", "兜底"]));
   assert.ok(zhConnect.assistants.connectedBody.includes("保活") && zhConnect.assistants.connectedBody.includes("信箱盯守"));
   assert.ok(enConnect.assistants.connectedBody.includes("keepalive") && enConnect.assistants.connectedBody.includes("inbox watching"));
 });

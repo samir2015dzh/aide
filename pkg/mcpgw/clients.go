@@ -319,7 +319,23 @@ func (g *Gateway) allowRegistration(ip string) bool {
 // safeHTTPClient refuses to connect to loopback, private, link-local,
 // shared (CGNAT), multicast and unspecified addresses, checks the address
 // it actually connects to (no DNS rebinding), and follows no redirects.
-func safeHTTPClient() *http.Client {
+func safeHTTPClient() *http.Client { return guardedClient(publicAddr) }
+
+// doorbellHTTPClient rings doorbells: as safeHTTPClient, but a doorbell's
+// URL may also reach a tailnet address (100.64.0.0/10, 工单 #229). Its URL
+// is one the owner approved, and an owner's agents run on the owner's own
+// computers, as often as not on their tailnet. Loopback, RFC 1918,
+// link-local and the rest stay refused: never "the local network".
+func doorbellHTTPClient() *http.Client { return guardedClient(doorbellAddr) }
+
+// refusedAddr is a dial refused for its address.
+type refusedAddr struct{ ip netip.Addr }
+
+func (e *refusedAddr) Error() string {
+	return fmt.Sprintf("refusing to fetch from %s: not a public address", e.ip)
+}
+
+func guardedClient(allowed func(netip.Addr) bool) *http.Client {
 	d := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -329,17 +345,19 @@ func safeHTTPClient() *http.Client {
 		if err != nil {
 			return err
 		}
-		if !publicAddr(ip) {
-			return fmt.Errorf("refusing to fetch from %s: not a public address", ip)
+		if !allowed(ip) {
+			return &refusedAddr{ip}
 		}
 		return nil
 	}}
 	return &http.Client{
 		Transport:     &safeTransport{&http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 5 * time.Second}},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirects are not followed") },
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errRedirect },
 		Timeout:       5 * time.Second,
 	}
 }
+
+var errRedirect = errors.New("redirects are not followed")
 
 type safeTransport struct{ *http.Transport }
 
@@ -353,4 +371,10 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 func publicAddr(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
+}
+
+// doorbellAddr: a public address, or a tailnet one (100.64.0.0/10).
+func doorbellAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return publicAddr(ip) || cgnat.Contains(ip)
 }

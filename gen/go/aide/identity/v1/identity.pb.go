@@ -2358,7 +2358,11 @@ type AgentDefaults struct {
 	// Codex only.
 	Speed AgentSpeed `protobuf:"varint,4,opt,name=speed,proto3,enum=aide.identity.v1.AgentSpeed" json:"speed,omitempty"`
 	// ACP agents only: the session mode (machine.v1.AgentStatus.modes).
-	Mode          string `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
+	Mode string `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`
+	// The project (workspace) on this machine its sessions start in when the
+	// client names none (工单 #230): one set up for the agent; "" for none,
+	// when a session must name one.
+	Project       string `protobuf:"bytes,6,opt,name=project,proto3" json:"project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2424,6 +2428,13 @@ func (x *AgentDefaults) GetSpeed() AgentSpeed {
 func (x *AgentDefaults) GetMode() string {
 	if x != nil {
 		return x.Mode
+	}
+	return ""
+}
+
+func (x *AgentDefaults) GetProject() string {
+	if x != nil {
+		return x.Project
 	}
 	return ""
 }
@@ -3489,13 +3500,14 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\"8\n" +
 	"\x06SetHer\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x14\n" +
-	"\x05erase\x18\x02 \x01(\bR\x05erase\"\x9b\x01\n" +
+	"\x05erase\x18\x02 \x01(\bR\x05erase\"\xb5\x01\n" +
 	"\rAgentDefaults\x12\x14\n" +
 	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x03 \x01(\tR\x06effort\x122\n" +
 	"\x05speed\x18\x04 \x01(\x0e2\x1c.aide.identity.v1.AgentSpeedR\x05speed\x12\x12\n" +
-	"\x04mode\x18\x05 \x01(\tR\x04mode\"\xd6\x02\n" +
+	"\x04mode\x18\x05 \x01(\tR\x04mode\x12\x18\n" +
+	"\aproject\x18\x06 \x01(\tR\aproject\"\xd6\x02\n" +
 	"\aPersona\x12\x1d\n" +
 	"\n" +
 	"persona_id\x18\x01 \x01(\tR\tpersonaId\x12\x12\n" +

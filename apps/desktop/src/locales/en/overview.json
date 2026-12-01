@@ -29,7 +29,13 @@
     "retry": "Retry",
     "retryPrompt": "Continue",
     "retried": "Resumed “{{title}}”",
-    "archive": "Archive"
+    "archive": "Archive",
+    "wakeRequest": "{{agent}} asks for a doorbell",
+    "wakeRequestPaste": "Its webhook’s URL and key are yours to enter",
+    "wakeApprove": "Check and approve",
+    "wakeSetUp": "Set up",
+    "wakeBroken": "{{agent}}’s doorbell stopped",
+    "wakeFailing": "{{agent}}’s doorbell isn’t getting through ({{n}} in a row)"
   },
   "map": {
     "title": "Connections",

@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 )
 
 // sameModelsOnce lists each model an agent offers once (工单 #98 补充,
@@ -22,7 +23,9 @@ import (
 // Naming (工单 #117, owner ruling 2026-11-24): uniform across the list,
 // provider first — "<provider> · <specific model ID>" (e.g.
 // "DeepSeek · deepseek-v4-flash"), never leading with a marketing display
-// name; when no provider is known, the specific model ID alone.
+// name; when no provider is known, the specific model ID alone. A routed
+// ID reads without its route (工单 #226: "magpie · deepseek-v4.1", not
+// "magpie · group/deepseek-v4.1").
 func sameModelsOnce(xs []choice, current string) []provider.Model {
 	var out []provider.Model
 	var canon []string // its model ID as compared
@@ -63,11 +66,20 @@ func sameModelsOnce(xs []choice, current string) []provider.Model {
 			m.Source = strings.TrimPrefix(m.Source+" · "+x.Group, " · ")
 		}
 	}
+	// The model as it reads: a router's (a custom provider's) without the
+	// route ahead of it (工单 #226), told apart by it where two would read
+	// alike.
+	named := make([]dshnative.NamedModel, len(out))
+	prefixes := make([]string, len(out))
 	for i := range out {
-		if p := providerPrefix(out[i].Source, out[i].ID); p != "" {
-			out[i].Name = p + " · " + canon[i]
+		prefixes[i] = providerPrefix(out[i].Source, out[i].ID)
+		named[i] = dshnative.NamedModel{Provider: prefixes[i], ID: canon[i]}
+	}
+	for i, name := range dshnative.ModelNames(named) {
+		if prefixes[i] != "" {
+			out[i].Name = prefixes[i] + " · " + name
 		} else {
-			out[i].Name = canon[i]
+			out[i].Name = name
 		}
 	}
 	return out

@@ -31,6 +31,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- An agent's doorbell request (工单 #228): aide://wake?code=…, from a chat, the relay's page or a notification, opens its approval. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aide" android:host="wake" />
+            </intent-filter>
         </activity>
         <!-- A photo taken for a message (工单 #91): the camera app writes it here, then the composer reads it. -->
         <provider

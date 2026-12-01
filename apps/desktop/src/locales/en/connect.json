@@ -207,7 +207,7 @@
       "chatgpt": "In ChatGPT, open Settings › Connectors, turn on developer mode under Advanced, then click Create and put the address below in MCP server URL."
     },
     "mcp2": "{{app}} opens your Aide server’s login page: enter your Aide account and password, and click Connect.",
-    "mcp3": "Once connected, it shows here and in Settings › Access. Confirm both pieces are wired — an open MCP session with periodic ping (keepalive) plus platform-appropriate inbox watching (daemon cron, message_wake webhook, or external poll hook) — then verify with a real message from the Aide app.",
+    "mcp3": "Once connected, it shows here and in Settings › Access. Confirm both pieces are wired — an open MCP session with periodic ping (keepalive) plus inbox watching, by preference a message_wake webhook doorbell (woken within seconds), else a daemon's own cron, and an external poll hook only as a last resort — then verify with a real message from the Aide app.",
     "cli1": "Copy the message below, replace {{password}} in it with your Aide password, and send it to {{name}}.",
     "cli2": "{{name}} installs the Aide command line as the message says, logs in, and declares its inbox-watching mechanism: nothing for you to approve, no code to compare.",
     "cli3": "Once logged in, it shows here and in Settings › Access. Finish by sending a real message from the Aide app and verifying it picks up and replies without reminders elsewhere.",
@@ -219,7 +219,7 @@
     "password": "Anyone with your password can log in to your account and run tasks on your computers. Send it only to assistants you trust; to stop one, sign it out in Settings › Access, or change the password (which signs out every assistant).",
     "waiting": "Waiting for {{name}} to log in…",
     "connected": "{{name}} Is Connected",
-    "connectedBody": "It is authorized for your projects. Showing online alone is not done: verify both keepalive and inbox watching (daemon cron, message_wake webhook, or external poll hook), and confirm it picks up and replies to a real message from the Aide app.",
+    "connectedBody": "It is authorized for your projects. Showing online alone is not done: verify both keepalive and inbox watching (by preference a message_wake webhook doorbell; else a daemon's own cron; an external poll hook only as a last resort), and confirm it picks up and replies to a real message from the Aide app.",
     "scope": "Change What It Can Use…"
   },
   "installFailed": "Not installed: {{reason}}",

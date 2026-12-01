@@ -80,5 +80,7 @@
   },
   "tray": {
     "open": "打开 Aide"
-  }
+  },
+  "wakeRequest": "{{agent}} 请求设置门铃",
+  "wakeRequestBody": "核对它的 webhook 并批准，有消息时 Aide 就会叫醒它。"
 }

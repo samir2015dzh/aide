@@ -163,6 +163,9 @@ service LocalService {
   rpc CheckWake(CheckWakeRequest) returns (CheckWakeResponse);
   rpc ClearWake(ClearWakeRequest) returns (ClearWakeResponse);
   rpc OpenWakeLink(OpenWakeLinkRequest) returns (OpenWakeLinkResponse);
+  // The doorbells the owner's agents asked for, waiting for the owner
+  // (relay.v1 ListWakeRequests, 工单 #228).
+  rpc ListWakeRequests(ListWakeRequestsRequest) returns (ListWakeRequestsResponse);
 
   // Contacts (docs/personas.md), kept on the owner's server for all their
   // devices.
@@ -1157,7 +1160,7 @@ message Wake {
   // "" for the agent itself.
   string name = 2;
   string url = 3;
-  // "on" or "broken".
+  // "on", "broken" or "failing" (relay.v1.Wake).
   string state = 4;
   string reason = 5;
   google.protobuf.Timestamp last_ring_at = 6;
@@ -1165,6 +1168,8 @@ message Wake {
   uint32 waiting = 8;
   // Its last rings, newest first.
   repeated WakeRing recent = 9;
+  string step = 10;
+  uint32 failures = 11;
 }
 
 message WakeRing {
@@ -1180,6 +1185,35 @@ message WakeCheck {
   bool ok = 1;
   int32 status = 2;
   string reason = 3;
+  // Where the relay's ring stopped (relay.v1.WakeCheck).
+  string step = 4;
+  string target = 5;
+}
+
+// WakeProblem: relay.v1.WakeProblem.
+message WakeProblem {
+  string field = 1;
+  string code = 2;
+  string message = 3;
+}
+
+// WakeRequest: relay.v1.WakeRequest.
+message WakeRequest {
+  string request_id = 1;
+  string client_id = 2;
+  string name = 3;
+  string url = 4;
+  string authorization_hint = 5;
+  repeated WakeProblem problems = 6;
+  google.protobuf.Timestamp requested_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+  string signing_secret_hint = 9;
+}
+
+message ListWakeRequestsRequest {}
+
+message ListWakeRequestsResponse {
+  repeated WakeRequest requests = 1;
 }
 
 message ListWakesRequest {
@@ -1200,6 +1234,9 @@ message SetWakeRequest {
   string authorization = 5;
   // Keep it even if the check fails, marked broken.
   bool keep = 6;
+  // In place of the code (relay.v1.SetWakeRequest).
+  string request_id = 7;
+  string signing_secret = 8;
 }
 
 message SetWakeResponse {
@@ -1228,12 +1265,18 @@ message ClearWakeResponse {}
 
 message OpenWakeLinkRequest {
   string code = 1;
+  string request_id = 2;
 }
 
 message OpenWakeLinkResponse {
   string client_id = 1;
   string name = 2;
   google.protobuf.Timestamp expires_at = 3;
+  string url = 4;
+  string authorization_hint = 5;
+  repeated WakeProblem problems = 6;
+  string request_id = 7;
+  string signing_secret_hint = 8;
 }
 
 message MachineAck {

@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { answerMenu, cli, fixture, gitRepo, launch, onWindows, pick, pickAnswers, snap, thisComputer } from "./app";
+import { navTo } from "./sessions";
 
 // The settings window: a window of its own (⌘,), laid out as System
 // Settings, for what is set up once and changed rarely.
@@ -237,6 +238,32 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     await openBot();
     await expect(wake.getByRole("button", { name: /叫醒 research/ })).toBeVisible();
     await expect(wake.getByRole("button")).toHaveCount(1);
+
+    // 工单 #228: a bot with an endpoint of its own gives it with its key, from a file. The request waits in 需要你处理
+    // without any link opened; its approval shows the webhook and only the key's fingerprint, and one click sets it up.
+    const keyFile = path.join(os.tmpdir(), `aide-e2e-key-${process.pid}`);
+    fs.writeFileSync(keyFile, "Bearer crsr_test");
+    try {
+      const asked = JSON.parse(await cli("--as", "Ops", "message", "wake", "--url", url, "--authorization-file", keyFile, "-o", "json"));
+      expect(asked.wake.problems ?? []).toEqual([]);
+    } finally {
+      fs.rmSync(keyFile, { force: true });
+    }
+    await settings.close();
+    await navTo(page, /^概览/);
+    const needs = page.getByRole("region", { name: "需要你处理" });
+    await expect(needs).toContainText("bot · ops 请求设置门铃", { timeout: 45_000 });
+    await expect(needs).not.toContainText("crsr_test");
+    await needs.getByRole("button", { name: "核对并批准" }).click();
+    await expect(dialog.getByRole("heading", { name: "批准 ops 的门铃" })).toBeVisible();
+    await expect(dialog).toContainText(url);
+    await expect(dialog).toContainText("sha256");
+    await expect(dialog).not.toContainText("crsr_test");
+    await snap(page, "main-wake-approve");
+    await dialog.getByRole("button", { name: "批准并试叫一次" }).click();
+    await expect(dialog).toContainText("设置好了");
+    await dialog.getByRole("button", { name: "完成" }).click();
+    await expect(needs.getByText("bot · ops 请求设置门铃")).toHaveCount(0, { timeout: 45_000 });
   } finally {
     await app.close();
     server.close();

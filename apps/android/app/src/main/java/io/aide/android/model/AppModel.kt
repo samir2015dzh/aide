@@ -21,6 +21,8 @@ import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.SetLoginRequest
 import io.aide.android.api.UpdateAgentResponse
+import io.aide.android.api.listWakeRequests
+import io.aide.android.api.listWakes
 import io.aide.android.connection.ConnectionService
 import io.aide.android.connection.Keepalive
 import io.aide.android.connection.Link
@@ -29,6 +31,7 @@ import io.aide.android.aidecore.Aidecore
 import io.aide.android.push.LiveNotices
 import io.aide.android.push.NoticeTarget
 import io.aide.android.push.Push
+import io.aide.android.push.Shown
 import io.aide.android.push.roomNotices
 import io.aide.android.push.show
 import io.aide.android.ui.t
@@ -202,6 +205,14 @@ class AppModel(private val context: Context) {
     /** The world while in front or kept: the first message, then each change; again after an error. */
     private suspend fun watch() = coroutineScope {
         val api = api ?: return@coroutineScope
+        // Doorbells waiting on the owner (工单 #228, #229).
+        launch {
+            while (true) {
+                _active.first { it }
+                refreshDoorbells()
+                delay(20_000)
+            }
+        }
         // Notices that fall due with nothing changing (a question held back for a desktop: LiveNotices).
         launch {
             while (true) {
@@ -313,11 +324,56 @@ class AppModel(private val context: Context) {
         })
     }
 
+    // Doorbells (工单 #228, #229): the ones the owner's agents asked for and the owner's own, asked of the core every
+    // 20 s while the app is in front (the watch doesn't carry them); a relay that keeps none answers Unimplemented and
+    // is not asked again. A new request is told once as a notification, its tap opening its approval.
+    private val _doorbells = MutableStateFlow(Doorbells())
+    val doorbells = _doorbells.asStateFlow()
+    private var doorbellsKept = true
+    private val wakeTold = mutableSetOf<String>()
+
+    /** A doorbell's approval, open: from a link (aide://wake?code=…), a notification, or Needs You. */
+    data class WakeOpen(val code: String = "", val requestId: String = "")
+    private val _wakeOpen = MutableStateFlow<WakeOpen?>(null)
+    val wakeOpen = _wakeOpen.asStateFlow()
+
+    fun openWake(code: String = "", requestId: String = "") {
+        _wakeOpen.value = WakeOpen(code, requestId)
+    }
+
+    fun closeWake() {
+        _wakeOpen.value = null
+        scope.launch { refreshDoorbells() }
+    }
+
+    suspend fun refreshDoorbells() {
+        val api = api ?: return
+        if (!doorbellsKept || !_world.value.status.initialized) return
+        try {
+            val d = Doorbells(api.listWakeRequests().requests, api.listWakes().wakes)
+            _doorbells.value = d
+            for (r in d.requests) {
+                if (!wakeTold.add(r.requestId)) continue
+                Push.notify(context, Shown(
+                    t("${wakeWho(_world.value.clients, r.clientId, r.name)} asks for a doorbell", "${wakeWho(_world.value.clients, r.clientId, r.name)} 请求设置门铃"),
+                    t("Check its webhook and approve it, so Aide wakes it when messages arrive.", "核对它的 webhook 并批准，有消息时 Aide 就会叫醒它。"),
+                    "wake-${r.requestId}", NoticeTarget(wake = r.requestId), urgent = true,
+                ))
+            }
+        } catch (e: ApiError) {
+            if (e.code == "unimplemented") doorbellsKept = false
+        }
+    }
+
     private val _opening = MutableStateFlow<NoticeTarget?>(null)
     /** What a notification tapped opens, until the screens took it (opened). */
     val opening = _opening.asStateFlow()
 
     fun open(target: NoticeTarget) {
+        if (target.wake.isNotEmpty()) {
+            openWake(requestId = target.wake)
+            return
+        }
         _opening.value = target
     }
 
@@ -1076,6 +1132,10 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
     return when (reason) {
         "not_execution_machine" -> t("This device cannot be an execution machine.", "这台设备不能作为执行机器。")
         "not_set_up" -> t("Aide is not set up yet.", "Aide 还没有设置好。")
+        "no_default_project" -> t(
+            "No workspace named, and ${agentTitle(a("agent"))} has no default workspace on this machine: pick one, or set one of its workspaces as its default in its settings (add one first if it has none).",
+            "没有指定工作区，${agentTitle(a("agent"))} 在这台机器上也没有默认工作区：请选一个，或在它的设置里把某个工作区设为默认（一个都没有就先添加）。",
+        )
         "signed_out" -> t("This account is signed out on this device: sign in again.", "这台设备上的账号已经登出：请重新登录。")
         "no_relay" -> t("No server (relay) is set up yet.", "还没有配置服务器（中继）。")
         "machine_older" -> t("Aide on that machine is older and doesn’t know this yet: update it there, then try again.", "那台机器上的 Aide 版本较旧，还不认识这个操作：先在那台机器上更新 Aide，再试一次。")

@@ -40,7 +40,9 @@ import io.aide.android.ui.AideTheme
 import io.aide.android.ui.ClaudeSessionPage
 import io.aide.android.ui.DSHSessionPage
 import io.aide.android.ui.LocalSessions
+import io.aide.android.ui.dshEffortFor
 import io.aide.android.ui.dshModelChoices
+import io.aide.android.ui.dshPickedModel
 import io.aide.android.ui.dshPermissionOptions
 import java.time.Instant
 import java.util.Locale
@@ -154,11 +156,20 @@ class DSHTakeoverUiTest {
             currentModel = DSHModel("deepseek", "deepseek-v4", ""),
             currentPermission = "workspace-write",
         )
+        // 工单 #226: one row a model, provider first; its efforts for the effort control, never rows of their own.
         val models = dshModelChoices(opts)
-        assertEquals(4, models.size)
-        assertEquals("DeepSeek V4", models[0].label)
-        assertEquals("DeepSeek V4 · 高", models[2].label)
-        assertEquals("anthropic/claude-sonnet-4", models[3].model.model)
+        assertEquals(2, models.size)
+        assertEquals("DeepSeek · DeepSeek V4", models[0].label)
+        assertEquals(listOf("low", "high"), models[0].efforts)
+        assertEquals("OpenRouter · Sonnet 4", models[1].label)
+        assertEquals("anthropic/claude-sonnet-4", models[1].model)
+        // Sent combined: nothing when it is what the session runs; the effort alone changed, the model it runs with it.
+        assertEquals(null, dshPickedModel(models, opts.currentModel, "", ""))
+        assertEquals(DSHModel("deepseek", "deepseek-v4", "high"), dshPickedModel(models, opts.currentModel, "", "high"))
+        assertEquals(DSHModel("openrouter", "anthropic/claude-sonnet-4", ""), dshPickedModel(models, opts.currentModel, models[1].key, ""))
+        // Another model keeps the effort where it takes it, else its default (every agent's rule).
+        assertEquals("high", dshEffortFor(models[0], "high"))
+        assertEquals("", dshEffortFor(models[1], "high"))
 
         val perms = dshPermissionOptions(opts)
         assertEquals(4, perms.size)
@@ -197,10 +208,18 @@ class DSHTakeoverUiTest {
         }
         rule.onNode(isToggleable()).assertIsOn()
 
-        // Pick a model with slash in ID via the ParamButton sheet.
+        // The effort has its own control (工单 #226): the model's efforts, its default first.
+        rule.onNodeWithContentDescription("推理强度：", substring = true).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("高").performClick()
+        rule.waitForIdle()
+
+        // Pick a model with slash in ID via the ParamButton sheet: one row a model, no effort rows.
         rule.onNodeWithContentDescription("模型：", substring = true).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Sonnet 4").performClick()
+        assertEquals(0, rule.onAllNodesWithText("· 高", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("· 低", substring = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("OpenRouter · Sonnet 4").performClick()
         rule.waitForIdle()
 
         // Pick Full access permission via the ModeControl sheet.
@@ -220,6 +239,8 @@ class DSHTakeoverUiTest {
         assertTrue(sent["requestId"]?.jsonPrimitive?.content.orEmpty().startsWith("aide-"))
         assertEquals("openrouter", sent["model"]?.jsonObject?.get("provider")?.jsonPrimitive?.content)
         assertEquals("anthropic/claude-sonnet-4", sent["model"]?.jsonObject?.get("model")?.jsonPrimitive?.content)
+        // Sonnet 4 takes no effort: the one picked for DeepSeek V4 is not carried to it.
+        assertEquals("", sent["model"]?.jsonObject?.get("effort")?.jsonPrimitive?.content.orEmpty())
         assertEquals("danger-full-access", sent["permission"]?.jsonPrimitive?.content)
 
         // Stop button inside Composer actions interrupts running session.

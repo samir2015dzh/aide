@@ -11,6 +11,9 @@ import { Icon } from "../icons";
 import { archive, senderLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { QuickAnswer } from "../team";
+import { problemText, unwell } from "../doorbells";
+import { hostOf, wakeReason } from "../sheets/Wake";
+import { agentName } from "@aide/ui";
 
 const day = 86_400_000;
 
@@ -32,13 +35,19 @@ export function needsYou(st: Store, now: Date) {
   const team = teamState(st.sessions);
   const expiring = st.status?.machineOnly ? [] : expiringClients(st, now);
   const sick = st.machines.flatMap((m) => problemsOf(m).map((p) => ({ m, p })));
+  // Doorbells (工单 #228, #229): one an agent asked for, waiting for the owner to approve it, and one that doesn't get
+  // through, never left to break in silence.
+  const wakeRequests = st.status?.machineOnly ? [] : st.doorbells.requests;
+  const unwellBells = st.status?.machineOnly ? [] : st.doorbells.wakes.filter(unwell);
   return {
     burns,
     sick,
     waiting: team.waiting,
     failed: team.failed,
     expiring,
-    count: burns.length + sick.length + team.waiting.length + team.failed.length + expiring.length,
+    wakeRequests,
+    unwellBells,
+    count: burns.length + sick.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
   };
 }
 
@@ -52,7 +61,12 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { burns, sick, waiting, failed, expiring, count } = needsYou(st, now);
+  const { burns, sick, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const agentOf = (clientId: string) => {
+    const c = st.clients.find((x) => x.clientId === clientId);
+    return c ? agentName(c.label) : clientId;
+  };
+  const who = (clientId: string, name: string) => (name ? `${agentOf(clientId)} · ${name}` : agentOf(clientId));
   // A failed session being retried or archived: its buttons wait for the answer, so a second click sends nothing.
   // inflight is checked at the click, before React shows busy.
   const inflight = useRef(new Set<string>());
@@ -125,6 +139,41 @@ export function Attention({ now }: { now: Date }) {
             ) : (
               <button className="btn" onClick={() => window.aide?.openSettings(`machines/${m.machineId}`)}>{i18n.t("common:health.view")}</button>
             )}
+          </Row>
+        ))}
+        {wakeRequests.map((r) => (
+          <Row
+            key={r.requestId}
+            icon="bell"
+            tint="y"
+            title={t("attention.wakeRequest", { agent: who(r.clientId, r.name) })}
+            detail={
+              r.problems.length ? problemText(r.problems[0])
+              : r.url ? [r.url, r.authorizationHint].filter(Boolean).join(" · ")
+              : t("attention.wakeRequestPaste")
+            }
+            wrap
+          >
+            <button
+              className="btn soft-accent"
+              onClick={() => st.set({ sheet: { kind: "wake", clientId: r.clientId, agent: agentOf(r.clientId), requestId: r.requestId, name: r.name } })}
+            >
+              {t(r.url ? "attention.wakeApprove" : "attention.wakeSetUp")}
+            </button>
+          </Row>
+        ))}
+        {unwellBells.map((w) => (
+          <Row
+            key={`${w.clientId}:${w.name}`}
+            icon="bell"
+            tint={w.state === "broken" ? "r" : "y"}
+            title={t(w.state === "broken" ? "attention.wakeBroken" : "attention.wakeFailing", { agent: who(w.clientId, w.name), n: w.failures })}
+            detail={wakeReason(w.lastStatus, w.reason, w.step, hostOf(w.url))}
+            wrap
+          >
+            <button className="btn" onClick={() => st.set({ sheet: { kind: "wake", clientId: w.clientId, agent: agentOf(w.clientId), wake: w } })}>
+              {t("attention.open")}
+            </button>
           </Row>
         ))}
         {waiting.map((s) => {

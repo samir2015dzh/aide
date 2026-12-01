@@ -128,6 +128,8 @@
     "standard": "Standard",
     "fast": "Fast",
     "efforts": {
+      "off": "Off",
+      "none": "None",
       "minimal": "Minimal",
       "extra_high": "Extra High",
       "low": "Low",
@@ -221,7 +223,13 @@
     },
     "changeIn": "Change in {{bot}} Settings",
     "changeScope": "Change What It Can Use",
-    "changeInNote": "Its default model, projects, pausing and hiding are changed there."
+    "changeInNote": "Its default model, projects, pausing and hiding are changed there.",
+    "defaultProject": "Default workspace",
+    "noDefaultProject": "None (each task names one)",
+    "noProjectsYet": "No workspace yet: add one first",
+    "setDefaultItem": "Set as Default Workspace",
+    "unsetDefaultItem": "Default Workspace (Click to Unset)",
+    "defaultTag": "Default"
   },
   "erased": {
     "done": "Aide erased everything",

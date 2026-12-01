@@ -41,8 +41,13 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** A notification the app showed, tapped: what it is about. */
+    /** A notification the app showed, tapped: what it is about; an agent's doorbell link (工单 #228): its approval. */
     private fun handle(intent: Intent?) {
+        val data = intent?.data
+        if (data?.scheme == "aide" && data.host == "wake") {
+            data.getQueryParameter("code")?.takeIf { it.isNotEmpty() }?.let { model.openWake(code = it) }
+            return
+        }
         Push.target(intent)?.let { model.open(it) }
     }
 }

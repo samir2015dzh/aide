@@ -80,5 +80,7 @@
   },
   "tray": {
     "open": "Open Aide"
-  }
+  },
+  "wakeRequest": "{{agent}} asks for a doorbell",
+  "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive."
 }

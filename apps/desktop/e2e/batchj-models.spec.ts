@@ -82,7 +82,7 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
     "默认 · DeepSeek · deepseek-v4-flash deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account",
     "DeepSeek · deepseek-v4-flash deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account",
     "DeepSeek · deepseek-v4-pro deepseek/deepseek-v4-pro · DeepSeek",
-    "magpie · group/deepseek-v4.1 magpie/group/deepseek-v4.1 · magpie",
+    "magpie · deepseek-v4.1 magpie/group/deepseek-v4.1 · magpie",
   ];
   await expect(chip.locator(".picker-v")).toHaveText("默认 · DeepSeek · deepseek-v4-flash", { timeout: 30_000 });
   expect(await modelList(page, chip)).toEqual(models);
@@ -94,19 +94,19 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   await expect(bot.locator(".composer-state")).toContainText("已开新对话", { timeout: 30_000 });
 
   // Now its own, as DSH named them in that session (工单 #98 补充, #117): each model once — the same one by DSH's API and
-  // account lines is one entry, named uniformly provider-first ("<provider> · <id>"), both lines said — and the custom
+  // account lines is one entry, named uniformly provider-first ("<provider> · <id>", a routed ID without its route, 工单 #226), both lines said — and the custom
   // provider's (magpie, in a model option of its own) listed too. The conversation runs its default, read back.
   await expect(chip.locator(".picker-v")).toHaveText("DeepSeek · deepseek-v4-flash", { timeout: 30_000 });
   const listed = await modelList(page, chip);
   expect(listed).toEqual(models);
   expect(new Set(listed.slice(1)).size).toBe(listed.length - 1);
   await snap(page, "batchj-dsh-models");
-  await page.getByRole("menuitemradio", { name: /^magpie · group\/deepseek-v4\.1/ }).click();
+  await page.getByRole("menuitemradio", { name: /^magpie · deepseek-v4\.1/ }).click();
   await expect(bot.getByRole("note")).toContainText("换了模型：下一条会开新对话");
   await box.fill("config");
   await box.press("Enter");
   await expect(bot.locator(".composer-state")).toContainText("已开新对话：换了模型", { timeout: 30_000 });
-  await expect(chip.locator(".picker-v")).toHaveText("magpie · group/deepseek-v4.1");
+  await expect(chip.locator(".picker-v")).toHaveText("magpie · deepseek-v4.1");
   await snap(page, "batchj-dsh-ran");
   await bot.locator(".conv-head-t").click();
   const log = page.getByRole("log", { name: "对话" });
@@ -116,7 +116,7 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   // conversation on the one picked, said before and after, which runs it and reads it back.
   const mbox = page.locator(".mbox");
   const inChat = mbox.getByRole("button", { name: "模型", exact: true });
-  await expect(inChat.locator(".picker-v")).toHaveText("magpie · group/deepseek-v4.1");
+  await expect(inChat.locator(".picker-v")).toHaveText("magpie · deepseek-v4.1");
   await expect(inChat.locator(".picker-m")).toHaveText("Magpie");
   await pick(inChat, /^DeepSeek · deepseek-v4-pro/);
   await expect(mbox.getByRole("note")).toContainText("换了模型：下一条会开新对话");

@@ -50,13 +50,21 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   // The plugin runs: a message goes, and comes back in the conversation marked as from Aide.
   await expect(box).toBeEnabled();
   await expect(page.getByText("DSH Desktop 里还没有 Aide 插件")).toHaveCount(0);
-  // What the session goes on with: DSH's models (with their efforts) and permission presets, as the plugin lists them.
+  // What the session goes on with: DSH's models and permission presets, as the plugin lists them; a model's efforts in
+  // a control of their own (工单 #226), never a model row each.
   const model = page.getByRole("button", { name: "模型", exact: true });
   const perm = page.getByRole("button", { name: "权限", exact: true });
   await expect(model).toBeVisible({ timeout: 30_000 });
   await expect(model).toHaveClass(/\bchip\b/);
   await expect(perm).toHaveClass(/\bchip\b/);
-  await pick(model, "DeepSeek V4 · high");
+  await model.click();
+  // One row a model (and 保持不变 where the session names none it runs).
+  await expect(page.getByRole("menuitemradio", { name: /^DeepSeek · / })).toHaveCount(2);
+  await expect(page.getByRole("menuitemradio", { name: /· (high|low|高|低)/ })).toHaveCount(0);
+  await page.getByRole("menuitemradio", { name: "DeepSeek · DeepSeek V4" }).click();
+  const effort = page.getByRole("button", { name: "推理强度", exact: true });
+  await expect(effort).toHaveClass(/\bchip\b/);
+  await pick(effort, "高");
   await pick(perm, /^Auto review/);
   await snap(page, "dsh-takeover-picks");
   // Shift+Enter is a new line; Enter sends, as chat apps do.

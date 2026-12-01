@@ -1345,3 +1345,132 @@ func contactAddress(t *testing.T, w *ownerMac, env []string, name string) string
 	t.Fatalf("no contact %s: %+v", name, c)
 	return ""
 }
+
+// TestWakeRequest (工单 #228, #229): an agent with an endpoint of its own
+// asks for its doorbell with the webhook and its key, the key read from a
+// file so its model never sees it. The request waits in the owner's apps,
+// the key shown only masked; the owner approves it as it is, and the relay
+// rings it with the key. A webhook that stops answering shows as failing,
+// where the relay's way stopped; a request that can't work says why as it
+// is made and opened.
+func TestWakeRequest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	ctx := context.Background()
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
+	w.relay.stop()
+	w.relayArgs = append(w.relayArgs, "--mcp")
+	w.relayEnv = []string{"AIDE_MCP_LOCAL_WEBHOOKS=1"}
+	w.startRelay()
+	hermes := w.addAgent("hermes", &localv1.GrantSpec{})
+	aide := filepath.Join(w.bin, "aide")
+	eventually(t, 30*time.Second, "the machine back online", func() bool {
+		return !strings.Contains(w.cli(30*time.Second, "project", "list").stdout, "offline")
+	})
+	const key = "Bearer hermes-doorbell-0123456789"
+	keyFile := filepath.Join(t.TempDir(), "doorbell.key")
+	os.WriteFile(keyFile, []byte(key+"\n"), 0o600)
+	// Its endpoint checks Standard Webhooks signatures with a secret of its own
+	// (工单 #231: Hermes's webhook does): the agent gives it, and the first
+	// ring passes.
+	secret := []byte("hermes-signing-secret-0123456789")
+	secretFile := filepath.Join(t.TempDir(), "doorbell.secret")
+	os.WriteFile(secretFile, []byte("whsec_"+base64.StdEncoding.EncodeToString(secret)+"\n"), 0o600)
+	rings := make(chan string, 10)
+	endpoint := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		raw, _ := io.ReadAll(req.Body)
+		mac := hmac.New(sha256.New, secret)
+		mac.Write([]byte(req.Header.Get("webhook-id") + "." + req.Header.Get("webhook-timestamp") + "." + string(raw)))
+		if req.Header.Get("Authorization") != key || req.Header.Get("webhook-signature") != "v1,"+base64.StdEncoding.EncodeToString(mac.Sum(nil)) {
+			rw.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct{ Type string }
+		json.Unmarshal(raw, &body)
+		rings <- body.Type
+	}))
+	defer endpoint.Close()
+
+	r := run(t, hermes, 30*time.Second, aide, "message", "wake", "--url", endpoint.URL+"/aide/doorbell", "--authorization-file", keyFile, "--signing-secret-file", secretFile, "-o", "json")
+	var asked struct {
+		Wake struct {
+			Link, Page string
+			Problems   []string
+		}
+		TellOwner string `json:"tell_owner"`
+	}
+	json.Unmarshal([]byte(r.stdout), &asked)
+	if r.code != 0 || asked.Wake.Link == "" || asked.Wake.Page == "" || len(asked.Wake.Problems) != 0 ||
+		!strings.Contains(asked.TellOwner, "approve") || !strings.Contains(asked.TellOwner, asked.Wake.Page) {
+		t.Fatalf("message wake: %+v", r)
+	}
+	// The relay's page, a link any chat makes clickable, opens the app's link.
+	if res, err := http.Get(asked.Wake.Page); err != nil || res.StatusCode != 200 {
+		t.Fatalf("the wake page: %v %v", res, err)
+	} else {
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(b), asked.Wake.Link) || !strings.Contains(string(b), "需要你") {
+			t.Fatalf("the wake page: %s", b)
+		}
+	}
+	// It waits in the owner's apps: the webhook as given, the key masked.
+	hermesID := contactAddress(t, w, w.cliEnv, "hermes")
+	reqs, err := w.app.client.ListWakeRequests(ctx, &localv1.ListWakeRequestsRequest{})
+	if err != nil || len(reqs.Requests) != 1 {
+		t.Fatalf("ListWakeRequests: %v %v", reqs, err)
+	}
+	q := reqs.Requests[0]
+	if q.ClientId != hermesID || q.Url != endpoint.URL+"/aide/doorbell" || !strings.Contains(q.AuthorizationHint, "sha256 ") ||
+		strings.Contains(q.AuthorizationHint, "0123456789") || len(q.Problems) != 0 || !strings.HasPrefix(q.SigningSecretHint, "sha256 ") {
+		t.Fatalf("the request: %+v", q)
+	}
+	if o, err := w.app.client.OpenWakeLink(ctx, &localv1.OpenWakeLinkRequest{RequestId: q.RequestId}); err != nil || o.Url != q.Url || o.AuthorizationHint != q.AuthorizationHint {
+		t.Fatalf("OpenWakeLink by its request: %v %v", o, err)
+	}
+	// Approved as it is: nothing typed.
+	set, err := w.app.client.SetWake(ctx, &localv1.SetWakeRequest{RequestId: q.RequestId})
+	if err != nil || !set.Check.Ok || set.Wake == nil || set.Wake.State != "on" || set.SigningSecret != "" {
+		t.Fatalf("SetWake by its request (signed with the endpoint's secret, none made): %v %v", set, err)
+	}
+	if got := <-rings; got != "aide.check" {
+		t.Fatalf("the relay's check: %q", got)
+	}
+	if reqs, _ := w.app.client.ListWakeRequests(ctx, &localv1.ListWakeRequestsRequest{}); len(reqs.Requests) != 0 {
+		t.Fatalf("an approved request still waits: %v", reqs)
+	}
+
+	// The endpoint goes away: the doorbell still rings, and shows failing,
+	// where the relay's ring stopped.
+	endpoint.Close()
+	if r := run(t, hermes, 30*time.Second, aide, "session", "start", "--project", "demo", "--prompt", "say built"); r.code != 0 {
+		t.Fatalf("start: %+v", r)
+	}
+	eventually(t, 90*time.Second, "the doorbell showing failing", func() bool {
+		l, err := w.app.client.ListWakes(ctx, &localv1.ListWakesRequest{ClientId: hermesID})
+		return err == nil && len(l.Wakes) == 1 && l.Wakes[0].State == "failing" && l.Wakes[0].Step == "connect" &&
+			l.Wakes[0].Failures > 0 && strings.Contains(l.Wakes[0].Reason, "relay")
+	})
+
+	// A request that can't work says so to the agent, and to the owner as it opens.
+	r = run(t, hermes, 30*time.Second, aide, "message", "wake", "--as", "ops", "--url", "https://user:pw@example.com/hook", "-o", "json")
+	json.Unmarshal([]byte(r.stdout), &asked)
+	if r.code != 0 || len(asked.Wake.Problems) != 1 || !strings.Contains(asked.Wake.Problems[0], "Authorization") {
+		t.Fatalf("a webhook with credentials in it: %+v", r)
+	}
+	reqs, _ = w.app.client.ListWakeRequests(ctx, &localv1.ListWakeRequestsRequest{})
+	if len(reqs.Requests) != 1 || len(reqs.Requests[0].Problems) != 1 || reqs.Requests[0].Problems[0].Code != "credentials_in_url" {
+		t.Fatalf("the request with a problem: %v", reqs)
+	}
+	if _, err := w.app.client.SetWake(ctx, &localv1.SetWakeRequest{RequestId: reqs.Requests[0].RequestId}); err == nil {
+		t.Fatal("a request that can't work was set up")
+	}
+
+	// The key appears nowhere but the vault.
+	for _, p := range w.logs {
+		if strings.Contains(p.output(), "0123456789") {
+			t.Fatalf("the key is in %s's output", p.name)
+		}
+	}
+}

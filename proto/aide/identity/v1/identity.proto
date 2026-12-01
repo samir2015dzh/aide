@@ -389,6 +389,10 @@ message AgentDefaults {
   AgentSpeed speed = 4;
   // ACP agents only: the session mode (machine.v1.AgentStatus.modes).
   string mode = 5;
+  // The project (workspace) on this machine its sessions start in when the
+  // client names none (工单 #230): one set up for the agent; "" for none,
+  // when a session must name one.
+  string project = 6;
 }
 
 // Persona is a contact (docs/personas.md): a name the owner hands work to,

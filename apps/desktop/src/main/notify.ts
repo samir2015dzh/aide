@@ -183,6 +183,29 @@ function noticeQuiet() {
 }
 
 // Unattended silent quota burn alerts (工单 #215): told once per episode.
+// Doorbells an agent asked for (工单 #228): each told once, its click opens its approval. aided is asked every 30 s
+// (the watch doesn't carry them); a relay that keeps none answers Unimplemented, and is not asked again.
+const wakeTold = new Set<string>();
+let wakesKept = true;
+async function noticeWakeRequests() {
+  if (!wakesKept || !world.status?.initialized || world.status.machineOnly) return;
+  const local = createClient(
+    LocalService,
+    createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
+  );
+  try {
+    const { requests } = await local.listWakeRequests({});
+    for (const r of requests) {
+      if (wakeTold.has(r.requestId)) continue;
+      wakeTold.add(r.requestId);
+      const agent = world.clients.find((c) => c.clientId === r.clientId)?.label ?? i18n.t("main:anAgent");
+      post(`wake-${r.requestId}`, i18n.t("main:wakeRequest", { agent: r.name ? `${agent} · ${r.name}` : agent }), i18n.t("main:wakeRequestBody"), `wake:${r.requestId}`);
+    }
+  } catch (e) {
+    if ((e as { code?: number }).code === 12) wakesKept = false; // Unimplemented
+  }
+}
+
 const silentBurnTold = new Set<string>();
 function noticeSilentBurns() {
   for (const b of silentBurnNotices(world.machines, silentBurnTold)) {
@@ -198,6 +221,7 @@ export function watch() {
   setInterval(ackQuestions, 10_000).unref();
   // Quiet is noticed with time passing, nothing changing.
   setInterval(noticeQuiet, 15_000).unref();
+  setInterval(() => void noticeWakeRequests(), 30_000).unref();
   let w = emptyWorld;
   let gone: ReturnType<typeof setTimeout> | undefined;
   // Kept up, watched again when it fails, ends or hangs (shared/watchLink.ts, 工单 #87); each break kept (main/linklog.ts).

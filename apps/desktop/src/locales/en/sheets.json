@@ -99,7 +99,7 @@
     "pasteNote": "You can also paste both into either field. The key stays in Aide and is never shared with the bot.",
     "tryNow": "Test Wake",
     "trying": "Testing…",
-    "tryingSub": "Aide is sending a test wake; the bot will also read any waiting messages.",
+    "tryingSub": "Aide’s relay sends a test wake, the way it will for messages; the bot will also read any waiting messages.",
     "ok": "All Set",
     "okSub": "The test wake succeeded. From now on, Aide will wake the bot automatically whenever new messages arrive.",
     "okCost": "Each wake triggers one bot run.",
@@ -133,7 +133,40 @@
     "reasonURL": "Received HTTP {{status}}: webhook not found, check the URL",
     "reasonBusy": "Bot is busy (429): try again shortly",
     "reasonFailed": "Request failed ({{status}}): try again shortly",
-    "reasonUnreachable": "Aide couldn’t reach the webhook"
+    "reasonUnreachable": "Aide’s relay can’t reach this webhook",
+    "failing": "Not getting through",
+    "approveTitle": "Approve {{name}}’s doorbell",
+    "approveSub": "{{agent}} asks Aide to call this endpoint when messages wait for it. Check the address and the key’s fingerprint; once you approve, Aide’s relay rings it once to try, the way it will ring for messages.",
+    "keyGiven": "Key",
+    "noKey": "(none)",
+    "hintNote": "Only its first and last characters and a fingerprint show: the whole key never appears here.",
+    "approve": "Approve and try once",
+    "editInstead": "Enter it myself…",
+    "problemsTitle": "This request can’t work as it is:",
+    "problemsFix": "Ask {{agent}} to put it right and ask again, or enter it yourself.",
+    "reasonStep": {
+      "dns": "Aide’s relay can’t find {{target}}: the name doesn’t resolve from the relay",
+      "address": "Aide’s relay won’t ring {{target}}: it is neither a public address nor on a tailnet (100.64.0.0/10)",
+      "connect": "Aide’s relay can’t connect to {{target}}: nothing took the connection",
+      "timeout": "Aide’s relay got no answer from {{target}} in time: can the relay reach it?",
+      "tls": "Aide’s relay reached {{target}} but can’t trust its certificate",
+      "redirect": "{{target}} answered with a redirect, which Aide’s relay doesn’t follow: enter the address it redirects to"
+    },
+    "problem": {
+      "url": {
+        "invalid": "The address isn’t a whole URL: enter it in full, starting https://",
+        "not_https": "The address must start https:// (Aide rings webhooks only over TLS)",
+        "private_address": "Aide’s relay can’t reach this address: it is neither public nor on a tailnet (100.64.0.0/10)",
+        "credentials_in_url": "The address carries a user name or password: put the key in Authorization instead"
+      },
+      "authorization": {
+        "invalid": "The key isn’t one line: give the Authorization value exactly as the endpoint expects it"
+      },
+      "signing_secret": {
+        "invalid": "The signing secret isn’t a Standard Webhooks secret: give it as whsec_ and its base64"
+      }
+    },
+    "secretGiven": "Signing secret (its own)"
   },
   "erase": {
     "title": "Erase Everything in Aide?",
@@ -205,7 +238,9 @@
     "starting": "Starting…",
     "start": "Start",
     "started": "Started “{{title}}”",
-    "howToConnect": "How to Connect DSH, Claude Desktop…"
+    "howToConnect": "How to Connect DSH, Claude Desktop…",
+    "pickProject": "Pick a workspace (no default set)",
+    "defaultTag": "default"
   },
   "contacts": {
     "addTitle": "Add Contact",

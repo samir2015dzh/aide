@@ -27,7 +27,13 @@
     "retry": "重试",
     "retryPrompt": "继续",
     "retried": "已在「{{title}}」继续执行",
-    "archive": "归档"
+    "archive": "归档",
+    "wakeRequest": "{{agent}} 请求设置门铃",
+    "wakeRequestPaste": "需要你填入它的 webhook 地址和密钥",
+    "wakeApprove": "核对并批准",
+    "wakeSetUp": "去设置",
+    "wakeBroken": "{{agent}} 的门铃已停用",
+    "wakeFailing": "{{agent}} 的门铃叫不醒它（连续 {{n}} 次）"
   },
   "map": {
     "title": "链路",

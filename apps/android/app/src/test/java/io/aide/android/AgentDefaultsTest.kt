@@ -200,10 +200,13 @@ class AgentDefaultsTest {
         assertEquals(io.aide.android.ui.DefaultRows(model = false, effort = false, mode = true), defaultRows(modesOnly))
         val noEfforts = AgentStatus("kimi", models = listOf(AgentModel("kimi-k2")))
         assertEquals(io.aide.android.ui.DefaultRows(model = true, effort = false, mode = false), defaultRows(noEfforts))
-        // None at all: no 默认值 group.
+        // None of them: its 默认值 group has its default workspace alone (工单 #230), no model, effort or mode row.
         world.value = world(listOf(AgentStatus("gemini", available = true, loggedIn = true, checkedAt = Instant.now().toString())))
         show { BotSettingsPage(model, "m:m1/gemini", edit = {}) {} }
         scrollTo("从列表中隐藏…")
-        assertEquals(0, count("默认值"))
+        assertEquals(1, count("默认值"))
+        assertEquals(1, count("默认工作区"))
+        assertEquals(0, count("默认模型"))
+        assertEquals(0, count("默认模式"))
     }
 }

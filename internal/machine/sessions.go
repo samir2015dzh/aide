@@ -135,6 +135,9 @@ type Sessions struct {
 	// defaults is what an agent's sessions run with when the client names
 	// no model.
 	defaults func(agent string) provider.Settings
+	// defaultProject is the project an agent's sessions start in when the
+	// client names none (工单 #230); "" for none.
+	defaultProject func(agent string) string
 	// offered learns what an ACP agent's new session offers; nil in tests.
 	offered func(agent string, o provider.Offers)
 	// signedIn hears what a session showed of its agent's sign-in: false
@@ -542,6 +545,17 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		if !owner && !identity.Allows(g.ProjectIds, req.ProjectId) {
 			return nil, cerr(connect.CodePermissionDenied, "GitHub repository %s is not in this client's grant: it needs a grant for every project, or for project %q", repo, req.ProjectId)
 		}
+	}
+	// No project named: the agent's default workspace here (工单 #230), never
+	// a list's first, never none; without one, said so.
+	if req.ProjectId == "" && req.Repo == "" && s.defaultProject != nil {
+		def := s.defaultProject(req.Agent)
+		if def == "" {
+			return nil, reason.New(connect.CodeFailedPrecondition, "no_default_project",
+				fmt.Sprintf("no project named, and %s has no default workspace on this machine: name a project, or set one of its projects as its default (add a project first if it has none)", req.Agent), "agent", req.Agent)
+		}
+		req = proto.CloneOf(req)
+		req.ProjectId = def
 	}
 	if !owner && !identity.Allows(g.ProjectIds, req.ProjectId) {
 		return nil, cerr(connect.CodePermissionDenied, "project %q is not in this client's grant", req.ProjectId)

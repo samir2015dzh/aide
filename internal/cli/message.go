@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1437,14 +1438,30 @@ func (a *app) take(ctx context.Context, ms relayv1connect.MessageServiceClient, 
 // caller's doorbell (docs/agent-names.md §7.2): the webhook's key goes from
 // the owner to Aide, never through the agent.
 func (a *app) messageWakeCmd() *cobra.Command {
-	return &cobra.Command{
+	var webhook, authFile, secretFile string
+	cmd := &cobra.Command{
 		Use:   "wake",
-		Short: "Ask your owner to have Aide wake you (a webhook that starts you, such as a Grok Bot routine's) when messages arrive for you (--as: for that name); prints a one-time link for your owner",
+		Short: "Ask your owner to have Aide wake you (a webhook that starts you: a Grok Bot routine's, or your own server's) when messages arrive for you (--as: for that name), the first-choice way to watch your inbox; prints a one-time link for your owner",
 		Long: `Set up inbox waking so messages from Aide become turns for this agent.
-Having only tools or keepalive (showing online) is incomplete — wire the mechanism for your platform and declare it to your owner:
-  - Always-on daemon/gateway (built-in cron): schedule periodic ` + "`aide message list`" + ` polling, or register a doorbell webhook here.
-  - Webhook-woken platform (e.g. Grok Bot routine): register the routine's webhook via this command.
-  - Session-based platform (woken externally): attach an external short-interval poll hook calling ` + "`aide message list`" + ` and waking on unseen message ids.
+Having only tools or keepalive (showing online) is incomplete. Use the first of these your platform can do, and declare it to your owner:
+  1. First choice, the webhook doorbell (this command): for any platform that can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on your owner's tailnet),
+     a webhook-woken routine (e.g. a Grok Bot routine) or an always-on daemon/gateway with a server of its own. Aide rings it within
+     seconds of a message arriving, and nothing polls while the inbox is empty.
+  2. Else internal polling: an always-on daemon/gateway with a built-in cron but no reachable endpoint schedules ` + "`aide message list`" + `.
+  3. Last resort: a session-based platform (woken externally) that can do neither attaches an external short-interval poll hook
+     calling ` + "`aide message list`" + ` and waking on unseen message ids.
+With your own endpoint, give it: --url <https URL> and --authorization-file <file holding the Authorization value it expects>
+("Bearer <key>"); the file is read here and sealed by the relay, so the key never passes through your model, and your owner
+only approves them, seeing the key masked with a fingerprint. An endpoint that checks Standard Webhooks signatures also needs
+--signing-secret-file <file holding its whsec_… secret>: the relay then signs every ring, the first check too, with it.
+Leave them out for a routine whose URL and key only your owner sees.
+The request waits in your owner's Aide app (Needs You); this also prints a one-time link (30 minutes, one use) that opens it.
+Aide's relay then rings once with a check ("type": "aide.check"), the way it rings for messages; 2xx turns it on, and a failure
+says where the relay's way stopped. The relay reaches public addresses and tailnet ones (100.64.0.0/10), no other private ones.
+A ring is an HTTPS POST of JSON ({"type": "aide.message", "as", "waiting", "text"}) with no message in it: read them with
+` + "`aide message list`" + `. It carries the Authorization value and Standard Webhooks signature headers (their secret is shown
+to your owner once, at setup). Answer 2xx at once; 429 and 5xx are retried, 400/401/403/404 stop the doorbell. At most one ring
+a minute per address, again after 15 minutes and an hour.
 Acknowledge each handled message with ` + "`aide message ack <id>`" + ` (` + "`--held`" + ` for messages kept for the owner).
 Done = the owner sends a real message from the Aide app and you pick it up and reply without reminders over another channel.`,
 		Args: cobra.NoArgs,
@@ -1459,21 +1476,67 @@ Done = the owner sends a real message from the Aide app and you pick it up and r
 			if err != nil {
 				return err
 			}
-			res, err := ms.WakeLink(ctx, &relayv1.WakeLinkRequest{Name: a.as})
+			// The key from a file (工单 #228): it goes to the relay's vault,
+			// never through the agent's model or its output.
+			var auth string
+			if authFile != "" {
+				b, err := os.ReadFile(authFile)
+				if err != nil {
+					return &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("can't read the key: %w", err), hint: "give the file that holds the Authorization value"}
+				}
+				auth = strings.TrimSpace(string(b))
+			}
+			var secret string
+			if secretFile != "" {
+				b, err := os.ReadFile(secretFile)
+				if err != nil {
+					return &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("can't read the signing secret: %w", err), hint: "give the file that holds the whsec_… secret your endpoint checks"}
+				}
+				secret = strings.TrimSpace(string(b))
+			}
+			res, err := ms.WakeLink(ctx, &relayv1.WakeLinkRequest{Name: a.as, Url: strings.TrimSpace(webhook), Authorization: auth, SigningSecret: secret})
 			if err != nil {
 				return err
 			}
-			// A console page opens signed in; an aide:// link in the app (pkg/mcpgw WakeTell).
-			where := "signed in to Aide"
-			if strings.HasPrefix(res.Link, "aide://") {
-				where = "on the computer with the Aide app (Mac or Windows)"
+			tell := wakeTell(cmp.Or(res.Page, res.Link), strings.TrimSpace(webhook) != "")
+			var problems []string
+			for _, p := range res.Problems {
+				problems = append(problems, p.Message)
 			}
-			tell := fmt.Sprintf("Open %s %s, and paste the webhook's URL and key there (the link works once, for 30 minutes).", res.Link, where)
 			if a.output == "json" {
-				return a.report(cmd.OutOrStdout(), nil, field{"wake", object{{"link", res.Link}, {"expires_at", timeJSON(res.ExpiresAt.AsTime())}}}, field{"tell_owner", tell})
+				w := object{{"link", res.Link}, {"expires_at", timeJSON(res.ExpiresAt.AsTime())}}
+				if res.Page != "" {
+					w = append(w, field{"page", res.Page})
+				}
+				if len(problems) > 0 {
+					w = append(w, field{"problems", problems})
+				}
+				return a.report(cmd.OutOrStdout(), nil, field{"wake", w}, field{"tell_owner", tell})
+			}
+			for _, p := range problems {
+				fmt.Fprintln(cmd.OutOrStdout(), "Put right first:", p)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Tell your owner:", tell)
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&webhook, "url", "", "the webhook Aide rings (https): your owner then only approves it")
+	cmd.Flags().StringVar(&secretFile, "signing-secret-file", "", "a file holding the Standard Webhooks signing secret your endpoint checks rings with (whsec_…), for an endpoint that refuses unsigned rings: read here and sealed by the relay")
+	cmd.Flags().StringVar(&authFile, "authorization-file", "", "a file holding the Authorization value your webhook expects (\"Bearer <key>\"): read here, sealed by the relay, shown to your owner only masked")
+	return cmd
+}
+
+// wakeTell is what an agent tells its owner about a wake link, as the MCP
+// gateway's message_wake says it (pkg/mcpgw WakeTell): it waits in the
+// owner's Aide apps too (工单 #228); given, the owner only approves it.
+func wakeTell(link string, given bool) string {
+	where := "signed in to Aide"
+	if strings.HasPrefix(link, "aide://") || strings.Contains(link, "/wake/") {
+		where = "on a device with the Aide app"
+	}
+	what := "paste the webhook's URL and key there"
+	if given {
+		what = "check the webhook and its key's fingerprint there, and approve"
+	}
+	return fmt.Sprintf("It is waiting in your Aide app (Needs You); or open %s %s. Then %s (it works once, for 30 minutes).", link, where, what)
 }
