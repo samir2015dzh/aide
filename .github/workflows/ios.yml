@@ -1,0 +1,48 @@
+name: ios
+# The iPhone app (工单 #232 P2) on a Mac, when it or the core it binds changes: the Go core as an xcframework, the unit
+# tests on a simulator, and an unsigned IPA kept as an artifact (people sign it with their own certificate, 裁定记录（二）).
+# macOS runners stay out of every other change's CI (CI-TRIM.md); run it by hand for anything else.
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - cmd/aide-mobile/**
+      - internal/mobile/**
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: the core
+        run: VERSION=0.0.1-ci apps/ios/scripts/build-core.sh
+      - name: the project
+        run: |
+          brew install xcodegen
+          cd apps/ios && xcodegen generate
+      - name: unit tests (simulator)
+        run: |
+          cd apps/ios
+          dest=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcodebuild test -project Aide.xcodeproj -scheme Aide -destination "id=$dest" CODE_SIGNING_ALLOWED=NO | tail -40
+          exit ${PIPESTATUS[0]}
+      - name: unsigned IPA
+        run: |
+          cd apps/ios
+          xcodebuild archive -project Aide.xcodeproj -scheme Aide -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Aide.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -20
+          mkdir -p build/ipa/Payload
+          cp -R build/Aide.xcarchive/Products/Applications/Aide.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Aide-ios.ipa Payload)
+          ls -la build/Aide-ios.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aide-ios-unsigned
+          path: apps/ios/build/Aide-ios.ipa

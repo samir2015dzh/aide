@@ -1,0 +1,101 @@
+import Foundation
+
+/// What the owner's world is, as the core's Watch stream tells it (the Android app's model/World.kt): kept up to date
+/// by apply, read by the pages.
+struct World: Equatable {
+    var status = GetStatusResponse()
+    var machines: [Machine] = []
+    var clients: [Client] = []
+    var projects: [Project] = []
+    var sessions: [String: Session] = [:]
+    /** The first message came. */
+    var watched = false
+
+    /// The world after one message: everything when it resets, else what it changed.
+    func apply(_ r: WatchResponse) -> World {
+        var w = (r.reset ?? false) ? World(sessions: [:], watched: true) : self
+        w.watched = true
+        if let s = r.status { w.status = s }
+        w.machines = Self.upsert(w.machines, r.machines ?? [], r.removedMachineIds ?? [], key: \.machineId)
+            .sorted { ($0.machineName ?? "").lowercased() < ($1.machineName ?? "").lowercased() }
+        w.clients = Self.upsert(w.clients, r.clients ?? [], r.removedGrantIds ?? [], key: \.grantId)
+        let gone = (r.removedProjects ?? []).map { "\($0.machineId)/\($0.projectId)" }
+        w.projects = Self.upsert(w.projects, r.projects ?? [], gone) { "\($0.machineId)/\($0.projectId)" }
+        var sessions = (r.reset ?? false) ? [:] : w.sessions
+        for s in r.sessions ?? [] { sessions[s.sessionId] = s }
+        for id in r.deletedSessionIds ?? [] { sessions[id] = nil }
+        w.sessions = sessions
+        return w
+    }
+
+    static func upsert<T>(_ old: [T], _ new: [T], _ removed: [String], key: (T) -> String) -> [T] {
+        var out = old.filter { o in !removed.contains(key(o)) && !new.contains { key($0) == key(o) } }
+        out.append(contentsOf: new)
+        return out
+    }
+
+    func machineName(_ id: String?) -> String {
+        guard let id else { return "" }
+        return machines.first { $0.machineId == id }?.machineName ?? String(id.prefix(12))
+    }
+
+    /// A project as the owner knows it (工单 #50): the name they gave it, else its id.
+    func projectTitle(_ machineId: String?, _ projectId: String?) -> String {
+        let p = projects.first { $0.machineId == machineId && $0.projectId == projectId }
+        let name = (p?.name ?? "").trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? (projectId ?? "") : name
+    }
+
+    /// The home page's three groups (as the Android Sessions tab): waiting on the owner, at work, and the rest of the
+    /// recent ones; archived ones are not on it. Each newest first.
+    var groups: (needsYou: [Session], working: [Session], recent: [Session]) {
+        let live = sessions.values.filter { $0.state != SessionStatus.archived }
+            .sorted { ($0.updatedAt ?? "") > ($1.updatedAt ?? "") }
+        let needs = live.filter(Self.needsYou)
+        let working = live.filter { !Self.needsYou($0) && Self.atWork($0) }
+        let recent = live.filter { !Self.needsYou($0) && !Self.atWork($0) }
+        return (needs, working, recent)
+    }
+
+    static func needsYou(_ s: Session) -> Bool {
+        s.state == SessionStatus.waitingInput || s.progress?.pendingQuestion != nil || s.state == SessionStatus.crashed
+    }
+
+    static func atWork(_ s: Session) -> Bool {
+        [SessionStatus.queued, SessionStatus.preparing, SessionStatus.running].contains(s.state)
+    }
+}
+
+/// A session's state in a word, as the Android app says it.
+func stateWord(_ s: Session) -> String {
+    switch s.state {
+    case SessionStatus.queued: return t("Queued", "排队中")
+    case SessionStatus.preparing: return t("Preparing", "准备中")
+    case SessionStatus.running: return t("Working", "进行中")
+    case SessionStatus.idle: return t("Done", "已完成")
+    case SessionStatus.waitingInput: return t("Needs you", "等你回答")
+    case SessionStatus.crashed: return t("Failed", "失败")
+    case SessionStatus.archived: return t("Archived", "已归档")
+    default: return t("State unknown", "状态未知")
+    }
+}
+
+/// "3 分钟前": how long ago an RFC 3339 time was, in a few words.
+func agoText(_ rfc3339: String?, now: Date = Date()) -> String {
+    guard let s = rfc3339, let d = parseTime(s) else { return "" }
+    let secs = max(0, Int(now.timeIntervalSince(d)))
+    switch secs {
+    case ..<60: return t("just now", "刚刚")
+    case ..<3600: return t("\(secs / 60) min ago", "\(secs / 60) 分钟前")
+    case ..<86400: return t("\(secs / 3600) h ago", "\(secs / 3600) 小时前")
+    default: return t("\(secs / 86400) d ago", "\(secs / 86400) 天前")
+    }
+}
+
+func parseTime(_ s: String) -> Date? {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = f.date(from: s) { return d }
+    f.formatOptions = [.withInternetDateTime]
+    return f.date(from: s)
+}

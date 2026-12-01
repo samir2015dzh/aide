@@ -1,0 +1,74 @@
+import SwiftUI
+
+/// The home page's sessions (as the Android Sessions tab): waiting on you, at work, and the recent ones, each with its
+/// title, project, machine, state and when it last changed.
+struct SessionsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let g = model.world.groups
+        NavigationStack {
+            List {
+                if !model.world.status.isConnected {
+                    Section {
+                        Label(t("Not connected to your server: reconnecting…", "没连上你的服务器：正在重连…"), systemImage: "wifi.exclamationmark")
+                            .foregroundStyle(Fluent.warning)
+                    }
+                }
+                if g.needsYou.isEmpty && g.working.isEmpty && g.recent.isEmpty {
+                    Section {
+                        Text(t("No sessions yet. Work you send to your machines shows up here.", "还没有会话。派给机器的活会出现在这里。"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                group(t("Needs you", "需要你"), g.needsYou)
+                group(t("Working", "进行中"), g.working)
+                group(t("Recent", "最近"), g.recent)
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(t("Sessions", "会话"))
+        }
+    }
+
+    @ViewBuilder
+    private func group(_ title: String, _ sessions: [Session]) -> some View {
+        if !sessions.isEmpty {
+            Section(title) {
+                ForEach(sessions) { s in SessionRow(s: s, world: model.world) }
+            }
+        }
+    }
+}
+
+struct SessionRow: View {
+    let s: Session
+    let world: World
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title).font(.body.weight(.semibold)).lineLimit(1)
+                Spacer()
+                Text(agoText(s.updatedAt)).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                Text(stateWord(s)).font(.caption.weight(.medium)).foregroundStyle(color)
+                Text("·").foregroundStyle(.secondary)
+                Text("\(world.projectTitle(s.machineId, s.projectId)) · \(world.machineName(s.machineId))")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var title: String {
+        let t0 = (s.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t0.isEmpty ? t("Untitled", "未命名") : t0
+    }
+
+    private var color: Color {
+        if World.needsYou(s) { return s.state == SessionStatus.crashed ? Fluent.danger : Fluent.warning }
+        if World.atWork(s) { return Fluent.accent }
+        return .secondary
+    }
+}
