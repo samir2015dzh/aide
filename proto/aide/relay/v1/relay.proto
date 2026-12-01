@@ -860,6 +860,10 @@ message WakeLinkResponse {
   // What is wrong with the url or authorization given: the owner sees it
   // too, and can't approve until it is put right.
   repeated WakeProblem problems = 3;
+  // An https page on the relay that opens link in the Aide app (工单 #228):
+  // where link is aide://…, a page any chat makes a link of; empty when it
+  // is link itself.
+  string page = 4;
 }
 
 // SealedMessage is an inbox.v1.SignedMessage HPKE-sealed to its inbox's key

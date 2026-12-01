@@ -5772,7 +5772,11 @@ type WakeLinkResponse struct {
 	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	// What is wrong with the url or authorization given: the owner sees it
 	// too, and can't approve until it is put right.
-	Problems      []*WakeProblem `protobuf:"bytes,3,rep,name=problems,proto3" json:"problems,omitempty"`
+	Problems []*WakeProblem `protobuf:"bytes,3,rep,name=problems,proto3" json:"problems,omitempty"`
+	// An https page on the relay that opens link in the Aide app (工单 #228):
+	// where link is aide://…, a page any chat makes a link of; empty when it
+	// is link itself.
+	Page          string `protobuf:"bytes,4,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5826,6 +5830,13 @@ func (x *WakeLinkResponse) GetProblems() []*WakeProblem {
 		return x.Problems
 	}
 	return nil
+}
+
+func (x *WakeLinkResponse) GetPage() string {
+	if x != nil {
+		return x.Page
+	}
+	return ""
 }
 
 // SealedMessage is an inbox.v1.SignedMessage HPKE-sealed to its inbox's key
@@ -7333,12 +7344,13 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\x0fWakeLinkRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12$\n" +
-	"\rauthorization\x18\x03 \x01(\tR\rauthorization\"\x99\x01\n" +
+	"\rauthorization\x18\x03 \x01(\tR\rauthorization\"\xad\x01\n" +
 	"\x10WakeLinkResponse\x12\x12\n" +
 	"\x04link\x18\x01 \x01(\tR\x04link\x129\n" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x126\n" +
-	"\bproblems\x18\x03 \x03(\v2\x1a.aide.relay.v1.WakeProblemR\bproblems\"\xcf\x01\n" +
+	"\bproblems\x18\x03 \x03(\v2\x1a.aide.relay.v1.WakeProblemR\bproblems\x12\x12\n" +
+	"\x04page\x18\x04 \x01(\tR\x04page\"\xcf\x01\n" +
 	"\rSealedMessage\x12\x14\n" +
 	"\x05inbox\x18\x01 \x01(\tR\x05inbox\x12\x1d\n" +
 	"\n" +

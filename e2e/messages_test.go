@@ -1386,14 +1386,25 @@ func TestWakeRequest(t *testing.T) {
 	r := run(t, hermes, 30*time.Second, aide, "message", "wake", "--url", endpoint.URL+"/aide/doorbell", "--authorization-file", keyFile, "-o", "json")
 	var asked struct {
 		Wake struct {
-			Link     string
-			Problems []string
+			Link, Page string
+			Problems   []string
 		}
 		TellOwner string `json:"tell_owner"`
 	}
 	json.Unmarshal([]byte(r.stdout), &asked)
-	if r.code != 0 || asked.Wake.Link == "" || len(asked.Wake.Problems) != 0 || !strings.Contains(asked.TellOwner, "approve") {
+	if r.code != 0 || asked.Wake.Link == "" || asked.Wake.Page == "" || len(asked.Wake.Problems) != 0 ||
+		!strings.Contains(asked.TellOwner, "approve") || !strings.Contains(asked.TellOwner, asked.Wake.Page) {
 		t.Fatalf("message wake: %+v", r)
+	}
+	// The relay's page, a link any chat makes clickable, opens the app's link.
+	if res, err := http.Get(asked.Wake.Page); err != nil || res.StatusCode != 200 {
+		t.Fatalf("the wake page: %v %v", res, err)
+	} else {
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(b), asked.Wake.Link) || !strings.Contains(string(b), "需要你") {
+			t.Fatalf("the wake page: %s", b)
+		}
 	}
 	// It waits in the owner's apps: the webhook as given, the key masked.
 	hermesID := contactAddress(t, w, w.cliEnv, "hermes")

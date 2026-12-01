@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -169,3 +171,40 @@ func (g *Gateway) localWebhooks() bool { return !isSafeTransport(g.cfg.WebhookCl
 // linkAAD seals the key an agent gave with its wake link, until the owner
 // sets the doorbell up.
 func linkAAD(codeHash string) []byte { return []byte(legacy.MCPDoorbell + "request\x00" + codeHash) }
+
+// wakeCodeRE is a wake link's code: 15 random bytes in lower-case base32.
+var wakeCodeRE = regexp.MustCompile(`^[a-z2-7]{24}$`)
+
+// handleWakePage is the relay's page for a wake link (工单 #228): a chat
+// makes a link of https, never of aide://, so the agent gives this one.
+// It opens aide://wake?code=… in the Aide app, on a computer or a phone,
+// and says the request waits in the app too. It reads nothing: the code
+// works only for the owner's own devices, once.
+func (g *Gateway) handleWakePage(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if !wakeCodeRE.MatchString(code) {
+		http.NotFound(w, r)
+		return
+	}
+	app := "aide://wake?code=" + code
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+	fmt.Fprintf(w, wakePage, app, app)
+}
+
+const wakePage = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>在 Aide 中设置门铃 · Set up a doorbell in Aide</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1.25rem;color:#222}
+a.btn{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;border-radius:.6rem;background:#2563eb;color:#fff;text-decoration:none;font-weight:600}
+p{margin:.4rem 0}.en{color:#666;font-size:.9rem}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}.en{color:#aaa}}</style></head>
+<body><h1>在 Aide 中设置门铃</h1>
+<p>一个 agent 请你批准它的门铃：有新消息时，Aide 叫醒它。</p>
+<a class="btn" href="%s">在 Aide 中打开</a>
+<p>这个请求也已经出现在你的 Aide App「需要你」里，在那里点开也一样。链接只能用一次，30 分钟内有效。</p>
+<p class="en">An agent asks you to approve its doorbell. <a href="%s">Open it in Aide</a>; it also waits in your Aide app, under Needs You.</p>
+<script>setTimeout(function(){location.href=document.querySelector("a.btn").href},300)</script>
+</body></html>
+`

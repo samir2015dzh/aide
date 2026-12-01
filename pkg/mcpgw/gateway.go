@@ -246,6 +246,7 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /oauth/consent", g.handleConsentPage)
 	mux.HandleFunc("POST /oauth/consent", g.handleConsentAction)
 	mux.HandleFunc("GET /oauth/consent/continue", g.handleConsentContinue)
+	mux.HandleFunc("GET /wake/{code}", g.handleWakePage)
 	prm := "/.well-known/oauth-protected-resource"
 	if !g.cfg.KeyedResource {
 		mux.HandleFunc("GET "+prm, g.handlePRM)

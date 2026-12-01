@@ -2,6 +2,7 @@ package mcpgw
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -898,12 +899,16 @@ func (g *Gateway) WakeLink(ctx context.Context, ownerID, inbox, name, webhook, a
 	if err := g.doorbells.PutWakeLink(ctx, l); err != nil {
 		return nil, err
 	}
-	// Without a console page, the link opens the Aide app on the owner's computer.
-	link := "aide://wake?code=" + code
+	// Without a console page, the link opens the Aide app on the owner's
+	// computer or phone; the relay's page opens it from a chat, which makes
+	// no link of aide:// (工单 #228).
+	link, page := "aide://wake?code="+code, ""
 	if g.cfg.WakePage != "" {
 		link = g.cfg.WakePage + code
+	} else if strings.HasPrefix(g.cfg.Issuer, "https://") || g.localWebhooks() {
+		page = strings.TrimSuffix(g.cfg.Issuer, "/") + "/wake/" + code
 	}
-	return &relayv1.WakeLinkResponse{Link: link, ExpiresAt: timestamppb.New(expires), Problems: problems}, nil
+	return &relayv1.WakeLinkResponse{Link: link, ExpiresAt: timestamppb.New(expires), Problems: problems, Page: page}, nil
 }
 
 func hasProblem(ps []*relayv1.WakeProblem, field string) bool {
@@ -1120,6 +1125,9 @@ func (g *Gateway) wakeTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		return docResult(failure(1, "internal", err.Error(), "", true)), nil
 	}
 	wake := map[string]any{"link": res.Link, "expires_at": res.ExpiresAt.AsTime().UTC().Format(time.RFC3339)}
+	if res.Page != "" {
+		wake["page"] = res.Page
+	}
 	if len(res.Problems) > 0 {
 		var ps []string
 		for _, p := range res.Problems {
@@ -1127,7 +1135,7 @@ func (g *Gateway) wakeTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		}
 		wake["problems"] = ps
 	}
-	out := map[string]any{"ok": true, "exit_code": 0, "error": nil, "wake": wake, "tell_owner": WakeTell(res.Link, strings.TrimSpace(args.URL) != "")}
+	out := map[string]any{"ok": true, "exit_code": 0, "error": nil, "wake": wake, "tell_owner": WakeTell(cmp.Or(res.Page, res.Link), strings.TrimSpace(args.URL) != "")}
 	if name != "" {
 		out["as"] = name
 	}
@@ -1141,8 +1149,8 @@ func (g *Gateway) wakeTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 // the owner only approves it.
 func WakeTell(link string, given bool) string {
 	where := "signed in to Aide"
-	if strings.HasPrefix(link, "aide://") {
-		where = "in the Aide app"
+	if strings.HasPrefix(link, "aide://") || strings.Contains(link, "/wake/") {
+		where = "on a device with the Aide app"
 	}
 	what := "paste the webhook's URL and key there"
 	if given {

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1487,13 +1488,16 @@ Done = the owner sends a real message from the Aide app and you pick it up and r
 			if err != nil {
 				return err
 			}
-			tell := wakeTell(res.Link, strings.TrimSpace(webhook) != "")
+			tell := wakeTell(cmp.Or(res.Page, res.Link), strings.TrimSpace(webhook) != "")
 			var problems []string
 			for _, p := range res.Problems {
 				problems = append(problems, p.Message)
 			}
 			if a.output == "json" {
 				w := object{{"link", res.Link}, {"expires_at", timeJSON(res.ExpiresAt.AsTime())}}
+				if res.Page != "" {
+					w = append(w, field{"page", res.Page})
+				}
 				if len(problems) > 0 {
 					w = append(w, field{"problems", problems})
 				}
@@ -1516,8 +1520,8 @@ Done = the owner sends a real message from the Aide app and you pick it up and r
 // owner's Aide apps too (工单 #228); given, the owner only approves it.
 func wakeTell(link string, given bool) string {
 	where := "signed in to Aide"
-	if strings.HasPrefix(link, "aide://") {
-		where = "in the Aide app"
+	if strings.HasPrefix(link, "aide://") || strings.Contains(link, "/wake/") {
+		where = "on a device with the Aide app"
 	}
 	what := "paste the webhook's URL and key there"
 	if given {
