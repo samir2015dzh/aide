@@ -14,3 +14,19 @@ export interface DeviceKey {
   spki(): Uint8Array;
   sign(message: Uint8Array): Promise<Uint8Array>;
 }
+
+/** An ephemeral X25519 key for one TLS handshake: its public half (32 bytes), and the secret shared with a peer's. */
+export interface KeyShare {
+  publicKey(): Uint8Array;
+  shared(peer: Uint8Array): Promise<Uint8Array>;
+}
+
+/** What TLS 1.3 needs besides Crypto (the machine tunnel, PORT-SPEC §2.4): X25519, HMAC-SHA256, AES-128-GCM. */
+export interface TlsCrypto extends Crypto {
+  x25519(): Promise<KeyShare>;
+  hmacSha256(key: Uint8Array, data: Uint8Array): Promise<Uint8Array>;
+  /** AES-GCM with a 12-byte nonce: the ciphertext with its 16-byte tag after it. */
+  aesGcmSeal(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array>;
+  /** Opens what aesGcmSeal sealed; rejects when the tag does not match. */
+  aesGcmOpen(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, sealed: Uint8Array): Promise<Uint8Array>;
+}

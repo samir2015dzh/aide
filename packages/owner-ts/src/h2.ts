@@ -6,12 +6,8 @@
 import { concat, utf8 } from "./bytes";
 import { Header, HpackDecoder, hpackEncode } from "./hpack";
 import { ByteQueue } from "./stream";
-import type { Sink } from "./stream";
+import type { Sink, Source } from "./stream";
 
-/** Where an HTTP/2 connection's bytes come from (a yamux stream, a TLS connection). */
-export interface Source {
-  read(n: number): Promise<Uint8Array>;
-}
 
 const DATA = 0;
 const HEADERS = 1;

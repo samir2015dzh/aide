@@ -3,6 +3,11 @@
 
 import { concat } from "./bytes";
 
+/** Where bytes come from, in exact lengths (a yamux stream, a TLS connection). */
+export interface Source {
+  read(n: number): Promise<Uint8Array>;
+}
+
 /** Where bytes go out (a WebSocket, a yamux stream). */
 export interface Sink {
   write(b: Uint8Array): Promise<void>;

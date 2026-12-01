@@ -3,7 +3,7 @@
 // opens is reset.
 
 import { ByteQueue } from "./stream";
-import type { Sink } from "./stream";
+import type { Sink, Source } from "./stream";
 
 const TYPE_DATA = 0;
 const TYPE_WINDOW = 1;
@@ -40,7 +40,7 @@ class Pending {
 }
 
 /** One stream: bytes in (read, readSome) and out (write), closed by either side. */
-export class YamuxStream implements Sink {
+export class YamuxStream implements Sink, Source {
   readonly id: number;
   private session: YamuxSession;
   readonly incoming: ByteQueue = new ByteQueue();

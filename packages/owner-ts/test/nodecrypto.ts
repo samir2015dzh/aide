@@ -1,8 +1,8 @@
 // The Crypto the tests use: Node's own (the app has HarmonyOS's).
-import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from "node:crypto";
-import type { Crypto, DeviceKey } from "../src/crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
+import type { Crypto, DeviceKey, KeyShare, TlsCrypto } from "../src/crypto";
 
-export const nodeCrypto: Crypto = {
+export const nodeCrypto: TlsCrypto = {
   async sha256(data) {
     return new Uint8Array(createHash("sha256").update(data).digest());
   },
@@ -12,6 +12,31 @@ export const nodeCrypto: Crypto = {
   },
   random(n) {
     return new Uint8Array(randomBytes(n));
+  },
+  async x25519(): Promise<KeyShare> {
+    const { publicKey, privateKey } = generateKeyPairSync("x25519");
+    const raw = new Uint8Array(publicKey.export({ format: "der", type: "spki" })).subarray(12);
+    return {
+      publicKey: () => raw,
+      async shared(peer) {
+        const der = Buffer.concat([Buffer.from("302a300506032b656e032100", "hex"), Buffer.from(peer)]);
+        return new Uint8Array(diffieHellman({ privateKey, publicKey: createPublicKey({ key: der, format: "der", type: "spki" }) }));
+      },
+    };
+  },
+  async hmacSha256(key, data) {
+    return new Uint8Array(createHmac("sha256", key).update(data).digest());
+  },
+  async aesGcmSeal(key, nonce, aad, plaintext) {
+    const c = createCipheriv("aes-128-gcm", key, nonce);
+    c.setAAD(aad);
+    return new Uint8Array(Buffer.concat([c.update(plaintext), c.final(), c.getAuthTag()]));
+  },
+  async aesGcmOpen(key, nonce, aad, sealed) {
+    const d = createDecipheriv("aes-128-gcm", key, nonce);
+    d.setAAD(aad);
+    d.setAuthTag(sealed.subarray(sealed.length - 16));
+    return new Uint8Array(Buffer.concat([d.update(sealed.subarray(0, sealed.length - 16)), d.final()]));
   },
 };
 
