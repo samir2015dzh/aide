@@ -58,7 +58,8 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(model).toHaveClass(/\bchip\b/);
   await expect(perm).toHaveClass(/\bchip\b/);
   await model.click();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+  // One row a model (and 保持不变 where the session names none it runs).
+  await expect(page.getByRole("menuitemradio", { name: /^DeepSeek · / })).toHaveCount(2);
   await expect(page.getByRole("menuitemradio", { name: /· (high|low|高|低)/ })).toHaveCount(0);
   await page.getByRole("menuitemradio", { name: "DeepSeek · DeepSeek V4" }).click();
   const effort = page.getByRole("button", { name: "推理强度", exact: true });
