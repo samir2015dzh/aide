@@ -1,4 +1,16 @@
 {
+  "0.2.24": {
+      "improvements": [
+          "Agent-level auto warm-up (Claude, Antigravity, Codex): leave it on in Agent settings and a tiny conversation opens the new window the moment the 5-hour or weekly quota refreshes; daily scheduled times work too. Every warm-up lands in the session ledger, so its cost stays visible.",
+          "Android Agent settings gained the missing defaults: default model, default effort and default mode are now editable on the phone, sharing the same settings as the desktop.",
+          "A desktop and Android UI pass: DSH and native session pages unified, multi-machine projects on the overview collapse, and narrow windows with several machines stay usable."
+      ],
+      "fixes": [
+          "Home machine-filter counts and the Bot page conversation counts no longer include archived sessions; the numbers now match the lists.",
+          "The 'Assigned by other agents' group is collapsed by default with a count, so it no longer grows the page without bound.",
+          "Android error prompts no longer surface raw framework exception text; they show a short human-readable line and keep the detail in the logs."
+      ]
+  },
   "0.2.23": {
       "improvements": [
           "Antigravity conversations can fork from any turn: natively when the backend offers it, otherwise rebuilt from context and honestly labelled. Your own messages can be edited in place and resent on a new branch, on desktop and Android.",
