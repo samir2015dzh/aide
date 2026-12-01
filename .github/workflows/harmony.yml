@@ -1,0 +1,62 @@
+name: harmony
+# The HarmonyOS app's side (工单 #232 P4, route R1: the owner role rewritten in ArkTS, packages/owner-ts): its tests
+# against the Go relay, machines and TLS peer this repository builds, the generated message classes kept current, and
+# HarmonyOS's own ArkTS checker over the code (the public OpenHarmony SDK, no login: its ets part, cached). Runs when
+# that code, the protos or the Go it speaks with change; run it by hand for anything else.
+on:
+  pull_request:
+    paths:
+      - packages/owner-ts/**
+      - apps/harmony/**
+      - proto/**
+      - pkg/identity/**
+      - pkg/transport/**
+      - .github/workflows/harmony.yml
+  workflow_dispatch:
+concurrency:
+  group: harmony-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  OHOS_SDK_URL: https://repo.huaweicloud.com/openharmony/os/5.0.0-Release/ohos-sdk-windows_linux-public.tar.gz
+  OHOS_SDK_ETS: ets-linux-x64-5.0.0.71-Release.zip
+jobs:
+  owner-ts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: generated message classes are current
+        run: |
+          go run ./packages/owner-ts/tools/protogen
+          git diff --exit-code -- packages/owner-ts/src/gen packages/owner-ts/test/registry.ts
+      - name: tests (against the Go relay, machines and TLS peer)
+        working-directory: packages/owner-ts
+        run: npm test
+  arkts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/ohos-sdk/ets
+          key: ohos-sdk-${{ env.OHOS_SDK_ETS }}
+      # 2.6 GB, once per cache: only its ets part (the ArkTS checker, the API and component declarations) is kept.
+      - name: the OpenHarmony SDK (ets)
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/ohos-sdk && cd ~/ohos-sdk
+          curl -fsSL --retry 3 "$OHOS_SDK_URL" | tar -xz --wildcards --no-anchored "linux/$OHOS_SDK_ETS"
+          unzip -q "$(find . -name "$OHOS_SDK_ETS" | head -1)"
+          find . -name "$OHOS_SDK_ETS" -delete
+          test -d ets/build-tools/ets-loader
+      - name: ArkTS check (packages/owner-ts)
+        run: ARKTS_SDK=~/ohos-sdk/ets node packages/owner-ts/tools/arkts-lint.cjs packages/owner-ts/src
