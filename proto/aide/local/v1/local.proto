@@ -264,6 +264,8 @@ service LocalService {
   rpc StopRoom(RoomRef) returns (aide.machine.v1.Room);
   rpc MarkRoomSeen(RoomRef) returns (aide.machine.v1.Room);
   rpc DeleteRoom(RoomRef) returns (aide.machine.v1.DeleteRoomResponse);
+  // The owner's message that reached nobody, taken back (工单 #233).
+  rpc DeleteRoomMessage(RoomMessageRef) returns (aide.machine.v1.DeleteRoomMessageResponse);
   // Whether the members picked for a room can be reached now, asked for
   // real (工单 #159): the coding agents on their own machines, the personal
   // agents on the machine CreateRoom would pick as host. A machine that
@@ -1798,6 +1800,8 @@ message PostRoomMessageRequest {
   string idempotency_key = 4;
   repeated string mentions = 5;
   bool light_chat = 6;
+  // The owner's earlier message to send again in its place (工单 #233; machine.v1 PostRoomMessageRequest.resend_of).
+  string resend_of = 7;
 }
 
 message ListRoomsRequest {}
@@ -1822,6 +1826,12 @@ message UpdateRoomRequest {
 message RoomRef {
   string machine_id = 1;
   string room_id = 2;
+}
+
+message RoomMessageRef {
+  string machine_id = 1;
+  string room_id = 2;
+  string message_id = 3;
 }
 
 message SearchAntigravitySessionsRequest {

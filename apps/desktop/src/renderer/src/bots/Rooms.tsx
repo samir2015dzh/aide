@@ -198,7 +198,7 @@ function Claimed({ at, claimed }: { at: Date; claimed: Date | undefined }) {
   return <em title={t("rooms.shadowClaimedTip")}>· {t("rooms.shadowClaimed", { when: listTime(claimed, now) })}</em>;
 }
 
-export function RoomTimeline({ room, msgs, handOn, resend }: { room: Room; msgs: RoomMessage[]; handOn?: (to: string, m: RoomMessage) => void; resend?: (m: RoomMessage) => void }) {
+export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Room; msgs: RoomMessage[]; handOn?: (to: string, m: RoomMessage) => void; resend?: (m: RoomMessage) => void; remove?: (m: RoomMessage) => void }) {
   const st = useStore();
   const { t } = useTranslation("common");
   const now = useNow(30_000);
@@ -232,8 +232,10 @@ export function RoomTimeline({ room, msgs, handOn, resend }: { room: Room; msgs:
         const replyTarget = m.inReplyTo ? byId.get(m.inReplyTo) : undefined;
         // 轻聊 on both sides of a light exchange — the owner's message and the answer to it — not on some only (工单 #140 P27).
         const light = m.lightChat || (!!m.inReplyTo && !!byId.get(m.inReplyTo)?.lightChat);
-        // One of the owner's that reached nobody it was for is marked failed above, and sent again from here (工单 #139 P02).
+        // One of the owner's that reached nobody it was for is marked failed above, and sent again in its place from here
+        // (工单 #139 P02, #233); one that reached nobody can be taken back too, never left hanging (工单 #233).
         const resendable = mine && !!resend && m.deliveries.some((d) => d.state === RoomDeliveryState.FAILED);
+        const removable = failed && !!remove;
         return (
           <Fragment key={m.messageId}>
             <TimeLine at={atDate} previous={previous} />
@@ -275,6 +277,12 @@ export function RoomTimeline({ room, msgs, handOn, resend }: { room: Room; msgs:
                 <button className="link chat-state" onClick={() => resend!(m)}>
                   <Icon name="retry" className="sm" />
                   {t("rooms.resend")}
+                </button>
+              )}
+              {removable && (
+                <button className="link chat-state" onClick={() => remove!(m)}>
+                  <Icon name="trash" className="sm" />
+                  {t("rooms.deleteMsg")}
                 </button>
               )}
               {!mine && m.deliveries.length > 0 && <span className="chat-state">{t("rooms.handedOn", { names: m.deliveries.map((d) => nameOf(d.botKey)).join("、") })}</span>}
@@ -375,6 +383,30 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
       setState({ kind: "error", text: errorText(err), retry: () => void send(override) });
     }
   };
+  // Sent again in its place (工单 #233): the same message comes back at the end, delivered or failed anew in words.
+  const resendMsg = async (m: RoomMessage) => {
+    if (state.kind === "sending") return;
+    setState({ kind: "sending" });
+    try {
+      const again = await local.postRoomMessage({ machineId, roomId, text: m.text, mentions: m.mentions, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat, resendOf: m.messageId });
+      setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
+      setState({ kind: "idle" });
+      read();
+    } catch (err) {
+      setState({ kind: "error", text: errorText(err), retry: () => void resendMsg(m) });
+    }
+  };
+  // Taken back, once confirmed (工单 #233): only one that reached nobody.
+  const removeMsg = (m: RoomMessage) =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("rooms.deleteMsgTitle"),
+        message: t("rooms.deleteMsgMessage"),
+        button: t("rooms.deleteMsg"),
+        run: () => local.deleteRoomMessage({ machineId, roomId, messageId: m.messageId }).then(() => setMsgs((x) => x.filter((y) => y.messageId !== m.messageId))),
+      },
+    });
   const woken = mentions.length > 0 ? mentions : table && room.members[0] ? [room.members[0].botKey] : [];
   const names = (keys: string[]) => keys.map((k) => room.members.find((x) => x.botKey === k)?.name ?? k).join("、");
   const finishRename = (keep: boolean) => {
@@ -453,7 +485,8 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             room={room}
             msgs={msgs}
             handOn={shadow ? undefined : (to, m) => void send({ text: t("rooms.handOnText", { from: m.fromName, text: m.text }), mentions: [to] })}
-            resend={shadow ? undefined : (m) => void send({ text: m.text, mentions: m.mentions })}
+            resend={shadow ? undefined : (m) => void resendMsg(m)}
+            remove={shadow ? undefined : removeMsg}
           />
           {/* Replies that wait for the host to come back (工单 #74): in the timeline, where they will come in. */}
           {waiting.count > 0 && <div className="room-sys" role="note">{t("rooms.waitingInline", { count: waiting.count })}</div>}

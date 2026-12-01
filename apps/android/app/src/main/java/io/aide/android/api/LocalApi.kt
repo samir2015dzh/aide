@@ -297,6 +297,13 @@ class LocalApi(port: Long, token: String) {
     suspend fun deleteRoom(machineId: String, roomId: String) {
         call<RoomRef, JsonElement>("DeleteRoom", RoomRef(machineId, roomId))
     }
+    /** The owner's message sent again in its place (工单 #233): the same message back, delivered or failed anew. */
+    suspend fun resendRoomMessage(machineId: String, roomId: String, m: RoomMessage, key: String): RoomMessage =
+        call("PostRoomMessage", PostRoomMessageRequest(machineId, roomId, m.text, key, m.mentions, m.lightChat, resendOf = m.messageId))
+    /** The owner's message that reached nobody, taken back (工单 #233). */
+    suspend fun deleteRoomMessage(machineId: String, roomId: String, messageId: String) {
+        call<RoomMessageRef, JsonElement>("DeleteRoomMessage", RoomMessageRef(machineId, roomId, messageId))
+    }
 
     /** Hands installing the DSH bridge plugin to DSH on the machine (工单 #59). */
     suspend fun installDSHBridge(machineId: String): InstallDSHBridgeResponse =

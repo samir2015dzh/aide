@@ -2269,7 +2269,7 @@ func oneShadowEach(rooms []*machinev1.Room) []*machinev1.Room {
 }
 
 func (o *Owner) PostRoomMessage(ctx context.Context, req *localv1.PostRoomMessageRequest) (*machinev1.RoomMessage, error) {
-	r := &machinev1.PostRoomMessageRequest{RoomId: req.RoomId, Text: req.Text, IdempotencyKey: req.IdempotencyKey, Mentions: req.Mentions, LightChat: req.LightChat}
+	r := &machinev1.PostRoomMessageRequest{RoomId: req.RoomId, Text: req.Text, IdempotencyKey: req.IdempotencyKey, Mentions: req.Mentions, LightChat: req.LightChat, ResendOf: req.ResendOf}
 	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.RoomMessage, error) { return l.PostRoomMessage(ctx, r) },
 		func(n *peer.Machine) (*machinev1.RoomMessage, error) { return n.Admin.PostRoomMessage(ctx, r) })
 }
@@ -2467,6 +2467,15 @@ func (o *Owner) DeleteRoom(ctx context.Context, req *localv1.RoomRef) (*machinev
 		return &machinev1.DeleteRoomResponse{}, l.DeleteRoom(req.RoomId)
 	}, func(n *peer.Machine) (*machinev1.DeleteRoomResponse, error) {
 		return n.Admin.DeleteRoom(ctx, &machinev1.DeleteRoomRequest{RoomId: req.RoomId})
+	})
+}
+
+// DeleteRoomMessage takes back the owner's message that reached nobody (工单 #233).
+func (o *Owner) DeleteRoomMessage(ctx context.Context, req *localv1.RoomMessageRef) (*machinev1.DeleteRoomMessageResponse, error) {
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.DeleteRoomMessageResponse, error) {
+		return &machinev1.DeleteRoomMessageResponse{}, l.DeleteRoomMessage(req.RoomId, req.MessageId)
+	}, func(n *peer.Machine) (*machinev1.DeleteRoomMessageResponse, error) {
+		return n.Admin.DeleteRoomMessage(ctx, &machinev1.DeleteRoomMessageRequest{RoomId: req.RoomId, MessageId: req.MessageId})
 	})
 }
 

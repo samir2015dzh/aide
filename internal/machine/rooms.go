@@ -150,6 +150,9 @@ func (b *roomBook) load(n *Machine) {
 				st.msgs = append(st.msgs, x)
 			}
 		}
+		if plainFailures(st) {
+			_ = b.save(st)
+		}
 		b.rooms[r.RoomId] = st
 	}
 	if raw, err := os.ReadFile(filepath.Join(b.dir, "links.json")); err == nil {
@@ -562,6 +565,9 @@ type wake struct {
 // room's turn anew (round 0, a chain of its own); the members it is for are
 // woken, the room's other personal agents get it for information.
 func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMessageRequest) (*machinev1.RoomMessage, error) {
+	if req.ResendOf != "" {
+		return n.resendRoomMessage(ctx, req)
+	}
 	text := strings.TrimSpace(req.Text)
 	if text == "" {
 		return nil, reason.New(connect.CodeInvalidArgument, "nothing_to_say", "nothing to say")
@@ -1600,4 +1606,11 @@ func (s *adminService) DeleteRoom(ctx context.Context, req *machinev1.DeleteRoom
 		return nil, err
 	}
 	return &machinev1.DeleteRoomResponse{}, s.n.DeleteRoom(req.RoomId)
+}
+
+func (s *adminService) DeleteRoomMessage(ctx context.Context, req *machinev1.DeleteRoomMessageRequest) (*machinev1.DeleteRoomMessageResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return &machinev1.DeleteRoomMessageResponse{}, s.n.DeleteRoomMessage(req.RoomId, req.MessageId)
 }

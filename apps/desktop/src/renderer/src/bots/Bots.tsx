@@ -1066,18 +1066,32 @@ function DirectChat({ b }: { b: Bot }) {
       setState({ kind: "error", text: errorText(err), retry: () => void send() });
     }
   };
-  // A message that reached nobody, sent again as it was (工单 #139 P02): a new message, the failed one kept as it went.
+  // A message that reached nobody, sent again in its place (工单 #233; #139 P02 posted a copy and left it failed for good):
+  // the same message comes back at the end, delivered or failed anew in words.
   const resend = async (m: RoomMessage) => {
     if (!room || state.kind === "sending") return;
     setState({ kind: "sending" });
     try {
-      const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat });
+      const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat, resendOf: m.messageId });
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId)));
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });
     } catch (err) {
       setState({ kind: "error", text: errorText(err), retry: () => void resend(m) });
     }
+  };
+  // One that reached nobody, taken back once confirmed (工单 #233): it no longer hangs in the conversation.
+  const removeMsg = (m: RoomMessage) => {
+    if (!room) return;
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("rooms.deleteMsgTitle"),
+        message: t("rooms.deleteMsgMessage"),
+        button: t("rooms.deleteMsg"),
+        run: () => local.deleteRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, messageId: m.messageId }).then(() => setMsgs((x) => x.filter((y) => y.messageId !== m.messageId))),
+      },
+    });
   };
   const activeRoom = fresh ?? room;
   // A conversation by its own title and when it last had news (工单 #202), not by its agent's name they all have.
@@ -1242,7 +1256,7 @@ function DirectChat({ b }: { b: Bot }) {
       <div className="bot-stream chat-log" role="log" aria-label={t("bots.chat")}>
         {error && <div className="bot-empty warn" role="alert">{error}</div>}
         {!error && activeRoom && msgs.length === 0 && <div className="bot-empty">{t("bots.chatEmpty", { name: b.name })}</div>}
-        {activeRoom && <RoomTimeline room={activeRoom} msgs={msgs} resend={(m) => void resend(m)} />}
+        {activeRoom && <RoomTimeline room={activeRoom} msgs={msgs} resend={(m) => void resend(m)} remove={removeMsg} />}
       </div>
       <p className="bot-mode-note">{t(light ? "rooms.lightHint" : "rooms.taskModeHint")}</p>
       <Composer value={text} onChange={setText} onSend={() => void send()} placeholder={t("composer.placeholder", { name: b.name })} state={state} disabled={!room || !!cant} why={why} />

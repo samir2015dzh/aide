@@ -641,3 +641,7 @@ func (l *Local) StopRoom(ctx context.Context, id string) (*machinev1.Room, error
 func (l *Local) MarkRoomSeen(id string) (*machinev1.Room, error) { return l.n.MarkRoomSeen(id) }
 
 func (l *Local) DeleteRoom(id string) error { return l.n.DeleteRoom(id) }
+
+func (l *Local) DeleteRoomMessage(roomID, messageID string) error {
+	return l.n.DeleteRoomMessage(roomID, messageID)
+}

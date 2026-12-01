@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -260,11 +261,25 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                 val byId = msgs.associateBy { it.messageId }
                 // A time line before the first message and after a pause (工单 #132 P28), as the session page's.
                 val lines = timeLines(msgs, Instant.now())
-                // One of the owner's that reached nobody, sent again as it was: its text and whom it named (工单 #139 P02).
-                val resend: (RoomMessage) -> Unit = { m -> scope.launch { model.postRoomMessage(r, m.text, UUID.randomUUID().toString(), m.mentions, lightChat = mode == LIGHT)?.let { again -> msgs = msgs.filter { it.messageId != again.messageId } + again }; read() } }
+                // One of the owner's that did not reach someone, sent again in its place (工单 #233; #139 P02 posted a copy and
+                // left it failed): the same message back, at the end, as it went this time.
+                val resend: (RoomMessage) -> Unit = { m ->
+                    scope.launch {
+                        model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again -> msgs = msgs.filter { it.messageId != again.messageId } + again }
+                        read()
+                    }
+                }
+                // One that reached nobody, taken back (工单 #233): it no longer hangs in the room with nothing to do with it.
+                val delete: (RoomMessage) -> Unit = { m ->
+                    scope.launch {
+                        val why = model.deleteRoomMessage(r, m.messageId)
+                        if (why == null) msgs = msgs.filter { it.messageId != m.messageId } else model.say(why)
+                        read()
+                    }
+                }
                 msgs.forEach { m ->
                     lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
-                    item(key = "m-${m.messageId}", contentType = "chat") { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend) }
+                    item(key = "m-${m.messageId}", contentType = "chat") { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend, delete) }
                 }
                 if (waiting > 0) item(key = "waiting") {
                     Text(t("$waiting replies are on their way: they come in as soon as the machine keeping the room is back", "还有 $waiting 条回复在路上：负责房间的机器一上线就进房间"), style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
@@ -295,7 +310,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
 }
 
 @Composable
-private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo: RoomMessage?, nameOf: (String) -> String, openSession: (String) -> Unit, resend: (RoomMessage) -> Unit) {
+private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo: RoomMessage?, nameOf: (String) -> String, openSession: (String) -> Unit, resend: (RoomMessage) -> Unit, delete: (RoomMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (m.system) {
@@ -368,7 +383,7 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
         } else {
             MarkdownText(m.text, Modifier.fillMaxWidth().padding(vertical = 2.dp), color = if (m.late) aide.faint else MaterialTheme.colorScheme.onSurface)
         }
-        if (mine) OwnDeliveries(m, r.shadow, { nameOf(it) }) { resend(m) }
+        if (mine) OwnDeliveries(m, r.shadow, { nameOf(it) }, { resend(m) }, { delete(m) })
         if (!mine && !r.shadow && m.deliveries.isNotEmpty()) Text(t("handed on to ${m.deliveries.joinToString(", ") { nameOf(it.botKey) }}", "转交给 ${m.deliveries.joinToString("、") { nameOf(it.botKey) }}"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
         if (!mine && !r.shadow && member?.sessionId?.isNotEmpty() == true) PlainButton(onClick = { openSession(member.sessionId) }) { Text(t("Open its session", "打开它的会话")) }
         if (!r.shadow) m.asks.forEach { k ->
@@ -410,10 +425,11 @@ internal fun OwnBubble(text: String, failed: Boolean) {
 
 /**
  * What became of the owner's message for each it was for (the desktop's DeliveryLine): a failed or refused one with its
- * mark, in red when the message reached nobody; and, when one failed, sending it again from here (工单 #139 P02).
+ * mark, in red when the message reached nobody; and, when one failed, sending it again in its place from here (工单 #139
+ * P02, #233); when it reached nobody, taking it back (工单 #233), asked first.
  */
 @Composable
-internal fun OwnDeliveries(m: RoomMessage, shadow: Boolean, nameOf: (String) -> String, resend: () -> Unit) {
+internal fun OwnDeliveries(m: RoomMessage, shadow: Boolean, nameOf: (String) -> String, resend: () -> Unit, delete: (() -> Unit)? = null) {
     val failed = reachedNobody(m, shadow)
     m.deliveries.forEach { d ->
         val (words, bad) = deliveryWords(d.state, nameOf(d.botKey), d.reason, d.reminded, d.untaken)
@@ -426,11 +442,29 @@ internal fun OwnDeliveries(m: RoomMessage, shadow: Boolean, nameOf: (String) -> 
             Text(words, style = MaterialTheme.typography.labelSmall, color = color)
         }
     }
-    if (resendable(m, shadow)) PlainButton(onClick = resend, contentPadding = PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
-        Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp))
-        HSpace(4)
-        Text(t("Send again", "重发"))
+    val deletable = delete != null && failed
+    var asking by remember(m.messageId) { mutableStateOf(false) }
+    if (resendable(m, shadow) || deletable) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (resendable(m, shadow)) PlainButton(onClick = resend, contentPadding = PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
+            Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp))
+            HSpace(4)
+            Text(t("Send again", "重发"))
+        }
+        if (deletable) PlainButton(onClick = { asking = true }, contentPadding = PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
+            Icon(Icons.Filled.Delete, null, Modifier.size(14.dp))
+            HSpace(4)
+            Text(t("Delete message", "删除消息"))
+        }
     }
+    if (asking && delete != null) IosAlert(
+        onDismissRequest = { asking = false },
+        title = t("Delete this message?", "删除这条消息？"),
+        message = t("It reached nobody, so nobody loses it: it goes from the conversation.", "它谁都没送到，删了不影响任何人，只是从对话里去掉。"),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { asking = false },
+            AlertAction(t("Delete", "删除"), AlertRole.Destructive) { asking = false; delete() },
+        ),
+    )
 }
 
 @Composable

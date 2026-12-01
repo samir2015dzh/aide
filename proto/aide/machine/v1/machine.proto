@@ -918,6 +918,12 @@ service MachineAdminService {
   rpc DeleteRoom(DeleteRoomRequest) returns (DeleteRoomResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // Takes back the owner's message that reached nobody (工单 #233): its
+  // copies all failed or were refused, so nobody has it; it goes from the
+  // room, nothing is sent.
+  rpc DeleteRoomMessage(DeleteRoomMessageRequest) returns (DeleteRoomMessageResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // Whether the members picked for a room can be reached now (工单 #159),
   // asked for real, not read from the roster: a personal agent's grant
   // here, its inbox at the post office and whether anything takes its
@@ -2088,6 +2094,13 @@ message PostRoomMessageRequest {
   repeated string mentions = 4;
   // Lightweight chat path: minimal bounded context, fast direct reply (工单 #123).
   bool light_chat = 5;
+  // The owner's earlier message in this room to send again in its place
+  // (工单 #233): the members whose copies failed are woken again, each as it
+  // is now (not as it was when it failed), the failure goes from it, and it
+  // moves to the end of the room with this time. Its own text, mentions and
+  // light chat go again; the request's are not read. A machine from before
+  // the field posts the text as a new message.
+  string resend_of = 6;
 }
 
 message CreateRoomMember {
@@ -2133,6 +2146,13 @@ message DeleteRoomRequest {
 }
 
 message DeleteRoomResponse {}
+
+message DeleteRoomMessageRequest {
+  string room_id = 1;
+  string message_id = 2;
+}
+
+message DeleteRoomMessageResponse {}
 
 message CheckRoomMembersRequest {
   repeated CreateRoomMember members = 1;
