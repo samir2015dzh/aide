@@ -1,0 +1,9 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "aide",
+  "version": "0.0.1",
+  "description": "Aide for HarmonyOS NEXT (工单 #232 P4).",
+  "license": "",
+  "dependencies": {},
+  "devDependencies": {}
+}

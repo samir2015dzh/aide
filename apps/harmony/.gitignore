@@ -1,0 +1,10 @@
+# The owner role's sources, copied in from packages/owner-ts by scripts/sync-core.sh before a build.
+/entry/src/main/ets/core/
+/oh_modules/
+/entry/oh_modules/
+/.hvigor/
+/build/
+/entry/build/
+/local.properties
+/.idea/
+*.hap
