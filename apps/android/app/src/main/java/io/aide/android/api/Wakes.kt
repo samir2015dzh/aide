@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
     val problems: List<WakeProblem> = emptyList(),
     val requestedAt: String = "",
     val expiresAt: String = "",
+    val signingSecretHint: String = "",
 )
 
 @Serializable data class WakeRing(val at: String = "", val check: Boolean = false, val `as`: String = "", val status: Int = 0)
@@ -50,6 +51,7 @@ import kotlinx.serialization.Serializable
     val authorizationHint: String = "",
     val problems: List<WakeProblem> = emptyList(),
     val requestId: String = "",
+    val signingSecretHint: String = "",
 )
 @Serializable data class SetWakeRequest(
     val clientId: String = "",
@@ -59,6 +61,7 @@ import kotlinx.serialization.Serializable
     val authorization: String = "",
     val keep: Boolean = false,
     val requestId: String = "",
+    val signingSecret: String = "",
 )
 @Serializable data class SetWakeResponse(val wake: Wake? = null, val check: WakeCheck? = null, val signingSecret: String = "")
 

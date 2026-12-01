@@ -7568,6 +7568,7 @@ type WakeRequest struct {
 	Problems          []*WakeProblem         `protobuf:"bytes,6,rep,name=problems,proto3" json:"problems,omitempty"`
 	RequestedAt       *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=requested_at,json=requestedAt,proto3" json:"requested_at,omitempty"`
 	ExpiresAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	SigningSecretHint string                 `protobuf:"bytes,9,opt,name=signing_secret_hint,json=signingSecretHint,proto3" json:"signing_secret_hint,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -7656,6 +7657,13 @@ func (x *WakeRequest) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *WakeRequest) GetSigningSecretHint() string {
+	if x != nil {
+		return x.SigningSecretHint
+	}
+	return ""
 }
 
 type ListWakeRequestsRequest struct {
@@ -7839,6 +7847,7 @@ type SetWakeRequest struct {
 	Keep bool `protobuf:"varint,6,opt,name=keep,proto3" json:"keep,omitempty"`
 	// In place of the code (relay.v1.SetWakeRequest).
 	RequestId     string `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	SigningSecret string `protobuf:"bytes,8,opt,name=signing_secret,json=signingSecret,proto3" json:"signing_secret,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7918,6 +7927,13 @@ func (x *SetWakeRequest) GetKeep() bool {
 func (x *SetWakeRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SetWakeRequest) GetSigningSecret() string {
+	if x != nil {
+		return x.SigningSecret
 	}
 	return ""
 }
@@ -8236,6 +8252,7 @@ type OpenWakeLinkResponse struct {
 	AuthorizationHint string                 `protobuf:"bytes,5,opt,name=authorization_hint,json=authorizationHint,proto3" json:"authorization_hint,omitempty"`
 	Problems          []*WakeProblem         `protobuf:"bytes,6,rep,name=problems,proto3" json:"problems,omitempty"`
 	RequestId         string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	SigningSecretHint string                 `protobuf:"bytes,8,opt,name=signing_secret_hint,json=signingSecretHint,proto3" json:"signing_secret_hint,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -8315,6 +8332,13 @@ func (x *OpenWakeLinkResponse) GetProblems() []*WakeProblem {
 func (x *OpenWakeLinkResponse) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
+	}
+	return ""
+}
+
+func (x *OpenWakeLinkResponse) GetSigningSecretHint() string {
+	if x != nil {
+		return x.SigningSecretHint
 	}
 	return ""
 }
@@ -13893,7 +13917,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\vWakeProblem\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\xd0\x02\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\x80\x03\n" +
 	"\vWakeRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -13904,14 +13928,15 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\bproblems\x18\x06 \x03(\v2\x1a.aide.local.v1.WakeProblemR\bproblems\x12=\n" +
 	"\frequested_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vrequestedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x19\n" +
+	"expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12.\n" +
+	"\x13signing_secret_hint\x18\t \x01(\tR\x11signingSecretHint\"\x19\n" +
 	"\x17ListWakeRequestsRequest\"R\n" +
 	"\x18ListWakeRequestsResponse\x126\n" +
 	"\brequests\x18\x01 \x03(\v2\x1a.aide.local.v1.WakeRequestR\brequests\"/\n" +
 	"\x10ListWakesRequest\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\">\n" +
 	"\x11ListWakesResponse\x12)\n" +
-	"\x05wakes\x18\x01 \x03(\v2\x13.aide.local.v1.WakeR\x05wakes\"\xc0\x01\n" +
+	"\x05wakes\x18\x01 \x03(\v2\x13.aide.local.v1.WakeR\x05wakes\"\xe7\x01\n" +
 	"\x0eSetWakeRequest\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -13920,7 +13945,8 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\rauthorization\x18\x05 \x01(\tR\rauthorization\x12\x12\n" +
 	"\x04keep\x18\x06 \x01(\bR\x04keep\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tR\trequestId\"\x91\x01\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12%\n" +
+	"\x0esigning_secret\x18\b \x01(\tR\rsigningSecret\"\x91\x01\n" +
 	"\x0fSetWakeResponse\x12'\n" +
 	"\x04wake\x18\x01 \x01(\v2\x13.aide.local.v1.WakeR\x04wake\x12.\n" +
 	"\x05check\x18\x02 \x01(\v2\x18.aide.local.v1.WakeCheckR\x05check\x12%\n" +
@@ -13938,7 +13964,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x13OpenWakeLinkRequest\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x02 \x01(\tR\trequestId\"\x9a\x02\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"\xca\x02\n" +
 	"\x14OpenWakeLinkResponse\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -13948,7 +13974,8 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x12authorization_hint\x18\x05 \x01(\tR\x11authorizationHint\x126\n" +
 	"\bproblems\x18\x06 \x03(\v2\x1a.aide.local.v1.WakeProblemR\bproblems\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tR\trequestId\"t\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12.\n" +
+	"\x13signing_secret_hint\x18\b \x01(\tR\x11signingSecretHint\"t\n" +
 	"\n" +
 	"MachineAck\x12\x1d\n" +
 	"\n" +

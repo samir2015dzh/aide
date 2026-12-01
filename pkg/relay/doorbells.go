@@ -20,7 +20,7 @@ type Doorbells interface {
 	// WakeLink makes a one-time link for the owner to set up the doorbell
 	// of an agent's name, with the webhook and its key if the agent gave
 	// them (工单 #228).
-	WakeLink(ctx context.Context, ownerID, inbox, name, url, authorization string) (*relayv1.WakeLinkResponse, error)
+	WakeLink(ctx context.Context, ownerID, inbox, name, url, authorization, signingSecret string) (*relayv1.WakeLinkResponse, error)
 	ListWakes(ctx context.Context, ownerID, inbox string) ([]*relayv1.Wake, error)
 	SetWake(ctx context.Context, ownerID string, req *relayv1.SetWakeRequest) (*relayv1.SetWakeResponse, error)
 	CheckWake(ctx context.Context, ownerID, inbox, name string) (*relayv1.CheckWakeResponse, error)
@@ -136,5 +136,5 @@ func (m *messageService) WakeLink(ctx context.Context, req *relayv1.WakeLinkRequ
 	if d == nil {
 		return nil, errNoDoorbells
 	}
-	return d.WakeLink(ctx, p.t.ownerID, p.subject.ID, req.Name, req.Url, req.Authorization)
+	return d.WakeLink(ctx, p.t.ownerID, p.subject.ID, req.Name, req.Url, req.Authorization, req.SigningSecret)
 }

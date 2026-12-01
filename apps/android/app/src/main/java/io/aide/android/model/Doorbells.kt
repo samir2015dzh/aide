@@ -54,6 +54,7 @@ fun wakeProblemText(p: WakeProblem): String = when ("${p.field}.${p.code}") {
     "url.not_https" -> t("The address must start https:// (Aide rings webhooks only over TLS)", "地址必须以 https:// 开头（Aide 只通过 TLS 叫醒）")
     "url.private_address" -> t("Aide’s relay can’t reach this address: it is neither public nor on a tailnet (100.64.0.0/10)", "Aide 的中继访问不到这个地址：它既不是公网地址，也不在 tailnet（100.64.0.0/10）里")
     "url.credentials_in_url" -> t("The address carries a user name or password: put the key in Authorization instead", "地址里带了用户名或密码：请把密钥放在 Authorization 里，不要写进网址")
+    "signing_secret.invalid" -> t("The signing secret isn’t a Standard Webhooks secret: give it as whsec_ and its base64", "签名密钥格式不对：应为 whsec_ 加 base64")
     "authorization.invalid" -> t("The key isn’t one line: give the Authorization value exactly as the endpoint expects it", "密钥不是一行：请原样给出端点要求的 Authorization 值")
     else -> p.message
 }

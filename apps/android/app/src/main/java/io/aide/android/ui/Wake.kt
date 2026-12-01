@@ -124,6 +124,7 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
                     )
                     Fact(t("Webhook", "Webhook"), r.url, mono = true)
                     Fact(t("Key", "密钥"), r.authorizationHint.ifEmpty { t("(none)", "（不带密钥）") }, mono = true)
+                    if (r.signingSecretHint.isNotEmpty()) Fact(t("Signing secret (its own)", "签名密钥（它自己的）"), r.signingSecretHint, mono = true)
                     if (r.authorizationHint.isNotEmpty()) {
                         Text(t("Only its first and last characters and a fingerprint show: the whole key never appears here.", "这里只显示密钥的首尾几位和指纹，密钥全文不会出现。"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

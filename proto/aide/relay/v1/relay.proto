@@ -568,6 +568,9 @@ message WakeRequest {
   repeated WakeProblem problems = 6;
   google.protobuf.Timestamp requested_at = 7;
   google.protobuf.Timestamp expires_at = 8;
+  // The signing secret the agent gave, as a fingerprint ("sha256 1a2b3c4d");
+  // empty when it gave none (a new one is made).
+  string signing_secret_hint = 9;
 }
 
 message ListWakeRequestsRequest {}
@@ -598,6 +601,10 @@ message SetWakeRequest {
   // A wake request's id (WakeRequest.request_id) in place of the code. With
   // either, an empty url and authorization take what the agent gave.
   string request_id = 7;
+  // The signing secret the webhook checks rings with ("whsec_…"): set, the
+  // rings are signed with it and none is made (工单 #231); empty, the
+  // agent's (with a request) or a new one, shown once.
+  string signing_secret = 8;
 }
 
 message SetWakeResponse {
@@ -641,6 +648,7 @@ message OpenWakeLinkResponse {
   string authorization_hint = 5;
   repeated WakeProblem problems = 6;
   string request_id = 7;
+  string signing_secret_hint = 8;
 }
 
 message PublishCardsRequest {
@@ -850,6 +858,11 @@ message WakeLinkRequest {
   // relay's vault at once and shown to the owner only masked.
   string url = 2;
   string authorization = 3;
+  // The Standard Webhooks signing secret its endpoint checks rings with
+  // ("whsec_…", 工单 #231): an endpoint that refuses unsigned or wrongly
+  // signed rings passes the first ring only with its own secret. Sealed,
+  // shown to the owner only as a fingerprint.
+  string signing_secret = 4;
 }
 
 message WakeLinkResponse {

@@ -161,8 +161,12 @@
       },
       "authorization": {
         "invalid": "The key isn’t one line: give the Authorization value exactly as the endpoint expects it"
+      },
+      "signing_secret": {
+        "invalid": "The signing secret isn’t a Standard Webhooks secret: give it as whsec_ and its base64"
       }
-    }
+    },
+    "secretGiven": "Signing secret (its own)"
   },
   "erase": {
     "title": "Erase Everything in Aide?",

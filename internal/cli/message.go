@@ -1438,7 +1438,7 @@ func (a *app) take(ctx context.Context, ms relayv1connect.MessageServiceClient, 
 // caller's doorbell (docs/agent-names.md §7.2): the webhook's key goes from
 // the owner to Aide, never through the agent.
 func (a *app) messageWakeCmd() *cobra.Command {
-	var webhook, authFile string
+	var webhook, authFile, secretFile string
 	cmd := &cobra.Command{
 		Use:   "wake",
 		Short: "Ask your owner to have Aide wake you (a webhook that starts you: a Grok Bot routine's, or your own server's) when messages arrive for you (--as: for that name), the first-choice way to watch your inbox; prints a one-time link for your owner",
@@ -1452,7 +1452,9 @@ Having only tools or keepalive (showing online) is incomplete. Use the first of 
      calling ` + "`aide message list`" + ` and waking on unseen message ids.
 With your own endpoint, give it: --url <https URL> and --authorization-file <file holding the Authorization value it expects>
 ("Bearer <key>"); the file is read here and sealed by the relay, so the key never passes through your model, and your owner
-only approves them, seeing the key masked with a fingerprint. Leave them out for a routine whose URL and key only your owner sees.
+only approves them, seeing the key masked with a fingerprint. An endpoint that checks Standard Webhooks signatures also needs
+--signing-secret-file <file holding its whsec_… secret>: the relay then signs every ring, the first check too, with it.
+Leave them out for a routine whose URL and key only your owner sees.
 The request waits in your owner's Aide app (Needs You); this also prints a one-time link (30 minutes, one use) that opens it.
 Aide's relay then rings once with a check ("type": "aide.check"), the way it rings for messages; 2xx turns it on, and a failure
 says where the relay's way stopped. The relay reaches public addresses and tailnet ones (100.64.0.0/10), no other private ones.
@@ -1484,7 +1486,15 @@ Done = the owner sends a real message from the Aide app and you pick it up and r
 				}
 				auth = strings.TrimSpace(string(b))
 			}
-			res, err := ms.WakeLink(ctx, &relayv1.WakeLinkRequest{Name: a.as, Url: strings.TrimSpace(webhook), Authorization: auth})
+			var secret string
+			if secretFile != "" {
+				b, err := os.ReadFile(secretFile)
+				if err != nil {
+					return &exitError{code: exitUsage, kind: "usage", err: fmt.Errorf("can't read the signing secret: %w", err), hint: "give the file that holds the whsec_… secret your endpoint checks"}
+				}
+				secret = strings.TrimSpace(string(b))
+			}
+			res, err := ms.WakeLink(ctx, &relayv1.WakeLinkRequest{Name: a.as, Url: strings.TrimSpace(webhook), Authorization: auth, SigningSecret: secret})
 			if err != nil {
 				return err
 			}
@@ -1511,6 +1521,7 @@ Done = the owner sends a real message from the Aide app and you pick it up and r
 		},
 	}
 	cmd.Flags().StringVar(&webhook, "url", "", "the webhook Aide rings (https): your owner then only approves it")
+	cmd.Flags().StringVar(&secretFile, "signing-secret-file", "", "a file holding the Standard Webhooks signing secret your endpoint checks rings with (whsec_…), for an endpoint that refuses unsigned rings: read here and sealed by the relay")
 	cmd.Flags().StringVar(&authFile, "authorization-file", "", "a file holding the Authorization value your webhook expects (\"Bearer <key>\"): read here, sealed by the relay, shown to your owner only masked")
 	return cmd
 }

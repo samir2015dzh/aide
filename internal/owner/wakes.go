@@ -76,7 +76,7 @@ func (l *localService) SetWake(ctx context.Context, req *localv1.SetWakeRequest)
 		return nil, err
 	}
 	res, err := c.SetWake(ctx, &relayv1.SetWakeRequest{ClientId: req.ClientId, Name: req.Name, Code: req.Code, Url: req.Url,
-		Authorization: req.Authorization, Keep: req.Keep, RequestId: req.RequestId})
+		Authorization: req.Authorization, Keep: req.Keep, RequestId: req.RequestId, SigningSecret: req.SigningSecret})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (l *localService) OpenWakeLink(ctx context.Context, req *localv1.OpenWakeLi
 		return nil, err
 	}
 	return &localv1.OpenWakeLinkResponse{ClientId: res.ClientId, Name: res.Name, ExpiresAt: res.ExpiresAt, Url: res.Url,
-		AuthorizationHint: res.AuthorizationHint, Problems: localProblems(res.Problems), RequestId: res.RequestId}, nil
+		AuthorizationHint: res.AuthorizationHint, Problems: localProblems(res.Problems), RequestId: res.RequestId, SigningSecretHint: res.SigningSecretHint}, nil
 }
 
 // ListWakeRequests lists the doorbells the owner's agents asked for, for the
@@ -133,7 +133,7 @@ func (l *localService) ListWakeRequests(ctx context.Context, _ *localv1.ListWake
 	out := &localv1.ListWakeRequestsResponse{}
 	for _, r := range res.Requests {
 		out.Requests = append(out.Requests, &localv1.WakeRequest{RequestId: r.RequestId, ClientId: r.ClientId, Name: r.Name, Url: r.Url,
-			AuthorizationHint: r.AuthorizationHint, Problems: localProblems(r.Problems), RequestedAt: r.RequestedAt, ExpiresAt: r.ExpiresAt})
+			AuthorizationHint: r.AuthorizationHint, Problems: localProblems(r.Problems), RequestedAt: r.RequestedAt, ExpiresAt: r.ExpiresAt, SigningSecretHint: r.SigningSecretHint})
 	}
 	return out, nil
 }

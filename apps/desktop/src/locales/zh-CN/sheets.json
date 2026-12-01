@@ -158,8 +158,12 @@
       },
       "authorization": {
         "invalid": "密钥不是一行：请原样给出端点要求的 Authorization 值"
+      },
+      "signing_secret": {
+        "invalid": "签名密钥格式不对：应为 whsec_ 加 base64"
       }
-    }
+    },
+    "secretGiven": "签名密钥（它自己的）"
   },
   "erase": {
     "title": "全部清空 Aide？",

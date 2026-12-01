@@ -225,6 +225,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
           <div className="wk-kv" role="list">
             <div role="listitem"><span>{t("wake.webhook")}</span><b className="mono sel-text">{req.url}</b></div>
             <div role="listitem"><span>{t("wake.keyGiven")}</span><b className="mono">{req.authorizationHint || t("wake.noKey")}</b></div>
+            {req.signingSecretHint && <div role="listitem"><span>{t("wake.secretGiven")}</span><b className="mono">{req.signingSecretHint}</b></div>}
           </div>
           {req.authorizationHint && <p className="sheet-note muted">{t("wake.hintNote")}</p>}
           {problems.length > 0 && (

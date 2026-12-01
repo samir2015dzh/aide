@@ -1207,6 +1207,7 @@ message WakeRequest {
   repeated WakeProblem problems = 6;
   google.protobuf.Timestamp requested_at = 7;
   google.protobuf.Timestamp expires_at = 8;
+  string signing_secret_hint = 9;
 }
 
 message ListWakeRequestsRequest {}
@@ -1235,6 +1236,7 @@ message SetWakeRequest {
   bool keep = 6;
   // In place of the code (relay.v1.SetWakeRequest).
   string request_id = 7;
+  string signing_secret = 8;
 }
 
 message SetWakeResponse {
@@ -1274,6 +1276,7 @@ message OpenWakeLinkResponse {
   string authorization_hint = 5;
   repeated WakeProblem problems = 6;
   string request_id = 7;
+  string signing_secret_hint = 8;
 }
 
 message MachineAck {

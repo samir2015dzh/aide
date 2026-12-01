@@ -1371,19 +1371,28 @@ func TestWakeRequest(t *testing.T) {
 	const key = "Bearer hermes-doorbell-0123456789"
 	keyFile := filepath.Join(t.TempDir(), "doorbell.key")
 	os.WriteFile(keyFile, []byte(key+"\n"), 0o600)
+	// Its endpoint checks Standard Webhooks signatures with a secret of its own
+	// (工单 #231: Hermes's webhook does): the agent gives it, and the first
+	// ring passes.
+	secret := []byte("hermes-signing-secret-0123456789")
+	secretFile := filepath.Join(t.TempDir(), "doorbell.secret")
+	os.WriteFile(secretFile, []byte("whsec_"+base64.StdEncoding.EncodeToString(secret)+"\n"), 0o600)
 	rings := make(chan string, 10)
 	endpoint := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
-		if req.Header.Get("Authorization") != key {
+		raw, _ := io.ReadAll(req.Body)
+		mac := hmac.New(sha256.New, secret)
+		mac.Write([]byte(req.Header.Get("webhook-id") + "." + req.Header.Get("webhook-timestamp") + "." + string(raw)))
+		if req.Header.Get("Authorization") != key || req.Header.Get("webhook-signature") != "v1,"+base64.StdEncoding.EncodeToString(mac.Sum(nil)) {
 			rw.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		var body struct{ Type string }
-		json.NewDecoder(req.Body).Decode(&body)
+		json.Unmarshal(raw, &body)
 		rings <- body.Type
 	}))
 	defer endpoint.Close()
 
-	r := run(t, hermes, 30*time.Second, aide, "message", "wake", "--url", endpoint.URL+"/aide/doorbell", "--authorization-file", keyFile, "-o", "json")
+	r := run(t, hermes, 30*time.Second, aide, "message", "wake", "--url", endpoint.URL+"/aide/doorbell", "--authorization-file", keyFile, "--signing-secret-file", secretFile, "-o", "json")
 	var asked struct {
 		Wake struct {
 			Link, Page string
@@ -1414,7 +1423,7 @@ func TestWakeRequest(t *testing.T) {
 	}
 	q := reqs.Requests[0]
 	if q.ClientId != hermesID || q.Url != endpoint.URL+"/aide/doorbell" || !strings.Contains(q.AuthorizationHint, "sha256 ") ||
-		strings.Contains(q.AuthorizationHint, "0123456789") || len(q.Problems) != 0 {
+		strings.Contains(q.AuthorizationHint, "0123456789") || len(q.Problems) != 0 || !strings.HasPrefix(q.SigningSecretHint, "sha256 ") {
 		t.Fatalf("the request: %+v", q)
 	}
 	if o, err := w.app.client.OpenWakeLink(ctx, &localv1.OpenWakeLinkRequest{RequestId: q.RequestId}); err != nil || o.Url != q.Url || o.AuthorizationHint != q.AuthorizationHint {
@@ -1422,8 +1431,8 @@ func TestWakeRequest(t *testing.T) {
 	}
 	// Approved as it is: nothing typed.
 	set, err := w.app.client.SetWake(ctx, &localv1.SetWakeRequest{RequestId: q.RequestId})
-	if err != nil || !set.Check.Ok || set.Wake == nil || set.Wake.State != "on" {
-		t.Fatalf("SetWake by its request: %v %v", set, err)
+	if err != nil || !set.Check.Ok || set.Wake == nil || set.Wake.State != "on" || set.SigningSecret != "" {
+		t.Fatalf("SetWake by its request (signed with the endpoint's secret, none made): %v %v", set, err)
 	}
 	if got := <-rings; got != "aide.check" {
 		t.Fatalf("the relay's check: %q", got)

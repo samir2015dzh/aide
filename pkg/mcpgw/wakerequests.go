@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -143,9 +144,17 @@ func lastErr(err error) string {
 }
 
 // wakeRequestProto is a live wake link as its owner's apps list it.
-func wakeRequestProto(l *WakeLink, tests bool) *relayv1.WakeRequest {
-	return &relayv1.WakeRequest{RequestId: l.CodeHash, ClientId: l.Inbox, Name: l.Name, Url: l.URL, AuthorizationHint: l.AuthHint,
+func (g *Gateway) wakeRequestProto(l *WakeLink) *relayv1.WakeRequest {
+	tests := g.localWebhooks()
+	r := &relayv1.WakeRequest{RequestId: l.CodeHash, ClientId: l.Inbox, Name: l.Name, Url: l.URL, AuthorizationHint: l.AuthHint,
 		Problems: wakeProblems(l.URL, "", tests), RequestedAt: timestamppb.New(l.ExpiresAt.Add(-wakeLinkTTL)), ExpiresAt: timestamppb.New(l.ExpiresAt)}
+	if l.SealedSecret != nil {
+		if secret, err := g.cfg.Vault.Open(l.SealedSecret, linkSecretAAD(l.CodeHash)); err == nil {
+			sum := sha256.Sum256(secret)
+			r.SigningSecretHint = "sha256 " + hex.EncodeToString(sum[:4])
+		}
+	}
+	return r
 }
 
 // ListWakeRequests lists the doorbells the owner's agents asked for and the
@@ -158,7 +167,7 @@ func (g *Gateway) ListWakeRequests(ctx context.Context, ownerID string) ([]*rela
 	var out []*relayv1.WakeRequest
 	for _, l := range links {
 		if g.cfg.Relay.IsAgent(ownerID, l.Inbox) {
-			out = append(out, wakeRequestProto(l, g.localWebhooks()))
+			out = append(out, g.wakeRequestProto(l))
 		}
 	}
 	return out, nil
@@ -208,3 +217,18 @@ p{margin:.4rem 0}.en{color:#666;font-size:.9rem}@media(prefers-color-scheme:dark
 <script>setTimeout(function(){location.href=document.querySelector("a.btn").href},300)</script>
 </body></html>
 `
+
+// linkSecretAAD seals the signing secret an agent gave with its wake link.
+func linkSecretAAD(codeHash string) []byte {
+	return []byte(legacy.MCPDoorbell + "request-secret\x00" + codeHash)
+}
+
+// parseSigningSecret reads a Standard Webhooks signing secret: "whsec_"
+// and its bytes in base64 (as Aide shows its own), or the base64 alone.
+func parseSigningSecret(s string) ([]byte, error) {
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(strings.TrimSpace(s), "whsec_"))
+	if err != nil || len(b) < 16 || len(b) > 64 {
+		return nil, errors.New("the signing secret isn't a Standard Webhooks secret: give it as whsec_ and its base64, 16 to 64 bytes")
+	}
+	return b, nil
+}

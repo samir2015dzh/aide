@@ -782,13 +782,16 @@ itself; the gateway's side is settled by the code and that test.
 
 ## 17. Agent onboarding checklist (work order #122)
 
+Self-hosted agents (Hermes, OpenClaw, Octop): what is verified for each, and
+how each connects and is woken, in [self-hosted-agents.md](self-hosted-agents.md).
+
 Connecting tools or showing as online is **not** enough for a personal agent to
 receive messages from the Aide app. Every connecting agent must wire and verify
 both pieces:
 
-1. **Keepalive**: keep an MCP session open and ping periodically inside that
-   session to stay online; stateless one-off tool calls cannot sustain online
-   status.
+1. **Keepalive**: keep an MCP session open and send a request at least every
+   5 minutes, an MCP ping or any tool call: each keeps the agent online for 10
+   minutes (工单 #231: a ping counts as a call; before, only tool calls did).
 2. **Inbox watching, in order of preference (工单 #227, owner ruling
    2026-12-01; replaces #122's unranked list)** — the agent uses the first its
    platform can do and states explicitly which one it wired:

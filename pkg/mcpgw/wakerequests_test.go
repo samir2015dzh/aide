@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // 工单 #229: a doorbell may ring a tailnet address (100.64.0.0/10); nothing
@@ -127,5 +129,43 @@ func TestWakeProblems(t *testing.T) {
 	}
 	if ps := wakeProblems("http://127.0.0.1:9/hook", "", true); len(ps) != 0 {
 		t.Fatalf("tests ring this computer over http: %+v", ps)
+	}
+}
+
+// 工单 #231: any request of a connection keeps it online, an MCP ping as
+// well as a tool call, as the onboarding says (it said ping, and only tool
+// calls counted: a client that pinged went offline).
+func TestPingKeepsOnline(t *testing.T) {
+	f := newFixture(t, nil)
+	redirect := "http://127.0.0.1/callback"
+	client := f.register(redirect)
+	code := f.browser().consentCode(client, redirect)
+	status, tok := f.token(url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect}, "client_id": {client}, "code_verifier": {verifier}})
+	if status != 200 {
+		t.Fatalf("exchange: %d %v", status, tok)
+	}
+	access := tok["access_token"].(string)
+	lastUsed := func() time.Time {
+		conns, err := f.g.db.ListConnections(context.Background(), ConnectionFilter{States: []string{StateActive}})
+		if err != nil || len(conns) != 1 {
+			t.Fatalf("connections: %v %v", conns, err)
+		}
+		return conns[0].LastUsed
+	}
+	f.clock.add(30 * time.Minute)
+	req, _ := http.NewRequest(http.MethodPost, f.srv.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":7,"method":"ping"}`))
+	req.Header.Set("Authorization", "Bearer "+access)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("ping: %d", res.StatusCode)
+	}
+	if got := lastUsed(); f.clock.now().Sub(got) > time.Millisecond {
+		t.Fatalf("a ping left it last used at %v, now %v", got, f.clock.now())
 	}
 }
