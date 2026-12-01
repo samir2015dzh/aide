@@ -34,7 +34,7 @@ jobs:
           set +e
           xcodebuild test -project Aide.xcodeproj -scheme Aide -destination "id=$dest" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1
           rc=$?
-          grep -E "error:|Test Case .* failed|XCTAssert" "$RUNNER_TEMP/test.log" | sort -u | head -60
+          grep -E "error:|Test Case .* failed|XCTAssert|Test Suite '.*\.xctest' (passed|failed)|Executed [0-9]+ tests?," "$RUNNER_TEMP/test.log" | head -60
           tail -25 "$RUNNER_TEMP/test.log"
           exit $rc
       - name: unsigned IPA
