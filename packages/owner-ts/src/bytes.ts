@@ -101,6 +101,37 @@ export class ProtoWriter {
     this.varint(field * 8 + wire);
   }
 
+  /** A field's key, for the value written next (varint, int64, double, or bytes with its length). */
+  tagged(field: number, wire: number): ProtoWriter {
+    this.tag(field, wire);
+    return this;
+  }
+
+  /** A signed integer (int32, int64, an enum) as a varint: a negative one in ten bytes, two's complement. */
+  int64(v: number): ProtoWriter {
+    if (v >= 0) return this.varint(v);
+    const abs = -v;
+    let lo = abs % 0x100000000;
+    let hi = Math.floor(abs / 0x100000000);
+    lo = (~lo + 1) >>> 0;
+    hi = (~hi + (lo === 0 ? 1 : 0)) >>> 0;
+    for (let i = 0; i < 9; i++) {
+      this.out.push((lo & 0x7f) | 0x80);
+      lo = ((lo >>> 7) | (hi << 25)) >>> 0;
+      hi = hi >>> 7;
+    }
+    this.out.push(lo & 1);
+    return this;
+  }
+
+  /** A double, eight bytes little-endian. */
+  double(v: number): ProtoWriter {
+    const d = new DataView(new ArrayBuffer(8));
+    d.setFloat64(0, v, true);
+    for (let i = 0; i < 8; i++) this.out.push(d.getUint8(i));
+    return this;
+  }
+
   /** An unsigned integer field (uint32, uint64 up to 2^53, an enum, a bool as 0/1); a zero is left out. */
   uint(field: number, v: number): ProtoWriter {
     if (v !== 0) {
@@ -149,6 +180,11 @@ export class ProtoReader {
     this.buf = buf;
   }
 
+  /** Whether bytes are left (packed values). */
+  more(): boolean {
+    return this.at < this.buf.length;
+  }
+
   /** The next field (false at the end). */
   next(): boolean {
     if (this.at >= this.buf.length) return false;
@@ -169,6 +205,41 @@ export class ProtoReader {
       mul *= 0x80;
     }
     throw new Error("protobuf: varint too long");
+  }
+
+  /** A signed varint (int64, an enum): ten bytes with the top bit set are negative. */
+  int64(): number {
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < 10; i++) {
+      if (this.at >= this.buf.length) throw new Error("protobuf: truncated varint");
+      const b = this.buf[this.at++];
+      if (i < 4) lo = (lo | ((b & 0x7f) << (7 * i))) >>> 0;
+      else if (i === 4) {
+        lo = (lo | ((b & 0x0f) << 28)) >>> 0;
+        hi = (b & 0x7f) >>> 4;
+      } else hi = (hi | ((b & 0x7f) << (7 * i - 32))) >>> 0;
+      if (b < 0x80) {
+        if ((hi & 0x80000000) !== 0) return -((~hi >>> 0) * 0x100000000 + (~lo >>> 0) + 1);
+        return hi * 0x100000000 + lo;
+      }
+    }
+    throw new Error("protobuf: varint too long");
+  }
+
+  int32(): number {
+    return this.int64() | 0;
+  }
+
+  uint32(): number {
+    return this.varint() % 0x100000000;
+  }
+
+  double(): number {
+    if (this.at + 8 > this.buf.length) throw new Error("protobuf: truncated double");
+    const d = new DataView(this.buf.buffer, this.buf.byteOffset + this.at, 8);
+    this.at += 8;
+    return d.getFloat64(0, true);
   }
 
   bytes(): Uint8Array {
@@ -193,6 +264,21 @@ export class ProtoReader {
       default: throw new Error("protobuf: unknown wire type " + this.wire);
     }
   }
+}
+
+/** A copy of b (decoded bytes fields do not keep the whole message alive). */
+export function copy(b: Uint8Array): Uint8Array {
+  return new Uint8Array(b);
+}
+
+/** A map's keys in order (encoding is deterministic, as Go's with Deterministic set). */
+export function sortedKeys<V>(m: Map<string, V>): string[] {
+  const out: string[] = [];
+  m.forEach((v: V, k: string) => {
+    out.push(k);
+  });
+  out.sort((a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0));
+  return out;
 }
 
 /** A google.protobuf.Timestamp's seconds (nanoseconds dropped). */

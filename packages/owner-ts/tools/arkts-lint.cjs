@@ -1,5 +1,5 @@
 // Runs HarmonyOS's ArkTS checker (the SDK's own TypeScript, ts.ArkTSLinter_1_1) over the library, as the app's
-// build would: each src/*.ts is checked as an .ets file. The SDK is OpenHarmony's public one (ets component):
+// build would: each .ts under src (and src/gen) is checked as an .ets file. The SDK is OpenHarmony's public one (ets component):
 //   ARKTS_SDK=<…>/ets node tools/arkts-lint.cjs src
 // Exits non-zero on any problem; prints a note and exits 0 when the SDK is not there (CI without it).
 const fs = require("fs");
@@ -15,11 +15,18 @@ const ts = require(tsPath);
 const dir = path.resolve(process.argv[2] || "src");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "arkts-"));
 const files = [];
-for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
-  const to = path.join(tmp, f.replace(/\.ts$/, ".ets"));
-  fs.copyFileSync(path.join(dir, f), to);
-  files.push(to);
-}
+const copy = (from, to) => {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    if (e.isDirectory()) copy(path.join(from, e.name), path.join(to, e.name));
+    else if (e.name.endsWith(".ts")) {
+      const out = path.join(to, e.name.replace(/\.ts$/, ".ets"));
+      fs.copyFileSync(path.join(from, e.name), out);
+      files.push(out);
+    }
+  }
+};
+copy(dir, tmp);
 // The globals the ArkTS runtime gives (its SDK declares them; ES2021's lib does not).
 const globals = path.join(tmp, "globals.d.ts");
 fs.writeFileSync(globals, "declare function setTimeout(cb: () => void, ms: number): number;\ndeclare function clearTimeout(id: number): void;\n");
@@ -31,7 +38,7 @@ const problems = [...ts.ArkTSLinter_1_1.runArkTSLinter(builder, undefined, undef
   ...builder.getSemanticDiagnostics(), ...builder.getSyntacticDiagnostics()];
 for (const d of problems) {
   const p = d.file ? d.file.getLineAndCharacterOfPosition(d.start) : { line: 0 };
-  const name = d.file ? path.basename(d.file.fileName).replace(/\.ets$/, ".ts") : "";
+  const name = d.file ? path.relative(tmp, d.file.fileName).replace(/\.ets$/, ".ts") : "";
   console.log(`${name}:${p.line + 1} ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
