@@ -15,8 +15,9 @@ val noticeKinds = listOf("session_started", "question", "failure")
 fun parseNotice(json: String): Notice = ConnectClient.json.decodeFromString(Notice.serializer(), json)
 
 /** What a notice opens: a session, or a room (G2-b/c). */
-data class NoticeTarget(val session: String = "", val room: String = "") {
-    val isEmpty get() = session.isEmpty() && room.isEmpty()
+/** wake: a doorbell an agent asked for, by its request id (工单 #228): its approval. */
+data class NoticeTarget(val session: String = "", val room: String = "", val wake: String = "") {
+    val isEmpty get() = session.isEmpty() && room.isEmpty() && wake.isEmpty()
 }
 
 /**

@@ -105,6 +105,9 @@ fun Root(model: AppModel) {
                 val world by model.world.collectAsState()
                 CompositionLocalProvider(LocalSessions provides world.sessions.values) { Home(model, snackbar) }
                 BackgroundGuide(model)
+                // An agent's doorbell, to approve (工单 #228): from its link, its notification or Needs You.
+                val wakeOpen by model.wakeOpen.collectAsState()
+                wakeOpen?.let { WakeSheet(model, it) }
             }
         }
     }
@@ -194,7 +197,8 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
         return@AnimatedContent
     }
-    val needs = world.buckets.needsYou.size
+    val doorbells by model.doorbells.collectAsState()
+    val needs = world.buckets.needsYou.size + doorbells.count
     Scaffold(
         snackbarHost = { IosSnackbarHost(snackbar) },
         bottomBar = {

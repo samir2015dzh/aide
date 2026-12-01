@@ -254,7 +254,7 @@ data class ModelCatalogSync(
  * only carried, so a default set here leaves the one set on the desktop as it was: aided keeps the record whole.
  */
 @Serializable
-data class AgentDefaults(val agent: String = "", val model: String = "", val effort: String = "", val mode: String = "", val speed: String = "")
+data class AgentDefaults(val agent: String = "", val model: String = "", val effort: String = "", val mode: String = "", val speed: String = "", val project: String = "")
 
 @Serializable data class SetAgentDefaultsRequest(val machineId: String, val defaults: AgentDefaults)
 

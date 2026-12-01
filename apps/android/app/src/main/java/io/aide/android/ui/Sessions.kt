@@ -139,6 +139,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                     )
                 }
                 SilentBurnAlerts(model, machineFilter = picked, openSession = open)
+                if (picked == null) DoorbellAlerts(model)
             } }
             section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
             section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
@@ -172,6 +173,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
 @Composable
 fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
     val world by model.world.collectAsState()
+    val doorbells by model.doorbells.collectAsState()
     val sessions = world.buckets.needsYou
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -183,9 +185,11 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
         SyncLine(model)
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-            if (sessions.isEmpty()) {
+            // Doorbells first (工单 #228, #229): one to approve, one that doesn't get through.
+            if (doorbells.count > 0) item(key = "doorbells") { DoorbellAlerts(model) }
+            if (sessions.isEmpty() && doorbells.count == 0) {
                 item { Text(t("Nothing waits for you.", "没有等你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else {
+            } else if (sessions.isNotEmpty()) {
                 section(t("Tasks waiting for you", "等你处理的任务"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
             }
         }

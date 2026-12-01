@@ -198,9 +198,11 @@ class ComposerControlsTest {
         for (word in listOf("权限", "默认模式", "仅可查看", "工作区内修改", "完全权限")) assertTrue("「$word」in the sheet", count(word) > 0)
         tap("完全权限")
         control("权限：完全权限").assertIsDisplayed()
-        control("项目：Aide").assertIsDisplayed().performClick()
+        // No default workspace set: said so, never the list's first (工单 #230); one picked is named.
+        control("项目：未设默认工作区：请选一个").assertIsDisplayed().performClick()
         rule.waitForIdle()
-        assertTrue(count("Aide") > 0)
+        tap("Aide")
+        control("项目：Aide").assertIsDisplayed()
     }
 
     // The default names the permission it is, as the desktop's (工单 #180 C).

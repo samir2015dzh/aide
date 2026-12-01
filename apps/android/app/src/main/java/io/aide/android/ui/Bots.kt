@@ -57,6 +57,7 @@ import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.title
 import io.aide.android.model.humanError
+import io.aide.android.model.wakeStateText
 import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
 import io.aide.android.model.ConvParams
@@ -110,6 +111,8 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
     }
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
+    // A personal agent whose doorbell doesn't get through says so on its row (工单 #229): never broken in silence.
+    val doorbells by model.doorbells.collectAsState()
     val r = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
     val list = rememberLazyListState()
     var removing by remember { mutableStateOf<Bot?>(null) }
@@ -123,7 +126,9 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
                 }
                 // Rooms beside the bots, first (ROOMS-DESIGN §2).
                 if (r.all.isNotEmpty()) roomItems(world.rooms, openRoom, newRoom, world.machines.flatMap { it.status?.roomOutbox.orEmpty() })
-                botGroup("personal", t("Personal agents", "个人 agent"), r.personal, open) { removing = it }
+                botGroup("personal", t("Personal agents", "个人 agent"), r.personal, open, bell = { b ->
+                    b.client?.clientId?.let { id -> doorbells.unwell.firstOrNull { it.clientId == id } }?.let { w -> t("Doorbell: ", "门铃：") + wakeStateText(w.state) }
+                }) { removing = it }
                 // The coding agents by machine (工单 #75): the head is the machine's name, so a row names the agent alone.
                 r.machines.forEach { g -> botGroup("m-${g.machine.machineId}", g.machine.machineName, g.bots, open, short = true) { removing = it } }
             }
@@ -132,12 +137,12 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
     removing?.let { b -> RemoveBotDialog(model, b, world.machines.firstOrNull { it.machineId == b.machineId }?.machineName.orEmpty()) { removing = null } }
 }
 
-private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, open: (String) -> Unit, short: Boolean = false, remove: (Bot) -> Unit) {
+private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, open: (String) -> Unit, short: Boolean = false, bell: (Bot) -> String? = { null }, remove: (Bot) -> Unit) {
     if (bots.isEmpty()) return
     item(key = "$id-h") { Box(Modifier.padding(top = 12.dp)) { SectionHeader(title, count = bots.size) } }
     bots.forEachIndexed { i, b ->
         item(key = b.key, contentType = "bot") {
-            Box(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold)).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, onLongClick = { remove(b) }) { open(b.key) } }
+            Box(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold)).groupRow(i, bots.size, inset = 68.dp)) { BotRow(b, short, bell = bell(b), onLongClick = { remove(b) }) { open(b.key) } }
         }
     }
 }
@@ -148,7 +153,7 @@ private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, o
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BotRow(b: Bot, short: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun BotRow(b: Bot, short: Boolean = false, bell: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val press = if (onLongClick == null) Modifier.rowPress(onClick) else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Delete from the roster", "从名册删除"), onLongClick = onLongClick, onClick = onClick)
     Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         BotAvatar(b, 40, b.state.presence)
@@ -160,6 +165,7 @@ fun BotRow(b: Bot, short: Boolean = false, onLongClick: (() -> Unit)? = null, on
                 BotPill(b)
             }
             Text(b.doing.ifEmpty { b.state.line }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            bell?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Warning, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (b.waiting > 0) { HSpace(8); CountBadge(b.waiting, Tone.Warn) }
         HSpace(6)
@@ -512,7 +518,10 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val persona = b.personas.firstOrNull()
     // Antigravity's models: as its sessions offered them, each with its efforts (工单 #187 返修, #203).
     val a = withCatalogModels(m.status?.agents?.firstOrNull { it.name == b.agent })
-    val base = cur?.let { paramsOf(it, a?.models.orEmpty()) } ?: ConvParams(persona?.projectId?.ifEmpty { null } ?: projects.firstOrNull()?.projectId.orEmpty(), persona?.model.orEmpty(), persona?.effort.orEmpty(), persona?.mode.orEmpty())
+    // A project not named is the agent's default workspace (工单 #230: its machine fills it in, said on the chip), never
+    // a list's first.
+    val base = cur?.let { paramsOf(it, a?.models.orEmpty()) } ?: ConvParams(persona?.projectId.orEmpty(), persona?.model.orEmpty(), persona?.effort.orEmpty(), persona?.mode.orEmpty())
+    val defaultProject = projects.firstOrNull { it.projectId == a?.defaults?.project }
     // Again once it says the model/effort/mode it runs (工单 #99, #218: read back as it starts), so that is no change.
     LaunchedEffect(cur?.sessionId, c.chosen, cur?.model, cur?.effort, cur?.mode) { c.params = base }
     val p = c.params ?: base
@@ -524,7 +533,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val fresh = cur == null || changed.isNotEmpty()
     val names = mapOf("project" to t("project", "项目"), "model" to t("model", "模型"), "effort" to t("effort", "推理强度"), "mode" to t("mode", "模式"))
     // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
-    val permission = modeChoice(b.agent, p.mode, projects.firstOrNull { it.projectId == p.projectId }, a?.modes.orEmpty())
+    val permission = modeChoice(b.agent, p.mode, if (p.projectId.isEmpty()) defaultProject else projects.firstOrNull { it.projectId == p.projectId }, a?.modes.orEmpty())
     // The default names the mode it is (工单 #180 C, the desktop's), as the model's default names its model.
     val ownMode = a?.own?.mode.orEmpty().let { id -> if (id.isEmpty()) "" else modeLabel(b.agent, a?.modes?.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id)) }
     val modeOptions = if (a != null && a.modes.isNotEmpty()) listOf(ParamOption("", permission.defaultLabel ?: if (ownMode.isNotEmpty()) t("Default · $ownMode", "默认 · $ownMode") else t("Default mode", "默认模式"))) + a.modes.map { ParamOption(it.id, modeLabel(b.agent, it)) } else emptyList()
@@ -581,7 +590,11 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         ) + (if (cur != null) listOf(SlashCommand("new", t("Start a new conversation", "开启新对话")) { c.chosen = "new"; model.chooseConversation(b.key, "new") }) else emptyList()),
         // The same four as the desktop's, in its order, each an icon with a sheet of its choices (工单 #140 P11, #203).
         chips = {
-            if (projects.isNotEmpty()) ProjectControl(projects.map { ParamOption(it.projectId, it.title(), sub = it.path) }, p.projectId) { c.params = p.copy(projectId = it) }
+            if (projects.isNotEmpty()) ProjectControl(
+                (if (cur == null) listOf(ParamOption("", defaultProject?.let { t("Default · ${it.title()}", "默认 · ${it.title()}") } ?: t("No default workspace: pick one", "未设默认工作区：请选一个"), sub = defaultProject?.path.orEmpty())) else emptyList()) +
+                    projects.map { ParamOption(it.projectId, it.title(), sub = it.path) },
+                p.projectId,
+            ) { c.params = p.copy(projectId = it) }
             // Another model keeps the effort where it takes it (the desktop's), else its default.
             ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
             // The model left at its default takes its default model's efforts (工单 #180 C), not none.

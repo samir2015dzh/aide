@@ -277,6 +277,43 @@ for), `SetWake` (returns the check), `CheckWake`, `ClearWake`. A relay
 without the gateway answers Unimplemented, and the app leaves the group out.
 The console's link page calls the same functions in process.
 
+### 7.4 Requests the owner only approves, and rings that don't get through (工单 #228, #229)
+
+- **The agent may give the webhook.** An agent with an endpoint of its own
+  (Hermes on the owner's server) gives its URL and the Authorization value
+  it expects with its request: `aide message wake --url … --authorization-file …`
+  reads the key from a file, so the model never sees it; message_wake takes
+  `url` and `authorization` too. The relay seals the key at once
+  (`mcp_wake_requests`); the owner sees it only masked, with a sha256
+  fingerprint, and approves: nothing to copy, nothing typed.
+- **It waits in the owner's apps.** `ListWakeRequests` lists the live
+  requests; the desktop's 需要你处理 and the phone's 需要你 show each as a
+  row whose button opens its approval, a notification tells of a new one,
+  and its tap opens it too. `OpenWakeLink` and `SetWake` take its
+  `request_id` in place of the code.
+- **A link any chat makes clickable.** Without a console, the link was
+  `aide://wake?code=…`, which no chat links; the result now also has
+  `page`, `https://<relay>/wake/<code>`, a page that only opens the app's
+  link (desktop or phone, which registers `aide://wake`).
+- **Said as it is made, not at its last step.** A URL that isn't https,
+  carries credentials, or names an address the relay won't ring, and a key
+  of more than one line, come back as `WakeProblem`s to the agent and to the
+  owner as the request opens; it can't be approved until put right.
+- **The relay rings tailnet addresses.** Doorbells ring public addresses
+  and tailnet ones (100.64.0.0/10): an owner's agents run on the owner's
+  own computers, often on their tailnet, and every doorbell's URL is one the
+  owner approved. Loopback, RFC 1918, link-local and the rest stay refused;
+  fetching documents (OAuth client metadata) stays public only.
+- **Where a ring stopped.** The check that turns a doorbell on is the
+  relay's own ring, the way rings for messages go. A ring that fails says
+  where the relay's way stopped (`step`: dns, address, connect, timeout,
+  tls, redirect, http) and at what, in the apps' words.
+- **Never broken in silence.** A ring that doesn't get through but doesn't
+  stop the doorbell (no answer, 429, 5xx) makes it `failing`, with how many
+  rings in a row and why (`mcp_doorbell_health`); one that gets through
+  clears it. Broken and failing doorbells are rows of 需要你处理 / 需要你 and
+  show on the agent's row.
+
 ## 8. What changes
 
 | Where | Change |

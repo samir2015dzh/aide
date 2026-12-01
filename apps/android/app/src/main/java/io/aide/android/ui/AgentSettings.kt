@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.aide.android.api.title
 import io.aide.android.api.AgentStatus
 import io.aide.android.api.Machine
 import io.aide.android.model.AppModel
@@ -260,7 +261,9 @@ internal fun defaultRows(a: AgentStatus): DefaultRows {
 @Composable
 private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus, online: Boolean) {
     val rows = defaultRows(a)
-    if (!rows.model && !rows.effort && !rows.mode) return
+    val world by model.world.collectAsState()
+    // Its workspaces, one of them its default (工单 #230): where its sessions start when none is named.
+    val projects = world.projects.filter { it.machineId == machineId && (it.agents.isEmpty() || a.name in it.agents) }
     val scope = rememberCoroutineScope()
     val am = withCatalogModels(a) ?: a
     val d = a.defaults ?: io.aide.android.api.AgentDefaults()
@@ -278,8 +281,15 @@ private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus
             note = if (model.setAgentDefaults(machineId, next.copy(agent = a.name))) true to t("Saved: $what", "已保存：$what") else false to t("Not saved", "没保存上")
         }
     }
+    val defaultProject = projects.firstOrNull { it.projectId == d.project }
     SectionHeader(t("Defaults", "默认值"))
     Column(Modifier.fillMaxWidth().aideCard()) {
+        DefaultRow(
+            t("Default workspace", "默认工作区"),
+            defaultProject?.title() ?: if (projects.isEmpty()) t("No workspace yet: add one first", "还没有工作区：先添加一个") else t("None (each task names one)", "未设默认（派活时需指定）"),
+            online && projects.isNotEmpty(),
+        ) { open = "project" }
+        if (rows.model || rows.effort || rows.mode) Hairline(Modifier.padding(start = 16.dp))
         if (rows.model) {
             DefaultRow(t("Default model", "默认模型"), if (d.model.isEmpty()) same(own?.model?.let(modelName).orEmpty()) else modelName(d.model), online) { open = "model" }
         }
@@ -314,6 +324,12 @@ private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus
             listOf(ParamOption("", same(own?.effort?.let(::effortLabel).orEmpty()))) + modelEfforts(am, d.model).map { ParamOption(it, effortLabel(it)) },
             emptyList(),
             { v -> save(d.copy(effort = v), t("default effort", "默认强度")) },
+        ) { open = null }
+        "project" -> ParamSheet(
+            t("Default workspace", "默认工作区"), d.project,
+            listOf(ParamOption("", t("None (each task names one)", "未设默认（派活时需指定）"))) + projects.map { ParamOption(it.projectId, it.title(), it.path) },
+            emptyList(),
+            { v -> save(d.copy(project = v), t("default workspace", "默认工作区")) },
         ) { open = null }
         "mode" -> ParamSheet(
             t("Default mode", "默认模式"), d.mode,
