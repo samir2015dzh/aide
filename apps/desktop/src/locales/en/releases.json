@@ -1,4 +1,21 @@
 {
+  "0.2.23": {
+      "improvements": [
+          "Antigravity conversations can fork from any turn: natively when the backend offers it, otherwise rebuilt from context and honestly labelled. Your own messages can be edited in place and resent on a new branch, on desktop and Android.",
+          "Aide can now read the sessions Antigravity keeps in its own app: its local conversation archives show up under All conversations (read-only), closing the blind spot where those sessions were invisible.",
+          "Per-session ledger for Antigravity: tokens per turn, cache hits, time to first token, speed and compaction checkpoints, plus full-text search across sessions (prose, or code and commands).",
+          "New Antigravity sessions start with a kickoff pack (workspace snapshot plus behaviour guidance, switchable in settings), and multi-step work pins a stage checklist progress bar at the top of the session page.",
+          "New tools and efficiency items: batch search / batch edits / quick outline, automatic slimming of oversized tool replies, cache warm-up with drop alerts, background quota-burn monitoring (warns only, never stops anything), and a project ignore list (.antigravityignore).",
+          "Session rescue: when Antigravity's backend loses a session, its context can be rebuilt from Aide's records and the local archive and continued; the original stays read-only.",
+          "DSH thinking level and workspace permission are filled in: composer controls now render from each agent's advertised capabilities, and effort levels for DSH's provider-routed models are read in full (Android included)."
+      ],
+      "fixes": [
+          "The desktop composer now sticks to the bottom: the new-conversation page no longer floats mid-screen or leaves a large dead area in a tall window.",
+          "Usage no longer waits for the polling timer: it refreshes when a turn ends, the quota bar can be tapped to refresh immediately, and an “updated at” time is always shown.",
+          "The README drops the lineage statement and keeps only the practical note on migrating from Hermesh.",
+          "Read-only Antigravity actions can be auto-allowed by scope (off by default, audited when on); the allowlist was tightened so sensitive system paths are no longer misread as read-only."
+      ]
+  },
   "0.2.22": {
       "improvements": [
           "Reasoning effort on Android: sessions for Antigravity and other agents can now pick a thinking level on the phone (same data as the desktop, and the choice actually takes effect). The composer's project, model, effort and permission controls are now compact icons that open a full-text option sheet with the current choice ticked.",
