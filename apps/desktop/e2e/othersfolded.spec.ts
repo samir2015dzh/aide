@@ -19,6 +19,9 @@ test("别的 Agent 派给它的: folded with its count, opened to every one, fol
   expect(n).toBeGreaterThan(0);
   const handed = flyout.locator(".bot-work");
   await expect(handed).toHaveCount(0);
+  // Short once folded, the list still takes ↓ from its button: focus moves into it.
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => flyout.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   await snap(page, "othersfolded-folded");
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");

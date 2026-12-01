@@ -485,6 +485,8 @@ function useConvList() {
       document.removeEventListener("keydown", esc);
     };
   }, [listOpen]);
+  // ↑/↓ through its rows, from the list or from its button while it is open: the list takes focus whether or not it
+  // scrolls (工单 #224: folded, a short list is no scroller, which alone would have taken it).
   const onFlyoutKey = (e: ReactKeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const items = [...(flyoutRef.current?.querySelectorAll<HTMLElement>(".conv-main, .bot-work, .conv-group:not(.static)") ?? [])];
@@ -733,6 +735,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           aria-expanded={listOpen}
           aria-haspopup="dialog"
           onClick={toggleList}
+          onKeyDown={(e) => listOpen && onFlyoutKey(e)}
         >
           {listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}
         </button>
@@ -743,7 +746,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       </div>
       {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={() => setListOpen(false)} />}
       {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
+        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
             <span>{listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
@@ -1139,6 +1142,7 @@ function DirectChat({ b }: { b: Bot }) {
             aria-expanded={listOpen}
             aria-haspopup="dialog"
             onClick={() => setListOpen((v) => !v)}
+            onKeyDown={(e) => listOpen && onFlyoutKey(e)}
           >
             {openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}
           </button>
@@ -1154,7 +1158,7 @@ function DirectChat({ b }: { b: Bot }) {
         </div>
       </div>
       {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
+        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
             <span>{openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
