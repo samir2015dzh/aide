@@ -205,6 +205,10 @@ class LocalApi(port: Long, token: String) {
         call<SetAgentDefaultsRequest, JsonElement>("SetAgentDefaults", SetAgentDefaultsRequest(machineId, defaults))
     }
 
+    suspend fun setAgentQuotaWarmup(req: SetAgentQuotaWarmupRequest) {
+        call<SetAgentQuotaWarmupRequest, JsonElement>("SetAgentQuotaWarmup", req)
+    }
+
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean) {
         call<SetAgentKickoffPackRequest, JsonElement>("SetAgentKickoffPack", SetAgentKickoffPackRequest(machineId, agent, enabled))
     }

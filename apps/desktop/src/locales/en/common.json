@@ -908,6 +908,34 @@
     "on": "Enabled startup kickoff pack",
     "off": "Disabled startup kickoff pack"
   },
+  "quotaWarmup": {
+    "title": "Automatic warm-up",
+    "means": "The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan, listed below.",
+    "on": "Automatic warm-up on",
+    "off": "Automatic warm-up off",
+    "saved": "Warm-up saved",
+    "onReset": "When its 5-hour or weekly window resets",
+    "daily": "At these times each day",
+    "timesHint": "e.g. 07:30, 13:00",
+    "saveTimes": "Save times",
+    "watching": "Waiting for its next reset: {{at}}",
+    "watchingNone": "Watching its usage",
+    "waitingReading": "Waiting for a usage reading: {{detail}}",
+    "running": "Warming up now…",
+    "stopped": "Stopped: {{detail}} (turn it off and on again to start afresh)",
+    "records": "Warm-ups sent",
+    "recordsHead": "Warm-ups sent ({{count}}), ${{cost}} in all",
+    "tokens": "{{in}} in / {{out}} out tokens",
+    "ok": "window started",
+    "failed": "failed: {{error}}",
+    "all": "All {{count}}",
+    "fewer": "Fewer",
+    "trigger": {
+      "reset": "at its reset",
+      "catch_up": "caught up after sleep",
+      "daily": "daily time"
+    }
+  },
   "clientName": {
     "title": "Connect as T3 Code",
     "means": "Antigravity's ACP server offers Claude, GPT and its other non-Gemini models only to the clients it knows (T3 Code, Zed, JetBrains and others), by the name a client gives when it connects; Aide gives its own, so it gets Gemini only. On, Aide connects to Antigravity on this machine as \"t3-code\", as T3 Code does, and asks again for its models.",

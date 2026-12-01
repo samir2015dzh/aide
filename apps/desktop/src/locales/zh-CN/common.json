@@ -887,6 +887,34 @@
     "on": "已开启首轮引导包",
     "off": "已关闭首轮引导包"
   },
+  "quotaWarmup": {
+    "title": "自动预热",
+    "means": "额度窗口一能开，这台机器就用最便宜的模型给它发一句 “hi”（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度，记录见下方。",
+    "on": "已开启自动预热",
+    "off": "已关闭自动预热",
+    "saved": "预热设置已保存",
+    "onReset": "5 小时或每周额度刷新时",
+    "daily": "每天这些时刻",
+    "timesHint": "例如 07:30, 13:00",
+    "saveTimes": "保存时刻",
+    "watching": "等下一个刷新点：{{at}}",
+    "watchingNone": "在盯用量读数",
+    "waitingReading": "等读数：{{detail}}",
+    "running": "正在预热…",
+    "stopped": "已停：{{detail}}（关掉再打开可重新开始）",
+    "records": "预热记录",
+    "recordsHead": "预热记录（{{count}} 条），共 ${{cost}}",
+    "tokens": "输入 {{in}} / 输出 {{out}} token",
+    "ok": "已开窗",
+    "failed": "失败：{{error}}",
+    "all": "全部 {{count}} 条",
+    "fewer": "收起",
+    "trigger": {
+      "reset": "刷新点",
+      "catch_up": "睡眠后补发",
+      "daily": "每日定时"
+    }
+  },
   "clientName": {
     "title": "以 T3 Code 身份连接",
     "means": "Antigravity 的 ACP 服务只给它认得的客户端（T3 Code、Zed、JetBrains 等）提供 Claude、GPT 等非 Gemini 模型，认的是客户端连上时报的名字；Aide 报的是自己的名字，所以只有 Gemini。打开后，Aide 照 T3 Code 的做法，连这台机器上的 Antigravity 时报「t3-code」，并马上重新查一遍模型。",

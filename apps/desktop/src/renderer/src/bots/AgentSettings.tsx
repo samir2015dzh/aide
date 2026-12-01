@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { type Bot, stateDetail } from "@aide/core";
 import { botLook } from "@aide/core/avatar";
 import type { Machine } from "@aide/proto/local";
+import type { AgentStatus } from "@aide/proto/machine";
 import { AgentPage, PauseSection, usageText } from "../AgentList";
 import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Icon } from "../icons";
-import { Picker } from "../Picker";
+import { Check, Picker } from "../Picker";
 import { GrantDetail } from "../settings/Grants";
 import { Row, Switch } from "../settings/common";
 import { blankPersona, lookFields } from "../sheets/Contacts";
@@ -150,6 +151,8 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
       <Identity b={b} m={m} />
       {/* The home of its model, projects, pausing and hiding (工单 #193): the machine's page links here. */}
       <AgentPage m={m} agent={b.agent} bare />
+      {/* Its automatic quota warm-up (工单 #222), beside its defaults (#220). */}
+      {!b.client && a?.quotaWarmup && <QuotaWarmupControl m={m} a={a} />}
       {/* Stopping it (until resumed, or until its usage resets). */}
       {a && <PauseSection a={a} m={m} />}
     </>
@@ -285,6 +288,132 @@ function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name
             </span>
           )}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Its automatic quota warm-up (工单 #222): on, the machine starts each usage window the moment it may start — when its
+ * 5-hour or weekly window resets (as its usage reading says), and/or at daily times — with one "hi" on its cheapest
+ * model. Here: whether it is on and when it warms, how it stands (waiting for a reading, the next reset it waits for,
+ * stopped and why), and what it sent, with what it cost.
+ */
+function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
+  const { t } = useTranslation("common");
+  const st = useStore();
+  const w = a.quotaWarmup!;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [times, setTimes] = useState(w.dailyTimes.join(", "));
+  const [allRecords, setAllRecords] = useState(false);
+  const save = (next: { enabled?: boolean; onReset?: boolean; dailyTimes?: string[] }, said: string) => {
+    setError("");
+    setBusy(true);
+    // Turned on with nothing chosen yet: at each reset.
+    const firstOn = next.enabled === true && !w.onReset && w.dailyTimes.length === 0;
+    local
+      .setAgentQuotaWarmup({
+        machineId: m.machineId,
+        agent: a.name,
+        enabled: next.enabled ?? w.enabled,
+        onReset: next.onReset ?? (firstOn ? true : w.onReset),
+        dailyTimes: next.dailyTimes ?? w.dailyTimes,
+      })
+      .then(
+        async () => {
+          st.show(said);
+          await st.refresh();
+        },
+        (e) => setError(errorText(e)),
+      )
+      .finally(() => setBusy(false));
+  };
+  const parsed = times.split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean);
+  // Kept sorted, once each, as the machine keeps them.
+  const timesChanged = [...new Set(parsed)].sort().join(",") !== w.dailyTimes.join(",");
+  const when = (ts?: { seconds: bigint }) => (ts ? new Date(Number(ts.seconds) * 1000).toLocaleString() : "");
+  const state = !w.enabled
+    ? ""
+    : w.state === "stopped"
+      ? t("quotaWarmup.stopped", { detail: w.detail })
+      : w.state === "waiting_reading"
+        ? t("quotaWarmup.waitingReading", { detail: w.detail })
+        : w.state === "running"
+          ? t("quotaWarmup.running")
+          : w.nextResetAt
+            ? t("quotaWarmup.watching", { at: when(w.nextResetAt) })
+            : t("quotaWarmup.watchingNone");
+  const records = allRecords ? w.records : w.records.slice(0, 5);
+  const cost = w.records.reduce((sum, r) => sum + r.costUsd, 0);
+  return (
+    <section aria-label={t("quotaWarmup.title")}>
+      <div className="fgroup">
+        <div className="frow client-name">
+          <span>{t("quotaWarmup.title")}</span>
+          <Switch on={w.enabled} label={t("quotaWarmup.title")} disabled={busy} set={(on) => save({ enabled: on }, t(on ? "quotaWarmup.on" : "quotaWarmup.off"))} />
+        </div>
+        <div className="frow col">
+          <span className="muted">{t("quotaWarmup.means")}</span>
+          {w.enabled && (
+            <>
+              <div className="qw-opt">
+                <Check on={w.onReset} label={t("quotaWarmup.onReset")} disabled={busy} set={(on) => save({ onReset: on }, t("quotaWarmup.saved"))} />
+                <span>{t("quotaWarmup.onReset")}</span>
+              </div>
+              <div className="qw-opt">
+                <span>{t("quotaWarmup.daily")}</span>
+                <input
+                  className="qw-times"
+                  aria-label={t("quotaWarmup.daily")}
+                  placeholder={t("quotaWarmup.timesHint")}
+                  value={times}
+                  disabled={busy}
+                  onChange={(e) => setTimes(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && timesChanged && save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}
+                />
+                {timesChanged && (
+                  <button className="btn sm" disabled={busy} onClick={() => save({ dailyTimes: parsed }, t("quotaWarmup.saved"))}>
+                    {t("quotaWarmup.saveTimes")}
+                  </button>
+                )}
+              </div>
+              <span className={`qw-state ${w.state}`} role="status">
+                {state}
+              </span>
+            </>
+          )}
+          {error && (
+            <span className="err" role="alert">
+              {error}
+            </span>
+          )}
+        </div>
+        {w.records.length > 0 && (
+          <div className="frow col" role="list" aria-label={t("quotaWarmup.records")}>
+            <span className="muted">{t("quotaWarmup.recordsHead", { count: w.records.length, cost: cost.toFixed(4) })}</span>
+            {records.map((r, i) => (
+              <span key={i} role="listitem" className={`qw-rec ${r.ok ? "" : "err"}`}>
+                {[
+                  when(r.at),
+                  t(`quotaWarmup.trigger.${r.trigger}`, { defaultValue: r.trigger }),
+                  r.windows.join("、"),
+                  r.model,
+                  t("quotaWarmup.tokens", { in: r.inputTokens, out: r.outputTokens }),
+                  r.costUsd > 0 ? `$${r.costUsd.toFixed(4)}` : "",
+                  r.ok ? t("quotaWarmup.ok") : t("quotaWarmup.failed", { error: r.error }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ))}
+            {w.records.length > 5 && (
+              <button className="link" onClick={() => setAllRecords(!allRecords)}>
+                {t(allRecords ? "quotaWarmup.fewer" : "quotaWarmup.all", { count: w.records.length })}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

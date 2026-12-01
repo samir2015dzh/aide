@@ -222,6 +222,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
             }
         }
         AgentDefaultsCard(model, m.machineId, a, liveMachine.online)
+        QuotaWarmupCard(model, m.machineId, a, liveMachine.online)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).aideCard()) {
             if (a.pause != null) {
                 ActionRow(t("Resume", "恢复")) { scope.launch { model.setAgentPaused(m.machineId, a.name, false) } }
@@ -320,6 +321,103 @@ private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus
             emptyList(),
             { v -> save(d.copy(mode = v), t("default mode", "默认模式")) },
         ) { open = null }
+    }
+}
+
+/** The daily times typed: "07:30, 13:00" → each once, sorted (as the machine keeps them). */
+internal fun dailyTimesOf(text: String): List<String> = text.split(Regex("[,，\\s]+")).map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+
+/** How an agent's warm-up stands, in words (工单 #222); "" while off. */
+internal fun quotaWarmupState(w: io.aide.android.api.QuotaWarmup): String = when {
+    !w.enabled -> ""
+    w.state == "stopped" -> t("Stopped: ${w.detail} (turn it off and on again to start afresh)", "已停：${w.detail}（关掉再打开可重新开始）")
+    w.state == "waiting_reading" -> t("Waiting for a usage reading: ${w.detail}", "等读数：${w.detail}")
+    w.state == "running" -> t("Warming up now…", "正在预热…")
+    else -> instantOrNull(w.nextResetAt)?.let { t("Waiting for its next reset: ${whenFormat.format(it)}", "等下一个刷新点：${whenFormat.format(it)}") }
+        ?: t("Watching its usage", "在盯用量读数")
+}
+
+/**
+ * Its automatic quota warm-up (工单 #222), as the desktop's: on, its machine starts each usage window the moment it may
+ * start — when its 5-hour or weekly window resets (its usage reading says when), and/or at daily times — with one "hi"
+ * on its cheapest model. Here: whether it is on and when, how it stands, and what it sent with what it cost. Only the
+ * agents that have one (Claude Code, Codex, Antigravity).
+ */
+@Composable
+private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, online: Boolean) {
+    val w = a.quotaWarmup ?: return
+    val scope = rememberCoroutineScope()
+    var busy by remember(machineId, a.name) { mutableStateOf(false) }
+    var note by remember(machineId, a.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var times by remember(machineId, a.name, w.dailyTimes) { mutableStateOf(w.dailyTimes.joinToString(", ")) }
+    var all by remember(machineId, a.name) { mutableStateOf(false) }
+    fun save(enabled: Boolean = w.enabled, onReset: Boolean = w.onReset, daily: List<String> = w.dailyTimes, said: String) {
+        // Turned on with nothing chosen yet: at each reset.
+        val reset = onReset || (enabled && !w.enabled && !w.onReset && daily.isEmpty())
+        busy = true
+        note = null
+        scope.launch {
+            val why = model.setAgentQuotaWarmup(machineId, a.name, enabled, reset, daily)
+            busy = false
+            note = if (why == null) true to said else false to why
+        }
+    }
+    val can = online && !busy
+    SectionHeader(t("Automatic warm-up", "自动预热"))
+    Column(Modifier.fillMaxWidth().aideCard()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(t("Automatic warm-up", "自动预热"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            IosSwitch(checked = w.enabled, enabled = can, onCheckedChange = { on -> save(enabled = on, said = if (on) t("Automatic warm-up on", "已开启自动预热") else t("Automatic warm-up off", "已关闭自动预热")) })
+        }
+        Text(
+            t("The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan.",
+                "额度窗口一能开，这台机器就用最便宜的模型给它发一句 “hi”（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度。"),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        if (w.enabled) {
+            Hairline(Modifier.padding(start = 16.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(t("When its 5-hour or weekly window resets", "5 小时或每周额度刷新时"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IosSwitch(checked = w.onReset, enabled = can, onCheckedChange = { on -> save(onReset = on, said = t("Warm-up saved", "预热设置已保存")) })
+            }
+            Hairline(Modifier.padding(start = 16.dp))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IosField(times, { times = it }, Modifier.fillMaxWidth(), label = t("At these times each day", "每天这些时刻"), placeholder = t("e.g. 07:30, 13:00", "例如 07:30, 13:00"), enabled = can)
+                if (dailyTimesOf(times) != w.dailyTimes) {
+                    PlainButton(onClick = { save(daily = dailyTimesOf(times), said = t("Warm-up saved", "预热设置已保存")) }, enabled = can) { Text(t("Save times", "保存时刻")) }
+                }
+            }
+            Hairline(Modifier.padding(start = 16.dp))
+            Text(quotaWarmupState(w), style = MaterialTheme.typography.bodySmall, color = if (w.state == "stopped") Warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        }
+    }
+    note?.let { (ok, text) ->
+        Text(text, style = MaterialTheme.typography.labelSmall, color = if (ok) Positive else Warning, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    }
+    if (w.records.isNotEmpty()) {
+        val cost = w.records.sumOf { it.costUsd }
+        Text(t("Warm-ups sent (${w.records.size}), $${"%.4f".format(cost)} in all", "预热记录（${w.records.size} 条），共 $${"%.4f".format(cost)}"),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+        Column(Modifier.fillMaxWidth().aideCard()) {
+            val shown = if (all) w.records else w.records.take(5)
+            shown.forEachIndexed { i, r ->
+                if (i > 0) Hairline(Modifier.padding(start = 16.dp))
+                val trigger = when (r.trigger) { "reset" -> t("at its reset", "刷新点"); "catch_up" -> t("caught up after sleep", "睡眠后补发"); "daily" -> t("daily time", "每日定时"); else -> r.trigger }
+                val line = listOfNotNull(
+                    instantOrNull(r.at)?.let { whenFormat.format(it) }, trigger, r.windows.joinToString(t(", ", "、")).ifEmpty { null }, r.model.ifEmpty { null },
+                    t("${r.inputTokens} in / ${r.outputTokens} out tokens", "输入 ${r.inputTokens} / 输出 ${r.outputTokens} token"),
+                    if (r.costUsd > 0) "$" + "%.4f".format(r.costUsd) else null,
+                    if (r.ok) t("window started", "已开窗") else t("failed: ${r.error}", "失败：${r.error}"),
+                ).joinToString(" · ")
+                Text(line, style = MaterialTheme.typography.bodySmall, color = if (r.ok) MaterialTheme.colorScheme.onSurfaceVariant else Warning, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+            }
+        }
+        if (w.records.size > 5) Text(
+            if (all) t("Fewer", "收起") else t("All ${w.records.size}", "全部 ${w.records.size} 条"),
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.dimPress { all = !all }.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
     }
 }
 

@@ -131,6 +131,15 @@ type quotaWarmer struct {
 	loc func() *time.Location
 	// sync: tick runs warm-ups in place, not in goroutines (tests).
 	sync bool
+	// kick wakes the loop at once (a setting changed: how it stands is
+	// said without waiting for the next minute).
+	kick     chan struct{}
+	kickOnce sync.Once
+}
+
+func (q *quotaWarmer) kicker() chan struct{} {
+	q.kickOnce.Do(func() { q.kick = make(chan struct{}, 1) })
+	return q.kick
 }
 
 type quotaWarmView struct {
@@ -222,6 +231,10 @@ func (n *Machine) setQuotaWarmup(c *identityv1.SetAgentQuotaWarmup) error {
 	n.saveQuotaWarmupLocked()
 	n.qw.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "quota_warmup", Subject: c.Agent, Decision: map[bool]string{true: "on", false: "off"}[c.Enabled]})
+	select {
+	case n.qw.kicker() <- struct{}{}:
+	default:
+	}
 	n.kickStatus()
 	return nil
 }
@@ -251,8 +264,14 @@ func (n *Machine) quotaWarming(agent string) bool {
 // wall clock, so that a reset passed while the computer slept is seen the
 // minute it wakes.
 func (n *Machine) quotaWarmLoop(ctx context.Context) {
+	kick := n.qw.kicker()
+	kicked := false
 	for {
 		n.quotaWarmTick(ctx)
+		if kicked {
+			n.kickStatus() // how it stands now, said at once
+			kicked = false
+		}
 		now := time.Now()
 		t := time.NewTimer(max(now.Truncate(time.Minute).Add(time.Minute).Sub(now)+50*time.Millisecond, time.Second))
 		select {
@@ -260,6 +279,9 @@ func (n *Machine) quotaWarmLoop(ctx context.Context) {
 			t.Stop()
 			return
 		case <-t.C:
+		case <-kick:
+			t.Stop()
+			kicked = true
 		}
 	}
 }

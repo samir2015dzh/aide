@@ -490,6 +490,30 @@ class AppModel(private val context: Context) {
         true
     } ?: false
 
+    /**
+     * A coding agent's automatic quota warm-up on a machine (工单 #222), as the desktop's settings set it, shown at once;
+     * how it then stands there (waiting for a reading, the next reset) comes with the machine's next status. Null once
+     * set; else why not, said where it was set.
+     */
+    suspend fun setAgentQuotaWarmup(machineId: String, agent: String, enabled: Boolean, onReset: Boolean, dailyTimes: List<String>): String? = try {
+        api!!.setAgentQuotaWarmup(io.aide.android.api.SetAgentQuotaWarmupRequest(machineId, agent, enabled, onReset, dailyTimes))
+        val w = _world.value
+        _world.value = w.copy(
+            machines = w.machines.map { m ->
+                if (m.machineId != machineId || m.status == null) m
+                else m.copy(status = m.status.copy(agents = m.status.agents.map { a ->
+                    if (a.name != agent) a
+                    else a.copy(quotaWarmup = (a.quotaWarmup ?: io.aide.android.api.QuotaWarmup()).copy(enabled = enabled, onReset = onReset, dailyTimes = dailyTimes.sorted()))
+                }))
+            },
+        )
+        null
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.message ?: e.toString()
+    }
+
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean): Boolean = report {
         api!!.setAgentKickoffPack(machineId, agent, enabled)
         val w = _world.value
