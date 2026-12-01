@@ -44,6 +44,14 @@ export function MainWindow() {
       window.aide?.onCommand((c) => {
         if (c.startsWith("searchGrant:")) set({ searching: true, searchFor: { grant: c.slice("searchGrant:".length) } });
         if (c.startsWith("searchMachine:")) set({ searching: true, searchFor: { machine: c.slice("searchMachine:".length) } });
+        // A doorbell an agent asked for, from its notification (工单 #228): its approval.
+        if (c.startsWith("wake:")) {
+          const requestId = c.slice("wake:".length);
+          local.openWakeLink({ requestId }).then((o) => {
+            const cl = clients.current.find((x) => x.clientId === o.clientId);
+            set({ sheet: { kind: "wake", clientId: o.clientId, agent: cl ? agentName(cl.label) : o.clientId, requestId, name: o.name } });
+          }, (e) => show(errorText(e)));
+        }
       }),
     [set],
   );

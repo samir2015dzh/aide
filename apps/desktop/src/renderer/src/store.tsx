@@ -10,6 +10,7 @@ import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate } from "./skew";
 import { errorKind } from "./errorWords";
+import { useDoorbells, type Doorbells } from "./doorbells";
 
 // What the window knows: the owner's world as aided pushes it
 // (useWorld: no polling), plus the window's own state (selection, list
@@ -66,7 +67,7 @@ export type Sheet =
    * An agent's doorbell (docs/agent-names.md §7): with wake, see and change it;
    * with code, set one up from the agent's wake link (name: the bot it is for).
    */
-  | { kind: "wake"; clientId: string; agent: string; wake?: Wake; code?: string; name?: string }
+  | { kind: "wake"; clientId: string; agent: string; wake?: Wake; code?: string; requestId?: string; name?: string }
   /**
    * With herData, removing a machine that still holds Her's data (from before Aide dropped her): the choice to
    * erase it too, given to run, or a line that it stays while the machine is offline.
@@ -128,6 +129,8 @@ export type Store = Data &
     /** Moves when the counts of work changed (QueryWork). */
     workVersion: number;
     sessionsUnreachable: Unreachable[];
+    /** Doorbells the owner's agents asked for, and the owner's doorbells (工单 #228, #229). */
+    doorbells: Doorbells;
     /** The first page of sessions arrived. */
     sessionsLoaded: boolean;
     /** Older sessions than those loaded exist. */
@@ -308,9 +311,11 @@ export function AideProvider({ children }: { children: ReactNode }) {
     [world.noteSession],
   );
 
+  const doorbells = useDoorbells(!!world.status?.initialized && !world.status.machineOnly && !world.down, ui.sheet !== null);
   const store = useMemo<Store>(
     () => ({
       ...data,
+      doorbells,
       sessions,
       lastKnown,
       stateLimits,
@@ -327,7 +332,7 @@ export function AideProvider({ children }: { children: ReactNode }) {
       run,
       show,
     }),
-    [data, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show],
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

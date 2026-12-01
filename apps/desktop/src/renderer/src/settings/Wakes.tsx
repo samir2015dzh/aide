@@ -6,7 +6,7 @@ import { agoText, dateOf } from "@aide/core";
 import { agentName } from "@aide/ui";
 import { local } from "../api";
 import { GrantAvatar } from "../components";
-import { wakeReason } from "../sheets/Wake";
+import { hostOf, stateText, wakeReason } from "../sheets/Wake";
 import { useNow, useStore } from "../store";
 import { GoRow } from "./common";
 
@@ -48,7 +48,7 @@ export function Wakes({ c }: { c: Client }) {
           {wakes.map((w) => {
             const rang = dateOf(w.lastRingAt);
             const sub =
-              w.state !== "on" ? wakeReason(w.lastStatus, w.reason)
+              w.state !== "on" ? wakeReason(w.lastStatus, w.reason, w.step, hostOf(w.url))
               : !rang ? t("wake.notYet")
               : `${t("wake.lastRang", { ago: agoText(rang, now) })} · ${w.waiting ? t("wake.waitingCount", { count: w.waiting }) : t("wake.allRead")}`;
             return (
@@ -56,7 +56,7 @@ export function Wakes({ c }: { c: Client }) {
                 title={t("wake.row", { name: w.name || agent })} sub={sub} onClick={() => open(w)}>
                 <span className={w.state === "on" ? "wk-state" : "wk-state bad"}>
                   <i />
-                  {w.state === "on" ? t("wake.on") : t("wake.broken")}
+                  {stateText(w.state)}
                 </span>
               </GoRow>
             );
