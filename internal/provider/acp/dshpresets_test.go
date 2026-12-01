@@ -268,7 +268,7 @@ func TestDSHModelsByProvider(t *testing.T) {
 	want := []provider.Model{
 		{ID: `["deepseek","deepseek-v4-flash"]`, Name: "DeepSeek · deepseek-v4-flash", Source: "DeepSeek · DeepSeek Account"},
 		{ID: `["deepseek","deepseek-v4-pro"]`, Name: "DeepSeek · deepseek-v4-pro", Source: "DeepSeek"},
-		{ID: `["magpie","group/deepseek-v4.1"]`, Name: "magpie · group/deepseek-v4.1", Source: "magpie"},
+		{ID: `["magpie","group/deepseek-v4.1"]`, Name: "magpie · deepseek-v4.1", Source: "magpie"},
 	}
 	if !reflect.DeepEqual(ref.Offers.Models, want) || ref.Offers.Own.Model != `["deepseek","deepseek-v4-flash"]` {
 		t.Fatalf("offered: %+v", ref.Offers)
@@ -374,7 +374,7 @@ func TestDSHProbeCustomProviderEfforts(t *testing.T) {
 	wantModels := []provider.Model{
 		{ID: `["deepseek","deepseek-v4-flash"]`, Name: "DeepSeek · deepseek-v4-flash", Source: "DeepSeek · DeepSeek Account", Efforts: []string{"low", "high"}},
 		{ID: `["deepseek","deepseek-v4-pro"]`, Name: "DeepSeek · deepseek-v4-pro", Source: "DeepSeek", Efforts: []string{"medium", "high"}},
-		{ID: `["magpie","group/deepseek-v4.1"]`, Name: "magpie · group/deepseek-v4.1", Source: "magpie", Efforts: []string{"low", "medium", "high", "max"}},
+		{ID: `["magpie","group/deepseek-v4.1"]`, Name: "magpie · deepseek-v4.1", Source: "magpie", Efforts: []string{"low", "medium", "high", "max"}},
 	}
 	if !reflect.DeepEqual(info.Models, wantModels) {
 		t.Fatalf("probed models:\n got: %+v\nwant: %+v", info.Models, wantModels)

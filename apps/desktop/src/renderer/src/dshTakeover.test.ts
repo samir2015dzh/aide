@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { DSHBridge } from "@aide/proto/machine";
-import { bridgeView, newRequestId, retryKeepsId } from "./dshTakeover.ts";
+import { bridgeView, dshEffortFor, dshModelChoices, dshPickedModel, newRequestId, retryKeepsId } from "./dshTakeover.ts";
 
 test("a message's id is aide- and 26 lowercase letters and digits, as the machine takes it", () => {
   const id = newRequestId();
@@ -25,4 +25,24 @@ test("the bridge as the page tells it", () => {
   assert.equal(bridgeView(b(2)).key, "notRunning");
   assert.equal(bridgeView(b(4)).key, "incompatible");
   assert.deepEqual(bridgeView(undefined), { ok: false, key: "unknown", detail: "" });
+});
+
+test("工单 #226: one choice a model, provider first; its efforts apart; sent combined, nothing when unchanged", () => {
+  const choices = dshModelChoices([
+    { provider: "deepseek-account", providerName: "DeepSeek Account", model: "deepseek-v4.1-flash", modelName: "DeepSeek-V4.1-Flash", efforts: ["off", "low", "high", "max"] },
+    { provider: "magpie", providerName: "magpie", model: "deepseek/deepseek-v4-pro", modelName: "deepseek-v4-pro", efforts: ["low", "high"] },
+    { provider: "magpie", providerName: "magpie", model: "workbuddy-2/cn:deepseek-v4.1-flash", modelName: "deepseek-v4.1-flash", efforts: [] },
+  ]);
+  assert.deepEqual(
+    choices.map((c) => c.label),
+    ["DeepSeek Account · DeepSeek-V4.1-Flash", "magpie · deepseek-v4-pro", "magpie · deepseek-v4.1-flash"],
+  );
+  const current = { provider: "deepseek-account", model: "deepseek-v4.1-flash", effort: "high" };
+  assert.equal(dshPickedModel(choices, current, "", "high"), undefined);
+  assert.deepEqual(dshPickedModel(choices, current, "", "max"), { provider: "deepseek-account", model: "deepseek-v4.1-flash", effort: "max" });
+  // A router's model, its ID holding "/" and ":", sent whole.
+  assert.deepEqual(dshPickedModel(choices, current, choices[1].value, "low"), { provider: "magpie", model: "deepseek/deepseek-v4-pro", effort: "low" });
+  assert.equal(dshEffortFor(choices[1], "high"), "high");
+  assert.equal(dshEffortFor(choices[2], "high"), "");
+  assert.equal(dshEffortFor(choices[1], "max"), "");
 });

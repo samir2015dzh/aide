@@ -128,6 +128,8 @@
     "standard": "Standard",
     "fast": "Fast",
     "efforts": {
+      "off": "Off",
+      "none": "None",
       "minimal": "Minimal",
       "extra_high": "Extra High",
       "low": "Low",

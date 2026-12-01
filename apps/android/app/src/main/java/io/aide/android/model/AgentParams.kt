@@ -41,6 +41,8 @@ fun effortFor(a: AgentStatus?, model: String, effort: String): String = if (effo
 
 /** A reasoning effort as people call it (the desktop's firstrun prepare.efforts); one not known, by its own name. */
 fun effortLabel(e: String): String = when (e) {
+    "off" -> t("Off", "关闭")
+    "none" -> t("None", "不思考")
     "minimal" -> t("Minimal", "最低")
     "low" -> t("Low", "低")
     "medium" -> t("Medium", "中")

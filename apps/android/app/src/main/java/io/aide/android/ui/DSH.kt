@@ -65,7 +65,6 @@ import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.Transcript
 import io.aide.android.model.durationText
 import io.aide.android.model.effortLabel
-import io.aide.android.model.effortMark
 import io.aide.android.model.instantOrNull
 import io.aide.android.model.modeLabel
 import io.aide.android.model.modelMaker
@@ -113,36 +112,50 @@ fun dshEntryStateText(e: DSHSessionEntry, now: Instant = Instant.now()): String 
     else t("Lost · last known $st · ${durationText(silent)} ago", "失联 · 最后已知 $st · ${durationText(silent)}前")
 }
 
+/** A model's key in the takeover's lists: its provider and model, its effort apart (工单 #226). */
 internal fun dshModelKey(m: DSHModel?): String =
-    if (m == null || (m.provider.isEmpty() && m.model.isEmpty())) "" else "${m.provider}\u0000${m.model}\u0000${m.effort}"
+    if (m == null || (m.provider.isEmpty() && m.model.isEmpty())) "" else "${m.provider}\u0000${m.model}"
 
 internal data class DSHModelChoice(
     val key: String,
-    val model: DSHModel,
+    val provider: String,
+    val model: String,
+    val efforts: List<String>,
     val label: String,
     val sub: String,
     val tag: String,
     val maker: String?,
 )
 
-/** Flattens DSH's model/effort options for the takeover sheet and compact composer chip. */
+/**
+ * DSH's models for the takeover sheet and compact composer chip (工单 #226): one row a model, named provider first
+ * (工单 #117: "magpie · deepseek-v4-pro", the machine having named it without its route); its efforts go to the
+ * effort control beside it, never a row each.
+ */
 internal fun dshModelChoices(options: DSHSessionOptionsResponse?): List<DSHModelChoice> {
     if (options == null) return emptyList()
-    val titles = options.models.map { it.modelName.ifEmpty { it.model } }
-    return options.models.flatMap { m ->
-        val name = m.modelName.ifEmpty { m.model }
-        val sub = m.providerName.ifEmpty { m.provider }
+    val names = options.models.map { it.modelName.ifEmpty { it.model } }
+    return options.models.mapIndexed { i, m ->
+        val name = names[i]
+        val provider = m.providerName.ifEmpty { m.provider }
         val maker = modelMaker(listOf(m.provider, m.model, name).joinToString(" "))
-        val baseTag = modelTag(name, titles).ifEmpty { name.take(8) }
-        val base = DSHModel(m.provider, m.model, "")
-        listOf(DSHModelChoice(dshModelKey(base), base, name, sub, baseTag, maker)) +
-            m.efforts.map { e ->
-                val dm = DSHModel(m.provider, m.model, e)
-                val eMark = effortMark(e)
-                val tag = if (eMark.isNotEmpty()) "$baseTag · $eMark" else baseTag
-                DSHModelChoice(dshModelKey(dm), dm, "$name · ${effortLabel(e)}", sub, tag, maker)
-            }
+        val tag = modelTag(name, names).ifEmpty { name.take(8) }
+        DSHModelChoice(dshModelKey(DSHModel(m.provider, m.model)), m.provider, m.model, m.efforts, listOf(provider, name).filter { it.isNotEmpty() }.distinct().joinToString(" · "), "", tag, maker)
     }
+}
+
+/** The effort once another model is picked, as for every agent: kept where that model takes it, else its default. */
+internal fun dshEffortFor(c: DSHModelChoice?, effort: String): String = if (c != null && effort in c.efforts) effort else ""
+
+/**
+ * What a message asks DSH to go on with (工单 #226): the model picked ("" the one it runs) with the effort picked, as
+ * the one DSH sets; null when that is what the session runs.
+ */
+internal fun dshPickedModel(choices: List<DSHModelChoice>, current: DSHModel?, modelKey: String, effort: String): DSHModel? {
+    val cur = current ?: DSHModel()
+    val c = choices.firstOrNull { it.key == modelKey.ifEmpty { dshModelKey(cur) } }
+    val want = DSHModel(c?.provider ?: cur.provider, c?.model ?: cur.model, effort)
+    return if (want.provider.isEmpty() && want.model.isEmpty() || want == cur) null else want
 }
 
 /** Permission options for DSH takeover, localized with DSH's preset names and led by "Current". */
@@ -396,6 +409,8 @@ private fun DSHComposer(
     var error by remember(s.sessionId) { mutableStateOf<String?>(null) }
     var options by remember(s.sessionId) { mutableStateOf<DSHSessionOptionsResponse?>(null) }
     var modelKey by remember(s.sessionId) { mutableStateOf("") }
+    // The effort: what the session runs until another is picked (工单 #226: its own control, not model rows).
+    var effort by remember(s.sessionId) { mutableStateOf("") }
     var permission by remember(s.sessionId) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(takeover, problem, entry.machineId, s.sessionId) {
@@ -410,6 +425,8 @@ private fun DSHComposer(
     val modelChoices = remember(options) { dshModelChoices(options) }
     val currentModelKey = remember(options) { dshModelKey(options?.currentModel) }
     val currentModelChoice = remember(modelChoices, currentModelKey) { modelChoices.firstOrNull { it.key == currentModelKey } }
+    LaunchedEffect(options) { effort = options?.currentModel?.effort.orEmpty() }
+    val chosenModel = if (modelKey.isEmpty()) currentModelChoice else modelChoices.firstOrNull { it.key == modelKey }
     val permOptions = remember(options) { dshPermissionOptions(options) }
     val activePerm = permission.ifEmpty { options?.currentPermission.orEmpty() }
 
@@ -419,7 +436,7 @@ private fun DSHComposer(
         busy = true
         error = null
         note = null
-        val pickedModel = modelChoices.firstOrNull { it.key == modelKey }?.model?.takeIf { modelKey.isNotEmpty() && modelKey != currentModelKey }
+        val pickedModel = dshPickedModel(modelChoices, options?.currentModel, modelKey, effort)
         val pickedPerm = permission.takeIf { it.isNotEmpty() && it != options?.currentPermission.orEmpty() }.orEmpty()
         scope.launch {
             try {
@@ -477,7 +494,11 @@ private fun DSHComposer(
             // The switch, beside sending: off, the box above can't be written in.
             TakeoverChip(checked = takeover, onCheckedChange = setTakeover)
             if (takeover && modelChoices.isNotEmpty()) {
-                DSHModelControl(modelChoices, currentModelChoice, modelKey) { modelKey = it }
+                DSHModelControl(modelChoices, currentModelChoice, options?.currentModel?.effort.orEmpty(), modelKey) {
+                    modelKey = it
+                    effort = dshEffortFor(if (it.isEmpty()) currentModelChoice else modelChoices.firstOrNull { c -> c.key == it }, effort)
+                }
+                EffortControl(DSH_AGENT, chosenModel?.efforts.orEmpty(), effort, t("This model has no reasoning effort to choose: DSH runs it as it is.", "这个模型没有可选的推理强度：DSH 按它本身的设置跑。")) { effort = it }
             }
             if (takeover && permOptions.isNotEmpty()) {
                 ModeControl(
@@ -540,17 +561,20 @@ private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     }
 }
 
-/** Compact model selector for DSH takeover, matching ParamControls' ModelControl look & bottom sheet. */
+/** Compact model selector for DSH takeover, matching ParamControls' ModelControl look & bottom sheet: one row a model (工单 #226). */
 @Composable
 private fun DSHModelControl(
     choices: List<DSHModelChoice>,
     current: DSHModelChoice?,
+    currentEffort: String,
     value: String,
     onChange: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     val picked = if (value.isEmpty()) current else choices.firstOrNull { it.key == value }
-    val defTitle = current?.let { t("Current · ${it.label}", "当前 · ${it.label}") } ?: t("Current model", "跟随当前")
+    // What the session runs, its effort said beside it: a state, not a row of the list (工单 #226).
+    val runs = current?.let { c -> listOf(c.label, if (currentEffort.isEmpty()) "" else effortLabel(currentEffort)).filter { it.isNotEmpty() }.joinToString(" · ") }
+    val defTitle = runs?.let { t("Current · $it", "当前 · $it") } ?: t("Current model", "跟随当前")
     val shown = if (value.isEmpty()) defTitle else picked?.label ?: defTitle
     val tag = picked?.tag.orEmpty().ifEmpty { t("Current", "当前") }
     ParamButton(

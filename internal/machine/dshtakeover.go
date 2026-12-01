@@ -163,8 +163,15 @@ func (n *Machine) DSHSessionOptions(ctx context.Context, id string) (*machinev1.
 		return nil, dshBridgeErr(err)
 	}
 	res := &machinev1.DSHSessionOptionsResponse{CurrentPermission: o.Current.Permission}
-	for _, m := range o.Models {
-		res.Models = append(res.Models, &machinev1.DSHModelOption{Provider: m.Provider, ProviderName: m.ProviderName, Model: m.Model, ModelName: m.ModelName, Efforts: m.Efforts})
+	// Each model once, by a name that reads (工单 #226): never its route, its
+	// efforts beside it for their own control, not a row each.
+	named := make([]dshnative.NamedModel, len(o.Models))
+	for i, m := range o.Models {
+		named[i] = dshnative.NamedModel{Provider: m.Provider, ID: m.Model, Name: m.ModelName}
+	}
+	for i, name := range dshnative.ModelNames(named) {
+		m := o.Models[i]
+		res.Models = append(res.Models, &machinev1.DSHModelOption{Provider: m.Provider, ProviderName: m.ProviderName, Model: m.Model, ModelName: name, Efforts: m.Efforts})
 	}
 	for _, p := range o.Permissions {
 		res.Permissions = append(res.Permissions, &machinev1.DSHPermissionOption{Id: p.ID, Name: p.Name, Description: p.Description})

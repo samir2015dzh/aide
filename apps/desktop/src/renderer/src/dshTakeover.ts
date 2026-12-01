@@ -43,3 +43,41 @@ export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> | 
       return { ok: false, key: "unknown", detail: "" };
   }
 }
+
+// DSH's models in the takeover composer (工单 #226): one choice a model, named provider first (工单 #117: the machine
+// names a router's model without its route); its efforts go to an effort control of their own, never a choice each.
+// A model's value is its provider and model, apart by a NUL: a model's ID can hold "/" (a router's).
+
+type DSHModelOption = { provider: string; providerName: string; model: string; modelName: string; efforts: string[] };
+type DSHModel = { provider: string; model: string; effort: string };
+
+export type DSHModelChoice = { value: string; label: string; provider: string; model: string; efforts: string[] };
+
+export const dshModelValue = (provider: string, model: string): string => (provider || model ? `${provider}\u0000${model}` : "");
+
+export function dshModelChoices(models: DSHModelOption[]): DSHModelChoice[] {
+  return models.map((m) => ({
+    value: dshModelValue(m.provider, m.model),
+    label: [...new Set([m.providerName || m.provider, m.modelName || m.model].filter(Boolean))].join(" · "),
+    provider: m.provider,
+    model: m.model,
+    efforts: m.efforts,
+  }));
+}
+
+/** The effort once another model is picked, as for every agent: kept where that model takes it, else its default (""). */
+export function dshEffortFor(choice: DSHModelChoice | undefined, effort: string): string {
+  return choice && choice.efforts.includes(effort) ? effort : "";
+}
+
+/**
+ * What a message asks DSH to go on with: the model picked ("" the one it runs) with the effort, combined as DSH sets
+ * them; undefined when that is what the session runs.
+ */
+export function dshPickedModel(choices: DSHModelChoice[], current: DSHModel | undefined, value: string, effort: string): DSHModel | undefined {
+  const c = choices.find((x) => x.value === (value || dshModelValue(current?.provider ?? "", current?.model ?? "")));
+  const want = { provider: c?.provider ?? current?.provider ?? "", model: c?.model ?? current?.model ?? "", effort };
+  if (!want.provider && !want.model) return undefined;
+  if (current && want.provider === current.provider && want.model === current.model && want.effort === (current.effort ?? "")) return undefined;
+  return want;
+}

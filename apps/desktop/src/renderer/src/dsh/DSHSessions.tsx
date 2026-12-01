@@ -12,7 +12,8 @@ import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeI
 import type { DSHSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
-import { bridgeView, newRequestId, retryKeepsId } from "../dshTakeover";
+import { bridgeView, dshEffortFor, dshModelChoices, dshModelValue, dshPickedModel, newRequestId, retryKeepsId } from "../dshTakeover";
+import { effortMark } from "../modelOptions";
 import { Switch } from "../settings/common";
 import { errorText, useNow } from "../store";
 import "./dsh.css";
@@ -394,6 +395,7 @@ function DSHComposer({
   failed: () => void;
 }) {
   const { t } = useTranslation("common");
+  const tf = useTranslation("firstrun").t;
   const s = entry.session!;
   const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
   const b = bridgeView(bridge);
@@ -405,17 +407,25 @@ function DSHComposer({
   // What the session may go on with (DSH's models and permission presets), and the owner's choice: "" keeps it as it is.
   const [options, setOptions] = useState<DSHSessionOptionsResponse>();
   const [model, setModel] = useState("");
+  // Its effort, a control of its own (工单 #226); undefined: the one it runs.
+  const [effortPicked, setEffort] = useState<string>();
   const [permission, setPermission] = useState("");
   useEffect(() => {
     if (!b.ok || !takeover) return;
     local.dSHSessionOptions({ machineId: entry.machineId, sessionId: s.sessionId }).then(setOptions, () => setOptions(undefined));
   }, [b.ok, takeover, entry.machineId, s.sessionId]);
-  const choices = (options?.models ?? []).flatMap((m) =>
-    [{ value: `${m.provider}/${m.model}/`, label: m.modelName || m.model }].concat(
-      m.efforts.map((e) => ({ value: `${m.provider}/${m.model}/${e}`, label: `${m.modelName || m.model} · ${e}` })),
-    ),
-  );
-  const current = options?.currentModel ? `${options.currentModel.provider}/${options.currentModel.model}/${options.currentModel.effort}` : "";
+  // One choice a model (工单 #226), its efforts in the effort control beside it.
+  const choices = dshModelChoices(options?.models ?? []);
+  const runs = options?.currentModel;
+  const current = dshModelValue(runs?.provider ?? "", runs?.model ?? "");
+  const runsEffort = runs?.effort ?? "";
+  const effort = effortPicked ?? runsEffort;
+  const chosen = choices.find((c) => c.value === (model || current));
+  const picked = dshPickedModel(choices, runs, model, effort);
+  const effortOptions = [
+    { value: "", label: t("composer.defaultEffort") },
+    ...(chosen?.efforts ?? []).map((e) => ({ value: e, label: tf(`prepare.efforts.${e}`, { defaultValue: e }) })),
+  ];
   const currentPerm = options?.currentPermission ?? "";
   const activePerm = permission || currentPerm;
   const isFullAccess = activePerm === "danger-full-access";
@@ -425,13 +435,12 @@ function DSHComposer({
     setBusy(true);
     setError("");
     setNotice("");
-    const [provider, name, effort] = model.split("/");
     local.sendDSHMessage({
       machineId: entry.machineId,
       sessionId: s.sessionId,
       text,
       requestId: reqId.current,
-      model: model && model !== current ? { provider, model: name, effort } : undefined,
+      model: picked,
       permission: permission && permission !== options?.currentPermission ? permission : "",
     }).then(
       () => {
@@ -526,8 +535,27 @@ function DSHComposer({
                 label={t("dsh.model")}
                 value={model || current}
                 placeholder={t("dsh.asItIs")}
-                onChange={(v) => ((reqId.current = ""), setModel(v))}
+                onChange={(v) => {
+                  reqId.current = "";
+                  setModel(v);
+                  // Another model keeps the effort where it takes it, else its default (every agent's rule).
+                  setEffort(dshEffortFor(choices.find((c) => c.value === (v || current)), effort));
+                }}
                 options={[...(!current ? [{ value: "", label: t("dsh.asItIs") }] : []), ...choices.map((c) => ({ value: c.value, label: c.label }))]}
+              />
+            )}
+            {takeover && chosen && chosen.efforts.length > 0 && (
+              <Picker
+                chip
+                showLabel
+                size="sm"
+                mark={effortMark(t, effort)}
+                leadIcon={<Icon name="gauge" className="sm" />}
+                className={effort !== runsEffort ? "is-tuned" : ""}
+                label={t("composer.param.effort")}
+                value={effort}
+                options={effortOptions}
+                onChange={(v) => ((reqId.current = ""), setEffort(v))}
               />
             )}
             {takeover && options && options.permissions.length > 0 && (
