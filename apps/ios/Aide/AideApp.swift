@@ -48,7 +48,7 @@ struct RootView: View {
         } else if !model.world.status.isInitialized {
             LoginView()
         } else {
-            SessionsView()
+            MainTabs()
         }
     }
 }

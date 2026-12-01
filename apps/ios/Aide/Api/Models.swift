@@ -84,21 +84,49 @@ struct SessionCursor: Codable, Equatable {
     var sessionId: String?
 }
 
+struct AgentStatus: Codable, Equatable {
+    var name: String
+    var available: Bool?
+    var hidden: Bool?
+    var version: String?
+    var loggedIn: Bool?
+    var loginUnconfirmed: Bool?
+}
+
+struct MachineStatus: Codable, Equatable {
+    var platform: String?
+    var agents: [AgentStatus]?
+    var runningSessions: Int?
+    var maxSessions: Int?
+    var paused: Bool?
+    var version: String?
+}
+
 struct Machine: Codable, Equatable, Identifiable {
     var machineId: String
     var machineName: String?
     var online: Bool?
     var lastSeen: String?
     var version: String?
+    var status: MachineStatus?
+    var local: Bool?
 
     var id: String { machineId }
 }
 
-struct Project: Codable, Equatable {
+struct Project: Codable, Equatable, Identifiable {
     var machineId: String
     var projectId: String
     var name: String?
     var path: String?
+    /// The coding agents that may work in it; empty: all.
+    var agents: [String]?
+
+    var id: String { "\(machineId)/\(projectId)" }
+    var title: String {
+        let n = (name ?? "").trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? projectId : n
+    }
 }
 
 struct ProjectRef: Codable, Equatable {
@@ -199,3 +227,16 @@ struct MarkSessionSeenRequest: Codable { let sessionId: String; let opened: Bool
 struct SessionResponse: Codable { var session: Session? }
 struct AnswerQuestionRequest: Codable { let sessionId: String; let questionId: String; let answers: [Answer]; let decline: Bool }
 struct SendMessageRequest: Codable { let sessionId: String; let text: String; let clientMessageId: String }
+
+// Assigning work and the account (P2 batch 3).
+
+struct StartSessionBody: Codable {
+    let idempotencyKey: String
+    let projectId: String
+    let agent: String
+    let prompt: String
+}
+
+struct StartSessionRequest: Codable { let machineId: String; let session: StartSessionBody }
+
+struct GetLoginResponse: Codable { var account: String?; var server: String? }

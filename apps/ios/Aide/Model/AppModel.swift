@@ -161,3 +161,44 @@ extension AppModel {
         }
     }
 }
+
+// Assigning work and the account (P2 batch 3).
+extension AppModel {
+    /// Starts a task: an agent on a machine, in one of its projects; the new session, or why not in words.
+    func start(machineId: String, projectId: String, agent: String, prompt: String) async -> Result<String, StartFailure> {
+        guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
+        do {
+            let r: SessionResponse = try await api.unary("StartSession", StartSessionRequest(machineId: machineId, session: StartSessionBody(idempotencyKey: UUID().uuidString, projectId: projectId, agent: agent, prompt: prompt)), timeout: 120)
+            guard let s = r.session else { return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: "")))) }
+            world.sessions[s.sessionId] = s
+            return .success(s.sessionId)
+        } catch let e as ApiError {
+            return .failure(StartFailure(text: humanError(e)))
+        } catch {
+            return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: ""))))
+        }
+    }
+
+    func login() async -> GetLoginResponse? {
+        try? await api?.unary("GetLogin", Empty())
+    }
+}
+
+struct StartFailure: Error { let text: String }
+
+/// A coding agent as people call it (the Android app's agentTitle).
+func agentTitle(_ name: String) -> String {
+    switch name {
+    case "claude": return "Claude Code"
+    case "codex": return "Codex"
+    case "deepseek": return "DSH"
+    case "gemini": return "Gemini CLI"
+    case "antigravity": return "Antigravity"
+    case "codebuddy": return "WorkBuddy"
+    case "copilot": return "GitHub Copilot"
+    case "opencode": return "OpenCode"
+    case "qwen": return "Qwen Code"
+    case "kimi": return "Kimi CLI"
+    default: return name
+    }
+}
