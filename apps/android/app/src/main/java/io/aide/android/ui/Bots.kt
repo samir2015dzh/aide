@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -191,8 +193,8 @@ fun RemoveBotDialog(model: AppModel, b: Bot, machine: String, close: () -> Unit)
         title = if (local) t("Remove $name from the roster?", "从名册移除 $name？") else t("Delete $name?", "删除 $name？"),
         message = when {
             local -> t(
-                "$name is a coding agent found on $machine. Removed, it is hidden on that machine and leaves the roster; its sessions and the program itself are untouched. To bring it back: on the Devices tab, under that machine's hidden ones, press Show.",
-                "$name 是 $machine 上检测到的编码 agent。移除后它在这台机器上被隐藏，名册里不再显示；它的会话和这台机器上的程序都不受影响。想找回：在设备页这台机器下「已隐藏」处点「显示」。",
+                "$name is a coding agent found on $machine. Removed, it is hidden on that machine and leaves the roster; its sessions and the program itself are untouched. To bring it back: on the Machines tab, under that machine's hidden ones, press Show.",
+                "$name 是 $machine 上检测到的编码 agent。移除后它在这台机器上被隐藏，名册里不再显示；它的会话和这台机器上的程序都不受影响。想找回：在机器页这台机器下「已隐藏」处点「显示」。",
             )
             online -> t(
                 "$name is connected now. Deleting it disconnects it first and revokes its access, then clears what the server keeps of it — its record, its contact card and any message it didn't pick up: it can't connect again unless it is connected anew. The work it handed out stays on your machines, as it is.",
@@ -259,7 +261,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val peerShadows = world.rooms.filter { it.shadow && it.members.any { mem -> mem.botKey == b.key } }
         val conv = if (m != null && b.coding) rememberConversation(model, b, m) else null
         val own = if (m != null && b.coding) rememberOwnSessions(model, b) else null
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +279,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                             // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
                             if (b.coding && b.state.login && m != null) ClaudeLogin(model, m)
                             else if (b.coding && b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED) {
-                                Text(t("Fix it on the Devices tab ›", "去设备页处理 ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = openDevices).padding(vertical = 2.dp))
+                                Text(t("Fix it on the Machines tab ›", "去机器页处理 ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = openDevices).padding(vertical = 2.dp))
                             }
                         }
                     }
@@ -311,7 +313,7 @@ private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, 
     }
     rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, world, { archive(s) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
-        Text(t("$earlier earlier: on the Tasks tab", "还有 $earlier 个更早的：在「任务」页"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
+        Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
 }
 
@@ -320,6 +322,7 @@ class Conversation(val botKey: String) {
     var chosen by mutableStateOf<String?>(null)
     var params by mutableStateOf<ConvParams?>(null)
     var state by mutableStateOf<ComposerState>(ComposerState.Idle)
+    var showAllOpen by mutableStateOf(false)
     var showArchived by mutableStateOf(false)
     /** 别的 agent 派给它的, folded as the archived are (工单 #224); in it, the archived of them apart. */
     var showOthers by mutableStateOf(false)
@@ -334,6 +337,8 @@ private fun rememberConversation(model: AppModel, b: Bot, m: Machine): Conversat
     val c = remember(b.key) { Conversation(b.key).also { it.chosen = model.chosenConversation(b.key) } }
     return c
 }
+
+private const val MAX_OPEN_CONVS = 5
 
 private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b: Bot, openSession: (String) -> Unit) {
     item(key = "conv") {
@@ -368,7 +373,8 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
             }
             SectionHeader(t("Conversations", "对话"), count = convs.open.size)
             if (convs.open.isEmpty() && convs.archived.isEmpty()) Text(t("Nothing with ${b.name} yet: write below.", "还没和 ${b.name} 聊过：在下面写一条。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            val rows = convs.open + if (c.showArchived) convs.archived else emptyList()
+            val openShown = if (c.showAllOpen || convs.open.size <= MAX_OPEN_CONVS) convs.open else convs.open.take(MAX_OPEN_CONVS)
+            val rows = openShown + if (c.showArchived) convs.archived else emptyList()
             // One card: its rows touch, a hairline between them (the column around spaces its other parts).
             if (rows.isNotEmpty()) Column { rows.forEachIndexed { i, s ->
                 Box(Modifier.groupRow(i, rows.size)) {
@@ -377,6 +383,10 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     }, onDelete = if (s.status == SessionStatus.ARCHIVED) ({ c.deleteNote = null; c.deleting = s }) else null)
                 }
             } }
+            if (convs.open.size > MAX_OPEN_CONVS) Text(
+                if (c.showAllOpen) t("Show fewer", "收起部分对话") else t("Show all (${convs.open.size})", "展开全部（${convs.open.size}）"),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { c.showAllOpen = !c.showAllOpen }.padding(vertical = 4.dp, horizontal = 16.dp),
+            )
             if (convs.archived.isNotEmpty()) Text(
                 if (c.showArchived) t("Hide archived", "收起已归档") else t("Archived (${convs.archived.size})", "已归档（${convs.archived.size}）"),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { c.showArchived = !c.showArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
@@ -452,17 +462,29 @@ private fun DeleteConversationDialog(model: AppModel, s: Session, cancel: () -> 
 
 @Composable
 private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android.model.World, onChoose: () -> Unit, onOpen: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)? = null) {
+    var menuOpen by remember(s.sessionId) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (current) aide.fill else Color.Transparent).rowPress(onChoose).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(displayTitle(s), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
             }
-            Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TextLink(t("Open", "打开"), onOpen)
-        TextLink(if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onArchive)
-        if (onDelete != null) TextLink(t("Delete", "删除"), onDelete)
+        Box {
+            BarButton({ menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IosMenu(
+                menuOpen,
+                { menuOpen = false },
+                listOfNotNull(
+                    MenuEntry(if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档")) { menuOpen = false; onArchive() },
+                    onDelete?.let { del -> MenuEntry(t("Delete", "删除"), destructive = true) { menuOpen = false; del() } },
+                ),
+            )
+        }
     }
 }
 
@@ -559,7 +581,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         ) + (if (cur != null) listOf(SlashCommand("new", t("Start a new conversation", "开启新对话")) { c.chosen = "new"; model.chooseConversation(b.key, "new") }) else emptyList()),
         // The same four as the desktop's, in its order, each an icon with a sheet of its choices (工单 #140 P11, #203).
         chips = {
-            if (projects.isNotEmpty()) ProjectControl(projects.map { ParamOption(it.projectId, it.title()) }, p.projectId) { c.params = p.copy(projectId = it) }
+            if (projects.isNotEmpty()) ProjectControl(projects.map { ParamOption(it.projectId, it.title(), sub = it.path) }, p.projectId) { c.params = p.copy(projectId = it) }
             // Another model keeps the effort where it takes it (the desktop's), else its default.
             ModelControl(b.agent, a, p.model, world.sessions.values.any { it.machineId == m.machineId && it.agent == b.agent }) { c.params = p.copy(model = it, effort = effortFor(a, it, p.effort)) }
             // The model left at its default takes its default model's efforts (工单 #180 C), not none.
@@ -844,11 +866,23 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
 /** One of a personal agent's conversations in its list (工单 #202): its title and when, archive or bring back, delete when archived. */
 @Composable
 private fun DirectConvRow(label: String, current: Boolean, archived: Boolean, onPick: () -> Unit, onArchive: () -> Unit, onDelete: (() -> Unit)?) {
+    var menuOpen by remember(label, archived) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(if (current) aide.fill else Color.Transparent).rowPress(onPick).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
-        TextLink(if (archived) t("Unarchive", "取消归档") else t("Archive", "归档"), onArchive)
-        if (onDelete != null) TextLink(t("Delete", "删除"), onDelete)
+        Box {
+            BarButton({ menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IosMenu(
+                menuOpen,
+                { menuOpen = false },
+                listOfNotNull(
+                    MenuEntry(if (archived) t("Unarchive", "取消归档") else t("Archive", "归档")) { menuOpen = false; onArchive() },
+                    onDelete?.let { del -> MenuEntry(t("Delete", "删除"), destructive = true) { menuOpen = false; del() } },
+                ),
+            )
+        }
     }
 }
 

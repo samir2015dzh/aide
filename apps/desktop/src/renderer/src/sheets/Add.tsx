@@ -5,6 +5,7 @@ import { folderName, isAbsolutePath, projectIdFromFolder } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Choice } from "../Picker";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 
@@ -271,13 +272,12 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
           <span className="fl">{t("addProject.machine")}</span>
           <span className="fv">
             {online.length ? (
-              <div className="seg" role="group" aria-label={t("addProject.machine")}>
-                {online.map((m) => (
-                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => setMid(m.machineId)}>
-                    {m.machineName}
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label={t("addProject.machine")}
+                value={mid}
+                onChange={setMid}
+                options={online.map((m) => ({ value: m.machineId, label: m.machineName }))}
+              />
             ) : (
               t("addProject.noMachines")
             )}
@@ -286,14 +286,14 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
         <div className="frow">
           <label className="fl" htmlFor="pj-path">{t("addProject.folder")}</label>
           <span className="fv">
-            <input id="pj-path" className="field mono" style={{ width: 260 }} autoFocus placeholder={here ? t("addProject.folderPlaceholder") : platform.startsWith("windows/") ? "C:\\code\\my-app" : "/home/me/code/my-app"} value={path} onChange={(e) => choosePath(e.target.value)} />
+            <input id="pj-path" className="field mono" style={{ width: "min(260px, 100%)" }} autoFocus placeholder={here ? t("addProject.folderPlaceholder") : platform.startsWith("windows/") ? "C:\\code\\my-app" : "/home/me/code/my-app"} value={path} onChange={(e) => choosePath(e.target.value)} />
           </span>
           {here && <button type="button" className="btn sm" onClick={pick}>{t("addProject.choose")}</button>}
         </div>
         <div className="frow">
           <label className="fl" htmlFor="pj-id">{t("addProject.name")}</label>
           <span className="fv">
-            <input id="pj-id" className="field mono" style={{ width: 260 }} value={id} onChange={(e) => setId(e.target.value)} />
+            <input id="pj-id" className="field mono" style={{ width: "min(260px, 100%)" }} value={id} onChange={(e) => setId(e.target.value)} />
           </span>
         </div>
         <div className="frow">

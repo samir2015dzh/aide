@@ -203,6 +203,10 @@ test("用量 shows a year of tokens with today's turns", async () => {
     await usage.locator(".u-cells .today").hover();
     await expect(usage).toContainText(/\d+ tokens · \d+ 个任务/, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
+  const cardBox = (await usage.locator(".card.usage").boundingBox())!;
+  const tipBox = (await usage.locator(".u-tip").boundingBox())!;
+  expect(tipBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+  expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
   await snap(page, "overview-usage");
   await app.close();
 });
@@ -269,6 +273,104 @@ test("a failed session is archived from the overview, and the line that says so 
     await expect(card).toHaveCount(0);
     await said.getByRole("button", { name: "撤销" }).click();
     await expect(card).toHaveCount(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test("many idle projects on a machine fold into a per-machine cluster card with a popover picker", async () => {
+  const { app, page } = await launch();
+  try {
+    const map = page.getByRole("region", { name: "链路" });
+    await expect(map).toBeVisible();
+    // Add 4 extra idle projects on this computer via the real LocalService API so this machine has 1 active (demo) + 4 idle.
+    const { machines } = await page.evaluate(async () =>
+      (await fetch("app://aide/api/aide.local.v1.LocalService/ListMachines", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json(),
+    );
+    const localMachine = machines.find((m: { local?: boolean }) => m.local);
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const extras = ["alpha", "beta", "gamma", "delta"];
+    for (const projectId of extras) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), `aide-e2e-${projectId}-`));
+      await page.evaluate(
+        async ({ machineId, projectId, dir }) => {
+          const r = await fetch("app://aide/api/aide.local.v1.LocalService/AddProject", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ machineId, projectId, path: dir }),
+          });
+          if (!r.ok) throw new Error(await r.text());
+        },
+        { machineId: localMachine.machineId, projectId, dir },
+      );
+    }
+    // Live project "demo" stays directly visible; the 4 idle folders fold into one "其余 4 个项目" cluster card.
+    await expect(map.getByRole("button", { name: "demo", exact: true })).toBeVisible();
+    const cluster = map.locator(".lm-node.cluster");
+    await expect(cluster).toHaveCount(1);
+    await expect(cluster).toContainText("其余 4 个项目");
+    await snap(page, "overview-project-cluster-closed");
+
+    // Clicking the cluster opens the floating dialog listing all 4 idle folders without growing the stage.
+    const hBefore = (await map.boundingBox())!.height;
+    await cluster.click();
+    const dialog = map.locator(".lm-cluster-card");
+    await expect(dialog).toBeVisible();
+    const localLabel = process.platform === "win32" ? "这台电脑" : "这台 Mac";
+    await expect(dialog.locator(".lm-cluster-h b")).toHaveText(`${localLabel} · 其余 4 个项目`);
+    for (const name of extras) {
+      await expect(dialog.getByRole("listitem").filter({ hasText: name })).toHaveCount(1);
+    }
+    const mapBox = (await map.boundingBox())!;
+    const dlgBox = (await dialog.boundingBox())!;
+    expect(mapBox.height).toBeCloseTo(hBefore, 1);
+    expect(dlgBox.y + dlgBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height + 1);
+    await snap(page, "overview-project-cluster-open");
+
+    // Picking a project from the popover closes the popover and floats the picked project out on the map.
+    await dialog.getByRole("listitem").filter({ hasText: "alpha" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(map.getByRole("button", { name: "alpha", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(cluster).toContainText("其余 3 个项目");
+    await snap(page, "overview-project-cluster-picked");
+
+    // Clicking the picked project again clears the filter and folds it back into the cluster.
+    await map.getByRole("button", { name: "alpha", exact: true }).click();
+    await expect(cluster).toContainText("其余 4 个项目");
+  } finally {
+    await app.close();
+  }
+});
+
+test("collapsed sidebar machine group keeps its waiting badge and narrow BotPage folds TaskBoard into a drawer", async () => {
+  const { app, page } = await launch();
+  try {
+    // Use an explicit wide viewport so 1024px virtual displays (Windows CI) don't clamp .bot-page below 820px first.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
+    // Collapse the machine group in the sidebar: Gemini CLI has 1 waiting session, so the collapsed header shows "1".
+    const group = page.locator('.side-bots [role=group][aria-label="owner-mac"]');
+    const header = group.locator(".grp-h");
+    await header.click();
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(header.locator(".cnt-w")).toHaveText("1");
+    // Re-expand and open Gemini CLI bot page (which has TaskBoard items).
+    await header.click();
+    await group.getByRole("button", { name: /Gemini CLI/ }).click();
+    const bot = page.getByRole("region", { name: "Gemini CLI", exact: true });
+    await expect(bot.getByRole("complementary", { name: "任务看板" })).toBeVisible();
+    // Narrow the viewport so .bot-page < 820px: TaskBoard auto-collapses so the chat keeps full width.
+    await page.setViewportSize({ width: 760, height: 760 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(760);
+    await expect(bot.getByRole("complementary", { name: "任务看板" })).toHaveCount(0);
+    // Toggle button opens TaskBoard as an overlay drawer, and Escape dismisses it.
+    await bot.getByRole("button", { name: "任务看板" }).click();
+    await expect(bot.locator(".bot-board.over")).toBeVisible();
+    await snap(page, "bot-narrow-board-drawer");
+    await page.keyboard.press("Escape");
+    await expect(bot.locator(".bot-board.over")).toHaveCount(0);
   } finally {
     await app.close();
   }

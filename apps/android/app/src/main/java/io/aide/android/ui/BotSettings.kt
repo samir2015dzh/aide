@@ -68,7 +68,7 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, back:
         }
         val agent = m?.status?.agents.orEmpty().firstOrNull { it.name == b.agent }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
-            if (m != null && b.coding) item(key = "names") { NamesAndFaces(b, m, edit) }
+            if (m != null && b.coding) item(key = "names") { NamesAndFaces(world, b, m, edit) }
             // A coding agent's own settings, taking it off Aide among them (#93).
             if (m != null && b.coding && agent != null) item(key = "agent") { AgentSettings(model, b, m) }
             b.client?.let { c -> item(key = "grant") { GrantCard(c) } }
@@ -90,7 +90,7 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, back:
  * is its face and name with a pencil (工单 #65); a row adds one — none yet, the first takes its name and face (工单 #83).
  */
 @Composable
-private fun NamesAndFaces(b: Bot, m: Machine, edit: (Persona) -> Unit) {
+private fun NamesAndFaces(world: io.aide.android.model.World, b: Bot, m: Machine, edit: (Persona) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         SectionHeader(t("Name and avatar", "名字和头像"))
         Column(Modifier.fillMaxWidth().aideCard()) {
@@ -99,8 +99,19 @@ private fun NamesAndFaces(b: Bot, m: Machine, edit: (Persona) -> Unit) {
                     PersonaAvatar(b, p, 32)
                     HSpace(10)
                     Column(Modifier.weight(1f)) {
-                        Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(listOf(p.projectId, p.model, p.effort, p.mode).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = aide.faint)
+                        Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(
+                                p.projectId.takeIf { it.isNotEmpty() }?.let { world.projectTitle(m.machineId, it) }.orEmpty(),
+                                p.model,
+                                io.aide.android.model.effortLabel(p.effort),
+                                p.mode,
+                            ).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = aide.faint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Icon(Icons.Filled.Edit, t("Edit ${p.name}", "修改「${p.name}」"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }

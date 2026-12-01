@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { modelOptions } from "../modelOptions";
-import { Picker } from "../Picker";
+import { Choice, Picker } from "../Picker";
 import { useTranslation } from "react-i18next";
 import { codingAgentTitle, modeLabel, projectTitle, withCatalogModels } from "@aide/core";
 import type { Persona } from "@aide/proto/identity";
@@ -80,7 +80,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
         <div className="frow">
           <label className="fl" htmlFor="ct-name">{t("contacts.name")}</label>
           <span className="fv">
-            <input id="ct-name" className="field" style={{ width: 260 }} maxLength={64} value={d.name} onChange={(e) => put({ name: e.target.value })} />
+            <input id="ct-name" className="field" style={{ width: "min(260px, 100%)" }} maxLength={64} value={d.name} onChange={(e) => put({ name: e.target.value })} />
           </span>
         </div>
         <div className="frow">
@@ -92,26 +92,24 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
         <div className="frow">
           <span className="fl">{t("newSession.machine")}</span>
           <span className="fv">
-            <div className="seg" role="group" aria-label={t("newSession.machine")}>
-              {st.machines.map((m) => (
-                <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => put({ machineId: m.machineId, agent: "", projectId: "", model: "", effort: "", mode: "" })}>
-                  {m.machineName}
-                </button>
-              ))}
-            </div>
+            <Choice
+              label={t("newSession.machine")}
+              value={mid}
+              onChange={(v) => put({ machineId: v, agent: "", projectId: "", model: "", effort: "", mode: "" })}
+              options={st.machines.map((m) => ({ value: m.machineId, label: m.machineName }))}
+            />
           </span>
         </div>
         {agents.length > 0 && (
           <div className="frow">
             <span className="fl">{t("newSession.agent")}</span>
             <span className="fv">
-              <div className="seg" role="group" aria-label={t("newSession.agent")}>
-                {agents.map((x) => (
-                  <button type="button" key={x.name} className={x.name === a?.name ? "on" : ""} aria-pressed={x.name === a?.name} onClick={() => put({ agent: x.name, projectId: "", model: "", effort: "", mode: "" })}>
-                    {codingAgentTitle(x.name)}
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label={t("newSession.agent")}
+                value={a?.name ?? ""}
+                onChange={(v) => put({ agent: v, projectId: "", model: "", effort: "", mode: "" })}
+                options={agents.map((x) => ({ value: x.name, label: codingAgentTitle(x.name) }))}
+              />
             </span>
           </div>
         )}

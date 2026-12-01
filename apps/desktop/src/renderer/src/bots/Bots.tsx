@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { Persona } from "@aide/proto/identity";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -257,11 +257,13 @@ export function SidebarRoster() {
     const key = `bots:${id}`;
     const shown = !st.collapsed.includes(key);
     if (bots.length === 0) return null;
+    const waiting = bots.reduce((n, b) => n + b.waiting, 0);
     return (
       <div key={id} role="group" aria-label={title}>
         <button className={`grp-h ${shown ? "" : "shut"}`} aria-expanded={shown} onClick={() => st.set({ collapsed: shown ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {title}
           <Icon name="caret" className="sm" />
+          {!shown && waiting > 0 && <span className="cnt-w">{waiting}</span>}
         </button>
         {shown && bots.map((b) => (
           <button
@@ -331,10 +333,38 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
   const [pins, pin] = usePins();
   const b = allBots(r).find((x) => x.key === botKey);
   const { set } = st;
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(true);
+  const [boardPref, setBoardPref] = useState(true);
+  const [boardPeek, setBoardPeek] = useState(false);
+  const allTasks = useTaskRows();
+  const boardRows = useMemo(() => {
+    if (!b) return [];
+    const mine = new Set(botSessions(b, st.sessions).map((s) => s.sessionId));
+    return allTasks.filter((row) => mine.has(row.session.sessionId));
+  }, [allTasks, b, st.sessions]);
   // Gone (its machine forgot it, its grant was revoked): back to the overview.
   useEffect(() => {
     if (!b && st.status) set({ selection: { kind: "overview" } });
   }, [b, set, st.status]);
+  useLayoutEffect(() => {
+    const el = pageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sync = () => setWide(el.clientWidth === 0 || el.clientWidth >= 820);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [b?.key, settings]);
+  useEffect(() => {
+    if (wide) setBoardPeek(false);
+  }, [wide]);
+  useEffect(() => {
+    if (!boardPeek || wide) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBoardPeek(false);
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [boardPeek, wide]);
   if (!b) return null;
   const m = st.machines.find((x) => x.machineId === b.machineId);
   const coding = !!m && !!b.agent && !b.key.startsWith("c:");
@@ -344,8 +374,10 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
   const fix = coding && b.state.usable === "no" && b.state.why !== "paused";
   // Claude Code's command line not signed in, or unconfirmed: signed in from here, on its machine (工单 #51, #108).
   const login = coding && b.state.fix === "claudeLogin";
+  const hasBoard = boardRows.length > 0;
+  const boardShown = hasBoard && (wide ? boardPref : boardPeek);
   return (
-    <div className="bot-page" role="region" aria-label={b.name}>
+    <div ref={pageRef} className="bot-page" role="region" aria-label={b.name}>
       <header className="bot-head drag">
         <BotFace b={b} size={44} dot edit />
         <div className="bot-head-t">
@@ -359,7 +391,18 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
           </div>
           {login && <ClaudeLogin m={m!} waiting={claudeLoginWaiting(m!)} />}
         </div>
-        <button className="btn sm bot-settings" onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
+        {hasBoard && (
+          <button
+            className={`tb bot-board-btn ${boardShown ? "on" : ""}`}
+            aria-pressed={boardShown}
+            title={t("bots.board.title")}
+            aria-label={t("bots.board.title")}
+            onClick={() => (wide ? setBoardPref((v) => !v) : setBoardPeek((v) => !v))}
+          >
+            <Icon name="infoCard" />
+          </button>
+        )}
+        <button className={`btn sm ${hasBoard ? "" : "bot-settings"}`} onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
           <Icon name="gear" className="sm" />
           {t("bots.settings")}
         </button>
@@ -369,7 +412,8 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
       </header>
       <div className="bot-body">
         {coding && native ? <OwnSession b={b} m={m!} id={native} /> : coding ? <Conversations b={b} m={m!} /> : <DirectChat b={b} />}
-        <TaskBoard b={b} />
+        {boardShown && !wide && <div className="bot-board-scrim" onClick={() => setBoardPeek(false)} />}
+        {boardShown && <TaskBoard rows={boardRows} over={!wide} />}
       </div>
     </div>
   );
@@ -381,15 +425,10 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
  * The rows are 任务动态's own (useTaskRows) narrowed to this bot's sessions as the roster counts them, so the two say
  * the same of a task (工单 #102).
  */
-function TaskBoard({ b }: { b: Bot }) {
+function TaskBoard({ rows, over = false }: { rows: ReturnType<typeof useTaskRows>; over?: boolean }) {
   const st = useStore();
   const { t } = useTranslation("common");
   const now = useNow(5_000);
-  const all = useTaskRows();
-  const rows = useMemo(() => {
-    const mine = new Set(botSessions(b, st.sessions).map((s) => s.sessionId));
-    return all.filter((r) => mine.has(r.session.sessionId));
-  }, [all, b, st.sessions]);
   const groups = [
     { id: "waiting" as const, rows: rows.filter((r) => r.rank === 0) },
     { id: "running" as const, rows: rows.filter((r) => r.rank === 1) },
@@ -398,7 +437,7 @@ function TaskBoard({ b }: { b: Bot }) {
   // Nothing on it: no column of two sentences (工单 #140 P26: 320 × 919 for "none yet"); 任务动态 still has them all.
   if (groups.length === 0) return null;
   return (
-    <aside className="bot-bench bot-board" aria-label={t("bots.board.title")}>
+    <aside className={`bot-bench bot-board ${over ? "over" : ""}`} aria-label={t("bots.board.title")}>
       <div className="bot-sec-h">
         {t("bots.board.title")}
         <button className="link" onClick={() => st.set({ selection: { kind: "tasks" } })}>{t("bots.board.all")}</button>
@@ -719,68 +758,69 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   return (
     <main className="bot-main">
       {/* 对话条（DESIGN-107 §0.5c #4A / #135 P03/P04/P33）：前缀与当前会话真实状态一致，计数与列表口径对齐 */}
-      <div className="conv-head" role="status">
-        {current ? (
-          <>
-            <span className="conv-head-k">{t(curPrefixKey)}</span>
-            <button className="link conv-head-t" onClick={() => st.select(current.sessionId)}>{displayTitle(current)}</button>
-            <span className="muted">{t("conv.startedAt", { when: listTime(new Date(Number(current.createdAt?.seconds ?? 0n) * 1000), now) })}</span>
-          </>
-        ) : (
-          <span className="conv-head-k">{t(convs.open.length || convs.archived.length ? "conv.nextIsNew" : "conv.firstIsNew")}</span>
+      <div className="conv-bar-wrap">
+        <div className="conv-head" role="status">
+          {current ? (
+            <>
+              <span className="conv-head-k">{t(curPrefixKey)}</span>
+              <button className="link conv-head-t" onClick={() => st.select(current.sessionId)}>{displayTitle(current)}</button>
+              <span className="muted">{t("conv.startedAt", { when: listTime(new Date(Number(current.createdAt?.seconds ?? 0n) * 1000), now) })}</span>
+            </>
+          ) : (
+            <span className="conv-head-k">{t(convs.open.length || convs.archived.length ? "conv.nextIsNew" : "conv.firstIsNew")}</span>
+          )}
+          <button
+            ref={allBtnRef}
+            className={`btn sm conv-all-btn ${listOpen ? "primary" : ""}`}
+            aria-expanded={listOpen}
+            aria-haspopup="dialog"
+            onClick={toggleList}
+            onKeyDown={(e) => listOpen && onFlyoutKey(e)}
+          >
+            {listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}
+          </button>
+          <button className="btn sm conv-new" disabled={cur === "new" || !current} onClick={() => (choose("new"), setListOpen(false), setState({ kind: "idle" }))}>
+            <Icon name="plus" className="sm" />
+            {t("conv.new")}
+          </button>
+        </div>
+        {flyout.shown && (
+          <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
+            <div className="conv-flyout-h">
+              <span>{listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}</span>
+              <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
+                <Icon name="x" className="sm" />
+              </button>
+            </div>
+            <div role="list" aria-label={t("conv.list")}>
+              {convs.open.length === 0 && convs.archived.length === 0 && <div className="bot-empty">{t("bots.noWork", { name: b.name })}</div>}
+              {convs.open.map((s) => row(s))}
+              {convs.archived.length > 0 && (
+                <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                  {t("conv.archivedGroup", { count: convs.archived.length })}
+                  <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
+                </button>
+              )}
+              {showArchived && convs.archived.map((s) => row(s, true))}
+              {listNote && (
+                <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
+                  <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
+                  {listNote.text}
+                </div>
+              )}
+              {convs.others.length > 0 && (
+                <button className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
+                  {t("conv.othersGroup", { count: convs.others.length })}
+                  <Icon name="caret" className={`sm ${showOthers ? "" : "shut"}`} />
+                </button>
+              )}
+              {showOthers && convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
+              <OwnSessions b={b} m={m} />
+            </div>
+          </div>
         )}
-        <button
-          ref={allBtnRef}
-          className={`btn sm conv-all-btn ${listOpen ? "primary" : ""}`}
-          aria-expanded={listOpen}
-          aria-haspopup="dialog"
-          onClick={toggleList}
-          onKeyDown={(e) => listOpen && onFlyoutKey(e)}
-        >
-          {listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}
-        </button>
-        <button className="btn sm conv-new" disabled={cur === "new" || !current} onClick={() => (choose("new"), setListOpen(false), setState({ kind: "idle" }))}>
-          <Icon name="plus" className="sm" />
-          {t("conv.new")}
-        </button>
       </div>
       {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={() => setListOpen(false)} />}
-      {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
-          <div className="conv-flyout-h">
-            <span>{listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}</span>
-            <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
-              <Icon name="x" className="sm" />
-            </button>
-          </div>
-          {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={closeList} />}
-          <div role="list" aria-label={t("conv.list")}>
-            {convs.open.length === 0 && convs.archived.length === 0 && <div className="bot-empty">{t("bots.noWork", { name: b.name })}</div>}
-            {convs.open.map((s) => row(s))}
-            {convs.archived.length > 0 && (
-              <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
-                {t("conv.archivedGroup", { count: convs.archived.length })}
-                <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
-              </button>
-            )}
-            {showArchived && convs.archived.map((s) => row(s, true))}
-            {listNote && (
-              <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
-                <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
-                {listNote.text}
-              </div>
-            )}
-            {convs.others.length > 0 && (
-              <button className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
-                {t("conv.othersGroup", { count: convs.others.length })}
-                <Icon name="caret" className={`sm ${showOthers ? "" : "shut"}`} />
-              </button>
-            )}
-            {showOthers && convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
-            <OwnSessions b={b} m={m} />
-          </div>
-        </div>
-      )}
       <div className="bot-stream" role="list" aria-label={t("conv.list")}>
         {current ? (
           <>
@@ -1156,33 +1196,33 @@ function DirectChat({ b }: { b: Bot }) {
             {t("rooms.newChat")}
           </button>
         </div>
-      </div>
-      {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
-          <div className="conv-flyout-h">
-            <span>{openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}</span>
-            <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
-              <Icon name="x" className="sm" />
-            </button>
-          </div>
-          <div role="list" aria-label={t("conv.list")}>
-            {openRooms.map(roomRow)}
-            {archivedRooms.length > 0 && (
-              <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
-                {t("conv.archivedGroup", { count: archivedRooms.length })}
-                <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
+        {flyout.shown && (
+          <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
+            <div className="conv-flyout-h">
+              <span>{openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}</span>
+              <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
+                <Icon name="x" className="sm" />
               </button>
-            )}
-            {showArchived && archivedRooms.map(roomRow)}
-            {listNote && (
-              <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
-                <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
-                {listNote.text}
-              </div>
-            )}
+            </div>
+            <div role="list" aria-label={t("conv.list")}>
+              {openRooms.map(roomRow)}
+              {archivedRooms.length > 0 && (
+                <button className="conv-group" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                  {t("conv.archivedGroup", { count: archivedRooms.length })}
+                  <Icon name="caret" className={`sm ${showArchived ? "" : "shut"}`} />
+                </button>
+              )}
+              {showArchived && archivedRooms.map(roomRow)}
+              {listNote && (
+                <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
+                  <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
+                  {listNote.text}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
       {peerShadows.length > 0 && (
         <div className="bot-peer-strip" role="region" aria-label={t("rooms.peerChats")}>
           <span className="muted">{t("rooms.peerChats")}：</span>

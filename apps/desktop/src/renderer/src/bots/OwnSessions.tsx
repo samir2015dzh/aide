@@ -166,26 +166,32 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
   const agy = own?.kind === "agy" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
   const agyLine = useAgyLine();
   return (
-    <main className="bot-main own-session">
-      <button className="link own-back" onClick={back}>
-        <Icon name="chevL" className="sm" />
-        {t("own.back")}
-      </button>
-      <div className="dsh-view">
-        {dsh ? (
-          dsh.lost ? (
-            <LostSession entry={dsh} stateText={dshState(dsh)} />
-          ) : (
-            <DSHTranscript key={id} entry={dsh} stateText={dshState(dsh)} bridge={own?.kind === "dsh" ? own.bridge : undefined} changed={reload} />
-          )
-        ) : claude ? (
-          <ClaudeTranscript key={id} entry={claude} line={claudeLine(claude, false)} />
-        ) : agy ? (
-          <AgyTranscript key={id} entry={agy} line={agyLine(agy, false)} />
+    <main className="bot-main own-session own-dsh">
+      {dsh ? (
+        dsh.lost ? (
+          <LostSession entry={dsh} stateText={dshState(dsh)} onBack={back} />
         ) : (
-          <p className="dsh-empty">{own ? t("own.gone") : ""}</p>
-        )}
-      </div>
+          <DSHTranscript key={id} entry={dsh} stateText={dshState(dsh)} bridge={own?.kind === "dsh" ? own.bridge : undefined} changed={reload} onBack={back} />
+        )
+      ) : claude ? (
+        <ClaudeTranscript key={id} entry={claude} line={claudeLine(claude, false)} onBack={back} />
+      ) : agy ? (
+        <AgyTranscript key={id} entry={agy} line={agyLine(agy, false)} onBack={back} />
+      ) : (
+        <>
+          <div className="conv-head dsh-head">
+            <button type="button" className="link own-back" onClick={back}>
+              <Icon name="chevL" className="sm" />
+              {t("own.back")}
+            </button>
+          </div>
+          <div className="dsh-scroll">
+            <div className="dsh-col">
+              <p className="dsh-empty">{own ? t("own.gone") : ""}</p>
+            </div>
+          </div>
+        </>
+      )}
     </main>
   );
 }

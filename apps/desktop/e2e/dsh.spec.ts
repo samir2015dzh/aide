@@ -19,6 +19,12 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   const list = bot.getByRole("region", { name: "它自己的会话" });
   await list.getByRole("button", { name: /看一下 README/ }).click({ timeout: 30_000 });
   await expect(page.getByText("README 写的是安装步骤。")).toBeVisible();
+  // Markdown renders cleanly as HTML (not raw ## / ` / **) and user messages use UserBubble.
+  await expect(page.locator(".dsh-col .md h2")).toHaveText("安装说明");
+  await expect(page.locator(".dsh-col .md code")).toHaveText("pnpm install");
+  await expect(page.locator(".dsh-col .md strong")).toHaveText("无需额外配置");
+  await expect(page.locator(".dsh-msg.user .um .bub").filter({ hasText: "看一下 README" })).toBeVisible();
+  await expect(page.locator(".dsh-dock .composer-box")).toBeVisible();
 
   // Read only: the switch is off, in the message area, whose box is there but can't be written in
   // (the owner's ruling, 2026-11-21: the area never disappears, the switch is beside sending).
@@ -48,6 +54,8 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   const model = page.getByRole("button", { name: "模型", exact: true });
   const perm = page.getByRole("button", { name: "权限", exact: true });
   await expect(model).toBeVisible({ timeout: 30_000 });
+  await expect(model).toHaveClass(/\bchip\b/);
+  await expect(perm).toHaveClass(/\bchip\b/);
   await pick(model, "DeepSeek V4 · high");
   await pick(perm, /^Auto review/);
   await snap(page, "dsh-takeover-picks");

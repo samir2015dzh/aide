@@ -1,7 +1,7 @@
 /* The overview's additions to the prototype's styles (styles/app.css). */
 
 /* 概览一览卡（方案一：圆角图标座 + 内嵌胶囊指示条 + 运行态微扫光） */
-.ov-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ov-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
 .ov-tile{position:relative;overflow:hidden;display:flex;flex-direction:row;align-items:center;gap:13px;padding:14px 16px;border:0;text-align:left;font:inherit;border-radius:14px;background:var(--surface-card);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--sep),var(--shadow-card);transition:background-color var(--duration-normal) var(--ease-fluent),transform var(--snappy-dur,var(--duration-normal)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-normal) var(--ease-fluent)}
 .ov-tile:hover{background:var(--surface-card-hover);transform:translateY(-2px);box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic-hover),0 0 0 1px var(--sep),var(--shadow-card-hover)}
 .ov-tile:active{transform:scale(.985)}
@@ -98,7 +98,7 @@
 .lmap-pill.quiet i{background:var(--l3)}
 .lmap-pill.quiet i::after{content:none}
 .lmap-pill b{font-weight:600;color:var(--l1);font-variant-numeric:tabular-nums}
-.lmap-pill b.bad{color:var(--red)}
+.lmap-pill b.bad{color:var(--red-t)}
 @keyframes lm-beat{to{transform:scale(3);opacity:0}}
 .lmap-box{position:relative}
 .lmap-box::before{content:"";position:absolute;inset:2px 12px;background-image:radial-gradient(circle,var(--lm-grid) 1px,transparent 1px);background-size:16px 16px;-webkit-mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 52%,transparent 100%);mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 52%,transparent 100%);pointer-events:none}
@@ -157,7 +157,7 @@
 .lm-node .lm-t b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* One line, a node's height whatever its text (工单 #119): "DSH · work-pc" never breaks at the dot; too long, it ends in an ellipsis. */
 .lm-node .lm-t small{font-size:10.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lm-node .lm-t small.soon{color:var(--orange)}
+.lm-node .lm-t small.soon{color:var(--orange-t)}
 .lm-node .lm-ic{color:var(--l2);display:flex;flex:none;padding:0 2px}
 .lm-node.p{gap:7px}
 .lm-node.p .lm-ic{padding:0}
@@ -194,8 +194,8 @@
 .lmap-icon.mac{color:var(--l1)}
 .lmap-icon.mac .ic{width:38px;height:38px;stroke-width:1.1}
 .lmap-hub span .dotc{width:6px;height:6px}
-.lmap-hub span.bad,.lm-meta.bad{color:var(--red)}
-.lmap-hub span.warn,.lm-meta.warn{color:var(--orange)}
+.lmap-hub span.bad,.lm-meta.bad{color:var(--red-t)}
+.lmap-hub span.warn,.lm-meta.warn{color:var(--orange-t)}
 .dotc.bad{background:var(--red)}
 .lm-card{position:absolute;width:300px;padding:13px 16px 12px;border-radius:var(--r-panel);background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--shadow-pop);font-size:12.5px;z-index:3}
 .lm-card-h{display:flex;align-items:center;gap:10px}
@@ -209,6 +209,22 @@
 .lm-chips{display:inline-flex;gap:4px;flex-wrap:wrap}
 .lm-chips em{font-style:normal;background:var(--fill2);border-radius:6px;padding:0 7px}
 .lm-card-note{margin:10px 0 0;color:var(--l3);font-size:11px}
+.lm-chev{display:inline-flex;align-items:center;justify-content:center;color:var(--l3);flex:none;transition:transform var(--duration-fast) var(--ease-fluent),color var(--duration-fast)}
+.lm-chev.open{transform:rotate(180deg);color:var(--accent-t)}
+.lm-cluster-card{width:230px;padding:0;overflow:hidden;border:1px solid var(--sep)}
+.lm-cluster-h{display:flex;align-items:center;gap:6px;padding:9px 10px 8px 12px;border-bottom:.5px solid var(--sep);background:color-mix(in srgb,var(--fill) 65%,transparent)}
+.lm-cluster-h b{flex:1;min-width:0;font-size:12px;font-weight:600;color:var(--l1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-cluster-x{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--l2);flex:none}
+.lm-cluster-x:hover{background:var(--fill);color:var(--l1)}
+.lm-cluster-list{display:flex;flex-direction:column;gap:2px;padding:5px;max-height:220px;overflow-y:auto}
+.lm-cluster-row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--l1);text-align:left;transition:background-color var(--duration-fast) var(--ease-fluent)}
+.lm-cluster-row:hover{background:var(--fill)}
+.lm-cluster-row.pin{background:var(--accent-bg);color:var(--accent-t)}
+.lm-cluster-row.off{opacity:.52}
+.lm-cluster-row .lm-ic{color:var(--l2);display:flex;flex:none}
+.lm-cluster-row .lm-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.lm-cluster-row .lm-t b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-cluster-row .lm-t small{font-size:10.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (prefers-reduced-motion:reduce){.lmap-aura.on,.lm-mark .ping,.lmap-pill i::after{animation:none}}
 
 /* Working Now: a card per live session. */
@@ -222,16 +238,17 @@
 .wc-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-1);height:28px}
 .wst{display:inline-flex;align-items:center;gap:6px;color:var(--l2);font-size:12px;white-space:nowrap}
 .wst .sdot{width:6px;height:6px}
-.wst.w{color:var(--orange)}.wst.r{color:var(--red)}
+.wst.w{color:var(--orange-t)}.wst.r{color:var(--red-t)}
 .wc-time{font-size:20px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.wc-why{font-size:12px;color:var(--red);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wc-why{font-size:12px;color:var(--red-t);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wc-title{font-weight:500;font-size:13.5px;line-height:1.35;min-height:36px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .wc-foot{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;min-width:0}
-.wc-foot i{font-style:normal;color:var(--l3)}
-.wc-foot b{font-weight:500;color:var(--l1);overflow:hidden;text-overflow:ellipsis}
-.wc-foot .arrow{color:var(--l3);margin:0 2px}
-.wc-by{display:inline-flex;align-items:center;gap:5px;flex:none}
+.wc-foot i{font-style:normal;color:var(--l3);flex:none}
+.wc-foot b{font-weight:500;color:var(--l1);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wc-foot .arrow{color:var(--l3);margin:0 2px;flex:none}
+.wc-by{display:inline-flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wc-by .av{flex:none}
+.wc-at{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wc-foot .hit{color:var(--accent-t);font-weight:600}
 .wcond{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:999px;background:var(--accent-bg);color:var(--accent-t);font-size:12px;font-weight:500}
 .wcond .n{color:inherit;opacity:.75;font-weight:400}

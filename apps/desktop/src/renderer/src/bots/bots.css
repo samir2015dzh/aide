@@ -37,6 +37,8 @@
 .bot-page{display:flex;flex-direction:column;flex:1;height:100%;min-height:0}
 .bot-head{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 24px;border-bottom:1px solid var(--sep);background:transparent;--bav-ring:var(--surface-stage)}
 .bot-settings{margin-left:auto}
+.bot-board-btn{margin-left:auto;color:var(--l2)}
+.bot-board-btn.on{color:var(--accent-t)}
 .bot-pin{color:var(--l2)}
 .bot-pin.on{color:var(--accent-t)}
 .bot-head-t{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
@@ -44,9 +46,12 @@
 .bot-head-l1 h1{margin:0;font-size:var(--fs-title2);font-weight:600;letter-spacing:-.01em}
 .bot-head-l2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--l2)}
 .bot-where{display:inline-flex;align-items:center;gap:5px}
-.bot-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--size-board);grid-template-rows:minmax(0,1fr)}
-/* No task board when it would hold nothing (工单 #140 P26): the conversation takes the room. */
-.bot-body:not(:has(> .bot-board)){grid-template-columns:minmax(0,1fr)}
+.bot-body{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--size-board);grid-template-rows:minmax(0,1fr)}
+/* No task board when it would hold nothing (工单 #140 P26) or peeks over a narrow window: the conversation takes the room. */
+.bot-body:not(:has(> .bot-board:not(.over))){grid-template-columns:minmax(0,1fr)}
+.bot-board.over{position:absolute;top:0;right:0;bottom:0;width:min(var(--size-board),calc(100% - 32px));z-index:12;box-shadow:var(--shadow-sheet)}
+.bot-board-scrim{position:absolute;inset:0;background:var(--scrim);z-index:11}
+.bot-board .task-open{flex-wrap:wrap}
 .bot-main{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;padding:14px 24px 16px}
 .bot-main>.composer{margin-top:auto}
 .bot-sec-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--l2);margin:4px 0 8px}
@@ -137,11 +142,12 @@
 .bset-col{width:100%;max-width:var(--size-form-max);margin:0 auto;display:flex;flex-direction:column;gap:20px}
 
 /* 对话条与「全部对话」浮层（#107 §0.5c #4A / §4） */
+.conv-bar-wrap{position:relative}
 .conv-head{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:44px;padding:2px 0 10px;font-size:12.5px;color:var(--l2);border-bottom:1px solid var(--sep);margin-bottom:8px}
 .conv-head-t{font-size:13.5px;font-weight:600;color:var(--accent-t);max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .conv-all-btn{margin-left:auto;display:inline-flex;align-items:center;gap:5px}
 .conv-new{display:inline-flex;align-items:center;gap:4px}
-.conv-flyout{position:absolute;top:56px;right:24px;width:min(440px,calc(100% - 48px));max-height:min(480px,70vh);overflow-y:auto;z-index:15;padding:12px;border-radius:var(--radius-overlay);background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--rim-top),var(--shadow-pop);display:flex;flex-direction:column;gap:4px;transform-origin:top right;animation:fadein var(--duration-normal) var(--ease-fluent)}
+.conv-flyout{position:absolute;top:calc(100% + 4px);right:0;width:min(440px,100%);max-height:min(480px,70vh);overflow-y:auto;z-index:15;padding:12px;border-radius:var(--radius-overlay);background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--rim-top),var(--shadow-pop);display:flex;flex-direction:column;gap:4px;transform-origin:top right;animation:fadein var(--duration-normal) var(--ease-fluent)}
 .conv-flyout.leaving{animation:fade-out .14s var(--ease-in) forwards;pointer-events:none}
 .conv-flyout:focus{outline:none}
 .conv-flyout-h{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;border-bottom:1px solid var(--sep);margin-bottom:4px;font-size:13px;font-weight:600;color:var(--l1)}
@@ -185,19 +191,20 @@
 .own-note.warn{color:var(--orange-t)}
 .own .dsh-dot{margin-top:0}
 .own-session{padding-top:8px}
+.own-session.own-dsh{padding-top:14px}
 .own-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;font-size:13px}
 .own-session .dsh-view{flex:1;min-height:0;padding:var(--sp-3) 0}
 
 /* 工单 #123 / #124 / #132 P28: direct chat bar aligned with centered conversation column */
-.bot-chat-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; max-width: var(--conversation-width); margin: 0 auto; padding: 2px 0 10px; border-bottom: 1px solid var(--sep); background: transparent; }
+.bot-chat-bar { position: relative; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; width: 100%; max-width: var(--conversation-width); margin: 0 auto; padding: 2px 0 10px; border-bottom: 1px solid var(--sep); background: transparent; }
 .bot-chat-title { font-size: 13.5px; font-weight: 600; color: var(--l1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Which conversation it is (工单 #202): "正在聊：" in the quiet weight, its title, when it last had news. */
 .bot-chat-title { min-width: 0; }
 .bot-chat-title .conv-head-k { font-weight: 400; color: var(--l2); margin-right: 4px; }
 .bot-chat-title .muted { font-weight: 400; }
-.bot-chat-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.bot-chat-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .bot-peer-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 100%; max-width: var(--conversation-width); margin: 0 auto; padding: 8px 0; font-size: 12px; border-bottom: 1px solid var(--sep); background: transparent; }
-.room-ro-tag { display: inline-flex; align-items: center; padding: 1px 6px; margin-left: 6px; border-radius: var(--r-ctl); font-size: 11px; font-weight: 500; background: var(--surface-hover); border: 1px solid var(--color-border); color: var(--l2); }
+.room-ro-tag { display: inline-flex; flex: none; white-space: nowrap; align-items: center; padding: 1px 6px; margin-left: 6px; border-radius: var(--r-ctl); font-size: 11px; font-weight: 500; background: var(--surface-hover); border: 1px solid var(--color-border); color: var(--l2); }
 .shadow-subj { font-weight: 600; font-size: 13px; margin-bottom: 4px; color: var(--l1); }
 .shadow-reply { font-size: 12px; color: var(--l2); padding: 3px 8px; margin-bottom: 6px; border-left: 2px solid var(--color-fluent-blue); background: var(--surface-hover); border-radius: var(--radius-small); }
 .shadow-ro-foot { padding: 10px 16px; font-size: 12.5px; color: var(--l2); text-align: center; border-top: 1px solid var(--sep); background: var(--surface-card); }

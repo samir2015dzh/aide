@@ -44,7 +44,7 @@ func dshDesktopSession(t *testing.T, home string) string {
 		map[string]any{"type": "session", "version": 4, "id": "dsh-owners", "createdAt": now, "cwd": cwd, "isSeeded": false, "delegationDepth": 0},
 		map[string]any{"type": "turn/start", "seq": 0, "time": now, "data": map[string]any{"turn": 1}},
 		map[string]any{"type": "user/message", "seq": 1, "time": now, "surfaceOp": "append", "data": map[string]any{"id": "m1", "role": "user", "content": text("看一下 README"), "source": map[string]any{"kind": "user"}}},
-		map[string]any{"type": "assistant/message", "seq": 2, "time": now, "surfaceOp": "append", "data": map[string]any{"message": map[string]any{"id": "a1", "role": "assistant", "content": text("README 写的是安装步骤。"), "source": map[string]any{"kind": "model"}}}},
+		map[string]any{"type": "assistant/message", "seq": 2, "time": now, "surfaceOp": "append", "data": map[string]any{"message": map[string]any{"id": "a1", "role": "assistant", "content": text("## 安装说明\n\nREADME 写的是安装步骤。\n\n- 运行 `pnpm install` 安装依赖\n- **无需额外配置**"), "source": map[string]any{"kind": "model"}}}},
 		map[string]any{"type": "turn/end", "seq": 3, "time": now, "data": map[string]any{"turn": 1, "reason": map[string]any{"kind": "completed"}}},
 	}
 	var b []byte

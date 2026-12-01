@@ -6,7 +6,7 @@ import { AgentLogo, codingAgentTitle } from "@aide/ui";
 import { agentSettings, clock, kindName, kindNumber, kinds, zoneText, type Day, type KindName } from "../automations";
 import { Icon } from "../icons";
 import { local } from "../api";
-import { Picker } from "../Picker";
+import { Choice, Picker } from "../Picker";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 
@@ -76,21 +76,23 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
         <div className="frow">
           <label className="fl" htmlFor="au-name">{t("automation.name")}</label>
           <span className="fv">
-            <input id="au-name" className="field" style={{ width: 260 }} placeholder={t("automation.namePlaceholder")} value={name} autoFocus onChange={(e) => setName(e.target.value)} />
+            <input id="au-name" className="field" style={{ width: "min(260px, 100%)" }} placeholder={t("automation.namePlaceholder")} value={name} autoFocus onChange={(e) => setName(e.target.value)} />
           </span>
         </div>
         <div className="frow">
           <span className="fl">{t("automation.machine")}</span>
           <span className="fv">
             {online.length ? (
-              <div className="seg" role="group" aria-label={t("automation.machine")}>
-                {(was ? online.filter((m) => m.machineId === mid) : online).map((m) => (
-                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => (setMid(m.machineId), setProject(""), setAgent(""))}>
-                    <Icon name={m.local ? "laptop" : "server"} />
-                    {m.machineName}
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label={t("automation.machine")}
+                value={mid}
+                onChange={(v) => (setMid(v), setProject(""), setAgent(""))}
+                options={(was ? online.filter((m) => m.machineId === mid) : online).map((m) => ({
+                  value: m.machineId,
+                  label: m.machineName,
+                  icon: <Icon name={m.local ? "laptop" : "server"} />,
+                }))}
+              />
             ) : (
               t("automation.noMachines")
             )}
@@ -113,14 +115,16 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
             <span className="fl">{t("automation.agent")}</span>
             <span className="fv">
               {agents.length ? (
-                <div className="seg" role="group" aria-label={t("automation.agent")}>
-                  {agents.map((x) => (
-                    <button type="button" key={x.name} className={x.name === agent ? "on" : ""} aria-pressed={x.name === agent} onClick={() => setAgent(x.name)}>
-                      <AgentLogo agent={x.name} size={14} />
-                      {codingAgentTitle(x.name)}
-                    </button>
-                  ))}
-                </div>
+                <Choice
+                  label={t("automation.agent")}
+                  value={agent}
+                  onChange={setAgent}
+                  options={agents.map((x) => ({
+                    value: x.name,
+                    label: codingAgentTitle(x.name),
+                    icon: <AgentLogo agent={x.name} size={14} />,
+                  }))}
+                />
               ) : (
                 t("automation.noAgents", { machine: machine?.machineName ?? "" })
               )}

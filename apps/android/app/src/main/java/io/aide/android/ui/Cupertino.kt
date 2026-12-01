@@ -235,13 +235,18 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, t
             val free = c.copy(minWidth = 0, minHeight = 0)
             val lead = ms[0].measure(free)
             val trail = ms[1].measure(free)
-            val side = maxOf(lead.width, trail.width) + 4.dp.roundToPx()
-            val title = ms[2].measure(Constraints(maxWidth = (c.maxWidth - 2 * side).coerceAtLeast(0)))
+            val gap = 4.dp.roundToPx()
+            val side = maxOf(lead.width, trail.width) + gap
+            val symMax = (c.maxWidth - 2 * side).coerceAtLeast(0)
+            val avail = (c.maxWidth - lead.width - trail.width - 2 * gap).coerceAtLeast(0)
+            val centered = symMax >= 140.dp.roundToPx() || symMax >= avail
+            val title = ms[2].measure(Constraints(maxWidth = if (centered) symMax else avail))
             val h = maxOf(52.dp.roundToPx(), lead.height, trail.height, title.height + 8.dp.roundToPx())
             layout(c.maxWidth, h) {
                 lead.place(0, (h - lead.height) / 2)
                 trail.place(c.maxWidth - trail.width, (h - trail.height) / 2)
-                title.place((c.maxWidth - title.width) / 2, (h - title.height) / 2)
+                val tx = if (centered) (c.maxWidth - title.width) / 2 else lead.width + gap + ((avail - title.width) / 2).coerceAtLeast(0)
+                title.place(tx, (h - title.height) / 2)
             }
         }
         Hairline()

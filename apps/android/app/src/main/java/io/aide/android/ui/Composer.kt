@@ -222,9 +222,11 @@ fun Composer(
     placeholder: String,
     state: ComposerState,
     enabled: Boolean = true,
+    canSend: Boolean = true,
     why: ComposerWhy? = null,
     plus: List<PlusItem> = emptyList(),
     chips: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     telemetry: (@Composable () -> Unit)? = null,
     attach: Attachments? = null,
     commands: List<SlashCommand> = emptyList(),
@@ -236,7 +238,7 @@ fun Composer(
     val focus = remember { FocusRequester() }
     val sending = state is ComposerState.Sending
     val files = attach?.files.orEmpty()
-    val can = enabled && !sending && (value.isNotBlank() || files.isNotEmpty())
+    val can = enabled && canSend && !sending && (value.isNotBlank() || files.isNotEmpty())
     val slash = Regex("""^/(\S*)$""").find(value)?.groupValues?.get(1)?.lowercase()
     val shown = if (slash == null) emptyList() else commands.filter { it.name.startsWith(slash) || it.label.lowercase().contains(slash) }
     // What + offers (工单 #91, #91 扩充二): a photo taken now, pictures, files, audio, a recording; each read into the box.
@@ -303,7 +305,11 @@ fun Composer(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             mentions?.let {
-                FlowRow(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { it() }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { it() }
             }
             if (files.isNotEmpty() && attach != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,6 +358,7 @@ fun Composer(
                         ) { it() }
                     }
                 }
+                actions?.invoke()
                 // The system's speech input (RecognizerIntent): what was said goes into the line.
                 RoundButton(enabled = enabled, filled = false, onClick = {
                     tryLaunch(t("This phone has no speech input to call: the keyboard's own voice key works too", "这台手机没有可调用的语音输入：也可以用输入法自带的语音键")) {

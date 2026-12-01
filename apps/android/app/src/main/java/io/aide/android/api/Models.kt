@@ -765,7 +765,30 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
 @Serializable data class DSHBridgeEntry(val machineId: String = "", val bridge: DSHBridge = DSHBridge(), val dshHome: String = "")
 @Serializable data class SetDSHTakeoverRequest(val machineId: String, val sessionId: String, val on: Boolean)
 @Serializable data class SetDSHTakeoverResponse(val session: DSHSession = DSHSession())
-@Serializable data class SendDSHMessageRequest(val machineId: String, val sessionId: String, val text: String, val requestId: String)
+@Serializable data class DSHModel(val provider: String = "", val model: String = "", val effort: String = "")
+@Serializable data class DSHModelOption(
+    val provider: String = "",
+    val providerName: String = "",
+    val model: String = "",
+    val modelName: String = "",
+    val efforts: List<String> = emptyList(),
+)
+@Serializable data class DSHPermissionOption(val id: String = "", val name: String = "", val description: String = "")
+@Serializable data class DSHSessionOptionsRequest(val machineId: String, val sessionId: String)
+@Serializable data class DSHSessionOptionsResponse(
+    val models: List<DSHModelOption> = emptyList(),
+    val permissions: List<DSHPermissionOption> = emptyList(),
+    val currentModel: DSHModel? = null,
+    val currentPermission: String = "",
+)
+@Serializable data class SendDSHMessageRequest(
+    val machineId: String,
+    val sessionId: String,
+    val text: String,
+    val requestId: String,
+    val model: DSHModel? = null,
+    val permission: String = "",
+)
 @Serializable data class SendDSHMessageResponse(val requestId: String = "")
 @Serializable data class InterruptDSHSessionRequest(val machineId: String, val sessionId: String)
 @Serializable data class InterruptDSHSessionResponse(val interrupted: Boolean = false)

@@ -73,11 +73,25 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
           projectsText(st, scope),
           <>
             <Check on={scope.allProjects} onClick={() => onChange({ ...scope, allProjects: !scope.allProjects })}>{t("scope.allProjects")}</Check>
-            {st.projects.map((p) => (
-              <Check key={key(p)} on={scope.allProjects || scope.projects.has(key(p))} disabled={scope.allProjects} onClick={() => onChange({ ...scope, projects: toggle(scope.projects, key(p)) })}>
-                {machineName(st, p.machineId)} / {p.projectId} <span className="faint">{p.workspace === Workspace.IN_PLACE ? t("scope.inPlace") : t("scope.worktree")}</span>
-              </Check>
-            ))}
+            {(() => {
+              const groups = new Map<string, Project[]>();
+              for (const p of st.projects) {
+                const list = groups.get(p.machineId);
+                if (list) list.push(p);
+                else groups.set(p.machineId, [p]);
+              }
+              const multi = groups.size > 1;
+              return [...groups.entries()].map(([mid, list]) => (
+                <div key={mid} className="scope-grp">
+                  {multi && <div className="scope-mh">{machineName(st, mid)}</div>}
+                  {list.map((p) => (
+                    <Check key={key(p)} on={scope.allProjects || scope.projects.has(key(p))} disabled={scope.allProjects} onClick={() => onChange({ ...scope, projects: toggle(scope.projects, key(p)) })}>
+                      {machineName(st, p.machineId)} / {p.projectId} <span className="faint">{p.workspace === Workspace.IN_PLACE ? t("scope.inPlace") : t("scope.worktree")}</span>
+                    </Check>
+                  ))}
+                </div>
+              ));
+            })()}
           </>,
         )}
         {row(
@@ -192,7 +206,7 @@ export function AgentScopeSheet({ machineId, agent }: { machineId: string; agent
       <p className="sub">{t("agentScope.sub", { name, machine: machineName(st, machineId) })}</p>
       <div className="scope">
         <div className="srow2" role="group" aria-label={t("scope.projects")}>
-          <div className="opts">
+          <div className="opts flat">
             {projects.length === 0 && <p className="sheet-note">{t("agentScope.none")}</p>}
             {projects.map((p) => (
               <Check key={key(p)} on={on.has(key(p))} disabled={only(p)} onClick={() => setOn((s) => { const n = new Set(s); if (!n.delete(key(p))) n.add(key(p)); return n; })}>

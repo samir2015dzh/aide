@@ -47,7 +47,7 @@
 .sheet .contact-gh b{font-weight:600;color:var(--l1)}
 .sheet .contact.off{opacity:.6}
 .sheet .contact-t .ok{color:var(--green)}
-.sheet .contact-t .warn{color:var(--orange)}
+.sheet .contact-t .warn{color:var(--orange-t)}
 .sheet .contact{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:default}
 .sheet .contact.on{background:var(--fill2)}
 .sheet .contact-t{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13px}

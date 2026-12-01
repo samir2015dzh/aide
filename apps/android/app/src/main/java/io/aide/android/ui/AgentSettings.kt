@@ -98,7 +98,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
     if (hiding) IosAlert(
         onDismissRequest = { hiding = false },
         title = t("Hide ${b.name} from the list?", "把 ${b.name} 从列表中隐藏？"),
-        message = t("It leaves Aide's lists; nothing on ${m.machineName} is uninstalled or deleted, and its history stays. A recheck of the machine shows it again.", "它会从 Aide 的列表里拿掉；${m.machineName} 上什么都不会卸载或删除，它的历史也都在。到设备页重新检查这台机器，它就会回来。"),
+        message = t("It leaves Aide's lists; nothing on ${m.machineName} is uninstalled or deleted, and its history stays. A recheck on the Machines tab shows it again.", "它会从 Aide 的列表里拿掉；${m.machineName} 上什么都不会卸载或删除，它的历史也都在。到机器页重新检查这台机器，它就会回来。"),
         actions = listOf(
             AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { hiding = false },
             AlertAction(t("Hide", "隐藏"), AlertRole.Destructive) { hiding = false; scope.launch { model.setAgentHidden(m.machineId, a.name, true) } },

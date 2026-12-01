@@ -106,12 +106,14 @@ export function SidebarRooms() {
   const sel = st.selection.kind === "room" ? st.selection.roomId : "";
   const away = rooms.map((r) => r.hostMachineId).filter((id) => st.machines.some((m) => m.machineId === id && !m.online && !m.local));
   const post = usePostWaiting(away);
+  const unread = rooms.reduce((n, r) => n + r.unread, 0);
   return (
     <div role="group" aria-label={t("rooms.title")}>
       <div className="grp-h-row">
         <button className={`grp-h ${open ? "" : "shut"}`} aria-expanded={open} onClick={() => st.set({ collapsed: open ? [...st.collapsed, key] : st.collapsed.filter((c) => c !== key) })}>
           {t("rooms.title")}
           <Icon name="caret" className="sm" />
+          {!open && unread > 0 && <span className="cnt-w">{unread}</span>}
         </button>
         <button className="tb" title={t("rooms.new")} aria-label={t("rooms.new")} onClick={() => st.set({ sheet: { kind: "newRoom" } })}>
           <Icon name="plus" className="sm" />

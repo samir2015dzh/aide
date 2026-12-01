@@ -189,7 +189,7 @@ function Row({ icon, tint, title, detail, wrap, children }: { icon: string; tint
         <b>{title}</b>
         <span className={wrap ? "wrap" : undefined}>{detail}</span>
       </div>
-      {children}
+      <div className="arow-acts">{children}</div>
     </div>
   );
 }

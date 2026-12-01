@@ -20,7 +20,7 @@
 .ag-sub>.ag-usage{white-space:normal;flex:1 1 220px;min-width:0}
 .ag-sub .mono{font-size:11px}
 .ag-sub i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:currentColor}
-.ag-sub .ok{color:var(--green)}.ag-sub .warn{color:var(--orange)}
+.ag-sub .ok{color:var(--green)}.ag-sub .warn{color:var(--orange-t)}
 .ag-checking{display:inline-flex;align-items:center;gap:5px}
 .ic.ag-chev{width:14px;height:14px;color:var(--l3);flex:none;transition:transform .15s}
 .ag-login{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--l2)}
@@ -62,7 +62,7 @@
 .ag-set{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 8px 5px 12px;font-size:12.5px}
 
 .ag-set>span{flex:1}
-.ag-pop{display:inline-flex;align-items:center;gap:5px;max-width:60%;border:0;border-radius:var(--r-ctl);padding:3px 6px 3px 9px;background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1);font:inherit;font-size:12px;white-space:nowrap}
+.ag-pop{display:inline-flex;align-items:center;gap:5px;max-width:60%;border:0;border-radius:var(--r-ctl);padding:3px 6px 3px 9px;background:var(--btn);box-shadow:var(--btn-sh);color:var(--l1);font:inherit;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ag-pop:hover{filter:brightness(.98)}
 .ag-pop .ic{width:11px;height:11px;color:var(--l2);flex:none}
 .ag-pop:disabled{opacity:.5}
@@ -72,7 +72,7 @@
 .ag-catalog .mono{color:var(--l1)}
 .ag-back{align-self:flex-start;display:inline-flex;align-items:center;gap:3px;border:0;background:none;padding:2px 0;margin-bottom:10px;color:var(--accent-t);font-size:12.5px}
 .ag-back .ic{width:12px;height:12px;transform:rotate(180deg)}
-.ag-sub .bad{color:var(--red)}
+.ag-sub .bad{color:var(--red-t)}
 /* Where an installed agent was found, under its line of facts: one line, cut short. */
 .ag-path{display:block;font-size:11px;color:var(--l3,var(--l2));margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 /* Why a found agent can't run, under its line of facts. */

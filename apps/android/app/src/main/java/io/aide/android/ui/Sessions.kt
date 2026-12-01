@@ -146,8 +146,16 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
             section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
             // A year of tokens by coding agent or by machine, last as on the desktop's overview (工单 #142).
             item(key = "usage") { UsageCard(model, openSession = open, showSilentBurns = false) }
-            if (world.sessions.isEmpty() && world.watched) {
-                item { Text(t("No sessions yet.", "还没有会话。"), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            val shownEmpty = b.needsYou.isEmpty() && b.unseen.isEmpty() && b.inProgress.isEmpty() && b.recent.isEmpty()
+            if (shownEmpty && world.watched) {
+                item {
+                    Text(
+                        if (picked != null && world.sessions.isNotEmpty()) t("No active sessions on this machine.", "这台机器还没有进行中或最近的会话。")
+                        else t("No sessions yet.", "还没有会话。"),
+                        Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (world.next != null) {
                 item {
@@ -243,7 +251,7 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(statusLine(s, world), sessionTone(s))
+                    StatusPill(statusLine(s, world), sessionTone(s), Modifier.weight(1f, fill = false))
                     if (manyMachines(world.machines.size)) {
                         HSpace(8)
                         Text(world.machineName(s.machineId), style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)

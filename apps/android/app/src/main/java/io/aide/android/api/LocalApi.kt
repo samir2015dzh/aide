@@ -85,8 +85,18 @@ class LocalApi(port: Long, token: String) {
         call("SetDSHTakeover", SetDSHTakeoverRequest(machineId, sessionId, on), timeoutSeconds = 30)
 
     /** DSH has 25 s to take it, on the machine: more here, for the way there. */
-    suspend fun sendDSHMessage(machineId: String, sessionId: String, text: String, requestId: String): SendDSHMessageResponse =
-        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId), timeoutSeconds = 45)
+    suspend fun sendDSHMessage(
+        machineId: String,
+        sessionId: String,
+        text: String,
+        requestId: String,
+        model: DSHModel? = null,
+        permission: String = "",
+    ): SendDSHMessageResponse =
+        call("SendDSHMessage", SendDSHMessageRequest(machineId, sessionId, text, requestId, model, permission), timeoutSeconds = 45)
+
+    suspend fun dshSessionOptions(machineId: String, sessionId: String): DSHSessionOptionsResponse =
+        call("DSHSessionOptions", DSHSessionOptionsRequest(machineId, sessionId), timeoutSeconds = 30)
 
     suspend fun interruptDSHSession(machineId: String, sessionId: String): InterruptDSHSessionResponse =
         call("InterruptDSHSession", InterruptDSHSessionRequest(machineId, sessionId), timeoutSeconds = 30)

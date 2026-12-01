@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +19,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +33,7 @@ import io.aide.android.model.agoText
 import io.aide.android.model.botCounts
 import io.aide.android.model.instantOrNull
 import io.aide.android.model.machineAgents
+import io.aide.android.model.manyMachines
 import io.aide.android.model.roster
 import java.time.Instant
 
@@ -44,10 +50,21 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
     val r = roster(world.machines, world.clients, world.sessions.values, now, personas.orEmpty())
     val counts = botCounts(r.all)
     val list = rememberLazyListState()
+    var pickedMachine by rememberSaveable { mutableStateOf<String?>(null) }
+    val shownMachines = pickedMachine?.let { id -> r.machines.filter { it.machine.machineId == id } }?.ifEmpty { r.machines } ?: r.machines
     Column(Modifier.fillMaxSize()) {
         // The counts are the tiles below, said once (工单 #193): no summary under the title repeats them.
         PageTitle(t("Machines", "机器"), collapsed = list.collapsed())
         SyncLine(model)
+        if (manyMachines(r.machines.size)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterCapsule(t("All", "全部"), r.machines.size, pickedMachine == null) { pickedMachine = null }
+                r.machines.forEach { g ->
+                    val m = g.machine
+                    FilterCapsule(m.machineName.ifEmpty { m.machineId.take(12) }, g.bots.count { it.coding }, pickedMachine == m.machineId) { pickedMachine = m.machineId }
+                }
+            }
+        }
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
                 if (r.all.isNotEmpty()) item(key = "counts") {
@@ -61,27 +78,49 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                 if (world.machines.isEmpty() && world.watched) item(key = "none") {
                     Text(t("No machine yet: open Aide on a computer and log in with this account.", "还没有机器：在电脑上打开 Aide，用这个账号登录。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
                 }
-                r.machines.forEach { g ->
+                shownMachines.forEach { g ->
                     val m = g.machine
+                    val codingBots = g.bots.filter { it.coding }
                     val clients = r.aside.filter { it.machineId == m.machineId }
-                    item(key = "h-${m.machineId}", contentType = "machine-head") { Box(Modifier.padding(top = 12.dp)) { MachineHead(m, world.devices, Modifier.groupRow(0, 2)) } }
-                    item(key = "a-${m.machineId}", contentType = "machine-agents") {
-                        Column(Modifier.groupRow(1, 2).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            g.bots.filter { it.coding }.forEach { b ->
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        BotAvatar(b, 28, still = true)
-                                        HSpace(10)
-                                        Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        BotPill(b)
-                                    }
-                                    machineAgents(m, now).firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
+                    val projects = world.projects.filter { it.machineId == m.machineId }
+                    val totalRows = 1 + codingBots.size + clients.size + (if (projects.isNotEmpty()) 1 else 0) + 1
+                    var idx = 0
+                    val headIdx = idx++
+                    item(key = "h-${m.machineId}", contentType = "machine-head") {
+                        Box(Modifier.padding(top = 12.dp)) { MachineHead(m, world.devices, Modifier.groupRow(headIdx, totalRows)) }
+                    }
+                    val agents = machineAgents(m, now)
+                    codingBots.forEach { b ->
+                        val rowIdx = idx++
+                        item(key = "ag-${m.machineId}-${b.key}", contentType = "machine-agent") {
+                            Column(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BotAvatar(b, 28, still = true)
+                                    HSpace(10)
+                                    Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    BotPill(b)
                                 }
+                                agents.firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
                             }
-                            clients.forEach { AideClientRow(it, now) }
-                            MachineProjects(model, m, world.projects.filter { it.machineId == m.machineId })
-                            MachineFoot(model, m, empty = g.bots.isEmpty())
                         }
+                    }
+                    clients.forEach { c ->
+                        val rowIdx = idx++
+                        item(key = "cl-${m.machineId}-${c.client.clientId}", contentType = "machine-client") {
+                            Box(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 6.dp)) { AideClientRow(c, now) }
+                        }
+                    }
+                    if (projects.isNotEmpty()) {
+                        val rowIdx = idx++
+                        item(key = "pr-${m.machineId}", contentType = "machine-projects") {
+                            Box(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                MachineProjects(model, m, projects)
+                            }
+                        }
+                    }
+                    val footIdx = idx
+                    item(key = "f-${m.machineId}", contentType = "machine-foot") {
+                        Box(Modifier.groupRow(footIdx, totalRows)) { MachineFoot(model, m, empty = g.bots.isEmpty()) }
                     }
                 }
                 val elsewhere = r.aside.filter { a -> a.machineId.isEmpty() || world.machines.none { it.machineId == a.machineId } }

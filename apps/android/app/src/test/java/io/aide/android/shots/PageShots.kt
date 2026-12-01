@@ -122,6 +122,9 @@ class PageShots {
                     return MockResponse().setBody(b).setHeader("Content-Type", "application/connect+json")
                 }
                 if (path.endsWith("ReadDSHSession")) return MockResponse().setBody("{\"events\":[${events.joinToString(",")}]}").setHeader("Content-Type", "application/json")
+                if (path.endsWith("ReadClaudeSession")) return MockResponse().setBody("{\"events\":[${events.joinToString(",")}]}").setHeader("Content-Type", "application/json")
+                if (path.endsWith("ListDSHSessions")) return MockResponse().setBody("{\"bridges\":[{\"machineId\":\"m1\",\"bridge\":{\"state\":\"DSH_BRIDGE_STATE_RUNNING\",\"version\":\"0.3.1\",\"latestVersion\":\"0.3.1\"}}]}").setHeader("Content-Type", "application/json")
+                if (path.endsWith("DSHSessionOptions")) return MockResponse().setBody("{\"models\":[{\"provider\":\"deepseek\",\"providerName\":\"DeepSeek\",\"model\":\"deepseek-v4\",\"modelName\":\"DeepSeek V4\",\"efforts\":[\"low\",\"high\"]}],\"permissions\":[{\"id\":\"read-only\",\"name\":\"Read only\"},{\"id\":\"workspace-write\",\"name\":\"Workspace write\"},{\"id\":\"danger-full-access\",\"name\":\"Full access\"}],\"currentModel\":{\"provider\":\"deepseek\",\"model\":\"deepseek-v4\",\"effort\":\"\"},\"currentPermission\":\"workspace-write\"}").setHeader("Content-Type", "application/json")
                 val body = if (path.endsWith("ListDevices")) {
                     "{\"devices\":[{\"keyId\":\"k1\",\"label\":\"我的手机\",\"platform\":\"android\",\"thisDevice\":true},{\"keyId\":\"k2\",\"label\":\"workstation\",\"platform\":\"windows\",\"machineId\":\"m1\",\"machineOnline\":true},{\"keyId\":\"k3\",\"label\":\"laptop\",\"platform\":\"linux\",\"machineId\":\"m2\",\"machineOnline\":true}]}"
                 } else "{}"
@@ -219,8 +222,20 @@ class PageShots {
     @Test fun signOutDialog() = model().let { m -> shot("23-settings-sign-out", act = { rule.onAllNodesWithText("登出…").onFirst().performClick() }) { SettingsTab(m) } }
     @Test fun deleteRoom() = model().let { m -> shot("24-room-delete", waitFor = "可以发版", act = { rule.onNodeWithText("删除").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
     @Test fun dshSession() = model().let { m ->
-        val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", state = "DSH_SESSION_STATE_IDLE", lastActivityAt = ago(5)))
+        val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", lastActivityAt = ago(5)))
         shot("25-dsh-session", waitFor = "重组") { DSHSessionPage(m, e) {} }
+    }
+    @Test fun dshSessionTakeover() = model().let { m ->
+        val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_RUNNING", takeover = true, lastActivityAt = ago(1)))
+        shot("25b-dsh-session-takeover", waitFor = "重组", act = { rule.waitUntil(5_000) { runCatching { rule.onNodeWithContentDescription("模型：", substring = true).fetchSemanticsNode() }.isSuccess } }) { DSHSessionPage(m, e) {} }
+    }
+    @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun dshSessionTakeoverLight() = model().let { m ->
+        val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_RUNNING", takeover = true, lastActivityAt = ago(1)))
+        shot("25c-dsh-session-takeover-light", waitFor = "重组", act = { rule.waitUntil(5_000) { runCatching { rule.onNodeWithContentDescription("模型：", substring = true).fetchSemanticsNode() }.isSuccess } }) { DSHSessionPage(m, e) {} }
+    }
+    @Test fun claudeSession() = model().let { m ->
+        val e = io.aide.android.api.ClaudeSessionEntry("m1", "workstation", io.aide.android.api.ClaudeSession(sessionId = "c1", title = "整理发版检查清单", cwd = "/repo/aide", repo = "aide", model = "claude-sonnet-5-5", status = "completed", lastActivityAt = ago(5)))
+        shot("26-claude-session", waitFor = "重组") { io.aide.android.ui.ClaudeSessionPage(m, e) {} }
     }
     @Test fun addContact() = model().let { m -> shot("27-add-contact") { ContactEditPage(m, Persona(machineId = "m1", agent = "deepseek")) {} } }
     @Test @Config(qualifiers = "zh-rCN-w392dp-h850dp-port-notnight-xxhdpi") fun botsLight() = model().let { m -> shot("28-bots-light", waitFor = "发版评审") { BotsTab(m) {} } }

@@ -82,7 +82,7 @@ export function SRow({ title, desc, children }: { title: ReactNode; desc?: React
 }
 
 export function Switch({ on, label, set, disabled }: { on: boolean; label: string; set?: (on: boolean) => void; disabled?: boolean }) {
-  return <button className={`sw ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => set?.(!on)} />;
+  return <button type="button" className={`sw ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => set?.(!on)} />;
 }
 
 /** A row that opens an item of a list: its icon, name and a line, what to glance at, and ›. */

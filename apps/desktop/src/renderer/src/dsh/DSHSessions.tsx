@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Picker } from "../Picker";
 import { Icon } from "../icons";
 import { ToolRow } from "./ToolRow";
-import { FailLine } from "../session/Chat";
+import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
+import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { MachineTag, WritesTo } from "../MachineTag";
 import { useTranslation } from "react-i18next";
-import { dateOf, failureHeadline, isInterruption, lostLine, transcript } from "@aide/core";
+import { dateOf, failureHeadline, isInterruption, lostLine, modeLabel, transcript } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
-import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSession, type DSHSessionOptionsResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
+import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSessionOptionsResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
 import type { DSHSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
@@ -56,19 +57,33 @@ export function useDSHStateText(): (e: DSHSessionEntry) => string {
 export const dshDot = (e: DSHSessionEntry) => (e.lost ? "lost" : stateClass[e.session!.state]);
 
 /** A session whose machine can't be reached: what was last read of it, and that its content waits for the machine. */
-export function LostSession({ entry, stateText }: { entry: DSHSessionEntry; stateText: string }) {
+export function LostSession({ entry, stateText, onBack }: { entry: DSHSessionEntry; stateText: string; onBack?: () => void }) {
   const { t } = useTranslation("common");
   const s = entry.session!;
+  const fullMeta = [stateText, entry.machineName, s.cwd].filter(Boolean).join(" · ");
+  const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="dsh-head">
-        <div className="dsh-head-row">
-          <h2>{s.title || s.sessionId}</h2>
-          <MachineTag machineId={entry.machineId} />
-        </div>
-        <span>{[stateText, entry.machineName, s.cwd].filter(Boolean).join(" · ")}</span>
+      <div className="conv-head dsh-head">
+        {onBack && (
+          <>
+            <button type="button" className="link own-back" onClick={onBack}>
+              <Icon name="chevL" className="sm" />
+              {t("own.back")}
+            </button>
+            <span className="dsh-head-sep" aria-hidden="true" />
+          </>
+        )}
+        <i className={`dsh-dot ${dshDot(entry)}`} aria-hidden="true" />
+        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
+        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
+        <MachineTag machineId={entry.machineId} />
       </div>
-      <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
+      <div className="dsh-scroll">
+        <div className="dsh-col">
+          <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
+        </div>
+      </div>
     </>
   );
 }
@@ -82,12 +97,27 @@ export function baseName(p: string): string {
  * What DSH wrote of one session, newest page first; earlier pages on request. Taken over, a box to send
  * it messages and a way to stop its turn. changed: the list should be read again.
  */
-export function DSHTranscript({ entry, stateText, bridge, changed }: { entry: DSHSessionEntry; stateText: string; bridge: DSHBridge | undefined; changed: () => void }) {
+export function DSHTranscript({
+  entry,
+  stateText,
+  bridge,
+  changed,
+  onBack,
+}: {
+  entry: DSHSessionEntry;
+  stateText: string;
+  bridge: DSHBridge | undefined;
+  changed: () => void;
+  onBack?: () => void;
+}) {
   const { t } = useTranslation("common");
   const s = entry.session!;
   const [events, setEvents] = useState<SessionEvent[]>([]);
   const [more, setMore] = useState(false);
   const [error, setError] = useState(s.error);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const prependSnap = useRef<{ height: number; top: number } | null>(null);
   const read = useCallback(
     (beforeSeq: bigint) =>
       local.readDSHSession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
@@ -96,14 +126,48 @@ export function DSHTranscript({ entry, stateText, bridge, changed }: { entry: DS
           setMore(r.hasMoreBefore);
           setError(r.session?.error ?? "");
         },
-        (e) => setError(errorText(e)),
+        (e) => {
+          prependSnap.current = null;
+          setError(errorText(e));
+        },
       ),
     [entry.machineId, s.sessionId],
   );
   useEffect(() => {
     read(0n);
   }, [read, s.lastActivityAt?.seconds]);
-  const items = transcript(events, s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (prependSnap.current) {
+      el.scrollTop = el.scrollHeight - prependSnap.current.height + prependSnap.current.top;
+      prependSnap.current = null;
+      return;
+    }
+    if (atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [events]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+  const loadEarlier = () => {
+    if (!events.length) return;
+    const el = scrollRef.current;
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
+    void read(events[0].seq);
+  };
+  const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
+  const items = transcript(events, running);
   const [takeover, setTakeover] = useState(s.takeover);
   const [asking, setAsking] = useState(false);
   const [switchError, setSwitchError] = useState("");
@@ -115,58 +179,101 @@ export function DSHTranscript({ entry, stateText, bridge, changed }: { entry: DS
       (e) => setSwitchError(errorText(e)),
     );
   };
+  const fullMeta = [stateText, entry.machineName, s.cwd].filter(Boolean).join(" · ");
+  const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="dsh-head">
-        <div className="dsh-head-row">
-          <h2>{s.title || s.sessionId}</h2>
-          <MachineTag machineId={entry.machineId} />
-        </div>
-        <span>{[stateText, entry.machineName, s.cwd].filter(Boolean).join(" · ")}</span>
+      <div className="conv-head dsh-head">
+        {onBack && (
+          <>
+            <button type="button" className="link own-back" onClick={onBack}>
+              <Icon name="chevL" className="sm" />
+              {t("own.back")}
+            </button>
+            <span className="dsh-head-sep" aria-hidden="true" />
+          </>
+        )}
+        <i className={`dsh-dot ${dshDot(entry)}`} aria-hidden="true" />
+        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
+        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
+        <MachineTag machineId={entry.machineId} />
       </div>
-      {error && <p className="dsh-msg end err">{error}</p>}
-      {more && (
-        <button className="btn sm" onClick={() => events.length && read(events[0].seq)}>
-          {t("dsh.earlier")}
-        </button>
-      )}
-      {items.map((it, i) => {
-        switch (it.kind) {
-          case "user":
-            // Typed in DSH, or sent from Aide (taken over): by the owner, or by one of their agents, named.
-            return (
-              <div key={String(it.seq)} className="dsh-msg user">
-                {it.from === "owner" && <span className="dsh-via">{t("dsh.viaAide")}</span>}
-                {it.from !== "" && it.from !== "owner" && <span className="dsh-via">{t("dsh.viaAideBy", { name: it.fromName || it.from })}</span>}
-                {it.text}
-              </div>
-            );
-          case "agent":
-            return <div key={String(it.seq)} className="dsh-msg">{it.text}</div>;
-          case "tool":
-            return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
-          case "turnEnd":
-            // A turn stopped (in DSH, or from here) or cut short by DSH's process exiting is said as DSH says it, not
-            // as a failure (工单 #171): with what came after, both sides' words explain each other.
-            if (isInterruption(it.end.failure)) return <p key={String(it.seq)} className="dsh-msg end">{t("dsh.turnStopped")}</p>;
-            if (it.end.failure?.kind === FailureKind.AGENT_CRASHED)
-              return (
-                <p key={String(it.seq)} className="dsh-msg end">
-                  {t("dsh.turnCut")}
-                  {items.slice(i + 1).some((x) => x.kind === "turn") && <> {t("dsh.turnCutResumed")}</>}
-                </p>
-              );
-            // 工单 #105: what happened in words, DSH's own message folded under Details.
-            return it.end.isError ? (
-              <FailLine key={String(it.seq)} id={`dsh:${s.sessionId}:${it.seq}`} title={it.end.failure ? failureHeadline(it.end.failure.kind, "DSH", it.end.failure.provider) : t("dsh.turnFailed")} message={it.end.failure?.message ?? ""} />
-            ) : null;
-          default:
-            return null;
-        }
-      })}
-      {items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
+      <div className="dsh-scroll" ref={scrollRef} onScroll={onScroll}>
+        <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
+          {error && <p className="dsh-msg end err">{error}</p>}
+          {more && (
+            <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier}>
+              {t("dsh.earlier")}
+            </button>
+          )}
+          {items.map((it, i) => {
+            switch (it.kind) {
+              case "turn": {
+                let prev: Date | undefined;
+                for (let j = i - 1; j >= 0; j--) {
+                  const p = items[j];
+                  if (p.kind === "turn") {
+                    prev = p.at;
+                    break;
+                  }
+                }
+                return <TimeLine key={String(it.seq)} at={it.at} previous={prev} />;
+              }
+              case "user": {
+                // Typed in DSH, or sent from Aide (taken over): by the owner, or by one of their agents, named.
+                const via =
+                  it.from === "owner"
+                    ? t("dsh.viaAide")
+                    : it.from !== ""
+                      ? t("dsh.viaAideBy", { name: it.fromName || it.from })
+                      : undefined;
+                return (
+                  <div key={String(it.seq)} className="dsh-msg user">
+                    <UserBubble text={it.text} at={it.at} by={via} />
+                  </div>
+                );
+              }
+              case "agent": {
+                let end = !running;
+                for (let j = i + 1; j < items.length; j++) {
+                  const k = items[j].kind;
+                  if (k === "agent") {
+                    end = false;
+                    break;
+                  }
+                  if (k === "user" || k === "turn" || k === "turnEnd") {
+                    end = true;
+                    break;
+                  }
+                }
+                return <AgentText key={String(it.seq)} text={it.text} end={end} at={it.at} seq={it.seq} />;
+              }
+              case "tool":
+                return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
+              case "turnEnd":
+                // A turn stopped (in DSH, or from here) or cut short by DSH's process exiting is said as DSH says it, not
+                // as a failure (工单 #171): with what came after, both sides' words explain each other.
+                if (isInterruption(it.end.failure)) return <p key={String(it.seq)} className="dsh-msg end tnote">{t("dsh.turnStopped")}</p>;
+                if (it.end.failure?.kind === FailureKind.AGENT_CRASHED)
+                  return (
+                    <p key={String(it.seq)} className="dsh-msg end tnote">
+                      {t("dsh.turnCut")}
+                      {items.slice(i + 1).some((x) => x.kind === "turn") && <> {t("dsh.turnCutResumed")}</>}
+                    </p>
+                  );
+                // 工单 #105: what happened in words, DSH's own message folded under Details.
+                return it.end.isError ? (
+                  <FailLine key={String(it.seq)} id={`dsh:${s.sessionId}:${it.seq}`} title={it.end.failure ? failureHeadline(it.end.failure.kind, "DSH", it.end.failure.provider) : t("dsh.turnFailed")} message={it.end.failure?.message ?? ""} />
+                ) : null;
+              default:
+                return null;
+            }
+          })}
+          {items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
+        </div>
+      </div>
       {/* Always there (the owner's ruling, 2026-11-21): read only until taken over, the switch in it, beside sending. */}
-      <Composer
+      <DSHComposer
         entry={entry}
         bridge={bridge}
         takeover={takeover}
@@ -175,7 +282,7 @@ export function DSHTranscript({ entry, stateText, bridge, changed }: { entry: DS
         ask={(on) => (on ? setAsking(true) : (setAsking(false), setOn(false)))}
         confirm={() => setOn(true)}
         cancel={() => setAsking(false)}
-        sent={() => (changed(), setTimeout(() => read(0n), 1500))}
+        sent={() => ((atEnd.current = true), changed(), setTimeout(() => read(0n), 1500))}
         failed={changed}
       />
     </>
@@ -263,7 +370,7 @@ export function Install({ machineId, onPrepared, packagePath, install, said = tr
  * waits for the next turn when one runs (as in DSH). A failure says what to do and keeps the text; a
  * timeout keeps the message's id too, so sending again can't make two.
  */
-function Composer({
+function DSHComposer({
   entry,
   bridge,
   takeover,
@@ -309,8 +416,11 @@ function Composer({
     ),
   );
   const current = options?.currentModel ? `${options.currentModel.provider}/${options.currentModel.model}/${options.currentModel.effort}` : "";
+  const currentPerm = options?.currentPermission ?? "";
+  const activePerm = permission || currentPerm;
+  const isFullAccess = activePerm === "danger-full-access";
   const send = () => {
-    if (!takeover || !text.trim() || busy) return;
+    if (!takeover || !text.trim() || busy || !b.ok) return;
     reqId.current ||= newRequestId();
     setBusy(true);
     setError("");
@@ -348,82 +458,107 @@ function Composer({
     );
   };
   const off = !takeover;
+  const composerState: ComposerState = busy
+    ? { kind: "sending" }
+    : switchError || error
+      ? { kind: "error", text: switchError || error }
+      : notice
+        ? { kind: "done", text: notice }
+        : { kind: "idle" };
   return (
-    <div className={`dsh-compose ${off ? "off" : ""}`}>
+    <div className={`dsh-dock ${off ? "off" : ""}`}>
       {takeover && !b.ok && (
-        <p className="dsh-bridge warn" role="status">
-          {t(`dsh.bridge.${b.key}`)}
-          {b.key === "incompatible" && b.detail && <span>{b.detail}</span>}
-        </p>
+        <div className="dsh-bridge warn" role="status">
+          <Icon name="alert" className="sm" />
+          <div>
+            {t(`dsh.bridge.${b.key}`)}
+            {b.key === "incompatible" && b.detail && <span>{b.detail}</span>}
+          </div>
+        </div>
       )}
-      {takeover && (b.key === "notInstalled" || b.key === "incompatible") && <Install machineId={entry.machineId} packagePath={bridge?.packagePath} install={bridge?.install} said={false} onPrepared={failed} />}
+      {takeover && (b.key === "notInstalled" || b.key === "incompatible") && (
+        <Install machineId={entry.machineId} packagePath={bridge?.packagePath} install={bridge?.install} said={false} onPrepared={failed} />
+      )}
       {asking && off && (
         <div className="dsh-confirm" role="dialog" aria-label={t("dsh.takeoverAsk")}>
-          <b>{t("dsh.takeoverAsk")}</b>
-          <WritesTo machineId={entry.machineId} />
+          <div className="dsh-confirm-head">
+            <b>{t("dsh.takeoverAsk")}</b>
+            <WritesTo machineId={entry.machineId} />
+          </div>
           <ul>
             <li>{t("dsh.takeoverNote1")}</li>
             <li>{t("dsh.takeoverNote2")}</li>
             <li>{t("dsh.takeoverNote3")}</li>
           </ul>
           <div className="dsh-confirm-acts">
-            <button className="btn sm" onClick={cancel}>
+            <button type="button" className="btn sm" onClick={cancel}>
               {t("dsh.cancel")}
             </button>
-            <button className="btn sm primary" onClick={confirm}>
+            <button type="button" className="btn sm primary" onClick={confirm}>
               {t("dsh.takeoverOn")}
             </button>
           </div>
         </div>
       )}
-      <WritesTo machineId={entry.machineId} />
-      <div className="dsh-box">
-        <textarea
-          rows={2}
-          aria-label={t("dsh.message")}
-          placeholder={off ? t("dsh.takeoverToSend") : t(running ? "dsh.placeholderRunning" : "dsh.placeholder")}
-          value={text}
-          disabled={off || busy}
-          onChange={(e) => ((reqId.current = ""), setText(e.target.value))}
-          onKeyDown={(e) => {
-            // Enter sends, as chat apps do; Shift+Enter is a new line; Ctrl/⌘+Enter still sends. Never while an IME composes.
-            if (e.key !== "Enter" || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            send();
-          }}
-        />
-        <div className="dsh-bar">
-          <label className="dsh-takeover" title={t("dsh.takeoverAsk")}>
-            <Switch on={takeover} label={t("dsh.takeover")} set={ask} />
-            {t("dsh.takeover")}
-          </label>
-          {takeover && options && options.models.length > 0 && (
-            <Picker size="sm" className="dsh-pick" label={t("dsh.model")} value={model || current} onChange={(v) => ((reqId.current = ""), setModel(v))}
-              options={[...(!current ? [{ value: "", label: t("dsh.asItIs") }] : []), ...choices.map((c) => ({ value: c.value, label: c.label }))]} />
-          )}
-          {takeover && options && options.permissions.length > 0 && (
-            <Picker size="sm" className="dsh-pick" label={t("dsh.permission")} value={permission || options.currentPermission} onChange={(v) => ((reqId.current = ""), setPermission(v))}
-              options={[...(!options.currentPermission ? [{ value: "", label: t("dsh.asItIs") }] : []), ...options.permissions.map((x) => ({ value: x.id, label: x.name, sub: x.description }))]} />
-          )}
-          <span className="dsh-bar-note">
-            {switchError || error ? (
-              <span className="err" role="alert">
-                {switchError || error}
-              </span>
-            ) : (
-              notice && <span role="status">{notice}</span>
+      <ChatComposer
+        value={text}
+        onChange={(v) => ((reqId.current = ""), setText(v), error && setError(""), notice && setNotice(""))}
+        onSend={send}
+        ariaLabel={t("dsh.message")}
+        placeholder={off ? t("dsh.takeoverToSend") : t(running ? "dsh.placeholderRunning" : "dsh.placeholder")}
+        sendLabel={t("dsh.send")}
+        state={composerState}
+        disabled={off || busy}
+        canSend={b.ok}
+        chips={
+          <>
+            <label className={`dsh-takeover-chip ${takeover ? "on" : ""}`} title={t("dsh.takeoverAsk")}>
+              <Switch on={takeover} label={t("dsh.takeover")} set={ask} />
+              <span>{t("dsh.takeover")}</span>
+            </label>
+            {takeover && options && options.models.length > 0 && (
+              <Picker
+                chip
+                showLabel
+                size="sm"
+                leadIcon={<Icon name="sparkle" className="sm" />}
+                className={model && model !== current ? "is-tuned" : ""}
+                label={t("dsh.model")}
+                value={model || current}
+                placeholder={t("dsh.asItIs")}
+                onChange={(v) => ((reqId.current = ""), setModel(v))}
+                options={[...(!current ? [{ value: "", label: t("dsh.asItIs") }] : []), ...choices.map((c) => ({ value: c.value, label: c.label }))]}
+              />
             )}
-          </span>
-          {takeover && running && (
-            <button className="btn sm" onClick={interrupt} disabled={!b.ok}>
-              {t("dsh.interrupt")}
+            {takeover && options && options.permissions.length > 0 && (
+              <Picker
+                chip
+                showLabel
+                size="sm"
+                leadIcon={<Icon name="shield" className="sm" />}
+                className={isFullAccess ? "is-caution" : permission && permission !== currentPerm ? "is-tuned" : ""}
+                label={t("dsh.permission")}
+                value={activePerm}
+                placeholder={currentPerm ? modeLabel("deepseek", { id: currentPerm }) : t("dsh.asItIs")}
+                onChange={(v) => ((reqId.current = ""), setPermission(v))}
+                options={[
+                  ...(!currentPerm ? [{ value: "", label: t("dsh.asItIs") }] : []),
+                  ...options.permissions.map((x) => ({ value: x.id, label: modeLabel("deepseek", { id: x.id, name: x.name }), sub: x.description })),
+                ]}
+              />
+            )}
+          </>
+        }
+        actions={
+          takeover && running ? (
+            <button type="button" className="dsh-stop-btn" onClick={interrupt} disabled={!b.ok} title={t("dsh.interrupt")}>
+              <Icon name="stop" className="sm" />
+              <span>{t("dsh.interrupt")}</span>
             </button>
-          )}
-          <button className="dsh-send" onClick={send} disabled={off || busy || !text.trim() || !b.ok} title={t("dsh.send")} aria-label={t("dsh.send")}>
-            <Icon name="arrowUp" />
-          </button>
-        </div>
-      </div>
+          ) : undefined
+        }
+        telemetry={<WritesTo machineId={entry.machineId} />}
+      />
     </div>
   );
 }

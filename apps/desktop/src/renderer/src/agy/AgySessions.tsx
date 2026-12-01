@@ -19,7 +19,7 @@ import { formatCompactTokens, formatTokPerSec } from "../composerTelemetry";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
 import { MachineTag } from "../MachineTag";
-import { FailLine } from "../session/Chat";
+import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { errorText, useNow, useStore } from "../store";
 import { consumeSessionJump, setPendingSessionJump, subscribeSessionJump } from "./searchJump";
 import "../dsh/dsh.css";
@@ -52,7 +52,7 @@ export function useAgyLine(): (e: AntigravitySessionEntry, withTime: boolean) =>
 }
 
 /** What was said in one Antigravity archive conversation, including tool calls, errors, and detailed stats (#207 / #208). */
-export function AgyTranscript({ entry, line }: { entry: AntigravitySessionEntry; line: string }) {
+export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessionEntry; line: string; onBack?: () => void }) {
   const { t } = useTranslation("common");
   const s = entry.session!;
   const [events, setEvents] = useState<SessionEvent[]>([]);
@@ -110,93 +110,131 @@ export function AgyTranscript({ entry, line }: { entry: AntigravitySessionEntry;
     }
   }, [read, items.length, s.sessionId, jumpTick]);
 
+  const shortMeta = [line, s.source === "transcript" ? t("agy.fromTranscript") : ""].filter(Boolean).join(" · ");
+  const fullMeta = [shortMeta, s.cwd].filter(Boolean).join(" · ");
   return (
-    <div ref={containerRef}>
-      <div className="dsh-head">
-        <div className="dsh-head-row">
-          <h2>{s.title || s.sessionId}</h2>
-          <MachineTag machineId={entry.machineId} />
-        </div>
-        <span>{[line, s.source === "transcript" ? t("agy.fromTranscript") : "", s.cwd].filter(Boolean).join(" · ")}</span>
-      </div>
-      <p className="dsh-note agy-readonly">{t("agy.readOnly")}</p>
-      <RemoteControl entry={entry} />
-      {stats && <AgySessionStatsPanel stats={stats} />}
-      {!s.source ? (
-        <p className="dsh-msg end err">{t("agy.unreadableNote", { why: s.error })}</p>
-      ) : (
-        <>
-          {s.error && <p className="dsh-msg end err">{s.error}</p>}
-          {error && <p className="dsh-msg end err">{error}</p>}
-          {more && (
-            <button className="btn sm" onClick={() => events.length && void page(events[0].seq)}>
-              {t("dsh.earlier")}
+    <>
+      <div className="conv-head dsh-head">
+        {onBack && (
+          <>
+            <button type="button" className="link own-back" onClick={onBack}>
+              <Icon name="chevL" className="sm" />
+              {t("own.back")}
             </button>
+            <span className="dsh-head-sep" aria-hidden="true" />
+          </>
+        )}
+        <i className="dsh-dot ended" aria-hidden="true" />
+        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
+        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
+        <MachineTag machineId={entry.machineId} />
+      </div>
+      <div className="dsh-scroll" ref={containerRef}>
+        <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
+          <div className="own-meta-note agy-readonly">
+            <Icon name="info" className="sm" />
+            <span>{t("agy.readOnly")}</span>
+          </div>
+          <RemoteControl entry={entry} />
+          {stats && <AgySessionStatsPanel stats={stats} />}
+          {!s.source ? (
+            <p className="dsh-msg end err">{t("agy.unreadableNote", { why: s.error })}</p>
+          ) : (
+            <>
+              {s.error && <p className="dsh-msg end err">{s.error}</p>}
+              {error && <p className="dsh-msg end err">{error}</p>}
+              {more && (
+                <button type="button" className="btn sm dsh-earlier" onClick={() => events.length && void page(events[0].seq)}>
+                  {t("dsh.earlier")}
+                </button>
+              )}
+              {items.map((it, i) => {
+                const seqStr = String(it.seq);
+                const jumpCls = highlightedSeq === seqStr ? " agy-jump-hit" : "";
+                switch (it.kind) {
+                  case "turn": {
+                    let prev: Date | undefined;
+                    for (let j = i - 1; j >= 0; j--) {
+                      const p = items[j];
+                      if (p.kind === "turn") {
+                        prev = p.at;
+                        break;
+                      }
+                    }
+                    return <TimeLine key={seqStr} at={it.at} previous={prev} />;
+                  }
+                  case "user":
+                    return (
+                      <div key={seqStr} data-event-seq={seqStr} className={`dsh-msg user${jumpCls}`}>
+                        <UserBubble text={it.text} at={it.at} />
+                      </div>
+                    );
+                  case "agent": {
+                    let end = true;
+                    for (let j = i + 1; j < items.length; j++) {
+                      const k = items[j].kind;
+                      if (k === "agent") {
+                        end = false;
+                        break;
+                      }
+                      if (k === "user" || k === "turn" || k === "turnEnd") break;
+                    }
+                    return (
+                      <div key={seqStr} data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
+                        <AgentText text={it.text} end={end} at={it.at} seq={it.seq} />
+                      </div>
+                    );
+                  }
+                  case "tool":
+                    return (
+                      <div key={seqStr} data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
+                        <ToolRow call={it.call} result={it.result} />
+                      </div>
+                    );
+                  case "turnEnd":
+                    if (isInterruption(it.end.failure)) {
+                      return (
+                        <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end tnote">
+                          {t("dsh.turnStopped")}
+                        </p>
+                      );
+                    }
+                    return it.end.isError ? (
+                      <div key={seqStr} data-event-seq={seqStr}>
+                        <FailLine
+                          id={`agy:${s.sessionId}:${seqStr}`}
+                          title={it.end.failure ? failureHeadline(it.end.failure.kind, "Antigravity", it.end.failure.provider) : t("dsh.turnFailed")}
+                          message={it.end.failure?.message ?? ""}
+                        />
+                      </div>
+                    ) : null;
+                  case "error":
+                    if (isInterruption(it.error.failure)) {
+                      return (
+                        <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end tnote">
+                          {t("dsh.turnStopped")}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div key={seqStr} data-event-seq={seqStr}>
+                        <FailLine
+                          id={`agy:${s.sessionId}:${seqStr}`}
+                          title={it.error.failure ? failureHeadline(it.error.failure.kind, "Antigravity", it.error.failure.provider) : t("dsh.turnFailed")}
+                          message={it.error.message || it.error.failure?.message || ""}
+                        />
+                      </div>
+                    );
+                  default:
+                    return null;
+                }
+              })}
+              {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
+            </>
           )}
-          {items.map((it) => {
-            const seqStr = String(it.seq);
-            const jumpCls = highlightedSeq === seqStr ? " agy-jump-hit" : "";
-            switch (it.kind) {
-              case "user":
-                return (
-                  <div key={seqStr} data-event-seq={seqStr} className={`dsh-msg user${jumpCls}`}>
-                    {it.text}
-                  </div>
-                );
-              case "agent":
-                return (
-                  <div key={seqStr} data-event-seq={seqStr} className={`dsh-msg${jumpCls}`}>
-                    {it.text}
-                  </div>
-                );
-              case "tool":
-                return (
-                  <div key={seqStr} data-event-seq={seqStr} className={jumpCls.trim() || undefined}>
-                    <ToolRow call={it.call} result={it.result} />
-                  </div>
-                );
-              case "turnEnd":
-                if (isInterruption(it.end.failure)) {
-                  return (
-                    <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end">
-                      {t("dsh.turnStopped")}
-                    </p>
-                  );
-                }
-                return it.end.isError ? (
-                  <div key={seqStr} data-event-seq={seqStr}>
-                    <FailLine
-                      id={`agy:${s.sessionId}:${seqStr}`}
-                      title={it.end.failure ? failureHeadline(it.end.failure.kind, "Antigravity", it.end.failure.provider) : t("dsh.turnFailed")}
-                      message={it.end.failure?.message ?? ""}
-                    />
-                  </div>
-                ) : null;
-              case "error":
-                if (isInterruption(it.error.failure)) {
-                  return (
-                    <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end">
-                      {t("dsh.turnStopped")}
-                    </p>
-                  );
-                }
-                return (
-                  <div key={seqStr} data-event-seq={seqStr}>
-                    <FailLine
-                      id={`agy:${s.sessionId}:${seqStr}`}
-                      title={it.error.failure ? failureHeadline(it.error.failure.kind, "Antigravity", it.error.failure.provider) : t("dsh.turnFailed")}
-                      message={it.error.message || it.error.failure?.message || ""}
-                    />
-                  </div>
-                );
-              default:
-                return null;
-            }
-          })}
-          {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
-        </>
-      )}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }
 

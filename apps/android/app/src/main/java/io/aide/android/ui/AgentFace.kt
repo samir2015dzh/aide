@@ -123,7 +123,7 @@ fun BotAvatar(b: Bot, size: Int, presence: Presence? = null, still: Boolean = fa
         GrokMark(botSeed(b), botLook(b), mood, size, still = still, poke = poke)
         if (size >= 34 && (pictures[app] ?: logos[app]) != null) {
             val s = (size * 0.3).toInt()
-            Box(Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 2.dp).background(Color.White, CircleShape).padding(2.dp)) { AppFace(app, s) }
+            Box(Modifier.align(Alignment.BottomStart).offset(x = (-2).dp, y = 2.dp).background(aide.card, CircleShape).padding(2.dp)) { AppFace(app, s) }
         }
         if (presence != null) {
             val d = (size / 4).coerceIn(9, 13)

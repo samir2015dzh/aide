@@ -1,0 +1,250 @@
+package io.aide.android
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import io.aide.android.api.AgentStatus
+import io.aide.android.api.ClaudeSession
+import io.aide.android.api.ClaudeSessionEntry
+import io.aide.android.api.DSHBridge
+import io.aide.android.api.DSHModel
+import io.aide.android.api.DSHModelOption
+import io.aide.android.api.DSHPermissionOption
+import io.aide.android.api.DSHSession
+import io.aide.android.api.DSHSessionEntry
+import io.aide.android.api.DSHSessionOptionsResponse
+import io.aide.android.api.GetStatusResponse
+import io.aide.android.api.LocalApi
+import io.aide.android.api.Machine
+import io.aide.android.api.MachineStatus
+import io.aide.android.api.Project
+import io.aide.android.model.AppModel
+import io.aide.android.model.World
+import io.aide.android.ui.AideTheme
+import io.aide.android.ui.ClaudeSessionPage
+import io.aide.android.ui.DSHSessionPage
+import io.aide.android.ui.LocalSessions
+import io.aide.android.ui.dshModelChoices
+import io.aide.android.ui.dshPermissionOptions
+import java.time.Instant
+import java.util.Locale
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * End-to-end UI tests for Android DSH takeover (unified Fluent Composer, TakeoverChip, model/permission sheets,
+ * stop action) and native Claude session page alignment.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
+class DSHTakeoverUiTest {
+    @get:Rule val rule = createComposeRule()
+    private val server = MockWebServer()
+    private val asked = mutableMapOf<String, MutableList<String>>()
+    private lateinit var model: AppModel
+    private lateinit var world: MutableStateFlow<World>
+    private var dshState = "DSH_SESSION_STATE_RUNNING"
+
+    @Before fun setUp() {
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        asked.clear()
+        dshState = "DSH_SESSION_STATE_RUNNING"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val method = request.path.orEmpty().substringAfterLast('/')
+                val body = request.body.readUtf8()
+                synchronized(asked) { asked.getOrPut(method) { mutableListOf() } += body }
+                val out = when (method) {
+                    "ListDSHSessions" -> """{"bridges":[{"machineId":"m1","bridge":{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.3.1","latestVersion":"0.3.1"}}]}"""
+                    "ReadDSHSession" -> """{"session":{"sessionId":"d1","title":"整理发版检查清单","cwd":"/repo/aide","state":"$dshState"},"events":[{"seq":"1","userMessage":{"text":"检查安卓构建脚本","from":"owner"}},{"seq":"2","agentMessage":{"text":"正在核对 `build.gradle.kts` 配置。"}}]}"""
+                    "SetDSHTakeover" -> {
+                        val on = Json.parseToJsonElement(body).jsonObject["on"]?.jsonPrimitive?.content == "true"
+                        """{"session":{"sessionId":"d1","title":"整理发版检查清单","cwd":"/repo/aide","state":"$dshState","takeover":$on}}"""
+                    }
+                    "DSHSessionOptions" -> """{
+                        "models":[
+                            {"provider":"deepseek","providerName":"DeepSeek","model":"deepseek-v4","modelName":"DeepSeek V4","efforts":["low","high"]},
+                            {"provider":"openrouter","providerName":"OpenRouter","model":"anthropic/claude-sonnet-4","modelName":"Sonnet 4"}
+                        ],
+                        "permissions":[
+                            {"id":"read-only","name":"Read only","description":"仅可查看文件"},
+                            {"id":"workspace-write","name":"Workspace write","description":"仅限工作区内修改"},
+                            {"id":"danger-full-access","name":"Full access","description":"完全访问权限"}
+                        ],
+                        "currentModel":{"provider":"deepseek","model":"deepseek-v4","effort":""},
+                        "currentPermission":"workspace-write"
+                    }"""
+                    "SendDSHMessage" -> """{"requestId":"aide-ok"}"""
+                    "InterruptDSHSession" -> """{"interrupted":true}"""
+                    "ReadClaudeSession" -> """{"session":{"sessionId":"c1","title":"原生 Claude 会话","cwd":"/repo/aide","repo":"aide","model":"claude-sonnet-5-5","status":"completed"},"events":[{"seq":"1","userMessage":{"text":"总结今天的改动"}},{"seq":"2","agentMessage":{"text":"已完成桌面端与安卓端接管界面统一。"}}]}"""
+                    else -> "{}"
+                }
+                return MockResponse().setBody(out).setHeader("Content-Type", "application/json")
+            }
+        }
+        server.start()
+        model = AppModel(ApplicationProvider.getApplicationContext())
+        AppModel::class.java.getDeclaredField("api").apply { isAccessible = true }.set(model, LocalApi(server.port.toLong(), "t"))
+        @Suppress("UNCHECKED_CAST")
+        world = AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(model) as MutableStateFlow<World>
+        world.value = World(
+            status = GetStatusResponse(initialized = true, relayConnected = true, version = "0.2.20", account = "owner"),
+            machines = listOf(
+                Machine("m1", "workstation", online = true, status = MachineStatus(agents = listOf(AgentStatus("deepseek", available = true, loggedIn = true, dshBridge = DSHBridge("DSH_BRIDGE_STATE_RUNNING", "0.3.1", latestVersion = "0.3.1"))))),
+                Machine("m2", "laptop", online = true, status = MachineStatus()),
+            ),
+            projects = listOf(Project("m1", "aide", name = "Aide")),
+            watched = true,
+        )
+    }
+
+    @After fun tearDown() = server.shutdown()
+
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent {
+            CompositionLocalProvider(LocalSessions provides emptyList()) {
+                AideTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() } }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun dshOptionHelpersFormatModelsWithSlashesAndLocalizedPermissions() {
+        val opts = DSHSessionOptionsResponse(
+            models = listOf(
+                DSHModelOption("deepseek", "DeepSeek", "deepseek-v4", "DeepSeek V4", listOf("low", "high")),
+                DSHModelOption("openrouter", "OpenRouter", "anthropic/claude-sonnet-4", "Sonnet 4"),
+            ),
+            permissions = listOf(
+                DSHPermissionOption("read-only", "Read only"),
+                DSHPermissionOption("workspace-write", "Workspace write"),
+                DSHPermissionOption("danger-full-access", "Full access"),
+            ),
+            currentModel = DSHModel("deepseek", "deepseek-v4", ""),
+            currentPermission = "workspace-write",
+        )
+        val models = dshModelChoices(opts)
+        assertEquals(4, models.size)
+        assertEquals("DeepSeek V4", models[0].label)
+        assertEquals("DeepSeek V4 · 高", models[2].label)
+        assertEquals("anthropic/claude-sonnet-4", models[3].model.model)
+
+        val perms = dshPermissionOptions(opts)
+        assertEquals(4, perms.size)
+        assertEquals("当前 · 工作区内修改", perms[0].label)
+        assertEquals("仅可查看", perms[1].label)
+        assertEquals("完全权限", perms[3].label)
+    }
+
+    @Test fun dshTakeoverFlowSendsModelPermissionAndSupportsInterrupt() {
+        val entry = DSHSessionEntry(
+            machineId = "m1",
+            machineName = "workstation",
+            session = DSHSession(
+                sessionId = "d1",
+                title = "整理发版检查清单",
+                cwd = "/repo/aide",
+                state = "DSH_SESSION_STATE_RUNNING",
+                lastActivityAt = Instant.now().toString(),
+            ),
+        )
+        show { DSHSessionPage(model, entry) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("检查安卓构建脚本").fetchSemanticsNodes().isNotEmpty() }
+
+        // Starts read-only: switch is off, cwd strip shown, MachineTag shown once in header.
+        rule.onNode(isToggleable()).assertIsOff()
+        assertTrue(rule.onAllNodesWithText("/repo/aide").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(1, rule.onAllNodesWithText("workstation").fetchSemanticsNodes().size)
+
+        // Toggle Take Over -> confirmation dialog -> confirm.
+        rule.onNode(isToggleable()).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("开启接管？").assertExists()
+        rule.onNodeWithText("开启接管").performClick()
+        rule.waitUntil(5_000) {
+            rule.onAllNodesWithContentDescription("模型：", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNode(isToggleable()).assertIsOn()
+
+        // Pick a model with slash in ID via the ParamButton sheet.
+        rule.onNodeWithContentDescription("模型：", substring = true).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sonnet 4").performClick()
+        rule.waitForIdle()
+
+        // Pick Full access permission via the ModeControl sheet.
+        rule.onNodeWithContentDescription("权限：", substring = true).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("完全权限").performClick()
+        rule.waitForIdle()
+
+        // Type and send via the unified Composer send button.
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("继续跑单测")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("发送").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SendDSHMessage"] != null } }
+
+        val sent = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SendDSHMessage").single() }).jsonObject
+        assertEquals("继续跑单测", sent["text"]?.jsonPrimitive?.content)
+        assertTrue(sent["requestId"]?.jsonPrimitive?.content.orEmpty().startsWith("aide-"))
+        assertEquals("openrouter", sent["model"]?.jsonObject?.get("provider")?.jsonPrimitive?.content)
+        assertEquals("anthropic/claude-sonnet-4", sent["model"]?.jsonObject?.get("model")?.jsonPrimitive?.content)
+        assertEquals("danger-full-access", sent["permission"]?.jsonPrimitive?.content)
+
+        // Stop button inside Composer actions interrupts running session.
+        rule.onNodeWithText("打断").performClick()
+        rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptDSHSession"] != null } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("已打断这一轮。").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun claudeNativeSessionShowsHeaderModelMachineTagAndMetaStrip() {
+        val entry = ClaudeSessionEntry(
+            machineId = "m1",
+            machineName = "workstation",
+            session = ClaudeSession(
+                sessionId = "c1",
+                title = "原生 Claude 会话",
+                cwd = "/repo/aide",
+                repo = "aide",
+                model = "claude-sonnet-5-5",
+                status = "completed",
+            ),
+        )
+        show { ClaudeSessionPage(model, entry) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("已完成桌面端与安卓端接管界面统一。").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithText("Sonnet 5.5", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("只读 · /repo/aide").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(1, rule.onAllNodesWithText("workstation").fetchSemanticsNodes().size)
+    }
+}
