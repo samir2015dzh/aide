@@ -27,16 +27,19 @@ jobs:
         run: |
           brew install xcodegen
           cd apps/ios && xcodegen generate
-      - name: unit tests (simulator)
+      - name: tests (iPhone and iPad simulators)
         run: |
           cd apps/ios
-          dest=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          for kind in iPhone iPad; do
+          dest=$(xcrun simctl list devices available -j | KIND=$kind python3 -c 'import json,os,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith(os.environ["KIND"])))')
+          echo "› $kind ($dest)"
           set +e
           xcodebuild test -project Aide.xcodeproj -scheme Aide -destination "id=$dest" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/test.log" 2>&1
           rc=$?
           grep -E "error:|Test Case .* failed|XCTAssert|Test Suite '.*\.xctest' (passed|failed)|Executed [0-9]+ tests?," "$RUNNER_TEMP/test.log" | head -60
           tail -25 "$RUNNER_TEMP/test.log"
-          exit $rc
+          [ $rc -eq 0 ] || exit $rc
+          done
       - name: unsigned IPA
         run: |
           cd apps/ios

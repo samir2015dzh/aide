@@ -83,7 +83,7 @@ final class ConnectTests: XCTestCase {
     /// 工单 #235: the core's internal text is never what the person reads.
     func testInternalTextNotShown() {
         XCTAssertTrue(looksInternal("c_wmexon2lzsr2bmydpo3n4uka has no inbox yet"))
-        XCTAssertTrue(looksInternal("sending: dial tcp 10.0.0.1:443: i/o timeout"))
+        XCTAssertTrue(looksInternal("sending: dial tcp 192.0.2.1:443: i/o timeout"))
         XCTAssertFalse(looksInternal("session s_1 has a turn in progress (running)"))
         XCTAssertFalse(humanError(ApiError(code: "internal", message: "c_wmexon2lzsr2bmydpo3n4uka has no inbox yet")).contains("c_"))
         XCTAssertEqual(humanError(ApiError(code: "failed_precondition", message: "no project p1 here")), "no project p1 here")
@@ -154,5 +154,14 @@ final class BotTests: XCTestCase {
         XCTAssertFalse(reachedNobody(half))
         XCTAssertTrue(resendable(half))
         XCTAssertFalse(reachedNobody(RoomMessage(messageId: "m3", from: "c:c1", deliveries: [RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED")])))
+    }
+}
+
+/// The iPad's columns (P3, design/232-ipad): the inspector beside a session only where the conversation keeps its room.
+final class PadTests: XCTestCase {
+    func testInspector() {
+        XCTAssertTrue(PadLayout.inspectorShown(width: 1366 - 240 - 340)) // 12.9" landscape: detail 786
+        XCTAssertFalse(PadLayout.inspectorShown(width: 834 - 340))         // portrait: two columns, no inspector
+        XCTAssertEqual(PadRoot.Section.allCases.map { String($0.key.character) }, ["1", "2", "3", "4", "5"])
     }
 }

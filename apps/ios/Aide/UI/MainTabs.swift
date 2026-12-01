@@ -18,6 +18,8 @@ struct MainTabs: View {
 /// session's page opens.
 struct NewTaskView: View {
     @EnvironmentObject var model: AppModel
+    /// Where a started session goes (the iPad's columns choose it, P3); nil: its page opens here.
+    var opened: ((String) -> Void)? = nil
     @State private var machineId = ""
     @State private var projectId = ""
     @State private var agent = ""
@@ -61,7 +63,10 @@ struct NewTaskView: View {
                         Task {
                             busy = true
                             switch await model.start(machineId: machineId, projectId: projectId, agent: agent, prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                            case let .success(id): prompt = ""; failure = nil; path = [id]
+                            case let .success(id):
+                                prompt = ""
+                                failure = nil
+                                if let opened { opened(id) } else { path = [id] }
                             case let .failure(f): failure = f.text
                             }
                             busy = false
