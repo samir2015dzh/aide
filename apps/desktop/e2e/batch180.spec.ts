@@ -58,6 +58,7 @@ test("C: Claude Code with the default model: effort and mode open, and a new con
   await expect(model.locator(".picker-v")).toHaveText("默认 · Sonnet 5.5", { timeout: 30_000 });
   // The default model's efforts, not a dead chip.
   const effort = bot.getByRole("button", { name: "推理强度", exact: true });
+  await expect(effort.locator(".picker-m")).toHaveCount(0); // the default effort: the gauge alone
   await effort.click();
   const efforts = page.getByRole("menu", { name: "推理强度" }).getByRole("menuitemradio");
   await expect(efforts).toHaveText(["默认强度", "低", "中", "高", "超高", "最高"]);
@@ -74,6 +75,12 @@ test("C: Claude Code with the default model: effort and mode open, and a new con
   await pick(mode, "自动模式");
   await expect(effort.locator(".picker-v")).toHaveText("高");
   await expect(mode.locator(".picker-v")).toHaveText("自动模式");
+  // As on the phone (工单 #203 B): the gauge with the effort's mark, the shield with a dot once another than the default.
+  await expect(effort.locator(".picker-m")).toHaveText("高");
+  await expect(effort).toHaveAttribute("title", "推理强度 · 高");
+  await expect(mode.locator(".picker-m")).toHaveCount(0);
+  await expect(mode.locator(".picker-ic.dot")).toHaveCount(1);
+  await expect(mode).toHaveAttribute("title", "模式 · 自动模式");
   await snap(page, "180-c-chosen");
   const box = bot.getByRole("textbox", { name: /^给 Claude/ });
   await box.fill("hello");

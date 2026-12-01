@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 export type PickerOption<T extends string | number> = { value: T; label: string; sub?: string; icon?: ReactNode; disabled?: boolean } | null;
 
 export function Picker<T extends string | number>({
-  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer,
+  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer, mark, dot = false,
 }: {
   value: T;
   /** null: a separator. */
@@ -32,6 +32,13 @@ export function Picker<T extends string | number>({
   leadIcon?: ReactNode;
   /** Optional inline footer control group rendered below the menu options (e.g. reasoning effort slider inside Model menu). */
   footer?: ReactNode;
+  /**
+   * Given, the chip shows its icon and this short mark only ("" none), as the phone's composer does (工单 #203 B): the
+   * choice in full stays in its menu, its tooltip, and (hidden) in the button, so a long model name never wraps the row.
+   */
+  mark?: ReactNode;
+  /** With mark: a dot on the icon, as the phone's shield once another than the default is chosen. */
+  dot?: boolean;
 }) {
   const [open, setOpen] = useState<false | "mouse" | "key">(false);
   const menuAnim = useLeaving(open ? open : null);
@@ -85,19 +92,29 @@ export function Picker<T extends string | number>({
       <button
         type="button"
         ref={btn}
-        className={`picker ${chip ? "chip" : ""} ${hasIcon ? "has-ic" : ""} ${size} ${open ? "on" : ""} ${className}`}
+        className={`picker ${chip ? "chip" : ""} ${mark !== undefined ? "compact" : ""} ${hasIcon ? "has-ic" : ""} ${size} ${open ? "on" : ""} ${className}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!open}
         disabled={disabled}
-        title={chosen?.label}
+        title={mark !== undefined && chosen ? `${label} · ${chosen.label}` : chosen?.label}
         onClick={(e) => (open ? setOpen(false) : (onOpen?.(), setOpen(e.detail ? "mouse" : "key")))}
         onKeyDown={(e) => (e.key === "ArrowDown" || e.key === "ArrowUp") && !open && (e.preventDefault(), onOpen?.(), setOpen("key"))}
       >
-        {chosen?.icon ?? leadIcon}
-        {showLabel && <span className="picker-k">{label}</span>}
-        <span className="picker-v">{chosen?.label ?? placeholder}</span>
-        <Icon name={chip ? "chevD" : "chevUD"} className="sm picker-c" />
+        {mark !== undefined ? (
+          <>
+            <span className={`picker-ic ${dot ? "dot" : ""}`}>{chosen?.icon ?? leadIcon}</span>
+            {mark !== "" && <span className="picker-m" aria-hidden="true">{mark}</span>}
+            <span className="picker-v">{chosen?.label ?? placeholder}</span>
+          </>
+        ) : (
+          <>
+            {chosen?.icon ?? leadIcon}
+            {showLabel && <span className="picker-k">{label}</span>}
+            <span className="picker-v">{chosen?.label ?? placeholder}</span>
+            <Icon name={chip ? "chevD" : "chevUD"} className="sm picker-c" />
+          </>
+        )}
       </button>
       {menuAnim.shown &&
         createPortal(

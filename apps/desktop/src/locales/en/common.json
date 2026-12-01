@@ -687,6 +687,13 @@
     "modelsAfterFirst": "{{agent}} names its models only in a session: send the first message with the default model, then its models on this machine are listed here",
     "modelsNone": "{{agent}}'s sessions offer no choice of model: it runs as its own settings say",
     "defaultEffort": "Default effort",
+    "defaultMark": "Default",
+    "effortMarks": {
+      "minimal": "Min",
+      "medium": "Med",
+      "xhigh": "XHigh",
+      "extra_high": "XHigh"
+    },
     "defaultMode": "Default mode",
     "param": {
       "projectId": "project",
