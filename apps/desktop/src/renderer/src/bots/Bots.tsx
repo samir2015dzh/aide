@@ -531,7 +531,10 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   useEffect(() => {
     if (!listOpen) setListNote(null);
   }, [listOpen]);
+  // Every one, as the hint under the stream breaks it down (未归档 · 已归档 · 其它).
   const totalConvs = convs.open.length + convs.archived.length + convs.others.length;
+  // 全部对话's count, those not archived (工单 #221): the archived count under their own 已归档 (N), not in this.
+  const listedConvs = convs.open.length + convs.others.length;
   const stuck = current ? stuckWhy(current, st.projects, m) : undefined;
   const fresh = !current || paramsChanged(current, params, a?.models);
   const changed = current ? changedParams(current, params, a?.models) : [];
@@ -728,7 +731,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           aria-haspopup="dialog"
           onClick={toggleList}
         >
-          {totalConvs > 0 ? t("bots.allConvsCount", { count: totalConvs }) : t("bots.allConvs")}
+          {listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}
         </button>
         <button className="btn sm conv-new" disabled={cur === "new" || !current} onClick={() => (choose("new"), setListOpen(false), setState({ kind: "idle" }))}>
           <Icon name="plus" className="sm" />
@@ -739,7 +742,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       {flyout.shown && (
         <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
-            <span>{totalConvs > 0 ? t("bots.allConvsCount", { count: totalConvs }) : t("bots.allConvs")}</span>
+            <span>{listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
               <Icon name="x" className="sm" />
             </button>
@@ -1129,7 +1132,7 @@ function DirectChat({ b }: { b: Bot }) {
             aria-haspopup="dialog"
             onClick={() => setListOpen((v) => !v)}
           >
-            {directRooms.length > 0 ? t("bots.allConvsCount", { count: directRooms.length }) : t("bots.allConvs")}
+            {openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}
           </button>
           <div className="seg" role="group" aria-label={t("rooms.chatMode")}>
             {/* What each mode does, said where it is chosen (工单 #140 P27). */}
@@ -1145,7 +1148,7 @@ function DirectChat({ b }: { b: Bot }) {
       {flyout.shown && (
         <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
-            <span>{directRooms.length > 0 ? t("bots.allConvsCount", { count: directRooms.length }) : t("bots.allConvs")}</span>
+            <span>{openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
               <Icon name="x" className="sm" />
             </button>

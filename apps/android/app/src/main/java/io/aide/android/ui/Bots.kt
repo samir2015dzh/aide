@@ -629,12 +629,19 @@ fun deliveryWords(state: String, name: String, reason: String, reminded: Boolean
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/**
+ * A bot's direct conversations as shown here: one deleted here gone, one archived or brought back here so at once
+ * (工单 #202). Its counts (the header's, 全部对话's) are of the open ones alone (工单 #221): the archived say theirs.
+ */
+internal fun shownRooms(rooms: List<io.aide.android.api.Room>, put: Map<String, String>): List<io.aide.android.api.Room> =
+    rooms.filter { put[it.roomId] != "deleted" }.map { r -> put[r.roomId]?.let { r.copy(archived = it == "archived") } ?: r }
+
 private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, directRooms: List<io.aide.android.api.Room>) {
     item(key = "chat-h") {
         val scope = rememberCoroutineScope()
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { SectionHeader(t("Conversation", "对话"), count = directRooms.size.takeIf { it > 1 }) }
+                Box(Modifier.weight(1f)) { SectionHeader(t("Conversation", "对话"), count = shownRooms(directRooms, chat.put).count { !it.archived }.takeIf { it > 1 }) }
                 if (b.client != null) {
                     Row(
                         Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
@@ -670,7 +677,7 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
             // Its conversations (工单 #202): the one shown by its own title and when it last had news, not the agent's
             // name they all share; the others under 全部对话, not chips that grow; the archived apart, deleted from there.
             val now = Instant.now()
-            val rooms = directRooms.filter { chat.put[it.roomId] != "deleted" }.map { r -> chat.put[r.roomId]?.let { r.copy(archived = it == "archived") } ?: r }
+            val rooms = shownRooms(directRooms, chat.put)
             val openRooms = rooms.filter { !it.archived }
             val archivedRooms = rooms.filter { it.archived }
             fun title(r: io.aide.android.api.Room) = r.title.ifEmpty { t("New conversation", "新对话") }
@@ -709,7 +716,7 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (rooms.isNotEmpty()) Text(
-                if (chat.showAll) t("Hide conversations", "收起对话列表") else t("All conversations · ${rooms.size}", "全部对话 · ${rooms.size}"),
+                if (chat.showAll) t("Hide conversations", "收起对话列表") else t("All conversations · ${openRooms.size}", "全部对话 · ${openRooms.size}"),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress { chat.showAll = !chat.showAll }.padding(vertical = 4.dp),
             )
             if (chat.showAll) {

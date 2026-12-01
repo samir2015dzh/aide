@@ -37,6 +37,9 @@ test("a personal agent's conversations: told apart, archived with an undo, delet
   await expect(title).toContainText("正在聊：");
   const group = flyout.getByRole("button", { name: /^已归档（1）/ });
   await expect(group).toBeVisible();
+  // Counted as the list shows them (工单 #221): 全部对话 the open one alone; the archived one says itself under 已归档（1）.
+  await expect(allBtn).toHaveText("全部对话 · 1");
+  await expect(flyout.locator(".conv-flyout-h")).toContainText("全部对话 · 1");
 
   // Deleted from the archived group, once confirmed: gone, said so in the list.
   await group.click();
