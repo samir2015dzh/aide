@@ -202,3 +202,99 @@ func agentTitle(_ name: String) -> String {
     default: return name
     }
 }
+
+// The Bot page and its direct conversation (P2 batch 4).
+extension AppModel {
+    func openDirectRoom(_ clientId: String) async -> Result<Room, StartFailure> {
+        guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
+        do {
+            let r: OpenDirectRoomResponse = try await api.unary("OpenDirectRoom", OpenDirectRoomRequest(clientId: clientId))
+            guard let room = r.room else { return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: "")))) }
+            return .success(room)
+        } catch let e as ApiError {
+            return .failure(StartFailure(text: humanError(e)))
+        } catch {
+            return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: ""))))
+        }
+    }
+
+    /// A room's messages, quietly: nil when they can't be read now.
+    func roomMessages(_ room: Room) async -> [RoomMessage]? {
+        let r: ListRoomMessagesResponse? = try? await api?.unary("ListRoomMessages", ListRoomMessagesRequest(machineId: room.hostMachineId ?? "", roomId: room.roomId, limit: 200))
+        return r?.messages
+    }
+
+    /// Says something in the room, or sends a message that did not reach someone again in its place (工单 #233).
+    func post(_ room: Room, text: String, light: Bool, resendOf: String = "") async -> Result<RoomMessage, StartFailure> {
+        guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
+        do {
+            let m: RoomMessage = try await api.unary("PostRoomMessage", PostRoomMessageRequest(machineId: room.hostMachineId ?? "", roomId: room.roomId, text: text, idempotencyKey: UUID().uuidString, lightChat: light, resendOf: resendOf))
+            return .success(m)
+        } catch let e as ApiError {
+            return .failure(StartFailure(text: humanError(e)))
+        } catch {
+            return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: ""))))
+        }
+    }
+
+    /// Takes back a message that reached nobody (工单 #233); why not, in words.
+    func deleteRoomMessage(_ room: Room, _ messageId: String) async -> String? {
+        guard let api else { return startFailure }
+        do {
+            let _: Empty = try await api.unary("DeleteRoomMessage", RoomMessageRef(machineId: room.hostMachineId ?? "", roomId: room.roomId, messageId: messageId))
+            return nil
+        } catch let e as ApiError {
+            return humanError(e)
+        } catch {
+            return humanError(ApiError(code: "unknown", message: ""))
+        }
+    }
+}
+
+/// The owner's personal agents (the roster's personal ones, as packages/core clientCategory): the kind the owner set,
+/// else told from the name — not Aide's own CLI ("client@…"), not a coding agent on a machine ("Claude on work-pc").
+func personalAgents(_ clients: [Client], machineNames: [String]) -> [Client] {
+    let coding = try! NSRegularExpression(pattern: "\\b(dsh|deepseek|claude|codex|workbuddy|codebuddy|gemini|copilot|opencode|qwen|kimi|antigravity)\\b", options: [.caseInsensitive])
+    return clients.filter { c in
+        if c.revoked ?? false || !(c.herMachineId ?? "").isEmpty { return false }
+        switch c.category ?? "" {
+        case "personal": return true
+        case "local": return false
+        default: break
+        }
+        let label = (c.label ?? "").trimmingCharacters(in: .whitespaces)
+        if label.lowercased().hasPrefix("client@") { return false }
+        if let r = label.range(of: " on ", options: [.caseInsensitive, .backwards]),
+           machineNames.contains(where: { $0.caseInsensitiveCompare(String(label[r.upperBound...])) == .orderedSame }) { return false }
+        return coding.firstMatch(in: label, range: NSRange(label.startIndex..., in: label)) == nil
+    }
+    .sorted { ($0.online ?? false) != ($1.online ?? false) ? ($0.online ?? false) : $0.name.lowercased() < $1.name.lowercased() }
+}
+
+/// What became of the owner's message for a member, in words (the Android app's deliveryWords): never the reason's
+/// raw text from an older machine (工单 #235).
+func deliveryWords(_ d: RoomDelivery, name: String) -> (text: String, bad: Bool) {
+    switch d.state ?? "" {
+    case "ROOM_DELIVERY_STATE_SENT":
+        if d.untaken ?? false { return (t("\(name) hasn't taken it for a day: it may not arrive", "\(name) 已一天没来取信，可能送不到"), true) }
+        if d.reminded ?? false { return (t("\(name) has been quiet for two minutes", "\(name) 两分钟没动静"), true) }
+        return (t("Sent: waiting for \(name) to take it", "已发出：等 \(name) 取信"), false)
+    case "ROOM_DELIVERY_STATE_TAKEN": return (t("\(name) took it", "\(name) 已取信"), false)
+    case "ROOM_DELIVERY_STATE_QUEUED": return (t("Queued: \(name) is woken when its turn comes", "排队中：轮到时叫醒 \(name)"), false)
+    case "ROOM_DELIVERY_STATE_REPLIED": return (t("\(name) answered", "\(name) 已回复"), false)
+    default:
+        let r = d.reason ?? ""
+        let inWords = r.unicodeScalars.contains { (0x4E00 ... 0x9FFF).contains($0.value) }
+        return (inWords ? r : t("Didn't reach \(name): you can send it again later.", "没送到 \(name)：可以稍后重发。"), true)
+    }
+}
+
+/// The owner's message reached nobody (every delivery failed or was refused): it can be taken back (工单 #233).
+func reachedNobody(_ m: RoomMessage) -> Bool {
+    let d = m.deliveries ?? []
+    return m.mine && !d.isEmpty && d.allSatisfy { ["ROOM_DELIVERY_STATE_FAILED", "ROOM_DELIVERY_STATE_REFUSED"].contains($0.state ?? "") }
+}
+
+func resendable(_ m: RoomMessage) -> Bool {
+    m.mine && (m.deliveries ?? []).contains { $0.state == "ROOM_DELIVERY_STATE_FAILED" }
+}

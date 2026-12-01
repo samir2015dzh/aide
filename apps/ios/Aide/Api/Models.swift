@@ -134,10 +134,22 @@ struct ProjectRef: Codable, Equatable {
     var projectId: String
 }
 
-struct Client: Codable, Equatable {
+struct Client: Codable, Equatable, Identifiable {
     var grantId: String
     var clientId: String?
     var label: String?
+    var online: Bool?
+    var recent: Bool?
+    var lastSeen: String?
+    var revoked: Bool?
+    var herMachineId: String?
+    /// The kind the owner set (工单 #52): "personal", "local", or "" to tell from its name.
+    var category: String?
+    /// Whether a message can go to it (工单 #161); nil from an older relay.
+    var mailable: Bool?
+
+    var id: String { grantId }
+    var name: String { (label ?? "").isEmpty ? (clientId ?? "") : label! }
 }
 
 /// What changed since the last message (Watch): the first one, and any after reset, is everything.
@@ -240,3 +252,53 @@ struct StartSessionBody: Codable {
 struct StartSessionRequest: Codable { let machineId: String; let session: StartSessionBody }
 
 struct GetLoginResponse: Codable { var account: String?; var server: String? }
+
+// The Bot page and its direct conversation (P2 batch 4; ROOMS-DESIGN, 工单 #233).
+
+struct RoomMember: Codable, Equatable { var botKey: String?; var name: String? }
+
+struct Room: Codable, Equatable {
+    var roomId: String
+    var name: String?
+    var hostMachineId: String?
+    var members: [RoomMember]?
+    var direct: Bool?
+    var mode: String?
+    var title: String?
+}
+
+struct RoomDelivery: Codable, Equatable {
+    var botKey: String?
+    var state: String?
+    var reason: String?
+    var reminded: Bool?
+    var untaken: Bool?
+}
+
+struct RoomMessage: Codable, Equatable, Identifiable {
+    var messageId: String
+    var from: String?
+    var fromName: String?
+    var text: String?
+    var at: String?
+    var deliveries: [RoomDelivery]?
+    var system: Bool?
+    var lightChat: Bool?
+
+    var id: String { messageId }
+    var mine: Bool { from == "owner" && !(system ?? false) }
+}
+
+struct OpenDirectRoomRequest: Codable { let clientId: String }
+struct OpenDirectRoomResponse: Codable { var room: Room? }
+struct ListRoomMessagesRequest: Codable { let machineId: String; let roomId: String; let limit: Int }
+struct ListRoomMessagesResponse: Codable { var room: Room?; var messages: [RoomMessage]? }
+struct PostRoomMessageRequest: Codable {
+    let machineId: String
+    let roomId: String
+    let text: String
+    let idempotencyKey: String
+    let lightChat: Bool
+    let resendOf: String
+}
+struct RoomMessageRef: Codable { let machineId: String; let roomId: String; let messageId: String }

@@ -6,6 +6,7 @@ struct MainTabs: View {
     var body: some View {
         TabView {
             SessionsView().tabItem { Label(t("Sessions", "会话"), systemImage: "bubble.left.and.bubble.right") }
+            BotsView().tabItem { Label(t("Bots", "Bot"), systemImage: "person.2") }
             NewTaskView().tabItem { Label(t("New Task", "派活"), systemImage: "plus.circle") }
             MachinesView().tabItem { Label(t("Machines", "机器"), systemImage: "desktopcomputer") }
             SettingsView().tabItem { Label(t("Settings", "设置"), systemImage: "gearshape") }

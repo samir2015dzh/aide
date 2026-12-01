@@ -123,3 +123,36 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(t.lastSeq, 9)
     }
 }
+
+/// The Bot page (P2 batch 4): who is a personal agent, a delivery in words (never a raw reason, 工单 #235), and which
+/// of the owner's messages can be sent again or taken back (工单 #233).
+final class BotTests: XCTestCase {
+    func testPersonalAgents() {
+        let cs = [
+            Client(grantId: "g1", clientId: "c1", label: "Hermes Agent", online: true),
+            Client(grantId: "g2", clientId: "c2", label: "Claude on workstation"),
+            Client(grantId: "g3", clientId: "c3", label: "client@workstation"),
+            Client(grantId: "g4", clientId: "c4", label: "Muse", category: "personal"),
+            Client(grantId: "g5", clientId: "c5", label: "Codex", category: "local"),
+            Client(grantId: "g6", clientId: "c6", label: "OpenClaw", revoked: true),
+        ]
+        XCTAssertEqual(personalAgents(cs, machineNames: ["workstation"]).map(\.clientId), ["c1", "c4"])
+    }
+
+    func testDeliveries() {
+        let raw = deliveryWords(RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED", reason: "c_wmexon2lzsr2bmydpo3n4uka has no inbox yet"), name: "Hermes")
+        XCTAssertTrue(raw.bad)
+        XCTAssertFalse(raw.text.contains("c_"))
+        let words = "没送到 Hermes：它那边的 Aide 还收不了消息（多半要更新）。更新后可以重发。"
+        XCTAssertEqual(deliveryWords(RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED", reason: words), name: "Hermes").text, words)
+        XCTAssertFalse(deliveryWords(RoomDelivery(state: "ROOM_DELIVERY_STATE_REPLIED"), name: "Hermes").bad)
+
+        let failed = RoomMessage(messageId: "m1", from: "owner", deliveries: [RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED")])
+        XCTAssertTrue(reachedNobody(failed))
+        XCTAssertTrue(resendable(failed))
+        let half = RoomMessage(messageId: "m2", from: "owner", deliveries: [RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED"), RoomDelivery(state: "ROOM_DELIVERY_STATE_SENT")])
+        XCTAssertFalse(reachedNobody(half))
+        XCTAssertTrue(resendable(half))
+        XCTAssertFalse(reachedNobody(RoomMessage(messageId: "m3", from: "c:c1", deliveries: [RoomDelivery(state: "ROOM_DELIVERY_STATE_FAILED")])))
+    }
+}
