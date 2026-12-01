@@ -270,6 +270,11 @@ export class Trust {
     return d;
   }
 
+  /** A grant's body, once its signature is a current root key's (its terms, owner and dates are the caller's to check). */
+  async verifyGrant(s: Signed): Promise<Uint8Array> {
+    return this.byRoot(s, TYPE_GRANT);
+  }
+
   async verifyMachineCert(s: Signed): Promise<MachineCert> {
     const m = MachineCert.decode(await this.byRoot(s, TYPE_MACHINE_CERT));
     if (m.ownerId !== this.ownerId) throw new Error("machine cert: wrong owner");

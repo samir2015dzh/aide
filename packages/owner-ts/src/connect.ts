@@ -2,7 +2,7 @@
 // streams of enveloped messages ending with the end-of-stream message, as connect-go serves them.
 
 import { concat, fromUtf8 } from "./bytes";
-import { H2Client } from "./h2";
+import { H2Client, H2Response } from "./h2";
 import { Header } from "./hpack";
 import { ByteQueue } from "./stream";
 import { ConnectError } from "./relay";
@@ -56,12 +56,19 @@ export async function unary(h2: H2Client, authority: string, service: string, me
 export class ServerStream {
   private q: ByteQueue;
   private h2: H2Client;
+  private r: H2Response;
   private status: number;
 
-  constructor(h2: H2Client, q: ByteQueue, status: number) {
+  constructor(h2: H2Client, r: H2Response) {
     this.h2 = h2;
-    this.q = q;
-    this.status = status;
+    this.r = r;
+    this.q = r.data;
+    this.status = r.status;
+  }
+
+  /** Stops the stream (its next() then fails). */
+  cancel(): void {
+    this.h2.cancel(this.r);
   }
 
   async next(): Promise<Uint8Array | null> {
@@ -90,5 +97,5 @@ export async function serverStream(h2: H2Client, authority: string, service: str
   env[1] = (body.length >>> 24) & 255; env[2] = (body.length >>> 16) & 255; env[3] = (body.length >>> 8) & 255; env[4] = body.length & 255;
   env.set(body, 5);
   const r = await h2.request(requestHeaders(authority, `/${service}/${method}`, "application/connect+proto"), env);
-  return new ServerStream(h2, r.data, r.status);
+  return new ServerStream(h2, r);
 }

@@ -35,9 +35,12 @@ export interface WsDialer {
 /** A Connect error: its code ("permission_denied", "unavailable"…) and message, as the server put them. */
 export class ConnectError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  /** Why, as a key the screens map to their words (the Go side's reason detail: "not_set_up", "no_host_online"…). */
+  reason: string;
+  constructor(code: string, message: string, reason: string = "") {
     super(message);
     this.code = code;
+    this.reason = reason;
   }
 }
 
