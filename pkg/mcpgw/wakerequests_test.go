@@ -17,7 +17,7 @@ import (
 // else private, and fetching documents stays public only.
 func TestDoorbellAddresses(t *testing.T) {
 	for addr, want := range map[string]bool{
-		"100.76.10.67": true, "100.64.0.1": true, "100.127.255.254": true, "8.8.8.8": true, "2606:4700::1111": true,
+		"100.64.12.34": true, "100.64.0.1": true, "100.127.255.254": true, "8.8.8.8": true, "2606:4700::1111": true,
 		"100.128.0.1": true, // past the tailnet range: a public address
 		"10.0.0.1":    false, "192.168.1.2": false, "172.16.0.1": false, "127.0.0.1": false, "::1": false,
 		"169.254.1.1": false, "fe80::1": false, "fd7a:115c:a1e0::1": false, "0.0.0.0": false, "224.0.0.1": false,
@@ -26,7 +26,7 @@ func TestDoorbellAddresses(t *testing.T) {
 			t.Errorf("doorbellAddr(%s) = %v", addr, got)
 		}
 	}
-	if publicAddr(netip.MustParseAddr("100.76.10.67")) {
+	if publicAddr(netip.MustParseAddr("100.64.12.34")) {
 		t.Error("a document is fetched from a tailnet address")
 	}
 	// The default doorbell client refuses a private address, by its address.
@@ -40,7 +40,7 @@ func TestDoorbellAddresses(t *testing.T) {
 // 工单 #228, #229: where a ring stopped, in words that say it is the relay's
 // way there, never a bare "unreachable".
 func TestRingFailure(t *testing.T) {
-	const u = "https://rs1000.example.ts.net/aide/doorbell"
+	const u = "https://agent-host.example.ts.net/aide/doorbell"
 	for _, c := range []struct {
 		err      error
 		status   int
@@ -48,15 +48,15 @@ func TestRingFailure(t *testing.T) {
 		words    []string
 	}{
 		{nil, 200, "", "", nil},
-		{nil, 401, "http", "rs1000.example.ts.net", []string{"401", "key"}},
-		{nil, 503, "http", "rs1000.example.ts.net", []string{"503"}},
+		{nil, 401, "http", "agent-host.example.ts.net", []string{"401", "key"}},
+		{nil, 503, "http", "agent-host.example.ts.net", []string{"503"}},
 		{fmt.Errorf("Post %q: dial tcp: %w", u, &refusedAddr{netip.MustParseAddr("10.0.0.5")}), 0, "address", "10.0.0.5",
 			[]string{"relay", "10.0.0.5", "tailnet", "100.64.0.0/10"}},
-		{fmt.Errorf("Post: %w", &net.DNSError{Err: "no such host", Name: "rs1000.example.ts.net", IsNotFound: true}), 0, "dns", "rs1000.example.ts.net",
-			[]string{"relay", "rs1000.example.ts.net", "resolve"}},
-		{fmt.Errorf("Post: dial tcp: %w", syscall.ECONNREFUSED), 0, "connect", "rs1000.example.ts.net", []string{"relay", "port"}},
-		{fmt.Errorf("Post: %w", context.DeadlineExceeded), 0, "timeout", "rs1000.example.ts.net", []string{"relay", "no answer"}},
-		{fmt.Errorf("Post: %w", errRedirect), 0, "redirect", "rs1000.example.ts.net", []string{"redirect"}},
+		{fmt.Errorf("Post: %w", &net.DNSError{Err: "no such host", Name: "agent-host.example.ts.net", IsNotFound: true}), 0, "dns", "agent-host.example.ts.net",
+			[]string{"relay", "agent-host.example.ts.net", "resolve"}},
+		{fmt.Errorf("Post: dial tcp: %w", syscall.ECONNREFUSED), 0, "connect", "agent-host.example.ts.net", []string{"relay", "port"}},
+		{fmt.Errorf("Post: %w", context.DeadlineExceeded), 0, "timeout", "agent-host.example.ts.net", []string{"relay", "no answer"}},
+		{fmt.Errorf("Post: %w", errRedirect), 0, "redirect", "agent-host.example.ts.net", []string{"redirect"}},
 	} {
 		step, at, why := ringFailure(u, c.status, c.err)
 		if step != c.step || at != c.at {
@@ -107,13 +107,13 @@ func TestWakeProblems(t *testing.T) {
 	}
 	for raw, want := range map[string]string{
 		"": "",
-		"https://rs1000.example.ts.net/aide/doorbell": "",
-		"https://100.76.10.67/aide/doorbell":          "",
-		"http://rs1000.example.ts.net/aide/doorbell":  "url:not_https",
-		"https://user:pw@example.com/hook":            "url:credentials_in_url",
-		"https://192.168.1.5/hook":                    "url:private_address",
-		"https://[::1]:8443/hook":                     "url:private_address",
-		"rs1000.example.ts.net/aide":                  "url:invalid",
+		"https://agent-host.example.ts.net/aide/doorbell": "",
+		"https://100.64.12.34/aide/doorbell":              "",
+		"http://agent-host.example.ts.net/aide/doorbell":  "url:not_https",
+		"https://user:pw@example.com/hook":                "url:credentials_in_url",
+		"https://192.168.1.5/hook":                        "url:private_address",
+		"https://[::1]:8443/hook":                         "url:private_address",
+		"agent-host.example.ts.net/aide":                  "url:invalid",
 	} {
 		if got := codes(raw, ""); got != want {
 			t.Errorf("%q: %q, want %q", raw, got, want)

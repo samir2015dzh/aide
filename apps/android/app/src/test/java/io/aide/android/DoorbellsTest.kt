@@ -34,7 +34,7 @@ class DoorbellsTest {
     @Test fun whereTheRelaysRingStopped() {
         val r = wakeReason(0, "Aide's relay ...", "address", "10.0.0.5")
         assertTrue(r, r.contains("中继") && r.contains("10.0.0.5") && r.contains("100.64.0.0/10"))
-        assertTrue(wakeReason(0, "x", "dns", "rs1000.example.ts.net").contains("rs1000.example.ts.net"))
+        assertTrue(wakeReason(0, "x", "dns", "agent-host.example.ts.net").contains("agent-host.example.ts.net"))
         assertTrue(wakeReason(0, "x", "tls", "h").contains("证书"))
         assertEquals("对方回复 401：密钥不对", wakeReason(401, "", "http", "h"))
         assertEquals("Aide 的中继连不上这个 webhook", wakeReason(0, "something", "", ""))
@@ -42,9 +42,9 @@ class DoorbellsTest {
 
     @Test fun problemsAsTyped() {
         assertNull(wakeUrlProblem(""))
-        assertNull(wakeUrlProblem("https://rs1000.example.ts.net/aide/doorbell"))
-        assertEquals("not_https", wakeUrlProblem("http://rs1000.example.ts.net/aide/doorbell")?.code)
-        assertEquals("invalid", wakeUrlProblem("rs1000.example.ts.net/aide")?.code)
+        assertNull(wakeUrlProblem("https://agent-host.example.ts.net/aide/doorbell"))
+        assertEquals("not_https", wakeUrlProblem("http://agent-host.example.ts.net/aide/doorbell")?.code)
+        assertEquals("invalid", wakeUrlProblem("agent-host.example.ts.net/aide")?.code)
         assertEquals("credentials_in_url", wakeUrlProblem("https://user:pw@example.com/hook")?.code)
         assertNull(wakeUrlProblem("http://127.0.0.1:8080/hook")) // the relay's to judge
         assertEquals("地址必须以 https:// 开头（Aide 只通过 TLS 叫醒）", wakeProblemText(WakeProblem("url", "not_https")))
@@ -52,12 +52,12 @@ class DoorbellsTest {
     }
 
     @Test fun namesAndKeys() {
-        val clients = listOf(Client(clientId = "c_hermes", label = "Hermes (rs1000)"))
+        val clients = listOf(Client(clientId = "c_hermes", label = "Hermes (agent-host)"))
         assertEquals("Hermes", wakeWho(clients, "c_hermes", ""))
         assertEquals("Hermes · ops", wakeWho(clients, "c_hermes", "ops"))
         assertEquals("c_other", wakeWho(clients, "c_other", ""))
         assertEquals("Bearer crsr_x", bearer("crsr_x"))
         assertEquals("Bearer crsr_x", bearer("Bearer crsr_x"))
-        assertEquals("rs1000.example.ts.net", hostOf("https://rs1000.example.ts.net/aide/doorbell"))
+        assertEquals("agent-host.example.ts.net", hostOf("https://agent-host.example.ts.net/aide/doorbell"))
     }
 }

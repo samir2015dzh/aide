@@ -4,10 +4,10 @@ import { unwell, urlProblem } from "./wakeLogic.ts";
 
 test("工单 #228: a webhook URL's problem is said as it is typed", () => {
   assert.equal(urlProblem(""), undefined);
-  assert.equal(urlProblem("https://rs1000.example.ts.net/aide/doorbell"), undefined);
-  assert.equal(urlProblem("http://rs1000.example.ts.net/aide/doorbell")?.code, "not_https");
+  assert.equal(urlProblem("https://agent-host.example.ts.net/aide/doorbell"), undefined);
+  assert.equal(urlProblem("http://agent-host.example.ts.net/aide/doorbell")?.code, "not_https");
   assert.equal(urlProblem("http://127.0.0.1:8080/hook"), undefined); // the relay's to judge
-  assert.equal(urlProblem("rs1000.example.ts.net/aide")?.code, "invalid");
+  assert.equal(urlProblem("agent-host.example.ts.net/aide")?.code, "invalid");
   assert.equal(urlProblem("https://user:pw@example.com/hook")?.code, "credentials_in_url");
 });
 
