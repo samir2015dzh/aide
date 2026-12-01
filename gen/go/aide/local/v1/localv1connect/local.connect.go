@@ -343,6 +343,9 @@ const (
 	LocalServiceMarkRoomSeenProcedure = "/aide.local.v1.LocalService/MarkRoomSeen"
 	// LocalServiceDeleteRoomProcedure is the fully-qualified name of the LocalService's DeleteRoom RPC.
 	LocalServiceDeleteRoomProcedure = "/aide.local.v1.LocalService/DeleteRoom"
+	// LocalServiceDeleteRoomMessageProcedure is the fully-qualified name of the LocalService's
+	// DeleteRoomMessage RPC.
+	LocalServiceDeleteRoomMessageProcedure = "/aide.local.v1.LocalService/DeleteRoomMessage"
 	// LocalServiceCheckRoomMembersProcedure is the fully-qualified name of the LocalService's
 	// CheckRoomMembers RPC.
 	LocalServiceCheckRoomMembersProcedure = "/aide.local.v1.LocalService/CheckRoomMembers"
@@ -660,6 +663,8 @@ type LocalServiceClient interface {
 	StopRoom(context.Context, *v1.RoomRef) (*v11.Room, error)
 	MarkRoomSeen(context.Context, *v1.RoomRef) (*v11.Room, error)
 	DeleteRoom(context.Context, *v1.RoomRef) (*v11.DeleteRoomResponse, error)
+	// The owner's message that reached nobody, taken back (工单 #233).
+	DeleteRoomMessage(context.Context, *v1.RoomMessageRef) (*v11.DeleteRoomMessageResponse, error)
 	// Whether the members picked for a room can be reached now, asked for
 	// real (工单 #159): the coding agents on their own machines, the personal
 	// agents on the machine CreateRoom would pick as host. A machine that
@@ -1393,6 +1398,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("DeleteRoom")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteRoomMessage: connect.NewClient[v1.RoomMessageRef, v11.DeleteRoomMessageResponse](
+			httpClient,
+			baseURL+LocalServiceDeleteRoomMessageProcedure,
+			connect.WithSchema(localServiceMethods.ByName("DeleteRoomMessage")),
+			connect.WithClientOptions(opts...),
+		),
 		checkRoomMembers: connect.NewClient[v11.CheckRoomMembersRequest, v11.CheckRoomMembersResponse](
 			httpClient,
 			baseURL+LocalServiceCheckRoomMembersProcedure,
@@ -1652,6 +1663,7 @@ type localServiceClient struct {
 	stopRoom                       *connect.Client[v1.RoomRef, v11.Room]
 	markRoomSeen                   *connect.Client[v1.RoomRef, v11.Room]
 	deleteRoom                     *connect.Client[v1.RoomRef, v11.DeleteRoomResponse]
+	deleteRoomMessage              *connect.Client[v1.RoomMessageRef, v11.DeleteRoomMessageResponse]
 	checkRoomMembers               *connect.Client[v11.CheckRoomMembersRequest, v11.CheckRoomMembersResponse]
 	listRoomWaiting                *connect.Client[v1.ListRoomWaitingRequest, v1.ListRoomWaitingResponse]
 	dSHSessionOptions              *connect.Client[v1.DSHSessionOptionsRequest, v11.DSHSessionOptionsResponse]
@@ -2652,6 +2664,15 @@ func (c *localServiceClient) DeleteRoom(ctx context.Context, req *v1.RoomRef) (*
 	return nil, err
 }
 
+// DeleteRoomMessage calls aide.local.v1.LocalService.DeleteRoomMessage.
+func (c *localServiceClient) DeleteRoomMessage(ctx context.Context, req *v1.RoomMessageRef) (*v11.DeleteRoomMessageResponse, error) {
+	response, err := c.deleteRoomMessage.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // CheckRoomMembers calls aide.local.v1.LocalService.CheckRoomMembers.
 func (c *localServiceClient) CheckRoomMembers(ctx context.Context, req *v11.CheckRoomMembersRequest) (*v11.CheckRoomMembersResponse, error) {
 	response, err := c.checkRoomMembers.CallUnary(ctx, connect.NewRequest(req))
@@ -3112,6 +3133,8 @@ type LocalServiceHandler interface {
 	StopRoom(context.Context, *v1.RoomRef) (*v11.Room, error)
 	MarkRoomSeen(context.Context, *v1.RoomRef) (*v11.Room, error)
 	DeleteRoom(context.Context, *v1.RoomRef) (*v11.DeleteRoomResponse, error)
+	// The owner's message that reached nobody, taken back (工单 #233).
+	DeleteRoomMessage(context.Context, *v1.RoomMessageRef) (*v11.DeleteRoomMessageResponse, error)
 	// Whether the members picked for a room can be reached now, asked for
 	// real (工单 #159): the coding agents on their own machines, the personal
 	// agents on the machine CreateRoom would pick as host. A machine that
@@ -3841,6 +3864,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("DeleteRoom")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceDeleteRoomMessageHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceDeleteRoomMessageProcedure,
+		svc.DeleteRoomMessage,
+		connect.WithSchema(localServiceMethods.ByName("DeleteRoomMessage")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceCheckRoomMembersHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceCheckRoomMembersProcedure,
 		svc.CheckRoomMembers,
@@ -4207,6 +4236,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceMarkRoomSeenHandler.ServeHTTP(w, r)
 		case LocalServiceDeleteRoomProcedure:
 			localServiceDeleteRoomHandler.ServeHTTP(w, r)
+		case LocalServiceDeleteRoomMessageProcedure:
+			localServiceDeleteRoomMessageHandler.ServeHTTP(w, r)
 		case LocalServiceCheckRoomMembersProcedure:
 			localServiceCheckRoomMembersHandler.ServeHTTP(w, r)
 		case LocalServiceListRoomWaitingProcedure:
@@ -4702,6 +4733,10 @@ func (UnimplementedLocalServiceHandler) MarkRoomSeen(context.Context, *v1.RoomRe
 
 func (UnimplementedLocalServiceHandler) DeleteRoom(context.Context, *v1.RoomRef) (*v11.DeleteRoomResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DeleteRoom is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) DeleteRoomMessage(context.Context, *v1.RoomMessageRef) (*v11.DeleteRoomMessageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DeleteRoomMessage is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) CheckRoomMembers(context.Context, *v11.CheckRoomMembersRequest) (*v11.CheckRoomMembersResponse, error) {

@@ -42,7 +42,9 @@ func TestDeliveryFailure(t *testing.T) {
 
 // A direct room's message that could not be handed on (工单 #139 P01/P02):
 // failed, said in words with what to do, never the error's own words or
-// IDs; sent again, it is a new message, the failed one kept as it went.
+// IDs; the same words posted again are a new message, the failed one kept as
+// it went (重发 sends the failed one again in its place: 工单 #233,
+// TestResendInPlace).
 func TestDirectRoomFailureInWords(t *testing.T) {
 	h := newHarness(t, Limits{})
 	n := h.n

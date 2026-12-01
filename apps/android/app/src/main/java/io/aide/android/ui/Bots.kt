@@ -869,8 +869,8 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                 } else {
                     MarkdownText(m.text, Modifier.fillMaxWidth().padding(vertical = 2.dp))
                 }
-                // A message that reached nobody, sent again as it was (工单 #139 P02): a new message, the failed one kept as it went.
-                if (mine) OwnDeliveries(m, false, { b.name }) { scope.launch { resendChat(model, chat, m) } }
+                // A message that reached nobody, sent again in its place or taken back (工单 #233; #139 P02 posted a copy beside it).
+                if (mine) OwnDeliveries(m, false, { b.name }, { scope.launch { resendChat(model, chat, m) } }, { scope.launch { deleteChatMessage(model, chat, m) } })
             }
         }
     }
@@ -925,16 +925,27 @@ private fun DeleteDirectConvDialog(model: AppModel, r: io.aide.android.api.Room,
     )
 }
 
-/** Sends the owner's message again to a personal agent as it was; why it can't is said by the composer (重发 again retries). */
+/**
+ * Sends the owner's message again to a personal agent in its place (工单 #233): the same message comes back, at the end,
+ * delivered or failed anew in words, never a copy beside one failed for good; why it can't be asked is said by the
+ * composer (重发 again retries).
+ */
 private suspend fun resendChat(model: AppModel, chat: DirectChat, m: io.aide.android.api.RoomMessage) {
     val r = chat.room ?: return
     if (chat.state is ComposerState.Sending) return
     chat.state = ComposerState.Sending
-    model.postRoomMessageOr(r, m.text, UUID.randomUUID().toString(), failed = { why -> chat.state = ComposerState.Failed(why) }, lightChat = m.lightChat)?.let { again ->
+    model.resendRoomMessageOr(r, m) { why -> chat.state = ComposerState.Failed(why) }?.let { again ->
         chat.put = chat.put - r.roomId // written in, it is back (the host unarchives it, 工单 #202)
         chat.messages = chat.messages.filter { it.messageId != again.messageId } + again
         chat.state = ComposerState.Idle
     }
+}
+
+/** Takes back the owner's message that reached nobody (工单 #233); why it can't is said by the composer. */
+private suspend fun deleteChatMessage(model: AppModel, chat: DirectChat, m: io.aide.android.api.RoomMessage) {
+    val r = chat.room ?: return
+    val why = model.deleteRoomMessage(r, m.messageId)
+    if (why == null) chat.messages = chat.messages.filter { it.messageId != m.messageId } else chat.state = ComposerState.Failed(why)
 }
 
 @Composable

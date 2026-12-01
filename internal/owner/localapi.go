@@ -863,6 +863,10 @@ func (l *localService) DeleteRoom(ctx context.Context, req *localv1.RoomRef) (*m
 	return l.o().DeleteRoom(ctx, req)
 }
 
+func (l *localService) DeleteRoomMessage(ctx context.Context, req *localv1.RoomMessageRef) (*machinev1.DeleteRoomMessageResponse, error) {
+	return l.o().DeleteRoomMessage(ctx, req)
+}
+
 // GetDiagnostics describes this Mac: what it is to its owner, then its
 // machine, when it shares its coding agents.
 func (l *localService) GetDiagnostics(ctx context.Context, _ *localv1.GetDiagnosticsRequest) (*localv1.GetDiagnosticsResponse, error) {

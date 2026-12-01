@@ -952,7 +952,8 @@ data class TalkToPersonaResponse(
 @Serializable data class ListRoomMessagesRequest(val machineId: String, val roomId: String, val limit: Int = 200)
 /** unreachedMachineIds: a shadow conversation's, the owner's machines that keep a copy and did not answer (工单 #164). */
 @Serializable data class ListRoomMessagesResponse(val room: Room? = null, val messages: List<RoomMessage> = emptyList(), val unreachedMachineIds: List<String> = emptyList())
-@Serializable data class PostRoomMessageRequest(val machineId: String, val roomId: String, val text: String, val idempotencyKey: String, val mentions: List<String> = emptyList(), val lightChat: Boolean = false)
+// resendOf: the owner's earlier message sent again in its place (工单 #233); a machine from before it posts the text as a new one.
+@Serializable data class PostRoomMessageRequest(val machineId: String, val roomId: String, val text: String, val idempotencyKey: String, val mentions: List<String> = emptyList(), val lightChat: Boolean = false, val resendOf: String = "")
 @Serializable data class CreateRoomMember(val botKey: String, val projectId: String = "", val name: String = "")
 @Serializable data class CreateRoomRequest(val name: String, val members: List<CreateRoomMember>, val mode: String, val maxRounds: Int)
 // Whether the members picked for a room can be reached now, asked for real (工单 #159).
@@ -962,6 +963,7 @@ data class TalkToPersonaResponse(
 @Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null, val archived: Boolean? = null)
 @Serializable data class UpdateRoomRequest(val machineId: String, val room: RoomPatch)
 @Serializable data class RoomRef(val machineId: String, val roomId: String)
+@Serializable data class RoomMessageRef(val machineId: String, val roomId: String, val messageId: String)
 
 // Agent recheck (#217), kickoff pack (#209), auto-allow (#210), ignore (#216), fork (#206), rescue (#211), warmup (#214), Antigravity archive/stats/search (#207/#208).
 

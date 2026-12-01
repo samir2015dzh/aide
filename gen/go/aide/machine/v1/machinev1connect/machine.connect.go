@@ -90,6 +90,9 @@ const (
 	// MachineAdminServiceDeleteRoomProcedure is the fully-qualified name of the MachineAdminService's
 	// DeleteRoom RPC.
 	MachineAdminServiceDeleteRoomProcedure = "/aide.machine.v1.MachineAdminService/DeleteRoom"
+	// MachineAdminServiceDeleteRoomMessageProcedure is the fully-qualified name of the
+	// MachineAdminService's DeleteRoomMessage RPC.
+	MachineAdminServiceDeleteRoomMessageProcedure = "/aide.machine.v1.MachineAdminService/DeleteRoomMessage"
 	// MachineAdminServiceCheckRoomMembersProcedure is the fully-qualified name of the
 	// MachineAdminService's CheckRoomMembers RPC.
 	MachineAdminServiceCheckRoomMembersProcedure = "/aide.machine.v1.MachineAdminService/CheckRoomMembers"
@@ -666,6 +669,10 @@ type MachineAdminServiceClient interface {
 	// The owner read the room up to now.
 	MarkRoomSeen(context.Context, *v1.MarkRoomSeenRequest) (*v1.Room, error)
 	DeleteRoom(context.Context, *v1.DeleteRoomRequest) (*v1.DeleteRoomResponse, error)
+	// Takes back the owner's message that reached nobody (工单 #233): its
+	// copies all failed or were refused, so nobody has it; it goes from the
+	// room, nothing is sent.
+	DeleteRoomMessage(context.Context, *v1.DeleteRoomMessageRequest) (*v1.DeleteRoomMessageResponse, error)
 	// Whether the members picked for a room can be reached now (工单 #159),
 	// asked for real, not read from the roster: a personal agent's grant
 	// here, its inbox at the post office and whether anything takes its
@@ -880,6 +887,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+MachineAdminServiceDeleteRoomProcedure,
 			connect.WithSchema(machineAdminServiceMethods.ByName("DeleteRoom")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteRoomMessage: connect.NewClient[v1.DeleteRoomMessageRequest, v1.DeleteRoomMessageResponse](
+			httpClient,
+			baseURL+MachineAdminServiceDeleteRoomMessageProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("DeleteRoomMessage")),
 			connect.WithClientOptions(opts...),
 		),
 		checkRoomMembers: connect.NewClient[v1.CheckRoomMembersRequest, v1.CheckRoomMembersResponse](
@@ -1125,6 +1138,7 @@ type machineAdminServiceClient struct {
 	stopRoom                  *connect.Client[v1.StopRoomRequest, v1.Room]
 	markRoomSeen              *connect.Client[v1.MarkRoomSeenRequest, v1.Room]
 	deleteRoom                *connect.Client[v1.DeleteRoomRequest, v1.DeleteRoomResponse]
+	deleteRoomMessage         *connect.Client[v1.DeleteRoomMessageRequest, v1.DeleteRoomMessageResponse]
 	checkRoomMembers          *connect.Client[v1.CheckRoomMembersRequest, v1.CheckRoomMembersResponse]
 	applyAdminCommand         *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
 	pushRevocations           *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
@@ -1240,6 +1254,15 @@ func (c *machineAdminServiceClient) MarkRoomSeen(ctx context.Context, req *v1.Ma
 // DeleteRoom calls aide.machine.v1.MachineAdminService.DeleteRoom.
 func (c *machineAdminServiceClient) DeleteRoom(ctx context.Context, req *v1.DeleteRoomRequest) (*v1.DeleteRoomResponse, error) {
 	response, err := c.deleteRoom.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteRoomMessage calls aide.machine.v1.MachineAdminService.DeleteRoomMessage.
+func (c *machineAdminServiceClient) DeleteRoomMessage(ctx context.Context, req *v1.DeleteRoomMessageRequest) (*v1.DeleteRoomMessageResponse, error) {
+	response, err := c.deleteRoomMessage.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1613,6 +1636,10 @@ type MachineAdminServiceHandler interface {
 	// The owner read the room up to now.
 	MarkRoomSeen(context.Context, *v1.MarkRoomSeenRequest) (*v1.Room, error)
 	DeleteRoom(context.Context, *v1.DeleteRoomRequest) (*v1.DeleteRoomResponse, error)
+	// Takes back the owner's message that reached nobody (工单 #233): its
+	// copies all failed or were refused, so nobody has it; it goes from the
+	// room, nothing is sent.
+	DeleteRoomMessage(context.Context, *v1.DeleteRoomMessageRequest) (*v1.DeleteRoomMessageResponse, error)
 	// Whether the members picked for a room can be reached now (工单 #159),
 	// asked for real, not read from the roster: a personal agent's grant
 	// here, its inbox at the post office and whether anything takes its
@@ -1823,6 +1850,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		MachineAdminServiceDeleteRoomProcedure,
 		svc.DeleteRoom,
 		connect.WithSchema(machineAdminServiceMethods.ByName("DeleteRoom")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceDeleteRoomMessageHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceDeleteRoomMessageProcedure,
+		svc.DeleteRoomMessage,
+		connect.WithSchema(machineAdminServiceMethods.ByName("DeleteRoomMessage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	machineAdminServiceCheckRoomMembersHandler := connect.NewUnaryHandlerSimple(
@@ -2074,6 +2107,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceMarkRoomSeenHandler.ServeHTTP(w, r)
 		case MachineAdminServiceDeleteRoomProcedure:
 			machineAdminServiceDeleteRoomHandler.ServeHTTP(w, r)
+		case MachineAdminServiceDeleteRoomMessageProcedure:
+			machineAdminServiceDeleteRoomMessageHandler.ServeHTTP(w, r)
 		case MachineAdminServiceCheckRoomMembersProcedure:
 			machineAdminServiceCheckRoomMembersHandler.ServeHTTP(w, r)
 		case MachineAdminServiceApplyAdminCommandProcedure:
@@ -2193,6 +2228,10 @@ func (UnimplementedMachineAdminServiceHandler) MarkRoomSeen(context.Context, *v1
 
 func (UnimplementedMachineAdminServiceHandler) DeleteRoom(context.Context, *v1.DeleteRoomRequest) (*v1.DeleteRoomResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.DeleteRoom is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) DeleteRoomMessage(context.Context, *v1.DeleteRoomMessageRequest) (*v1.DeleteRoomMessageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.DeleteRoomMessage is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) CheckRoomMembers(context.Context, *v1.CheckRoomMembersRequest) (*v1.CheckRoomMembersResponse, error) {

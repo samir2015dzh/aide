@@ -608,6 +608,25 @@ class AppModel(private val context: Context) {
         null
     }
 
+    /**
+     * The owner's message that did not reach someone, sent again in its place (工单 #233): the same message back (or, from
+     * a machine before that, a new one with its words); null when it could not be asked, why given to failed.
+     */
+    suspend fun resendRoomMessageOr(room: io.aide.android.api.Room, m: io.aide.android.api.RoomMessage, failed: (String) -> Unit): io.aide.android.api.RoomMessage? = try {
+        api!!.resendRoomMessage(room.hostMachineId, room.roomId, m, java.util.UUID.randomUUID().toString())
+    } catch (e: Exception) {
+        failed(humanError(e))
+        null
+    }
+
+    /** Takes back the owner's message that reached nobody (工单 #233); null, or why not. */
+    suspend fun deleteRoomMessage(room: io.aide.android.api.Room, messageId: String): String? = try {
+        api!!.deleteRoomMessage(room.hostMachineId, room.roomId, messageId)
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
     /** The direct room with a personal agent (ROOMS-DESIGN, G2-a); null, said, when it can't be had. */
     suspend fun openDirectRoom(clientId: String): io.aide.android.api.Room? = report { api!!.openDirectRoom(clientId).room }
     /** A room's messages, quietly: null when they can't be read now. */
@@ -1162,6 +1181,10 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "room_members_count" -> t("A room has 1 to ${a("max")} members.", "一个房间要有 1 到 ${a("max")} 个成员。")
         "room_not_in_charter" -> t("${a("agent")} (project ${a("project")}) is not on this room’s member list.", "${a("agent")}（项目 ${a("project")}）不在这个房间的成员名单里。")
         "room_not_found" -> t("The machine keeping this room no longer has it.", "负责这个房间的机器上找不到它了。")
+        "room_message_not_found" -> t("That message is no longer in this conversation.", "这条消息已经不在对话里了。")
+        "room_nothing_to_resend" -> t("Nobody this message failed to reach is in the conversation any more.", "这条消息没送到的成员已经不在对话里了，没法重发。")
+        "room_message_delivered" -> t("This message reached someone, so it stays: only one that reached nobody can be deleted.", "这条消息已经送到了人，留在对话里；只有谁都没送到的消息才能删除。")
+        "room_message_not_owners" -> t("Only your own message can be sent again.", "只有你自己发的消息能重发。")
         "nothing_to_say" -> t("Nothing written yet.", "还没写内容。")
         else -> null
     }
