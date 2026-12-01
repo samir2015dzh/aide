@@ -306,6 +306,7 @@ export class Owner {
     if (key === null) key = await keys.create();
     const id = await logIn(this.p.crypto(), this.p.http(), base, key, account, password,
       label !== "" ? label : this.p.label(), platform !== "" ? platform : this.p.platformName(), setupCode);
+    if (this.rep !== null) this.rep.stop();
     if (this.link !== null) this.link.stop();
     this.signedOut = false;
     this.removed = false;
