@@ -1,37 +1,19 @@
 // Against a real aide-relay (the Go server): a new server set up with its setup code and this device logged in to it
 // (the cert checked as the Go side checks it), a wrong password refused in its words, the device admitted on the
-// WebSocket, yamux pings answered, and the control stream carrying HTTP/2 to the owner's control service. HTTP/2 is
-// Node's here (the library's own is a later batch): this proves the layers below it against the real relay.
+// WebSocket, yamux pings answered, and the control stream carrying the library's own HTTP/2 and Connect to the
+// owner's control service.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { connect as h2connect } from "node:http2";
-import { Duplex } from "node:stream";
 import { ProtoReader } from "../src/bytes";
 import { connect, ConnectError, logIn } from "../src/relay";
 import { nodeCrypto, nodeKey } from "./nodecrypto";
 import { nodeHttp, nodeWs } from "./nodeplatform";
 import { startRelay } from "./relayfixture";
-import type { YamuxStream } from "../src/yamux";
+import { H2Client } from "../src/h2";
+import { unary } from "../src/connect";
 
 const relay = await startRelay();
 after(() => relay.stop());
-
-/** A yamux stream as a Node Duplex, for Node's HTTP/2 client. */
-function duplex(s: YamuxStream): Duplex {
-  const d = new Duplex({
-    read() {
-      s.readSome().then((b) => d.push(Buffer.from(b)), () => d.push(null));
-    },
-    write(chunk, _enc, cb) {
-      s.write(new Uint8Array(chunk)).then(() => cb(), cb);
-    },
-    final(cb) {
-      s.close();
-      cb();
-    },
-  });
-  return d;
-}
 
 test("set up, log in, be admitted, and reach the control service", async () => {
   const key = nodeKey();
@@ -49,19 +31,16 @@ test("set up, log in, be admitted, and reach the control service", async () => {
   const conn = await connect(key, nodeWs, id);
   try {
     assert.ok((await conn.session.ping(5000)) >= 0, "the relay answers pings");
+    // The control stream: the library's own HTTP/2 and Connect (as the HarmonyOS app runs them).
     const stream = await conn.control();
-    const h2 = h2connect("http://relay", { createConnection: () => duplex(stream) });
-    const body = await new Promise<Buffer>((done, fail) => {
-      const req = h2.request({ ":method": "POST", ":path": "/aide.relay.v1.OwnerControlService/GetLogin", "content-type": "application/proto", "connect-protocol-version": "1" });
-      const parts: Buffer[] = [];
-      req.on("response", (h) => { if (h[":status"] !== 200) fail(new Error("HTTP " + h[":status"])); });
-      req.on("data", (c: Buffer) => parts.push(c));
-      req.on("end", () => done(Buffer.concat(parts)));
-      req.on("error", fail);
-      req.end();
-    });
+    const h2 = new H2Client(stream, stream);
+    await h2.start();
+    const body = await unary(h2, "relay", "aide.relay.v1.OwnerControlService", "GetLogin", new Uint8Array(0));
+    await assert.rejects(unary(h2, "relay", "aide.relay.v1.OwnerControlService", "NoSuchMethod", new Uint8Array(0)),
+      (e: unknown) => e instanceof ConnectError && e.code === "unimplemented");
+    assert.ok((await h2.ping(5000)) >= 0, "the relay's HTTP/2 answers pings");
     h2.close();
-    const r = new ProtoReader(new Uint8Array(body));
+    const r = new ProtoReader(body);
     const fields = new Map<number, string>();
     while (r.next()) { if (r.wire === 2) fields.set(r.field, r.string()); else r.skip(); }
     assert.ok([...fields.values()].includes("owner"), "GetLogin names the account: " + JSON.stringify([...fields]));
