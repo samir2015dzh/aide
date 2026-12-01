@@ -1,8 +1,9 @@
 name: harmony
 # The HarmonyOS app's side (工单 #232 P4, route R1: the owner role rewritten in ArkTS, packages/owner-ts): its tests
-# against the Go relay, machines and TLS peer this repository builds, the generated message classes kept current, and
-# HarmonyOS's own ArkTS checker over the code (the public OpenHarmony SDK, no login: its ets part, cached). Runs when
-# that code, the protos or the Go it speaks with change; run it by hand for anything else.
+# against the Go relay, machines and TLS peer this repository builds, the generated message classes kept current,
+# HarmonyOS's own ArkTS checker over it, and the app (apps/harmony) type-checked with the SDK's ArkUI declarations and
+# API kits (the public OpenHarmony SDK, no login: its ets part, cached). Runs when that code, the protos or the Go it
+# speaks with change; run it by hand for anything else.
 on:
   pull_request:
     paths:
@@ -60,3 +61,6 @@ jobs:
           test -d ets/build-tools/ets-loader
       - name: ArkTS check (packages/owner-ts)
         run: ARKTS_SDK=~/ohos-sdk/ets node packages/owner-ts/tools/arkts-lint.cjs packages/owner-ts/src
+      # The app's pages and platform code, type-checked with the ArkUI declarations and API kits, and ArkTS-checked.
+      - name: the app (apps/harmony)
+        run: ARKTS_SDK=~/ohos-sdk/ets node apps/harmony/tools/check.cjs

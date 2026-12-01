@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "app_name", "value": "Aide" },
+    { "name": "module_desc", "value": "Aide: your coding agents, on your machines" },
+    { "name": "ability_desc", "value": "Aide" }
+  ]
+}

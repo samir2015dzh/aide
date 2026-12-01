@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "0.0.1",
+  "description": "The app: its pages, and the platform the owner role (packages/owner-ts, copied into ets/core) runs on.",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}
