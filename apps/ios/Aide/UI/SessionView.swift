@@ -1,0 +1,195 @@
+import SwiftUI
+
+/// A session's page (as the Android session page, basic view): its conversation as it goes, the question waiting for
+/// the owner, and the box to write the next message in; Stop while it works.
+struct SessionView: View {
+    @EnvironmentObject var model: AppModel
+    let sessionId: String
+    @State private var timeline = Timeline()
+    @State private var text = ""
+    @State private var sending = false
+    @State private var failure: String?
+
+    private var session: Session? { model.world.sessions[sessionId] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(timeline.items) { item in row(item).id(item.id) }
+                        if let q = timeline.question, let qid = q.questionId {
+                            QuestionCard(question: q) { answers, decline in
+                                failure = await model.answer(sessionId, qid, answers, decline: decline)
+                            }
+                        }
+                        Color.clear.frame(height: 1).id("end")
+                    }
+                    .padding(16)
+                }
+                .onChange(of: timeline.items.count) { _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            }
+            if let failure {
+                Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger)
+                    .padding(.horizontal, 16).padding(.top, 6)
+            }
+            composer
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: sessionId) { await follow() }
+    }
+
+    private var title: String {
+        let s = (session?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? t("Untitled", "未命名") : s
+    }
+
+    private var working: Bool { session.map(World.atWork) ?? false }
+
+    @ViewBuilder
+    private func row(_ item: Timeline.Item) -> some View {
+        switch item {
+        case let .mine(_, text):
+            HStack {
+                Spacer(minLength: 48)
+                Text(text).padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Fluent.accent, in: RoundedRectangle(cornerRadius: 18)).foregroundStyle(.white)
+            }
+        case let .agent(_, text, writing):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(markdown(text)).textSelection(.enabled)
+                if writing { ProgressView().scaleEffect(0.7) }
+            }
+        case let .tool(_, title, result, failed):
+            VStack(alignment: .leading, spacing: 2) {
+                Label(title, systemImage: failed ? "xmark.circle" : "wrench.and.screwdriver").font(.footnote).lineLimit(2)
+                    .foregroundStyle(failed ? Fluent.danger : .secondary)
+                if !result.isEmpty { Text(result).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        case let .note(_, text, bad):
+            Label(text, systemImage: bad ? "exclamationmark.triangle" : "bubble.left").font(.footnote)
+                .foregroundStyle(bad ? Fluent.danger : .secondary)
+        }
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(t("Message", "发消息"), text: $text, axis: .vertical)
+                .lineLimit(1 ... 6).padding(10)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+            if working && text.isEmpty {
+                Button {
+                    Task { failure = await model.interrupt(sessionId) }
+                } label: { Image(systemName: "stop.circle.fill").font(.title) }
+                    .accessibilityLabel(t("Stop", "打断"))
+            } else {
+                Button {
+                    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !body.isEmpty else { return }
+                    Task {
+                        sending = true
+                        failure = await model.send(sessionId, body)
+                        if failure == nil { text = "" }
+                        sending = false
+                    }
+                } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
+                    .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel(t("Send", "发送"))
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    /// Follows the session's events while the page is open, from where it was.
+    private func follow() async {
+        await model.markSeen(sessionId)
+        while !Task.isCancelled {
+            guard let stream = model.events(sessionId, after: timeline.lastSeq) else { return }
+            do {
+                for try await e in stream { timeline.add(e) }
+            } catch {
+                NSLog("aide: events: \(error)")
+            }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+    }
+}
+
+/// Markdown as SwiftUI reads it (inline: emphasis, code, links), the text as it is where it does not parse.
+func markdown(_ s: String) -> AttributedString {
+    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+}
+
+/// The question an agent asked the owner (as the Android question card): each item's options (one or several), an
+/// answer of their own where allowed, a secret one hidden; answered, or declined.
+struct QuestionCard: View {
+    let question: FullQuestion
+    let submit: ([Answer], Bool) async -> Void
+    @State private var picked: [String: Set<String>] = [:]
+    @State private var own: [String: String] = [:]
+    @State private var busy = false
+
+    private var items: [QuestionItem] { question.items ?? [] }
+
+    private var ready: Bool {
+        items.allSatisfy { i in (i.optional ?? false) || !(picked[i.id] ?? []).isEmpty || !(own[i.id] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(t("Waiting for your answer", "在等你回答"), systemImage: "questionmark.bubble").font(.footnote.weight(.semibold)).foregroundStyle(Fluent.warning)
+            ForEach(items) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    if let h = item.header, !h.isEmpty { Text(h).font(.caption).foregroundStyle(.secondary) }
+                    Text(markdown(item.text ?? "")).font(.body)
+                    ForEach(Array((item.options ?? []).enumerated()), id: \.offset) { _, o in
+                        let label = o.label ?? ""
+                        let on = picked[item.id]?.contains(label) ?? false
+                        Button {
+                            var set = (item.multiSelect ?? false) ? (picked[item.id] ?? []) : []
+                            if on { set.remove(label) } else { set.insert(label) }
+                            picked[item.id] = set
+                        } label: {
+                            HStack(alignment: .top) {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                VStack(alignment: .leading) {
+                                    Text(label)
+                                    if let d = o.description, !d.isEmpty { Text(d).font(.caption).foregroundStyle(.secondary) }
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if (item.allowOther ?? false) || (item.options ?? []).isEmpty {
+                        let binding = Binding(get: { own[item.id] ?? "" }, set: { own[item.id] = $0 })
+                        if item.secret ?? false {
+                            SecureField(t("Your answer", "你的回答"), text: binding).textFieldStyle(.roundedBorder)
+                        } else {
+                            TextField(t("Your answer", "你的回答"), text: binding).textFieldStyle(.roundedBorder)
+                        }
+                    }
+                }
+            }
+            HStack {
+                Button(t("Decline", "不回答")) { go(decline: true) }.disabled(busy)
+                Spacer()
+                Button(t("Answer", "回答")) { go(decline: false) }.buttonStyle(.borderedProminent).disabled(busy || !ready)
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func go(decline: Bool) {
+        let answers = items.map { Answer(itemId: $0.id, selected: Array(picked[$0.id] ?? []), text: own[$0.id] ?? "") }
+        Task {
+            busy = true
+            await submit(decline ? [] : answers, decline)
+            busy = false
+        }
+    }
+}

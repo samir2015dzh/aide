@@ -124,3 +124,40 @@ func looksInternal(_ text: String) -> Bool {
     let r = NSRange(text.startIndex..., in: text)
     return id.firstMatch(in: text, range: r) != nil || system.firstMatch(in: text, range: r) != nil || text.components(separatedBy: ": ").count > 3
 }
+
+// The session page's calls (P2 batch 2).
+extension AppModel {
+    func events(_ sessionId: String, after: Int64) -> AsyncThrowingStream<SessionEvent, Error>? {
+        api?.stream("StreamSessionEvents", StreamSessionEventsRequest(sessionId: sessionId, afterSeq: String(after), follow: true, view: "EVENT_VIEW_BASIC", partial: true))
+    }
+
+    /// The owner opened the page (docs/session-states.md §7).
+    func markSeen(_ sessionId: String) async {
+        let _: SessionResponse? = try? await api?.unary("MarkSessionSeen", MarkSessionSeenRequest(sessionId: sessionId, opened: true))
+    }
+
+    /// The owner's next message; why not, in words (nil when it went).
+    func send(_ sessionId: String, _ text: String) async -> String? {
+        await act { let _: SessionResponse = try await $0.unary("SendMessage", SendMessageRequest(sessionId: sessionId, text: text, clientMessageId: UUID().uuidString), timeout: 120) }
+    }
+
+    func interrupt(_ sessionId: String) async -> String? {
+        await act { let _: SessionResponse = try await $0.unary("InterruptSession", SessionIdRequest(sessionId: sessionId)) }
+    }
+
+    func answer(_ sessionId: String, _ questionId: String, _ answers: [Answer], decline: Bool) async -> String? {
+        await act { let _: SessionResponse = try await $0.unary("AnswerQuestion", AnswerQuestionRequest(sessionId: sessionId, questionId: questionId, answers: answers, decline: decline)) }
+    }
+
+    private func act(_ f: (ConnectClient) async throws -> Void) async -> String? {
+        guard let api else { return startFailure }
+        do {
+            try await f(api)
+            return nil
+        } catch let e as ApiError {
+            return humanError(e)
+        } catch {
+            return humanError(ApiError(code: "unknown", message: ""))
+        }
+    }
+}

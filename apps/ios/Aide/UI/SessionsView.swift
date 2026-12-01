@@ -27,6 +27,7 @@ struct SessionsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle(t("Sessions", "会话"))
+            .navigationDestination(for: String.self) { id in SessionView(sessionId: id) }
         }
     }
 
@@ -34,7 +35,9 @@ struct SessionsView: View {
     private func group(_ title: String, _ sessions: [Session]) -> some View {
         if !sessions.isEmpty {
             Section(title) {
-                ForEach(sessions) { s in SessionRow(s: s, world: model.world) }
+                ForEach(sessions) { s in
+                    NavigationLink(value: s.sessionId) { SessionRow(s: s, world: model.world) }
+                }
             }
         }
     }

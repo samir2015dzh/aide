@@ -89,3 +89,37 @@ final class ConnectTests: XCTestCase {
         XCTAssertEqual(humanError(ApiError(code: "failed_precondition", message: "no project p1 here")), "no project p1 here")
     }
 }
+
+/// The session page's conversation (P2 batch 2): a reply grows as it is written and is then the written one, tools
+/// get how they went, a question waits until resolved, failures are words, and events seen already are not again.
+final class TimelineTests: XCTestCase {
+    private func ev(_ json: String) throws -> SessionEvent {
+        try ConnectClient.decoder.decode(SessionEvent.self, from: Data(json.utf8))
+    }
+
+    func testConversation() throws {
+        var t = Timeline()
+        t.add(try ev(#"{"seq":"1","userMessage":{"text":"修一下登录"}}"#))
+        t.add(try ev(#"{"seq":"2","agentDraft":{"text":"好的，"}}"#))
+        t.add(try ev(#"{"seq":"3","agentDraft":{"text":"我看看"}}"#))
+        XCTAssertEqual(t.items.count, 2)
+        if case let .agent(_, text, writing) = t.items[1] { XCTAssertEqual(text, "好的，我看看"); XCTAssertTrue(writing) } else { XCTFail() }
+        t.add(try ev(#"{"seq":"4","agentMessage":{"text":"好的，我看看。"}}"#))
+        if case let .agent(_, text, writing) = t.items[1] { XCTAssertEqual(text, "好的，我看看。"); XCTAssertFalse(writing) } else { XCTFail() }
+        t.add(try ev(#"{"seq":"5","toolCall":{"callId":"c1","name":"Read","summary":"login.go"}}"#))
+        t.add(try ev(#"{"seq":"6","toolResult":{"callId":"c1","summary":"120 lines","isError":false}}"#))
+        if case let .tool(_, title, result, failed) = t.items[2] {
+            XCTAssertEqual(title, "Read · login.go"); XCTAssertEqual(result, "120 lines"); XCTAssertFalse(failed)
+        } else { XCTFail() }
+        t.add(try ev(#"{"seq":"7","questionAsked":{"question":{"questionId":"q1","items":[{"id":"i1","text":"用哪个？","options":[{"label":"A"},{"label":"B"}]}]}}}"#))
+        XCTAssertEqual(t.question?.questionId, "q1")
+        t.add(try ev(#"{"seq":"8","questionResolved":{"questionId":"q1","resolution":"answered"}}"#))
+        XCTAssertNil(t.question)
+        t.add(try ev(#"{"seq":"9","turnCompleted":{"isError":true,"failure":{"kind":"FAILURE_KIND_QUOTA","message":"429 quota exceeded"}}}"#))
+        if case let .note(_, text, bad) = t.items.last! { XCTAssertEqual(text, failureWords(Failure(kind: "FAILURE_KIND_QUOTA"))); XCTAssertTrue(bad); XCTAssertFalse(text.contains("429")) } else { XCTFail() }
+        let n = t.items.count
+        t.add(try ev(#"{"seq":"4","agentMessage":{"text":"again"}}"#)) // seen already
+        XCTAssertEqual(t.items.count, n)
+        XCTAssertEqual(t.lastSeq, 9)
+    }
+}

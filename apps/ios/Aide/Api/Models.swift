@@ -126,3 +126,76 @@ struct WatchResponse: Codable {
     var deletedSessionIds: [String]?
     var next: SessionCursor?
 }
+
+// The session page (P2 batch 2): its events (aide.session.v1.SessionEvent, the basic view) and what the owner does
+// there.
+
+struct QuestionOption: Codable, Equatable { var label: String?; var description: String? }
+
+struct QuestionItem: Codable, Equatable, Identifiable {
+    var id: String
+    var header: String?
+    var text: String?
+    var options: [QuestionOption]?
+    var multiSelect: Bool?
+    var allowOther: Bool?
+    var secret: Bool?
+    var optional: Bool?
+}
+
+struct FullQuestion: Codable, Equatable {
+    var questionId: String?
+    var items: [QuestionItem]?
+}
+
+struct Answer: Codable, Equatable {
+    var itemId: String
+    var selected: [String]
+    var text: String
+}
+
+struct Failure: Codable, Equatable { var kind: String?; var message: String? }
+struct UserMessage: Codable, Equatable { var text: String?; var fromName: String? }
+struct AgentMessage: Codable, Equatable { var text: String? }
+struct AgentDraft: Codable, Equatable { var text: String?; var whole: Bool? }
+struct ToolCall: Codable, Equatable { var callId: String?; var kind: String?; var name: String?; var summary: String?; var title: String? }
+struct ToolResult: Codable, Equatable { var callId: String?; var summary: String?; var isError: Bool? }
+struct TurnCompleted: Codable, Equatable { var result: String?; var isError: Bool?; var failure: Failure? }
+struct ErrorEvent: Codable, Equatable { var message: String?; var failure: Failure? }
+struct QuestionAsked: Codable, Equatable { var question: FullQuestion? }
+struct QuestionResolved: Codable, Equatable { var questionId: String?; var resolution: String? }
+struct StatusChanged: Codable, Equatable { var status: String? }
+struct MessageReceived: Codable, Equatable { var fromName: String?; var text: String? }
+
+struct SessionEvent: Codable, Equatable {
+    var seq: String?
+    var ts: String?
+    var status: StatusChanged?
+    var userMessage: UserMessage?
+    var agentMessage: AgentMessage?
+    var agentDraft: AgentDraft?
+    var toolCall: ToolCall?
+    var toolResult: ToolResult?
+    var turnCompleted: TurnCompleted?
+    var error: ErrorEvent?
+    var questionAsked: QuestionAsked?
+    var questionResolved: QuestionResolved?
+    var messageReceived: MessageReceived?
+
+    /// protojson writes int64 as a string.
+    var number: Int64 { Int64(seq ?? "") ?? 0 }
+}
+
+struct StreamSessionEventsRequest: Codable {
+    let sessionId: String
+    let afterSeq: String
+    let follow: Bool
+    let view: String
+    let partial: Bool
+}
+
+struct SessionIdRequest: Codable { let sessionId: String }
+struct MarkSessionSeenRequest: Codable { let sessionId: String; let opened: Bool }
+struct SessionResponse: Codable { var session: Session? }
+struct AnswerQuestionRequest: Codable { let sessionId: String; let questionId: String; let answers: [Answer]; let decline: Bool }
+struct SendMessageRequest: Codable { let sessionId: String; let text: String; let clientMessageId: String }
