@@ -7,6 +7,7 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { machineTime, outcomeName, scheduleWords, zoneText } from "../automations";
 import { Icon } from "../icons";
+import { looksInternal } from "../errorWords";
 import { errorText, useNow, useStore } from "../store";
 import { Switch } from "./common";
 
@@ -85,7 +86,7 @@ export function Automations() {
             const run = a.lastRun;
             const outcome = outcomeName(run);
             const at = when(dateOf(run?.at), e.machineId);
-            const last = outcome ? t(`automations.last.${outcome}`, { when: at, error: run?.error ?? "" }) : t("automations.last.never");
+            const last = outcome ? t(`automations.last.${outcome}`, { when: at, error: runError(run?.error ?? "") }) : t("automations.last.never");
             const session = outcome === "started" ? run!.sessionId : "";
             return (
               <div key={`${e.machineId}/${a.automationId}`} className="frow au-row" role="listitem" aria-label={a.name}>
@@ -133,4 +134,9 @@ export function Automations() {
       <p className="set-note">{t("automations.note")}</p>
     </div>
   );
+}
+
+/** Why a run did not start, as aided said it; its own internal text not (工单 #235): what it means, the rest in the log. */
+function runError(e: string): string {
+  return looksInternal(e) ? i18n.t("common:errorUnexpected") : e;
 }

@@ -38,6 +38,8 @@ func (n *Machine) acceptGrants(in *relayv1.MachineGrants) {
 	n.grants = gs
 	n.mu.Unlock()
 	n.st.SetProto(kGrants, kept)
+	// An agent that connected again: its rooms are its own again (工单 #234).
+	n.moveRooms()
 }
 
 func (n *Machine) loadGrants() {

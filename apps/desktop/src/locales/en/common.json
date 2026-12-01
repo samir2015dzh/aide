@@ -425,6 +425,7 @@
     "chat": "Conversation",
     "chatEmpty": "Write to {{name}}: it answers here.",
     "delivery": {
+      "failedPlain": "Didn't reach {{name}}: you can send it again later; the details are in the Aide log of the machine keeping this conversation.",
       "sent": "Sent: waiting for {{name}} to take it",
       "replied": "{{name}} answered",
       "taken": "{{name}} took it",

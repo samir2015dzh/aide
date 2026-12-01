@@ -1090,7 +1090,8 @@ func (n *Machine) roomTurn(s noticeSession, e *sessionv1.SessionEvent) {
 		if f.Kind == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
 			return
 		}
-		failure = cmpOr(f.Message, strings.ToLower(strings.TrimPrefix(f.Kind.String(), "FAILURE_KIND_")))
+		// In words for the room (工单 #235): the agent's own text stays in its session.
+		failure = turnFailureWords(f)
 	}
 	if link.Host == n.machineID {
 		go n.roomMemberSaid(link.Room, link.BotKey, link.Wake+"_r", text, link.Wake, failure)
@@ -1189,6 +1190,7 @@ func namesOwner(text string) bool {
 // order), up to the round limit, where the last to speak is asked to wrap up
 // (工单 #159). False: not kept now.
 func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure string) bool {
+	failure = plainTurnFailure(failure) // a machine from before sent the agent's own text (工单 #235)
 	b := n.roomBook()
 	b.mu.Lock()
 	st := b.rooms[roomID]

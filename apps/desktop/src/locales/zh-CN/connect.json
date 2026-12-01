@@ -238,6 +238,7 @@
     "running": "正在更新…",
     "done": "已更新到 {{version}}：新开的会话用新版；正在跑的会话保持旧版，重启后生效。",
     "failed": "没有更新成功：{{reason}}",
+    "failedRun": "没有更新成功：更新命令没有正常结束，它的输出在下面。",
     "output": "{{command}} 的输出"
   },
   "onMachinePage": "在机器页查看"

@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -935,4 +936,73 @@ func TestOnboardingChecklist122(t *testing.T) {
 		"webhook-signature", "2xx", "429", "stop the doorbell", "at most once a minute")
 	inOrder("consent en", enText["connectedBody"], "first choice, a webhook doorbell", "internal cron", "last resort")
 	inOrder("consent zh", zhText["connectedBody"], "首选 webhook 门铃", "次选", "末选")
+}
+
+// The same app connecting again (工单 #234): a new key, so a new client,
+// whose grant names the clients of the app's earlier connections, oldest
+// first; another app's are not among them. A connection made before grants
+// said so is told on start (linkReplaced).
+func TestConnectingAgainNamesWhatItReplaces(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx := context.Background()
+	redirect := "http://127.0.0.1/callback"
+	app := f.register(redirect)
+	other := f.register(redirect)
+	grantOf := func(c *Connection) *identityv1.Grant {
+		s, g := &identityv1.Signed{}, &identityv1.Grant{}
+		if proto.Unmarshal(c.Grant, s) != nil || identity.Unverified(s, g) != nil {
+			t.Fatal("unreadable grant")
+		}
+		return g
+	}
+	byApp := func(id string) []*Connection {
+		all, _ := f.g.db.ListConnections(ctx, ConnectionFilter{AccountID: "a1"})
+		var out []*Connection
+		for _, c := range all {
+			if c.ClientID == id {
+				out = append(out, c)
+			}
+		}
+		slices.SortFunc(out, func(a, b *Connection) int { return a.CreatedAt.Compare(b.CreatedAt) })
+		return out
+	}
+	f.browser().consentCode(app, redirect)
+	f.browser().consentCode(other, redirect)
+	first := byApp(app)[0]
+	if r := grantOf(first).ReplacesClientIds; len(r) != 0 {
+		t.Fatalf("the first connection replaces %v", r)
+	}
+	f.g.cfg.Now = func() time.Time { return time.Now().Add(time.Minute) }
+	f.browser().consentCode(app, redirect)
+	f.g.cfg.Now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	f.browser().consentCode(app, redirect)
+	conns := byApp(app)
+	if len(conns) != 3 {
+		t.Fatalf("connections: %d", len(conns))
+	}
+	a, b, c := grantOf(conns[0]).ClientId, grantOf(conns[1]).ClientId, grantOf(conns[2])
+	if !slices.Equal(c.ReplacesClientIds, []string{a, b}) || slices.Contains(c.ReplacesClientIds, grantOf(byApp(other)[0]).ClientId) {
+		t.Fatalf("the third replaces %v, want [%s %s]", c.ReplacesClientIds, a, b)
+	}
+	if conns[0].Live() || conns[1].Live() || !conns[2].Live() {
+		t.Fatal("the older connections are replaced")
+	}
+
+	// Made before grants said so: told on start, once.
+	live := conns[2]
+	signed, err := f.g.cfg.Relay.SetGrantReplaces(live.GrantID, nil)
+	if err != nil || signed == nil {
+		t.Fatalf("as before: %v", err)
+	}
+	live.Grant, _ = proto.Marshal(signed)
+	f.g.db.PutConnection(ctx, live)
+	f.g.linkReplaced(ctx)
+	live, _ = f.g.db.GetConnection(ctx, live.ID)
+	g := grantOf(live)
+	if !slices.Equal(g.ReplacesClientIds, []string{a, b}) || g.Version != c.Version+2 {
+		t.Fatalf("linked: %v v%d", g.ReplacesClientIds, g.Version)
+	}
+	if again, err := f.g.cfg.Relay.SetGrantReplaces(live.GrantID, []string{a, b}); err != nil || again != nil {
+		t.Fatalf("said already: %v %v", again, err)
+	}
 }

@@ -41,15 +41,18 @@ export function useDoorbells(on: boolean, sheetOpen: boolean): Doorbells {
   return kept ? d : noDoorbells;
 }
 
-/** Where the relay's ring stopped, in the app's words; reason (Aide's English) for a step it has none for. */
+/**
+ * Where the relay's ring stopped, in the app's words; for a step it has no words for (a newer relay's), that the relay
+ * couldn't reach it — never the relay's own English (工单 #235).
+ */
 export function stepText(step: string, target: string, reason: string): string {
   if (!step || step === "http") return reason;
-  return i18n.t(`sheets:wake.reasonStep.${step}`, { target, defaultValue: reason });
+  return i18n.t(`sheets:wake.reasonStep.${step}`, { target, defaultValue: i18n.t("sheets:wake.reasonUnreachable") });
 }
 
-/** What is wrong with a request's webhook or key, in the app's words. */
+/** What is wrong with a request's webhook or key, in the app's words; one it has none for, which part to check (工单 #235). */
 export function problemText(p: Pick<WakeProblem, "field" | "code" | "message">): string {
-  return i18n.t(`sheets:wake.problem.${p.field}.${p.code}`, { defaultValue: p.message });
+  return i18n.t(`sheets:wake.problem.${p.field}.${p.code}`, { defaultValue: i18n.t(`sheets:wake.problemOther.${p.field}`, { defaultValue: i18n.t("sheets:wake.problemOther.any") }) });
 }
 
 export { unwell, urlProblem } from "./wakeLogic";

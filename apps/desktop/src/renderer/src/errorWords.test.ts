@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { UserError, errorKind } from "./errorWords.ts";
+import { UserError, errorKind, looksInternal } from "./errorWords.ts";
 
 // 工单 #223: no internal exception's own text is ever said to the owner — only what was worded for people.
 test("what was worded for people is said; the app's own slips and the transport's words are not", () => {
@@ -14,4 +14,14 @@ test("what was worded for people is said; the app's own slips and the transport'
   assert.deepEqual(errorKind(new TypeError("Cannot read properties of undefined (reading 'agents')")), { kind: "unexpected" });
   assert.deepEqual(errorKind(new Error("rememberCoroutineScope left the composition")), { kind: "unexpected" });
   assert.deepEqual(errorKind(undefined), { kind: "unexpected" });
+});
+
+// 工单 #235: aided's words that are not for people — an internal id, the system's or a transport's error, a chain of
+// wrapped errors — are not said either; its plain sentences still are.
+test("aided's internal text is not said", () => {
+  assert.equal(looksInternal("c_wmexon2lzsr2bmydpo3n4uka has no inbox yet"), true);
+  assert.equal(looksInternal("sending: dial tcp 10.0.0.1:443: i/o timeout"), true);
+  assert.equal(looksInternal("a: b: c: d"), true);
+  assert.equal(looksInternal("session s_1 has a turn in progress (running)"), false);
+  assert.deepEqual(errorKind(new ConnectError("c_wmexon2lzsr2bmydpo3n4uka has no inbox yet", Code.FailedPrecondition)), { kind: "unexpected" });
 });

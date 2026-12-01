@@ -48,7 +48,8 @@ class DoorbellsTest {
         assertEquals("credentials_in_url", wakeUrlProblem("https://user:pw@example.com/hook")?.code)
         assertNull(wakeUrlProblem("http://127.0.0.1:8080/hook")) // the relay's to judge
         assertEquals("地址必须以 https:// 开头（Aide 只通过 TLS 叫醒）", wakeProblemText(WakeProblem("url", "not_https")))
-        assertEquals("as the relay said", wakeProblemText(WakeProblem("url", "new_kind", "as the relay said")))
+        // One this app has no words for: which part to check, never the relay's English (工单 #235).
+        assertEquals("请检查 webhook 地址", wakeProblemText(WakeProblem("url", "new_kind", "as the relay said")))
     }
 
     @Test fun namesAndKeys() {

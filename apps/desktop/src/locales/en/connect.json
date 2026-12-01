@@ -239,6 +239,7 @@
     "running": "Updating…",
     "done": "Updated to {{version}}: new sessions use the new version; running sessions keep theirs until they restart.",
     "failed": "The update didn’t succeed: {{reason}}",
+    "failedRun": "The update didn’t succeed: the update command didn’t finish cleanly; what it printed is below.",
     "output": "What {{command}} printed"
   },
   "onMachinePage": "View on the Machine Page"

@@ -13,6 +13,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	inboxv1 "github.com/samir2015dzh/aide/gen/go/aide/inbox/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
 
 const (
@@ -255,5 +256,53 @@ func TestLegacyFailure(t *testing.T) {
 		if !inWords(s) {
 			t.Errorf("%q taken for raw", s)
 		}
+	}
+}
+
+// A member's turn that did not finish (工单 #235): said in words, the agent's
+// own text left in its session; what a machine from before sent, and what
+// rooms kept from before, put into words too.
+func TestTurnFailureInWords(t *testing.T) {
+	if got := turnFailureWords(&sessionv1.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: "429 You exceeded your current quota, see https://x"}); got != "额度已用完（详情在它的会话里）" {
+		t.Fatalf("%q", got)
+	}
+	if got := turnFailureWords(&sessionv1.Failure{Message: "panic: runtime error"}); strings.Contains(got, "panic") {
+		t.Fatalf("%q", got)
+	}
+	if plainTurnFailure("额度已用完（详情在它的会话里）") != "额度已用完（详情在它的会话里）" || strings.Contains(plainTurnFailure("dial tcp 10.0.0.1:443: refused"), "dial") {
+		t.Fatal("plainTurnFailure")
+	}
+	st := &roomState{room: &machinev1.Room{Members: []*machinev1.RoomMember{{BotKey: "m:m1/claude", Name: "Claude"}}}, msgs: []*machinev1.RoomMessage{
+		{From: "owner", Deliveries: []*machinev1.RoomDelivery{{BotKey: "m:m1/claude", State: delFailed, Reason: "Claude 这一轮没完成：API Error: 529 overloaded"}}},
+		{From: "m:m1/claude", Text: "这一轮没完成：API Error: 529 overloaded"},
+	}}
+	if !plainFailures(st) || strings.Contains(st.msgs[0].Deliveries[0].Reason, "API") || strings.Contains(st.msgs[1].Text, "API") || !strings.HasPrefix(st.msgs[0].Deliveries[0].Reason, "Claude 这一轮没完成：") {
+		t.Fatalf("%q %q", st.msgs[0].Deliveries[0].Reason, st.msgs[1].Text)
+	}
+	if plainFailures(st) {
+		t.Fatal("changed twice")
+	}
+}
+
+// Taken back where it was the last read (工单 #236): what came after it and
+// was not read stays unread; the room's last line is what is there now.
+func TestDeleteKeepsUnread(t *testing.T) {
+	h := newResendHarness(t, "c_a")
+	n, ctx := h.n, context.Background()
+	r, _ := n.OpenDirectRoom("c_a")
+	first, _ := n.PostRoomMessage(ctx, &machinev1.PostRoomMessageRequest{RoomId: r.RoomId, Text: "一"})
+	h.set("c_a", true)
+	bad, _ := n.PostRoomMessage(ctx, &machinev1.PostRoomMessageRequest{RoomId: r.RoomId, Text: "二"})
+	b := n.roomBook()
+	b.mu.Lock()
+	st := b.rooms[r.RoomId]
+	st.msgs = append(st.msgs, &machinev1.RoomMessage{MessageId: "msg_reply", From: "c:c_a", FromName: "Agent c_a", Text: "在"})
+	b.mu.Unlock()
+	if err := n.DeleteRoomMessage(r.RoomId, bad.MessageId); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := n.ListRoomMessages(&machinev1.ListRoomMessagesRequest{RoomId: r.RoomId})
+	if l.Room.SeenMessageId != first.MessageId || l.Room.Unread != 1 || l.Room.LastLine != "Agent c_a：在" {
+		t.Fatalf("seen %q, unread %d, last %q", l.Room.SeenMessageId, l.Room.Unread, l.Room.LastLine)
 	}
 }

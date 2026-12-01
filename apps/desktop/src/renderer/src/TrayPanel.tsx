@@ -44,7 +44,9 @@ export function TrayPanel() {
         setRestartErr({ reason: res.reason, needsApproval: res.needsApproval, canOpenLogs: res.canOpenLogs });
       }
     } catch (e) {
-      setRestartErr({ reason: e instanceof Error ? e.message : String(e), canOpenLogs: true });
+      // Never the exception's own text (工单 #223, #235): what it means; its detail is in the logs it offers to open.
+      console.warn("restart failed", e);
+      setRestartErr({ reason: i18n.t("common:errorUnexpected"), canOpenLogs: true });
     } finally {
       setRestarting(false);
     }

@@ -681,8 +681,13 @@ fun deliveryWords(state: String, name: String, reason: String, reminded: Boolean
     "ROOM_DELIVERY_STATE_TAKEN" -> if (reminded) t("$name has been quiet for two minutes: you were told", "$name 两分钟没动静，已提醒你") to true else t("$name took it", "$name 已取信") to false
     "ROOM_DELIVERY_STATE_QUEUED" -> t("Queued: as many bots as can work at once are busy; $name is woken when its turn comes", "排队中：同时在忙的 bot 已到上限，轮到时自动叫醒 $name") to false
     "ROOM_DELIVERY_STATE_REPLIED" -> t("$name answered", "$name 已回复") to false
-    else -> reason to true
+    // The machine says it in words; a machine from before kept the error's own text ("c_… has no inbox yet"), which is
+    // not shown (工单 #235): what it means and what to do instead.
+    else -> (if (reasonInWords(reason)) reason else t("Didn't reach $name: you can send it again later; the details are in the Aide log of the machine keeping this conversation.", "没送到 $name：可以稍后重发；详细原因在保存这条对话的机器的 Aide 日志里。")) to true
 }
+
+/** A delivery's reason as the machine words it (Chinese, for now): not an error's own text from an older machine. */
+internal fun reasonInWords(reason: String): Boolean = reason.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /**
