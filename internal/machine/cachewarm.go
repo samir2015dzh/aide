@@ -241,6 +241,10 @@ func (s *Sessions) runAutoWarm(ctx context.Context, l *live) {
 	if paused, _ := s.agentPausedUntil("antigravity"); paused {
 		return
 	}
+	// One warm-up of the agent at a time (工单 #222): a quota warm-up runs.
+	if s.quotaWarming != nil && s.quotaWarming("antigravity") {
+		return
+	}
 	wctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	_, _ = s.execWarmCache(wctx, "auto", l, true)

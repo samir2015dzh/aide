@@ -226,6 +226,7 @@ message AdminCommand {
     SetAgentClientName set_agent_client_name = 25;
     SetAgentKickoffPack set_agent_kickoff_pack = 26;
     SetProjectAutoAllow set_project_auto_allow = 27;
+    SetAgentQuotaWarmup set_agent_quota_warmup = 28;
   }
   reserved 12, 17, 18;
   reserved "rename_machine", "set_her_assistant_mode", "set_her_command_connector";
@@ -291,6 +292,21 @@ message SetAgentClientName {
   string agent = 1;
   // "" (Aide's own name) or one the agent takes ("t3-code": Antigravity).
   string client_name = 2;
+}
+
+// SetAgentQuotaWarmup sets a coding agent's automatic quota warm-up (工单
+// #222): with it on, the machine sends the agent one tiny turn (its cheapest
+// model, no tools, no project) to start a usage window as soon as one may
+// start — when its 5-hour or weekly window resets, as its usage reading
+// says, and/or at the daily times given. Claude Code, Codex and Antigravity
+// only.
+message SetAgentQuotaWarmup {
+  string agent = 1;
+  bool enabled = 2;
+  // Warm when a window resets (the reading's resets_at).
+  bool on_reset = 3;
+  // Warm at these times each day, "HH:MM" in the machine's time zone.
+  repeated string daily_times = 4;
 }
 
 // SetAgentKickoffPack enables or disables the startup workspace snapshot and

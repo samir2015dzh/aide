@@ -430,7 +430,8 @@ func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminComman
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
 		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
-		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow:
+		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow,
+		*identityv1.AdminCommand_SetAgentQuotaWarmup:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects and their names, pausing, the name, agent defaults, hiding or pausing an agent) may be sent without a signature"))
@@ -593,6 +594,15 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		}
 		n.sessions.changes().project(c2.ProjectId)
 		return "project " + c2.ProjectId + ": ACP auto-allow=" + cmp.Or(scope, "off"), nil
+	case *identityv1.AdminCommand_SetAgentQuotaWarmup:
+		c2 := c.SetAgentQuotaWarmup
+		if err := n.setQuotaWarmup(c2); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		if c2.Enabled {
+			return c2.Agent + " quota warm-up on", nil
+		}
+		return c2.Agent + " quota warm-up off", nil
 	case *identityv1.AdminCommand_SetAgentKickoffPack:
 		c2 := c.SetAgentKickoffPack
 		if err := n.setAgentKickoffPack(c2); err != nil {

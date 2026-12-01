@@ -224,6 +224,7 @@ type Machine struct {
 	autos automations
 
 	kickoffPacks       map[string]bool
+	qw                 quotaWarmer // automatic quota warm-up (工单 #222, quotawarm.go)
 	burnMon            burnMonitor
 	eventUsageAt       map[string]time.Time
 	eventUsageTimers   map[string]*time.Timer
@@ -327,6 +328,7 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.mcp = n.mcpServers
 	n.sessions.gone = n.forgetSession
 	n.sessions.kickoffEnabled = n.kickoffEnabled
+	n.sessions.quotaWarming = n.quotaWarming
 	n.sessions.agyFolders = n.agyFoldersForAccount
 	n.sessions.burnAck = n.acknowledgeBurnForSession
 	n.sessions.requester = func(id string) string { return n.knownClients()[id].Label }
@@ -364,6 +366,7 @@ func Open(cfg Config) (*Machine, error) {
 			}
 			n.sessions.mu.Unlock()
 			n.noteSessionUsageActivity(s.id, s.agent, tot, true)
+			n.noteRealTurn(s.agent) // it starts a usage window (工单 #222)
 		}
 	}
 	n.sessions.registerMetrics()
@@ -377,6 +380,7 @@ func (n *Machine) loadState() error {
 	n.loadAgentCategories()
 	n.loadAgentClientNames()
 	n.loadAgentKickoffPacks()
+	n.loadQuotaWarmup()
 	n.loadAgentAccounts()
 	was, _ := n.st.Get(kHer)
 	n.herData = len(was) > 0 && herHomeExists()
@@ -824,6 +828,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.Problems = n.health
 	kickUsage := n.usageDue()
 	n.mu.Unlock()
+	n.quotaWarmInStatus(st.Agents)
 	if kickUsage {
 		go n.refreshUsage()
 	}
@@ -857,6 +862,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.roomWatch(ctx)
 	go n.archiveWatch(ctx)
 	go n.automationLoop(ctx)
+	go n.quotaWarmLoop(ctx)
 	if n.cfg.ModelCatalogSync && n.catalog != nil {
 		go n.catalog.Run(ctx)
 	}

@@ -702,3 +702,15 @@ func TestStartEarlyExitPreservesAuthFailure(t *testing.T) {
 		runCase(t, "#!/bin/sh\necho 'fatal: missing config' >&2\nexit 1\n", 10, false)
 	})
 }
+
+// A one-off turn (a quota warm-up, 工单 #222) is kept nowhere and has none of
+// the owner's MCP servers; any other keeps its session.
+func TestEphemeralArgs(t *testing.T) {
+	args := strings.Join(Args(provider.StartSpec{Model: "haiku", Ephemeral: true}), " ")
+	if !strings.Contains(args, "--no-session-persistence") || !strings.Contains(args, "--strict-mcp-config") || !strings.Contains(args, "--model haiku") {
+		t.Fatal(args)
+	}
+	if args := strings.Join(Args(provider.StartSpec{}), " "); strings.Contains(args, "--no-session-persistence") || strings.Contains(args, "--strict-mcp-config") {
+		t.Fatal(args)
+	}
+}

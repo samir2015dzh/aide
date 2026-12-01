@@ -394,6 +394,11 @@ func Args(spec provider.StartSpec) []string {
 	if spec.Effort != "" {
 		args = append(args, "--effort", spec.Effort)
 	}
+	// A one-off turn (工单 #222): kept nowhere, with none of the owner's MCP
+	// servers (as magpie warms an account's window).
+	if spec.Ephemeral {
+		args = append(args, "--no-session-persistence", "--strict-mcp-config")
+	}
 	if spec.Instructions != "" {
 		args = append(args, "--append-system-prompt", spec.Instructions)
 	}

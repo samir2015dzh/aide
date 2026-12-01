@@ -407,6 +407,12 @@ type StartSpec struct {
 	// devices) say what a new session is for, for agents whose own apps
 	// list it apart from Aide (the Claude desktop app).
 	Project, Requester string
+	// Ephemeral is a one-off turn the agent keeps nothing of (a quota
+	// warm-up, 工单 #222): Claude Code persists no session, an ACP agent
+	// that keeps its sessions on disk (Antigravity) has it forgotten as it
+	// closes. Codex, which lists every thread, has it archived by its
+	// caller.
+	Ephemeral bool
 }
 
 // MCPServer is a stdio MCP server the agent starts.
