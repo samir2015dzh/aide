@@ -231,7 +231,9 @@
     "starting": "正在启动…",
     "start": "启动",
     "started": "已启动「{{title}}」",
-    "howToConnect": "怎么连接 DSH、Claude Desktop…"
+    "howToConnect": "怎么连接 DSH、Claude Desktop…",
+    "pickProject": "请选工作区（未设默认）",
+    "defaultTag": "默认"
   },
   "contacts": {
     "addTitle": "添加联系人",

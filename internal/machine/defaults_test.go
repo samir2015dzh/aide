@@ -500,3 +500,71 @@ func TestOfferedPreservesProbedMultiModelEfforts(t *testing.T) {
 		t.Fatalf("pro efforts after second offer = %q", got)
 	}
 }
+
+// TestDefaultProject (工单 #230): a session that names no project starts in
+// its agent's default workspace here, never in a list's first; without one,
+// it is refused, saying so. One that names a project keeps it. A default is
+// one of the agent's projects, and goes when its project is removed.
+func TestDefaultProject(t *testing.T) {
+	codex := &recorder{}
+	h := newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"codex": codex})
+	ctx := context.Background()
+	admin := func(c *identityv1.AdminCommand) error {
+		_, err := h.n.execAdmin(ctx, c)
+		return err
+	}
+	setDefault := func(project string) error {
+		return admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_SetAgentDefaults{SetAgentDefaults: &identityv1.AgentDefaults{Agent: "codex", Project: project}}})
+	}
+	start := func(project string) (*sessionv1.Session, error) {
+		s, err := h.s.Start(ctx, h.p, &sessionv1.StartSessionRequest{ProjectId: project, Agent: "codex", Prompt: "say one"})
+		if err == nil {
+			h.wait(s.SessionId, idle)
+		}
+		return s, err
+	}
+	if err := h.n.st.PutProject(Project{ID: "other", Path: testRepo(t), DefaultBaseRef: "HEAD"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.n.st.PutProject(Project{ID: "claude-only", Path: testRepo(t), DefaultBaseRef: "HEAD", Agents: []string{"claude"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := start(""); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "no default workspace") {
+		t.Fatalf("no project, no default: %v", err)
+	}
+	if err := setDefault("other"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range h.n.Status().Agents {
+		if a.Name == "codex" && a.Defaults.GetProject() != "other" {
+			t.Fatalf("status: %v", a)
+		}
+	}
+	if s, err := start(""); err != nil || s.ProjectId != "other" {
+		t.Fatalf("no project named: %v %v", s, err)
+	}
+	if s, err := start("demo"); err != nil || s.ProjectId != "demo" {
+		t.Fatalf("a project named: %v %v", s, err)
+	}
+	for _, p := range []string{"nosuch", "claude-only"} {
+		if setDefault(p) == nil {
+			t.Errorf("default %q accepted", p)
+		}
+	}
+	if err := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_RemoveProject{RemoveProject: &identityv1.RemoveProject{ProjectId: "other"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(""); err == nil || !strings.Contains(err.Error(), "no default workspace") {
+		t.Fatalf("its default removed: %v", err)
+	}
+	// The first workspace an agent without a default is given becomes its default; the next doesn't replace it.
+	for _, id := range []string{"third", "fourth"} {
+		if err := admin(&identityv1.AdminCommand{Command: &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: id, Path: testRepo(t), Agents: []string{"codex"}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, err := start(""); err != nil || s.ProjectId != "third" {
+		t.Fatalf("its first workspace as its default: %v %v", s, err)
+	}
+}

@@ -234,7 +234,9 @@
     "starting": "Starting…",
     "start": "Start",
     "started": "Started “{{title}}”",
-    "howToConnect": "How to Connect DSH, Claude Desktop…"
+    "howToConnect": "How to Connect DSH, Claude Desktop…",
+    "pickProject": "Pick a workspace (no default set)",
+    "defaultTag": "default"
   },
   "contacts": {
     "addTitle": "Add Contact",

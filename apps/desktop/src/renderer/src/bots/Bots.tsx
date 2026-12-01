@@ -555,9 +555,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const projects = projectsFor(st.projects.filter((p) => p.machineId === m.machineId), b.agent);
   const persona = b.personas[0];
   const a = withCatalogModels(m.status?.agents.find((x) => x.name === b.agent)); // Antigravity's models: as its sessions offered them (工单 #187 返修)
-  // The composer's choices: the current conversation's own, else the contact's presets, else the first project.
+  // The composer's choices: the current conversation's own, else the contact's presets; a project not named is the
+  // agent's default workspace (工单 #230: its machine fills it in, said in the chip), never a list's first.
   const base = (): ConvParams =>
-    current ? paramsOf(current, a?.models) : { projectId: persona?.projectId || projects[0]?.projectId || "", model: persona?.model ?? "", effort: persona?.effort ?? "", mode: persona?.mode ?? "" };
+    current ? paramsOf(current, a?.models) : { projectId: persona?.projectId || "", model: persona?.model ?? "", effort: persona?.effort ?? "", mode: persona?.mode ?? "" };
+  const defaultProject = projects.find((p) => p.projectId === a?.defaults?.project);
   const [params, setParams] = useState<ConvParams>(base);
   const curId = current?.sessionId ?? cur ?? "";
   // Again once it says the model it runs (工单 #99: read back as it starts), so that is no change.
@@ -584,7 +586,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const changed = current ? changedParams(current, params, a?.models) : [];
   const usable = b.state.usable !== "no";
   // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
-  const permission = modeChoice(b.agent, params.mode, projects.find((p) => p.projectId === params.projectId), a?.modes ?? []);
+  const permission = modeChoice(b.agent, params.mode, params.projectId ? projects.find((p) => p.projectId === params.projectId) : defaultProject, a?.modes ?? []);
   const send = async (opts: { withContextOf?: Session } = {}) => {
     const body = text.trim();
     if ((!body && attach.files.length === 0) || state.kind === "sending") return;
@@ -699,7 +701,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
     <>
       {projects.length > 0 && (
         <Picker chip showLabel size="sm" mark="" label={t("composer.param.projectId")} value={params.projectId} onChange={(v) => setParams({ ...params, projectId: v })}
-          options={projects.map((p) => ({ value: p.projectId, label: projectTitle(p), icon: <Icon name="folder" className="sm" /> }))} />
+          className={!params.projectId && !defaultProject ? "is-caution" : undefined}
+          options={[
+            ...(current ? [] : [{ value: "", label: defaultProject ? t("composer.defaultProjectIs", { name: projectTitle(defaultProject) }) : t("composer.noDefaultProject"), icon: <Icon name="folder" className="sm" /> }]),
+            ...projects.map((p) => ({ value: p.projectId, label: projectTitle(p), icon: <Icon name="folder" className="sm" /> })),
+          ]} />
       )}
       {((a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel)) || modelsLater
         ? <Picker chip showLabel size="sm" mark={face.tag || t("composer.defaultMark")} leadIcon={<AgentLogo agent={face.logo} size={14} />} footer={effortFooter} label={t("composer.param.model")} value={params.model} options={models} onChange={(v) => { const nextEff = modelEfforts(a, v); setParams({ ...params, model: v, effort: nextEff.includes(params.effort) ? params.effort : "" }); }} onOpen={() => freshModels(m)} />

@@ -55,7 +55,8 @@ esac
 	if len(a.Models) != 2 || a.Models[1].Id != "gpt-fake-small" || strings.Join(a.Models[1].Efforts, ",") != "low,high" {
 		t.Fatalf("models: %v", a.Models)
 	}
-	if own := a.Own; own.GetModel() != "gpt-fake-big" || own.GetEffort() != "high" || own.GetSpeed() != identityv1.AgentSpeed_AGENT_SPEED_FAST || a.Defaults != nil {
+	if own := a.Own; own.GetModel() != "gpt-fake-big" || own.GetEffort() != "high" || own.GetSpeed() != identityv1.AgentSpeed_AGENT_SPEED_FAST ||
+		a.Defaults.GetModel() != "" || a.Defaults.GetEffort() != "" || a.Defaults.GetProject() != "demo" { // its first workspace its default (工单 #230)
 		t.Fatalf("own %v, defaults %v", own, a.Defaults)
 	}
 

@@ -671,7 +671,8 @@
     "nothing_to_say": "Nothing written yet.",
     "claude_no_project": "No project on this machine holds {{folder}}, the folder it worked in: add that folder as a project to go on with it in Aide.",
     "claude_folder_gone": "{{folder}}, the folder it worked in, is no longer on this machine, so it can't go on there: go on in Claude, or start a new task in Aide.",
-    "claude_no_transcript": "Claude Code's record of this conversation isn't on this machine, so it can't go on here: go on in Claude, or start a new task in Aide."
+    "claude_no_transcript": "Claude Code's record of this conversation isn't on this machine, so it can't go on here: go on in Claude, or start a new task in Aide.",
+    "no_default_project": "No workspace named, and {{agent}} has no default workspace on this machine: pick one, or set one of its workspaces as its default in its settings (add one first if it has none)."
   },
   "composer": {
     "permission": "Permission",
@@ -769,7 +770,9 @@
       "autoWarmOff": "Auto-warm off",
       "cacheDrop": "Cache {{cause}}",
       "cacheDropTip": "Last prompt cache drop: {{cause}} ({{tokens}} tokens re-processed)"
-    }
+    },
+    "defaultProjectIs": "Default · {{name}}",
+    "noDefaultProject": "No default workspace: pick one"
   },
   "conv": {
     "list": "Conversations",

@@ -222,7 +222,13 @@
     },
     "changeIn": "在 {{bot}} 设置里改",
     "changeScope": "修改能用的范围",
-    "changeInNote": "它的默认模型、项目、暂停和隐藏都在那里改。"
+    "changeInNote": "它的默认模型、项目、暂停和隐藏都在那里改。",
+    "defaultProject": "默认工作区",
+    "noDefaultProject": "未设默认（派活时需指定）",
+    "noProjectsYet": "还没有工作区：先添加一个",
+    "setDefaultItem": "设为默认工作区",
+    "unsetDefaultItem": "默认工作区（点按取消）",
+    "defaultTag": "默认"
   },
   "erased": {
     "done": "Aide 已全部清空",

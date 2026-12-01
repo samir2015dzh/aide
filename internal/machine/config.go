@@ -51,6 +51,8 @@ type ConfigAgentDefaults struct {
 	Effort string `yaml:"effort,omitempty" json:"effort"`
 	Speed  string `yaml:"speed,omitempty" json:"speed"` // standard or fast (Codex)
 	Mode   string `yaml:"mode,omitempty" json:"mode"`
+	// Project is its default workspace (工单 #230).
+	Project string `yaml:"project,omitempty" json:"project"`
 }
 
 type ConfigCustomAgent struct {
@@ -132,7 +134,7 @@ func (n *Machine) ExportConfig() (ConfigFile, error) {
 		if d.Model+d.Effort+d.Mode == "" && d.Speed == identityv1.AgentSpeed_AGENT_SPEED_UNSPECIFIED {
 			continue
 		}
-		c.AgentDefaults = append(c.AgentDefaults, ConfigAgentDefaults{Agent: a, Model: d.Model, Effort: d.Effort, Speed: speedNames[d.Speed], Mode: d.Mode})
+		c.AgentDefaults = append(c.AgentDefaults, ConfigAgentDefaults{Agent: a, Model: d.Model, Effort: d.Effort, Speed: speedNames[d.Speed], Mode: d.Mode, Project: d.Project})
 	}
 	n.mu.Unlock()
 	n.customMu.RLock()
@@ -270,7 +272,7 @@ func (n *Machine) ApplyConfig(ctx context.Context, c ConfigFile, dryRun bool) Co
 	n.mu.Lock()
 	for _, d := range c.AgentDefaults {
 		have := n.defaults[d.Agent]
-		if have.GetModel() == d.Model && have.GetEffort() == d.Effort && speedNames[have.GetSpeed()] == d.Speed && have.GetMode() == d.Mode {
+		if have.GetModel() == d.Model && have.GetEffort() == d.Effort && speedNames[have.GetSpeed()] == d.Speed && have.GetMode() == d.Mode && have.GetProject() == d.Project {
 			continue
 		}
 		res.Changes = append(res.Changes, ConfigChange{Section: "agent_defaults", Name: d.Agent, Action: addOrUpdate(have != nil), OwnerOnly: true})

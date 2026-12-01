@@ -510,13 +510,21 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		if err := n.st.PutProject(Project{ID: p.ProjectId, Path: path, DefaultBaseRef: base, Workspace: mode, Description: strings.TrimSpace(p.Description), Agents: agents, Name: name}); err != nil {
 			return "", err
 		}
+		// An agent with no default workspace takes the first it is given (工单 #230): set, shown and changed as any
+		// default; one with a default keeps it.
+		n.adoptDefaultProject(p.ProjectId, agents)
 		if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
 			return "project " + p.ProjectId + " added (sessions work in place)", nil
 		}
 		return "project " + p.ProjectId + " added (a worktree per session)", nil
 	case *identityv1.AdminCommand_RemoveProject:
 		defer n.sessions.changes().project(c.RemoveProject.ProjectId)
-		return "project removed", n.st.DeleteProject(c.RemoveProject.ProjectId)
+		if err := n.st.DeleteProject(c.RemoveProject.ProjectId); err != nil {
+			return "", err
+		}
+		// An agent whose default workspace it was has none now (工单 #230): said so at its next session, never another.
+		n.forgetDefaultProject(c.RemoveProject.ProjectId)
+		return "project removed", nil
 	case *identityv1.AdminCommand_SetName:
 		if err := n.SetName(c.SetName.Name); err != nil {
 			return "", err

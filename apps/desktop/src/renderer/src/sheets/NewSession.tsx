@@ -36,7 +36,9 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const projects = projectsFor(st.projects.filter((p) => p.machineId === mid), agent);
   const [fromRepo, setFromRepo] = useState(false);
   const [projectChosen, setProject] = useState("");
-  const project = (projects.find((p) => p.projectId === projectChosen) ?? projects[0])?.projectId ?? "";
+  // Not picked: the agent's default workspace (工单 #230), shown as picked; without one, none until picked, never the
+  // list's first.
+  const project = (projects.find((p) => p.projectId === projectChosen) ?? projects.find((p) => p.projectId === a?.defaults?.project))?.projectId ?? "";
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
   const [model, setModel] = useState("");
@@ -163,7 +165,8 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
                 <label className="fl" htmlFor="ns-project">{t("newSession.project")}</label>
                 <span className="fv">
                   {projects.length ? (
-                    <Picker className="psel" label={t("newSession.project")} value={project} onChange={setProject} options={projects.map((p) => ({ value: p.projectId, label: projectTitle(p) }))} />
+                    <Picker className="psel" label={t("newSession.project")} value={project} onChange={setProject} placeholder={t("newSession.pickProject")}
+                      options={projects.map((p) => ({ value: p.projectId, label: p.projectId === a?.defaults?.project ? `${projectTitle(p)} · ${t("newSession.defaultTag")}` : projectTitle(p) }))} />
                   ) : (
                     <>
                       {t("newSession.noProjects", { machine: machine!.machineName, agent: title })}

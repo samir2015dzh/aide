@@ -654,7 +654,8 @@
     "nothing_to_say": "还没写内容。",
     "claude_no_project": "这台机器上没有哪个项目包含它工作的文件夹 {{folder}}：把这个文件夹加为项目，就能在 Aide 里接着聊。",
     "claude_folder_gone": "它工作的文件夹 {{folder}} 已经不在这台机器上了，没法在原处接着聊：回 Claude 里继续，或在 Aide 里新派一个任务。",
-    "claude_no_transcript": "这台机器上没有 Claude Code 对这段对话的记录，没法在这里接着聊：回 Claude 里继续，或在 Aide 里新派一个任务。"
+    "claude_no_transcript": "这台机器上没有 Claude Code 对这段对话的记录，没法在这里接着聊：回 Claude 里继续，或在 Aide 里新派一个任务。",
+    "no_default_project": "没有指定工作区，{{agent}} 在这台机器上也没有默认工作区：请选一个，或在它的设置里把某个工作区设为默认（一个都没有就先添加）。"
   },
   "composer": {
     "permission": "权限",
@@ -752,7 +753,9 @@
       "autoWarmOff": "已关闭自动预热",
       "cacheDrop": "缓存失温：{{cause}}",
       "cacheDropTip": "最近一次缓存失温原因：{{cause}}（重算 {{tokens}} tokens）"
-    }
+    },
+    "defaultProjectIs": "默认 · {{name}}",
+    "noDefaultProject": "未设默认工作区：请选一个"
   },
   "conv": {
     "list": "对话",
