@@ -201,6 +201,10 @@ class LocalApi(port: Long, token: String) {
         call<SetProjectAutoAllowRequest, JsonElement>("SetProjectAutoAllow", SetProjectAutoAllowRequest(machineId, projectId, acpAutoAllow))
     }
 
+    suspend fun setAgentDefaults(machineId: String, defaults: AgentDefaults) {
+        call<SetAgentDefaultsRequest, JsonElement>("SetAgentDefaults", SetAgentDefaultsRequest(machineId, defaults))
+    }
+
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean) {
         call<SetAgentKickoffPackRequest, JsonElement>("SetAgentKickoffPack", SetAgentKickoffPackRequest(machineId, agent, enabled))
     }

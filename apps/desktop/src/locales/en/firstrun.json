@@ -121,7 +121,7 @@
     "effort": "Reasoning Effort",
     "speed": "Speed",
     "mode": "Mode",
-    "defaultsHead": "Default Model",
+    "defaultsHead": "Defaults",
     "defaultsNote": "Used when an agent starts a task here without specifying a model. {{agent}}’s own settings remain unchanged.",
     "sameAs": "Same as {{agent}}",
     "sameAsValue": "Same as {{agent}} ({{value}})",

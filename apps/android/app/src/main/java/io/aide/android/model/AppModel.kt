@@ -473,6 +473,23 @@ class AppModel(private val context: Context) {
     }
 
     /** Toggles the startup workspace snapshot & behavior guidance pack for an agent (工单 #209). */
+    /**
+     * What a coding agent's new sessions on a machine run with when none is chosen (工单 #220): the same record the
+     * desktop's settings set, kept on the machine. Once aided has it, the page shows it at once (read back from the
+     * world, which the next status confirms). True once set.
+     */
+    suspend fun setAgentDefaults(machineId: String, defaults: io.aide.android.api.AgentDefaults): Boolean = report {
+        api!!.setAgentDefaults(machineId, defaults)
+        val w = _world.value
+        _world.value = w.copy(
+            machines = w.machines.map { m ->
+                if (m.machineId != machineId || m.status == null) m
+                else m.copy(status = m.status.copy(agents = m.status.agents.map { a -> if (a.name == defaults.agent) a.copy(defaults = defaults) else a }))
+            },
+        )
+        true
+    } ?: false
+
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean): Boolean = report {
         api!!.setAgentKickoffPack(machineId, agent, enabled)
         val w = _world.value

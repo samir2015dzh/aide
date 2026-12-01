@@ -120,7 +120,7 @@
     "effort": "推理强度",
     "speed": "速度",
     "mode": "模式",
-    "defaultsHead": "默认模型",
+    "defaultsHead": "默认值",
     "defaultsNote": "Agent 在这里开任务、没指定模型时用这些；不改 {{agent}} 自己的配置。",
     "sameAs": "跟随 {{agent}}",
     "sameAsValue": "跟随 {{agent}}（{{value}}）",

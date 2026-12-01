@@ -92,7 +92,7 @@ private fun Mark(text: String) {
 
 /** A control's choices in full, the current one ticked; pick null: none to make here, only what it runs with and why. */
 @Composable
-private fun ParamSheet(title: String, value: String, options: List<ParamOption>, notes: List<String>, pick: ((String) -> Unit)?, close: () -> Unit) {
+internal fun ParamSheet(title: String, value: String, options: List<ParamOption>, notes: List<String>, pick: ((String) -> Unit)?, close: () -> Unit) {
     IosSheet(onDismissRequest = close, title = title) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
