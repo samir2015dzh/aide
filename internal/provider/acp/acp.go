@@ -57,6 +57,11 @@ type Agent struct {
 	// DSHPresets: the agent's modes are DeepSeek Harness's permission
 	// presets, chosen as a session's process starts (dshpresets.go).
 	DSHPresets bool
+	// VersionNotInHandshake: the version its handshake names is not its
+	// own (DeepSeek Harness's ACP bridge always says 0.0.1, 工单 #225). Its
+	// version is its desktop app's when it runs from one (appversion.go),
+	// else what its CLI's --version says, else none: never the handshake's.
+	VersionNotInHandshake bool
 	// Custom: an agent the owner added on the machine. Its Command may be
 	// a path (relative to Dir); it need not take --version, so Discover
 	// does the ACP handshake instead.
@@ -378,6 +383,12 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info = p.discoverByHandshake(ctx, info)
 	if p.Custom || !info.Available {
 		return info
+	}
+	if p.VersionNotInHandshake {
+		info.Version = ""
+		if len(pre) > 0 { // run from its desktop app: the app's version
+			info.Version = appVersion(pre[0])
+		}
 	}
 	if info.Version == "" {
 		if out, problem, _ := provider.Probe(ctx, env, bin, append(pre, "--version")...); problem == provider.ProblemNone {

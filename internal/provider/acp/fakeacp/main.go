@@ -98,6 +98,7 @@
 //	                                  "name"}]}]}; the first model current
 //	FAKE_ACP_LOG=<path>               append method names only, for no-prompt assertions
 //	FAKE_ACP_PROTOCOL=<n>             the ACP protocol version it answers (default 1)
+//	FAKE_ACP_CLI_VERSION=<v>          the version --version prints (default 1.2.3)
 //	FAKE_ACP_NO_VERSION_FLAG=1        no --version flag: it ends at once on it, as a
 //	                                  gflags server does on a flag it does not know
 //	                                  (Antigravity's, 工单 #175)
@@ -316,7 +317,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "FATAL Flags parsing error: Unknown command line flag 'version'")
 			os.Exit(1)
 		}
-		fmt.Println("fakeacp 1.2.3")
+		fmt.Println("fakeacp " + cmp.Or(os.Getenv("FAKE_ACP_CLI_VERSION"), "1.2.3"))
 		return
 	}
 	if slices.Contains(os.Args, "--dump-config") {
