@@ -10,12 +10,12 @@ on:
         description: the prerelease to promote, e.g. v0.1.2
         type: string
         required: true
-      # The desktop apps release.yml makes: Windows x64, and the Mac's for Apple silicon and Intel (工单 #232 P1);
-      # a release from before the Mac app is promoted with win32-x64 alone.
+      # The apps release.yml makes: Windows x64, the Mac's for Apple silicon and Intel (工单 #232 P1), and the
+      # iPhone app's IPA (P2). A release from before them is promoted with win32-x64 alone.
       apps:
         description: the apps the release has (scripts/release-check.sh RELEASE_APPS)
         type: string
-        default: win32-x64 darwin-arm64 darwin-x64
+        default: win32-x64 darwin-arm64 darwin-x64 ios
       relay_image:
         description: also the relay image (built only when release.yml was asked to)
         type: boolean

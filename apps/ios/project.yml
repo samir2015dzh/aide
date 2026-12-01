@@ -49,12 +49,25 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Aide.app/Aide"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  AideUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AideUITests
+    dependencies:
+      - target: Aide
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Aide
 schemes:
   Aide:
     build:
       targets:
         Aide: all
         AideTests: [test]
+        AideUITests: [test]
     test:
       targets:
         - AideTests
+        - AideUITests
