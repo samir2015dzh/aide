@@ -415,6 +415,7 @@
     "chat": "对话",
     "chatEmpty": "给 {{name}} 写点什么：它的回信会出现在这里。",
     "delivery": {
+      "failedPlain": "没送到 {{name}}：可以稍后重发；详细原因在保存这条对话的机器的 Aide 日志里。",
       "sent": "已发出：等 {{name}} 取信",
       "replied": "{{name}} 已回复",
       "taken": "{{name}} 已取信",

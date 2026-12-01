@@ -173,6 +173,13 @@ message Grant {
   string client_category = 21;
   // With "local": the machine it runs on ("" when not said).
   string client_category_machine_id = 22;
+  // The clients this one took the place of (工单 #234): the same app
+  // connected again through the MCP gateway, which made it a new key, so a
+  // new client id, and revoked the older connection. Every earlier one, the
+  // newest last. Machines move what was theirs (its rooms, its
+  // conversations with the owner) to this client. A label: it grants
+  // nothing.
+  repeated string replaces_client_ids = 23;
 }
 
 // EraseOrder is the owner's order to erase Aide everywhere

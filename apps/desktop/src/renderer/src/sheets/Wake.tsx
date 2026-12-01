@@ -29,8 +29,9 @@ export function wakeReason(status: number, reason: string, step = "", target = "
   if (status === 404 || status === 410) return i18n.t("sheets:wake.reasonURL", { status });
   if (status === 429) return i18n.t("sheets:wake.reasonBusy");
   if (status >= 500) return i18n.t("sheets:wake.reasonFailed", { status });
-  if (status === 0 && reason) return i18n.t("sheets:wake.reasonUnreachable");
-  return reason;
+  // Any other answer, or none: in words, never the relay's own English (工单 #235).
+  if (status > 0) return i18n.t("sheets:wake.reasonStatus", { status });
+  return reason ? i18n.t("sheets:wake.reasonUnreachable") : "";
 }
 
 /** A doorbell's state in the app's words: on, broken (it stopped ringing), failing (it rings, but doesn't get through). */

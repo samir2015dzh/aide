@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/samir2015dzh/aide/internal/legacy"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,7 +53,13 @@ func (g *Gateway) createConnection(ctx context.Context, a *Authorization, acct A
 	}
 	now := g.cfg.Now()
 	name := label(c.Name)
-	signed, chain, err := g.cfg.Relay.IssueGrant(account, password, identity.MarshalPublicKey(key.Public()), name, g.issuer.String())
+	// The same app connected before: this connection takes the place of those (工单 #234), its grant says so.
+	earlier, err := g.db.ListConnections(ctx, ConnectionFilter{AccountID: acct.ID})
+	if err != nil {
+		return nil, err
+	}
+	replaces := replacedClients(earlier, c.ID, "", now)
+	signed, chain, err := g.cfg.Relay.IssueGrant(account, password, identity.MarshalPublicKey(key.Public()), name, g.issuer.String(), replaces...)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +85,68 @@ func (g *Gateway) createConnection(ctx context.Context, a *Authorization, acct A
 	g.replaceOlder(ctx, conn)
 	g.log.Info("mcp: connected", "connection", conn.ID, "client", c.ID, "grant", grant.GrantId)
 	return conn, nil
+}
+
+// replacedClients are the Aide client ids of an app's connections made
+// before at (the app's OAuth client, not self): each a key of its own, so a
+// client of its own, which a new connection of the app takes the place of
+// (工单 #234). Oldest first, each once.
+func replacedClients(conns []*Connection, app, self string, at time.Time) []string {
+	var older []*Connection
+	for _, o := range conns {
+		if o.ID != self && o.ClientID == app && o.CreatedAt.Before(at) {
+			older = append(older, o)
+		}
+	}
+	slices.SortFunc(older, func(a, b *Connection) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	var ids []string
+	for _, o := range older {
+		sg := &identityv1.Signed{}
+		g := &identityv1.Grant{}
+		if proto.Unmarshal(o.Grant, sg) != nil || identity.Unverified(sg, g) != nil || g.ClientId == "" || slices.Contains(ids, g.ClientId) {
+			continue
+		}
+		ids = append(ids, g.ClientId)
+	}
+	return ids
+}
+
+// linkReplaced has each live connection's grant say which of its app's
+// earlier connections it took the place of (工单 #234), for those made
+// before grants said so: their rooms on the machines were left under a
+// client that was revoked. Once, on a self-hosted relay (its server signs
+// the grants), as renameHosted.
+func (g *Gateway) linkReplaced(ctx context.Context) {
+	live, err := g.db.ListConnections(ctx, ConnectionFilter{States: []string{StateActive}})
+	if err != nil {
+		g.log.Warn("mcp: linking connections", "err", err)
+		return
+	}
+	for _, c := range live {
+		all, err := g.db.ListConnections(ctx, ConnectionFilter{AccountID: c.AccountID})
+		if err != nil {
+			continue
+		}
+		replaces := replacedClients(all, c.ClientID, c.ID, c.CreatedAt)
+		if len(replaces) == 0 {
+			continue
+		}
+		l := g.connLock(c.ID)
+		l.Lock()
+		if cur, err := g.db.GetConnection(ctx, c.ID); err == nil && cur != nil && cur.Live() {
+			signed, err := g.cfg.Relay.SetGrantReplaces(cur.GrantID, replaces)
+			if err == nil && signed != nil {
+				cur.Grant, _ = proto.Marshal(signed)
+				err = g.db.PutConnection(ctx, cur)
+				g.log.Info("mcp: connection takes the place of earlier ones", "connection", c.ID, "earlier", len(replaces))
+			}
+			if err != nil {
+				g.log.Warn("mcp: linking a connection", "connection", c.ID, "err", err)
+			}
+		}
+		l.Unlock()
+		g.dropPeer(c.ID) // its tunnels hold the old grant
+	}
 }
 
 // label names a connection for the owner: the app's name alone, "Claude",

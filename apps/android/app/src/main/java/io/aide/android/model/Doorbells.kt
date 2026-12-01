@@ -43,8 +43,10 @@ fun wakeReason(status: Int, reason: String, step: String = "", target: String = 
         status == 404 || status == 410 -> t("It answered $status: no such webhook, check the address", "对方回复 $status：没有这个 webhook，检查一下地址")
         status == 429 -> t("It is busy (429): try again in a while", "对方正忙（429）：过一会儿再试")
         status >= 500 -> t("It failed ($status): try again in a while", "对方出错了（$status）：过一会儿再试")
-        status == 0 && reason.isNotEmpty() -> t("Aide’s relay can’t reach this webhook", "Aide 的中继连不上这个 webhook")
-        else -> reason
+        // Any other answer, or none, or a step this app has no words for: in words, never the relay's English (工单 #235).
+        status > 0 -> t("It answered $status and didn’t take the ring: check the address and how it is set up", "对方回复 $status，没接下这次叫醒：检查一下地址和它那边的设置")
+        reason.isNotEmpty() || step.isNotEmpty() -> t("Aide’s relay can’t reach this webhook", "Aide 的中继连不上这个 webhook")
+        else -> ""
     }
 }
 
@@ -56,7 +58,13 @@ fun wakeProblemText(p: WakeProblem): String = when ("${p.field}.${p.code}") {
     "url.credentials_in_url" -> t("The address carries a user name or password: put the key in Authorization instead", "地址里带了用户名或密码：请把密钥放在 Authorization 里，不要写进网址")
     "signing_secret.invalid" -> t("The signing secret isn’t a Standard Webhooks secret: give it as whsec_ and its base64", "签名密钥格式不对：应为 whsec_ 加 base64")
     "authorization.invalid" -> t("The key isn’t one line: give the Authorization value exactly as the endpoint expects it", "密钥不是一行：请原样给出端点要求的 Authorization 值")
-    else -> p.message
+    // One this app has no words for: which part to check, never the relay's English (工单 #235).
+    else -> when (p.field) {
+        "url" -> t("Check the webhook address", "请检查 webhook 地址")
+        "signing_secret" -> t("Check the signing secret", "请检查签名密钥")
+        "authorization" -> t("Check the key (Authorization)", "请检查密钥（Authorization）")
+        else -> t("Check what was filled in", "请检查填写的内容")
+    }
 }
 
 /**

@@ -209,7 +209,7 @@ function ReconnectingBanner() {
       const res = await window.aide?.restartDaemon();
       if (res && !res.ok) setErr({ reason: res.reason, needsApproval: res.needsApproval, canOpenLogs: res.canOpenLogs });
     } catch (e) {
-      setErr({ reason: e instanceof Error ? e.message : String(e), canOpenLogs: true });
+      setErr({ reason: errorText(e), canOpenLogs: true }); // never the exception's own text (工单 #223, #235)
     } finally {
       setRestarting(false);
     }

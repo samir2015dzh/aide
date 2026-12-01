@@ -905,6 +905,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   );
 }
 
+/** A delivery's reason as the machine words it (Chinese, for now): not an error's own text from an older machine. */
+export function reasonInWords(reason: string): boolean {
+  return /\p{Script=Han}/u.test(reason);
+}
+
 /**
  * What became of the owner's message for a member, in words (工单 #71: sent → it took it → it answered); still not
  * taken a day on, that it may not arrive (工单 #160).
@@ -923,7 +928,9 @@ export function deliveryWords(t: TFunction<"common">, state: RoomDeliveryState, 
     case RoomDeliveryState.REFUSED:
     case RoomDeliveryState.FAILED:
     case RoomDeliveryState.SKIPPED: // 工单 #159: not answered in time at a round table, the reason says how long
-      return { text: reason, bad: true };
+      // The machine says it in words; a machine from before kept the error's own text ("c_… has no inbox yet"), which is
+      // not shown (工单 #235): what it means and what to do instead.
+      return { text: reasonInWords(reason) ? reason : t("bots.delivery.failedPlain", { name }), bad: true };
   }
   return { text: "", bad: false };
 }

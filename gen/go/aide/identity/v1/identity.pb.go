@@ -804,8 +804,15 @@ type Grant struct {
 	ClientCategory string `protobuf:"bytes,21,opt,name=client_category,json=clientCategory,proto3" json:"client_category,omitempty"`
 	// With "local": the machine it runs on ("" when not said).
 	ClientCategoryMachineId string `protobuf:"bytes,22,opt,name=client_category_machine_id,json=clientCategoryMachineId,proto3" json:"client_category_machine_id,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// The clients this one took the place of (工单 #234): the same app
+	// connected again through the MCP gateway, which made it a new key, so a
+	// new client id, and revoked the older connection. Every earlier one, the
+	// newest last. Machines move what was theirs (its rooms, its
+	// conversations with the owner) to this client. A label: it grants
+	// nothing.
+	ReplacesClientIds []string `protobuf:"bytes,23,rep,name=replaces_client_ids,json=replacesClientIds,proto3" json:"replaces_client_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Grant) Reset() {
@@ -983,6 +990,13 @@ func (x *Grant) GetClientCategoryMachineId() string {
 		return x.ClientCategoryMachineId
 	}
 	return ""
+}
+
+func (x *Grant) GetReplacesClientIds() []string {
+	if x != nil {
+		return x.ReplacesClientIds
+	}
+	return nil
 }
 
 // EraseOrder is the owner's order to erase Aide everywhere
@@ -3375,7 +3389,7 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"machine_id\x18\x02 \x01(\tR\tmachineId\x12,\n" +
 	"\x12machine_public_key\x18\x03 \x01(\fR\x10machinePublicKey\x127\n" +
 	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x12\"\n" +
-	"\rdevice_key_id\x18\x06 \x01(\tR\vdeviceKeyIdJ\x04\b\x04\x10\x05R\fmachine_name\"\xf9\x06\n" +
+	"\rdevice_key_id\x18\x06 \x01(\tR\vdeviceKeyIdJ\x04\b\x04\x10\x05R\fmachine_name\"\xa9\a\n" +
 	"\x05Grant\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x19\n" +
 	"\bgrant_id\x18\x02 \x01(\tR\agrantId\x12\x18\n" +
@@ -3402,7 +3416,8 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\fmachine_exec\x18\x13 \x01(\bR\vmachineExec\x12B\n" +
 	"\x0ffirst_issued_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstIssuedAt\x12'\n" +
 	"\x0fclient_category\x18\x15 \x01(\tR\x0eclientCategory\x12;\n" +
-	"\x1aclient_category_machine_id\x18\x16 \x01(\tR\x17clientCategoryMachineIdJ\x04\b\n" +
+	"\x1aclient_category_machine_id\x18\x16 \x01(\tR\x17clientCategoryMachineId\x12.\n" +
+	"\x13replaces_client_ids\x18\x17 \x03(\tR\x11replacesClientIdsJ\x04\b\n" +
 	"\x10\vR\x06preset\"\x8b\x01\n" +
 	"\n" +
 	"EraseOrder\x12\x19\n" +

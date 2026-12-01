@@ -1,0 +1,49 @@
+name: mac
+# The Mac app (工单 #232 P1) on a Mac, when what makes it changes: it packages (ad hoc, as releases are until a
+# Developer ID: release.yml mac-app), its programs run, its disk image mounts with the app in it, and a custom agent's
+# secret goes through the login keychain and back. macOS runners stay out of every other change's CI (CI-TRIM.md);
+# run it by hand for anything else.
+on:
+  pull_request:
+    paths:
+      - apps/desktop/scripts/package-mac.mjs
+      - apps/desktop/scripts/mac-icons.mjs
+      - apps/desktop/build/**
+      - apps/desktop/src/main/platform/mac.ts
+      - apps/desktop/src/main/updater.ts
+      - internal/machine/agentsecrets_darwin*.go
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: package (arm64, ad hoc)
+        run: VERSION=0.0.1-ci AIDE_ARCH=arm64 node apps/desktop/scripts/package-mac.mjs
+      - name: check the app and its disk image
+        run: |
+          app=dist/Aide-macos-arm64/Aide.app
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/Helpers/aided" version
+          "$app/Contents/Helpers/aide" --help >/dev/null
+          plutil -lint "$app/Contents/Library/LaunchAgents/com.aide.app.daemon.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Contents/Info.plist" | grep -qx aide
+          mnt=$(hdiutil attach -nobrowse -readonly dist/Aide-macos-arm64.dmg | awk -F'\t' '/\/Volumes\//{print $NF}')
+          test -d "$mnt/Aide.app" && test -L "$mnt/Applications"
+          hdiutil detach "$mnt"
+          grep -q '"currentRelease": "0.0.1-ci"' dist/RELEASES-darwin-arm64.json
+      - name: secrets through the keychain
+        run: AIDE_KEYCHAIN_TEST=1 go test ./internal/machine/ -run 'TestKeychainSecrets|Custom' -count=1

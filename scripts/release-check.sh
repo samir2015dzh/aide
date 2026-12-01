@@ -10,8 +10,9 @@
 #   scripts/release-check.sh <dir> <version, with or without v>
 #   RELEASE_PUBKEY_FILE  the public key (default scripts/release-pubkey.pem)
 #   RELEASE_APPS         the apps this release has (default win32-x64, the
-#                        fork's one desktop app: no Mac app, no Windows on Arm;
-#                        "android" adds the Android app's APK and feed)
+#                        fork's one desktop app: no Windows on Arm; "android"
+#                        adds the Android app's APK and feed; "darwin-arm64",
+#                        "darwin-x64" the Mac app's DMG, zip and feed, 工单 #232)
 set -eu
 DIR="${1:?usage: release-check.sh <dir> <version>}"
 VERSION="${2:?usage: release-check.sh <dir> <version>}"
@@ -60,6 +61,15 @@ for arch in arm64 x64; do
   grep -q "\"currentRelease\": \"$VERSION\"" "$feed" || fail "RELEASES-win32-$arch.json is not for $VERSION"
   grep -q "/releases/download/v$VERSION/Aide-windows-$arch.nupkg\"" "$feed" || fail "RELEASES-win32-$arch.json names another package"
   grep -q "\"sha256\": \"$($sum "$DIR/Aide-windows-$arch.nupkg" | cut -d' ' -f1)\"" "$feed" || fail "Aide-windows-$arch.nupkg is not the package RELEASES-win32-$arch.json names"
+done
+for arch in arm64 x64; do
+  has "darwin-$arch" || continue
+  feed="$DIR/RELEASES-darwin-$arch.json"
+  need "Aide-macos-$arch.dmg"
+  need "Aide-macos-$arch.zip"
+  need "RELEASES-darwin-$arch.json"
+  grep -q "\"currentRelease\": \"$VERSION\"" "$feed" || fail "RELEASES-darwin-$arch.json is not for $VERSION"
+  grep -q "/releases/download/v$VERSION/Aide-macos-$arch.zip\"" "$feed" || fail "RELEASES-darwin-$arch.json names another zip"
 done
 if has android; then
   apk="Aide-$VERSION.apk"

@@ -262,7 +262,8 @@ function AgentUpdateLine({ m, a }: { m: Machine; a: AgentStatus }) {
       )}
       {run.res && (
         <p className={run.res.succeeded ? "cg-ok" : "cg-err"} role={run.res.succeeded ? "status" : "alert"}>
-          {run.res.succeeded ? t("update.done", { version: run.res.version || "?" }) : t("update.failed", { reason: run.res.message })}
+          {/* The updater's own words ("exited with code 3") are not the sentence (工单 #235): its output below says the rest. */}
+          {run.res.succeeded ? t("update.done", { version: run.res.version || "?" }) : t("update.failedRun")}
         </p>
       )}
       {run.error && <p className="cg-err" role="alert">{t("update.failed", { reason: run.error })}</p>}

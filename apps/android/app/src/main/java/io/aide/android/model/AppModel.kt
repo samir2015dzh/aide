@@ -1108,9 +1108,23 @@ fun humanError(e: Throwable): String {
         // The phone's own connection to the core failing: its words are OkHttp's, not the core's.
         code == "unavailable" && transportRE.containsMatchIn(msg) -> unreachableText()
         msg.isEmpty() -> unexpectedText()
+        // The core's own words not for people (工单 #235): said as an error, the detail logged.
+        looksInternal(msg) -> {
+            runCatching { android.util.Log.w("aide", "core error: $code $msg") }
+            unexpectedText()
+        }
         else -> msg
     }
 }
+
+private val internalIdRE = Regex("""(?i)\b[cmgs]_[0-9a-z]{10,}\b""")
+private val systemRE = Regex("""(?i)dial tcp|i/o timeout|\bEOF\b|context deadline exceeded|context canceled|rpc error|panic:|goroutine \d|exit status \d|no such file or directory|connection refused|connection reset""")
+
+/**
+ * The core's own words that are not for people (工单 #235), as the desktop's looksInternal: an internal id (a client's,
+ * machine's, grant's, session's), a transport's or the system's error, a chain of wrapped Go errors.
+ */
+fun looksInternal(text: String): Boolean = internalIdRE.containsMatchIn(text) || systemRE.containsMatchIn(text) || text.split(": ").size > 3
 
 /** A failure this app words itself, for people (工单 #223): said as it is. */
 class UserError(message: String) : Exception(message)

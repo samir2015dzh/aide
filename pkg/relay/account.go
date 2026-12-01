@@ -553,7 +553,10 @@ func DefaultGrant(ownerID string, clientKey []byte, label string, now time.Time)
 // gateway, docs/mcp-gateway.md): as LogIn with an agent, for the right
 // account and password, with the grant's custodian and task visibility
 // set. It returns the signed grant and the root chain.
-func (s *Server) IssueGrant(account, password string, clientKey []byte, label, custodian string) (*identityv1.Signed, *identityv1.RootChain, error) {
+//
+// replaces are the clients of the same app's earlier connections, which
+// this one takes the place of (Grant.replaces_client_ids, 工单 #234).
+func (s *Server) IssueGrant(account, password string, clientKey []byte, label, custodian string, replaces ...string) (*identityv1.Signed, *identityv1.RootChain, error) {
 	owner := s.singleOwner()
 	if owner == "" {
 		return nil, nil, errf(connect.CodeFailedPrecondition, "this server is not set up yet")
@@ -583,6 +586,7 @@ func (s *Server) IssueGrant(account, password string, clientKey []byte, label, c
 	}
 	g := DefaultGrant(owner, clientKey, label, now)
 	g.Custodian = custodian
+	g.ReplacesClientIds = replaces
 	// An agent product reached through the gateway sees what is going on,
 	// as the owner chose for those when they were approved.
 	g.TaskVisibility = identityv1.TaskVisibility_TASK_VISIBILITY_ALL
@@ -638,6 +642,12 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 	}
 	g := proto.Clone(cur).(*identityv1.Grant)
 	g.ClientLabel = to
+	return s.resignGrant(t, owner, key, g)
+}
+
+// resignGrant signs g again as the next version of its grant, which
+// machines then hold it to.
+func (s *Server) resignGrant(t *tenant, owner string, key *identity.SoftwareKey, g *identityv1.Grant) (*identityv1.Signed, error) {
 	g.Version++
 	sg, err := identity.Sign(g, key)
 	if err != nil {
@@ -646,7 +656,46 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 	if err := s.store.PutGrant(owner, g, sg); err != nil {
 		return nil, err
 	}
-	return sg, s.applyRevocations(t, &identityv1.RevocationList{OwnerId: owner, MinGrantVersions: map[string]uint64{grantID: g.Version}})
+	return sg, s.applyRevocations(t, &identityv1.RevocationList{OwnerId: owner, MinGrantVersions: map[string]uint64{g.GrantId: g.Version}})
+}
+
+// SetGrantReplaces says of an agent whose key a server holds (IssueGrant)
+// which clients it took the place of (工单 #234): for a connection made
+// before its grant said so. Its grant is signed again by the server, that
+// alone changed. It returns the new grant, nil when it says so already.
+func (s *Server) SetGrantReplaces(grantID string, replaces []string) (*identityv1.Signed, error) {
+	owner := s.singleOwner()
+	if owner == "" {
+		return nil, errf(connect.CodeFailedPrecondition, "this server is not set up yet")
+	}
+	t, err := s.tenantFor(owner)
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.sqlite.ServerKey()
+	if err != nil || key == nil {
+		return nil, fmt.Errorf("the server's key: %v", err)
+	}
+	grants, err := s.store.Grants(owner)
+	if err != nil {
+		return nil, err
+	}
+	var cur *identityv1.Grant
+	for _, sg := range grants {
+		g := &identityv1.Grant{}
+		if identity.Unverified(sg, g) == nil && g.GrantId == grantID && (cur == nil || g.Version > cur.Version) {
+			cur = g
+		}
+	}
+	if cur == nil || cur.Custodian == "" {
+		return nil, errf(connect.CodeNotFound, "no agent with grant "+grantID+" whose key a server holds")
+	}
+	if slices.Equal(cur.ReplacesClientIds, replaces) {
+		return nil, nil
+	}
+	g := proto.Clone(cur).(*identityv1.Grant)
+	g.ReplacesClientIds = replaces
+	return s.resignGrant(t, owner, key, g)
 }
 
 // ---------------------------------------------------------------------------

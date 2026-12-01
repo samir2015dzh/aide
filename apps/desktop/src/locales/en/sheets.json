@@ -134,6 +134,8 @@
     "reasonBusy": "Bot is busy (429): try again shortly",
     "reasonFailed": "Request failed ({{status}}): try again shortly",
     "reasonUnreachable": "Aide’s relay can’t reach this webhook",
+    "reasonStatus": "It answered {{status}} and didn’t take the ring: check the address and how it is set up",
+    "problemOther": {"url": "Check the webhook address", "signing_secret": "Check the signing secret", "authorization": "Check the key (Authorization)", "any": "Check what was filled in"},
     "failing": "Not getting through",
     "approveTitle": "Approve {{name}}’s doorbell",
     "approveSub": "{{agent}} asks Aide to call this endpoint when messages wait for it. Check the address and the key’s fingerprint; once you approve, Aide’s relay rings it once to try, the way it will ring for messages.",

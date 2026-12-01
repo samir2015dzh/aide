@@ -1,5 +1,5 @@
 import { SessionStatus } from "@aide/proto/session";
-import { app, autoUpdater, BrowserWindow, net, powerMonitor } from "electron";
+import { app, autoUpdater, BrowserWindow, net, powerMonitor, shell } from "electron";
 import { createHash, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,6 +28,11 @@ const supported = app.isPackaged && (platform.token === "mac" || platform.instal
 /** The Windows feed's package: where, its SHA-256, and Squirrel's RELEASES line for it. */
 type WindowsPackage = { url: string; sha256: string; releases: string };
 let windowsPackage: WindowsPackage | undefined;
+/**
+ * A Mac release signed ad hoc (no Developer ID yet, 工单 #232 P1: the feed says signed: false): Squirrel.Mac cannot
+ * install it over this app, so it is not downloaded here; Download Update opens its disk image in the browser.
+ */
+let macDiskImage: string | undefined;
 let update: Update = { state: supported ? "idle" : "unsupported" };
 export const updateListeners = new Set<() => void>();
 const bundled = releaseCatalog(enNotes, zhNotes, __AIDE_RELEASE_VERSION__);
@@ -167,10 +172,12 @@ export async function check() {
     const feed = body ? JSON.parse(body) : { currentRelease: "" };
     if (typeof feed.currentRelease !== "string") throw new Error("Invalid update feed: currentRelease is missing");
     if (platform.token === "win") windowsPackage = feed.package;
+    const zip: unknown = feed.releases?.[0]?.updateTo?.url;
+    macDiskImage = platform.token === "mac" && feed.signed === false && typeof zip === "string" ? zip.replace(/\.zip$/, ".dmg") : undefined;
     const remoteNotes = feedNotes(feed.aideNotes);
     notes = [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
     prefs().checkedAt = Date.now();
-    const next = apply({ type: "feed", latest: feed.currentRelease, current: app.getVersion(), autoDownload: prefs().autoDownload });
+    const next = apply({ type: "feed", latest: feed.currentRelease, current: app.getVersion(), autoDownload: prefs().autoDownload && !macDiskImage });
     if (next.state !== "downloading") prefs().failures = 0;
     save();
     if (next.state === "downloading") startDownload();
@@ -226,6 +233,11 @@ async function downloadPackage(): Promise<string> {
 }
 export function download() {
   if (update.state !== "available") return;
+  // Not one this app can install (an ad hoc Mac release): its disk image, to install by hand; the state stays.
+  if (macDiskImage) {
+    void shell.openExternal(macDiskImage);
+    return;
+  }
   clearTimeout(timer);
   apply({ type: "download" });
   startDownload();

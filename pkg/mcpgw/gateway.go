@@ -262,6 +262,7 @@ func (g *Gateway) loop() {
 	g.recallActivity(context.Background())
 	if g.cfg.Relay.SingleOwner() != "" && g.lead() {
 		g.renameHosted(context.Background()) // once, on a self-hosted relay: its server signs the grants
+		g.linkReplaced(context.Background())
 	}
 	t := time.NewTicker(loopEvery)
 	defer t.Stop()

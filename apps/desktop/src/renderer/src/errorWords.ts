@@ -12,6 +12,16 @@ export type ErrorKind = { kind: "said"; text: string } | { kind: "unreachable" }
 
 const networkRE = /failed to fetch|networkerror|load failed|econnrefused|enotfound|socket hang up/i;
 
+/**
+ * aided's own words that are not for people (工单 #235): an internal id (a client's, machine's, grant's, session's),
+ * a transport's or the system's error, a chain of wrapped Go errors. Said as an error, its detail logged.
+ */
+const internalIdRE = /\b[cmgs]_[0-9a-z]{10,}\b/i;
+const systemRE = /dial tcp|i\/o timeout|\bEOF\b|context deadline exceeded|context canceled|rpc error|panic:|goroutine \d|exit status \d|no such file or directory|connection refused|connection reset/i;
+export function looksInternal(text: string): boolean {
+  return internalIdRE.test(text) || systemRE.test(text) || text.split(": ").length > 3;
+}
+
 export function errorKind(e: unknown): ErrorKind {
   if (e instanceof UserError) return { kind: "said", text: e.message };
   if (typeof e === "string") return { kind: "said", text: e };
@@ -19,6 +29,7 @@ export function errorKind(e: unknown): ErrorKind {
     // The transport failing (its words are the browser's, not aided's).
     if ((e.code === Code.Unknown || e.code === Code.Unavailable) && networkRE.test(e.rawMessage)) return { kind: "unreachable" };
     if (e.code === Code.Canceled) return { kind: "unexpected" };
+    if (looksInternal(e.rawMessage)) return { kind: "unexpected" };
     return { kind: "said", text: e.rawMessage };
   }
   return { kind: "unexpected" };
