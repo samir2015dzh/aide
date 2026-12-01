@@ -37,7 +37,7 @@ describe("machines", () => {
     expect(modelTitle("opus", claude.models)).toBe("Opus 5.5");
     // The default: the agent's own, named; the machine's default for it first.
     expect(defaultModelChoice(claude)).toEqual({ value: "claude-sonnet-5-5", title: "Sonnet 5.5", detail: "claude-sonnet-5-5", unknown: false });
-    expect(defaultModelChoice({ ...claude, defaults: { $typeName: "aide.identity.v1.AgentDefaults", agent: "claude", model: "opus", effort: "", speed: 0, mode: "" } })?.title).toBe("Opus 5.5");
+    expect(defaultModelChoice({ ...claude, defaults: { $typeName: "aide.identity.v1.AgentDefaults", agent: "claude", model: "opus", effort: "", speed: 0, mode: "", project: "" } })?.title).toBe("Opus 5.5");
     expect(defaultModelChoice(create(AgentStatusSchema, { name: "claude" }))).toBeUndefined();
     // What a conversation runs, as the list has it; one not there is shown too, first.
     expect(listedModel("claude-opus-5-5", claude.models)).toBe("opus");
@@ -55,7 +55,7 @@ describe("machines", () => {
       ["DeepSeek · deepseek-v4-flash", "deepseek/deepseek-v4-flash · DeepSeek · DeepSeek Account"],
       ["magpie · group/deepseek-v4.1", "magpie/group/deepseek-v4.1 · magpie"],
     ]);
-    expect(defaultModelChoice({ name: "deepseek", models: lines, own: { $typeName: "aide.identity.v1.AgentDefaults", agent: "", model: '["deepseek","deepseek-v4-flash"]', effort: "", speed: 0, mode: "" } })?.title).toBe("DeepSeek · deepseek-v4-flash");
+    expect(defaultModelChoice({ name: "deepseek", models: lines, own: { $typeName: "aide.identity.v1.AgentDefaults", agent: "", model: '["deepseek","deepseek-v4-flash"]', effort: "", speed: 0, mode: "", project: "" } })?.title).toBe("DeepSeek · deepseek-v4-flash");
   });
 
   test("platforms read as OS and architecture", () => {
