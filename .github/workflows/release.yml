@@ -142,6 +142,59 @@ jobs:
         run: apps/desktop/scripts/check-windows-setup.ps1 dist/Aide-windows-x64-setup.exe
       - shell: bash
         run: gh release upload "$TAG" dist/Aide-windows-${{ matrix.arch }}-setup.exe dist/Aide-windows-${{ matrix.arch }}.nupkg dist/RELEASES-win32-${{ matrix.arch }}.json dist/RELEASES-win32-${{ matrix.arch }}.json.sig dist/Aide.ico --clobber
+  # The Mac app (工单 #232 P1; docs/desktop-app.md §6.5, §6.7): Apple silicon and Intel (裁定第 5 条), each a DMG to
+  # install from and a zip with its feed to update from. Signed with a Developer ID and notarized when the secrets are
+  # there; until the owner has an Apple developer account (裁定记录（二）) they are not, and the app is signed ad hoc.
+  mac-app:
+    needs: notes
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-14
+    env:
+      HAS_MAC_CERT: ${{ secrets.MAC_CERT_P12 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: import the Developer ID
+        if: env.HAS_MAC_CERT == 'true'
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          umask 077
+          kc="$RUNNER_TEMP/sign.keychain-db"
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+      - name: build
+        env:
+          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+          MAC_NOTARIZE_KEY: ${{ secrets.MAC_NOTARIZE_KEY }}
+          MAC_NOTARIZE_KEY_ID: ${{ secrets.MAC_NOTARIZE_KEY_ID }}
+          MAC_NOTARIZE_ISSUER: ${{ secrets.MAC_NOTARIZE_ISSUER }}
+        run: |
+          umask 077
+          if [ -n "$MAC_NOTARIZE_KEY" ]; then
+            printf '%s\n' "$MAC_NOTARIZE_KEY" > "$RUNNER_TEMP/notarize.p8"
+            export MAC_NOTARIZE_KEY_FILE="$RUNNER_TEMP/notarize.p8"
+          fi
+          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} node apps/desktop/scripts/package-mac.mjs
+          rm -f "$RUNNER_TEMP/notarize.p8"
+      - run: gh release upload "$TAG" dist/Aide-macos-${{ matrix.arch }}.dmg dist/Aide-macos-${{ matrix.arch }}.zip dist/RELEASES-darwin-${{ matrix.arch }}.json --clobber
   # The Android app: a debug build signed with the app's own key (apps/android/scripts/build.sh;
   # docs/android-app.md §6.1), its unit tests run first; and its update feed, signed with the
   # release key as the Windows app's is, which the app reads from the latest release (§6.2).
@@ -203,7 +256,7 @@ jobs:
       - run: gh release upload "$TAG" apps/android/build/Aide-${TAG#v}.apk apps/android/build/RELEASES-android.json apps/android/build/RELEASES-android.json.sig --clobber
   # Every file there and right, then a prerelease.
   publish:
-    needs: [binaries, relay-image, windows-app, android]
+    needs: [binaries, relay-image, windows-app, mac-app, android]
     # The jobs not asked for are skipped, not failed.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
@@ -211,7 +264,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: check the draft's files
         env:
-          RELEASE_APPS: win32-x64 android
+          RELEASE_APPS: win32-x64 darwin-arm64 darwin-x64 android
         run: |
           gh release download "$TAG" --dir "$RUNNER_TEMP/release"
           ./scripts/release-check.sh "$RUNNER_TEMP/release" "$TAG"

@@ -19,6 +19,12 @@ for os in linux; do
     done
   done
 done
+# The Mac's (工单 #232 P1): the agents' CLI for install.sh --cli; the app carries its own aided and aide.
+for arch in arm64 amd64; do
+  for cmd in aided aide; do
+    GOOS=darwin GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/$cmd-darwin-$arch" "./cmd/$cmd"
+  done
+done
 for arch in arm64 amd64; do
   for cmd in aided aide; do
     GOOS=windows GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/$cmd-windows-$arch.exe" "./cmd/$cmd"

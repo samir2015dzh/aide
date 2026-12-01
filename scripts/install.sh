@@ -42,7 +42,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$(uname -s)" in
-  Darwin) die "this Aide has no macOS build: install it on Linux, or the Windows app" ;;
+  # A Mac runs as a machine through the Aide app (its LaunchAgent); here, the agents' CLI alone (工单 #232 P1).
+  Darwin) [ "$MODE" = cli ] || die "on a Mac, install the Aide app (Aide-macos-<arch>.dmg) to make it a machine; this script installs the agents' CLI with --cli"
+          OS=darwin ;;
   Linux) OS=linux ;;
   *) die "unsupported OS $(uname -s)" ;;
 esac
