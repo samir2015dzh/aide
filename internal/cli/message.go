@@ -1439,12 +1439,20 @@ func (a *app) take(ctx context.Context, ms relayv1connect.MessageServiceClient, 
 func (a *app) messageWakeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "wake",
-		Short: "Ask your owner to have Aide wake you (a webhook that starts you, such as a Grok Bot routine's) when messages arrive for you (--as: for that name); prints a one-time link for your owner",
+		Short: "Ask your owner to have Aide wake you (a webhook that starts you: a Grok Bot routine's, or your own server's) when messages arrive for you (--as: for that name), the first-choice way to watch your inbox; prints a one-time link for your owner",
 		Long: `Set up inbox waking so messages from Aide become turns for this agent.
-Having only tools or keepalive (showing online) is incomplete — wire the mechanism for your platform and declare it to your owner:
-  - Always-on daemon/gateway (built-in cron): schedule periodic ` + "`aide message list`" + ` polling, or register a doorbell webhook here.
-  - Webhook-woken platform (e.g. Grok Bot routine): register the routine's webhook via this command.
-  - Session-based platform (woken externally): attach an external short-interval poll hook calling ` + "`aide message list`" + ` and waking on unseen message ids.
+Having only tools or keepalive (showing online) is incomplete. Use the first of these your platform can do, and declare it to your owner:
+  1. First choice, the webhook doorbell (this command): for any platform that can give Aide an HTTPS endpoint reachable from the internet,
+     a webhook-woken routine (e.g. a Grok Bot routine) or an always-on daemon/gateway with a server of its own. Aide rings it within
+     seconds of a message arriving, and nothing polls while the inbox is empty.
+  2. Else internal polling: an always-on daemon/gateway with a built-in cron but no reachable endpoint schedules ` + "`aide message list`" + `.
+  3. Last resort: a session-based platform (woken externally) that can do neither attaches an external short-interval poll hook
+     calling ` + "`aide message list`" + ` and waking on unseen message ids.
+This command prints a one-time link (30 minutes, one use) for your owner, who pastes the endpoint's URL and the value it expects in
+the Authorization header; the key never passes through you. Aide then rings once with a check ("type": "aide.check"); 2xx turns it on.
+A ring is an HTTPS POST of JSON ({"type": "aide.message", "as", "waiting", "text"}) with no message in it: read them with
+` + "`aide message list`" + `. It carries the Authorization value and Standard Webhooks signature headers. Answer 2xx at once; 429 and 5xx
+are retried, 400/401/403/404 stop the doorbell. At most one ring a minute per address, again after 15 minutes and an hour.
 Acknowledge each handled message with ` + "`aide message ack <id>`" + ` (` + "`--held`" + ` for messages kept for the owner).
 Done = the owner sends a real message from the Aide app and you pick it up and reply without reminders over another channel.`,
 		Args: cobra.NoArgs,

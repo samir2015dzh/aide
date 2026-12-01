@@ -789,15 +789,23 @@ both pieces:
 1. **Keepalive**: keep an MCP session open and ping periodically inside that
    session to stay online; stateless one-off tool calls cannot sustain online
    status.
-2. **Inbox watching (by platform class)** — the agent must explicitly state
-   which mechanism it wired:
-   - **Always-on daemon/gateway** (built-in scheduler/cron): schedule periodic
-     `message_list` checks, or register a doorbell webhook via `message_wake`.
-   - **Webhook-woken platform** (e.g. Grok Bot routine): create the webhook
-     routine and register it via `message_wake`.
-   - **Session-based platform** (woken externally): attach an external
-     short-interval poll hook calling `message_list` and waking the agent on
-     unseen message ids.
+2. **Inbox watching, in order of preference (工单 #227, owner ruling
+   2026-12-01; replaces #122's unranked list)** — the agent uses the first its
+   platform can do and states explicitly which one it wired:
+   - **First choice, the webhook doorbell** (`message_wake`): any platform that
+     can give Aide an HTTPS endpoint reachable from the internet — a
+     webhook-woken routine (e.g. a Grok Bot routine) or an always-on
+     daemon/gateway with a server of its own. Aide rings it within seconds of
+     a message arriving, and nothing polls while the inbox is empty. Setup and
+     what the endpoint receives and must answer: `message_wake`'s description
+     and [agent-names.md §7](agent-names.md).
+   - **Second choice, internal polling**: an always-on daemon/gateway with a
+     built-in scheduler/cron but no reachable endpoint schedules short-interval
+     `message_list` checks of its own.
+   - **Last resort, an external poll hook**: only for a session-based platform
+     (woken externally) that can neither be woken by a webhook nor schedule
+     tasks: attach an external short-interval poll hook calling
+     `message_list` and waking the agent on unseen message ids.
    Each handled message must be acknowledged with `message_ack` (`held=true`
    when kept aside for the owner). Tools only, or keepalive without inbox
    watching, counts as incomplete setup.

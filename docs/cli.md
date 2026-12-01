@@ -44,7 +44,7 @@ aide automation enable 早报       # runs at its next time, on the machine's ow
 aide work --days 7                # what the coding agents did over the last 7 days (default: today): sessions, turns, tokens, time, by agent and by who sent the work
 aide message list --wait         # your inbox: news of your sessions, messages from the owner's other agents
 aide --as "Tech Demos" session start --project web --prompt "…"   # several bots share this agent? each passes its own name: its news and replies come back to it alone
-aide --as "Tech Demos" message wake   # started by a webhook (a Grok Bot routine)? a one-time link for your owner, who pastes its URL and key: then Aide wakes you when messages arrive
+aide --as "Tech Demos" message wake   # the first-choice way to watch your inbox, for anything with a reachable HTTPS webhook (a Grok Bot routine, your own server): a one-time link for your owner, who pastes its URL and key; then Aide wakes you within seconds when messages arrive
 aide message ack msg_xxx         # handled: it leaves the inbox
 aide message send --to "Grok Bot" --message "PR #143 is ready"   # to another of the owner's agents (message contacts lists them)
 aide message send --to s_xxx --workspace-request wr_xxx --status approved --message "Low risk: approved"   # a managed workspace's coordinator answers a request (docs/workspace-requests.md)

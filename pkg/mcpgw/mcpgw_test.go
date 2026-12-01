@@ -916,4 +916,23 @@ func TestOnboardingChecklist122(t *testing.T) {
 		"Keepalive", "Inbox watching", "message_list", "message_wake", "message_ack", "held=true", "real message")
 	check("consent zh", zhText["connectedBody"],
 		"保活", "信箱盯守", "message_list", "message_wake", "message_ack", "held=true", "真实消息")
+	// 工单 #227: the webhook doorbell first, polling after, an external hook last; and message_wake says how, in full.
+	inOrder := func(name, text string, words ...string) {
+		t.Helper()
+		at := -1
+		for _, w := range words {
+			i := strings.Index(text, w)
+			if i <= at {
+				t.Errorf("%s: %q not after %q", name, w, words)
+			}
+			at = i
+		}
+	}
+	inOrder("server instructions", instructions, "First choice, the webhook doorbell", "Second choice, internal polling", "Last resort, an external poll hook")
+	inOrder("message_wake", wakeDescription, "first-choice", "internal periodic message_list polling", "external short-interval poll hook")
+	check("message_wake", wakeDescription,
+		"HTTPS endpoint reachable", "one-time link", "Authorization", "never passes through you", "aide.message", "aide.check",
+		"webhook-signature", "2xx", "429", "stop the doorbell", "at most once a minute")
+	inOrder("consent en", enText["connectedBody"], "first choice, a webhook doorbell", "internal cron", "last resort")
+	inOrder("consent zh", zhText["connectedBody"], "首选 webhook 门铃", "次选", "末选")
 }

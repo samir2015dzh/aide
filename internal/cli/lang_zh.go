@@ -34,7 +34,7 @@ var helpZH = map[string]helpText{
 	"aide message list":       {short: "显示等你处理的消息（--as：给该名字的；否则给本 agent 自己的），旧的在前；确认（message ack）之前一直保留"},
 	"aide message send":       {short: "写信给属主的某个 agent 或某个会话：给会话传话的唯一方式"},
 	"aide message status":     {short: "你发出的消息怎么样了：等待、已取走、已交付、已处理、已回复、待放行、被拒、过期或未知"},
-	"aide message wake":       {short: "请属主让 Aide 在有消息时唤醒你（例如 Grok Bot 例程的 webhook）；打印一个一次性链接给属主"},
+	"aide message wake":       {short: "请属主让 Aide 在有消息时唤醒你（Grok Bot 例程或你自己服务的 webhook），这是盯守信箱的首选方式；打印一个一次性链接给属主"},
 	"aide message watch":      {short: "在 Claude Code 对话运行期间，把发给它的消息随到随投进它的收件 socket"},
 	"aide project":            {short: "本客户端可以工作的项目，写作 机器/项目"},
 	"aide project list":       {short: "列出本客户端可以工作的项目（机器/项目），及在那里可运行的编码 agent"},
