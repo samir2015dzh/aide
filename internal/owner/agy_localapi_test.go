@@ -14,6 +14,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/local/v1/localv1connect"
+	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/agyapp"
 	"github.com/samir2015dzh/aide/internal/agyapp/agyfixture"
@@ -185,6 +186,33 @@ func exerciseLocalAntigravitySuite(
 		Enabled:   true,
 	}); err != nil {
 		t.Fatalf("SetAgentKickoffPack: %v", err)
+	}
+	// SetAgentQuotaWarmup (#222): kept on the machine, shown in its status;
+	// a bad time refused.
+	if _, err := cli.SetAgentQuotaWarmup(ctx, &localv1.SetAgentQuotaWarmupRequest{
+		MachineId: machineID, Agent: "antigravity", Enabled: true, OnReset: true, DailyTimes: []string{"07:30"},
+	}); err != nil {
+		t.Fatalf("SetAgentQuotaWarmup: %v", err)
+	}
+	if _, err := cli.SetAgentQuotaWarmup(ctx, &localv1.SetAgentQuotaWarmupRequest{
+		MachineId: machineID, Agent: "antigravity", Enabled: true, DailyTimes: []string{"25:00"},
+	}); err == nil {
+		t.Fatal("SetAgentQuotaWarmup took 25:00")
+	}
+	ms, err := cli.ListMachines(ctx, &localv1.ListMachinesRequest{})
+	if err != nil {
+		t.Fatalf("ListMachines: %v", err)
+	}
+	var qw *machinev1.QuotaWarmup
+	for _, m := range ms.Machines {
+		for _, a := range m.GetStatus().GetAgents() {
+			if a.Name == "antigravity" {
+				qw = a.QuotaWarmup
+			}
+		}
+	}
+	if !qw.GetEnabled() || !qw.GetOnReset() || len(qw.GetDailyTimes()) != 1 || qw.GetDailyTimes()[0] != "07:30" {
+		t.Fatalf("its quota warm-up in status: %+v", qw)
 	}
 	beforeCodex := codexProbe.count()
 	if _, err := cli.CheckAgents(ctx, &localv1.CheckAgentsRequest{

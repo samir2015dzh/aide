@@ -24,8 +24,10 @@ test("Claude Code's settings: what it can use, its kind changed and back, rename
   await expect(settings.getByRole("region", { name: "能用什么" })).not.toContainText("项目");
   await expect(settings.getByRole("region", { name: "项目", exact: true })).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改能用的范围" })).toBeVisible();
-  // What a grant has and it hasn't is not there: no expiry, no exec switch.
-  await expect(settings.getByRole("switch")).toHaveCount(0);
+  // What a grant has and it hasn't is not there: no expiry, no exec switch. Its one switch is its own automatic quota
+  // warm-up (工单 #222).
+  await expect(settings.getByRole("switch")).toHaveCount(1);
+  await expect(settings.getByRole("switch", { name: "自动预热" })).toBeVisible();
   await snap(page, "agentsettings-claude");
 
   // Its kind: filed personal, it moves to the personal agents; back to told from what it is, it returns.

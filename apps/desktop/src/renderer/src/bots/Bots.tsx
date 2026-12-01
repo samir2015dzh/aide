@@ -23,6 +23,7 @@ import { Picker, type PickerOption } from "../Picker";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
+import { UserError } from "../errorWords";
 import { confirmDelete } from "../Sidebar";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./Composer";
 import { ComposerTelemetry } from "./ComposerTelemetry";
@@ -484,6 +485,8 @@ function useConvList() {
       document.removeEventListener("keydown", esc);
     };
   }, [listOpen]);
+  // ↑/↓ through its rows, from the list or from its button while it is open: the list takes focus whether or not it
+  // scrolls (工单 #224: folded, a short list is no scroller, which alone would have taken it).
   const onFlyoutKey = (e: ReactKeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const items = [...(flyoutRef.current?.querySelectorAll<HTMLElement>(".conv-main, .bot-work, .conv-group:not(.static)") ?? [])];
@@ -525,6 +528,8 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const attach = useAttachments();
   const [showArchived, setShowArchived] = useState(false);
+  // 别的 Agent 派给它的: folded as the archived are, its count on it (工单 #224), not a list that only grows.
+  const [showOthers, setShowOthers] = useState(false);
   const { open: listOpen, setOpen: setListOpen, flyout, flyoutRef, btnRef: allBtnRef, close: closeList, onKey: onFlyoutKey } = useConvList();
   // How deleting an archived conversation went, said in the list it was deleted from (工单 #199), until it closes.
   const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string } | null>(null);
@@ -730,6 +735,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           aria-expanded={listOpen}
           aria-haspopup="dialog"
           onClick={toggleList}
+          onKeyDown={(e) => listOpen && onFlyoutKey(e)}
         >
           {listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}
         </button>
@@ -740,7 +746,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       </div>
       {b.agent === "antigravity" && <AgySearchBox b={b} onPicked={() => setListOpen(false)} />}
       {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
+        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
             <span>{listedConvs > 0 ? t("bots.allConvsCount", { count: listedConvs }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>
@@ -764,8 +770,13 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
                 {listNote.text}
               </div>
             )}
-            {convs.others.length > 0 && <div className="conv-group static">{t("conv.others")}</div>}
-            {convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
+            {convs.others.length > 0 && (
+              <button className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
+                {t("conv.othersGroup", { count: convs.others.length })}
+                <Icon name="caret" className={`sm ${showOthers ? "" : "shut"}`} />
+              </button>
+            )}
+            {showOthers && convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
             <OwnSessions b={b} m={m} />
           </div>
         </div>
@@ -1050,7 +1061,7 @@ function DirectChat({ b }: { b: Bot }) {
     setPut((p) => ({ ...p, [r.roomId]: on ? "archived" : "open" }));
     try {
       const res = await local.updateRoom({ machineId: r.hostMachineId, room: { roomId: r.roomId, archived: on } });
-      if (res.archived !== on) throw new Error(t("rooms.archiveNeedsUpdate")); // a host from before 工单 #202
+      if (res.archived !== on) throw new UserError(t("rooms.archiveNeedsUpdate")); // a host from before 工单 #202
       if (on) {
         st.show(t("conv.archived", { title }), () => void archiveRoom(r, false));
         leave(r.roomId);
@@ -1131,6 +1142,7 @@ function DirectChat({ b }: { b: Bot }) {
             aria-expanded={listOpen}
             aria-haspopup="dialog"
             onClick={() => setListOpen((v) => !v)}
+            onKeyDown={(e) => listOpen && onFlyoutKey(e)}
           >
             {openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}
           </button>
@@ -1146,7 +1158,7 @@ function DirectChat({ b }: { b: Bot }) {
         </div>
       </div>
       {flyout.shown && (
-        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} onKeyDown={onFlyoutKey}>
+        <div ref={flyoutRef} className={`conv-flyout ${flyout.leaving ? "leaving" : ""}`} inert={flyout.leaving} role="dialog" aria-label={t("bots.allConvs")} tabIndex={-1} onKeyDown={onFlyoutKey}>
           <div className="conv-flyout-h">
             <span>{openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}</span>
             <button className="tb" aria-label={t("bots.closeList")} onClick={closeList}>

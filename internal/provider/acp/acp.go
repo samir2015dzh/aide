@@ -521,7 +521,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		gate: spec.Gate, origGate: origGate, workDir: spec.WorkDir, startMode: startMode, ctx: ctx,
 		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
 		sessionAllowed: map[string]bool{}, perms: map[string]pendingPerm{},
-		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets}
+		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env}
 	s.SetAutoAllow(spec.ACPAutoAllow)
 	if p.Name() == "antigravity" {
 		key := modelContext(bin, spec.Env)
@@ -1115,7 +1115,11 @@ type pendingPerm struct {
 }
 
 type session struct {
-	name      string
+	name string
+	// ephemeral, env: a one-off turn (工单 #222) Antigravity is made to
+	// forget as it closes, in the folder env names.
+	ephemeral bool
+	env       []string
 	proc      *provider.Proc
 	events    chan provider.Event
 	gate      provider.Gate
@@ -1534,6 +1538,9 @@ func (s *session) Close() error {
 		cancel()
 	}
 	s.proc.Stop(3 * time.Second)
+	if s.ephemeral && s.name == "antigravity" && s.sessionID != "" {
+		forgetACPSession(s.env, s.sessionID)
+	}
 	return nil
 }
 

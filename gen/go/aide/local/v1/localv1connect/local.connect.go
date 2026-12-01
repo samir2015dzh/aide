@@ -112,6 +112,9 @@ const (
 	// LocalServiceSetAgentKickoffPackProcedure is the fully-qualified name of the LocalService's
 	// SetAgentKickoffPack RPC.
 	LocalServiceSetAgentKickoffPackProcedure = "/aide.local.v1.LocalService/SetAgentKickoffPack"
+	// LocalServiceSetAgentQuotaWarmupProcedure is the fully-qualified name of the LocalService's
+	// SetAgentQuotaWarmup RPC.
+	LocalServiceSetAgentQuotaWarmupProcedure = "/aide.local.v1.LocalService/SetAgentQuotaWarmup"
 	// LocalServiceListMachineReposProcedure is the fully-qualified name of the LocalService's
 	// ListMachineRepos RPC.
 	LocalServiceListMachineReposProcedure = "/aide.local.v1.LocalService/ListMachineRepos"
@@ -488,6 +491,8 @@ type LocalServiceClient interface {
 	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
 	// Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
 	SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error)
+	// A coding agent's automatic quota warm-up (工单 #222).
+	SetAgentQuotaWarmup(context.Context, *v1.SetAgentQuotaWarmupRequest) (*v1.SetAgentQuotaWarmupResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -894,6 +899,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceSetAgentKickoffPackProcedure,
 			connect.WithSchema(localServiceMethods.ByName("SetAgentKickoffPack")),
+			connect.WithClientOptions(opts...),
+		),
+		setAgentQuotaWarmup: connect.NewClient[v1.SetAgentQuotaWarmupRequest, v1.SetAgentQuotaWarmupResponse](
+			httpClient,
+			baseURL+LocalServiceSetAgentQuotaWarmupProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetAgentQuotaWarmup")),
 			connect.WithClientOptions(opts...),
 		),
 		listMachineRepos: connect.NewClient[v1.ListMachineReposRequest, v1.ListMachineReposResponse](
@@ -1548,6 +1559,7 @@ type localServiceClient struct {
 	setAgentCategory               *connect.Client[v1.SetAgentCategoryRequest, v1.SetAgentCategoryResponse]
 	setAgentClientName             *connect.Client[v1.SetAgentClientNameRequest, v1.SetAgentClientNameResponse]
 	setAgentKickoffPack            *connect.Client[v1.SetAgentKickoffPackRequest, v1.SetAgentKickoffPackResponse]
+	setAgentQuotaWarmup            *connect.Client[v1.SetAgentQuotaWarmupRequest, v1.SetAgentQuotaWarmupResponse]
 	listMachineRepos               *connect.Client[v1.ListMachineReposRequest, v1.ListMachineReposResponse]
 	listMachineFolders             *connect.Client[v1.ListMachineFoldersRequest, v11.ListFoldersResponse]
 	testMachineAgent               *connect.Client[v1.TestMachineAgentRequest, v11.TestAgentResponse]
@@ -1904,6 +1916,15 @@ func (c *localServiceClient) SetAgentClientName(ctx context.Context, req *v1.Set
 // SetAgentKickoffPack calls aide.local.v1.LocalService.SetAgentKickoffPack.
 func (c *localServiceClient) SetAgentKickoffPack(ctx context.Context, req *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error) {
 	response, err := c.setAgentKickoffPack.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetAgentQuotaWarmup calls aide.local.v1.LocalService.SetAgentQuotaWarmup.
+func (c *localServiceClient) SetAgentQuotaWarmup(ctx context.Context, req *v1.SetAgentQuotaWarmupRequest) (*v1.SetAgentQuotaWarmupResponse, error) {
+	response, err := c.setAgentQuotaWarmup.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2903,6 +2924,8 @@ type LocalServiceHandler interface {
 	SetAgentClientName(context.Context, *v1.SetAgentClientNameRequest) (*v1.SetAgentClientNameResponse, error)
 	// Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
 	SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error)
+	// A coding agent's automatic quota warm-up (工单 #222).
+	SetAgentQuotaWarmup(context.Context, *v1.SetAgentQuotaWarmupRequest) (*v1.SetAgentQuotaWarmupResponse, error)
 	// A machine's git repositories under its home folder, for Add a Project.
 	ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error)
 	// The folders in one of a machine's folders, for Add a Project.
@@ -3305,6 +3328,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetAgentKickoffPackProcedure,
 		svc.SetAgentKickoffPack,
 		connect.WithSchema(localServiceMethods.ByName("SetAgentKickoffPack")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetAgentQuotaWarmupHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetAgentQuotaWarmupProcedure,
+		svc.SetAgentQuotaWarmup,
+		connect.WithSchema(localServiceMethods.ByName("SetAgentQuotaWarmup")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListMachineReposHandler := connect.NewUnaryHandlerSimple(
@@ -3985,6 +4014,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceSetAgentClientNameHandler.ServeHTTP(w, r)
 		case LocalServiceSetAgentKickoffPackProcedure:
 			localServiceSetAgentKickoffPackHandler.ServeHTTP(w, r)
+		case LocalServiceSetAgentQuotaWarmupProcedure:
+			localServiceSetAgentQuotaWarmupHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineReposProcedure:
 			localServiceListMachineReposHandler.ServeHTTP(w, r)
 		case LocalServiceListMachineFoldersProcedure:
@@ -4314,6 +4345,10 @@ func (UnimplementedLocalServiceHandler) SetAgentClientName(context.Context, *v1.
 
 func (UnimplementedLocalServiceHandler) SetAgentKickoffPack(context.Context, *v1.SetAgentKickoffPackRequest) (*v1.SetAgentKickoffPackResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentKickoffPack is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetAgentQuotaWarmup(context.Context, *v1.SetAgentQuotaWarmupRequest) (*v1.SetAgentQuotaWarmupResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetAgentQuotaWarmup is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListMachineRepos(context.Context, *v1.ListMachineReposRequest) (*v1.ListMachineReposResponse, error) {

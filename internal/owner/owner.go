@@ -1366,7 +1366,8 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 		*identityv1.AdminCommand_SetAgentDefaults, *identityv1.AdminCommand_SetAgentHidden, *identityv1.AdminCommand_SetAgentPaused,
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
 		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
-		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow:
+		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow,
+		*identityv1.AdminCommand_SetAgentQuotaWarmup:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -2589,6 +2590,15 @@ func (o *Owner) SetAgentClientName(ctx context.Context, machineID, agent, name s
 func (o *Owner) SetAgentKickoffPack(ctx context.Context, machineID, agent string, enabled bool) error {
 	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_SetAgentKickoffPack{SetAgentKickoffPack: &identityv1.SetAgentKickoffPack{Agent: agent, Enabled: enabled}}
+	})
+	return err
+}
+
+// SetAgentQuotaWarmup sets a coding agent's automatic quota warm-up on a
+// machine (工单 #222): a setting, as its defaults are.
+func (o *Owner) SetAgentQuotaWarmup(ctx context.Context, machineID string, w *identityv1.SetAgentQuotaWarmup) error {
+	_, err := o.admin(ctx, machineID, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_SetAgentQuotaWarmup{SetAgentQuotaWarmup: w}
 	})
 	return err
 }

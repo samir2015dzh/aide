@@ -93,6 +93,8 @@ service LocalService {
   rpc SetAgentClientName(SetAgentClientNameRequest) returns (SetAgentClientNameResponse);
   // Startup workspace snapshot and behavior guidance pack toggle (工单 #209).
   rpc SetAgentKickoffPack(SetAgentKickoffPackRequest) returns (SetAgentKickoffPackResponse);
+  // A coding agent's automatic quota warm-up (工单 #222).
+  rpc SetAgentQuotaWarmup(SetAgentQuotaWarmupRequest) returns (SetAgentQuotaWarmupResponse);
   // A machine's git repositories under its home folder, for Add a Project.
   rpc ListMachineRepos(ListMachineReposRequest) returns (ListMachineReposResponse);
   // The folders in one of a machine's folders, for Add a Project.
@@ -836,6 +838,16 @@ message SetAgentKickoffPackRequest {
 }
 
 message SetAgentKickoffPackResponse {}
+
+message SetAgentQuotaWarmupRequest {
+  string machine_id = 1;
+  string agent = 2;
+  bool enabled = 3;
+  bool on_reset = 4;
+  repeated string daily_times = 5;
+}
+
+message SetAgentQuotaWarmupResponse {}
 
 message CheckAgentsResponse {}
 

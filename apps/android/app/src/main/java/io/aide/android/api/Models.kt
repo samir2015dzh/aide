@@ -124,7 +124,38 @@ data class AgentStatus(
     /** Startup workspace snapshot & behavior guidance pack toggle and prompt text (工单 #209). */
     val kickoffPack: Boolean = false,
     val kickoffGuidance: String = "",
+    /** Its automatic quota warm-up (工单 #222); null for an agent that has none. */
+    val quotaWarmup: QuotaWarmup? = null,
 )
+
+/** machine.v1.QuotaWarmup (工单 #222): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and what it sent. */
+@Serializable
+data class QuotaWarmup(
+    val enabled: Boolean = false,
+    val onReset: Boolean = false,
+    val dailyTimes: List<String> = emptyList(),
+    val state: String = "",
+    val detail: String = "",
+    val nextResetAt: String = "",
+    val records: List<QuotaWarmupRecord> = emptyList(),
+)
+
+@Serializable
+data class QuotaWarmupRecord(
+    val at: String = "",
+    val trigger: String = "",
+    val windows: List<String> = emptyList(),
+    val windowResetAt: String = "",
+    val model: String = "",
+    @Serializable(with = Int64::class) val inputTokens: Long = 0,
+    @Serializable(with = Int64::class) val outputTokens: Long = 0,
+    val costUsd: Double = 0.0,
+    val ok: Boolean = false,
+    val error: String = "",
+    val millis: Int = 0,
+)
+
+@Serializable data class SetAgentQuotaWarmupRequest(val machineId: String, val agent: String, val enabled: Boolean = false, val onReset: Boolean = false, val dailyTimes: List<String> = emptyList())
 
 @Serializable
 data class AgentCapabilities(

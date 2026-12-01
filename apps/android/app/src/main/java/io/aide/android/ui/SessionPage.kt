@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.unit.sp
 import io.aide.android.api.AttachmentInfo
+import io.aide.android.model.humanError
 import io.aide.android.model.AttachKind
 import io.aide.android.model.PendingFile
 import io.aide.android.model.replyPictures
@@ -180,7 +181,7 @@ fun SessionPage(
             try {
                 statsData = model.api?.getSessionStats(sid)
             } catch (e: ApiError) {
-                statsError = e.message.ifEmpty { e.code }
+                statsError = humanError(e)
             } finally {
                 statsLoading = false
             }
@@ -355,7 +356,7 @@ fun SessionPage(
                                     model.say(t("Rescued in a new session", "已在新会话中救援恢复"))
                                     open(rescued.sessionId)
                                 },
-                                { e -> model.say(e.message.orEmpty()) },
+                                { e -> model.say(humanError(e)) },
                             )
                         }
                     }) else null
@@ -373,7 +374,7 @@ fun SessionPage(
                                             scope.launch {
                                                 model.forkSession(s, turn = userTurn, prompt = "", shareWorkspace = shareWs).fold(
                                                     { forked -> open(forked.sessionId) },
-                                                    { e -> model.say(e.message.orEmpty()) },
+                                                    { e -> model.say(humanError(e)) },
                                                 )
                                             }
                                         }) else null,
@@ -381,7 +382,7 @@ fun SessionPage(
                                             scope.launch {
                                                 model.forkSession(s, turn = (userTurn - 1).coerceAtLeast(0), prompt = edited, shareWorkspace = shareWs).fold(
                                                     { forked -> open(forked.sessionId) },
-                                                    { e -> model.say(e.message.orEmpty()) },
+                                                    { e -> model.say(humanError(e)) },
                                                 )
                                             }
                                         }) else null,
@@ -634,7 +635,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                     text = ""; attach.clear(); key = UUID.randomUUID().toString(); state = ComposerState.Idle
                     model.say(t("Started follow-on session with new parameters", "已按新参数开启接续会话"))
                     open(n.sessionId)
-                }, { e -> state = ComposerState.Failed(e.message.orEmpty()) { send() } })
+                }, { e -> state = ComposerState.Failed(humanError(e)) { send() } })
                 return@launch
             }
             model.enqueueMessage(s.sessionId, text, attach.wire(), afterSeq = lastSeq())

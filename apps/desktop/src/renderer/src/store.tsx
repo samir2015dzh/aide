@@ -9,6 +9,7 @@ import { startPage } from "./start";
 import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate } from "./skew";
+import { errorKind } from "./errorWords";
 
 // What the window knows: the owner's world as aided pushes it
 // (useWorld: no polling), plus the window's own state (selection, list
@@ -153,8 +154,16 @@ export function errorText(e: unknown): string {
   // The owner's server has no contacts yet (a relay older than them answers 404): said as such, never raw (工单 #42).
   if (contactsUnavailable(e)) return i18n.t("common:contactsUnavailable");
   if (needsUpdate(e)) return i18n.t("common:needsUpdate.text");
-  if (e instanceof ConnectError) return reasonText(e) ?? e.rawMessage;
-  return e instanceof Error ? e.message : String(e);
+  if (e instanceof ConnectError) {
+    const r = reasonText(e);
+    if (r) return r;
+  }
+  // Never an internal exception's own text (工单 #223): what was worded for people is said, the rest in a plain
+  // sentence, its detail logged.
+  const k = errorKind(e);
+  if (k.kind === "said") return k.text;
+  console.warn("unexpected error", e);
+  return i18n.t(k.kind === "unreachable" ? "common:errorUnreachable" : "common:errorUnexpected");
 }
 
 /**

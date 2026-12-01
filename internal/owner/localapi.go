@@ -394,6 +394,26 @@ func (l *localService) SetAgentClientName(ctx context.Context, req *localv1.SetA
 	return &localv1.SetAgentClientNameResponse{}, err
 }
 
+// SetAgentQuotaWarmup sets an agent's automatic quota warm-up on a machine
+// (工单 #222).
+func (l *localService) SetAgentQuotaWarmup(ctx context.Context, req *localv1.SetAgentQuotaWarmupRequest) (*localv1.SetAgentQuotaWarmupResponse, error) {
+	if req.Agent == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which coding agent?"))
+	}
+	w := &identityv1.SetAgentQuotaWarmup{Agent: req.Agent, Enabled: req.Enabled, OnReset: req.OnReset, DailyTimes: req.DailyTimes}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_SetAgentQuotaWarmup{SetAgentQuotaWarmup: w}
+			})
+		}
+		return &localv1.SetAgentQuotaWarmupResponse{}, err
+	}
+	err := l.o().SetAgentQuotaWarmup(ctx, req.MachineId, w)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.SetAgentQuotaWarmupResponse{}, err
+}
+
 // SetAgentKickoffPack enables or disables the startup workspace snapshot and
 // behavior guidance pack for an agent on a machine (工单 #209).
 func (l *localService) SetAgentKickoffPack(ctx context.Context, req *localv1.SetAgentKickoffPackRequest) (*localv1.SetAgentKickoffPackResponse, error) {

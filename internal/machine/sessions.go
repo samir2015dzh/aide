@@ -129,6 +129,9 @@ type Sessions struct {
 	// agentPaused: the owner paused the agent here (pausedagents.go), until
 	// a time when it resumes by itself.
 	agentPaused func(agent string) (bool, time.Time)
+	// quotaWarming: a quota warm-up of the agent runs now (工单 #222): the
+	// prompt-cache warm-up (#214) waits for it.
+	quotaWarming func(agent string) bool
 	// defaults is what an agent's sessions run with when the client names
 	// no model.
 	defaults func(agent string) provider.Settings
@@ -180,6 +183,28 @@ type Sessions struct {
 	kickoffEnabled func(agent string) bool
 	agyFolders     func(account string) []string
 	burnAck        func(sessionID string)
+}
+
+// agentBusy: a session of agent runs a turn, starts, or warms its prompt
+// cache (#214) now (工单 #222: a quota warm-up waits for it).
+func (s *Sessions) agentBusy(agent string) bool {
+	s.mu.Lock()
+	ls := make([]*live, 0, len(s.live))
+	for _, l := range s.live {
+		ls = append(ls, l)
+	}
+	s.mu.Unlock()
+	for _, l := range ls {
+		l.mu.Lock()
+		st := l.row.Status
+		busy := l.row.Agent == agent && (l.warming || st == sessionv1.SessionStatus_SESSION_STATUS_RUNNING ||
+			st == sessionv1.SessionStatus_SESSION_STATUS_PREPARING || st == sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
+		l.mu.Unlock()
+		if busy {
+			return true
+		}
+	}
+	return false
 }
 
 // agentPausedUntil: the owner paused the agent here, until a time when it

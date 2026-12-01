@@ -431,6 +431,53 @@ message AgentStatus {
   // for this agent, and the exact guidance prompt text (工单 #209).
   bool kickoff_pack = 38;
   string kickoff_guidance = 39;
+  // Its automatic quota warm-up (工单 #222): what is set, how it stands and
+  // what it sent. Unset for an agent that has none (only Claude Code, Codex
+  // and Antigravity do).
+  QuotaWarmup quota_warmup = 40;
+}
+
+// QuotaWarmup is a coding agent's automatic quota warm-up on a machine (工单
+// #222).
+message QuotaWarmup {
+  bool enabled = 1;
+  bool on_reset = 2;
+  repeated string daily_times = 3;
+  // How it stands: "watching" (a reading with a reset time to wait for);
+  // "waiting_reading" (no fresh reading says when a window resets: it sends
+  // nothing until one does); "stopped" (it failed too many times in a row
+  // and sends nothing until it is turned off and on again; detail says
+  // why); "" while off.
+  string state = 4;
+  string detail = 5;
+  // The next window reset it waits for, when it knows one.
+  google.protobuf.Timestamp next_reset_at = 6;
+  // What it sent, newest first (at most 20): each a turn of the agent's
+  // own, counted in its usage like any other.
+  repeated QuotaWarmupRecord records = 7;
+}
+
+// QuotaWarmupRecord is one warm-up turn (工单 #222).
+message QuotaWarmupRecord {
+  google.protobuf.Timestamp at = 1;
+  // Why it was sent: "reset" (a window reset), "catch_up" (a reset passed
+  // while the machine slept or aided was not running), "daily" (one of the
+  // daily times).
+  string trigger = 2;
+  // The windows it was sent for ("five_hour", "seven_day", ...; with the
+  // agent's group of models, "Gemini Models · seven_day"); empty for a
+  // daily one.
+  repeated string windows = 3;
+  // The reset it followed (trigger "reset"/"catch_up").
+  google.protobuf.Timestamp window_reset_at = 4;
+  string model = 5;
+  int64 input_tokens = 6;
+  int64 output_tokens = 7;
+  // Its reference cost in USD, when the model's price is known; 0 otherwise.
+  double cost_usd = 8;
+  bool ok = 9;
+  string error = 10;
+  uint32 millis = 11;
 }
 
 // AgentAccount is one account of a coding agent on a machine (工单 #191):

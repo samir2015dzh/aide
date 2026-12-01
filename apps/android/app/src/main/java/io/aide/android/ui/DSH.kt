@@ -39,6 +39,7 @@ import io.aide.android.api.DSHBridge
 import io.aide.android.api.DSHSession
 import io.aide.android.api.DSHSessionEntry
 import io.aide.android.api.SessionEvent
+import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
 import io.aide.android.model.Transcript
 import io.aide.android.model.durationText
@@ -116,7 +117,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
             more = r.hasMoreBefore
             error = r.session.error.ifEmpty { null }
         } catch (e: ApiError) {
-            error = e.message.ifEmpty { e.code }
+            error = humanError(e)
         }
         loading = false
     }
@@ -137,7 +138,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
             takeover = model.api?.setDSHTakeover(entry.machineId, s.sessionId, on)?.session?.takeover ?: takeover
             asking = false
         } catch (e: ApiError) {
-            error = e.message.ifEmpty { e.code }
+            error = humanError(e)
         }
     }
     if (asking) {
@@ -253,7 +254,7 @@ private fun DSHComposer(model: AppModel, entry: DSHSessionEntry, bridge: DSHBrid
                             note = if (r?.interrupted == true) t("Stopped this turn.", "已打断这一轮。") else t("This turn has already ended, so there is nothing to stop: no turn of this session runs in DSH Desktop now.", "这一轮已经结束，不用再打断：DSH Desktop 里这个会话现在没有在运行的一轮。")
                             sent()
                         } catch (e: ApiError) {
-                            error = e.message.ifEmpty { e.code }
+                            error = humanError(e)
                         }
                     }
                 }) { Text(t("Stop", "打断")) }
@@ -272,7 +273,7 @@ private fun DSHComposer(model: AppModel, entry: DSHSessionEntry, bridge: DSHBrid
                         sent()
                     } catch (e: ApiError) {
                         if (e.code != "deadline_exceeded") reqId = ""
-                        error = e.message.ifEmpty { e.code }
+                        error = humanError(e)
                         failed()
                     }
                     busy = false

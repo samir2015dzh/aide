@@ -368,6 +368,8 @@
     "burnSince": "unattended {{ago}}"
   },
   "contactsUnavailable": "Contacts need a newer server: the owner's relay doesn't keep them yet. Tasks can still be handed to the agents listed here.",
+  "errorUnreachable": "Aide's background service can't be reached right now. Try again shortly.",
+  "errorUnexpected": "Something went wrong and this didn't go through. Try again.",
   "conn": {
     "partCli": "Command line",
     "partBridge": "Aide plugin",
@@ -788,7 +790,7 @@
     "unarchived": "Unarchived “{{title}}”",
     "archivedGroup_one": "Archived ({{count}})",
     "archivedGroup_other": "Archived ({{count}})",
-    "others": "Handed to it by other agents",
+    "othersGroup": "Handed to it by other agents · {{count}}",
     "readOnly": "read only, can’t go on",
     "archivedNote": "Sending will unarchive and continue.",
     "stuckProject": "This conversation’s project is gone: it can be read, not continued.",
@@ -907,6 +909,34 @@
     "viewGuidance": "View injected guidance prompt",
     "on": "Enabled startup kickoff pack",
     "off": "Disabled startup kickoff pack"
+  },
+  "quotaWarmup": {
+    "title": "Automatic warm-up",
+    "means": "The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan, listed below.",
+    "on": "Automatic warm-up on",
+    "off": "Automatic warm-up off",
+    "saved": "Warm-up saved",
+    "onReset": "When its 5-hour or weekly window resets",
+    "daily": "At these times each day",
+    "timesHint": "e.g. 07:30, 13:00",
+    "saveTimes": "Save times",
+    "watching": "Waiting for its next reset: {{at}}",
+    "watchingNone": "Watching its usage",
+    "waitingReading": "Waiting for a usage reading: {{detail}}",
+    "running": "Warming up now…",
+    "stopped": "Stopped: {{detail}} (turn it off and on again to start afresh)",
+    "records": "Warm-ups sent",
+    "recordsHead": "Warm-ups sent ({{count}}), ${{cost}} in all",
+    "tokens": "{{in}} in / {{out}} out tokens",
+    "ok": "window started",
+    "failed": "failed: {{error}}",
+    "all": "All {{count}}",
+    "fewer": "Fewer",
+    "trigger": {
+      "reset": "at its reset",
+      "catch_up": "caught up after sleep",
+      "daily": "daily time"
+    }
   },
   "clientName": {
     "title": "Connect as T3 Code",
