@@ -49,6 +49,7 @@ import io.aide.android.api.ClaudeSession
 import io.aide.android.api.ClaudeSessionEntry
 import io.aide.android.api.DSHSessionEntry
 import io.aide.android.api.SessionEvent
+import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
 import io.aide.android.model.Item
@@ -139,7 +140,7 @@ fun rememberOwnSessions(model: AppModel, b: Bot): OwnSessions {
                 }
                 own.error = null
             } catch (e: ApiError) {
-                own.error = e.message.ifEmpty { e.code }
+                own.error = humanError(e)
             }
             delay(15_000)
         }
@@ -230,7 +231,7 @@ internal fun AntigravitySearchPanel(
             val res = api.searchAntigravitySessions(query = q.trim(), machineId = machineId, scope = sc)
             hits = res.hits
         } catch (e: ApiError) {
-            searchErr = e.message.ifEmpty { e.code }
+            searchErr = humanError(e)
         } finally {
             searching = false
         }
@@ -390,7 +391,7 @@ fun AntigravitySessionPage(
             if (r.stats != null) stats = r.stats
             error = r.session.error.ifEmpty { null }
         } catch (e: ApiError) {
-            error = e.message.ifEmpty { e.code }
+            error = humanError(e)
         }
         loading = false
     }
@@ -601,7 +602,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
             more = r.hasMoreBefore
             error = r.session.error.ifEmpty { null }
         } catch (e: ApiError) {
-            error = e.message.ifEmpty { e.code }
+            error = humanError(e)
         }
         loading = false
     }

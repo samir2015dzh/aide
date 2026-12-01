@@ -54,6 +54,7 @@ import io.aide.android.api.Persona
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.title
+import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
 import io.aide.android.model.ConvParams
@@ -320,6 +321,9 @@ class Conversation(val botKey: String) {
     var params by mutableStateOf<ConvParams?>(null)
     var state by mutableStateOf<ComposerState>(ComposerState.Idle)
     var showArchived by mutableStateOf(false)
+    /** 别的 agent 派给它的, folded as the archived are (工单 #224); in it, the archived of them apart. */
+    var showOthers by mutableStateOf(false)
+    var showOthersArchived by mutableStateOf(false)
     /** The archived conversation asked to be deleted (工单 #199), and how deleting went, said under the list (failed or not). */
     var deleting by mutableStateOf<Session?>(null)
     var deleteNote by mutableStateOf<Pair<Boolean, String>?>(null)
@@ -387,12 +391,29 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     c.deleteNote = if (why == null) false to t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else true to t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why")
                 }
             }
-            if (convs.others.isNotEmpty()) {
-                SectionHeader(t("Handed to it by other agents", "别的 agent 派给它的"), count = convs.others.size)
-                Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
+            // What other agents handed it: one line with its count, folded as the archived are (工单 #224), not a list that
+            // only grows; opened, every one, and those of them archived apart (in no bucket, never lost from here).
+            val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
+            if (convs.others.isNotEmpty() || handedArchived.isNotEmpty()) {
+                Text(
+                    t("Handed to it by other agents · ${convs.others.size}", "别的 agent 派给它的 · ${convs.others.size}") + if (c.showOthers) " ▾" else " ▸",
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.dimPress { c.showOthers = !c.showOthers }.padding(vertical = 6.dp, horizontal = 16.dp),
+                )
+                if (c.showOthers) {
+                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
+                    if (handedArchived.isNotEmpty()) {
+                        Text(
+                            if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.dimPress { c.showOthersArchived = !c.showOthersArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
+                        )
+                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, world, null) { openSession(s.sessionId) } } } }
+                    }
+                }
             }
             // The count and the list say the same (工单 #135 P33): how many are shown of all, and of which kinds.
-            io.aide.android.model.convCountHint(convs, rows.size + convs.others.size)?.let {
+            io.aide.android.model.convCountHint(convs, rows.size + if (c.showOthers) convs.others.size else 0)?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
         }
@@ -507,7 +528,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
                 text = ""
                 attach.clear()
                 key = UUID.randomUUID().toString()
-            }, { e -> c.state = ComposerState.Failed(e.message.orEmpty()) { send(contextOf) } })
+            }, { e -> c.state = ComposerState.Failed(humanError(e)) { send(contextOf) } })
         }
     }
     val why = when {
@@ -705,7 +726,15 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                         chat.put = chat.put - r.roomId
                         chat.note = true to why
                     } else if (on) {
-                        model.say(io.aide.android.model.Notice(t("Archived “${title(r)}”", "已归档「${title(r)}」"), t("Undo", "撤销")) { archive(r, false) })
+                        // Its undo runs where the notice shows, perhaps after this page has gone (工单 #223): in the
+                        // notice's own coroutine, never this page's scope, which leaves with the page.
+                        model.say(io.aide.android.model.Notice(t("Archived “${title(r)}”", "已归档「${title(r)}」"), t("Undo", "撤销")) {
+                            chat.put = chat.put + (r.roomId to "open")
+                            model.archiveRoom(r, false)?.let { why ->
+                                chat.put = chat.put - r.roomId
+                                model.say(why)
+                            }
+                        })
                         leave(r.roomId)
                     }
                 }

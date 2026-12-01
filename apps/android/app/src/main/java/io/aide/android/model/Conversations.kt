@@ -30,6 +30,14 @@ fun botConversations(machineId: String, agent: String, sessions: Collection<Sess
     )
 }
 
+/**
+ * Those handed to it by other agents that were archived (工单 #224): in no bucket of the bot's (its counts are the open
+ * ones'), so shown apart inside the folded 别的 agent 派给它的, never lost from its page.
+ */
+fun handedArchived(machineId: String, agent: String, sessions: Collection<Session>): List<Session> =
+    sessions.filter { it.machineId == machineId && it.agent == agent && it.createdBy != "owner" && it.status == SessionStatus.ARCHIVED }
+        .sortedByDescending { instant(it.updatedAt) }
+
 /** How many there are of all (its own open and archived, those handed to it by other agents). */
 val BotConversations.total: Int get() = open.size + archived.size + others.size
 

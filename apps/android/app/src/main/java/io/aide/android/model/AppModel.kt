@@ -134,7 +134,7 @@ class AppModel(private val context: Context) {
                 val info = withContext(Dispatchers.IO) { Aidecore.start(dir.absolutePath) }
                 api = LocalApi(info.port, info.token)
             } catch (e: Exception) {
-                startError = e.message
+                startError = humanError(e)
                 _phase.value = Phase.Failed
                 return@launch
             }
@@ -508,10 +508,8 @@ class AppModel(private val context: Context) {
             },
         )
         null
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
     } catch (e: Exception) {
-        e.message ?: e.toString()
+        humanError(e)
     }
 
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean): Boolean = report {
@@ -675,7 +673,7 @@ class AppModel(private val context: Context) {
         s?.let { replace(it) }
         if (s == null) Result.failure(ApiError("internal", "")) else Result.success(s)
     } catch (e: Exception) {
-        Result.failure(Exception(humanError(e)))
+        Result.failure(UserError(humanError(e)))
     }
 
     /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */
@@ -875,7 +873,7 @@ class AppModel(private val context: Context) {
             Result.success(forked)
         }
     } catch (e: Exception) {
-        Result.failure(Exception(humanError(e)))
+        Result.failure(UserError(humanError(e)))
     }
 
     /** Rescues a failed/interrupted session into a new reconstructed session (工单 #211). */
@@ -897,7 +895,7 @@ class AppModel(private val context: Context) {
             Result.success(rescued)
         }
     } catch (e: Exception) {
-        Result.failure(Exception(humanError(e)))
+        Result.failure(UserError(humanError(e)))
     }
 
     /** Updates scoped read-only auto-allow on a session (工单 #210). */
@@ -1009,21 +1007,44 @@ class AppModel(private val context: Context) {
 /**
  * An error as the person reads it (工单 #42): never a raw status like "404 Not Found". The owner's server without
  * contacts yet (an older relay) says so; a call the other side doesn't know says an update is due; else what it said.
+ *
+ * Never an internal exception's own text either (工单 #223): what the core worded for people (an ApiError) and what
+ * this app worded (a UserError) are said; the core out of reach is said so; anything else — a slip of the app's own
+ * code — is a plain sentence, its detail only logged. A cancellation is no failure at all (the page that asked left,
+ * its coroutine scope with it): it is thrown on, never said.
  */
-fun humanError(e: Exception): String {
-    val code = (e as? ApiError)?.code ?: ""
-    val msg = (e as? ApiError)?.message ?: e.message ?: e.toString()
+fun humanError(e: Throwable): String {
+    if (e is kotlinx.coroutines.CancellationException) throw e
+    if (e is UserError) return e.message.orEmpty()
+    if (e !is ApiError) {
+        if (e is java.io.IOException) return unreachableText()
+        runCatching { android.util.Log.w("aide", "unexpected error", e) }
+        return unexpectedText()
+    }
+    val code = e.code
+    val msg = e.message
     // What the core gave a reason key for (工单 #60), in the person's words.
-    (e as? ApiError)?.let { a -> reasonText(a.reason, a.args, msg)?.let { return it } }
+    reasonText(e.reason, e.args, msg)?.let { return it }
     return when {
         code == "unimplemented" && msg.startsWith("contacts_unavailable") ->
             t("Contacts need a newer server: your relay doesn't keep them yet. Work can still go to the agents listed here.", "联系人功能待中继升级：你的服务器（中继）还不支持保存联系人。下面列出的 Agent 照样可以直接派活。")
         code == "unimplemented" || Regex("""^(HTTP )?\d{3}( [A-Za-z ]+)?$""").matches(msg.trim()) ->
             t("The other side's Aide is older and doesn't know this yet: update Aide there (the server or the computer).", "对方的 Aide 版本较旧，还不支持这个操作：请更新那边（服务器或电脑）上的 Aide。")
-        msg.isEmpty() -> code
+        // The phone's own connection to the core failing: its words are OkHttp's, not the core's.
+        code == "unavailable" && transportRE.containsMatchIn(msg) -> unreachableText()
+        msg.isEmpty() -> unexpectedText()
         else -> msg
     }
 }
+
+/** A failure this app words itself, for people (工单 #223): said as it is. */
+class UserError(message: String) : Exception(message)
+
+private val transportRE = Regex("""(?i)failed to connect|connection refused|connection reset|unable to resolve host|timeout|timed out|socket closed|broken pipe|unexpected end of stream""")
+
+private fun unreachableText() = t("Aide's core can't be reached right now. Try again shortly.", "暂时连不上 Aide 的后台服务，稍后再试。")
+
+private fun unexpectedText() = t("Something went wrong and this didn't go through. Try again.", "出了点问题，这一步没做成，可以再试一次。")
 
 /** What logging in, setting up or changing the account failed with, as the person reads it. */
 fun loginError(e: ApiError): String = when (e.code) {

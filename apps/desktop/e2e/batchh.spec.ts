@@ -54,7 +54,8 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   await allBtn.click();
   await expect(flyout).toBeVisible();
   const flyRows = flyout.getByRole("listitem");
-  await expect(flyRows.first()).toBeVisible({ timeout: 30_000 });
+  // What other agents handed it is folded under its count (工单 #224): the rows counted are the owner's own.
+  await expect(flyout.getByRole("button", { name: /^别的 Agent 派给它的 · \d+/ })).toHaveAttribute("aria-expanded", "false", { timeout: 30_000 });
   const n = await flyRows.count();
   await flyout.getByRole("button", { name: "关闭对话列表" }).click();
   await expect(flyout).toHaveCount(0);

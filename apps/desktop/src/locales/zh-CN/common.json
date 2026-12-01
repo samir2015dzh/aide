@@ -358,6 +358,8 @@
     "burnSince": "无人值守 {{ago}}"
   },
   "contactsUnavailable": "联系人功能待中继升级：你的服务器（中继）还不支持保存联系人。下面列出的 Agent 照样可以直接派活。",
+  "errorUnreachable": "暂时连不上 Aide 的后台服务，稍后再试。",
+  "errorUnexpected": "出了点问题，这一步没做成，可以再试一次。",
   "conn": {
     "partCli": "命令行",
     "partBridge": "Aide 插件",
@@ -770,7 +772,7 @@
     "archivedKept": "已归档「{{title}}」，工作区已保留：里面有最后一轮快照之外的改动",
     "unarchived": "已取消归档「{{title}}」",
     "archivedGroup_other": "已归档（{{count}}）",
-    "others": "别的 Agent 派给它的",
+    "othersGroup": "别的 Agent 派给它的 · {{count}}",
     "readOnly": "只能看、不能续",
     "archivedNote": "发消息将自动取消归档并继续。",
     "stuckProject": "这条对话的项目已经不在了：只能看、不能续。",

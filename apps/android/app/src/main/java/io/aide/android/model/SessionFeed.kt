@@ -204,7 +204,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                     _error.value = null
                 }
             } catch (e: ApiError) {
-                _error.value = e.message.ifEmpty { e.code }
+                _error.value = humanError(e)
                 backoff = (backoff * 2).coerceAtMost(8000L)
             }
             _loading.value = false

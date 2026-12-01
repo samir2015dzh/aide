@@ -368,6 +368,8 @@
     "burnSince": "unattended {{ago}}"
   },
   "contactsUnavailable": "Contacts need a newer server: the owner's relay doesn't keep them yet. Tasks can still be handed to the agents listed here.",
+  "errorUnreachable": "Aide's background service can't be reached right now. Try again shortly.",
+  "errorUnexpected": "Something went wrong and this didn't go through. Try again.",
   "conn": {
     "partCli": "Command line",
     "partBridge": "Aide plugin",
@@ -788,7 +790,7 @@
     "unarchived": "Unarchived “{{title}}”",
     "archivedGroup_one": "Archived ({{count}})",
     "archivedGroup_other": "Archived ({{count}})",
-    "others": "Handed to it by other agents",
+    "othersGroup": "Handed to it by other agents · {{count}}",
     "readOnly": "read only, can’t go on",
     "archivedNote": "Sending will unarchive and continue.",
     "stuckProject": "This conversation’s project is gone: it can be read, not continued.",
