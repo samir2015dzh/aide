@@ -20,6 +20,10 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
   fs.copyFileSync(path.join(dir, f), to);
   files.push(to);
 }
+// The globals the ArkTS runtime gives (its SDK declares them; ES2021's lib does not).
+const globals = path.join(tmp, "globals.d.ts");
+fs.writeFileSync(globals, "declare function setTimeout(cb: () => void, ms: number): number;\ndeclare function clearTimeout(id: number): void;\n");
+files.push(globals);
 const options = { target: ts.ScriptTarget.ES2021, module: ts.ModuleKind.ES2020, strict: true, noEmit: true, lib: ["lib.es2021.d.ts"] };
 const host = ts.createIncrementalCompilerHost(options);
 const builder = ts.createEmitAndSemanticDiagnosticsBuilderProgram(files, options, host);
