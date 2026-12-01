@@ -25,12 +25,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.aide.app
         PRODUCT_NAME: Aide
-        # iPhone only in P2; iPad (Universal, its own layout) is P3.
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad (P3: the iPad has its own columns, design/232-ipad in the handover).
+        TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Aide
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        # Every orientation on the iPad: Split View and Slide Over need them all.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         # The core's LocalService is plain HTTP on 127.0.0.1 (ATS lets loopback through with this).
         INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES

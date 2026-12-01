@@ -77,6 +77,7 @@ struct DirectChatView: View {
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
                 Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(busy || room == nil || !mailable || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(t("Send", "发送"))
             }
             .padding(.horizontal, 12).padding(.vertical, 8).background(.bar)

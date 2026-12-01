@@ -35,6 +35,9 @@ enum Fluent {
 /// The first page: why the core can't start, the login while this phone is not the owner's, else the home page.
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    /// Regular on an iPad in full screen and ½ / ⅔ Split View: the columns (P3); compact on an iPhone, and on an iPad in
+    /// ⅓ Split View or Slide Over: the iPhone's tabs.
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         if let why = model.startFailure {
@@ -47,6 +50,8 @@ struct RootView: View {
             ProgressView(t("Starting…", "正在启动…"))
         } else if !model.world.status.isInitialized {
             LoginView()
+        } else if width == .regular {
+            PadRoot()
         } else {
             MainTabs()
         }

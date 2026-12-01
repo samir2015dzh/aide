@@ -84,6 +84,7 @@ struct SessionView: View {
                 Button {
                     Task { failure = await model.interrupt(sessionId) }
                 } label: { Image(systemName: "stop.circle.fill").font(.title) }
+                    .keyboardShortcut(".", modifiers: .command)
                     .accessibilityLabel(t("Stop", "打断"))
             } else {
                 Button {
@@ -97,6 +98,7 @@ struct SessionView: View {
                     }
                 } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(t("Send", "发送"))
             }
         }
