@@ -28,7 +28,7 @@ import { WritesTo } from "../MachineTag";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
-import { modelOptions } from "../modelOptions";
+import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SessionParams, sessionCommands } from "./compose";
@@ -1458,6 +1458,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
   ];
   const isFullAccess = Boolean(permission.above) || effectiveMode === "danger-full-access" || effectiveMode === "bypassPermissions";
   const hasModelPicker = (a?.models.length ?? 0) > 0 && (!a?.capabilities || a.capabilities.selectModel || a.capabilities.switchModelInSession);
+  const face = modelFace(a, s.agent, model); // icons with a very short mark, as on the phone (工单 #203 B)
 
   const onPickMode = (next: string) => {
     if (canSetModeInPlace && model === runs && effort === s.effort && newMode === null) {
@@ -1547,7 +1548,8 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
               <Picker
                 chip
                 size="sm"
-                leadIcon={<Icon name="sparkle" className="sm" />}
+                mark={face.tag || tc("composer.defaultMark")}
+                leadIcon={<AgentLogo agent={face.logo} size={14} />}
                 label={tc("composer.param.model")}
                 value={model}
                 options={modelOptions(tc, a, runs)}
@@ -1563,6 +1565,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
               <Picker
                 chip
                 size="sm"
+                mark={effortMark(tc, effort)}
                 leadIcon={<Icon name="gauge" className="sm" />}
                 className={effort ? "is-tuned" : ""}
                 label={tc("composer.param.effort")}
@@ -1575,6 +1578,8 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
               <Picker
                 chip
                 size="sm"
+                mark=""
+                dot={Boolean(effectiveMode) || isFullAccess}
                 leadIcon={<Icon name="shield" className="sm" />}
                 className={isFullAccess ? "is-caution" : effectiveMode ? "is-tuned" : ""}
                 label={modeLabelText}

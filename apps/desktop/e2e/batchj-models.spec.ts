@@ -25,7 +25,10 @@ test("Claude Code: each model in the list is its specific one, the chosen one ru
   const chip = bot.getByRole("button", { name: "模型", exact: true });
   // The default names the model it runs; every entry its specific model, its family at most a part of its name.
   await expect(chip.locator(".picker-v")).toHaveText("默认 · Sonnet 5.5", { timeout: 30_000 });
-  await expect(chip.locator(".picker-k")).toHaveText("模型"); // what it picks, said on it (工单 #140 P11)
+  // An icon and a very short mark, as on the phone (工单 #203 B): the maker's logo and "Sonnet"; the whole in its tooltip.
+  await expect(chip.locator(".picker-m")).toHaveText("Sonnet");
+  await expect(chip.locator(".picker-ic svg, .picker-ic img")).toHaveCount(1);
+  await expect(chip).toHaveAttribute("title", "模型 · 默认 · Sonnet 5.5");
   const listed = await modelList(page, chip);
   expect(listed).toEqual(["默认 · Sonnet 5.5 claude-sonnet-5-5", "Sonnet 5.5 claude-sonnet-5-5", "Fable 5.2 claude-fable-5-2", "Opus 5.5 claude-opus-5-5", "Haiku 5.5 claude-haiku-5-5"]);
   for (const family of ["Opus", "Sonnet", "Fable", "Haiku"]) expect(listed).not.toContain(family);
@@ -35,6 +38,7 @@ test("Claude Code: each model in the list is its specific one, the chosen one ru
   // A model other than the default: the conversation runs it, and the box and the session read back the one it runs.
   await pick(chip, /^Opus 5\.5/);
   await expect(chip.locator(".picker-v")).toHaveText("Opus 5.5");
+  await expect(chip.locator(".picker-m")).toHaveText("Opus");
   const box = bot.getByRole("textbox", { name: /^给 Claude/ });
   await box.fill("hello");
   await box.press("Enter");
@@ -50,14 +54,16 @@ test("Claude Code: each model in the list is its specific one, the chosen one ru
   // In the conversation (工单 #98 补充): another model there starts a new conversation on it, said so.
   const mbox = page.locator(".mbox");
   const inChat = mbox.getByRole("button", { name: "模型", exact: true });
-  await expect(inChat).toHaveText("Opus 5.5");
+  await expect(inChat.locator(".picker-v")).toHaveText("Opus 5.5");
+  await expect(inChat.locator(".picker-m")).toHaveText("Opus");
   await pick(inChat, /^Haiku 5\.5/);
   await expect(mbox.getByRole("note")).toContainText("换了模型：下一条会开新对话");
   await mbox.getByRole("textbox", { name: "发给 Claude Code 的消息" }).fill("again");
   await mbox.getByRole("textbox", { name: "发给 Claude Code 的消息" }).press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "已开新对话：换了模型" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("log", { name: "对话" })).toContainText("running on claude-haiku-5-5", { timeout: 30_000 });
-  await expect(inChat).toHaveText("Haiku 5.5");
+  await expect(inChat.locator(".picker-v")).toHaveText("Haiku 5.5");
+  await expect(inChat.locator(".picker-m")).toHaveText("Haiku");
   await snap(page, "batchj-claude-in-chat-ran");
   await app.close();
 });
@@ -110,7 +116,8 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   // conversation on the one picked, said before and after, which runs it and reads it back.
   const mbox = page.locator(".mbox");
   const inChat = mbox.getByRole("button", { name: "模型", exact: true });
-  await expect(inChat).toHaveText("magpie · group/deepseek-v4.1");
+  await expect(inChat.locator(".picker-v")).toHaveText("magpie · group/deepseek-v4.1");
+  await expect(inChat.locator(".picker-m")).toHaveText("Magpie");
   await pick(inChat, /^DeepSeek · deepseek-v4-pro/);
   await expect(mbox.getByRole("note")).toContainText("换了模型：下一条会开新对话");
   await snap(page, "batchj-dsh-in-chat-switch");
@@ -119,7 +126,8 @@ test("DSH: a model choice as Claude's, its models as DSH names them here, each o
   await chatBox.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "已开新对话：换了模型" })).toBeVisible({ timeout: 30_000 });
   await expect(log).toContainText("config: deepseek/deepseek-v4-pro", { timeout: 30_000 });
-  await expect(inChat).toHaveText("DeepSeek · deepseek-v4-pro");
+  await expect(inChat.locator(".picker-v")).toHaveText("DeepSeek · deepseek-v4-pro");
+  await expect(inChat.locator(".picker-m")).toHaveText("Pro");
   await expect(mbox.getByRole("note")).toHaveCount(0);
   await snap(page, "batchj-dsh-in-chat-ran");
   await page.getByRole("button", { name: "会话设置", exact: true }).click();

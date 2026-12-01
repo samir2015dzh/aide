@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { AgentStatusSchema } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentTiles, defaultModelChoice, withCatalogModels, folderName, isAbsolutePath, listedModel, modelChoices, modelEfforts, modelGroups, modelTitle, platformTitle } from "./machines";
+import { agentTiles, defaultModelChoice, withCatalogModels, folderName, isAbsolutePath, listedModel, modelChoices, modelEfforts, modelGroups, modelMaker, modelTag, modelTitle, platformTitle } from "./machines";
 
 describe("machines", () => {
   test("models read as their agent names them, Claude's IDs as people call them", () => {
@@ -160,5 +160,29 @@ describe("modelEfforts", () => {
     const none = create(AgentStatusSchema, { modelCatalogs: [{ state: "unknown" }] });
     expect(withCatalogModels(none).models).toEqual([]);
     expect(withCatalogModels(undefined)).toBeUndefined();
+  });
+});
+
+describe("modelTag and modelMaker (the composer's model mark, as the phone's)", () => {
+  test("the word that sets a model apart, with its version only when another reads the same", () => {
+    expect(modelTag("gemini-4-carbon")).toBe("Carbon");
+    expect(modelTag("Google · gemini-4-neon")).toBe("Neon");
+    expect(modelTag("Opus 5.5", ["Opus 5.5", "Sonnet 5.5"])).toBe("Opus");
+    expect(modelTag("Opus 5.5", ["Opus 5.5", "Opus 4.1"])).toBe("Opus 5.5");
+    expect(modelTag("DeepSeek-V4.1-Flash")).toBe("Flash");
+    expect(modelTag('["deepseek","deepseek-v4-pro"]')).toBe("Pro");
+    expect(modelTag("Sonnet 5.5 (1M)")).toBe("Sonnet");
+    expect(modelTag("gpt-6-astra")).toBe("Astra");
+    expect(modelTag("")).toBe("");
+  });
+  test("whose model it is, as the app's logos have them", () => {
+    expect(modelMaker("gemini-4-carbon Gemini 4 Carbon")).toBe("gemini");
+    expect(modelMaker("opus claude-opus-5-5 Opus 5.5")).toBe("claude");
+    expect(modelMaker("Sonnet 5.5")).toBe("claude");
+    expect(modelMaker("gpt-6-astra")).toBe("codex");
+    expect(modelMaker("o3")).toBe("codex");
+    expect(modelMaker('["deepseek","deepseek-v4-pro"]')).toBe("deepseek");
+    expect(modelMaker("kimi-k2")).toBe("kimi");
+    expect(modelMaker("magpie/group/v4.1")).toBeUndefined();
   });
 });

@@ -152,6 +152,46 @@ export function modelEfforts(a: Pick<AgentStatus, "models" | "defaults" | "own">
   return model ? [] : [...new Set(a.models.flatMap((x) => x.efforts))];
 }
 
+/** Words naming a model's maker or what it is, never what sets one model apart from another. */
+const makerWords = new Set(["gemini", "gemma", "claude", "gpt", "deepseek", "kimi", "grok", "qwen", "anthropic", "google", "openai", "models", "model", "preview", "latest"]);
+
+const modelWords = (name: string) => name.split(/[^A-Za-z0-9.]+/).filter((w) => w && !makerWords.has(w.toLowerCase()));
+
+function tagOf(name: string): string {
+  const w = modelWords(name);
+  const word = w.find((x) => /^[A-Za-z]+$/.test(x)) ?? w[0];
+  return word ? (word[0].toUpperCase() + word.slice(1)).slice(0, 6) : "";
+}
+
+/**
+ * A model as small as the composer's mark beside its maker's logo shows it (as the phone's, 工单 #203): the word that
+ * sets it apart ("gemini-4-carbon" → "Carbon", "Opus 5.5" → "Opus"); with its version when another of among would read
+ * the same ("Opus 5.5" beside "Opus 4.1").
+ */
+export function modelTag(name: string, among: string[] = []): string {
+  const tag = tagOf(name);
+  if (!tag || !among.some((x) => x !== name && tagOf(x) === tag)) return tag;
+  const v = modelWords(name).find((x) => /\d/.test(x));
+  return v && v.length <= 4 ? `${tag} ${v}` : tag;
+}
+
+/**
+ * Whose model it is, as the app's logos have them (the composer's model mark, as the phone's): "gemini", "claude",
+ * "codex" (OpenAI's), "deepseek", "kimi", "grok", "qwen"; undefined when it can't be told.
+ */
+export function modelMaker(id: string): string | undefined {
+  const w = id.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+  const any = (f: (x: string) => boolean) => w.some(f);
+  if (any((x) => x.startsWith("gemini") || x.startsWith("gemma"))) return "gemini";
+  if (any((x) => x.startsWith("claude") || ["opus", "sonnet", "haiku", "fable"].includes(x))) return "claude";
+  if (any((x) => x.startsWith("deepseek"))) return "deepseek";
+  if (any((x) => x.startsWith("gpt") || x === "codex" || x === "openai" || /^o\d+$/.test(x))) return "codex";
+  if (any((x) => x.startsWith("kimi") || x.startsWith("moonshot"))) return "kimi";
+  if (any((x) => x.startsWith("grok"))) return "grok";
+  if (any((x) => x.startsWith("qwen") || x.startsWith("qwq"))) return "qwen";
+  return undefined;
+}
+
 /** A model a conversation runs, as its model list has it: the alias that resolves to it here, else itself. */
 export function listedModel(id: string, models: AgentModel[]): string {
   if (!id || models.some((m) => m.id === id)) return id;

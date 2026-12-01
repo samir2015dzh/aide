@@ -50,6 +50,12 @@
 .composer-bar .picker.chip.has-ic .picker-k::after{content:none}
 .composer-bar .picker.chip.is-tuned{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
 .composer-bar .picker.chip.is-caution{background:var(--orange-bg);color:var(--orange-t)}
+/* 图标式参数钮（同手机端，工单 #203 B）：只显图标与极短标记，完整选择在菜单与悬停提示里 */
+.composer-bar .picker.chip.compact{gap:4px;padding:0 6px}
+.composer-bar .picker.chip.compact .picker-v{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.composer-bar .picker.chip.compact .picker-m{white-space:nowrap;font-size:11.5px}
+.picker-ic{position:relative;display:inline-flex;flex:none}
+.picker-ic.dot::after{content:"";position:absolute;top:-1px;right:-2px;width:6px;height:6px;border-radius:50%;background:currentColor}
 .composer-param{font-size:12px;color:var(--l2);padding:2px 6px;white-space:nowrap}
 /* 模型浮层内嵌推理强度滑块条 */
 .picker-foot{padding:4px 6px 2px;display:flex;flex-direction:column;gap:5px}
