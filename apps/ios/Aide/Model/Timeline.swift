@@ -3,7 +3,7 @@ import Foundation
 /// A session's conversation as its page shows it (the Android session page's timeline, the basic view): the owner's
 /// messages, the agent's (a reply still being written shows as it grows, then as written), its tools (one line each,
 /// with how they went), messages from other agents, failures in words, and the question waiting, if any.
-struct Timeline: Equatable {
+struct Timeline {
     enum Item: Equatable, Identifiable {
         case mine(id: String, text: String)
         case agent(id: String, text: String, writing: Bool)
