@@ -1,0 +1,73 @@
+# The iPhone app (工单 #232 P2): `xcodegen generate` here makes Aide.xcodeproj
+# (not kept in the repository). The Go core is build/Aidecore.xcframework,
+# from scripts/build-core.sh.
+name: Aide
+options:
+  bundleIdPrefix: com.aide
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Aide:
+    type: application
+    platform: iOS
+    sources:
+      - path: Aide
+    dependencies:
+      - framework: build/Aidecore.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aide.app
+        PRODUCT_NAME: Aide
+        # iPhone only in P2; iPad (Universal, its own layout) is P3.
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Aide
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        # The core's LocalService is plain HTTP on 127.0.0.1 (ATS lets loopback through with this).
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        INFOPLIST_FILE: Aide/Info.plist
+        ENABLE_BITCODE: NO
+        OTHER_LDFLAGS: "-lresolv"
+  AideTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AideTests
+    dependencies:
+      - target: Aide
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Aide.app/Aide"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  AideUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AideUITests
+    dependencies:
+      - target: Aide
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Aide
+schemes:
+  Aide:
+    build:
+      targets:
+        Aide: all
+        AideTests: [test]
+        AideUITests: [test]
+    test:
+      targets:
+        - AideTests
+        - AideUITests

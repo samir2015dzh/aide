@@ -195,6 +195,31 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} node apps/desktop/scripts/package-mac.mjs
           rm -f "$RUNNER_TEMP/notarize.p8"
       - run: gh release upload "$TAG" dist/Aide-macos-${{ matrix.arch }}.dmg dist/Aide-macos-${{ matrix.arch }}.zip dist/RELEASES-darwin-${{ matrix.arch }}.json --clobber
+  # The iPhone app (工单 #232 P2): an unsigned IPA, which people sign with their own certificate to install
+  # (裁定记录（二）: no App Store, no TestFlight for now).
+  ios-app:
+    needs: notes
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          VERSION="$v" apps/ios/scripts/build-core.sh
+          brew install xcodegen
+          cd apps/ios && xcodegen generate
+          # The bundle's version is numbers only: 0.2.25-rc.1 is 0.2.25.
+          xcodebuild archive -project Aide.xcodeproj -scheme Aide -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Aide.xcarchive MARKETING_VERSION="${v%%-*}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/archive.log" | sort -u | head -60; tail -25 "$RUNNER_TEMP/archive.log"; exit 1; }
+          mkdir -p build/ipa/Payload
+          cp -R build/Aide.xcarchive/Products/Applications/Aide.app build/ipa/Payload/
+          (cd build/ipa && zip -qry "$GITHUB_WORKSPACE/Aide-$v.ipa" Payload)
+      - run: gh release upload "$TAG" "Aide-${GITHUB_REF_NAME#v}.ipa" --clobber
   # The Android app: a debug build signed with the app's own key (apps/android/scripts/build.sh;
   # docs/android-app.md §6.1), its unit tests run first; and its update feed, signed with the
   # release key as the Windows app's is, which the app reads from the latest release (§6.2).
@@ -256,7 +281,7 @@ jobs:
       - run: gh release upload "$TAG" apps/android/build/Aide-${TAG#v}.apk apps/android/build/RELEASES-android.json apps/android/build/RELEASES-android.json.sig --clobber
   # Every file there and right, then a prerelease.
   publish:
-    needs: [binaries, relay-image, windows-app, mac-app, android]
+    needs: [binaries, relay-image, windows-app, mac-app, ios-app, android]
     # The jobs not asked for are skipped, not failed.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
@@ -264,7 +289,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: check the draft's files
         env:
-          RELEASE_APPS: win32-x64 darwin-arm64 darwin-x64 android
+          RELEASE_APPS: win32-x64 darwin-arm64 darwin-x64 ios android
         run: |
           gh release download "$TAG" --dir "$RUNNER_TEMP/release"
           ./scripts/release-check.sh "$RUNNER_TEMP/release" "$TAG"

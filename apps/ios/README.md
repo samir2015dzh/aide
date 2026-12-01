@@ -1,0 +1,11 @@
+# Aide for iPhone (工单 #232 P2)
+
+The owner's app for iPhone: SwiftUI, with the same Go core as the Android app (`cmd/aide-mobile/android`, bound with
+gomobile as `Aidecore.xcframework`) running in the app's process and serving LocalService on 127.0.0.1.
+
+- `scripts/build-core.sh` builds `build/Aidecore.xcframework` (macOS with Xcode).
+- `project.yml` is the Xcode project's spec: `xcodegen generate` makes `Aide.xcodeproj` (not kept here).
+- `.github/workflows/ios.yml` builds the core, runs the unit tests on a simulator and makes an unsigned IPA.
+
+The app is given as an IPA that people sign themselves with their own certificate (工单 #232 裁定记录（二）): no App
+Store, no TestFlight for now. iPad (its own layout) is P3.

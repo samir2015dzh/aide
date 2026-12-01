@@ -12,7 +12,8 @@
 #   RELEASE_APPS         the apps this release has (default win32-x64, the
 #                        fork's one desktop app: no Windows on Arm; "android"
 #                        adds the Android app's APK and feed; "darwin-arm64",
-#                        "darwin-x64" the Mac app's DMG, zip and feed, 工单 #232)
+#                        "darwin-x64" the Mac app's DMG, zip and feed, 工单 #232;
+#                        "ios" the iPhone app's unsigned IPA, 工单 #232 P2)
 set -eu
 DIR="${1:?usage: release-check.sh <dir> <version>}"
 VERSION="${2:?usage: release-check.sh <dir> <version>}"
@@ -71,6 +72,10 @@ for arch in arm64 x64; do
   grep -q "\"currentRelease\": \"$VERSION\"" "$feed" || fail "RELEASES-darwin-$arch.json is not for $VERSION"
   grep -q "/releases/download/v$VERSION/Aide-macos-$arch.zip\"" "$feed" || fail "RELEASES-darwin-$arch.json names another zip"
 done
+if has ios; then
+  need "Aide-$VERSION.ipa"
+  unzip -l "$DIR/Aide-$VERSION.ipa" | grep -q 'Payload/Aide.app/Info.plist' || fail "Aide-$VERSION.ipa has no Aide.app"
+fi
 if has android; then
   apk="Aide-$VERSION.apk"
   feed="$DIR/RELEASES-android.json"
