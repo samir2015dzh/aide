@@ -23,7 +23,13 @@ import io.aide.android.api.AgentStatus
 import io.aide.android.api.Machine
 import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
+import io.aide.android.model.agentTitle
 import io.aide.android.model.agoText
+import io.aide.android.model.effortLabel
+import io.aide.android.model.modeLabel
+import io.aide.android.model.modelChoices
+import io.aide.android.model.modelEfforts
+import io.aide.android.model.withCatalogModels
 import io.aide.android.model.instantOrNull
 import io.aide.android.model.usageResetAt
 import java.time.Instant
@@ -215,6 +221,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                 }
             }
         }
+        AgentDefaultsCard(model, m.machineId, a, liveMachine.online)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).aideCard()) {
             if (a.pause != null) {
                 ActionRow(t("Resume", "恢复")) { scope.launch { model.setAgentPaused(m.machineId, a.name, false) } }
@@ -232,6 +239,99 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
             // desktop (工单 #193); the machine's page links here.
             ActionRow(t("Hide from the list…", "从列表中隐藏…"), danger = true) { hiding = true }
         }
+    }
+}
+
+/** Which of the defaults' rows an agent has (工单 #220, as the desktop's): what it lets be chosen, none written in. */
+internal data class DefaultRows(val model: Boolean, val effort: Boolean, val mode: Boolean)
+
+internal fun defaultRows(a: AgentStatus): DefaultRows {
+    val am = withCatalogModels(a) ?: a
+    return DefaultRows(am.models.isNotEmpty(), am.models.any { it.efforts.isNotEmpty() }, a.modes.isNotEmpty())
+}
+
+/**
+ * What its new sessions run with when none is chosen (工单 #220): its default model, reasoning effort and mode, the same
+ * record the desktop's settings set (kept on its machine), with the same choices as a new conversation's controls. A
+ * row only for what the agent lets be chosen; unset, it follows the agent's own, said so. Set here, the row says the
+ * new value at once and that it was saved; a conversation's own choice changes it not.
+ */
+@Composable
+private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus, online: Boolean) {
+    val rows = defaultRows(a)
+    if (!rows.model && !rows.effort && !rows.mode) return
+    val scope = rememberCoroutineScope()
+    val am = withCatalogModels(a) ?: a
+    val d = a.defaults ?: io.aide.android.api.AgentDefaults()
+    val own = am.own
+    val name = agentTitle(a.name)
+    val same = { v: String -> if (v.isEmpty()) t("Same as $name", "跟随 $name") else t("Same as $name ($v)", "跟随 $name（$v）") }
+    val choices = modelChoices(a.name, am.models, d.model)
+    val modelName = { id: String -> choices.firstOrNull { it.value == id }?.title ?: id }
+    val modeName = { id: String -> a.modes.firstOrNull { it.id == id }?.let { modeLabel(a.name, it) } ?: id }
+    var open by remember(machineId, a.name) { mutableStateOf<String?>(null) }
+    var note by remember(machineId, a.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    fun save(next: io.aide.android.api.AgentDefaults, what: String) {
+        note = null
+        scope.launch {
+            note = if (model.setAgentDefaults(machineId, next.copy(agent = a.name))) true to t("Saved: $what", "已保存：$what") else false to t("Not saved", "没保存上")
+        }
+    }
+    SectionHeader(t("Defaults", "默认值"))
+    Column(Modifier.fillMaxWidth().aideCard()) {
+        if (rows.model) {
+            DefaultRow(t("Default model", "默认模型"), if (d.model.isEmpty()) same(own?.model?.let(modelName).orEmpty()) else modelName(d.model), online) { open = "model" }
+        }
+        if (rows.effort) {
+            if (rows.model) Hairline(Modifier.padding(start = 16.dp))
+            DefaultRow(t("Default effort", "默认强度"), if (d.effort.isEmpty()) same(own?.effort?.let(::effortLabel).orEmpty()) else effortLabel(d.effort), online) { open = "effort" }
+        }
+        if (rows.mode) {
+            if (rows.model || rows.effort) Hairline(Modifier.padding(start = 16.dp))
+            DefaultRow(t("Default mode", "默认模式"), if (d.mode.isEmpty()) same(own?.mode?.let(modeName).orEmpty()) else modeName(d.mode), online) { open = "mode" }
+        }
+    }
+    Text(
+        note?.second ?: t("New conversations start with these; one chosen in a conversation is for that one only.", "新对话按这里开；对话里临时改的只管那一次。"),
+        style = MaterialTheme.typography.labelSmall,
+        color = when (note?.first) { true -> Positive; false -> Warning; null -> MaterialTheme.colorScheme.onSurfaceVariant },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
+    when (open) {
+        "model" -> ParamSheet(
+            t("Default model", "默认模型"), d.model,
+            listOf(ParamOption("", same(own?.model?.let(modelName).orEmpty()))) + choices.map { ParamOption(it.value, it.title, it.detail) },
+            emptyList(),
+            { v ->
+                // An effort the newly picked model lacks goes back to the agent's own (as the desktop's).
+                val ok = modelEfforts(am.copy(defaults = null), v)
+                save(d.copy(model = v, effort = if (d.effort.isNotEmpty() && ok.isNotEmpty() && d.effort !in ok) "" else d.effort), t("default model", "默认模型"))
+            },
+        ) { open = null }
+        "effort" -> ParamSheet(
+            t("Default effort", "默认强度"), d.effort,
+            listOf(ParamOption("", same(own?.effort?.let(::effortLabel).orEmpty()))) + modelEfforts(am, d.model).map { ParamOption(it, effortLabel(it)) },
+            emptyList(),
+            { v -> save(d.copy(effort = v), t("default effort", "默认强度")) },
+        ) { open = null }
+        "mode" -> ParamSheet(
+            t("Default mode", "默认模式"), d.mode,
+            listOf(ParamOption("", same(own?.mode?.let(modeName).orEmpty()))) + a.modes.map { ParamOption(it.id, modeLabel(a.name, it)) },
+            emptyList(),
+            { v -> save(d.copy(mode = v), t("default mode", "默认模式")) },
+        ) { open = null }
+    }
+}
+
+@Composable
+private fun DefaultRow(k: String, v: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.rowPress(onClick) else Modifier).padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(k, style = MaterialTheme.typography.bodyLarge)
+        Text(v, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 2)
+        if (enabled) Chevron()
     }
 }
 

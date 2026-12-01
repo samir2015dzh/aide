@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.aide.android.api.Session
+import io.aide.android.api.SessionStatus
 import io.aide.android.model.World
 import io.aide.android.model.manyMachines
 
@@ -53,18 +55,18 @@ fun WritesTo(world: World, machineId: String, modifier: Modifier = Modifier) {
 @Composable
 fun MachineFilter(world: World, picked: String?, pick: (String?) -> Unit) {
     if (!manyMachines(world.machines.size)) return
-    val counts = world.sessions.values.groupingBy { it.machineId }.eachCount()
+    val (all, counts) = machineCounts(world.sessions.values)
     val machines = world.machines.sortedBy { it.machineName.lowercase() }
     // A few machines: iOS's segmented control (a scope bar); more than fit, the capsules scroll.
     if (machines.size <= 3) {
         Segmented(
-            listOf<Pair<String?, String>>(null to "${t("All", "全部")}  ${world.sessions.size}") + machines.map { m -> m.machineId to "${m.machineName.ifEmpty { m.machineId.take(12) }}  ${counts[m.machineId] ?: 0}" },
+            listOf<Pair<String?, String>>(null to "${t("All", "全部")}  $all") + machines.map { m -> m.machineId to "${m.machineName.ifEmpty { m.machineId.take(12) }}  ${counts[m.machineId] ?: 0}" },
             picked, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         ) { pick(it) }
         return
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Capsule(t("All", "全部"), world.sessions.size, picked == null) { pick(null) }
+        Capsule(t("All", "全部"), all, picked == null) { pick(null) }
         world.machines.sortedBy { it.machineName.lowercase() }.forEach { m ->
             Capsule(m.machineName.ifEmpty { m.machineId.take(12) }, counts[m.machineId] ?: 0, picked == m.machineId) { pick(m.machineId) }
         }
@@ -89,4 +91,13 @@ private fun Capsule(label: String, count: Int, picked: Boolean, onClick: () -> U
 @Composable
 fun MachineGroupHeader(name: String, count: Int) {
     Text("$name · $count", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+/**
+ * The machine filter's counts (工单 #221): the sessions the home list shows, all and by machine — an archived one counts
+ * on none, as the list's buckets leave it out (it has its own place, the archived section).
+ */
+internal fun machineCounts(sessions: Collection<Session>): Pair<Int, Map<String, Int>> {
+    val listed = sessions.filter { it.status != SessionStatus.ARCHIVED }
+    return listed.size to listed.groupingBy { it.machineId }.eachCount()
 }

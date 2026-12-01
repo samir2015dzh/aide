@@ -218,9 +218,14 @@ data class ModelCatalogSync(
     val lastError: String = "",
 )
 
-/** aide.identity.v1.AgentDefaults, as far as the phone reads it. */
+/**
+ * aide.identity.v1.AgentDefaults, as far as the phone reads and sets it (工单 #220). speed (Codex's, its enum's name) is
+ * only carried, so a default set here leaves the one set on the desktop as it was: aided keeps the record whole.
+ */
 @Serializable
-data class AgentDefaults(val model: String = "", val effort: String = "", val mode: String = "")
+data class AgentDefaults(val agent: String = "", val model: String = "", val effort: String = "", val mode: String = "", val speed: String = "")
+
+@Serializable data class SetAgentDefaultsRequest(val machineId: String, val defaults: AgentDefaults)
 
 @Serializable
 data class AgentMode(val id: String = "", val name: String = "")
