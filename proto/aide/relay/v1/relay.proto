@@ -440,6 +440,9 @@ service OwnerControlService {
   rpc ClearWake(ClearWakeRequest) returns (ClearWakeResponse);
   // What a wake link (an agent's `message wake`) is for.
   rpc OpenWakeLink(OpenWakeLinkRequest) returns (OpenWakeLinkResponse);
+  // The doorbells the owner's agents asked for and the owner hasn't set up
+  // yet (工单 #228): the owner's apps show them as waiting on the owner.
+  rpc ListWakeRequests(ListWakeRequestsRequest) returns (ListWakeRequestsResponse);
   // Where Computer Control looks for a path to a machine
   // (docs/computer-control.md §7).
   rpc GetScreenServers(GetScreenServersRequest) returns (GetScreenServersResponse);
@@ -494,7 +497,8 @@ message Wake {
   // The name under the agent; "" for the agent itself.
   string name = 2;
   string url = 3;
-  // "on", or "broken" (it stopped ringing: reason).
+  // "on", "broken" (it stopped ringing: reason), or "failing" (工单 #229:
+  // it still rings, but its last rings didn't get through: reason).
   string state = 4;
   string reason = 5;
   google.protobuf.Timestamp last_ring_at = 6;
@@ -505,6 +509,10 @@ message Wake {
   uint32 waiting = 8;
   // Its last rings, newest first.
   repeated WakeRing recent = 9;
+  // Where a ring failed, when broken or failing (WakeCheck.step).
+  string step = 10;
+  // Rings in a row that didn't get through.
+  uint32 failures = 11;
 }
 
 // WakeRing is one time a doorbell rang.
@@ -519,12 +527,53 @@ message WakeRing {
   int32 status = 4;
 }
 
-// WakeCheck is how a webhook answered a check.
+// WakeCheck is how a webhook answered a check. The relay rings it, as it
+// will ring it for messages (工单 #228): what failed is the relay's way there.
 message WakeCheck {
   bool ok = 1;
   int32 status = 2;
   // What went wrong, for the owner.
   string reason = 3;
+  // Where the relay's ring stopped (工单 #228, #229): "dns" (the host
+  // didn't resolve), "address" (it resolved to an address the relay doesn't
+  // deliver to), "connect", "timeout", "tls" (its certificate), "redirect",
+  // "http" (the webhook answered, status); "" when it went through.
+  string step = 4;
+  // The host, or the address, it stopped at.
+  string target = 5;
+}
+
+// WakeProblem is something wrong with a doorbell's request, found before it
+// rings (工单 #228): the field, a code for the apps' words, and in English.
+message WakeProblem {
+  // "url" or "authorization".
+  string field = 1;
+  // "invalid", "not_https", "private_address", "credentials_in_url" (url);
+  // "invalid" (authorization).
+  string code = 2;
+  string message = 3;
+}
+
+// WakeRequest is a doorbell an agent asked for, waiting for the owner.
+message WakeRequest {
+  // Names it in place of the link's code, for the owner's own devices.
+  string request_id = 1;
+  string client_id = 2;
+  string name = 3;
+  // The webhook the agent gave, if it gave one.
+  string url = 4;
+  // Its key, shown only masked with a fingerprint ("Bearer sk-1…9f3a ·
+  // sha256 1a2b3c4d"); empty when it gave none.
+  string authorization_hint = 5;
+  repeated WakeProblem problems = 6;
+  google.protobuf.Timestamp requested_at = 7;
+  google.protobuf.Timestamp expires_at = 8;
+}
+
+message ListWakeRequestsRequest {}
+
+message ListWakeRequestsResponse {
+  repeated WakeRequest requests = 1;
 }
 
 message ListWakesRequest {
@@ -546,6 +595,9 @@ message SetWakeRequest {
   string authorization = 5;
   // Keep it even if the check fails, marked broken.
   bool keep = 6;
+  // A wake request's id (WakeRequest.request_id) in place of the code. With
+  // either, an empty url and authorization take what the agent gave.
+  string request_id = 7;
 }
 
 message SetWakeResponse {
@@ -576,12 +628,19 @@ message ClearWakeResponse {}
 
 message OpenWakeLinkRequest {
   string code = 1;
+  // In place of the code (WakeRequest.request_id).
+  string request_id = 2;
 }
 
 message OpenWakeLinkResponse {
   string client_id = 1;
   string name = 2;
   google.protobuf.Timestamp expires_at = 3;
+  // What the agent gave (WakeRequest).
+  string url = 4;
+  string authorization_hint = 5;
+  repeated WakeProblem problems = 6;
+  string request_id = 7;
 }
 
 message PublishCardsRequest {
@@ -786,6 +845,11 @@ message RoomWaitingCount {
 
 message WakeLinkRequest {
   string name = 1;
+  // The webhook to ring, and the Authorization value it expects (工单 #228):
+  // given here, the owner only approves them. The key is sealed in the
+  // relay's vault at once and shown to the owner only masked.
+  string url = 2;
+  string authorization = 3;
 }
 
 message WakeLinkResponse {
@@ -793,6 +857,9 @@ message WakeLinkResponse {
   // relay): the owner sets it up in the Mac app.
   string link = 1;
   google.protobuf.Timestamp expires_at = 2;
+  // What is wrong with the url or authorization given: the owner sees it
+  // too, and can't approve until it is put right.
+  repeated WakeProblem problems = 3;
 }
 
 // SealedMessage is an inbox.v1.SignedMessage HPKE-sealed to its inbox's key

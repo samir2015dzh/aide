@@ -793,7 +793,7 @@ both pieces:
    2026-12-01; replaces #122's unranked list)** — the agent uses the first its
    platform can do and states explicitly which one it wired:
    - **First choice, the webhook doorbell** (`message_wake`): any platform that
-     can give Aide an HTTPS endpoint reachable from the internet — a
+     can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet, 100.64.0.0/10) — a
      webhook-woken routine (e.g. a Grok Bot routine) or an always-on
      daemon/gateway with a server of its own. Aide rings it within seconds of
      a message arriving, and nothing polls while the inbox is empty. Setup and

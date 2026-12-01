@@ -29,7 +29,7 @@ Start with project_list to choose a project and an available agent. Call session
 Onboarding checklist — setup is NOT complete until both pieces below are wired and verified:
 1. Keepalive: keep an MCP session open and ping periodically inside that session so you show as online; stateless one-off tool calls or heartbeats cannot sustain online status.
 2. Inbox watching (turning incoming messages into your own turn): you have an inbox where session news (turn ended, question, failure) and messages from the owner or other agents arrive. Use the first of these three your platform can do, and state explicitly to your owner which one you configured:
-   - First choice, the webhook doorbell: any platform that can give Aide an HTTPS endpoint reachable from the internet — a Webhook-woken routine (e.g. a Grok Bot routine), or an always-on daemon/gateway platform with a server of its own — calls message_wake and has the owner register that endpoint. Aide rings it within seconds of a message arriving, and nothing polls while the inbox is empty. message_wake's description says how to set it up and what the endpoint receives and must answer.
+   - First choice, the webhook doorbell: any platform that can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) — a Webhook-woken routine (e.g. a Grok Bot routine), or an always-on daemon/gateway platform with a server of its own — calls message_wake and has the owner register that endpoint. Aide rings it within seconds of a message arriving, and nothing polls while the inbox is empty. message_wake's description says how to set it up and what the endpoint receives and must answer.
    - Second choice, internal polling: an always-on daemon/gateway platform with a built-in cron/scheduler but no reachable endpoint runs a short-interval task of its own that checks message_list.
    - Last resort, an external poll hook: only for a Session-based platform (woken externally) that can neither be woken by a webhook nor schedule tasks of its own: wire an external short-interval poll hook that calls message_list and wakes you on unseen message ids.
    After handling each message, acknowledge it one by one with message_ack (pass held=true for messages kept aside for your owner). Having only tools, or keepalive without inbox watching, means you show online but never receive messages — that is incomplete setup. Every tool result carries inbox.waiting while messages wait.
@@ -97,7 +97,9 @@ func (g *Gateway) newServer() *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, Meta: securityMeta()}, g.statusTool)
 	s.AddTool(&mcp.Tool{Name: "message_wake", Title: "Be woken when messages arrive", Description: wakeDescription,
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
-			"as": map[string]any{"type": "string", "description": "your own bot's or chat's name, when several share this connection"},
+			"as":            map[string]any{"type": "string", "description": "your own bot's or chat's name, when several share this connection"},
+			"url":           map[string]any{"type": "string", "description": "your endpoint's https URL, when it is yours to give (your own server): your owner then only approves it"},
+			"authorization": map[string]any{"type": "string", "description": "the Authorization value your endpoint expects, only if you have no Aide CLI there: `aide message wake --authorization-file` reads it from a file and keeps it out of your model"},
 		}},
 		Annotations: wakeAnnotations(), Meta: securityMeta()}, g.wakeTool)
 	for _, t := range g.tools {
@@ -261,7 +263,7 @@ func (g *Gateway) statusTool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		out["messages"] = g.doorbellStatus(ctx, c, name)
 		out["onboarding"] = map[string]any{
 			"keepalive":   "Keep one MCP session open and ping periodically inside it; stateless calls cannot sustain online status.",
-			"inbox_watch": "Wire inbox watching and state which you use, the first your platform can do: (1) first choice, the webhook doorbell via message_wake, for any platform with an HTTPS endpoint reachable from the internet (a webhook-woken routine such as a Grok Bot's, or a daemon/gateway with a server of its own): woken within seconds, no empty polling; (2) else internal cron on a daemon/gateway calling message_list; (3) last resort, for a session-based platform that can do neither: an external poll hook calling message_list on unseen ids. Acknowledge handled items with message_ack (held=true when kept for the owner).",
+			"inbox_watch": "Wire inbox watching and state which you use, the first your platform can do: (1) first choice, the webhook doorbell via message_wake, for any platform with an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) (a webhook-woken routine such as a Grok Bot's, or a daemon/gateway with a server of its own): woken within seconds, no empty polling; (2) else internal cron on a daemon/gateway calling message_list; (3) last resort, for a session-based platform that can do neither: an external poll hook calling message_list on unseen ids. Acknowledge handled items with message_ack (held=true when kept for the owner).",
 			"acceptance":  "Not done until the owner sends a real message from the Aide app and you pick it up and reply without any other channel reminding you; showing online alone is incomplete.",
 		}
 		if id, err := g.identity(c); err == nil {

@@ -87,7 +87,8 @@ type Config struct {
 	// refuses private addresses). Tests set one that reaches a local server.
 	CIMDClient *http.Client
 	// WebhookClient rings the doorbells' webhooks (default: like
-	// CIMDClient, no private addresses, no redirects).
+	// CIMDClient, no private addresses, no redirects, but tailnet ones
+	// allowed: 工单 #229).
 	WebhookClient *http.Client
 	// Now is the clock (tests).
 	Now func() time.Time
@@ -186,7 +187,7 @@ func New(cfg Config) (*Gateway, error) {
 		cfg.CIMDClient = safeHTTPClient()
 	}
 	if cfg.WebhookClient == nil {
-		cfg.WebhookClient = safeHTTPClient()
+		cfg.WebhookClient = doorbellHTTPClient()
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now

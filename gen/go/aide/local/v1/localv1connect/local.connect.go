@@ -199,6 +199,9 @@ const (
 	// LocalServiceOpenWakeLinkProcedure is the fully-qualified name of the LocalService's OpenWakeLink
 	// RPC.
 	LocalServiceOpenWakeLinkProcedure = "/aide.local.v1.LocalService/OpenWakeLink"
+	// LocalServiceListWakeRequestsProcedure is the fully-qualified name of the LocalService's
+	// ListWakeRequests RPC.
+	LocalServiceListWakeRequestsProcedure = "/aide.local.v1.LocalService/ListWakeRequests"
 	// LocalServiceListPersonasProcedure is the fully-qualified name of the LocalService's ListPersonas
 	// RPC.
 	LocalServiceListPersonasProcedure = "/aide.local.v1.LocalService/ListPersonas"
@@ -558,6 +561,9 @@ type LocalServiceClient interface {
 	CheckWake(context.Context, *v1.CheckWakeRequest) (*v1.CheckWakeResponse, error)
 	ClearWake(context.Context, *v1.ClearWakeRequest) (*v1.ClearWakeResponse, error)
 	OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error)
+	// The doorbells the owner's agents asked for, waiting for the owner
+	// (relay.v1 ListWakeRequests, 工单 #228).
+	ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error)
 	// Contacts (docs/personas.md), kept on the owner's server for all their
 	// devices.
 	ListPersonas(context.Context, *v1.ListPersonasRequest) (*v1.ListPersonasResponse, error)
@@ -1087,6 +1093,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("OpenWakeLink")),
 			connect.WithClientOptions(opts...),
 		),
+		listWakeRequests: connect.NewClient[v1.ListWakeRequestsRequest, v1.ListWakeRequestsResponse](
+			httpClient,
+			baseURL+LocalServiceListWakeRequestsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListWakeRequests")),
+			connect.WithClientOptions(opts...),
+		),
 		listPersonas: connect.NewClient[v1.ListPersonasRequest, v1.ListPersonasResponse](
 			httpClient,
 			baseURL+LocalServiceListPersonasProcedure,
@@ -1590,6 +1602,7 @@ type localServiceClient struct {
 	checkWake                      *connect.Client[v1.CheckWakeRequest, v1.CheckWakeResponse]
 	clearWake                      *connect.Client[v1.ClearWakeRequest, v1.ClearWakeResponse]
 	openWakeLink                   *connect.Client[v1.OpenWakeLinkRequest, v1.OpenWakeLinkResponse]
+	listWakeRequests               *connect.Client[v1.ListWakeRequestsRequest, v1.ListWakeRequestsResponse]
 	listPersonas                   *connect.Client[v1.ListPersonasRequest, v1.ListPersonasResponse]
 	savePersona                    *connect.Client[v1.SavePersonaRequest, v1.SavePersonaResponse]
 	deletePersona                  *connect.Client[v1.DeletePersonaRequest, v1.DeletePersonaResponse]
@@ -2195,6 +2208,15 @@ func (c *localServiceClient) ClearWake(ctx context.Context, req *v1.ClearWakeReq
 // OpenWakeLink calls aide.local.v1.LocalService.OpenWakeLink.
 func (c *localServiceClient) OpenWakeLink(ctx context.Context, req *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error) {
 	response, err := c.openWakeLink.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListWakeRequests calls aide.local.v1.LocalService.ListWakeRequests.
+func (c *localServiceClient) ListWakeRequests(ctx context.Context, req *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error) {
+	response, err := c.listWakeRequests.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2991,6 +3013,9 @@ type LocalServiceHandler interface {
 	CheckWake(context.Context, *v1.CheckWakeRequest) (*v1.CheckWakeResponse, error)
 	ClearWake(context.Context, *v1.ClearWakeRequest) (*v1.ClearWakeResponse, error)
 	OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error)
+	// The doorbells the owner's agents asked for, waiting for the owner
+	// (relay.v1 ListWakeRequests, 工单 #228).
+	ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error)
 	// Contacts (docs/personas.md), kept on the owner's server for all their
 	// devices.
 	ListPersonas(context.Context, *v1.ListPersonasRequest) (*v1.ListPersonasResponse, error)
@@ -3514,6 +3539,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceOpenWakeLinkProcedure,
 		svc.OpenWakeLink,
 		connect.WithSchema(localServiceMethods.ByName("OpenWakeLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceListWakeRequestsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListWakeRequestsProcedure,
+		svc.ListWakeRequests,
+		connect.WithSchema(localServiceMethods.ByName("ListWakeRequests")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceListPersonasHandler := connect.NewUnaryHandlerSimple(
@@ -4076,6 +4107,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceClearWakeHandler.ServeHTTP(w, r)
 		case LocalServiceOpenWakeLinkProcedure:
 			localServiceOpenWakeLinkHandler.ServeHTTP(w, r)
+		case LocalServiceListWakeRequestsProcedure:
+			localServiceListWakeRequestsHandler.ServeHTTP(w, r)
 		case LocalServiceListPersonasProcedure:
 			localServiceListPersonasHandler.ServeHTTP(w, r)
 		case LocalServiceSavePersonaProcedure:
@@ -4469,6 +4502,10 @@ func (UnimplementedLocalServiceHandler) ClearWake(context.Context, *v1.ClearWake
 
 func (UnimplementedLocalServiceHandler) OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.OpenWakeLink is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListWakeRequests is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListPersonas(context.Context, *v1.ListPersonasRequest) (*v1.ListPersonasResponse, error) {

@@ -298,7 +298,7 @@ var zhText = map[string]string{
 	"connect":       "连接",
 	"cancel":        "取消",
 	"connected":     "已连接",
-	"connectedBody": "%s 已获授权，但还需补齐「两件套」才算接入完成：①保活——保持一条 MCP 会话常开并在会话内定期 ping（无状态逐次调用撑不起在线）；②信箱盯守——按平台能做到的最高一级落实并当场声明唤醒方式（首选 webhook 门铃：凡能对外提供可达 HTTPS 端点的平台——webhook 例程，或自带服务的常驻进程型——都用 message_wake 登记，秒级唤醒、没有空轮询；次选平台内部定时查 message_list；末选外部轮询 hook 按未见 id 唤醒，只给两样都做不到的会话型），处理完逐条 message_ack（留给所有者用 held=true）。验收：从 App 发一条真实消息，无需其他通道提醒即能取走并回复；仅「显示在线」不算完成。",
+	"connectedBody": "%s 已获授权，但还需补齐「两件套」才算接入完成：①保活——保持一条 MCP 会话常开并在会话内定期 ping（无状态逐次调用撑不起在线）；②信箱盯守——按平台能做到的最高一级落实并当场声明唤醒方式（首选 webhook 门铃：凡有 Aide 中继能访问到的 HTTPS 端点（公网，或在所有者的 tailnet 上）的平台——webhook 例程，或自带服务的常驻进程型——都用 message_wake 登记，秒级唤醒、没有空轮询；次选平台内部定时查 message_list；末选外部轮询 hook 按未见 id 唤醒，只给两样都做不到的会话型），处理完逐条 message_ack（留给所有者用 held=true）。验收：从 App 发一条真实消息，无需其他通道提醒即能取走并回复；仅「显示在线」不算完成。",
 	"continue":      "继续前往 %s",
 	"ended":         "这个连接已结束",
 	"errorTitle":    "无法连接",

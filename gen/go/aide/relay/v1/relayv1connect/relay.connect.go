@@ -146,6 +146,9 @@ const (
 	// OwnerControlServiceOpenWakeLinkProcedure is the fully-qualified name of the OwnerControlService's
 	// OpenWakeLink RPC.
 	OwnerControlServiceOpenWakeLinkProcedure = "/aide.relay.v1.OwnerControlService/OpenWakeLink"
+	// OwnerControlServiceListWakeRequestsProcedure is the fully-qualified name of the
+	// OwnerControlService's ListWakeRequests RPC.
+	OwnerControlServiceListWakeRequestsProcedure = "/aide.relay.v1.OwnerControlService/ListWakeRequests"
 	// OwnerControlServiceGetScreenServersProcedure is the fully-qualified name of the
 	// OwnerControlService's GetScreenServers RPC.
 	OwnerControlServiceGetScreenServersProcedure = "/aide.relay.v1.OwnerControlService/GetScreenServers"
@@ -763,6 +766,9 @@ type OwnerControlServiceClient interface {
 	ClearWake(context.Context, *v1.ClearWakeRequest) (*v1.ClearWakeResponse, error)
 	// What a wake link (an agent's `message wake`) is for.
 	OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error)
+	// The doorbells the owner's agents asked for and the owner hasn't set up
+	// yet (工单 #228): the owner's apps show them as waiting on the owner.
+	ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error)
 	// Where Computer Control looks for a path to a machine
 	// (docs/computer-control.md §7).
 	GetScreenServers(context.Context, *v1.GetScreenServersRequest) (*v1.GetScreenServersResponse, error)
@@ -929,6 +935,12 @@ func NewOwnerControlServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(ownerControlServiceMethods.ByName("OpenWakeLink")),
 			connect.WithClientOptions(opts...),
 		),
+		listWakeRequests: connect.NewClient[v1.ListWakeRequestsRequest, v1.ListWakeRequestsResponse](
+			httpClient,
+			baseURL+OwnerControlServiceListWakeRequestsProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("ListWakeRequests")),
+			connect.WithClientOptions(opts...),
+		),
 		getScreenServers: connect.NewClient[v1.GetScreenServersRequest, v1.GetScreenServersResponse](
 			httpClient,
 			baseURL+OwnerControlServiceGetScreenServersProcedure,
@@ -987,6 +999,7 @@ type ownerControlServiceClient struct {
 	checkWake             *connect.Client[v1.CheckWakeRequest, v1.CheckWakeResponse]
 	clearWake             *connect.Client[v1.ClearWakeRequest, v1.ClearWakeResponse]
 	openWakeLink          *connect.Client[v1.OpenWakeLinkRequest, v1.OpenWakeLinkResponse]
+	listWakeRequests      *connect.Client[v1.ListWakeRequestsRequest, v1.ListWakeRequestsResponse]
 	getScreenServers      *connect.Client[v1.GetScreenServersRequest, v1.GetScreenServersResponse]
 	listPersonas          *connect.Client[v1.ListPersonasRequest, v1.ListPersonasResponse]
 	savePersona           *connect.Client[v1.SavePersonaRequest, v1.SavePersonaResponse]
@@ -1197,6 +1210,15 @@ func (c *ownerControlServiceClient) OpenWakeLink(ctx context.Context, req *v1.Op
 	return nil, err
 }
 
+// ListWakeRequests calls aide.relay.v1.OwnerControlService.ListWakeRequests.
+func (c *ownerControlServiceClient) ListWakeRequests(ctx context.Context, req *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error) {
+	response, err := c.listWakeRequests.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GetScreenServers calls aide.relay.v1.OwnerControlService.GetScreenServers.
 func (c *ownerControlServiceClient) GetScreenServers(ctx context.Context, req *v1.GetScreenServersRequest) (*v1.GetScreenServersResponse, error) {
 	response, err := c.getScreenServers.CallUnary(ctx, connect.NewRequest(req))
@@ -1306,6 +1328,9 @@ type OwnerControlServiceHandler interface {
 	ClearWake(context.Context, *v1.ClearWakeRequest) (*v1.ClearWakeResponse, error)
 	// What a wake link (an agent's `message wake`) is for.
 	OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error)
+	// The doorbells the owner's agents asked for and the owner hasn't set up
+	// yet (工单 #228): the owner's apps show them as waiting on the owner.
+	ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error)
 	// Where Computer Control looks for a path to a machine
 	// (docs/computer-control.md §7).
 	GetScreenServers(context.Context, *v1.GetScreenServersRequest) (*v1.GetScreenServersResponse, error)
@@ -1468,6 +1493,12 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 		connect.WithSchema(ownerControlServiceMethods.ByName("OpenWakeLink")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ownerControlServiceListWakeRequestsHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceListWakeRequestsProcedure,
+		svc.ListWakeRequests,
+		connect.WithSchema(ownerControlServiceMethods.ByName("ListWakeRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ownerControlServiceGetScreenServersHandler := connect.NewUnaryHandlerSimple(
 		OwnerControlServiceGetScreenServersProcedure,
 		svc.GetScreenServers,
@@ -1546,6 +1577,8 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 			ownerControlServiceClearWakeHandler.ServeHTTP(w, r)
 		case OwnerControlServiceOpenWakeLinkProcedure:
 			ownerControlServiceOpenWakeLinkHandler.ServeHTTP(w, r)
+		case OwnerControlServiceListWakeRequestsProcedure:
+			ownerControlServiceListWakeRequestsHandler.ServeHTTP(w, r)
 		case OwnerControlServiceGetScreenServersProcedure:
 			ownerControlServiceGetScreenServersHandler.ServeHTTP(w, r)
 		case OwnerControlServiceListPersonasProcedure:
@@ -1655,6 +1688,10 @@ func (UnimplementedOwnerControlServiceHandler) ClearWake(context.Context, *v1.Cl
 
 func (UnimplementedOwnerControlServiceHandler) OpenWakeLink(context.Context, *v1.OpenWakeLinkRequest) (*v1.OpenWakeLinkResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.OpenWakeLink is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) ListWakeRequests(context.Context, *v1.ListWakeRequestsRequest) (*v1.ListWakeRequestsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.ListWakeRequests is not implemented"))
 }
 
 func (UnimplementedOwnerControlServiceHandler) GetScreenServers(context.Context, *v1.GetScreenServersRequest) (*v1.GetScreenServersResponse, error) {

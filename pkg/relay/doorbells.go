@@ -18,13 +18,17 @@ type Doorbells interface {
 	// itself): senders put the name on the envelope.
 	Woken(ctx context.Context, ownerID string) (map[string][]string, error)
 	// WakeLink makes a one-time link for the owner to set up the doorbell
-	// of an agent's name.
-	WakeLink(ctx context.Context, ownerID, inbox, name string) (*relayv1.WakeLinkResponse, error)
+	// of an agent's name, with the webhook and its key if the agent gave
+	// them (工单 #228).
+	WakeLink(ctx context.Context, ownerID, inbox, name, url, authorization string) (*relayv1.WakeLinkResponse, error)
 	ListWakes(ctx context.Context, ownerID, inbox string) ([]*relayv1.Wake, error)
 	SetWake(ctx context.Context, ownerID string, req *relayv1.SetWakeRequest) (*relayv1.SetWakeResponse, error)
 	CheckWake(ctx context.Context, ownerID, inbox, name string) (*relayv1.CheckWakeResponse, error)
 	ClearWake(ctx context.Context, ownerID, inbox, name string) error
-	OpenWakeLink(ctx context.Context, ownerID, code string) (*relayv1.OpenWakeLinkResponse, error)
+	OpenWakeLink(ctx context.Context, ownerID, code, requestID string) (*relayv1.OpenWakeLinkResponse, error)
+	// ListWakeRequests lists the doorbells the owner's agents asked for and
+	// the owner hasn't set up yet.
+	ListWakeRequests(ctx context.Context, ownerID string) ([]*relayv1.WakeRequest, error)
 	// Forget drops the doorbells of an agent that ended.
 	Forget(ctx context.Context, ownerID, inbox string)
 }
@@ -80,7 +84,7 @@ func (o *ownerControl) SetWake(ctx context.Context, req *relayv1.SetWakeRequest)
 	if err != nil {
 		return nil, err
 	}
-	if req.Code == "" && !strings.HasPrefix(req.ClientId, "c_") {
+	if req.Code == "" && req.RequestId == "" && !strings.HasPrefix(req.ClientId, "c_") {
 		return nil, errf(connect.CodeInvalidArgument, "a doorbell is an agent's (c_…), or a wake link's")
 	}
 	return d.SetWake(ctx, owner, req)
@@ -107,7 +111,19 @@ func (o *ownerControl) OpenWakeLink(ctx context.Context, req *relayv1.OpenWakeLi
 	if err != nil {
 		return nil, err
 	}
-	return d.OpenWakeLink(ctx, owner, req.Code)
+	return d.OpenWakeLink(ctx, owner, req.Code, req.RequestId)
+}
+
+func (o *ownerControl) ListWakeRequests(ctx context.Context, _ *relayv1.ListWakeRequestsRequest) (*relayv1.ListWakeRequestsResponse, error) {
+	d, owner, err := o.ownerDoorbells(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reqs, err := d.ListWakeRequests(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	return &relayv1.ListWakeRequestsResponse{Requests: reqs}, nil
 }
 
 // WakeLink is an agent asking for its own doorbell (`message wake`).
@@ -120,5 +136,5 @@ func (m *messageService) WakeLink(ctx context.Context, req *relayv1.WakeLinkRequ
 	if d == nil {
 		return nil, errNoDoorbells
 	}
-	return d.WakeLink(ctx, p.t.ownerID, p.subject.ID, req.Name)
+	return d.WakeLink(ctx, p.t.ownerID, p.subject.ID, req.Name, req.Url, req.Authorization)
 }
