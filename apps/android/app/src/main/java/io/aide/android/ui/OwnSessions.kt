@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.AntigravitySearchHitEntry
@@ -55,6 +57,7 @@ import io.aide.android.model.Bot
 import io.aide.android.model.Item
 import io.aide.android.model.Transcript
 import io.aide.android.model.agentTitle
+import io.aide.android.model.modelTitle
 import io.aide.android.model.tokensText
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -372,6 +375,7 @@ fun AntigravitySessionPage(
     initialSeq: Long = 0,
     back: () -> Unit,
 ) {
+    val world by model.world.collectAsState()
     var session by remember(entry) { mutableStateOf(entry.session) }
     var events by remember(entry) { mutableStateOf<List<SessionEvent>>(emptyList()) }
     var stats by remember(entry) { mutableStateOf<AntigravitySessionStats?>(null) }
@@ -398,16 +402,31 @@ fun AntigravitySessionPage(
 
     LaunchedEffect(entry) { read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
-    LaunchedEffect(items.size, initialTurn, initialSeq) {
-        if (items.isNotEmpty() && (initialTurn > 0 || initialSeq > 0)) {
+    val unreadable = error != null || (session.source.isEmpty() && events.isEmpty())
+    val hasNote = session.cwd.isNotEmpty()
+    val headerCount = (if (hasNote) 1 else 0) + (if (unreadable) 1 else 0) + (if (more) 1 else 0)
+    LaunchedEffect(items.lastOrNull()?.key, initialTurn, initialSeq) {
+        if (items.isEmpty()) return@LaunchedEffect
+        if (initialTurn > 0 || initialSeq > 0) {
             val idx = findJumpIndex(items, initialTurn, initialSeq)
-            if (idx >= 0) list.scrollToItem(idx)
+            if (idx >= 0) list.scrollToItem(headerCount + idx)
+            return@LaunchedEffect
         }
+        val info = list.layoutInfo
+        val total = info.totalItemsCount
+        val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+        if (total > 0 && last < 0) list.scrollToItem(total - 1)
     }
 
     if (showStats) {
         AntigravityStatsSheet(stats = stats, loading = loading, error = error) { showStats = false }
     }
+
+    val subLine = listOf(
+        session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
+        if (session.turns > 0) t("${session.turns} turns", "${session.turns} 轮") else "",
+        folder(session.cwd),
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
 
     Scaffold(
         snackbarHost = { PageFeedback(model) },
@@ -420,20 +439,21 @@ fun AntigravitySessionPage(
                     }
                 },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOf(
-                            session.model,
-                            if (session.turns > 0) t("${session.turns} turns", "${session.turns} 轮") else "",
-                            entry.machineName,
-                            folder(session.cwd),
-                        ).filter { it.isNotEmpty() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (subLine.isNotEmpty()) {
+                            Text(
+                                subLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        MachineTag(world, entry.machineId)
+                    }
                 }
             }
         },
@@ -442,12 +462,19 @@ fun AntigravitySessionPage(
             if (loading) {
                 ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
             } else {
-                LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = list,
+                    contentPadding = PaddingValues(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (hasNote) {
+                        item(key = "cwd-note") { OwnMetaNote("${t("Read only", "只读")} · ${session.cwd}") }
+                    }
                     // #180-B unreadable archive diagnosis card when source/events cannot be decoded or error is reported.
-                    val unreadable = error != null || (session.source.isEmpty() && events.isEmpty())
                     if (unreadable) {
                         item(key = "unreadable") {
-                            Column(Modifier.padding(12.dp).fillMaxWidth().aideCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().aideCard().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     t("Could not read this Antigravity archive", "无法读取这条 Antigravity 本地归档"),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -465,14 +492,24 @@ fun AntigravitySessionPage(
                     }
                     if (more) {
                         item(key = "earlier") {
-                            PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }, modifier = Modifier.padding(horizontal = 16.dp)) {
-                                Text(t("Earlier", "更早"))
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
+                                    Text(t("Earlier", "更早"))
+                                }
                             }
                         }
                     }
                     items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("antigravity")) }
                     if (items.isEmpty() && !unreadable) {
-                        item(key = "empty") { Text(t("Nothing written yet.", "还没有内容。"), Modifier.padding(12.dp)) }
+                        item(key = "empty") {
+                            Text(
+                                t("Nothing written yet.", "还没有内容。"),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
@@ -589,15 +626,18 @@ fun AntigravityStatsSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Unit) {
-    val s = entry.session
-    var events by remember { mutableStateOf<List<SessionEvent>>(emptyList()) }
-    var more by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf(s.error.ifEmpty { null }) }
+    val world by model.world.collectAsState()
+    var session by remember(entry) { mutableStateOf(entry.session) }
+    var events by remember(entry) { mutableStateOf<List<SessionEvent>>(emptyList()) }
+    var more by remember(entry) { mutableStateOf(false) }
+    var loading by remember(entry) { mutableStateOf(true) }
+    var error by remember(entry) { mutableStateOf(entry.session.error.ifEmpty { null }) }
     val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
     suspend fun read(before: Long) {
         try {
-            val r = model.api?.readClaudeSession(entry.machineId, s.sessionId, before) ?: return
+            val r = model.api?.readClaudeSession(entry.machineId, session.sessionId, before) ?: return
+            if (r.session.sessionId.isNotEmpty()) session = r.session
             events = if (before > 0) r.events + events else r.events
             more = r.hasMoreBefore
             error = r.session.error.ifEmpty { null }
@@ -608,11 +648,35 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
     }
     LaunchedEffect(entry) { if (entry.lost) loading = false else read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
+    LaunchedEffect(items.lastOrNull()?.key) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val info = list.layoutInfo
+        val total = info.totalItemsCount
+        val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+        if (total > 0 && last < 0) list.scrollToItem(total - 1)
+    }
+    val subLine = listOf(
+        claudeStatusText(session),
+        session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
+        session.repo.ifEmpty { folder(session.cwd) },
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
     Scaffold(snackbarHost = { PageFeedback(model) }, topBar = {
         NavBar(back) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(s.title.ifEmpty { s.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(claudeStatusText(s), entry.machineName, s.repo.ifEmpty { folder(s.cwd) }).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (subLine.isNotEmpty()) {
+                        Text(
+                            subLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    MachineTag(world, entry.machineId)
+                }
             }
         }
     }) { pad ->
@@ -620,16 +684,42 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
             if (loading) {
                 ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
             } else {
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    error?.let { item { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) } }
-                    if (more) item {
-                        PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }, modifier = Modifier.padding(horizontal = 16.dp)) { Text(t("Earlier", "更早")) }
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = list,
+                    contentPadding = PaddingValues(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (session.cwd.isNotEmpty()) {
+                        item(key = "cwd-note") { OwnMetaNote("${t("Read only", "只读")} · ${session.cwd}") }
+                    }
+                    error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+                    if (more) item(key = "earlier") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) { Text(t("Earlier", "更早")) }
+                        }
                     }
                     items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("claude")) }
                     if (entry.lost) {
                         val name = entry.machineName.ifEmpty { entry.machineId }
-                        item { Text(t("$name can't be reached: what is shown is as last read. Its conversation can be read once it is back.", "$name 连不上：这里显示的是最后一次读到的样子，内容要等它重新连上才能读。"), Modifier.padding(12.dp)) }
-                    } else if (items.isEmpty() && error == null) item { Text(t("Nothing written yet.", "还没有内容。"), Modifier.padding(12.dp)) }
+                        item(key = "lost") {
+                            Text(
+                                t("$name can't be reached: what is shown is as last read. Its conversation can be read once it is back.", "$name 连不上：这里显示的是最后一次读到的样子，内容要等它重新连上才能读。"),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else if (items.isEmpty() && error == null) item(key = "empty") {
+                        Text(
+                            t("Nothing written yet.", "还没有内容。"),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

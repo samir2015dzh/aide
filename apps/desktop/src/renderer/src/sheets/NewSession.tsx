@@ -1,6 +1,6 @@
 import { ConnectLink } from "../components";
 import { modelOptions } from "../modelOptions";
-import { Picker } from "../Picker";
+import { Choice, Picker } from "../Picker";
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import { useTranslation } from "react-i18next";
@@ -101,14 +101,16 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
           <span className="fl">{t("newSession.machine")}</span>
           <span className="fv">
             {online.length ? (
-              <div className="seg" role="group" aria-label={t("newSession.machine")}>
-                {online.map((m) => (
-                  <button type="button" key={m.machineId} className={m.machineId === mid ? "on" : ""} aria-pressed={m.machineId === mid} onClick={() => pickMachine(m.machineId)}>
-                    <Icon name={m.local ? "laptop" : (m.status?.platform ?? "").startsWith("darwin") ? "mini" : "server"} />
-                    {m.machineName}
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label={t("newSession.machine")}
+                value={mid}
+                onChange={pickMachine}
+                options={online.map((m) => ({
+                  value: m.machineId,
+                  label: m.machineName,
+                  icon: <Icon name={m.local ? "laptop" : (m.status?.platform ?? "").startsWith("darwin") ? "mini" : "server"} />,
+                }))}
+              />
             ) : (
               <>
                 {t("newSession.noMachines")} <ConnectLink>{t("newSession.howToConnect")}</ConnectLink>
@@ -121,16 +123,22 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
             <span className="fl">{t("newSession.agent")}</span>
             <span className="fv">
               {agents.length ? (
-                <div className="seg" role="group" aria-label={t("newSession.agent")}>
-                  {agents.map((x) => (
-                    <button type="button" key={x.name} className={x.name === agent ? "on" : ""} aria-pressed={x.name === agent} disabled={!!x.pause} title={x.pause ? tf("prepare.paused") : undefined} onClick={() => pickAgent(x.name)}>
-                      <AgentLogo agent={x.name} size={14} />
-                      {codingAgentTitle(x.name)}
-                      {x.pause && <> · {tf("prepare.paused")}</>}
-                    </button>
-                  ))}
+                <>
+                  <Choice
+                    label={t("newSession.agent")}
+                    value={agent}
+                    onChange={pickAgent}
+                    options={agents.map((x) => ({
+                      value: x.name,
+                      label: codingAgentTitle(x.name),
+                      sub: x.pause ? tf("prepare.paused") : undefined,
+                      icon: <AgentLogo agent={x.name} size={14} />,
+                      disabled: !!x.pause,
+                      title: x.pause ? tf("prepare.paused") : undefined,
+                    }))}
+                  />
                   {usable.length === 0 && <span className="sub">{tf("prepare.allPaused")}</span>}
-                </div>
+                </>
               ) : (
                 <>
                   {t("newSession.noAgents", { machine: machine.machineName })} <ConnectLink>{t("newSession.howToConnect")}</ConnectLink>

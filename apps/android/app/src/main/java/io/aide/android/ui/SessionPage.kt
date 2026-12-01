@@ -23,9 +23,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -90,7 +93,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.OutlinedTextField
 import io.aide.android.api.AntigravitySessionStats
 import io.aide.android.api.ApiError
 import io.aide.android.api.Question
@@ -225,11 +227,6 @@ fun SessionPage(
                 back,
                 actions = {
                     if (s != null) {
-                        if (s.agent == "antigravity") {
-                            PlainButton(onClick = { loadStats(s.sessionId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
-                                Text(t("Session Stats", "会话细账"), style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
                         BarButton(onClick = { switching = true }) { Icon(Icons.AutoMirrored.Filled.List, t("Sessions", "会话列表")) }
                         BarButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, t("Session settings", "会话设置")) }
                     }
@@ -237,14 +234,20 @@ fun SessionPage(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(s?.let(::displayTitle) ?: id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (s != null) MachineTag(world, s.machineId)
                     if (s != null) {
                         // Both parts of its state, and when its machine was last out of touch (docs/session-states.md).
-                        Text(
-                            listOf(statusLine(s, world), lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s)).filter { it.isNotEmpty() }.joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val subLine = listOf(statusLine(s, world), lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s)).filter { it.isNotEmpty() }.joinToString(" · ")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                subLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            MachineTag(world, s.machineId)
+                        }
                     }
                 }
             }
@@ -252,7 +255,11 @@ fun SessionPage(
         bottomBar = {
             if (s != null) {
                 val q = s.progress?.pendingQuestion
-                Column {
+                Column(
+                    Modifier.windowInsetsPadding(
+                        androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
+                    ),
+                ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
                         isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape)) {
@@ -361,7 +368,7 @@ fun SessionPage(
                         }
                     }) else null
                     CompositionLocalProvider(LocalPictureSource provides pictures) {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.key }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
@@ -490,7 +497,10 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                 enter = expandVertically(Motion.spring(IntSize.VisibilityThreshold)) + fadeIn(tween(Motion.Short)),
                 exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
             ) {
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Hairline()
                     checklist.items.forEach { item ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -754,12 +764,12 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
                 if (msg.status == OutboxStatus.FAILED || msg.status == OutboxStatus.PENDING) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!msg.attachmentsLost) {
-                            TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            PlainButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                                 Text(t("Retry", "重试"), style = MaterialTheme.typography.labelSmall, color = if (failed) MaterialTheme.colorScheme.primary else aide.onBubble)
                             }
                         }
                         // A send tried before may have reached the machine without its answer coming back: said so.
-                        TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        PlainButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             Text(
                                 if (msg.attempted) t("Stop resending (may have arrived)", "不再重发（可能已送达）") else t("Cancel", "取消"),
                                 style = MaterialTheme.typography.labelSmall,
@@ -965,10 +975,11 @@ internal fun ItemView(
             if (item.files.isNotEmpty()) SentFiles(item.files)
             if (editing && onEditAndBranch != null) {
                 Column(Modifier.widthIn(max = 330.dp).aideCard().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    IosField(
                         value = draftText,
                         onValueChange = { draftText = it },
                         modifier = Modifier.fillMaxWidth(),
+                        singleLine = false,
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         PlainButton(onClick = { editing = false; draftText = item.text }) {

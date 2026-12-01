@@ -30,7 +30,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
 
   const text = (s: Session) => [displayTitle(s), s.projectId, grantLabel(st, s), codingAgentTitle(s.agent), machineName(st, s.machineId)].join(" ");
   const found = searchSessions(st.sessions, query, filter, text);
-  const sessions = found.slice(0, 8);
+  const sessions = found.slice(0, 100);
   const q = query.trim().toLowerCase();
   const acts = actions().filter((a) => q === "" || a.label.toLowerCase().includes(q));
   const count = sessions.length + acts.length;

@@ -107,19 +107,30 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             botColors.forEach { c ->
                 val on = c.id == look.color
                 Box(
-                    Modifier.size(26.dp).then(if (on) Modifier.border(2.dp, line, CircleShape) else Modifier).padding(4.dp)
-                        .background(Color(if (dark) c.dark else c.light), CircleShape)
+                    Modifier.size(36.dp).clip(CircleShape)
                         .semantics { contentDescription = colorName(c.id); selected = on }
                         .pressable { onChange(look.copy(color = c.id)); poke++ },
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(26.dp).then(if (on) Modifier.border(2.dp, line, CircleShape) else Modifier).padding(3.dp)
+                            .background(Color(if (dark) c.dark else c.light), CircleShape),
+                    )
+                }
             }
         }
     }
 }
+
+private enum class ContactPicker { Machine, Agent, Project, Model, Effort, Mode }
 
 /** Adding (an empty contact) or changing one. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -132,14 +143,39 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     val seed = "m:${p.machineId}/${p.agent}"
     val look = personaLook(p, seed)
     // What can't be picked any more falls back to the first that can.
-    if (c.agent == null && c.agents.isNotEmpty()) p = p.copy(agent = c.agents.first().name, model = "", effort = "", mode = "")
-    if (c.projects.none { it.projectId == p.projectId } && c.projects.isNotEmpty()) p = p.copy(projectId = c.projects.first().projectId)
+    androidx.compose.runtime.LaunchedEffect(p.machineId, c.agents, c.projects) {
+        var next = p
+        if (c.agent == null && c.agents.isNotEmpty()) next = next.copy(agent = c.agents.first().name, model = "", effort = "", mode = "")
+        if (c.projects.none { it.projectId == next.projectId } && c.projects.isNotEmpty()) next = next.copy(projectId = c.projects.first().projectId)
+        if (next != p) p = next
+    }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var opening by remember { mutableStateOf<ContactPicker?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
     // What saving says is said here, on this page (工单 #61): its failure under the button, never later on the tabs.
     var error by remember { mutableStateOf<String?>(null) }
     // Known before anything is filled in: the server keeps no contacts (工单 #61 §2).
     val unavailable by model.personasError.collectAsState()
+    val savable = personaSavable(start, p) && !busy
+    fun save() {
+        if (!savable) return
+        busy = true
+        error = null
+        scope.launch { model.savePersonaOr(p.withLook(look)) { error = it }.also { busy = false }?.let { done(it) } }
+    }
+    val machineLabel = world.machines.firstOrNull { it.machineId == p.machineId }?.machineName
+        ?.ifEmpty { p.machineId.take(12) } ?: t("Select", "选择")
+    val a = c.agent
+    val agentLabel = a?.let { if (it.pause != null) agentTitle(it.name) + t(" · paused", " · 已暂停") else agentTitle(it.name) }
+        ?: if (c.agents.isEmpty()) t("None", "无可用") else t("Select", "选择")
+    val projectLabel = c.projects.firstOrNull { it.projectId == p.projectId }?.title()
+        ?: if (c.projects.isEmpty()) t("None", "无项目") else t("Select", "选择")
+    val defaultModelLabel = a?.let { ag -> defaultModelChoice(ag)?.let { t("Default · ${it.label()}", "默认 · ${it.label()}") } } ?: t("Default", "默认")
+    val modelLabel = if (p.model.isEmpty()) defaultModelLabel else a?.let { ag -> modelChoices(ag.name, ag.models).firstOrNull { it.value == p.model }?.label() } ?: p.model
+    val effortValueLabel = if (p.effort.isEmpty()) t("Default", "默认") else io.aide.android.model.effortLabel(p.effort)
+    val modeValueLabel = if (p.mode.isEmpty()) t("Default", "默认") else a?.modes?.firstOrNull { it.id == p.mode }?.let { modeLabel(a.name, it) } ?: p.mode
+
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
@@ -153,28 +189,32 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
             IosField(p.name, { p = p.copy(name = it.take(64)) }, Modifier.fillMaxWidth(), label = t("Name", "名字"))
             SectionHeader(t("Avatar", "头像"))
             AvatarEditor(seed, look) { p = p.withLook(it) }
-            // Each choice an inline picker (iOS's list with a tick on the picked row), not chips.
-            SectionHeader(t("Machine", "机器"))
-            GroupRows(world.machines) { m -> CheckRow(m.machineName, p.machineId == m.machineId) { p = p.copy(machineId = m.machineId, agent = "", projectId = "", model = "", effort = "", mode = "") } }
-            SectionHeader(t("Agent", "Agent"))
-            if (c.agents.isEmpty()) Text(t("No coding agent on this machine.", "这台机器上没有可用的编程 Agent。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-            GroupRows(c.agents) { a -> CheckRow(if (a.pause != null) agentTitle(a.name) + t(" · paused", " · 已暂停") else agentTitle(a.name), p.agent == a.name) { p = p.copy(agent = a.name, projectId = "", model = "", effort = "", mode = "") } }
-            SectionHeader(t("Project", "项目"))
-            if (c.agent != null && c.projects.isEmpty()) Text(t("No project here for this agent: add one on a computer.", "这里还没有给它用的项目：在电脑上添加。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-            GroupRows(c.projects) { pr -> CheckRow(pr.projectId, p.projectId == pr.projectId) { p = p.copy(projectId = pr.projectId) } }
-            val a = c.agent
-            if (a != null && a.models.isNotEmpty()) {
-                SectionHeader(t("Model", "模型"))
-                GroupRows(listOf("" to (defaultModelChoice(a)?.let { t("Default · ${it.label()}", "默认 · ${it.label()}") } ?: t("Default", "默认"))) + modelChoices(a.name, a.models).map { m -> m.value to m.label() }) { (id, name) -> CheckRow(name, p.model == id) { p = p.copy(model = id, effort = "") } }
+            SectionHeader(t("Presets", "默认设置"))
+            Column(Modifier.fillMaxWidth().aideCard()) {
+                ContactPickerRow(t("Machine", "机器"), machineLabel, enabled = world.machines.isNotEmpty()) { opening = ContactPicker.Machine }
+                Hairline(Modifier.padding(start = 16.dp))
+                ContactPickerRow(t("Agent", "Agent"), agentLabel, enabled = c.agents.isNotEmpty()) { opening = ContactPicker.Agent }
+                if (c.agent != null) {
+                    Hairline(Modifier.padding(start = 16.dp))
+                    ContactPickerRow(t("Project", "项目"), projectLabel, enabled = c.projects.isNotEmpty()) { opening = ContactPicker.Project }
+                }
+                if (a != null && a.models.isNotEmpty()) {
+                    Hairline(Modifier.padding(start = 16.dp))
+                    ContactPickerRow(t("Model", "模型"), modelLabel) { opening = ContactPicker.Model }
+                }
+                if (c.efforts.isNotEmpty()) {
+                    Hairline(Modifier.padding(start = 16.dp))
+                    ContactPickerRow(t("Reasoning effort", "推理强度"), effortValueLabel) { opening = ContactPicker.Effort }
+                }
+                if (a != null && a.modes.isNotEmpty()) {
+                    Hairline(Modifier.padding(start = 16.dp))
+                    ContactPickerRow(t("Mode", "模式"), modeValueLabel) { opening = ContactPicker.Mode }
+                }
             }
-            if (c.efforts.isNotEmpty()) {
-                SectionHeader(t("Reasoning effort", "推理强度"))
-                GroupRows(listOf("" to t("Default", "默认")) + c.efforts.map { e -> e to e }) { (id, name) -> CheckRow(name, p.effort == id) { p = p.copy(effort = id) } }
-            }
-            if (a != null && a.modes.isNotEmpty()) {
-                // The agent's own per-session presets: nothing else.
-                SectionHeader(t("Mode", "模式"))
-                GroupRows(listOf("" to t("Default", "默认")) + a.modes.map { m -> m.id to modeLabel(a.name, m) }) { (id, name) -> CheckRow(name, p.mode == id) { p = p.copy(mode = id) } }
+            if (c.agents.isEmpty()) {
+                Text(t("No coding agent on this machine.", "这台机器上没有可用的编程 Agent。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            } else if (c.agent != null && c.projects.isEmpty()) {
+                Text(t("No project here for this agent: add one on a computer.", "这里还没有给它用的项目：在电脑上添加。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             Text(
                 t("Changing its machine, project, agent, model, effort or mode starts a new task with the next message; a new name or avatar keeps the task. Deleting a contact keeps its tasks.",
@@ -182,16 +222,105 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledButton(large = true, modifier = Modifier.fillMaxWidth(), enabled = personaSavable(start, p) && !busy, onClick = {
-                    busy = true
-                    error = null
-                    scope.launch { model.savePersonaOr(p.withLook(look)) { error = it }.also { busy = false }?.let { done(it) } }
-                }) { Text(if (busy) t("Saving…", "正在保存…") else t("Save", "保存")) }
+                FilledButton(large = true, modifier = Modifier.fillMaxWidth(), enabled = savable, onClick = ::save) {
+                    Text(if (busy) t("Saving…", "正在保存…") else t("Save", "保存"))
+                }
                 if (start.personaId.isNotEmpty()) {
-                    TintedButton(enabled = !busy, destructive = true, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = { scope.launch { if (model.deletePersona(p)) done(null) } }) { Text(t("Delete Contact", "删除联系人"), style = IosType.Headline) }
+                    TintedButton(enabled = !busy, destructive = true, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = { confirmDelete = true }) {
+                        Text(t("Delete Contact", "删除联系人"), style = IosType.Headline)
+                    }
                 }
             }
             error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warning) }
+        }
+    }
+    if (confirmDelete) {
+        val label = p.name.ifBlank { start.name }
+        IosAlert(
+            onDismissRequest = { if (!busy) confirmDelete = false },
+            title = t("Delete “$label”?", "删除联系人「$label」？"),
+            message = t("Deleting this contact keeps all of its tasks and conversation history.", "删除这个联系人不会删除它已有的任务和对话记录。"),
+            actions = listOf(
+                AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !busy) { confirmDelete = false },
+                AlertAction(t("Delete", "删除"), AlertRole.Destructive, enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        val ok = model.deletePersona(p)
+                        busy = false
+                        confirmDelete = false
+                        if (ok) done(null)
+                    }
+                },
+            ),
+        )
+    }
+    when (opening) {
+        ContactPicker.Machine -> ParamSheet(
+            t("Machine", "机器"),
+            p.machineId,
+            world.machines.map { ParamOption(it.machineId, it.machineName.ifEmpty { it.machineId.take(12) }) },
+            emptyList(),
+            { p = p.copy(machineId = it, agent = "", projectId = "", model = "", effort = "", mode = "") },
+        ) { opening = null }
+        ContactPicker.Agent -> ParamSheet(
+            t("Agent", "Agent"),
+            p.agent,
+            c.agents.map { ParamOption(it.name, if (it.pause != null) agentTitle(it.name) + t(" · paused", " · 已暂停") else agentTitle(it.name)) },
+            emptyList(),
+            { p = p.copy(agent = it, projectId = "", model = "", effort = "", mode = "") },
+        ) { opening = null }
+        ContactPicker.Project -> ParamSheet(
+            t("Project", "项目"),
+            p.projectId,
+            c.projects.map { ParamOption(it.projectId, it.title(), sub = it.path) },
+            emptyList(),
+            { p = p.copy(projectId = it) },
+        ) { opening = null }
+        ContactPicker.Model -> if (a != null) ParamSheet(
+            t("Model", "模型"),
+            p.model,
+            listOf(ParamOption("", defaultModelLabel)) + modelChoices(a.name, a.models).map { ParamOption(it.value, it.label()) },
+            emptyList(),
+            { p = p.copy(model = it, effort = "") },
+        ) { opening = null }
+        ContactPicker.Effort -> ParamSheet(
+            t("Reasoning effort", "推理强度"),
+            p.effort,
+            listOf(ParamOption("", t("Default", "默认"))) + c.efforts.map { e -> ParamOption(e, io.aide.android.model.effortLabel(e)) },
+            emptyList(),
+            { p = p.copy(effort = it) },
+        ) { opening = null }
+        ContactPicker.Mode -> if (a != null) ParamSheet(
+            t("Mode", "模式"),
+            p.mode,
+            listOf(ParamOption("", t("Default", "默认"))) + a.modes.map { m -> ParamOption(m.id, modeLabel(a.name, m)) },
+            emptyList(),
+            { p = p.copy(mode = it) },
+        ) { opening = null }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ContactPickerRow(label: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.rowPress(onClick) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        HSpace(12)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.faint,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+        if (enabled) {
+            HSpace(6)
+            Chevron()
         }
     }
 }

@@ -13,7 +13,7 @@ import "./composer.css";
 // what became of the last message (工单 #61): sending, sent, and why not, never somewhere else. Typing / opens the
 // page's commands when it has some (the placeholder says so only then).
 
-export type ComposerState = { kind: "idle" } | { kind: "sending" } | { kind: "done"; text: string } | { kind: "error"; text: string; retry?: () => void };
+export type ComposerState = { kind: "idle" } | { kind: "sending" } | { kind: "done"; text: string } | { kind: "error"; text: string; retry?: () => void; retryLabel?: string };
 
 export type PlusItem = { id: string; label: string; icon?: string; run: () => void; disabled?: boolean };
 
@@ -91,15 +91,19 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, state, disabled = false, why, chips, telemetry, plus, mentions, sendLabel, attach, commands,
+  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, commands, actions,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
   /** "Message <bot>": the placeholder, unless the page has commands (then it is the box's name). */
   placeholder: string;
+  /** Accessible name for the input when it differs from the current placeholder. */
+  ariaLabel?: string;
   state: ComposerState;
   disabled?: boolean;
+  /** Extra gate on sending when the input stays editable (e.g. DSH bridge offline). */
+  canSend?: boolean;
   /** A line over the box: why it can't send, or what the next message does (a new conversation…). */
   why?: { text: string; tone?: "warn" | "quiet"; action?: { label: string; run: () => void } };
   /** The choices the message goes with, integrated as quiet ghost micro-buttons in the bar. */
@@ -114,6 +118,8 @@ export function Composer({
   attach?: Attachments;
   /** What typing / offers. */
   commands?: SlashCommand[];
+  /** Extra action buttons placed beside the send button (e.g. Interrupt in a taken-over DSH session). */
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation("common");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -124,7 +130,7 @@ export function Composer({
   const pick = useRef<Record<AttachmentKind, HTMLInputElement | null>>({ image: null, audio: null, file: null });
   const busy = state.kind === "sending";
   const files = attach?.files ?? [];
-  const can = !disabled && !busy && (value.trim() !== "" || files.length > 0);
+  const can = canSend && !disabled && !busy && (value.trim() !== "" || files.length > 0);
   // The commands what is typed so far names (/ and the start of one, nothing after it).
   const slash = /^\/(\S*)$/.exec(value);
   const shown = useMemo(
@@ -281,7 +287,7 @@ export function Composer({
           rows={1}
           value={value}
           placeholder={placeholderText}
-          aria-label={placeholder}
+          aria-label={ariaLabel ?? placeholder}
           disabled={disabled}
           onChange={(e) => (onChange(e.target.value), hint && setHint(""))}
           onPaste={paste}
@@ -304,7 +310,7 @@ export function Composer({
               }
             }
             // Return sends, Shift-Return is a new line; never while an input method is composing.
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
             }
@@ -344,6 +350,7 @@ export function Composer({
           {chips && <div className="composer-params">{chips}</div>}
           <span className="composer-gap" />
           <div className="composer-acts">
+            {actions}
             {dictation && (
               <button type="button" className="composer-round composer-mic" aria-label={t("composer.dictate")} title={t("composer.dictate")} onClick={listen} disabled={disabled}>
                 <Icon name="mic" />
@@ -357,7 +364,7 @@ export function Composer({
       </div>
       <div className="composer-foot">
         {/* What became of the last message, here (工单 #61); what was not added and why (工单 #91); how to dictate. */}
-        <div className={`composer-state ${attach?.refused.length ? "error" : hint ? "idle" : state.kind}`} role="status" aria-live="polite">
+        <div className={`composer-state ${attach?.refused.length ? "error" : hint ? "idle" : state.kind}`} role={attach?.refused.length || (!hint && state.kind === "error") ? "alert" : "status"} aria-live="polite">
           {attach?.refused.length ? (
             <>
               <Icon name="alert" className="sm" />
@@ -372,8 +379,15 @@ export function Composer({
               {state.kind === "error" && (
                 <>
                   <Icon name="alert" className="sm" />
-                  <span>{state.text}</span>
-                  {state.retry && <button type="button" className="link" onClick={state.retry}>{t("composer.retry")}</button>}
+                  <span>
+                    {state.text}
+                    {state.retry && (
+                      <>
+                        {" "}
+                        <button type="button" className="link" onClick={state.retry}>{state.retryLabel ?? t("composer.retry")}</button>
+                      </>
+                    )}
+                  </span>
                 </>
               )}
             </>

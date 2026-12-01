@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema } from "@aide/proto/local";
 import { ToolRow } from "../dsh/ToolRow";
+import { Icon } from "../icons";
 import { MachineTag } from "../MachineTag";
+import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
+import { AgentText, TimeLine, UserBubble } from "../session/Chat";
 import { useTranslation } from "react-i18next";
 import { agoText, dateOf, lostLine, projectIdFromFolder, transcript } from "@aide/core";
 import type { ClaudeSessionEntry } from "@aide/proto/local";
@@ -45,13 +48,16 @@ function baseName(p: string): string {
 }
 
 /** What Claude Code wrote of one session, newest page first; earlier pages on request. Lost: what was last read only. */
-export function ClaudeTranscript({ entry, line }: { entry: ClaudeSessionEntry; line: string }) {
+export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSessionEntry; line: string; onBack?: () => void }) {
   const { t } = useTranslation("common");
   const s = entry.session!;
   const [events, setEvents] = useState<SessionEvent[]>([]);
   const [more, setMore] = useState(false);
   const [error, setError] = useState(s.error);
   const [read, setRead] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const prependSnap = useRef<{ height: number; top: number } | null>(null);
   const page = useCallback(
     (beforeSeq: bigint) =>
       local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
@@ -61,59 +67,128 @@ export function ClaudeTranscript({ entry, line }: { entry: ClaudeSessionEntry; l
           setError(r.session?.error ?? "");
           setRead(true);
         },
-        (e) => (setError(errorText(e)), setRead(true)),
+        (e) => {
+          prependSnap.current = null;
+          setError(errorText(e));
+          setRead(true);
+        },
       ),
     [entry.machineId, s.sessionId],
   );
   useEffect(() => {
     if (!entry.lost) page(0n);
   }, [page, entry.lost, s.lastActivityAt?.seconds]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (prependSnap.current) {
+      el.scrollTop = el.scrollHeight - prependSnap.current.height + prependSnap.current.top;
+      prependSnap.current = null;
+      return;
+    }
+    if (atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [events]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+  const loadEarlier = () => {
+    if (!events.length) return;
+    const el = scrollRef.current;
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
+    void page(events[0].seq);
+  };
   const items = transcript(events, false);
+  const fullMeta = [line, s.model, s.cwd].filter(Boolean).join(" · ");
+  const shortMeta = [line, s.model].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="dsh-head">
-        <div className="dsh-head-row">
-          <h2>{s.title || s.sessionId}</h2>
-          <MachineTag machineId={entry.machineId} />
-        </div>
-        <span>{[line, s.model, s.cwd].filter(Boolean).join(" · ")}</span>
-        {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}
-        <span className={s.address ? "mono sel-text dsh-addr" : "dsh-addr"}>{s.address ? t("claude.address", { address: s.address }) : t("claude.noAddress")}</span>
-      </div>
-      {!entry.lost && !s.error && (s.continuedIn ? <ContinuedIn entry={entry} /> : <ContinueInAide entry={entry} />)}
-      {entry.lost ? (
-        <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
-      ) : (
-        <>
-          {error && <p className="dsh-msg end err">{error}</p>}
-          {more && (
-            <button className="btn sm" onClick={() => events.length && page(events[0].seq)}>
-              {t("dsh.earlier")}
+      <div className="conv-head dsh-head">
+        {onBack && (
+          <>
+            <button type="button" className="link own-back" onClick={onBack}>
+              <Icon name="chevL" className="sm" />
+              {t("own.back")}
             </button>
+            <span className="dsh-head-sep" aria-hidden="true" />
+          </>
+        )}
+        <i className={`dsh-dot ${entry.lost ? "lost" : "ended"}`} aria-hidden="true" />
+        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
+        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
+        <MachineTag machineId={entry.machineId} />
+      </div>
+      <div className="dsh-scroll" ref={scrollRef} onScroll={onScroll}>
+        <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
+          {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}
+          <div className={`own-meta-note ${s.address ? "mono sel-text" : ""}`}>
+            <Icon name="mail" className="sm" />
+            <span>{s.address ? t("claude.address", { address: s.address }) : t("claude.noAddress")}</span>
+          </div>
+          {!entry.lost && !s.error && s.continuedIn && <ContinuedIn entry={entry} />}
+          {entry.lost ? (
+            <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
+          ) : (
+            <>
+              {error && <p className="dsh-msg end err">{error}</p>}
+              {more && (
+                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier}>
+                  {t("dsh.earlier")}
+                </button>
+              )}
+              {items.map((it, i) => {
+                switch (it.kind) {
+                  case "turn": {
+                    let prev: Date | undefined;
+                    for (let j = i - 1; j >= 0; j--) {
+                      const p = items[j];
+                      if (p.kind === "turn") {
+                        prev = p.at;
+                        break;
+                      }
+                    }
+                    return <TimeLine key={String(it.seq)} at={it.at} previous={prev} />;
+                  }
+                  case "user":
+                    return (
+                      <div key={String(it.seq)} className="dsh-msg user">
+                        <UserBubble text={it.text} at={it.at} />
+                      </div>
+                    );
+                  case "agent": {
+                    let end = true;
+                    for (let j = i + 1; j < items.length; j++) {
+                      const k = items[j].kind;
+                      if (k === "agent") {
+                        end = false;
+                        break;
+                      }
+                      if (k === "user" || k === "turn" || k === "turnEnd") break;
+                    }
+                    return <AgentText key={String(it.seq)} text={it.text} end={end} at={it.at} seq={it.seq} />;
+                  }
+                  case "tool":
+                    return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
+                  default:
+                    return null;
+                }
+              })}
+              {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
+            </>
           )}
-          {items.map((it) => {
-            switch (it.kind) {
-              case "user":
-                return (
-                  <div key={String(it.seq)} className="dsh-msg user">
-                    {it.text}
-                  </div>
-                );
-              case "agent":
-                return (
-                  <div key={String(it.seq)} className="dsh-msg">
-                    {it.text}
-                  </div>
-                );
-              case "tool":
-                return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
-              default:
-                return null;
-            }
-          })}
-          {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
-        </>
-      )}
+        </div>
+      </div>
+      {!entry.lost && !s.error && !s.continuedIn && <ContinueInAide entry={entry} />}
     </>
   );
 }
@@ -123,10 +198,10 @@ function ContinuedIn({ entry }: { entry: ClaudeSessionEntry }) {
   const { t } = useTranslation("common");
   const st = useStore();
   return (
-    <section className="claude-go-on" aria-label={t("claude.continueTitle")}>
+    <section className="claude-go-on claude-continued" aria-label={t("claude.continueTitle")}>
       <p className="dsh-note">{t("claude.continuedNote")}</p>
       <div className="claude-go-on-acts">
-        <button className="btn sm primary" onClick={() => st.set({ selection: { kind: "session", id: entry.session!.continuedIn } })}>
+        <button type="button" className="btn sm primary" onClick={() => st.set({ selection: { kind: "session", id: entry.session!.continuedIn } })}>
           {t("claude.continuedOpen")}
         </button>
       </div>
@@ -167,34 +242,29 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
       setBusy(false);
     }
   };
+  const composerState: ComposerState = busy
+    ? { kind: "sending" }
+    : error
+      ? {
+          kind: "error",
+          text: error.text,
+          retry: error.folder ? () => void go(error.folder) : undefined,
+          retryLabel: error.folder ? t("claude.continueAddProject") : undefined,
+        }
+      : { kind: "idle" };
   return (
-    <section className="claude-go-on" aria-label={t("claude.continueTitle")}>
-      <div className="fhead">{t("claude.continueTitle")}</div>
-      <p className="dsh-note">{t("claude.continueNote", { folder: s.cwd })}</p>
-      <textarea
-        className="field"
-        rows={2}
+    <section className="dsh-dock" aria-label={t("claude.continueTitle")}>
+      <ChatComposer
         value={text}
+        onChange={(v) => (setText(v), error && setError(undefined))}
+        onSend={() => void go()}
+        ariaLabel={t("claude.continueTitle")}
         placeholder={t("claude.continuePlaceholder")}
-        aria-label={t("claude.continueTitle")}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), void go())}
+        sendLabel={busy ? t("claude.continueSending") : t("claude.continueSend")}
+        state={composerState}
+        disabled={busy}
+        why={{ text: t("claude.continueNote", { folder: s.cwd }), tone: "quiet" }}
       />
-      <div className="claude-go-on-acts">
-        <button className="btn sm primary" disabled={busy || !text.trim()} onClick={() => void go()}>
-          {busy ? t("claude.continueSending") : t("claude.continueSend")}
-        </button>
-      </div>
-      {error && (
-        <div className="sheet-err" role="alert">
-          {error.text}
-          {error.folder && (
-            <button className="btn sm" disabled={busy || !text.trim()} onClick={() => void go(error.folder)}>
-              {t("claude.continueAddProject")}
-            </button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

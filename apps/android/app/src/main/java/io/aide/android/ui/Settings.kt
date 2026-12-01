@@ -75,8 +75,8 @@ fun SettingsTab(model: AppModel) {
                         DeviceFace("person", 56)
                         HSpace(14)
                         Column(Modifier.weight(1f)) {
-                            Text(account, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                            Text(l?.server?.ifEmpty { null } ?: st.relayUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(account, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(l?.server?.ifEmpty { null } ?: st.relayUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                     if (l != null && l.convert) {
@@ -130,8 +130,6 @@ fun SettingsTab(model: AppModel) {
                         val link by model.link.collectAsState()
                         if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), Tone.Quiet)
                     }
-                    InfoRow(t("Server", "服务器"), st.relayUrl)
-                    if (st.account.isNotEmpty()) InfoRow(t("Account", "账号"), st.account)
                     // The app's own version, as installed (工单 #103; the same VERSION stamps its core), and its
                     // updates (工单 #192): the latest release's signed feed names its APK, which the app downloads,
                     // checks and hands to Android's installer (ui/Updates.kt, update/Updater.kt).
@@ -175,7 +173,7 @@ private fun DeviceRow(d: Device, online: Boolean, signOut: () -> Unit) {
         HSpace(12)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Text(d.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (d.thisDevice) { HSpace(8); StatusPill(t("This phone", "这台手机"), Tone.Live) }
             }
             Text(

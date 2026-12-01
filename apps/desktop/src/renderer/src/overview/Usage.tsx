@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QueryWorkResponse } from "@aide/proto/local";
 import {
@@ -49,13 +49,22 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
   const [group, setGroup] = useState<UsageGroup>(lastGroup);
   const parts = useMemo(() => usageParts(res, now, group), [res, now, group]);
   const card = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ c: UsageCell; x: number; y: number } | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<{ c: UsageCell; rawX: number; x: number; y: number } | null>(null);
   const hover = (c: UsageCell, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const b = card.current?.getBoundingClientRect();
     if (!b) return;
-    setTip({ c, x: Math.min(Math.max(r.left - b.left + r.width / 2, 70), b.width - 70), y: r.top - b.top });
+    const rawX = r.left - b.left + r.width / 2;
+    setTip({ c, rawX, x: Math.min(Math.max(rawX, 70), Math.max(70, b.width - 70)), y: r.top - b.top });
   };
+  useLayoutEffect(() => {
+    if (!tip || !tipRef.current || !card.current) return;
+    const half = tipRef.current.offsetWidth / 2 + 10;
+    const w = card.current.clientWidth;
+    const clamped = Math.min(Math.max(tip.rawX, half), Math.max(half, w - half));
+    if (Math.abs(clamped - tip.x) > 0.5) setTip((prev) => (prev ? { ...prev, x: clamped } : null));
+  }, [tip]);
   const month = new Intl.DateTimeFormat(language(), { month: "short" });
   // A weekday's initial, 0 for Sunday (4 January 2026 was one).
   const weekday = (day: number) => new Intl.DateTimeFormat(language(), { weekday: "narrow" }).format(new Date(2026, 0, 4 + day));
@@ -200,7 +209,7 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
           oldest && <p className="u-source">{t("usage.behind", { machines: behind.map((s) => name(s.machineId)).join(t("listSeparator")), time: new Intl.DateTimeFormat(language(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(oldest) })}</p>
         )}
         {tip && (
-          <div className="u-tip" style={{ left: tip.x, top: tip.y }}>
+          <div className="u-tip" ref={tipRef} style={{ left: tip.x, top: tip.y }}>
             <b>{tip.c.tokens ? `${tokensText(tip.c.tokens)} tokens` : t("usage.noUsage")}</b>
             {tip.c.sessions > 0 && t("usage.sessions", { count: tip.c.sessions })}
             <br />

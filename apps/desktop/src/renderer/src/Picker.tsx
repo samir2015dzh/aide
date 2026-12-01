@@ -164,3 +164,30 @@ export function Check({ on, label, set, disabled }: { on: boolean; label: string
     </button>
   );
 }
+
+export type ChoiceOption<T extends string | number> = Exclude<PickerOption<T>, null> & { title?: string };
+
+/** Segmented control when <= maxSeg items fit comfortably, automatically switching to Picker when more machines/agents exist. */
+export function Choice<T extends string | number>({
+  value, options, onChange, label, className = "psel", maxSeg = 3,
+}: {
+  value: T;
+  options: ChoiceOption<T>[];
+  onChange: (v: T) => void;
+  label: string;
+  className?: string;
+  maxSeg?: number;
+}) {
+  if (options.length > maxSeg) return <Picker className={className} label={label} value={value} onChange={onChange} options={options} />;
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button type="button" key={String(o.value)} className={o.value === value ? "on" : ""} aria-pressed={o.value === value} disabled={o.disabled} title={o.title} onClick={() => onChange(o.value)}>
+          {o.icon}
+          {o.label}
+          {o.sub && <> · {o.sub}</>}
+        </button>
+      ))}
+    </div>
+  );
+}

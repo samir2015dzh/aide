@@ -18,9 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
 import io.aide.android.model.World
@@ -42,48 +47,64 @@ fun MachineTag(world: World, machineId: String) {
 
 /** Where what is written goes, by the way to write it (take over, message), while there are several machines. */
 @Composable
-fun WritesTo(world: World, machineId: String, modifier: Modifier = Modifier) {
+fun WritesTo(
+    world: World,
+    machineId: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall,
+) {
     if (!manyMachines(world.machines.size)) return
     val name = world.machineName(machineId)
-    Text(t("Goes to the session on $name", "发往 $name 上的这个会话"), modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(t("Goes to the session on $name", "发往 $name 上的这个会话"), modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**
- * One machine's sessions, or all: a row of capsules, each with its count (BotArk reference §5: the picked one filled,
- * the rest quiet), while there are several machines.
+ * One machine's sessions, or all: a scrollable row of Fluent capsules, each with its non-archived count
+ * (matching World.buckets), while there are several machines.
  */
 @Composable
 fun MachineFilter(world: World, picked: String?, pick: (String?) -> Unit) {
     if (!manyMachines(world.machines.size)) return
     val (all, counts) = machineCounts(world.sessions.values)
     val machines = world.machines.sortedBy { it.machineName.lowercase() }
-    // A few machines: iOS's segmented control (a scope bar); more than fit, the capsules scroll.
-    if (machines.size <= 3) {
-        Segmented(
-            listOf<Pair<String?, String>>(null to "${t("All", "全部")}  $all") + machines.map { m -> m.machineId to "${m.machineName.ifEmpty { m.machineId.take(12) }}  ${counts[m.machineId] ?: 0}" },
-            picked, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        ) { pick(it) }
-        return
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Capsule(t("All", "全部"), all, picked == null) { pick(null) }
-        world.machines.sortedBy { it.machineName.lowercase() }.forEach { m ->
-            Capsule(m.machineName.ifEmpty { m.machineId.take(12) }, counts[m.machineId] ?: 0, picked == m.machineId) { pick(m.machineId) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterCapsule(t("All", "全部"), all, picked == null) { pick(null) }
+        machines.forEach { m ->
+            FilterCapsule(m.machineName.ifEmpty { m.machineId.take(12) }, counts[m.machineId] ?: 0, picked == m.machineId) { pick(m.machineId) }
         }
     }
 }
 
 @Composable
-private fun Capsule(label: String, count: Int, picked: Boolean, onClick: () -> Unit) {
-    val fg = if (picked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+internal fun FilterCapsule(label: String, count: Int? = null, picked: Boolean, onClick: () -> Unit) {
+    val bg = if (picked) aide.accent else aide.card
+    val fg = if (picked) Color.White else MaterialTheme.colorScheme.onSurface
+    val combined = if (count != null) "$label  $count" else label
     Row(
-        Modifier.clip(CircleShape).background(if (picked) MaterialTheme.colorScheme.onSurface else aide.card)
-            .border(0.5.dp, if (picked) Color.Transparent else aide.cardEdge, CircleShape)
+        Modifier.clip(CircleShape).background(bg)
+            .border(if (picked) 0.dp else 1.dp, if (picked) Color.Transparent else aide.cardEdge, CircleShape)
+            .semantics { text = AnnotatedString(combined) }
             .dimPress(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1)
-        Text("  $count", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.55f))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {}.widthIn(max = 160.dp),
+        )
+        if (count != null) {
+            Text(
+                "  $count",
+                style = MaterialTheme.typography.labelLarge,
+                color = fg.copy(alpha = if (picked) 0.8f else 0.55f),
+                maxLines = 1,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        }
     }
 }
 

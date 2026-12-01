@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +62,7 @@ data class ParamOption(val value: String, val label: String, val sub: String = "
  * read out whole (described) as the icon says nothing to a screen reader.
  */
 @Composable
-private fun ParamButton(described: String, tuned: Boolean, caution: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun ParamButton(described: String, tuned: Boolean, caution: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
     val fg = when {
         caution -> Warning
         tuned -> aide.blueOnSubtle
@@ -85,7 +86,7 @@ private fun ParamButton(described: String, tuned: Boolean, caution: Boolean = fa
 
 /** The small words beside a control's icon; its description says them, so they are not read twice. */
 @Composable
-private fun Mark(text: String) {
+internal fun Mark(text: String) {
     if (text.isEmpty()) return
     Text(text, Modifier.clearAndSetSemantics {}, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
 }
@@ -115,13 +116,23 @@ private fun notChosenHow(agent: String, what: String): String {
     return t("$name doesn't let Aide choose its $what: it runs as its own settings say; to change it, change it in $name's own settings", "$name 不让在 Aide 里选$what：这里按它自己的设置运行；要改，请在 $name 自己的设置里改")
 }
 
-/** The project a new conversation works in: a folder. */
+/** The project a new conversation works in: a folder with the selected project name. */
 @Composable
 fun ProjectControl(projects: List<ParamOption>, value: String, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val name = projects.firstOrNull { it.value == value }?.label ?: value
     ParamButton(t("Project: $name. Tap to change", "项目：$name，点按可更换"), tuned = false, onClick = { open = true }) {
         Icon(FolderIcon, null, Modifier.size(18.dp))
+        if (name.isNotEmpty()) {
+            Text(
+                name,
+                Modifier.clearAndSetSemantics {}.widthIn(max = 88.dp),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
     }
     if (open) ParamSheet(t("Project", "项目"), value, projects, emptyList(), onChange) { open = false }
 }

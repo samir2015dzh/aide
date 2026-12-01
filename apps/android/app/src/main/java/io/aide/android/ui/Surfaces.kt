@@ -181,7 +181,7 @@ fun StatusPill(text: String, tone: Tone, modifier: Modifier = Modifier, ring: Bo
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(6.dp).then(if (ring) Modifier.border(1.5.dp, toneDotColor(tone), CircleShape) else Modifier.background(toneDotColor(tone), CircleShape)))
-        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -250,12 +250,12 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: St
         .aideCard()
         .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
         .then(if (warn) Modifier.drawBehind { drawRect(wash); drawRect(bar, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
-        .padding(horizontal = 14.dp, vertical = 12.dp)
+        .padding(horizontal = 12.dp, vertical = 12.dp)
     androidx.compose.foundation.layout.Column(cardMod) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = IosType.Title1, color = if (tone == Tone.Quiet) MaterialTheme.colorScheme.onSurface else toneColor(tone))
-            of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp)) }
+            Text(value, style = IosType.Title1, color = if (tone == Tone.Quiet) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
+            of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp)) }
         }
     }
 }

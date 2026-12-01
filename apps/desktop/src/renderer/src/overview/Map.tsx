@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Trans, useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
-import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, longLived, machineConnections, monthDay, projectTitle, sameDay, todayStats } from "@aide/core";
+import { agoText, codingAgentTitle, codingBotState, createdDate, clientCategory, dateOf, isActive, isAideClient, isFailed, longLived, machineConnections, monthDay, sameDay, todayStats } from "@aide/core";
 import { AgentLogo, agentName, kindNamed, Mark, type GrantLook } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
 import { GrantFaceAt } from "../components";
@@ -10,6 +10,7 @@ import { problemShort, problemsOf, severe } from "../health";
 import { Icon } from "../icons";
 import { hostOf } from "../sheets/common";
 import { useStore, type Store } from "../store";
+import { buildProjectSlots, projectKey, type MapProject } from "./projectSlots";
 
 // "Connections": who may use this computer (grants: a personal agent connects only
 // while it runs a command, so they are never drawn offline), Aide in the middle, the
@@ -44,6 +45,7 @@ type Spot = { key: string; kind: Kind; x: number; y: number; w: number; h: numbe
 type GrantNode = Spot & { kind: "g"; client: Client };
 type MachineNode = Spot & { kind: "m"; machine: Machine };
 type ProjectNode = Spot & { kind: "p"; machineId: string; projectId: string; online: boolean; name: string; agent?: string; machineName: string };
+type ClusterNode = Spot & { kind: "p"; machineId: string; machineName: string; online: boolean; hasActive: boolean; projects: MapProject[] };
 type Extra = Spot & ExtraItem;
 type ExtraItem = { key: string; label: string; action?: () => void };
 type Path = { s: Session; keys: string[]; d: string };
@@ -55,14 +57,13 @@ export function liveOnMap(s: Session): boolean {
 
 const grantKey = (id: string) => `g:${id}`;
 const machineKey = (id: string) => `m:${id}`;
-const projectKey = (m: string, p: string) => `p:${m}/${p}`;
 const curve = (x1: number, y1: number, x2: number, y2: number) => {
   const k = (x2 - x1) * 0.55;
   return `C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`;
 };
 
 /** Lays out the columns around the hub's height, the busiest first, at most MAX a column. */
-function layout(st: Store, live: Session[]) {
+function layout(st: Store, live: Session[], pick: string) {
   const only = st.status?.machineOnly === true;
   const count = (k: (s: Session) => string) => {
     const n = new Map<string, number>();
@@ -87,23 +88,9 @@ function layout(st: Store, live: Session[]) {
   const clients = st.clients
     .filter((c) => !c.revoked && !homeOf.has(c.clientId) && !isAideClient(c))
     .sort((a, b) => (byGrant.get(b.clientId) ?? 0) - (byGrant.get(a.clientId) ?? 0));
-  // A project is shown as machine + coding agent + project (工单 #50): by the name the owner gave it, with the
-  // agent it is for when it is for one, and kept beside the other projects of its machine.
-  type P = { machineId: string; projectId: string; name: string; agent?: string; machineName: string };
-  const projects = new Map<string, P>();
-  const machineName = (id: string) => st.machines.find((m) => m.machineId === id)?.machineName ?? "";
-  for (const s of live) projects.set(projectKey(s.machineId, s.projectId), { machineId: s.machineId, projectId: s.projectId, name: s.projectId, agent: s.agent, machineName: machineName(s.machineId) });
-  for (const p of st.projects)
-    projects.set(projectKey(p.machineId, p.projectId), { machineId: p.machineId, projectId: p.projectId, name: projectTitle(p), agent: p.agents.length === 1 ? p.agents[0] : undefined, machineName: machineName(p.machineId) });
-  const machineRank = new Map(machines.map((m, i) => [m.machineId, i]));
-  const projectList = [...projects.entries()].sort(
-    ([ka, a], [kb, b]) =>
-      (machineRank.get(a.machineId) ?? 99) - (machineRank.get(b.machineId) ?? 99) ||
-      Number((byProject.get(kb) ?? 0) > 0) - Number((byProject.get(ka) ?? 0) > 0),
-  );
 
   const extras: Extra[] = [];
-  const column = <T,>(items: T[], kind: Kind, ghost: ExtraItem | null, more: "moreGrants" | "moreMachines" | "moreProjects") => {
+  const column = <T,>(items: T[], kind: Kind, ghost: ExtraItem | null, more: "moreGrants" | "moreMachines") => {
     const shown = items.length > MAX ? items.slice(0, MAX - 1) : items;
     const rest = items.length - shown.length;
     const tail: ExtraItem[] = [];
@@ -113,9 +100,13 @@ function layout(st: Store, live: Session[]) {
   };
   const g = column(clients, "g", !only && clients.length < 3 ? { key: "ghost:g", label: i18n.t("overview:map.connectMore"), action: () => st.set({ sheet: { kind: "newGrant" } }) } : null, "moreGrants");
   const m = column(machines, "m", !only && machines.length < 3 ? { key: "ghost:m", label: i18n.t("overview:map.addMachine"), action: () => st.set({ sheet: { kind: "addMachine" } }) } : null, "moreMachines");
-  const p = column(projectList, "p", null, "moreProjects");
 
-  const rows = Math.max(g.shown.length + g.tail.length, m.shown.length + m.tail.length, p.shown.length + p.tail.length, 1);
+  // Projects grouped per machine: active/picked projects stay expanded, while >= 3 idle folders on a machine fold into
+  // one cluster card so multiple machines never overflow the stage.
+  const built = buildProjectSlots({ machines: only ? st.machines : machines, projects: st.projects, live, only, pick, maxSlots: MAX });
+  const pTail: ExtraItem[] = built.overflow.length > 0 ? [{ key: "more:p", label: i18n.t("overview:map.moreProjects", { count: built.overflow.length }) }] : [];
+
+  const rows = Math.max(g.shown.length + g.tail.length, m.shown.length + m.tail.length, built.slots.length + pTail.length, 1);
   // No taller than the hub needs when the columns are short (工单 #140 P22: a band of nothing above the legend): the hub's
   // icon and its two lines of label, centred as below, with the columns' own room otherwise.
   const H = Math.max(MIN_H, rows * GAP + TOP + 44);
@@ -131,18 +122,23 @@ function layout(st: Store, live: Session[]) {
   const mn = m.shown.length + m.tail.length;
   const machineNodes: MachineNode[] = m.shown.map((x, i) => ({ ...spot("m", i, mn), kind: "m", key: machineKey(x.machineId), machine: x }));
   m.tail.forEach((t, i) => extras.push({ ...spot("m", m.shown.length + i, mn), ...t }));
-  const pn = p.shown.length + p.tail.length;
-  const online = new Map(st.machines.map((x) => [x.machineId, x.online]));
-  const projectNodes: ProjectNode[] = p.shown.map(([key, x], i) => ({ ...spot("p", i, pn), kind: "p", key, ...x, online: online.get(x.machineId) ?? false }));
-  p.tail.forEach((t, i) => extras.push({ ...spot("p", p.shown.length + i, pn), ...t }));
+  const pn = built.slots.length + pTail.length;
+  const projectNodes: ProjectNode[] = [];
+  const clusterNodes: ClusterNode[] = [];
+  built.slots.forEach((slot, i) => {
+    const sp = spot("p", i, pn);
+    if (slot.kind === "project") projectNodes.push({ ...sp, kind: "p", ...slot.project });
+    else clusterNodes.push({ ...sp, kind: "p", key: slot.key, machineId: slot.machineId, machineName: slot.machineName, online: slot.online, hasActive: slot.hasActive, projects: slot.projects });
+  });
+  pTail.forEach((t, i) => extras.push({ ...spot("p", built.slots.length + i, pn), ...t }));
 
   const hx = only ? ONE.hub : HUB.x;
   const hub = { x: hx, y: cy, l: hx - HUB.s - 4, r: hx + HUB.s + 4 };
-  const at = new Map<string, Spot>([...grants, ...machineNodes, ...projectNodes].map((n) => [n.key, n]));
+  const at = new Map<string, Spot>([...grants, ...machineNodes, ...projectNodes, ...clusterNodes].map((n) => [n.key, n]));
   const edges: { keys: string[]; d: string; off: boolean }[] = [];
   for (const n of grants) edges.push({ keys: [n.key], off: only && !n.client.lastSeen, d: `M${n.x + n.w} ${n.y} ${curve(n.x + n.w, n.y, hub.l, hub.y)}` });
   for (const n of machineNodes) edges.push({ keys: [n.key], off: !n.machine.online, d: `M${hub.r} ${hub.y} ${curve(hub.r, hub.y, n.x, n.y)}` });
-  for (const n of projectNodes) {
+  for (const n of [...projectNodes, ...clusterNodes]) {
     if (only) {
       edges.push({ keys: [n.key], off: !n.online, d: `M${hub.r} ${hub.y} ${curve(hub.r, hub.y, n.x, n.y)}` });
       continue;
@@ -170,7 +166,7 @@ function layout(st: Store, live: Session[]) {
       `${curve(hub.r, hub.y, b.x, b.y)} L${b.x + b.w} ${b.y} ${curve(b.x + b.w, b.y, c.x, c.y)}`;
     paths.push({ s, keys: [a.key, b.key, c.key], d });
   }
-  return { H, hub, grants, machines: machineNodes, projects: projectNodes, extras, edges, paths, byGrant, byMachine, byProject, at, homeOf };
+  return { H, hub, grants, machines: machineNodes, projects: projectNodes, clusters: clusterNodes, extras, edges, paths, byGrant, byMachine, byProject, at, homeOf };
 }
 
 /** The keys of the nodes a session runs through: its grant, machine and project. */
@@ -187,7 +183,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   const { t } = useTranslation("overview");
   const st = useStore();
   const live = useMemo(() => st.sessions.filter(liveOnMap), [st.sessions]);
-  const L = useMemo(() => layout(st, live), [st, live]);
+  const L = useMemo(() => layout(st, live, pick), [st, live, pick]);
   const running = live.filter((s) => s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED);
   const waiting = live.filter((s) => s.status === SessionStatus.WAITING_INPUT);
   const failed = live.filter(isFailed);
@@ -209,8 +205,25 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
 
   // Hovering a node lights what it is linked to; without a hover, the picked node does.
   const [hover, setHover] = useState<string | null>(null);
-  const focus = hover ?? (pick || null);
-  const toggle = (key: string) => onPick(pick === key ? "" : key);
+  const [openCluster, setOpenCluster] = useState<string | null>(null);
+  const cluster = L.clusters.find((c) => c.key === openCluster);
+  const clusterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!cluster) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpenCluster(null);
+    const away = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if (!clusterRef.current?.contains(el) && !el.closest?.(".lm-node.cluster")) setOpenCluster(null);
+    };
+    document.addEventListener("keydown", esc);
+    document.addEventListener("mousedown", away);
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.removeEventListener("mousedown", away);
+    };
+  }, [cluster]);
+  const focus = hover ?? openCluster ?? (pick || null);
+  const toggle = (key: string) => (setOpenCluster(null), onPick(pick === key ? "" : key));
   // A machine only: a grant's card shows while the pointer rests on it (or
   // on the card), and stays while the grant is picked.
   const [peek, setPeek] = useState<string | null>(null);
@@ -250,6 +263,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
     const keys = new Set<string>();
     for (const n of L.machines) if (allows(c.spec?.machineIds, n.machine.machineId)) keys.add(n.key);
     for (const n of L.projects) if (allows(c.spec?.machineIds, n.machineId) && allows(c.spec?.projectIds, n.projectId)) keys.add(n.key);
+    for (const n of L.clusters) if (allows(c.spec?.machineIds, n.machineId) && n.projects.some((p) => allows(c.spec?.projectIds, p.projectId))) keys.add(n.key);
     return keys;
   }, [focus, L, st.clients]);
   const lit = useMemo(() => {
@@ -309,8 +323,17 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
 
   // The card floats over the map and what follows it, under its grant (the
   // stage is scaled about its top centre), so the map keeps its height.
+  const machineLabel = (id: string, fallback: string) => (st.machines.find((m) => m.machineId === id)?.local ? t("thisMac") : fallback);
   const b = box.current;
   const cardAt = card && b ? { left: b.offsetLeft + b.clientWidth / 2 + (card.x - W / 2) * scale, top: b.offsetTop + (card.y + card.h / 2 + 8) * scale } : null;
+  const clusterAt: CSSProperties | null = (() => {
+    if (!cluster || !b) return null;
+    const left = Math.max(12, b.offsetLeft + b.clientWidth / 2 + (cluster.x - W / 2) * scale - 236);
+    const nodeTop = b.offsetTop + (cluster.y - cluster.h / 2) * scale;
+    const estH = 44 + Math.min(220, 10 + cluster.projects.reduce((sum, p) => sum + (p.agent ? 48 : 34), 0));
+    if (nodeTop - 8 + estH > b.offsetTop + b.clientHeight + 16) return { left, bottom: 12 };
+    return { left, top: Math.max(8, nodeTop - 8) };
+  })();
   return (
     <div className="lmap-wrap">
     <div className={`lmap ${lit ? "focus" : ""}`}>
@@ -372,7 +395,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
             className={`lmap-hub ${pick ? "back" : ""}`}
             style={{ left: L.hub.x - HUB.s, top: L.hub.y - HUB.s, width: HUB.s * 2 }}
             title={pick ? t("map.backToAll") : undefined}
-            onClick={() => pick && onPick("")}
+            onClick={() => (setOpenCluster(null), pick && onPick(""))}
           >
             {only ? (
               <ThisMacHub />
@@ -465,6 +488,35 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               <Tail online={n.online} running={runningCount(L.paths, n.key)} />
             </Node>
           ))}
+          {L.clusters.map((n) => {
+            const title = t(n.hasActive ? "map.otherProjects" : "map.projectsCount", { count: n.projects.length });
+            const sep = t("listSeparator");
+            const preview = n.projects.slice(0, 2).map((p) => p.name).join(sep) + (n.projects.length > 2 ? "…" : "");
+            const fullNames = n.projects.map((p) => p.name).join(sep);
+            const isOpen = openCluster === n.key;
+            const mName = machineLabel(n.machineId, n.machineName);
+            return (
+              <Node
+                key={n.key}
+                n={n}
+                className={`p cluster ${n.online ? "" : "off"} ${lightNode(n.key)}`}
+                label={`${mName ? `${mName} · ` : ""}${title}`}
+                pinned={isOpen}
+                expanded={isOpen}
+                onFocus={setHover}
+                onClick={() => setOpenCluster(isOpen ? null : n.key)}
+              >
+                <span className="lm-ic"><Icon name="folder" /></span>
+                <span className="lm-t">
+                  <b>{title}</b>
+                  <small title={fullNames}>{preview}</small>
+                </span>
+                <span className={`lm-chev ${isOpen ? "open" : ""}`} aria-hidden="true">
+                  <Icon name="chevD" className="sm" />
+                </span>
+              </Node>
+            );
+          })}
           {L.extras.map((n) =>
             n.action ? (
               <button key={n.key} className="lm-node ghost" style={pos(n)} onClick={n.action}>
@@ -531,19 +583,31 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
         }}
       />
     )}
+    {cluster && clusterAt && (
+      <ClusterCard
+        ref={clusterRef}
+        cluster={cluster}
+        machineLabel={machineLabel(cluster.machineId, cluster.machineName)}
+        pick={pick}
+        style={clusterAt}
+        onPick={(key) => (setOpenCluster(null), onPick(pick === key ? "" : key))}
+        onClose={() => setOpenCluster(null)}
+      />
+    )}
     </div>
   );
 }
 
-function Node({ n, className, pinned, label, onFocus, onClick, onMenu, children }: {
-  n: Spot; className: string; pinned: boolean; label: string; onFocus: (k: string | null) => void; onClick: () => void; onMenu?: () => void; children: ReactNode;
+function Node({ n, className, pinned, expanded, label, onFocus, onClick, onMenu, children }: {
+  n: Spot; className: string; pinned: boolean; expanded?: boolean; label: string; onFocus: (k: string | null) => void; onClick: () => void; onMenu?: () => void; children: ReactNode;
 }) {
   return (
     <button
       className={`lm-node ${className} ${pinned ? "pin" : ""}`}
       style={pos(n)}
       aria-label={label}
-      aria-pressed={pinned}
+      aria-pressed={expanded === undefined ? pinned : undefined}
+      aria-expanded={expanded}
       onContextMenu={onMenu && ((e) => (e.preventDefault(), onMenu()))}
       onMouseEnter={() => onFocus(n.key)}
       onMouseLeave={() => onFocus(null)}
@@ -671,6 +735,49 @@ function ClientCard({ c, now, style, ref, onMouseEnter, onMouseLeave }: {
         <dd>{seen ? t("card.seen", { count: today, ago: agoText(seen, now) }) : t("map.notYet")}</dd>
       </dl>
       <p className="lm-card-note">{t("card.revokeElsewhere")}</p>
+    </div>
+  );
+}
+
+/** A machine's folded projects, floating beside its cluster node so the map keeps its height. */
+function ClusterCard({ cluster, machineLabel, pick, style, ref, onPick, onClose }: {
+  cluster: ClusterNode;
+  machineLabel: string;
+  pick: string;
+  style: CSSProperties;
+  ref: Ref<HTMLDivElement>;
+  onPick: (key: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation("overview");
+  const heading = t(cluster.hasActive ? "map.otherProjects" : "map.projectsCount", { count: cluster.projects.length });
+  const label = machineLabel ? `${machineLabel} · ${heading}` : heading;
+  return (
+    <div className="lm-card lm-cluster-card" ref={ref} style={style} role="dialog" aria-label={label}>
+      <div className="lm-cluster-h">
+        <b title={label}>{label}</b>
+        <button type="button" className="lm-cluster-x" aria-label={t("map.close")} onClick={onClose}>
+          <Icon name="x" className="sm" />
+        </button>
+      </div>
+      <div className="lm-cluster-list" role="list">
+        {cluster.projects.map((p) => (
+          <button
+            key={p.key}
+            type="button"
+            role="listitem"
+            className={`lm-cluster-row ${pick === p.key ? "pin" : ""} ${p.online ? "" : "off"}`}
+            onClick={() => onPick(p.key)}
+          >
+            <span className="lm-ic">{p.agent ? <AgentLogo agent={p.agent} size={14} /> : <Icon name="folder" />}</span>
+            <span className="lm-t">
+              <b>{p.name}</b>
+              {p.agent && <small>{codingAgentTitle(p.agent)}</small>}
+            </span>
+            <Tail online={p.online} running={0} />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

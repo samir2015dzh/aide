@@ -29,10 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,20 +152,24 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                 contentScale = ContentScale.Fit,
             )
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.Filled.Close, t("Close", "关闭"), tint = Color.White) }
+                BarButton(close) { Icon(Icons.Filled.Close, t("Close", "关闭"), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
                 }
                 Box {
-                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, t("More", "更多"), tint = Color.White) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text(t("Save to Photos", "存储到相册")) }, { menu = false; savePicture(context, pic, name) })
-                        if (path.isNotEmpty()) DropdownMenuItem({ Text(t("Copy path", "拷贝路径")) }, {
-                            menu = false
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("path", path))
-                        })
-                    }
+                    BarButton({ menu = true }) { Icon(Icons.Filled.MoreVert, t("More", "更多"), tint = Color.White) }
+                    IosMenu(
+                        menu,
+                        { menu = false },
+                        listOfNotNull(
+                            MenuEntry(t("Save to Photos", "存储到相册")) { menu = false; savePicture(context, pic, name) },
+                            if (path.isNotEmpty()) MenuEntry(t("Copy path", "拷贝路径")) {
+                                menu = false
+                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("path", path))
+                            } else null,
+                        ),
+                    )
                 }
             }
         }

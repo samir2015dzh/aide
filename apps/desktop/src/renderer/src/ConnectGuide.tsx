@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check } from "./Picker";
+import { Check, Choice } from "./Picker";
 import { useTranslation } from "react-i18next";
 import { AgentUpdateState, type ACPRegistryEntry, type AgentStatus, type CustomAgent, type ListACPRegistryResponse, type UpdateAgentResponse } from "@aide/proto/machine";
 import type { Machine } from "@aide/proto/local";
@@ -71,13 +71,13 @@ export function ConnectGuide({ line, place }: { line: Line; place: Place }) {
       {online.length > 1 && (
         <div className="cg-machine">
           <span>{t("machine")}</span>
-          <div className="seg" role="group" aria-label={t("machine")}>
-            {online.map((x) => (
-              <button type="button" key={x.machineId} className={x.machineId === m.machineId ? "on" : ""} aria-pressed={x.machineId === m.machineId} onClick={() => setChosen(x.machineId)}>
-                {x.machineName}
-              </button>
-            ))}
-          </div>
+          <Choice
+            className=""
+            label={t("machine")}
+            value={m.machineId}
+            onChange={setChosen}
+            options={online.map((x) => ({ value: x.machineId, label: x.machineName }))}
+          />
           <span className="cg-note">{t("machineNote")}</span>
         </div>
       )}

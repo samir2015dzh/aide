@@ -248,9 +248,30 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
     if (projects.isEmpty()) return
     val scope = rememberCoroutineScope()
     var editingIgnore by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t("Projects", "项目"), style = MaterialTheme.typography.labelLarge, color = aide.faint)
-        projects.forEach { p ->
+    var expanded by remember(m.machineId) { mutableStateOf(false) }
+    val collapsible = projects.size > 3
+    val shown = if (!collapsible || expanded) projects else projects.take(2)
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t("Projects (${projects.size})", "项目（${projects.size}）"),
+                style = MaterialTheme.typography.labelLarge,
+                color = aide.faint,
+                modifier = Modifier.weight(1f),
+            )
+            if (collapsible) {
+                PlainButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        if (expanded) t("Collapse", "收起") else t("Show all (${projects.size})", "展开全部（${projects.size}）"),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+        shown.forEach { p ->
             var menuOpen by remember(p.projectId) { mutableStateOf(false) }
             val currentAutoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
             val pTitle = p.name.ifEmpty { p.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p.projectId } }
@@ -281,8 +302,16 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                             Modifier.clip(RoundedCornerShape(Radius.Sm)).rowPress { if (m.online) menuOpen = true }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(t("Auto-allow: ", "自动放行："), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(io.aide.android.model.autoAllowLabel(currentAutoAllow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            Text(t("Auto-allow: ", "自动放行："), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                            Text(
+                                io.aide.android.model.autoAllowLabel(currentAutoAllow),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
                             if (m.online) {
                                 HSpace(4)
                                 Chevron()
@@ -306,7 +335,7 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                         enabled = m.online,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Text(".antigravityignore", style = MaterialTheme.typography.labelMedium)
+                        Text(".antigravityignore", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
             }

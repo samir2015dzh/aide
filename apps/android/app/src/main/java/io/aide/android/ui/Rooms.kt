@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -162,6 +163,8 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         model.roomOpen = roomId
         onDispose { if (model.roomOpen == roomId) model.roomOpen = "" }
     }
+    val personas by model.personas.collectAsState()
+    LaunchedEffect(Unit) { model.loadPersonas() }
     LaunchedEffect(roomId) {
         while (true) {
             read()
@@ -202,10 +205,10 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         if (deleting) DeleteRoomDialog(model, r, { deleting = false }) { deleting = false; back() }
         val mode = r.mode.ifEmpty { MANUAL }
         val table = mode == ROUNDTABLE
-        val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), emptyList()).all
+        val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
         fun nameOf(key: String) = r.members.firstOrNull { it.botKey == key }?.name ?: key
         fun update(p: RoomPatch) = scope.launch { model.updateRoom(machineId, p)?.let { room = it } }
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,11 +229,13 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                             }
                         }
                         if (!r.shadow) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Segmented(listOf(MANUAL to t("Manual @", "手动 @"), ROUNDTABLE to t("Round table", "自主圆桌"), LIGHT to t("Light chat", "轻聊")), mode, Modifier.weight(1f)) { update(RoomPatch(roomId, mode = it)) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Segmented(listOf(MANUAL to t("Manual @", "手动 @"), ROUNDTABLE to t("Round table", "自主圆桌"), LIGHT to t("Light chat", "轻聊")), mode, Modifier.fillMaxWidth()) { update(RoomPatch(roomId, mode = it)) }
                                 if (table) {
-                                    Text(t("up to ${r.maxRounds}", "最多 ${r.maxRounds} 轮"), style = MaterialTheme.typography.bodySmall)
-                                    IosStepper(r.maxRounds > 1, r.maxRounds < 20, { update(RoomPatch(roomId, maxRounds = r.maxRounds - 1)) }, { update(RoomPatch(roomId, maxRounds = r.maxRounds + 1)) })
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(t("Round limit: up to ${r.maxRounds}", "轮次上限：最多 ${r.maxRounds} 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                        IosStepper(r.maxRounds > 1, r.maxRounds < 20, { update(RoomPatch(roomId, maxRounds = r.maxRounds - 1)) }, { update(RoomPatch(roomId, maxRounds = r.maxRounds + 1)) })
+                                    }
                                 }
                             }
                         }
@@ -527,13 +532,16 @@ fun ChoiceRow(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
     val world by model.world.collectAsState()
+    val personas by model.personas.collectAsState()
+    LaunchedEffect(Unit) { model.loadPersonas() }
     val scope = rememberCoroutineScope()
-    val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), emptyList()).all
-        .filter { it.personal || (it.coding && it.key.startsWith("m:")) }
+    val r = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    val bots = r.all.filter { it.personal || (it.coding && it.key.startsWith("m:")) }
     var name by rememberSaveable { mutableStateOf("") }
     var table by rememberSaveable { mutableStateOf(false) }
     var maxRounds by rememberSaveable { mutableStateOf(6) }
     var picked by remember { mutableStateOf(mapOf<String, String>()) } // bot key → project ("" for a personal agent)
+    var pickingProjectFor by remember { mutableStateOf<Bot?>(null) }
     var busy by remember { mutableStateOf(false) }
     // Each member picked is asked of for real (工单 #159), not taken from the roster: bot key → its check (absent while
     // asked, null when it couldn't be). warned: the members the owner was told may not take their turn.
@@ -548,6 +556,18 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         return res
     }
     val ready = name.isNotBlank() && picked.isNotEmpty() && picked.all { (k, p) -> k.startsWith("c:") || p.isNotEmpty() }
+    val memberGroups: List<Pair<String?, List<Bot>>> = if (io.aide.android.model.manyMachines(world.machines.size)) {
+        buildList {
+            val personal = r.personal.filter { it.personal }
+            if (personal.isNotEmpty()) add(t("Personal agents", "个人 Agent") to personal)
+            r.machines.forEach { g ->
+                val list = g.bots.filter { it.coding && it.key.startsWith("m:") }
+                if (list.isNotEmpty()) add(g.machine.machineName.ifEmpty { g.machine.machineId.take(12) } to list)
+            }
+        }
+    } else {
+        listOf(null to bots)
+    }
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
@@ -567,9 +587,9 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
                                 busy = false
                                 return@launch
                             }
-                            val r = model.createRoom(CreateRoomRequest(name.trim(), members, if (table) ROUNDTABLE else MANUAL, maxRounds))
+                            val created = model.createRoom(CreateRoomRequest(name.trim(), members, if (table) ROUNDTABLE else MANUAL, maxRounds))
                             busy = false
-                            if (r != null) opened(r)
+                            if (created != null) opened(created)
                         }
                     }) { Text(if (busy) t("Creating…", "正在建…") else if (warned.isNotEmpty()) t("Create anyway", "仍然建房间") else t("Create", "建房间"), style = IosType.Headline) }
                 },
@@ -579,11 +599,11 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp)) {
             item(key = "name") { IosField(name, { name = it.take(64) }, Modifier.fillMaxWidth().padding(bottom = 14.dp), label = t("Name", "房间名")) }
             item(key = "mode") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Segmented(listOf(false to t("Manual @", "手动 @"), true to t("Round table", "自主圆桌")), table, Modifier.weight(1f)) { table = it }
-                        if (table) {
-                            Text(t("up to $maxRounds", "最多 $maxRounds 轮"), style = MaterialTheme.typography.bodySmall)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Segmented(listOf(false to t("Manual @", "手动 @"), true to t("Round table", "自主圆桌")), table, Modifier.fillMaxWidth()) { table = it }
+                    if (table) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t("Round limit: up to $maxRounds", "轮次上限：最多 $maxRounds 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                             IosStepper(maxRounds > 1, maxRounds < 20, { maxRounds-- }, { maxRounds++ })
                         }
                     }
@@ -597,52 +617,93 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
                 Text(t("$names may not take its turn (why is on its row). To make the room with it anyway, tap Create anyway.", "$names 可能接不了力（原因见成员行）。确定要带上它建房间，点「仍然建房间」。"),
                     style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             }
-            item(key = "pick-h") { SectionHeader(t("Members", "成员")) }
-            bots.forEachIndexed { i, b ->
-                item(key = b.key) {
-                    val on = b.key in picked
-                    // One card of rows, as every list in the app (工单 #68).
-                    Column(Modifier.groupRow(i, bots.size, inset = 86.dp)) {
-                        Row(Modifier.fillMaxWidth().rowPress {
-                            warned = ""
-                            if (on) picked = picked - b.key
-                            else {
-                                val project = if (b.personal) "" else projectsOf(b).firstOrNull()?.projectId.orEmpty()
-                                picked = picked + (b.key to project)
-                                scope.launch { check(listOf(member(b.key, project))) }
+            if (memberGroups.size == 1 && memberGroups.first().first == null) {
+                item(key = "pick-h") { SectionHeader(t("Members", "成员")) }
+            }
+            memberGroups.forEachIndexed { gi, (groupLabel, groupBots) ->
+                if (groupLabel != null) {
+                    item(key = "grp-$gi") { SectionHeader(groupLabel, count = groupBots.size) }
+                }
+                groupBots.forEachIndexed { i, b ->
+                    item(key = b.key) {
+                        val on = b.key in picked
+                        // One card of rows, as every list in the app (工单 #68).
+                        Column(Modifier.groupRow(i, groupBots.size, inset = 86.dp)) {
+                            Row(Modifier.fillMaxWidth().rowPress {
+                                warned = ""
+                                if (on) picked = picked - b.key
+                                else {
+                                    val project = if (b.personal) "" else projectsOf(b).firstOrNull()?.projectId.orEmpty()
+                                    picked = picked + (b.key to project)
+                                    scope.launch { check(listOf(member(b.key, project))) }
+                                }
+                            }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                RoundCheck(on)
+                                HSpace(10)
+                                BotFace(b, 28, dot = true)
+                                HSpace(10)
+                                Text(if (groupLabel != null && !b.personal) b.shortName else b.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                HSpace(6)
+                                Text(b.state.word, style = MaterialTheme.typography.labelSmall, color = aide.faint)
                             }
-                        }.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RoundCheck(on)
-                            HSpace(10)
-                            BotFace(b, 28, dot = true)
-                            HSpace(10)
-                            Text(b.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Text(b.state.word, style = MaterialTheme.typography.labelSmall, color = aide.faint)
-                        }
-                        if (on) {
-                            val c = checks[b.key]
-                            val problem = c?.let { reachProblem(it, Instant.now()) }.orEmpty()
-                            val line = when {
-                                b.key !in checks -> t("Checking whether it can take its turn…", "正在确认能否接力…")
-                                c == null -> t("Couldn't check whether it can take its turn", "没能确认它能否接力")
-                                problem.isEmpty() -> t("Can take its turn", "已确认能接力")
-                                else -> problem
+                            if (on) {
+                                val c = checks[b.key]
+                                val problem = c?.let { reachProblem(it, Instant.now()) }.orEmpty()
+                                val line = when {
+                                    b.key !in checks -> t("Checking whether it can take its turn…", "正在确认能否接力…")
+                                    c == null -> t("Couldn't check whether it can take its turn", "没能确认它能否接力")
+                                    problem.isEmpty() -> t("Can take its turn", "已确认能接力")
+                                    else -> problem
+                                }
+                                Text(line, style = MaterialTheme.typography.bodySmall, color = if (c != null && problem.isEmpty()) aide.faint else Warning,
+                                    modifier = Modifier.padding(start = 86.dp, end = 16.dp, bottom = 10.dp))
                             }
-                            Text(line, style = MaterialTheme.typography.bodySmall, color = if (c != null && problem.isEmpty()) aide.faint else Warning,
-                                modifier = Modifier.padding(start = 86.dp, end = 16.dp, bottom = 10.dp))
-                        }
-                        if (on && !b.personal) {
-                            val ps = projectsOf(b)
-                            if (ps.isEmpty()) Text(t("No project for it on that machine", "那台机器上没有给它用的项目"), style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.padding(start = 86.dp, bottom = 10.dp))
-                            else FlowRow(Modifier.padding(start = 86.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ps.forEach { p -> ToggleChip(world.projectTitle(p.machineId, p.projectId), picked[b.key] == p.projectId) { picked = picked + (b.key to p.projectId) } }
+                            if (on && !b.personal) {
+                                val ps = projectsOf(b)
+                                when {
+                                    ps.isEmpty() -> Text(t("No project for it on that machine", "那台机器上没有给它用的项目"), style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.padding(start = 86.dp, end = 16.dp, bottom = 10.dp))
+                                    ps.size > 4 -> {
+                                        val chosenId = picked[b.key].orEmpty()
+                                        val chosenName = ps.firstOrNull { it.projectId == chosenId }?.let { world.projectTitle(it.machineId, it.projectId) } ?: t("Select project", "选择项目")
+                                        Row(
+                                            Modifier.padding(start = 86.dp, end = 16.dp, bottom = 10.dp)
+                                                .clip(RoundedCornerShape(Radius.Md))
+                                                .background(aide.fill)
+                                                .pressable { pickingProjectFor = b }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(t("Project: ", "项目："), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(chosenName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                            HSpace(4)
+                                            Chevron()
+                                        }
+                                    }
+                                    else -> FlowRow(
+                                        Modifier.padding(start = 86.dp, end = 16.dp, bottom = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ps.forEach { p -> ToggleChip(world.projectTitle(p.machineId, p.projectId), picked[b.key] == p.projectId) { picked = picked + (b.key to p.projectId) } }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+    pickingProjectFor?.let { b ->
+        val ps = projectsOf(b)
+        ParamSheet(
+            t("Project · ${b.name}", "项目 · ${b.name}"),
+            picked[b.key].orEmpty(),
+            ps.map { ParamOption(it.projectId, world.projectTitle(it.machineId, it.projectId), sub = it.path) },
+            emptyList(),
+            { picked = picked + (b.key to it) },
+        ) { pickingProjectFor = null }
     }
 }
 

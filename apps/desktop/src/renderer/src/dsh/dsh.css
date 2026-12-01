@@ -29,13 +29,13 @@
 .dsh-msg.tool summary:hover{background:var(--fill)}
 .dsh-msg.tool .tool-name{flex:none;font-family:var(--mono);font-size:11.5px;padding:1px 6px;border-radius:var(--r-sm);background:var(--fill2);color:var(--l1)}
 .dsh-msg.tool .tool-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l1)}
-.dsh-msg.tool .tool-err{flex:none;color:var(--red);font-size:11.5px}
+.dsh-msg.tool .tool-err{flex:none;color:var(--red-t);font-size:11.5px}
 .dsh-msg.tool .tool-body{padding:4px 0 2px 14px}
 .dsh-msg.tool .tool-h{font-size:11px;color:var(--l3);margin:6px 0 3px}
 .dsh-msg.tool pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-family:var(--mono);font-size:11.5px;line-height:1.5;color:var(--l1);background:var(--fill);border-radius:var(--r-md);padding:8px 10px;box-shadow:inset 0 0 0 .5px var(--sep)}
-.dsh-msg.tool pre.err{color:var(--red)}
+.dsh-msg.tool pre.err{color:var(--red-t)}
 .dsh-msg.end{font-size:12px;color:var(--l2)}
-.dsh-msg.end.err{color:var(--red)}
+.dsh-msg.end.err{color:var(--red-t)}
 .dsh-local-off{margin:0 var(--sp-2) var(--sp-3);padding:var(--sp-3);border:1px solid var(--sep);border-radius:var(--r-lg);font-size:12px;color:var(--l2)}
 .dsh-local-off p{margin:0 0 var(--sp-2)}
 .dsh-empty{color:var(--l2);padding:var(--sp-4)}
@@ -45,38 +45,67 @@
 
 .dsh-head-row{display:flex;align-items:center;gap:var(--sp-3)}
 .dsh-head-row h2{flex:1;min-width:0}
-.dsh-takeover{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--l2);flex:none;user-select:none}
-.dsh-confirm{max-width:var(--conversation-width);border:1px solid var(--sep);border-radius:var(--r-lg);padding:var(--sp-3);margin:0 0 var(--sp-3);font-size:13px}
-.dsh-confirm ul{margin:6px 0;padding-left:18px;color:var(--l2)}
-.dsh-confirm li{margin:3px 0}
+
+/* Pinned header bar, scrollable Markdown conversation column, and docked Composer for DSH sessions. */
+.conv-head.dsh-head{flex:none;flex-wrap:nowrap;gap:8px;margin-bottom:0}
+.conv-head.dsh-head .own-back{flex:none;align-self:center}
+.conv-head.dsh-head .dsh-dot{margin-top:0}
+.dsh-head-sep{width:1px;height:14px;background:var(--sep);flex:none}
+.dsh-head-title{margin:0;font-size:14px;font-weight:600;color:var(--l1);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-head-meta{font-size:12px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+.conv-head.dsh-head .mtag{margin-left:auto}
+
+.dsh-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -24px;padding:0 24px}
+.dsh-col{width:100%;max-width:var(--conversation-width);margin:0 auto;padding:18px 0 24px;display:flex;flex-direction:column;gap:var(--sp-2)}
+.dsh-col .dsh-earlier{align-self:center;margin-bottom:var(--sp-2)}
+.dsh-col>.dsh-msg.user{display:flex;flex-direction:column;align-items:flex-end;width:100%;max-width:none;margin:0;padding:0;background:none;border-radius:0;white-space:normal}
+.dsh-col .dsh-msg.tool{max-width:none;margin:0}
+.dsh-col .dsh-msg.tool summary{border-radius:var(--radius-control)}
+.dsh-col .dsh-msg.tool summary:hover{background:var(--surface-hover)}
+.dsh-col .dsh-msg.end.tnote{max-width:none;align-self:center;text-align:center;margin:6px 0;font-size:12px;color:var(--l2)}
+
+.dsh-dock{flex:none;width:100%;max-width:var(--conversation-width);margin:0 auto;display:flex;flex-direction:column;gap:8px;padding-top:8px}
+.dsh-dock>.composer{margin-top:0}
+.dsh-dock.off .composer-box.off{opacity:1}
+.dsh-dock.off .composer-in:disabled{opacity:.65;cursor:not-allowed}
+.dsh-dock .composer-foot .mto{margin:0 0 0 auto;font-size:11.5px;color:var(--l2);white-space:nowrap}
+
+.own-meta-note{display:flex;align-items:flex-start;gap:7px;padding:8px 12px;border-radius:var(--radius-control);background:var(--surface-hover);color:var(--l2);font-size:12px;line-height:1.45}
+.own-meta-note .ic{flex:none;margin-top:2px;opacity:.78}
+
+.dsh-takeover-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px 0 7px;border-radius:8px;font-size:12px;font-weight:500;color:var(--l2);flex:none;user-select:none;cursor:pointer;transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
+.dsh-takeover-chip:hover{background:var(--surface-hover);color:var(--l1)}
+.dsh-takeover-chip.on{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.dsh-takeover-chip.on:hover{background:color-mix(in srgb,var(--accent-bg) 82%,var(--color-fluent-blue))}
+.dsh-takeover-chip .sw{width:28px;height:16px}
+.dsh-takeover-chip .sw::after{width:10px;height:10px;top:2px;left:2px}
+.dsh-takeover-chip .sw:hover:not(:disabled)::after{width:11px;height:11px;top:1.5px;left:1.5px}
+.dsh-takeover-chip .sw.on::after,.dsh-takeover-chip .sw.on:hover:not(:disabled)::after{transform:translateX(12px)}
+.dsh-takeover-chip .sw:active:not(:disabled)::after{width:13px}
+.dsh-takeover-chip .sw.on:active:not(:disabled)::after{transform:translateX(9px)}
+
+.dsh-stop-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--red-bg);color:var(--red-t);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background-color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
+.dsh-stop-btn:hover:not(:disabled){background:color-mix(in srgb,var(--red-bg) 75%,var(--red))}
+.dsh-stop-btn:active:not(:disabled){transform:scale(.96)}
+.dsh-stop-btn:disabled{opacity:.5;cursor:default}
+.dsh-stop-btn .ic{width:12px;height:12px}
+
+.dsh-confirm{border-radius:var(--radius-card);padding:14px 16px;background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card);font-size:13px}
+.dsh-confirm-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dsh-confirm-head .mto{margin:0}
+.dsh-confirm ul{margin:8px 0 12px;padding-left:18px;color:var(--l2);line-height:1.55}
+.dsh-confirm li{margin:4px 0}
 .dsh-confirm-acts{display:flex;justify-content:flex-end;gap:8px}
-/* The message area, as the session page's (session.css .mbox): one rounded box, the text, then a bar with the
-   take-over switch, DSH's model and permission, the state of what was sent, and Send. Always there; read only
-   until taken over. */
-.dsh-compose{position:sticky;bottom:0;max-width:var(--conversation-width);width:100%;padding:var(--sp-3) 0 var(--sp-2);margin-top:auto;background:linear-gradient(to bottom,transparent,var(--win) 14px)}
-.dsh-box{background:var(--win);border-radius:20px;box-shadow:0 0 0 .5px var(--menu-bd),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.06);padding:8px 8px 6px 12px;transition:box-shadow .15s var(--ease-out)}
-.dsh-box:focus-within{box-shadow:0 0 0 1px var(--l4),0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.08)}
-.dsh-box textarea{display:block;width:100%;min-height:44px;max-height:240px;resize:none;border:0;outline:0;background:transparent;color:var(--l1);font:inherit;font-size:var(--chat-size,14px);line-height:1.55;padding:2px 0 6px;box-sizing:border-box}
-.dsh-box textarea::placeholder{color:var(--l3)}
-.dsh-compose.off .dsh-box textarea{cursor:not-allowed}
-.dsh-bar{display:flex;align-items:center;gap:8px;min-width:0}
-.dsh-pick{height:26px;max-width:180px;border:0;border-radius:999px;padding:0 10px;background:var(--fill2);color:var(--l1);font:inherit;font-size:12px}
-.picker.dsh-pick{box-shadow:none}
-.picker.dsh-pick .picker-c{width:12px;height:12px;padding:0;background:none;color:var(--l2)}
-.dsh-bar-note{flex:1;min-width:0;font-size:12px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dsh-bar-note .err{color:var(--red)}
-.dsh-send{width:30px;height:30px;border-radius:50%;border:0;background:var(--accent);color:var(--on-accent,var(--win));display:flex;align-items:center;justify-content:center;flex:none;transition:background .15s,color .15s}
-.dsh-send:disabled{color:var(--l3);background:var(--fill2)}
-.dsh-send .ic{width:16px;height:16px}
-.dsh-bridge{font-size:12px;margin:0 0 6px}
-.dsh-bridge.warn{color:var(--orange)}
-.dsh-bridge span{display:block;color:var(--l2)}
-.dsh-via{display:block;font-size:11px;color:var(--l3);margin-bottom:2px}
+
+.dsh-bridge{display:flex;align-items:flex-start;gap:7px;padding:8px 12px;border-radius:var(--radius-control);font-size:12px;line-height:1.45;background:var(--orange-bg);color:var(--orange-t)}
+.dsh-bridge .ic{flex:none;margin-top:2px}
+.dsh-bridge span{display:block;color:var(--l2);margin-top:2px}
 .dsh-install{font-size:12px;margin:0 0 8px}
+.dsh-dock .dsh-install{margin:0;padding:10px 12px;border-radius:var(--radius-card);background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep)}
 .dsh-install ol{margin:6px 0;padding-left:18px;color:var(--l2)}
 .dsh-install li{margin:4px 0}
-.dsh-install li.warn{color:var(--orange)}
-.dsh-install .err{color:var(--red);margin-left:8px}
+.dsh-install li.warn{color:var(--orange-t)}
+.dsh-install .err{color:var(--red-t);margin-left:8px}
 .dsh-path{display:flex;align-items:center;gap:8px;margin-top:4px}
 .dsh-path .mono{font-family:var(--mono);overflow-wrap:anywhere;color:var(--l1)}
 
@@ -98,16 +127,17 @@
 .held-actions{display:flex;gap:6px;flex-shrink:0}
 .dsh-install .conn-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .dsh-install-state{margin:0 0 6px;color:var(--l2)}
-.dsh-install-state.warn{color:var(--orange)}
+.dsh-install-state.warn{color:var(--orange-t)}
 .dsh-manual{margin-top:6px;color:var(--l2)}
 .dsh-manual summary{cursor:pointer;font-size:12px}
-/* Going on with an app's Claude session in Aide (工单 #181). */
-.claude-go-on{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--sp-3);padding:10px 12px;border-radius:var(--r-ctl);background:var(--btn);box-shadow:var(--btn-sh)}
-.claude-go-on .dsh-note{margin:0;font-size:12px;color:var(--l2)}
-.claude-go-on textarea{resize:vertical;min-height:52px}
-.claude-go-on-acts{display:flex;justify-content:flex-end}
+/* Going on with an app's Claude session or Antigravity Remote Control (工单 #181, #186). */
+.claude-go-on{display:flex;flex-direction:column;gap:8px;margin:0 0 var(--sp-2);padding:14px 16px;border-radius:var(--radius-card);background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card)}
+.claude-go-on .fhead{margin:0;padding:0;font-size:13px;font-weight:600;color:var(--l1)}
+.claude-go-on .dsh-note{margin:0;font-size:12.5px;line-height:1.5;color:var(--l2)}
+.claude-go-on.claude-continued{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.claude-go-on-acts{display:flex;justify-content:flex-end;flex:none}
 .claude-go-on .sheet-err{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.dsh-head .dsh-addr{display:block}
+.dsh-col .agy-stats-card{margin:0 0 var(--sp-2);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card)}
 /* 工单 #186: Antigravity Remote Control — the button first, what it opens beside it; the pasted address takes the row. */
 .agy-rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .agy-rc-acts .dsh-note{margin:0;font-size:12px;color:var(--l2)}
