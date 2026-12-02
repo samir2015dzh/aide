@@ -434,7 +434,7 @@ func (c *Client) RelayMachine(ctx context.Context, machineID string) (*Machine, 
 func (c *Client) Warm(machineIDs []string) {
 	for _, id := range machineIDs {
 		c.mu.Lock()
-		if c.warming[id] != nil {
+		if c.closed || c.warming[id] != nil {
 			c.mu.Unlock()
 			continue
 		}
@@ -720,7 +720,7 @@ func (c *Client) dialMachine(ctx context.Context, machineID string) (*Machine, e
 func (c *Client) storeMachine(machineID string, gen int, conn *transport.RelayConn, n *Machine) (*Machine, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.gen != gen || (conn != nil && !c.linked && c.conn.Load() != conn) {
+	if c.closed || c.gen != gen || (conn != nil && c.conn.Load() != conn) {
 		n.h2.Close()
 		if c.gen != gen {
 			return nil, fmt.Errorf("connect to %s: credentials changed", machineID)

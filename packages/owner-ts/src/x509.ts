@@ -59,9 +59,13 @@ function utcTime(ms: number): Uint8Array {
   return tlv(0x17, b);
 }
 
-/** A positive INTEGER of these bytes. */
+/** A positive INTEGER of these bytes, minimally encoded per DER. */
 function integer(b: Uint8Array): Uint8Array {
-  return tlv(0x02, (b[0] & 0x80) !== 0 ? concat([new Uint8Array([0]), b]) : b);
+  let i = 0;
+  while (i < b.length - 1 && b[i] === 0) i++;
+  const trimmed = i > 0 ? b.subarray(i) : b;
+  if (trimmed.length === 0) return tlv(0x02, new Uint8Array([0]));
+  return tlv(0x02, (trimmed[0] & 0x80) !== 0 ? concat([new Uint8Array([0]), trimmed]) : trimmed);
 }
 
 /**
@@ -90,6 +94,7 @@ class Tlv {
 }
 
 function read(b: Uint8Array, at: number): Tlv {
+  if (at < 0 || at + 2 > b.length) throw new Error("x509: truncated");
   const t = new Tlv();
   t.start = at;
   t.tag = b[at];
@@ -97,6 +102,7 @@ function read(b: Uint8Array, at: number): Tlv {
   let p = at + 2;
   if (n >= 0x80) {
     const k = n & 127;
+    if (k === 0 || k > 4 || p + k > b.length) throw new Error("x509: invalid length");
     n = 0;
     for (let i = 0; i < k; i++) n = n * 256 + b[p + i];
     p += k;

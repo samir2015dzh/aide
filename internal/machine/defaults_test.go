@@ -378,8 +378,20 @@ func TestKeptOffersFromBefore(t *testing.T) {
 	}
 	h.n.offered("deepseek", h.n.offers["deepseek"])
 	b, _ := h.n.st.Get(kAgentOffers + "deepseek")
-	if !strings.Contains(string(b), `"Format":3`) {
+	if !strings.Contains(string(b), fmt.Sprintf(`"Format":%d`, offersFormat)) {
 		t.Fatalf("kept: %s", b)
+	}
+	// Format 3 (where SplitRoute truncated :free/:70b tags) also upgrades on restart.
+	fmt3 := `{"Models":[{"ID":"[\"openrouter\",\"deepseek/deepseek-r1:free\"]","Name":"openrouter · free","Source":"openrouter"}],"Own":{"Model":"[\"openrouter\",\"deepseek/deepseek-r1:free\"]"},"Format":3}`
+	if err := h.n.st.Set(kAgentOffers+"deepseek", []byte(fmt3)); err != nil {
+		t.Fatal(err)
+	}
+	h.n.mu.Lock()
+	h.n.offers = map[string]provider.Offers{}
+	h.n.mu.Unlock()
+	h.n.loadDefaults()
+	if got := h.n.offers["deepseek"].Models; len(got) != 1 || got[0].Name != "openrouter · deepseek-r1:free" {
+		t.Fatalf("from format 3: %+v", got)
 	}
 }
 

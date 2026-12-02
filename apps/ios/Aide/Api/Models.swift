@@ -13,9 +13,13 @@ struct GetStatusResponse: Codable, Equatable {
     var relayConnected: Bool?
     var version: String?
     var account: String?
+    var removed: Bool?
+    var signedOut: Bool?
 
     var isInitialized: Bool { initialized ?? false }
     var isConnected: Bool { relayConnected ?? false }
+    var isRemoved: Bool { removed ?? false }
+    var isSignedOut: Bool { signedOut ?? false }
 }
 
 struct LogInRequest: Codable {
@@ -59,7 +63,11 @@ struct SessionProgress: Codable, Equatable {
     var phase: String?
     var lastMessageExcerpt: String?
     var currentTool: String?
+    var lastEventSeq: String?
     var pendingQuestion: Question?
+    var lastFailure: Failure?
+
+    var lastSeqNumber: Int64 { lastEventSeq.flatMap(Int64.init) ?? 0 }
 }
 
 struct Session: Codable, Equatable, Identifiable {
@@ -302,3 +310,35 @@ struct PostRoomMessageRequest: Codable {
     let resendOf: String
 }
 struct RoomMessageRef: Codable { let machineId: String; let roomId: String; let messageId: String }
+
+struct OpenWakeLinkRequest: Codable { let code: String }
+struct WakeProblem: Codable, Equatable { var field: String?; var message: String? }
+struct OpenWakeLinkResponse: Codable {
+    var clientId: String?
+    var name: String?
+    var url: String?
+    var authorizationHint: String?
+    var signingSecretHint: String?
+    var problems: [WakeProblem]?
+}
+struct WakeInfo: Codable, Equatable {
+    var name: String?
+    var url: String?
+    var state: String?
+}
+struct WakeCheck: Codable, Equatable {
+    var ok: Bool?
+    var status: Int?
+    var reason: String?
+    var step: String?
+    var target: String?
+}
+struct SetWakeRequest: Codable {
+    let code: String
+    var keep: Bool = false
+}
+struct SetWakeResponse: Codable {
+    var wake: WakeInfo?
+    var check: WakeCheck?
+    var signingSecret: String?
+}

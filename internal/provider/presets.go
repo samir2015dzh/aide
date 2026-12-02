@@ -3,8 +3,12 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -42,13 +46,26 @@ func PresetGate(mode, workDir string, next Gate) Gate {
 	if mode == PresetFullAccess {
 		return next
 	}
-	cleanWork := ""
-	if workDir != "" {
-		if abs, err := filepath.Abs(workDir); err == nil {
-			cleanWork = resolveExisting(filepath.Clean(abs))
-		}
-	}
+	cleanWork := CleanWorkspace(workDir)
 	deny := func(reason string) Decision { return Decision{Allow: false, Reason: reason} }
+	checkEdit := func(a ToolAction) (Decision, bool) {
+		if BatchToolName(a.Name) == "apply_edits" && (strings.TrimSpace(a.Command) != "" || ApplyEditsVerify(a.Raw) != "") {
+			return deny("workspace-write mode: apply_edits verify runs a shell command, which is not allowed; start the session in danger-full-access to allow it"), false
+		}
+		if cleanWork == "" {
+			return deny("workspace-write mode: the session has no workspace to check the edit against"), false
+		}
+		paths := editPaths(a)
+		if len(paths) == 0 {
+			return deny("workspace-write mode: the edit names no file, so Aide cannot check that it stays inside the workspace"), false
+		}
+		for _, p := range paths {
+			if !InsideDir(cleanWork, p) {
+				return deny("workspace-write mode: " + p + " is outside the session workspace"), false
+			}
+		}
+		return Decision{}, true
+	}
 	return func(ctx context.Context, a ToolAction) Decision {
 		switch mode {
 		case "read-only":
@@ -62,17 +79,19 @@ func PresetGate(mode, workDir string, next Gate) Gate {
 			case ToolNetwork:
 				return deny("workspace-write mode: network access is not allowed; start the session in danger-full-access to allow it")
 			case ToolEdit:
-				if cleanWork == "" {
-					return deny("workspace-write mode: the session has no workspace to check the edit against")
+				if d, ok := checkEdit(a); !ok {
+					return d
 				}
-				paths := editPaths(a)
-				if len(paths) == 0 {
-					return deny("workspace-write mode: the edit names no file, so Aide cannot check that it stays inside the workspace")
-				}
-				for _, p := range paths {
-					if !insideDir(cleanWork, p) {
-						return deny("workspace-write mode: " + p + " is outside the session workspace")
+			case ToolMCP, ToolOther:
+				switch AideMCPToolName(a.Name) {
+				case "apply_edits":
+					if d, ok := checkEdit(a); !ok {
+						return d
 					}
+				case "message_send", "message_contacts", "workspace_request", "workspace_requests", "workspace_confirm", "batch_search", "quick_outline", "aide_message_send":
+					// Aide's own built-in tools enforce their own server-side checks.
+				default:
+					return deny("workspace-write mode: external or unrecognized tool calls are not allowed; start the session in danger-full-access to allow them")
 				}
 			}
 		}
@@ -80,64 +99,277 @@ func PresetGate(mode, workDir string, next Gate) Gate {
 	}
 }
 
-// editPaths are the files an edit names: its locations and diffs, else
-// the path fields of its input (Antigravity's or other agents' spelling).
+// ApplyEditsVerify extracts a non-empty verify command from an apply_edits
+// tool payload, if present.
+func ApplyEditsVerify(raw json.RawMessage) string {
+	var in map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
+		return ""
+	}
+	switch v := in["verify"].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case []any:
+		var parts []string
+		for _, x := range v {
+			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
+				parts = append(parts, strings.TrimSpace(s))
+			}
+		}
+		return strings.Join(parts, " ")
+	case map[string]any:
+		for _, k := range []string{"command", "cmd", "script"} {
+			if s, ok := v[k].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+		if len(v) > 0 {
+			b, _ := json.Marshal(v)
+			return string(b)
+		}
+	case bool:
+		if v {
+			return "verify"
+		}
+	}
+	return ""
+}
+
+// editPaths are all files an edit names across its locations, diffs, and the
+// path fields of its raw input (Antigravity's, Claude's, or other agents'
+// spelling). Both a.Paths and a.Raw are inspected so a safe location cannot
+// mask an out-of-workspace destination or edit entry in a.Raw.
 func editPaths(a ToolAction) []string {
 	var out []string
-	for _, p := range a.Paths {
-		if strings.TrimSpace(p) != "" {
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p != "" && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
-	if len(out) > 0 {
-		return out
+	for _, p := range a.Paths {
+		add(p)
 	}
 	var in map[string]any
-	if json.Unmarshal(a.Raw, &in) != nil {
-		return nil
+	if len(a.Raw) == 0 || json.Unmarshal(a.Raw, &in) != nil {
+		return out
 	}
-	for _, k := range []string{"path", "file_path", "filePath", "TargetFile", "target_file", "AbsolutePath", "absolute_path", "source", "destination", "new_path"} {
-		if v, ok := in[k].(string); ok && strings.TrimSpace(v) != "" {
-			out = append(out, v)
+	baseCwd := ""
+	for _, ck := range []string{"cwd", "Cwd", "working_directory", "workingDirectory"} {
+		if s, ok := in[ck].(string); ok && strings.TrimSpace(s) != "" {
+			baseCwd = strings.TrimSpace(s)
+			add(baseCwd)
+			break
+		}
+	}
+	resolveRel := func(p string) string {
+		p = strings.TrimSpace(p)
+		if p == "" || baseCwd == "" {
+			return p
+		}
+		if strings.HasPrefix(strings.ToLower(p), "file:") || strings.HasPrefix(p, "~") ||
+			filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || isWindowsDriveRelative(p) {
+			return p
+		}
+		return baseCwd + string(filepath.Separator) + p
+	}
+	for _, k := range []string{"path", "file_path", "filePath", "TargetFile", "target_file", "AbsolutePath", "absolute_path", "source", "destination", "new_path", "file", "filename", "notebook_path"} {
+		if v, ok := in[k].(string); ok {
+			add(resolveRel(v))
+		}
+	}
+	for _, k := range []string{"paths", "files"} {
+		for _, item := range jsonList(in[k]) {
+			if s, ok := item.(string); ok {
+				add(resolveRel(s))
+			}
+		}
+	}
+	for _, item := range jsonList(in["edits"]) {
+		if m, ok := item.(map[string]any); ok {
+			for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file", "source", "destination", "new_path"} {
+				if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
+					add(resolveRel(s))
+				}
+			}
 		}
 	}
 	return out
 }
 
-// insideDir reports whether p (relative to dir when not absolute) is dir or
-// below it once symlinks in its existing part are resolved. dir is resolved.
-func insideDir(dir, p string) bool {
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, p)
+// CleanWorkspace resolves symlinks and NTFS junctions in workDir and returns
+// its clean absolute path, or "" if workDir is empty or cannot be resolved.
+func CleanWorkspace(workDir string) string {
+	if strings.TrimSpace(workDir) == "" {
+		return ""
 	}
-	rel, err := filepath.Rel(dir, resolveExisting(filepath.Clean(p)))
+	abs, err := filepath.Abs(workDir)
+	if err != nil {
+		return ""
+	}
+	r, ok := resolvePath("", abs)
+	if !ok {
+		return ""
+	}
+	return canonicalExistingDir(r)
+}
+
+func isDriveLetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+// ParseFileURI converts a local file: URI to an absolute OS path, or ("", false)
+// if invalid, non-local, or not absolute on the current OS.
+func ParseFileURI(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "file") || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) {
+		return "", false
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		if len(p) >= 3 && p[0] == '/' && isDriveLetter(p[1]) && p[2] == ':' {
+			p = p[1:]
+		}
+		p = filepath.FromSlash(p)
+	}
+	if p == "" || strings.ContainsRune(p, 0) || !filepath.IsAbs(p) {
+		return "", false
+	}
+	return p, true
+}
+
+// InsideDir reports whether p (relative to dir when not absolute) stays at or
+// below dir once symlinks and junctions are resolved component-by-component
+// before collapsing ".." segments (matching OS kernel path lookup). dir must
+// be resolved.
+func InsideDir(dir, p string) bool {
+	if dir == "" {
+		return false
+	}
+	p = strings.TrimSpace(p)
+	if p == "" || strings.ContainsRune(p, 0) || strings.HasPrefix(p, "~") {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(p), "file:") {
+		parsed, ok := ParseFileURI(p)
+		if !ok {
+			return false
+		}
+		p = parsed
+	}
+	if isWindowsDriveRelative(p) {
+		return false
+	}
+	if !filepath.IsAbs(p) && (strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`)) {
+		return false
+	}
+	resolved, ok := resolvePath(dir, p)
+	if !ok {
+		return false
+	}
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.VolumeName(dir), filepath.VolumeName(resolved)) {
+		return false
+	}
+	rel, err := filepath.Rel(dir, resolved)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
-// resolveExisting resolves the symlinks of p's deepest existing ancestor (p
-// itself when it exists) and appends the rest, which does not exist yet. A
-// dangling symlink is followed to where a write through it would land.
-func resolveExisting(p string) string { return resolveExistingN(p, 0) }
+func insideDir(dir, p string) bool { return InsideDir(dir, p) }
 
-func resolveExistingN(p string, depth int) string {
-	rest := ""
-	for cur := p; ; {
-		if r, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(r, rest)
-		}
-		if fi, err := os.Lstat(cur); err == nil && fi.Mode()&os.ModeSymlink != 0 && depth < 40 {
-			if t, err := os.Readlink(cur); err == nil {
-				if !filepath.IsAbs(t) {
-					t = filepath.Join(filepath.Dir(cur), t)
-				}
-				return resolveExistingN(filepath.Join(filepath.Clean(t), rest), depth+1)
-			}
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		cur = parent
+func isWindowsDriveRelative(p string) bool {
+	if filepath.VolumeName(p) != "" && !filepath.IsAbs(p) {
+		return true
 	}
+	if len(p) >= 2 && isDriveLetter(p[0]) && p[1] == ':' {
+		if len(p) == 2 || (p[2] != '/' && p[2] != '\\') {
+			return true
+		}
+	}
+	return false
+}
+
+func splitPathComponents(s string) []string {
+	if runtime.GOOS == "windows" {
+		s = strings.ReplaceAll(s, `\`, "/")
+	}
+	return strings.Split(s, "/")
+}
+
+// ResolvePath resolves p component-by-component from base (or p's volume root
+// when absolute), following symlinks and Windows NTFS junctions before
+// collapsing ".." segments.
+func ResolvePath(base, p string) (string, bool) {
+	return resolvePath(base, p)
+}
+
+// resolvePath walks p component-by-component from base (or p's volume root if
+// absolute), resolving each symlink/junction before applying subsequent ".."
+// segments. Non-existent trailing segments are kept lexically after their
+// resolved parent; loops or unstat-able errors fail closed (ok=false).
+func resolvePath(base, p string) (string, bool) {
+	if isWindowsDriveRelative(p) {
+		return "", false
+	}
+	var cur string
+	var comps []string
+	if filepath.IsAbs(p) {
+		vol := filepath.VolumeName(p)
+		cur = vol + string(filepath.Separator)
+		comps = splitPathComponents(p[len(vol):])
+	} else {
+		cur = base
+		comps = splitPathComponents(p)
+	}
+	depth := 0
+	for i := 0; i < len(comps); i++ {
+		c := comps[i]
+		if c == "" || c == "." {
+			continue
+		}
+		if c == ".." {
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, c)
+		fi, err := os.Lstat(next)
+		if err == nil {
+			target, isLink, ok := readLinkOrReparse(next, fi)
+			if !ok {
+				return "", false
+			}
+			if isLink {
+				depth++
+				if depth > 40 {
+					return "", false
+				}
+				if isWindowsDriveRelative(target) {
+					return "", false
+				}
+				var tComps []string
+				if filepath.IsAbs(target) {
+					tVol := filepath.VolumeName(target)
+					cur = tVol + string(filepath.Separator)
+					tComps = splitPathComponents(target[len(tVol):])
+				} else if strings.HasPrefix(target, "/") || strings.HasPrefix(target, `\`) {
+					// Root-relative target on Windows (e.g. \Windows\System32):
+					// rebase onto the current drive root instead of cur.
+					cur = filepath.VolumeName(cur) + string(filepath.Separator)
+					tComps = splitPathComponents(target)
+				} else {
+					tComps = splitPathComponents(target)
+				}
+				rest := comps[i+1:]
+				merged := make([]string, 0, len(tComps)+len(rest))
+				merged = append(merged, tComps...)
+				merged = append(merged, rest...)
+				comps = merged
+				i = -1
+				continue
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", false
+		}
+		cur = next
+	}
+	return filepath.Clean(cur), true
 }

@@ -184,17 +184,21 @@ function noticeQuiet() {
 
 // Unattended silent quota burn alerts (工单 #215): told once per episode.
 // Doorbells an agent asked for (工单 #228): each told once, its click opens its approval. aided is asked every 30 s
-// (the watch doesn't carry them); a relay that keeps none answers Unimplemented, and is not asked again.
+// (the watch doesn't carry them); an Unimplemented answer backs off and retries once aided reconnects or upgrades.
 const wakeTold = new Set<string>();
-let wakesKept = true;
+let wakesRetryAt = 0;
+let wakesDisabledVersion = "";
 async function noticeWakeRequests() {
-  if (!wakesKept || !world.status?.initialized || world.status.machineOnly) return;
+  if (!world.status?.initialized || world.status.machineOnly || world.status.signedOut || world.status.removed) return;
+  if (wakesRetryAt > 0 && Date.now() < wakesRetryAt && world.status.version === wakesDisabledVersion) return;
   const local = createClient(
     LocalService,
     createConnectTransport({ baseUrl: "http://aided", httpVersion: "1.1", useBinaryFormat: true, nodeOptions: { socketPath: socketPath() } }),
   );
   try {
     const { requests } = await local.listWakeRequests({});
+    wakesRetryAt = 0;
+    wakesDisabledVersion = "";
     for (const r of requests) {
       if (wakeTold.has(r.requestId)) continue;
       wakeTold.add(r.requestId);
@@ -202,7 +206,10 @@ async function noticeWakeRequests() {
       post(`wake-${r.requestId}`, i18n.t("main:wakeRequest", { agent: r.name ? `${agent} · ${r.name}` : agent }), i18n.t("main:wakeRequestBody"), `wake:${r.requestId}`);
     }
   } catch (e) {
-    if ((e as { code?: number }).code === 12) wakesKept = false; // Unimplemented
+    if ((e as { code?: number }).code === 12) {
+      wakesDisabledVersion = world.status?.version ?? "";
+      wakesRetryAt = Date.now() + 5 * 60_000;
+    }
   }
 }
 
@@ -277,6 +284,8 @@ export function watch() {
     },
     up: () => {
       clearTimeout(gone);
+      wakesRetryAt = 0;
+      wakesDisabledVersion = "";
       linkBack("aided", "app");
     },
   });

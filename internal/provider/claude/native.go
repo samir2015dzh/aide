@@ -186,7 +186,7 @@ func describeNative(r nativeRecord) *machinev1.ClaudeSession {
 // <id>.jsonl in one of its projects' folders (named after the folder it
 // works in, a name not worked out here: each is looked in).
 func transcriptPath(config, cliID string) string {
-	if cliID == "" || strings.ContainsAny(cliID, `/\`) || cliID == "." || cliID == ".." {
+	if cliID == "" || strings.ContainsAny(cliID, `/\*?[]`) || strings.Contains(cliID, "..") || cliID == "." {
 		return ""
 	}
 	paths, _ := filepath.Glob(filepath.Join(config, "projects", "*", cliID+".jsonl"))

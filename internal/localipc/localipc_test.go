@@ -61,3 +61,37 @@ func TestEndpoint(t *testing.T) {
 		ln.Close()
 	}
 }
+
+func TestListenRejectsSymlinkDirAndRegularFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets")
+	}
+	base, err := os.MkdirTemp("", "ipcs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(base)
+	realDir := filepath.Join(base, "real")
+	if err := os.MkdirAll(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(base, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := localipc.Listen(filepath.Join(linkDir, "a.sock")); err == nil {
+		ln.Close()
+		t.Fatal("expected symlink socket dir to be rejected")
+	}
+	reg := filepath.Join(realDir, "not-a-socket")
+	if err := os.WriteFile(reg, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := localipc.Listen(reg); err == nil {
+		ln.Close()
+		t.Fatal("expected regular file at socket path to be rejected")
+	}
+	if _, err := os.Stat(reg); err != nil {
+		t.Fatalf("regular file was deleted: %v", err)
+	}
+}

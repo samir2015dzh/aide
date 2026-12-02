@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/samir2015dzh/aide/internal/agyignore"
+	"github.com/samir2015dzh/aide/internal/provider"
 )
 
 const (
@@ -217,7 +218,7 @@ func BatchSearch(ctx context.Context, env Env, in BatchSearchInput) (string, err
 			}
 		}
 		if qType == "git" {
-			if _, err := validateReadonlyGitArgs(q.Pattern); err != nil {
+			if _, err := validateReadonlyGitArgs(workRoot, q.Pattern); err != nil {
 				return "", fmt.Errorf("batch_search: query #%d: %w", i+1, err)
 			}
 		}
@@ -1059,67 +1060,6 @@ var readonlyGitSubcommands = map[string]bool{
 	"remote":    true,
 }
 
-var forbiddenGitFlags = map[string]bool{
-	"-c":            true,
-	"--config":      true,
-	"--config-env":  true,
-	"--exec-path":   true,
-	"--git-dir":     true,
-	"--work-tree":   true,
-	"--output":      true,
-	"--ext-diff":    true,
-	"--textconv":    true,
-	"--exec":        true,
-	"--upload-pack": true,
-}
-
-var allowedBranchBoolFlags = map[string]bool{
-	"--all":          true,
-	"--remotes":      true,
-	"--verbose":      true,
-	"--list":         true,
-	"--show-current": true,
-	"--no-abbrev":    true,
-	"--no-color":     true,
-	"--ignore-case":  true,
-	"--omit-empty":   true,
-	"--no-column":    true,
-	"--quiet":        true,
-}
-
-var allowedBranchValueFlags = map[string]bool{
-	"--contains":    true,
-	"--no-contains": true,
-	"--points-at":   true,
-	"--sort":        true,
-	"--format":      true,
-	"--merged":      true,
-	"--no-merged":   true,
-	"--abbrev":      true,
-	"--color":       true,
-	"--column":      true,
-}
-
-var allowedTagBoolFlags = map[string]bool{
-	"--list":        true,
-	"--no-color":    true,
-	"--ignore-case": true,
-	"--omit-empty":  true,
-	"--no-column":   true,
-}
-
-var allowedTagValueFlags = map[string]bool{
-	"--contains":    true,
-	"--no-contains": true,
-	"--points-at":   true,
-	"--sort":        true,
-	"--format":      true,
-	"--merged":      true,
-	"--no-merged":   true,
-	"--color":       true,
-	"--column":      true,
-}
-
 func containsShellMetachars(raw string) (rune, bool) {
 	inSingle := false
 	inDouble := false
@@ -1204,7 +1144,11 @@ func tokenizeGitArgs(input string) ([]string, error) {
 	return tokens, nil
 }
 
-func validateReadonlyGitArgs(pattern string) ([]string, error) {
+func validateReadonlyGitArgs(workRoot, pattern string) ([]string, error) {
+	return validateReadonlyGitArgsIn(workRoot, workRoot, pattern)
+}
+
+func validateReadonlyGitArgsIn(workRoot, baseDir, pattern string) ([]string, error) {
 	tokens, err := tokenizeGitArgs(strings.TrimSpace(pattern))
 	if err != nil {
 		return nil, err
@@ -1224,161 +1168,22 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 	}
 
 	rest := tokens[1:]
-	for _, arg := range rest {
-		flagName := arg
-		if eq := strings.IndexByte(arg, '='); eq >= 0 {
-			flagName = arg[:eq]
-		}
-		if forbiddenGitFlags[flagName] ||
-			strings.HasPrefix(arg, "--output=") ||
-			strings.HasPrefix(flagName, "--ext-") ||
-			strings.HasPrefix(flagName, "--textconv") ||
-			strings.HasPrefix(arg, "-C") ||
-			(strings.HasPrefix(arg, "-c") && len(arg) >= 2) {
-			return nil, fmt.Errorf("flag %q is not allowed in read-only git query", arg)
+	cleanWork := workRoot
+	if cleanWork != "" {
+		if cw := provider.CleanWorkspace(workRoot); cw != "" {
+			cleanWork = cw
 		}
 	}
-
-	switch subcmd {
-	case "status":
-		for _, arg := range rest {
-			if arg == "--" {
-				break
-			}
-			if strings.HasPrefix(arg, "--v") || arg == "-v" || arg == "-vv" {
-				return nil, fmt.Errorf("flag %q is not allowed in read-only git status", arg)
-			}
+	effBase := baseDir
+	if effBase == "" {
+		effBase = cleanWork
+	} else if cleanWork != "" {
+		if r, ok := provider.ResolvePath(cleanWork, effBase); ok {
+			effBase = r
 		}
-
-	case "branch":
-		hasList := false
-		expectVal := false
-		for _, arg := range rest {
-			if expectVal {
-				expectVal = false
-				continue
-			}
-			if arg == "--" {
-				if !hasList {
-					return nil, errors.New("positional branch arguments require -l/--list in read-only mode")
-				}
-				break
-			}
-			if strings.HasPrefix(arg, "--") {
-				flagName := arg
-				hasEq := false
-				if eq := strings.IndexByte(arg, '='); eq >= 0 {
-					flagName = arg[:eq]
-					hasEq = true
-				}
-				if allowedBranchBoolFlags[flagName] {
-					if flagName == "--list" {
-						hasList = true
-					}
-					continue
-				}
-				if allowedBranchValueFlags[flagName] {
-					if flagName == "--contains" || flagName == "--no-contains" || flagName == "--points-at" || flagName == "--merged" || flagName == "--no-merged" {
-						hasList = true
-					}
-					if !hasEq && flagName != "--abbrev" && flagName != "--color" && flagName != "--column" {
-						expectVal = true
-					}
-					continue
-				}
-				return nil, fmt.Errorf("flag %q is not allowed in read-only git branch", arg)
-			}
-			if strings.HasPrefix(arg, "-") && len(arg) > 1 {
-				for _, ch := range arg[1:] {
-					if !strings.ContainsRune("arvlqi", ch) {
-						return nil, fmt.Errorf("flag %q is not allowed in read-only git branch", arg)
-					}
-					if ch == 'l' {
-						hasList = true
-					}
-				}
-				continue
-			}
-			if !hasList {
-				return nil, fmt.Errorf("positional branch argument %q requires -l/--list in read-only mode", arg)
-			}
-		}
-
-	case "tag":
-		hasList := false
-		expectVal := false
-		for _, arg := range rest {
-			if expectVal {
-				expectVal = false
-				continue
-			}
-			if arg == "--" {
-				if !hasList {
-					return nil, errors.New("positional tag arguments require -l/--list in read-only mode")
-				}
-				break
-			}
-			if strings.HasPrefix(arg, "--") {
-				flagName := arg
-				hasEq := false
-				if eq := strings.IndexByte(arg, '='); eq >= 0 {
-					flagName = arg[:eq]
-					hasEq = true
-				}
-				if allowedTagBoolFlags[flagName] {
-					if flagName == "--list" {
-						hasList = true
-					}
-					continue
-				}
-				if allowedTagValueFlags[flagName] {
-					hasList = true
-					if !hasEq && flagName != "--color" && flagName != "--column" {
-						expectVal = true
-					}
-					continue
-				}
-				return nil, fmt.Errorf("flag %q is not allowed in read-only git tag", arg)
-			}
-			if strings.HasPrefix(arg, "-") && len(arg) > 1 {
-				for _, ch := range arg[1:] {
-					if ch != 'l' && ch != 'i' {
-						return nil, fmt.Errorf("flag %q is not allowed in read-only git tag", arg)
-					}
-					if ch == 'l' {
-						hasList = true
-					}
-				}
-				continue
-			}
-			if !hasList {
-				return nil, fmt.Errorf("positional tag argument %q requires -l/--list in read-only mode", arg)
-			}
-		}
-
-	case "remote":
-		var rSub string
-		for _, arg := range rest {
-			if rSub == "" {
-				if arg == "-v" || arg == "--verbose" {
-					continue
-				}
-				if strings.HasPrefix(arg, "-") {
-					return nil, fmt.Errorf("flag %q is not allowed in read-only git remote", arg)
-				}
-				if arg != "show" && arg != "get-url" {
-					return nil, fmt.Errorf("mutating git remote subcommand %q is not allowed", arg)
-				}
-				rSub = arg
-			} else if strings.HasPrefix(arg, "-") {
-				okFlag := (rSub == "show" && arg == "-n") || (rSub == "get-url" && (arg == "--push" || arg == "--all"))
-				if !okFlag {
-					return nil, fmt.Errorf("flag %q is not allowed for git remote %s", arg, rSub)
-				}
-			} else if strings.Contains(arg, "://") || strings.ContainsAny(arg, `:/\`) {
-				return nil, fmt.Errorf("remote target %q must be a configured remote name, not a URL or path", arg)
-			}
-		}
+	}
+	if err := provider.ValidateReadOnlyGit(cleanWork, effBase, subcmd, rest, false); err != nil {
+		return nil, err
 	}
 
 	out := make([]string, 0, len(rest)+2)
@@ -1387,11 +1192,22 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 	return out, nil
 }
 
-func runReadonlyGitQuery(ctx context.Context, workRoot, searchAbs, pattern string) (string, error) {
-	args, err := validateReadonlyGitArgs(pattern)
-	if err != nil {
-		return "", err
+func sanitizedChildEnv() []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		up := strings.ToUpper(k)
+		if up == "AIDE_TOOLS_TOKEN" || up == "AIDE_TOOLS_SOCKET" ||
+			up == "HERMESH_TOOLS_TOKEN" || up == "HERMESH_TOOLS_SOCKET" {
+			continue
+		}
+		out = append(out, kv)
 	}
+	return out
+}
+
+func runReadonlyGitQuery(ctx context.Context, workRoot, searchAbs, pattern string) (string, error) {
 	dir := searchAbs
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir = filepath.Dir(dir)
@@ -1399,13 +1215,17 @@ func runReadonlyGitQuery(ctx context.Context, workRoot, searchAbs, pattern strin
 	if !isPathInsideRoot(workRoot, dir) {
 		dir = workRoot
 	}
+	args, err := validateReadonlyGitArgsIn(workRoot, dir, pattern)
+	if err != nil {
+		return "", err
+	}
 
 	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(sanitizedChildEnv(),
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_OPTIONAL_LOCKS=0",
 		"PAGER=cat",
@@ -1439,36 +1259,20 @@ func resolveWorkRoot(workDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	real, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("workspace directory does not exist: %s", abs)
-		}
-		return abs, nil
+	if _, err := os.Stat(abs); err != nil && os.IsNotExist(err) {
+		return "", fmt.Errorf("workspace directory does not exist: %s", abs)
 	}
-	return real, nil
+	if clean := provider.CleanWorkspace(abs); clean != "" {
+		return clean, nil
+	}
+	return abs, nil
 }
 
 func canonicalizeTargetAncestors(absPath string) string {
-	real, err := filepath.EvalSymlinks(absPath)
-	if err == nil {
-		return real
+	if resolved, ok := provider.ResolvePath("", absPath); ok {
+		return resolved
 	}
-	var tail []string
-	cur := absPath
-	for {
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return absPath
-		}
-		tail = append(tail, filepath.Base(cur))
-		cur = parent
-		if realParent, err := filepath.EvalSymlinks(cur); err == nil {
-			slices.Reverse(tail)
-			parts := append([]string{realParent}, tail...)
-			return filepath.Join(parts...)
-		}
-	}
+	return filepath.Clean(absPath)
 }
 
 func isPathInsideRoot(workRoot, target string) bool {
@@ -1495,18 +1299,18 @@ func resolveContainedPath(workRoot, userPath string) (string, string, error) {
 	if trimmed == "" {
 		return workRoot, ".", nil
 	}
-	var abs string
-	if filepath.IsAbs(trimmed) {
-		abs = filepath.Clean(trimmed)
-	} else {
-		abs = filepath.Join(workRoot, trimmed)
-	}
-	canon := canonicalizeTargetAncestors(abs)
-	if !isPathInsideRoot(workRoot, canon) {
+	if !provider.InsideDir(workRoot, trimmed) {
 		return "", "", fmt.Errorf("path %q escapes workspace root", userPath)
 	}
-	if !filepath.IsAbs(trimmed) && !isPathInsideRoot(workRoot, abs) {
+	canon, ok := provider.ResolvePath(workRoot, trimmed)
+	if !ok || !isPathInsideRoot(workRoot, canon) {
 		return "", "", fmt.Errorf("path %q escapes workspace root", userPath)
+	}
+	if !filepath.IsAbs(trimmed) {
+		abs := filepath.Join(workRoot, trimmed)
+		if !isPathInsideRoot(workRoot, abs) {
+			return "", "", fmt.Errorf("path %q escapes workspace root", userPath)
+		}
 	}
 	rel, err := filepath.Rel(workRoot, canon)
 	if err != nil {

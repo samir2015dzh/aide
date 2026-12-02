@@ -159,6 +159,30 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   useEffect(() => {
     desktopOutbox().reconcile(s.sessionId, events);
   }, [s.sessionId, events]);
+  const caughtUp = (events.at(-1)?.seq ?? 0n) >= (s.progress?.lastEventSeq ?? 0n);
+  const idleAndEmpty =
+    machineConnected &&
+    caughtUp &&
+    (s.status === SessionStatus.IDLE || s.status === SessionStatus.CRASHED || s.status === SessionStatus.ARCHIVED);
+  const oldestSentMs = useMemo(() => {
+    let min = Infinity;
+    for (const it of outbox) {
+      if (it.status !== "sent") continue;
+      const ms = Date.parse(it.updatedAt);
+      const t = Number.isNaN(ms) ? 0 : ms;
+      if (t < min) min = t;
+    }
+    return min;
+  }, [outbox]);
+  useEffect(() => {
+    if (!idleAndEmpty || !Number.isFinite(oldestSentMs)) return;
+    const graceMs = 5000;
+    const wait = Math.max(0, oldestSentMs + graceMs - Date.now());
+    const id = setTimeout(() => {
+      desktopOutbox().reconcileIdle(s.sessionId, true, t("chat.outbox.failed"), graceMs);
+    }, wait);
+    return () => clearTimeout(id);
+  }, [s.sessionId, idleAndEmpty, oldestSentMs, t]);
   useEffect(() => {
     if (machineConnected) void desktopOutbox().flushSession(s.sessionId);
   }, [s.sessionId, machineConnected]);

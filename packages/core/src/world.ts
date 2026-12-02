@@ -1,6 +1,6 @@
 import type { Client, Device, GetStatusResponse, Machine, Project, Unreachable, WatchResponse } from "@aide/proto/local";
 import { SessionLink, SessionStatus, type Session, type SessionCursor } from "@aide/proto/session";
-import { mergeSessions, relistedCursor } from "./sessions";
+import { dateOf, mergeSessions, relistedCursor, updatedDate } from "./sessions";
 import { defaultStateLimits, livenessOf, sessionStateOf, type StateLimits } from "./states";
 
 /**
@@ -46,9 +46,55 @@ const byName = (a: Machine, b: Machine) => a.machineName.localeCompare(b.machine
 const byLabel = (a: Client, b: Client) => a.label.localeCompare(b.label);
 const projectKey = (p: { machineId: string; projectId: string }) => `${p.machineId}/${p.projectId}`;
 
+/** Whether a Watch reset belongs to the same signed-in world as before; false clears kept sessions. */
+function sameWorldContext(prev: GetStatusResponse | undefined, cur: GetStatusResponse | undefined): boolean {
+  if (!cur) return true;
+  if ((!cur.initialized && !cur.machineOnly) || cur.signedOut || cur.removed) return false;
+  if (!prev) return true;
+  if (prev.ownerId !== cur.ownerId || prev.machineOnly !== cur.machineOnly) return false;
+  if (cur.machineOnly && prev.localMachineId !== "" && cur.localMachineId !== "" && prev.localMachineId !== cur.localMachineId) return false;
+  return true;
+}
+
+/** Whether s is strictly older than cursor c (so it belongs to an older page beyond the reset's first page). */
+function olderThanCursor(s: Session, c: SessionCursor): boolean {
+  const st = updatedDate(s).getTime();
+  const ct = dateOf(c.updatedAt)?.getTime() ?? 0;
+  return st < ct || (st === ct && s.sessionId < c.sessionId);
+}
+
+/** Drops ghost sessions deleted on reachable or removed machines while preserving older pages and offline machines' held sessions. */
+function keepOnReset(held: Session[], m: WatchResponse): Session[] {
+  if (held.length === 0) return held;
+  const authoritativeMachines = m.machines.length > 0 || m.status?.relayConnected === true;
+  const known = new Set(m.machines.map((x) => x.machineId));
+  const reachable = new Set(m.machines.filter((x) => x.unreachable === "" && !x.syncing).map((x) => x.machineId));
+  if (!authoritativeMachines && reachable.size === 0) return held;
+  const listed = new Set(m.sessions.map((s) => s.sessionId));
+  return held.filter((s) => {
+    if (listed.has(s.sessionId)) return true;
+    if (authoritativeMachines && !known.has(s.machineId)) return false;
+    if (!reachable.has(s.machineId)) return true;
+    return m.next !== undefined && olderThanCursor(s, m.next);
+  });
+}
+
 /** The world with a Watch message applied (w itself when it changed nothing). */
 export function applyWatch(w: World, m: WatchResponse): World {
-  const base: World = m.reset ? { ...emptyWorld, sessions: w.sessions, next: w.next, loaded: w.loaded, status: w.status, workVersion: w.workVersion } : w;
+  const sameContext = !m.reset || sameWorldContext(w.status, m.status);
+  const base: World = m.reset
+    ? {
+        ...emptyWorld,
+        sessions: sameContext ? keepOnReset(w.sessions, m) : [],
+        next: sameContext ? w.next : undefined,
+        loaded: w.loaded,
+        status: sameContext ? w.status : m.status,
+        workVersion: sameContext ? w.workVersion : 0,
+      }
+    : w;
+  const goneMachines = m.removedMachineIds.length > 0 ? new Set(m.removedMachineIds) : undefined;
+  const mergedSessions = mergeSessions(base.sessions, m.sessions, m.deletedSessionIds);
+  const sessions = goneMachines ? mergedSessions.filter((s) => !goneMachines.has(s.machineId)) : mergedSessions;
   const next: World = {
     ...base,
     status: m.status ?? base.status,
@@ -57,10 +103,10 @@ export function applyWatch(w: World, m: WatchResponse): World {
     clients: upsert(base.clients, m.clients, m.removedGrantIds, (x) => x.grantId),
     devices: upsert(base.devices, m.devices, m.removedDeviceKeyIds, (x) => x.keyId),
     projects: upsert(base.projects, m.projects, m.removedProjects.map(projectKey), projectKey),
-    sessions: mergeSessions(base.sessions, m.sessions, m.deletedSessionIds),
+    sessions,
     loaded: true,
   };
-  if (m.reset) next.next = w.loaded ? relistedCursor(w.next, m.next) : m.next;
+  if (m.reset) next.next = w.loaded && sameContext ? relistedCursor(w.next, m.next) : m.next;
   if (next.machines !== base.machines) next.machines = [...next.machines].sort(byName);
   if (next.clients !== base.clients) next.clients = [...next.clients].sort(byLabel);
   const same = (Object.keys(next) as (keyof World)[]).every((k) => next[k] === w[k]);

@@ -29,9 +29,9 @@ struct PadRoot: View {
     }
 
     @EnvironmentObject var model: AppModel
-    @State private var section: Section? = .sessions
-    @State private var session: String?
-    @State private var bot: String?
+    @Binding var section: Section?
+    @Binding var session: String?
+    @Binding var bot: String?
 
     var body: some View {
         NavigationSplitView {
@@ -67,9 +67,9 @@ struct PadRoot: View {
         switch section ?? .sessions {
         case .sessions: PadSessionList(selection: $session)
         case .bots: PadBotList(selection: $bot)
-        case .newTask: NewTaskView(opened: { id in section = .sessions; session = id })
-        case .machines: MachinesView()
-        case .settings: SettingsView()
+        case .newTask: NewTaskView(embedded: true, opened: { id in section = .sessions; session = id })
+        case .machines: MachinesView(embedded: true)
+        case .settings: SettingsView(embedded: true)
         }
     }
 
@@ -80,7 +80,7 @@ struct PadRoot: View {
             if let session {
                 GeometryReader { g in
                     HStack(spacing: 0) {
-                        NavigationStack { SessionView(sessionId: session) }
+                        SessionView(sessionId: session)
                         if PadLayout.inspectorShown(width: g.size.width) {
                             Divider()
                             SessionInspector(sessionId: session).frame(width: PadLayout.inspectorWidth)
@@ -92,8 +92,8 @@ struct PadRoot: View {
                 hint(t("Choose a session", "选一个会话"))
             }
         case .bots:
-            if let bot, let b = model.world.clients.first(where: { $0.clientId == bot }) {
-                NavigationStack { DirectChatView(clientId: bot, name: b.name, mailable: b.mailable ?? true) }.id(bot)
+            if let bot, let b = model.world.clients.first(where: { $0.clientId == bot && !($0.revoked ?? false) }) {
+                DirectChatView(clientId: bot, name: b.name, mailable: b.mailable ?? true).id(bot)
             } else {
                 hint(t("Choose a bot", "选一个 Bot"))
             }

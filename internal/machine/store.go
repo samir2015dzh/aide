@@ -480,6 +480,7 @@ func putSession(db execer, r *sessionRow) error {
 		ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, model=excluded.model, provider_ref=excluded.provider_ref,
 		base_commit=excluded.base_commit, branch=excluded.branch, worktree=excluded.worktree, pgid=excluded.pgid,
 		progress=excluded.progress, error=excluded.error, result=excluded.result, title=excluded.title, updated_at=excluded.updated_at,
+		effort=excluded.effort, speed=excluded.speed, mode=excluded.mode, account=excluded.account,
 		agent_model=excluded.agent_model, agent_effort=excluded.agent_effort,
 		seen_turns=excluded.seen_turns, seen_question=excluded.seen_question, seen_present=excluded.seen_present`,
 		r.ID, r.ProjectID, r.Agent, int(r.Status), r.CreatedBy, r.GrantID, r.Model, r.ProviderRef,

@@ -64,4 +64,7 @@ func TestSpread(t *testing.T) {
 	if got := Spread(at(10, 20, 0), at(10, 10, 0)); len(got) != 1 || got[q(10, 0)] != 0 {
 		t.Fatalf("start after end (a clock that went back): %v", got)
 	}
+	if got := Spread(at(10, 0, 0), at(10, 0, 0).Add(10*365*24*time.Hour)); len(got) > int(maxSpreadSpan.Seconds()/QuarterSeconds)+1 {
+		t.Fatalf("10-year clock jump was not capped: %d quarters", len(got))
+	}
 }

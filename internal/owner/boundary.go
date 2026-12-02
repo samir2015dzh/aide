@@ -37,16 +37,44 @@ type boundaryFile struct {
 }
 
 // syncBoundary publishes the rules in BoundaryFile when they changed since
-// this device last published them; it keeps looking every two minutes.
+// this device last published them; it keeps looking every two minutes while
+// this owner is running.
 func (o *Owner) syncBoundary() {
-	o.boundaryOnce.Do(func() {
-		go func() {
+	o.mu.Lock()
+	runCtx := o.runCtx
+	signedOut := o.signedOut || o.device == nil
+	start := runCtx != nil && !signedOut && o.boundaryRunCtx != runCtx
+	if start {
+		o.boundaryRunCtx = runCtx
+	}
+	o.mu.Unlock()
+	if start {
+		go func(ctx context.Context) {
+			defer func() {
+				o.mu.Lock()
+				if o.boundaryRunCtx == ctx {
+					o.boundaryRunCtx = nil
+				}
+				o.mu.Unlock()
+			}()
+			t := time.NewTicker(2 * time.Minute)
+			defer t.Stop()
 			for {
-				time.Sleep(2 * time.Minute)
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+				o.mu.Lock()
+				signedOut := o.signedOut || o.device == nil
+				o.mu.Unlock()
+				if signedOut {
+					return
+				}
 				o.publishBoundary()
 			}
-		}()
-	})
+		}(runCtx)
+	}
 	o.publishBoundary()
 }
 
@@ -71,9 +99,9 @@ func (o *Owner) publishBoundary() {
 		return
 	}
 	o.mu.Lock()
-	dev, ownerID := o.device, o.ownerID
+	dev, ownerID, signedOut, runCtx := o.device, o.ownerID, o.signedOut, o.runCtx
 	o.mu.Unlock()
-	if dev == nil {
+	if dev == nil || signedOut {
 		return
 	}
 	p := &identityv1.BoundaryPolicy{OwnerId: ownerID, IssuedAt: timestamppb.Now()}
@@ -88,7 +116,11 @@ func (o *Owner) publishBoundary() {
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	parent := runCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	ctl, _, err := o.control(ctx)
 	if err != nil {

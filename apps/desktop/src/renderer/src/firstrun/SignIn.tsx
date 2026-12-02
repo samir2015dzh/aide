@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConnectError } from "@connectrpc/connect";
 import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { rootPlatform } from "@aide/core";
@@ -278,7 +279,8 @@ function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
 
   const go = async () => {
     // Reminders: start with the login session (in the menu bar) and notify.
-    for (const k of ["openAtLogin", "notifyQuestion", "notifyFailed"]) save(k, remind);
+    save("openAtLogin", remind);
+    void window.aide?.setPreferences?.({ notifyQuestion: remind, notifyFailed: remind });
     (window.aide as { setLoginItem?: (on: boolean) => void } | undefined)?.setLoginItem?.(remind);
     setBusy(true);
     // The pages after this one, before aided says it is set up (so the main window never flashes).
@@ -414,6 +416,59 @@ export function Upgrade({ relay, cancel }: { relay: string; cancel: () => void }
 }
 
 /**
+ * This profile was signed out on this computer while keeping its keys:
+ * SignIn picks them back up (or discovers the device was removed, for Leave),
+ * and AddProfile opens a fresh profile to log in to another account.
+ */
+export function SignedOut() {
+  const { t } = useTranslation("firstrun");
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const account = st.status?.account ?? "";
+  const signIn = async () => {
+    setBusy(true);
+    try {
+      await local.signIn({});
+      await st.refresh();
+    } catch (e) {
+      setTrouble(troubleOf(t, e, t("authorize.failed")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const useAnother = async () => {
+    setBusy(true);
+    try {
+      await local.addProfile({});
+      setProgress(null);
+      await st.refresh();
+    } catch (e) {
+      setTrouble(troubleOf(t, e, t("authorize.failed")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Frame sheet={trouble && <TroubleSheet trouble={trouble} close={() => setTrouble(null)} />}>
+      <div className="status">
+        <Icon name="devices" className="ob-big-ic" />
+        <h2 className="ob-h">{t("signedOut.title")}</h2>
+        <p className="ob-p">{account ? t("signedOut.bodyAccount", { account }) : t("signedOut.body")}</p>
+        <button className="btn primary lg" disabled={busy} onClick={() => void signIn()}>
+          {busy ? t("authorize.settingUp") : t("signedOut.signIn")}
+        </button>
+        <div className="center-line">
+          <button className="link" disabled={busy} onClick={() => void useAnother()}>
+            {t("signedOut.otherAccount")}
+          </button>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/**
  * This computer is no longer one of the owner's devices: another signed it
  * out, or the account started over. Or, a machine only, its owner
  * removed it.
@@ -451,10 +506,10 @@ type Trouble = { title: string; message: string; detail?: string };
  * says "relay unreachable (host): reason" when this network can't reach it.
  */
 function troubleOf(t: TFunction<"firstrun">, e: unknown, title: string): Trouble {
-  const text = errorText(e);
-  const m = /^relay unreachable \(([^)]+)\): (.*)$/s.exec(text);
+  const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const m = /^relay unreachable \(([^)]+)\): (.*)$/s.exec(raw);
   if (m) return { title: t("unreachable.title"), message: t("unreachable.body", { host: m[1] }), detail: m[2] };
-  return { title, message: text };
+  return { title, message: errorText(e) };
 }
 
 function TroubleSheet({ trouble, close }: { trouble: Trouble; close: () => void }) {

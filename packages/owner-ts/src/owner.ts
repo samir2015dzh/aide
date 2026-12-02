@@ -18,7 +18,7 @@ import { AnswerQuestionRequest as SessionAnswer, InterruptSessionRequest as Sess
   SendMessageRequest as SessionSend, SendMessageResponse, Session, SessionEvent, StartSessionResponse,
   StreamEventsRequest } from "./gen/session";
 import { H2Client } from "./h2";
-import { fingerprint, RootChain, Signed, Trust } from "./identity";
+import { fingerprint, RootChain, Signed, signEraseAck, Trust } from "./identity";
 import { RelayLink, within } from "./link";
 import type { LinkEvents } from "./link";
 import { connectUnary, ConnectError, Identity, logIn, serverUrl } from "./relay";
@@ -148,6 +148,8 @@ export class Owner {
   private keptClients: LocalClient[] = [];
   private screens: Set<() => void> = new Set<() => void>();
   private paused: boolean = false;
+  private repGen: number = 0;
+  private keepGen: number = 0;
 
   constructor(p: Platform) {
     this.p = p;
@@ -178,6 +180,7 @@ export class Owner {
     this.id = id;
     this.trust = trust;
     this.deviceKeyId = await fingerprint(c, key.spki());
+    this.repGen++;
     const link = new RelayLink(c, this.p.ws(), key, id, trust, new OwnerLinkEvents(this));
     this.link = link;
     this.rep = new Replica(c, link, trust, id.ownerId, (chain: RootChain) => { void this.chainChanged(chain); });
@@ -193,6 +196,10 @@ export class Owner {
     const ids: string[] = [];
     for (const m of this.keptMachines) if (m.online) ids.push(m.machineId);
     if (this.link !== null) this.link.warm(ids);
+  }
+
+  linkChainChanged(chain: RootChain): void {
+    void this.chainChanged(chain);
   }
 
   private async chainChanged(chain: RootChain): Promise<void> {
@@ -218,22 +225,58 @@ export class Owner {
     this.kick();
   }
 
-  /** The relay refused this device (checkRemoved): removed when the relay says so, or no longer knows the owner. */
+  /** The relay refused this device (checkRemoved): checks GetInfo for removal or a verified EraseOrder. */
   async linkRefused(e: Error): Promise<void> {
     const id = this.id;
+    const key = this.key;
+    const trust = this.trust;
+    const deviceKeyId = this.deviceKeyId;
     if (id === null) return;
-    let removed = e.message.indexOf("this device was signed out") >= 0;
-    if (!removed) {
+    let info: GetInfoResponse | null = null;
+    try {
+      const req = new GetInfoRequest();
+      req.ownerId = id.ownerId;
+      info = GetInfoResponse.decode(await connectUnary(this.p.http(), id.relayUrl, PUBLIC, "GetInfo", req.encode()));
+    } catch (err) {
+      // Relay unreachable: if admission explicitly said signed out, mark removed and stop reconnecting.
+      if (e.message.indexOf("this device was signed out") >= 0 && this.id === id) {
+        this.removed = true;
+        if (this.link !== null) this.link.stop();
+        this.kick();
+      }
+      return;
+    }
+    if (this.id !== id) return;
+    if (info.rootChain !== null && trust !== null) {
       try {
-        const req = new GetInfoRequest();
-        req.ownerId = id.ownerId;
-        const info = GetInfoResponse.decode(await connectUnary(this.p.http(), id.relayUrl, PUBLIC, "GetInfo", req.encode()));
-        removed = info.ownerId !== id.ownerId;
+        const chain = RootChain.decode(info.rootChain.encode());
+        if (await trust.acceptRootChain(chain)) await this.chainChanged(trust.rootChain());
       } catch (err) {
-        return; // the relay is not answering: nothing known
+        // ignore invalid chain
       }
     }
+    if (info.eraseOrder !== null && trust !== null) {
+      try {
+        const order = await trust.verifyEraseOrder(Signed.decode(info.eraseOrder.encode()));
+        if (key !== null && deviceKeyId !== "") {
+          try {
+            const ack = await signEraseAck(this.p.crypto(), key, order.eraseId, deviceKeyId, id.deviceCert);
+            const body = new ProtoWriter().message(1, ack.encode()).finish();
+            await connectUnary(this.p.http(), id.relayUrl, PUBLIC, "AckErase", body);
+          } catch (ackErr) {
+            // best-effort ack: still erase local state
+          }
+        }
+        await this.leave();
+        return;
+      } catch (verifyErr) {
+        // invalid erase order: ignore
+      }
+    }
+    const removed = e.message.indexOf("this device was signed out") >= 0 || info.ownerId !== id.ownerId;
+    if (this.id !== id) return;
     this.removed = removed;
+    if (removed && this.link !== null) this.link.stop();
     this.kick();
   }
 
@@ -248,19 +291,112 @@ export class Owner {
   /** Back in the foreground (Resume): the kept connection or a new one, whichever answers first; following again. */
   async resume(): Promise<void> {
     this.paused = false;
-    if (this.link === null || this.signedOut) return;
+    if (this.link === null || this.signedOut || this.removed) return;
     await this.link.resume();
-    if (this.link.connected() && this.rep !== null) this.rep.start();
+    if (!this.paused && !this.signedOut && !this.removed && this.link !== null && this.link.connected() && this.rep !== null) this.rep.start();
   }
 
   async networkChanged(): Promise<void> {
-    if (this.link !== null) await this.link.networkChanged();
+    if (this.link !== null && !this.signedOut && !this.removed) await this.link.networkChanged();
   }
 
   /** Stops everything (the app quitting): the connection, the replica, the screens. */
   close(): void {
     if (this.rep !== null) this.rep.stop();
     if (this.link !== null) this.link.stop();
+  }
+
+  /** Signs out on this device without deleting its device key so signing back in reuses it without leaving a ghost device. */
+  async signOut(): Promise<void> {
+    this.requireInit();
+    this.keepGen++;
+    this.repGen++;
+    const oldRep = this.rep;
+    const oldLink = this.link;
+    this.rep = null;
+    this.link = null;
+    if (oldRep !== null) oldRep.stop();
+    if (oldLink !== null) oldLink.stop();
+    this.signedOut = true;
+    await this.save();
+    this.kick();
+  }
+
+  /** Signs back in using the kept device key; detects if the device was removed or erased meanwhile. */
+  async signIn(): Promise<void> {
+    const id = this.id;
+    const key = this.key;
+    if (id === null || key === null) throw new ConnectError("failed_precondition", "Aide is not set up yet", "not_set_up");
+    if (!this.signedOut) return;
+    let info: GetInfoResponse;
+    try {
+      const req = new GetInfoRequest();
+      req.ownerId = id.ownerId;
+      info = GetInfoResponse.decode(await within(connectUnary(this.p.http(), id.relayUrl, PUBLIC, "GetInfo", req.encode()), 15000, "the server"));
+    } catch (e) {
+      throw new ConnectError("unavailable", `relay unreachable (${hostOf(id.relayUrl)}): ${e instanceof Error ? e.message : "no answer"}`, "no_relay");
+    }
+    if (info.rootChain !== null && this.trust !== null) {
+      try {
+        const chain = RootChain.decode(info.rootChain.encode());
+        if (await this.trust.acceptRootChain(chain)) id.rootChain = this.trust.rootChain();
+      } catch (err) {
+        // ignore invalid chain
+      }
+    }
+    if (info.eraseOrder !== null && this.trust !== null) {
+      try {
+        const order = await this.trust.verifyEraseOrder(Signed.decode(info.eraseOrder.encode()));
+        if (this.deviceKeyId !== "") {
+          try {
+            const ack = await signEraseAck(this.p.crypto(), key, order.eraseId, this.deviceKeyId, id.deviceCert);
+            const body = new ProtoWriter().message(1, ack.encode()).finish();
+            await connectUnary(this.p.http(), id.relayUrl, PUBLIC, "AckErase", body);
+          } catch (ackErr) {
+            // best-effort ack
+          }
+        }
+        await this.leave();
+        return;
+      } catch (verifyErr) {
+        // ignore invalid erase order
+      }
+    }
+    const removed = info.ownerId !== id.ownerId;
+    this.signedOut = false;
+    this.removed = removed;
+    await this.save();
+    if (removed) {
+      this.repGen++;
+      this.kick();
+      return;
+    }
+    await this.begin(key, id);
+  }
+
+  /** Forgets this device's identity and key so the user can sign in again. */
+  async leave(): Promise<void> {
+    this.keepGen++;
+    this.repGen++;
+    const oldRep = this.rep;
+    const oldLink = this.link;
+    this.rep = null;
+    this.link = null;
+    if (oldRep !== null) oldRep.stop();
+    if (oldLink !== null) oldLink.stop();
+    this.trust = null;
+    this.key = null;
+    this.id = null;
+    this.deviceKeyId = "";
+    this.signedOut = false;
+    this.removed = false;
+    this.keptMachines = [];
+    this.keptClients = [];
+    await this.keepDone;
+    await this.p.store().remove(K_IDENTITY);
+    await this.p.store().remove(K_KEPT);
+    await this.p.keys().remove();
+    this.kick();
   }
 
   // ---- GetStatus, LogIn, Setup, GetLogin ----
@@ -298,16 +434,21 @@ export class Owner {
   }
 
   private async join(server: string, account: string, password: string, label: string, platform: string, setupCode: string): Promise<string> {
-    if (this.id !== null && !this.signedOut) throw new ConnectError("already_exists", "this device is already set up");
+    if (this.id !== null && !this.signedOut && !this.removed) throw new ConnectError("already_exists", "this device is already set up");
     const base = serverUrl(server);
     await this.checkRelay(base);
     const keys = this.p.keys();
-    let key = await keys.load();
-    if (key === null) key = await keys.create();
+    const key = await keys.create();
     const id = await logIn(this.p.crypto(), this.p.http(), base, key, account, password,
       label !== "" ? label : this.p.label(), platform !== "" ? platform : this.p.platformName(), setupCode);
-    if (this.rep !== null) this.rep.stop();
-    if (this.link !== null) this.link.stop();
+    this.keepGen++;
+    const oldRep = this.rep;
+    const oldLink = this.link;
+    this.rep = null;
+    this.link = null;
+    if (oldRep !== null) oldRep.stop();
+    if (oldLink !== null) oldLink.stop();
+    await this.keepDone;
     this.signedOut = false;
     this.removed = false;
     this.keptMachines = [];
@@ -380,7 +521,14 @@ export class Owner {
     return rep !== null && rep.listed ? rep.clients : this.keptClients;
   }
 
-  private findMachine(idOrName: string): LocalMachine {
+  private async ensureListed(): Promise<void> {
+    const rep = this.rep;
+    if (rep !== null && !rep.listed) await rep.settle(2000);
+  }
+
+  private async findMachine(idOrName: string): Promise<LocalMachine> {
+    for (const m of this.machines()) if (m.machineId === idOrName || m.machineName === idOrName) return m;
+    await this.ensureListed();
     for (const m of this.machines()) if (m.machineId === idOrName || m.machineName === idOrName) return m;
     throw new ConnectError("not_found", `no machine "${idOrName}"`);
   }
@@ -407,10 +555,12 @@ export class Owner {
   }
 
   /** The machine a session is on, by its id (sessionMachine). */
-  private sessionMachine(sessionId: string): LocalMachine {
+  private async sessionMachine(sessionId: string): Promise<LocalMachine> {
     this.requireInit();
     const parts = sessionId.split("_");
     if (parts.length < 3 || parts[0] !== "s") throw new ConnectError("invalid_argument", "bad session id", "bad_session_id");
+    for (const m of this.machines()) if (ownsSession(m.machineId, sessionId)) return m;
+    await this.ensureListed();
     for (const m of this.machines()) if (ownsSession(m.machineId, sessionId)) return m;
     throw new ConnectError("not_found", "no machine owns this session", "session_no_machine");
   }
@@ -428,7 +578,8 @@ export class Owner {
     let st: ServerStream | null = null;
     let stopped = false;
     const run = async (): Promise<void> => {
-      const m = this.sessionMachine(req.sessionId);
+      const m = await this.sessionMachine(req.sessionId);
+      if (stopped) return;
       const ask = new StreamEventsRequest();
       ask.sessionId = req.sessionId;
       ask.afterSeq = req.afterSeq;
@@ -436,6 +587,7 @@ export class Owner {
       ask.partial = req.partial;
       ask.view = req.view;
       const h = await this.tunnel(m);
+      if (stopped) return;
       st = await serverStream(h, "machine", SESSION, "StreamEvents", ask.encode());
       if (stopped) {
         st.cancel();
@@ -457,12 +609,12 @@ export class Owner {
   }
 
   async markSessionSeen(req: MarkSessionSeenRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     return this.written(Session.decode(await this.call(m, SESSION, "MarkSessionSeen", req.encode())));
   }
 
   async sendMessage(req: SendMessageRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionSend();
     ask.sessionId = req.sessionId;
     ask.text = req.text;
@@ -473,7 +625,7 @@ export class Owner {
   }
 
   async answerQuestion(req: AnswerQuestionRequest): Promise<AnswerQuestionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionAnswer();
     ask.sessionId = req.sessionId;
     ask.questionId = req.questionId;
@@ -486,7 +638,7 @@ export class Owner {
   }
 
   async interruptSession(req: InterruptSessionRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionInterrupt();
     ask.sessionId = req.sessionId;
     return this.written(Session.decode(await this.call(m, SESSION, "InterruptSession", ask.encode())));
@@ -495,7 +647,7 @@ export class Owner {
   async startSession(req: StartSessionRequest): Promise<SessionResponse> {
     this.requireInit();
     if (req.session === null) throw new ConnectError("invalid_argument", "no session to start");
-    const m = this.findMachine(req.machineId);
+    const m = await this.findMachine(req.machineId);
     return this.written(StartSessionResponse.decode(await this.call(m, SESSION, "StartSession", req.session.encode())).session);
   }
 
@@ -503,6 +655,7 @@ export class Owner {
 
   async openDirectRoom(req: OpenDirectRoomRequest): Promise<OpenDirectRoomResponse> {
     this.requireInit();
+    await this.ensureListed();
     const machines = this.machines().filter((m: LocalMachine) => m.online);
     machines.sort((a: LocalMachine, b: LocalMachine) => (a.machineName < b.machineName ? -1 : a.machineName > b.machineName ? 1 : 0));
     let host: LocalMachine | null = null;
@@ -540,11 +693,12 @@ export class Owner {
     ask.roomId = req.roomId;
     ask.limit = req.limit;
     if (req.roomId.startsWith(SHADOW_PREFIX)) return this.shadowMessages(ask);
-    return ListRoomMessagesResponse.decode(await this.call(this.findMachine(req.machineId), ADMIN, "ListRoomMessages", ask.encode()));
+    return ListRoomMessagesResponse.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "ListRoomMessages", ask.encode()));
   }
 
   /** A shadow conversation as one (shadowMessages): each machine's copy, put together by message id, in order. */
   private async shadowMessages(req: MachineListMessages): Promise<ListRoomMessagesResponse> {
+    await this.ensureListed();
     const all = new MachineListMessages();
     all.roomId = req.roomId;
     const parts: ListRoomMessagesResponse[] = [];
@@ -598,7 +752,7 @@ export class Owner {
     ask.mentions = req.mentions;
     ask.lightChat = req.lightChat;
     ask.resendOf = req.resendOf;
-    return RoomMessage.decode(await this.call(this.findMachine(req.machineId), ADMIN, "PostRoomMessage", ask.encode()));
+    return RoomMessage.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "PostRoomMessage", ask.encode()));
   }
 
   async deleteRoomMessage(req: RoomMessageRef): Promise<DeleteRoomMessageResponse> {
@@ -606,7 +760,7 @@ export class Owner {
     const ask = new DeleteRoomMessageRequest();
     ask.roomId = req.roomId;
     ask.messageId = req.messageId;
-    return DeleteRoomMessageResponse.decode(await this.call(this.findMachine(req.machineId), ADMIN, "DeleteRoomMessage", ask.encode()));
+    return DeleteRoomMessageResponse.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "DeleteRoomMessage", ask.encode()));
   }
 
   // ---- Watch ----
@@ -622,26 +776,44 @@ export class Owner {
 
   private sessionListeners: Set<(c: Change) => void> = new Set<(c: Change) => void>();
   private keeping: boolean = false;
+  private keepAgain: boolean = false;
+  private keepDone: Promise<void> = Promise.resolve();
 
   /** Keeps the relay's lists (offline) for a start without it (keepListed, keepClients). */
-  private async keep(): Promise<void> {
+  private keep(): Promise<void> {
     const rep = this.rep;
-    if (rep === null || !rep.listed || this.keeping) return;
+    if (rep === null || !rep.listed) return Promise.resolve();
+    if (this.keeping) {
+      this.keepAgain = true;
+      return this.keepDone;
+    }
     this.keeping = true;
-    const w = new WatchResponse();
-    for (const m of rep.machines) {
-      const x = LocalMachine.decode(m.encode());
-      x.status = null;
-      w.machines.push(x);
-    }
-    w.clients = rep.clients;
-    this.keptMachines = rep.machines;
-    this.keptClients = rep.clients;
-    try {
-      await this.p.store().set(K_KEPT, w.encode());
-    } finally {
-      this.keeping = false;
-    }
+    const run = async (): Promise<void> => {
+      try {
+        do {
+          this.keepAgain = false;
+          const gen = this.keepGen;
+          const cur = this.rep;
+          if (cur === null || !cur.listed || this.keepGen !== gen) return;
+          const w = new WatchResponse();
+          for (const m of cur.machines) {
+            const x = LocalMachine.decode(m.encode());
+            x.status = null;
+            w.machines.push(x);
+          }
+          w.clients = cur.clients;
+          if (this.rep !== cur || this.keepGen !== gen) return;
+          this.keptMachines = cur.machines;
+          this.keptClients = cur.clients;
+          await this.p.store().set(K_KEPT, w.encode());
+        } while (this.keepAgain);
+      } finally {
+        this.keeping = false;
+      }
+    };
+    const p = run().catch(() => {});
+    this.keepDone = p;
+    return p;
   }
 
   private devices(machines: LocalMachine[]): Device[] {
@@ -718,13 +890,17 @@ export class Owner {
     let stopped = false;
     let w = new Shown();
     let mode = "";
+    let gen = -1;
     let round = 0;
+    let ready = false;
     const first = async (): Promise<void> => {
       const r = ++round;
-      w = new Shown();
+      ready = false;
       mode = this.mode();
+      gen = this.repGen;
       if (mode === "owner" && this.rep !== null) await this.rep.settle(2000);
       if (stopped || r !== round) return;
+      w = new Shown();
       const out = this.diff(w, mode);
       out.reset = true;
       if (mode === "owner" && this.rep !== null) {
@@ -732,10 +908,11 @@ export class Owner {
         out.sessions = page.sessions;
         out.next = page.next;
       }
+      ready = true;
       send(out);
     };
     const onChange = (ch: Change): void => {
-      if (stopped || mode !== "owner") return;
+      if (stopped || !ready || mode !== "owner") return;
       const out = ch.listsChanged ? this.diff(w, mode) : new WatchResponse();
       out.sessions = ch.sessions;
       out.deletedSessionIds = ch.deleted;
@@ -743,10 +920,11 @@ export class Owner {
     };
     const onKick = (): void => {
       if (stopped) return;
-      if (this.mode() !== mode) {
+      if (this.mode() !== mode || this.repGen !== gen) {
         void first();
         return;
       }
+      if (!ready) return;
       const out = this.diff(w, mode);
       if (out.encode().length > 0) send(out);
     };
@@ -779,5 +957,8 @@ class OwnerLinkEvents implements LinkEvents {
   }
   refused(e: Error): void {
     void this.o.linkRefused(e);
+  }
+  chainChanged(chain: RootChain): void {
+    this.o.linkChainChanged(chain);
   }
 }

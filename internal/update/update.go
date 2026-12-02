@@ -68,17 +68,8 @@ func legacyOf(name string) string {
 
 // present tells whether the program name is in dir, under its name or the
 // one it had: a program from before the rename is updated to its new name.
-// An alias of it under its new name (a link to the old file) gives way to
-// the program itself.
 func present(dir, name string) bool {
-	path := filepath.Join(dir, name)
-	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		if l := legacyOf(name); l != "" && exists(filepath.Join(dir, l)) {
-			os.Remove(path)
-			return true
-		}
-	}
-	if exists(path) {
+	if exists(filepath.Join(dir, name)) {
 		return true
 	}
 	l := legacyOf(name)
@@ -301,6 +292,13 @@ func Install(ctx context.Context, dataDir, dir string, r *Release) ([]string, er
 	}
 	for _, name := range names {
 		path := filepath.Join(dir, name)
+		// An alias under its new name (a link to the old file) gives way to
+		// the program itself only once every download is verified.
+		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			if l := legacyOf(name); l != "" && exists(filepath.Join(dir, l)) {
+				os.Remove(path)
+			}
+		}
 		prev := previousPath(dir, name)
 		os.Remove(prev)
 		if !exists(path) {
@@ -359,7 +357,9 @@ func download(ctx context.Context, dir, name string, r *Release) error {
 func versionOf(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "version").Output()
+	cmd := exec.CommandContext(ctx, path, "version")
+	hideWindow(cmd)
+	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
 }
 

@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -168,22 +169,40 @@ fun engineScript(module: String): String {
     return module.substring(0, at) + "var G={$names};"
 }
 
-/** The one hidden page the engine runs in. */
+/** The one hidden page the engine runs in, recreating itself if Android's WebView renderer crashes. */
 @SuppressLint("SetJavaScriptEnabled")
-private class PageSource(context: Context) : GrokSource {
+private class PageSource(private val appContext: Context) : GrokSource {
     private val queue = mutableListOf<String>()
+    private val activeOpts = mutableMapOf<String, GrokOpts>()
     private var loaded = false
-    private val page = WebView(context).apply {
+    private var pendingTick: kotlinx.coroutines.CancellableContinuation<Map<String, JsonObject>>? = null
+    private var page: WebView = makePage()
+
+    private fun makePage(): WebView = WebView(appContext).apply {
         settings.javaScriptEnabled = true
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
-                if (loaded) return
-                val read = { name: String -> context.assets.open("grok/$name").bufferedReader().use { it.readText() } }
+                if (view !== page || loaded) return
+                val read = { name: String -> appContext.assets.open("grok/$name").bufferedReader().use { it.readText() } }
                 view.evaluateJavascript(engineScript(read("grokMotionEngine.js")), null)
                 view.evaluateJavascript(read("host.js"), null)
                 loaded = true
                 queue.forEach { view.evaluateJavascript(it, null) }
                 queue.clear()
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                if (view !== page) return true
+                loaded = false
+                pendingTick?.let { cont ->
+                    pendingTick = null
+                    if (cont.isActive) cont.resume(emptyMap())
+                }
+                runCatching { view.destroy() }
+                queue.clear()
+                activeOpts.forEach { (id, o) -> queue += "aide.set(${q(id)},${o.json()})" }
+                page = makePage()
+                return true
             }
         }
         loadDataWithBaseURL(null, "<!doctype html><title>faces</title>", "text/html", "utf-8", null)
@@ -195,8 +214,15 @@ private class PageSource(context: Context) : GrokSource {
 
     private fun q(s: String) = JsonPrimitive(s).toString()
 
-    override fun set(id: String, o: GrokOpts): JsonObject? = run("aide.set(${q(id)},${o.json()})").let { null }
-    override fun drop(id: String) = run("aide.drop(${q(id)})")
+    override fun set(id: String, o: GrokOpts): JsonObject? {
+        activeOpts[id] = o
+        run("aide.set(${q(id)},${o.json()})")
+        return null
+    }
+    override fun drop(id: String) {
+        activeOpts.remove(id)
+        run("aide.drop(${q(id)})")
+    }
     override fun hold(id: String, held: Boolean) = run("aide.hold(${q(id)},$held)")
     override fun gaze(id: String, x: Float?, y: Float?) = run("aide.gaze(${q(id)},${x ?: "null"},${y ?: "null"})")
     override fun poke(id: String, kind: String) = run("aide.poke(${q(id)},${q(kind)})")
@@ -204,8 +230,13 @@ private class PageSource(context: Context) : GrokSource {
     override suspend fun tick(dt: Double): Map<String, JsonObject> {
         if (!loaded || !ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return emptyMap()
         return suspendCancellableCoroutine { c ->
+            pendingTick = c
+            c.invokeOnCancellation { if (pendingTick === c) pendingTick = null }
             page.evaluateJavascript("aide.tick($dt)") { r ->
-                c.resume(runCatching { Json.parseToJsonElement(r).jsonObject.mapValues { it.value.jsonObject } }.getOrDefault(emptyMap()))
+                if (pendingTick === c) pendingTick = null
+                if (c.isActive) {
+                    c.resume(runCatching { Json.parseToJsonElement(r).jsonObject.mapValues { it.value.jsonObject } }.getOrDefault(emptyMap()))
+                }
             }
         }
     }
@@ -219,12 +250,26 @@ object GrokEngine {
     private val fast = mutableSetOf<String>()
     private var loop: Job? = null
     private var next = 0
+    private val foreground = kotlinx.coroutines.flow.MutableStateFlow(true)
+    private var lifecycleWatched = false
+
+    private fun watchLifecycle() {
+        if (lifecycleWatched) return
+        lifecycleWatched = true
+        val lc = ProcessLifecycleOwner.get().lifecycle
+        foreground.value = lc.currentState.isAtLeast(Lifecycle.State.STARTED)
+        lc.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { foreground.value = true }
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { foreground.value = false }
+        })
+    }
 
     fun newId(): String = "f${next++}"
 
     fun frameOf(id: String): State<GrokFrame?> = frames.getOrPut(id) { mutableStateOf(null) }
 
     fun set(context: Context, id: String, o: GrokOpts) {
+        watchLifecycle()
         val s = source ?: PageSource(context.applicationContext).also { source = it }
         val state = frames.getOrPut(id) { mutableStateOf(null) }
         s.set(id, o)?.let { state.value = grokFrame(it) }
@@ -245,6 +290,10 @@ object GrokEngine {
     private suspend fun run() {
         var last = System.nanoTime()
         while (frames.isNotEmpty()) {
+            if (!foreground.value) {
+                foreground.first { it }
+                last = System.nanoTime()
+            }
             val start = System.nanoTime()
             val dt = ((start - last) / 1e9).coerceIn(0.0, 0.1)
             last = start

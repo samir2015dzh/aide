@@ -20,8 +20,13 @@ import (
 // so does aided's exit: its jobs' last handles close.
 
 // jobs holds the job of each process tree this daemon runs, by the pid of
-// its first process (the "pgid" the shared code passes around).
-var jobs sync.Map // int → windows.Handle
+// its first process (the "pgid" the shared code passes around). jobsMu keeps
+// killGroup/GroupPids from using a handle after releaseGroup closes it.
+var (
+	jobsMu     sync.RWMutex
+	jobs       = map[int]windows.Handle{}
+	killedJobs = map[int]bool{}
+)
 
 var ntResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
 
@@ -29,7 +34,10 @@ var ntResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumePro
 // normal priority: without it a child of aided's power saving would take
 // its below normal (internal/resident), and agents never run slowed.
 func setGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP | windows.NORMAL_PRIORITY_CLASS}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP | windows.NORMAL_PRIORITY_CLASS
 }
 
 // joinGroup puts the suspended child into a new job, then lets it run.
@@ -54,35 +62,65 @@ func joinGroup(cmd *exec.Cmd) error {
 		windows.CloseHandle(job)
 		return fmt.Errorf("job object: %w", err)
 	}
+	// Register the job before resuming so any concurrent killGroup terminates
+	// the job immediately; if killGroup already ran before we registered,
+	// refuse to resume the cancelled process.
+	jobsMu.Lock()
+	if killedJobs[pid] {
+		delete(killedJobs, pid)
+		jobsMu.Unlock()
+		windows.TerminateJobObject(job, 1)
+		windows.CloseHandle(job)
+		return errors.New("process cancelled before resume")
+	}
+	jobs[pid] = job
+	jobsMu.Unlock()
 	if st, _, _ := ntResumeProcess.Call(uintptr(h)); st != 0 {
+		jobsMu.Lock()
+		delete(jobs, pid)
+		jobsMu.Unlock()
 		windows.TerminateJobObject(job, 1)
 		windows.CloseHandle(job)
 		return fmt.Errorf("resuming process %d: NTSTATUS %#x", pid, st)
 	}
-	jobs.Store(pid, job)
 	return nil
 }
 
 // killGroup ends the whole tree now.
 func killGroup(pgid int) error {
-	if j, ok := jobs.Load(pgid); ok {
-		return windows.TerminateJobObject(j.(windows.Handle), 1)
+	jobsMu.Lock()
+	if j, ok := jobs[pgid]; ok {
+		err := windows.TerminateJobObject(j, 1)
+		jobsMu.Unlock()
+		return err
+	}
+	killedJobs[pgid] = true
+	jobsMu.Unlock()
+	if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pgid)); err == nil {
+		_ = windows.TerminateProcess(h, 1)
+		windows.CloseHandle(h)
 	}
 	return nil
 }
 
 // releaseGroup ends what is left of the tree and forgets its job.
 func releaseGroup(pgid int) {
-	if j, ok := jobs.LoadAndDelete(pgid); ok {
-		windows.TerminateJobObject(j.(windows.Handle), 1)
-		windows.CloseHandle(j.(windows.Handle))
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	delete(killedJobs, pgid)
+	if j, ok := jobs[pgid]; ok {
+		delete(jobs, pgid)
+		windows.TerminateJobObject(j, 1)
+		windows.CloseHandle(j)
 	}
 }
 
 // GroupPids lists the processes now in the job of the tree whose first
 // process is pgid: none for a tree this daemon did not start.
 func GroupPids(pgid int) []int {
-	j, ok := jobs.Load(pgid)
+	jobsMu.RLock()
+	defer jobsMu.RUnlock()
+	j, ok := jobs[pgid]
 	if !ok {
 		return nil
 	}
@@ -90,7 +128,7 @@ func GroupPids(pgid int) []int {
 	const word = unsafe.Sizeof(uintptr(0))
 	for n := 64; n <= 1<<16; n *= 4 {
 		buf := make([]byte, 8+uintptr(n)*word)
-		err := windows.QueryInformationJobObject(j.(windows.Handle), windows.JobObjectBasicProcessIdList, uintptr(unsafe.Pointer(&buf[0])), uint32(len(buf)), nil)
+		err := windows.QueryInformationJobObject(j, windows.JobObjectBasicProcessIdList, uintptr(unsafe.Pointer(&buf[0])), uint32(len(buf)), nil)
 		if err == windows.ERROR_MORE_DATA {
 			continue
 		}

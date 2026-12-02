@@ -97,7 +97,7 @@ func TestNativeModeSession(t *testing.T) {
 		`echo '{"type":"system","subtype":"init","session_id":"s1","model":"m","permissionMode":"'$mode'"}'` + "\nread prompt\n" + replay +
 		hook("a", "Read", `{"file_path":"`+filepath.Join(dir, "x.txt")+`"}`) +
 		hook("b", "Write", `{"file_path":"/elsewhere/x.txt"}`) +
-		`echo '{"type":"control_request","request_id":"p1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm -rf build"},"title":"Claude wants to run rm -rf build","decision_reason":"\u001b[1mIrreversible deletion\u001b[0m"}}'` + "\n" +
+		`echo '{"type":"control_request","request_id":"p1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"` + filepath.Join(dir, "ok.txt") + `"},"title":"Claude wants to write ok.txt","decision_reason":"\u001b[1mModify workspace file\u001b[0m"}}'` + "\n" +
 		"read r; echo \"$r\" >> " + out + "\n" +
 		`echo '{"type":"system","subtype":"status","status":null,"permissionMode":"default"}'` + "\n" +
 		`echo '{"type":"result","subtype":"success","result":"ok","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n" +
@@ -144,7 +144,7 @@ wait:
 	if len(calls) != 2 || !calls[0].Allow || calls[1].Allow || !strings.Contains(calls[1].Reason, "outside the session workspace") {
 		t.Fatalf("decisions: %+v", calls)
 	}
-	if q == nil || q.Items[0].Text != "Claude wants to run rm -rf build\nIrreversible deletion" || q.Items[0].Options[0].Label != PermAllow {
+	if q == nil || q.Items[0].Text != "Claude wants to write ok.txt\nModify workspace file" || q.Items[0].Options[0].Label != PermAllow {
 		t.Fatalf("question: %+v", q)
 	}
 	// Now in a preset: Claude Code is told to bypass, Aide's gate deciding.
@@ -174,7 +174,7 @@ wait:
 	if !strings.Contains(lines[1], `"permissionDecision":"deny"`) {
 		t.Errorf("hook past the ceiling: %s", lines[1])
 	}
-	if !strings.Contains(lines[2], `"behavior":"allow"`) || !strings.Contains(lines[2], `"request_id":"p1"`) || !strings.Contains(lines[2], `"updatedInput":{"command":"rm -rf build"}`) {
+	if !strings.Contains(lines[2], `"behavior":"allow"`) || !strings.Contains(lines[2], `"request_id":"p1"`) || !strings.Contains(lines[2], `"file_path":"`+filepath.Join(dir, "ok.txt")+`"`) {
 		t.Errorf("answer: %s", lines[2])
 	}
 	if !strings.Contains(lines[3], `"subtype":"set_permission_mode"`) || !strings.Contains(lines[3], `"mode":"bypassPermissions"`) {
@@ -232,6 +232,107 @@ func TestPermissionDenied(t *testing.T) {
 		b, _ := os.ReadFile(out)
 		if !strings.Contains(string(b), `"behavior":"deny"`) || !strings.Contains(string(b), c.want) {
 			t.Errorf("reply %+v: %s", c.reply, b)
+		}
+	}
+}
+
+func TestNativeModeCanUseToolGateAndSetModeControlResponse(t *testing.T) {
+	scripted(t)
+	if act := Classify("PowerShell", []byte(`{"command":"Get-Process"}`)); act.Kind != provider.ToolShell {
+		t.Fatalf("PowerShell classified as %q, want shell", act.Kind)
+	}
+	if act := Classify("pwsh", []byte(`{"command":"ls"}`)); act.Kind != provider.ToolShell {
+		t.Fatalf("pwsh classified as %q, want shell", act.Kind)
+	}
+
+	dir := t.TempDir()
+	bin, out := filepath.Join(dir, "claude"), filepath.Join(dir, "out")
+	// 1. In acceptEdits with Ceiling=workspace-write, can_use_tool for Bash must be
+	//    denied immediately by s.gate without asking the owner.
+	// 2. Then a Write in workspace asks the owner; while waiting, owner switches to
+	//    read-only and answers PermAllow -> answerPermission re-checks s.gate and denies.
+	// 3. Switching from read-only to plan waits for control_response; error keeps read-only,
+	//    while success switches to plan.
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"control_request","request_id":"p-bash","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"id"}}}'` + "\n" +
+		"read r1; echo \"$r1\" >> " + out + "\n" +
+		`echo '{"type":"control_request","request_id":"p-write","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"` + filepath.Join(dir, "a.txt") + `"}}}'` + "\n" +
+		"read r2; echo \"$r2\" >> " + out + "\n" +
+		"read r3; echo \"$r3\" >> " + out + "\n" +
+		`req3=$(printf '%s' "$r3" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')` + "\n" +
+		"read r4; echo \"$r4\" >> " + out + "\n" +
+		`req4=$(printf '%s' "$r4" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')` + "\n" +
+		`echo '{"type":"control_response","response":{"subtype":"error","request_id":"'$req4'","error":"unsupported"}}'` + "\n" +
+		"read r5; echo \"$r5\" >> " + out + "\n" +
+		`req5=$(printf '%s' "$r5" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')` + "\n" +
+		`echo '{"type":"control_response","response":{"subtype":"success","request_id":"'$req5'","response":{}}}'` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"ok","usage":{"input_tokens":1,"output_tokens":1}}'` + "\nsleep 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Mode: "acceptEdits", Ceiling: "workspace-write", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	cs := sess.(*session)
+
+	var q *provider.Question
+	select {
+	case e := <-sess.Events():
+		if e.Kind != provider.EventQuestion {
+			t.Fatalf("expected EventQuestion for in-workspace Write (after Bash auto-denied), got %+v", e)
+		}
+		q = e.Question
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for Write question")
+	}
+	// Tighten mode to read-only before answering Allow -> must still deny on the wire!
+	if err := sess.(provider.ModeSetter).SetMode(context.Background(), "read-only"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.Answer(context.Background(), q.ID, provider.Reply{Answers: []provider.Answer{{ItemID: "1", Selected: []string{PermAllow}}}}); err != nil {
+		t.Fatal(err)
+	}
+	// Switch from read-only to plan; fake script returns error on first attempt.
+	if err := sess.(provider.ModeSetter).SetMode(context.Background(), "plan"); err != nil {
+		t.Fatal(err)
+	}
+	// Wait for error response to clear pendingModeID while keeping mode=="read-only".
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		cs.mu.Lock()
+		pending := cs.pendingModeID
+		cs.mu.Unlock()
+		if pending == "" {
+			break
+		}
+	}
+	if got := cs.mode.Load().(string); got != "read-only" {
+		t.Fatalf("rejected set_permission_mode must keep read-only, got %q", got)
+	}
+	// Retry switch to plan -> fake script returns success -> mode becomes plan.
+	if err := sess.(provider.ModeSetter).SetMode(context.Background(), "plan"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case e := <-sess.Events():
+			if e.Kind == provider.EventTurnCompleted {
+				if got := cs.mode.Load().(string); got != "plan" {
+					t.Fatalf("confirmed set_permission_mode should update mode to plan, got %q", got)
+				}
+				b, _ := os.ReadFile(out)
+				text := string(b)
+				if !strings.Contains(text, `"request_id":"p-bash"`) || !strings.Contains(text, `"behavior":"deny"`) {
+					t.Fatalf("expected p-bash deny: %s", text)
+				}
+				if !strings.Contains(text, `"request_id":"p-write"`) || strings.Contains(text, `"behavior":"allow"`) {
+					t.Fatalf("expected p-write re-checked and denied after read-only: %s", text)
+				}
+				return
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out waiting for turn completion")
 		}
 	}
 }

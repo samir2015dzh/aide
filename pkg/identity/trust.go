@@ -62,6 +62,32 @@ func (t *Trust) RootVersion() uint64 {
 	return t.root.GetVersion()
 }
 
+// HasRootKey reports whether keyID is one of the owner's current root keys.
+func (t *Trust) HasRootKey(keyID string) bool {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	_, ok := t.rootKeys[keyID]
+	return ok
+}
+
+// Clone returns an independent copy of t so a caller can verify credentials
+// before deciding whether to adopt a longer root chain into t (e.g. before
+// proof of key possession completes).
+func (t *Trust) Clone() *Trust {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	keys := make(map[string]*ecdsa.PublicKey, len(t.rootKeys))
+	for k, v := range t.rootKeys {
+		keys[k] = v
+	}
+	return &Trust{
+		ownerID:  t.ownerID,
+		chain:    slices.Clone(t.chain),
+		root:     t.root,
+		rootKeys: keys,
+	}
+}
+
 // AcceptRootChain verifies c against the anchor and adopts it if it extends
 // the chain held. A chain that the held one extends (or equals) is accepted
 // without change; one that differs from it at some version is a fork and
@@ -74,6 +100,9 @@ func (t *Trust) AcceptRootChain(c *identityv1.RootChain) (bool, error) {
 	for i := 0; i < len(held) && i < len(certs); i++ {
 		if !bytes.Equal(held[i].GetBody(), certs[i].GetBody()) {
 			return false, fmt.Errorf("conflicting root cert v%d", i+1)
+		}
+		if !proto.Equal(held[i], certs[i]) {
+			return false, fmt.Errorf("tampered root cert v%d", i+1)
 		}
 	}
 	if len(certs) <= len(held) {
@@ -88,10 +117,20 @@ func (t *Trust) AcceptRootChain(c *identityv1.RootChain) (bool, error) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.chain) != len(held) {
-		return false, errors.New("root chain changed concurrently")
+	for i := 0; i < len(t.chain) && i < len(certs); i++ {
+		if !bytes.Equal(t.chain[i].GetBody(), certs[i].GetBody()) {
+			return false, fmt.Errorf("conflicting root cert v%d", i+1)
+		}
 	}
-	t.chain, t.root, t.rootKeys = slices.Clone(certs), rc, newKeys
+	if len(certs) <= len(t.chain) {
+		return false, nil
+	}
+	next := make([]*identityv1.Signed, 0, len(certs))
+	next = append(next, t.chain...)
+	for _, s := range certs[len(t.chain):] {
+		next = append(next, proto.Clone(s).(*identityv1.Signed))
+	}
+	t.chain, t.root, t.rootKeys = next, rc, newKeys
 	return true, nil
 }
 
@@ -192,7 +231,9 @@ func (t *Trust) VerifyMachineCert(s *identityv1.Signed) (*identityv1.MachineCert
 	return nc, pub, nil
 }
 
-func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Grant, *ecdsa.PublicKey, error) {
+// VerifyGrantCrypto verifies a grant's root signature, owner binding, and
+// client public key / client ID match without checking NotBefore/ExpiresAt.
+func (t *Trust) VerifyGrantCrypto(s *identityv1.Signed) (*identityv1.Grant, *ecdsa.PublicKey, error) {
 	g := &identityv1.Grant{}
 	if err := t.verifyByRoot(s, g); err != nil {
 		return nil, nil, fmt.Errorf("grant: %w", err)
@@ -206,6 +247,14 @@ func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Gr
 	}
 	if g.ClientId != ClientID(g.ClientPublicKey) {
 		return nil, nil, errors.New("grant: client id does not match key")
+	}
+	return g, pub, nil
+}
+
+func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Grant, *ecdsa.PublicKey, error) {
+	g, pub, err := t.VerifyGrantCrypto(s)
+	if err != nil {
+		return nil, nil, err
 	}
 	if nb := g.NotBefore.AsTime(); g.NotBefore != nil && now.Add(ClockSkew).Before(nb) {
 		return nil, nil, errors.New("grant: not yet valid")
@@ -302,10 +351,11 @@ const (
 
 // Subject is a verified credential holder.
 type Subject struct {
-	Kind      SubjectKind
-	ID        string // machine_id, client_id or owner_id
-	PublicKey *ecdsa.PublicKey
-	Machine   *identityv1.MachineCert
+	Kind        SubjectKind
+	ID          string // machine_id, client_id or owner_id
+	PublicKey   *ecdsa.PublicKey
+	SignerKeyID string // root key id that signed the credential
+	Machine     *identityv1.MachineCert
 	// MachineName is the name a machine presented with its credentials:
 	// authenticated only where the credentials came in a handshake the
 	// machine's key made (an end-to-end connection).
@@ -332,19 +382,19 @@ func (t *Trust) VerifyCredentials(c *identityv1.Credentials, now time.Time) (*Su
 		if err != nil {
 			return nil, err
 		}
-		return &Subject{Kind: SubjectMachine, ID: nc.MachineId, PublicKey: pub, Machine: nc, MachineName: c.MachineName}, nil
+		return &Subject{Kind: SubjectMachine, ID: nc.MachineId, PublicKey: pub, SignerKeyID: s.MachineCert.GetSignerKeyId(), Machine: nc, MachineName: c.MachineName}, nil
 	case *identityv1.Credentials_Grant:
 		g, pub, err := t.VerifyGrant(s.Grant, now)
 		if err != nil {
 			return nil, err
 		}
-		return &Subject{Kind: SubjectClient, ID: g.ClientId, PublicKey: pub, Grant: g}, nil
+		return &Subject{Kind: SubjectClient, ID: g.ClientId, PublicKey: pub, SignerKeyID: s.Grant.GetSignerKeyId(), Grant: g}, nil
 	case *identityv1.Credentials_DeviceCert:
 		d, pub, err := t.VerifyDeviceCert(s.DeviceCert)
 		if err != nil {
 			return nil, err
 		}
-		return &Subject{Kind: SubjectOwnerDevice, ID: d.OwnerId, PublicKey: pub, Device: d}, nil
+		return &Subject{Kind: SubjectOwnerDevice, ID: d.OwnerId, PublicKey: pub, SignerKeyID: s.DeviceCert.GetSignerKeyId(), Device: d}, nil
 	}
 	return nil, errors.New("credentials carry no subject")
 }

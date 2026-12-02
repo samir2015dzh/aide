@@ -258,6 +258,37 @@ object OutboxCodec {
     }
 
     /**
+     * Transitions stale SENT outbox markers to FAILED when the session is already idle/crashed/archived
+     * and caught up with no queued work, yet the sent message never appeared in the transcript.
+     */
+    fun degradeStaleSent(
+        state: OutboxState,
+        sessionId: String,
+        idleAndEmpty: Boolean,
+        error: String,
+        graceMs: Long = 5000L,
+        nowMs: Long = System.currentTimeMillis(),
+    ): OutboxState {
+        if (!idleAndEmpty) return state
+        var changed = false
+        val nowIso = Instant.ofEpochMilli(nowMs).toString()
+        val items = state.items.map { it ->
+            if (it.sessionId != sessionId || it.status != OutboxStatus.SENT) return@map it
+            val sentAt = runCatching { Instant.parse(it.updatedAt).toEpochMilli() }.getOrNull()
+            if (sentAt != null && nowMs - sentAt < graceMs) return@map it
+            changed = true
+            val lostFiles = it.attachments.isNotEmpty() && it.attachments.any { a -> a.data.isEmpty() }
+            it.copy(
+                status = OutboxStatus.FAILED,
+                error = error,
+                updatedAt = nowIso,
+                attachmentsLost = it.attachmentsLost || lostFiles,
+            )
+        }
+        return if (changed) state.copy(items = items) else state
+    }
+
+    /**
      * Mirrors packages/core/src/outbox.ts isTransientSendError: the core's errors by their code (and words); any
      * other exception only when it is a network one (an IOException: the core not reachable, a cut connection).
      */

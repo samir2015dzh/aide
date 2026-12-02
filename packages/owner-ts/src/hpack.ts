@@ -60,10 +60,12 @@ class Reader {
     return this.at < this.b.length;
   }
   peek(): number {
+    if (this.at >= this.b.length) throw new Error("hpack: unexpected end of block");
     return this.b[this.at];
   }
   /** An integer with an n-bit prefix (RFC 7541 §5.1). */
   int(n: number): number {
+    if (this.at >= this.b.length) throw new Error("hpack: truncated integer");
     const max = (1 << n) - 1;
     let v = this.b[this.at++] & max;
     if (v < max) return v;
@@ -92,11 +94,13 @@ function octets(h: Header): number {
   return utf8(h.name).length + utf8(h.value).length + 32;
 }
 
+const MAX_DYNAMIC_TABLE_SIZE = 4096;
+
 /** Decodes the header blocks of one connection, in order (they share its dynamic table). */
 export class HpackDecoder {
   private table: Header[] = [];
   private size: number = 0;
-  private max: number = 4096;
+  private max: number = MAX_DYNAMIC_TABLE_SIZE;
 
   private entry(i: number): Header {
     if (i >= 1 && i <= STATIC_NAMES.length) return new Header(STATIC_NAMES[i - 1], STATIC_VALUES[i - 1]);
@@ -132,7 +136,10 @@ export class HpackDecoder {
         this.add(h);
         out.push(h);
       } else if ((c & 0xe0) === 0x20) {
-        this.max = r.int(5);
+        if (out.length > 0) throw new Error("hpack: dynamic table size update after header");
+        const nextMax = r.int(5);
+        if (nextMax > MAX_DYNAMIC_TABLE_SIZE) throw new Error("hpack: dynamic table size exceeds limit");
+        this.max = nextMax;
         this.evict();
       } else {
         const i = r.int(4);

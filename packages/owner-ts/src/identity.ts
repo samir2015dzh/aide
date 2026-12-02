@@ -3,7 +3,7 @@
 // Go makes (testdata/identity.json).
 
 import { base32, concat, equal, ProtoReader, ProtoWriter, utf8, WIRE_BYTES, WIRE_VARINT } from "./bytes";
-import type { Crypto } from "./crypto";
+import type { Crypto, DeviceKey } from "./crypto";
 
 /** What a signer signs before the type (internal/legacy SignPrefix: the name from before the rename). */
 const SIGN_PREFIX = "hermesh-sig-v1\u0000";
@@ -19,6 +19,8 @@ export const TYPE_ROOT_CERT = signedType("aide.identity.v1.RootCert");
 export const TYPE_DEVICE_CERT = signedType("aide.identity.v1.OwnerDeviceCert");
 export const TYPE_MACHINE_CERT = signedType("aide.identity.v1.MachineCert");
 export const TYPE_GRANT = signedType("aide.identity.v1.Grant");
+export const TYPE_ERASE_ORDER = signedType("aide.identity.v1.EraseOrder");
+export const TYPE_ERASE_ACK = signedType("aide.identity.v1.EraseAck");
 
 /** The SPKI DER of a P-256 key with an uncompressed point is these 26 bytes and the 65 of the point. */
 const P256_SPKI_HEAD = new Uint8Array([
@@ -187,6 +189,11 @@ export class MachineCert {
   }
 }
 
+function sameSigned(a: Signed, b: Signed): boolean {
+  return a.type === b.type && a.signerKeyId === b.signerKeyId && a.alg === b.alg &&
+    equal(a.body, b.body) && equal(a.signature, b.signature);
+}
+
 /**
  * The owner's root chain as this device holds it, and what its current root keys sign (pkg/identity Trust): a longer
  * chain that agrees with the one held is taken; v1 is the one key the owner id names, signed by itself; each later
@@ -204,6 +211,15 @@ export class Trust {
     this.ownerId = ownerId;
   }
 
+  clone(): Trust {
+    const t = new Trust(this.c, this.ownerId);
+    t.chain = this.chain.slice();
+    t.root = this.root;
+    t.rootKeys = new Map<string, Uint8Array>();
+    this.rootKeys.forEach((v: Uint8Array, k: string) => { t.rootKeys.set(k, v); });
+    return t;
+  }
+
   rootChain(): RootChain {
     const rc = new RootChain();
     rc.certs = this.chain.slice();
@@ -217,16 +233,16 @@ export class Trust {
   /** Takes a longer chain that agrees with the one held (true), keeps the one held for a shorter or equal one (false). */
   async acceptRootChain(chain: RootChain): Promise<boolean> {
     const certs = chain.certs;
-    for (let i = 0; i < this.chain.length && i < certs.length; i++) {
-      if (!equal(this.chain[i].body, certs[i].body)) throw new Error(`conflicting root cert v${i + 1}`);
+    if (certs.length === 0) throw new Error("empty root chain");
+    const heldChain = this.chain.slice();
+    const heldLen = heldChain.length;
+    for (let i = 0; i < heldLen && i < certs.length; i++) {
+      if (!sameSigned(heldChain[i], certs[i])) throw new Error(`conflicting root cert v${i + 1}`);
     }
-    if (certs.length <= this.chain.length) {
-      if (certs.length === 0) throw new Error("empty root chain");
-      return false;
-    }
+    if (certs.length <= heldLen) return false;
     let prev = this.root;
     let prevKeys = this.rootKeys;
-    for (let i = this.chain.length; i < certs.length; i++) {
+    for (let i = heldLen; i < certs.length; i++) {
       const s = certs[i];
       const rc = RootCert.decode(s.body);
       if (rc.ownerId !== this.ownerId) throw new Error("root cert is for a different owner");
@@ -251,6 +267,11 @@ export class Trust {
       prev = rc;
       prevKeys = keys;
     }
+    // Re-check against current chain after async verification: never downgrade or accept a forked chain.
+    for (let i = 0; i < this.chain.length && i < certs.length; i++) {
+      if (!sameSigned(this.chain[i], certs[i])) throw new Error(`conflicting root cert v${i + 1}`);
+    }
+    if (certs.length <= this.chain.length) return false;
     this.chain = certs.slice();
     this.root = prev;
     this.rootKeys = prevKeys;
@@ -282,4 +303,62 @@ export class Trust {
     if (m.machineId !== (await machineIdOf(this.c, m.machinePublicKey))) throw new Error("machine cert: machine id does not match key");
     return m;
   }
+
+  async verifyEraseOrder(s: Signed): Promise<EraseOrder> {
+    const o = EraseOrder.decode(await this.byRoot(s, TYPE_ERASE_ORDER));
+    if (o.ownerId !== this.ownerId || o.eraseId === "") throw new Error("erase order: wrong owner");
+    return o;
+  }
+}
+
+/** aide.identity.v1.EraseOrder. */
+export class EraseOrder {
+  ownerId: string = "";
+  eraseId: string = "";
+  by: string = "";
+
+  static decode(b: Uint8Array): EraseOrder {
+    const o = new EraseOrder();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      if (r.field === 1 && r.wire === WIRE_BYTES) o.ownerId = r.string();
+      else if (r.field === 2 && r.wire === WIRE_BYTES) o.eraseId = r.string();
+      else if (r.field === 4 && r.wire === WIRE_BYTES) o.by = r.string();
+      else r.skip();
+    }
+    return o;
+  }
+}
+
+/** aide.identity.v1.EraseAck. */
+export class EraseAck {
+  eraseId: string = "";
+  publicKey: Uint8Array = new Uint8Array(0);
+  subject: string = "";
+  deviceCert: Signed | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    w.string(1, this.eraseId);
+    w.bytes(2, this.publicKey);
+    w.string(3, this.subject);
+    if (this.deviceCert !== null) w.message(4, this.deviceCert.encode());
+    return w.finish();
+  }
+}
+
+/** Signs an EraseAck with key so the relay can record that this device received and is executing the erase order. */
+export async function signEraseAck(c: Crypto, key: DeviceKey, eraseId: string, subject: string, deviceCert: Signed | null): Promise<Signed> {
+  const ack = new EraseAck();
+  ack.eraseId = eraseId;
+  ack.publicKey = key.spki();
+  ack.subject = subject;
+  ack.deviceCert = deviceCert;
+  const s = new Signed();
+  s.type = TYPE_ERASE_ACK;
+  s.body = ack.encode();
+  s.signerKeyId = await fingerprint(c, key.spki());
+  s.alg = ALG_P256;
+  s.signature = await key.sign(signingInput(s.type, s.body));
+  return s;
 }

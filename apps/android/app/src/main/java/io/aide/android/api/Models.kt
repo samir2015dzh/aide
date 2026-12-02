@@ -458,6 +458,8 @@ data class SessionProgress(
     val turnStartedAt: String = "",
     /** When its last event was recorded. */
     val lastEventAt: String = "",
+    /** Seq of the last recorded event on the machine. */
+    @Serializable(with = Int64::class) val lastEventSeq: Long = 0,
     /** Turns finished. */
     val turnCount: Int = 0,
 )
@@ -949,7 +951,7 @@ data class TalkToPersonaResponse(
 )
 @Serializable data class OpenDirectRoomRequest(val clientId: String)
 @Serializable data class OpenDirectRoomResponse(val room: Room? = null)
-@Serializable data class ListRoomMessagesRequest(val machineId: String, val roomId: String, val limit: Int = 200)
+@Serializable data class ListRoomMessagesRequest(val machineId: String, val roomId: String, @EncodeDefault val limit: Int = 200)
 /** unreachedMachineIds: a shadow conversation's, the owner's machines that keep a copy and did not answer (工单 #164). */
 @Serializable data class ListRoomMessagesResponse(val room: Room? = null, val messages: List<RoomMessage> = emptyList(), val unreachedMachineIds: List<String> = emptyList())
 // resendOf: the owner's earlier message sent again in its place (工单 #233); a machine from before it posts the text as a new one.

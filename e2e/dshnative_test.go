@@ -508,8 +508,15 @@ func TestDSHTakeoverByAgent(t *testing.T) {
 		t.Fatalf("session get: %v %+v", err, r)
 	}
 
-	// Sent, with the model and permission set first.
-	if r := send(muse, "--message", "换个模型接着做", "--model", "deepseek/deepseek-v4/high", "--permission", "auto"); r.code != 0 {
+	// Non-owner agents may select a model, but may not change the session's permission mode.
+	if r := send(muse, "--message", "换个权限试试", "--permission", "auto"); r.code == 0 || !strings.Contains(r.stdout+r.stderr, "only the owner may change a DSH session's permission mode") {
+		t.Fatalf("non-owner permission change should be denied: %+v", r)
+	}
+	if _, err := w.app.client.SendDSHMessage(ctx, &localv1.SendDSHMessageRequest{MachineId: machineID, SessionId: "dsh-owners", Text: "所有者切权限", Permission: "auto"}); err != nil {
+		t.Fatalf("owner permission change: %v", err)
+	}
+	// Sent by agent, with the model set first.
+	if r := send(muse, "--message", "换个模型接着做", "--model", "deepseek/deepseek-v4/high"); r.code != 0 {
 		t.Fatalf("send: %+v", r)
 	}
 	if a := actions(); !strings.Contains(a, `"model":"deepseek-v4"`) || !strings.Contains(a, `"reasoningEffort":"high"`) || !strings.Contains(a, `"/permission auto"`) {

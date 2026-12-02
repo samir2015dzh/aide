@@ -159,23 +159,48 @@ object SentPictures {
     private const val MOST = 60
     private const val MAX_SIDE = 1600
     private val kept = LinkedHashMap<String, ImageBitmap>()
+    private val thumbs = LinkedHashMap<String, ImageBitmap>()
     private val sizes = HashMap<String, Long>()
     /** At most this many are asked for at once, so that large ones never hold up a session's events on a slow link. */
     private val asking = Semaphore(3)
+    @Volatile private var generation = 0
 
     fun sha256(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    @Synchronized fun keep(bytes: ByteArray, thumb: ImageBitmap) = keep(sha256(bytes), thumb, bytes.size.toLong())
+    /** Keeps a 160px composer thumbnail without overwriting or blocking the full-size image cache. */
+    @Synchronized fun keep(bytes: ByteArray, thumb: ImageBitmap) {
+        val k = sha256(bytes)
+        thumbs.remove(k)
+        thumbs[k] = thumb
+        if (k !in sizes) sizes[k] = bytes.size.toLong()
+        while (thumbs.size > MOST) thumbs.keys.first().let { old ->
+            thumbs.remove(old)
+            if (old !in kept) sizes.remove(old)
+        }
+    }
 
-    @Synchronized private fun keep(key: String, pic: ImageBitmap, size: Long) {
+    @Synchronized private fun keepFull(key: String, pic: ImageBitmap, size: Long) {
         kept.remove(key)
         kept[key] = pic
         sizes[key] = size
-        while (kept.size > MOST) kept.keys.first().let { kept.remove(it); sizes.remove(it) }
+        while (kept.size > MOST) kept.keys.first().let { old ->
+            kept.remove(old)
+            if (old !in thumbs) sizes.remove(old)
+        }
     }
 
-    @Synchronized fun of(sha: String): ImageBitmap? = kept[sha]
+    @Synchronized fun of(sha: String): ImageBitmap? = kept[sha] ?: thumbs[sha]
+
+    @Synchronized fun ofFull(key: String): ImageBitmap? = kept[key]
+
+    /** Forgets all cached images and thumbnails (signing out, switching accounts). */
+    @Synchronized fun clear() {
+        generation++
+        kept.clear()
+        thumbs.clear()
+        sizes.clear()
+    }
 
     /** How large the file is, when it was fetched or sent here. */
     @Synchronized fun sizeOf(key: String): Long = sizes[key] ?: 0
@@ -183,17 +208,21 @@ object SentPictures {
     /** The key a picture is kept under: its SHA-256, else (one a reply showed that no turn kept yet) its session and path. */
     fun key(sessionId: String, sha: String, path: String) = sha.ifEmpty { "$sessionId\u0000$path" }
 
-    /** A picture of the session, fetched with read when it is not here yet; null when the machine has none (or can't say). */
+    /** A full-resolution picture of the session, fetched with read when not cached yet; null when the machine has none (or can't say). */
     suspend fun fetch(sessionId: String, sha: String, path: String, read: suspend (String, String, String) -> ReadAttachmentResponse?): ImageBitmap? {
         val key = key(sessionId, sha, path)
-        of(key)?.let { return it }
+        ofFull(key)?.let { return it }
+        val gen = generation
         return asking.withPermit {
-            of(key) ?: read(sessionId, sha, path)?.let { res ->
+            ofFull(key) ?: read(sessionId, sha, path)?.let { res ->
                 withContext(Dispatchers.Default) {
+                    if (generation != gen) return@withContext null
                     val bytes = runCatching { Base64.decode(res.data, Base64.DEFAULT) }.getOrNull() ?: return@withContext null
                     decode(bytes)?.also { pic ->
-                        keep(key, pic, bytes.size.toLong())
-                        if (sha.isEmpty() && res.sha256.isNotEmpty()) keep(res.sha256, pic, bytes.size.toLong())
+                        if (generation == gen) {
+                            keepFull(key, pic, bytes.size.toLong())
+                            if (sha.isEmpty() && res.sha256.isNotEmpty()) keepFull(res.sha256, pic, bytes.size.toLong())
+                        }
                     }
                 }
             }

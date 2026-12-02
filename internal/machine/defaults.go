@@ -34,9 +34,9 @@ import (
 const (
 	kAgentDefaults = "agent_defaults/"
 	kAgentOffers   = "agent_offers/"
-	// offersFormat is how what an agent offered is kept: 3 since models are
-	// listed once each with provider-first naming ("<provider> · <id>", 工单 #117).
-	offersFormat = 3
+	// offersFormat is how what an agent offered is kept: 4 re-normalizes
+	// router model names with tag-preserving SplitRoute.
+	offersFormat = 4
 )
 
 // keptOffers is what an agent offered as kept (agent_offers/): Format 0 is
@@ -267,6 +267,30 @@ func (n *Machine) forgetDefaultProject(project string) {
 	for _, d := range changed {
 		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
 			n.log.Warn("clearing a removed project as a default", "agent", d.Agent, "err", err)
+		}
+	}
+}
+
+// pruneDefaultProject clears project as the default workspace of any agent no
+// longer allowed to use it after AddProject narrows the project's agent list.
+func (n *Machine) pruneDefaultProject(project string, agents []string) {
+	if len(agents) == 0 {
+		return
+	}
+	n.mu.Lock()
+	var changed []*identityv1.AgentDefaults
+	for a, d := range n.defaults {
+		if d.GetProject() == project && !slices.Contains(agents, a) {
+			c := proto.CloneOf(d)
+			c.Project = ""
+			n.defaults[a] = c
+			changed = append(changed, c)
+		}
+	}
+	n.mu.Unlock()
+	for _, d := range changed {
+		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
+			n.log.Warn("clearing a narrowed project as a default", "agent", d.Agent, "err", err)
 		}
 	}
 }

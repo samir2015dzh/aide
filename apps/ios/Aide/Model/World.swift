@@ -22,6 +22,13 @@ struct World: Equatable {
         let gone = (r.removedProjects ?? []).map { "\($0.machineId)/\($0.projectId)" }
         w.projects = Self.upsert(w.projects, r.projects ?? [], gone) { "\($0.machineId)/\($0.projectId)" }
         var sessions = (r.reset ?? false) ? [:] : w.sessions
+        if let goneMachines = r.removedMachineIds, !goneMachines.isEmpty {
+            let goneSet = Set(goneMachines)
+            sessions = sessions.filter { s in
+                guard let mid = s.value.machineId else { return true }
+                return !goneSet.contains(mid)
+            }
+        }
         for s in r.sessions ?? [] { sessions[s.sessionId] = s }
         for id in r.deletedSessionIds ?? [] { sessions[id] = nil }
         w.sessions = sessions
@@ -50,15 +57,26 @@ struct World: Equatable {
     /// recent ones; archived ones are not on it. Each newest first.
     var groups: (needsYou: [Session], working: [Session], recent: [Session]) {
         let live = sessions.values.filter { $0.state != SessionStatus.archived }
-            .sorted { ($0.updatedAt ?? "") > ($1.updatedAt ?? "") }
+            .sorted { a, b in
+                let da = a.updatedAt.flatMap(parseTime) ?? .distantPast
+                let db = b.updatedAt.flatMap(parseTime) ?? .distantPast
+                if da != db { return da > db }
+                return a.sessionId > b.sessionId
+            }
         let needs = live.filter(Self.needsYou)
         let working = live.filter { !Self.needsYou($0) && Self.atWork($0) }
         let recent = live.filter { !Self.needsYou($0) && !Self.atWork($0) }
         return (needs, working, recent)
     }
 
+    static func turnFailed(_ s: Session) -> Bool {
+        if s.state == SessionStatus.crashed { return true }
+        guard s.state == SessionStatus.idle, let f = s.progress?.lastFailure else { return false }
+        return (f.kind ?? "") != "FAILURE_KIND_INTERRUPTED"
+    }
+
     static func needsYou(_ s: Session) -> Bool {
-        s.state == SessionStatus.waitingInput || s.progress?.pendingQuestion != nil || s.state == SessionStatus.crashed
+        s.state == SessionStatus.waitingInput || s.progress?.pendingQuestion != nil || turnFailed(s)
     }
 
     static func atWork(_ s: Session) -> Bool {
@@ -72,7 +90,7 @@ func stateWord(_ s: Session) -> String {
     case SessionStatus.queued: return t("Queued", "排队中")
     case SessionStatus.preparing: return t("Preparing", "准备中")
     case SessionStatus.running: return t("Working", "进行中")
-    case SessionStatus.idle: return t("Done", "已完成")
+    case SessionStatus.idle: return World.turnFailed(s) ? t("Failed", "失败") : t("Done", "已完成")
     case SessionStatus.waitingInput: return t("Needs you", "等你回答")
     case SessionStatus.crashed: return t("Failed", "失败")
     case SessionStatus.archived: return t("Archived", "已归档")
@@ -92,10 +110,21 @@ func agoText(_ rfc3339: String?, now: Date = Date()) -> String {
     }
 }
 
-func parseTime(_ s: String) -> Date? {
+private let timeLock = NSLock()
+private let timeFrac: ISO8601DateFormatter = {
     let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = f.date(from: s) { return d }
+    return f
+}()
+private let timePlain: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime]
-    return f.date(from: s)
+    return f
+}()
+
+func parseTime(_ s: String) -> Date? {
+    timeLock.lock()
+    defer { timeLock.unlock() }
+    if let d = timeFrac.date(from: s) { return d }
+    return timePlain.date(from: s)
 }

@@ -378,3 +378,45 @@ test("the plugin registers aide_message_send where DSH has a tool registry, and 
     else process.env.DSH_HOME = prev;
   }
 });
+
+test("multibyte wrong token, oversized newline line, and disconnected outbox taker", async () => {
+  const { server, r } = await started(new FakeHost());
+  try {
+    // 1. Multi-byte UTF-8 token with identical UTF-16 length (64) must not throw RangeError.
+    const cBad = await client(r);
+    const closedBad = new Promise((res) => cBad.socket.once("close", res));
+    const res = await cBad.call("hello", {}, "é".repeat(r.token.length));
+    assert.deepEqual(res.error, { code: "unauthorized", message: "wrong token" });
+    await closedBad;
+
+    // 2. Oversized single line WITH trailing newline must still be rejected.
+    const raw: Socket = connect(r.endpoint);
+    await new Promise<void>((res, rej) => raw.once("connect", res).once("error", rej));
+    const rawClosed = new Promise((res) => raw.once("close", res));
+    raw.write("x".repeat(300 * 1024) + "\n");
+    await rawClosed;
+
+    // 3. Disconnected socket waiting on outbox must not steal the next send.
+    const dead = await client(r);
+    void dead.call("outbox", { waitMs: 5000 });
+    await new Promise((res) => setTimeout(res, 50));
+    dead.close();
+    await new Promise((res) => setTimeout(res, 50));
+
+    const tool = replyTool(server.outbox);
+    const sending = tool.execute({ text: "still here" }, { agent: { id: "s_live" } });
+    const live = await client(r);
+    try {
+      const took = (await live.call("outbox", { waitMs: 2000 })).result as { sends: Send[] };
+      assert.equal(took.sends.length, 1);
+      assert.equal(took.sends[0].text, "still here");
+      await live.call("outboxDone", { id: took.sends[0].id, ok: true, messageId: "m1", to: "c1" });
+      assert.deepEqual(await sending, { message_id: "m1", to: "c1" });
+    } finally {
+      live.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+

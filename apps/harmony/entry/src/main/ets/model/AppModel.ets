@@ -31,10 +31,10 @@ export class Outcome {
   }
 }
 
-function failed(e: Error): Outcome {
+function failed(e: Error, forLogin: boolean = false): Outcome {
   const o = new Outcome();
-  if (e instanceof ConnectError) o.error = humanError(e.code, e.reason, e.message);
-  else o.error = humanError('unknown', '', '');
+  if (e instanceof ConnectError) o.error = humanError(e.code, e.reason, e.message, forLogin);
+  else o.error = humanError('unknown', '', '', forLogin);
   return o;
 }
 
@@ -43,22 +43,42 @@ export class AppModel {
   private owner: Owner | null = null;
   private watching: Streaming | null = null;
   private net: connection.NetConnection | null = null;
+  private gen: number = 0;
+  private starting: boolean = false;
+  private paused: boolean = false;
   startFailure: string = '';
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  private notReadyError(): string {
+    return this.startFailure !== '' ? this.startFailure
+      : t('Aide is still starting on this phone. Try again in a moment.', 'Aide 还在启动中，请稍后再试。');
+  }
 
   private bump(): void {
     AppStorage.setOrCreate<number>(WORLD_KEY, (AppStorage.get<number>(WORLD_KEY) ?? 0) + 1);
   }
 
-  /** Starts the owner role once (EntryAbility.onCreate). */
+  /** Starts the owner role (EntryAbility.onCreate); safe across warm process relaunch after onDestroy. */
   async start(context: common.Context): Promise<void> {
-    if (this.owner !== null) return;
+    if (this.owner !== null || this.starting) return;
+    this.starting = true;
+    const g = ++this.gen;
+    let opened: Owner | null = null;
+    let regNet: connection.NetConnection | null = null;
     try {
       const p = await HarmonyPlatform.open(context);
       const o = new Owner(p);
-      this.owner = o;
+      opened = o;
       await o.start();
-      this.watch();
+      if (this.gen !== g) {
+        o.close();
+        return;
+      }
       const net = connection.createNetConnection();
+      regNet = net;
       net.on('netAvailable', () => {
         void o.networkChanged();
       });
@@ -66,28 +86,128 @@ export class AppModel {
         void o.networkChanged();
       });
       net.register(() => {});
+      this.owner = o;
       this.net = net;
+      opened = null;
+      regNet = null;
+      this.startFailure = '';
+      if (this.paused) o.pause();
+      else this.watch();
     } catch (e) {
+      if (regNet !== null) {
+        try { regNet.unregister(() => {}); } catch (_ignored) {}
+      }
+      if (opened !== null) opened.close();
+      if (this.gen !== g) return;
+      this.owner = null;
       this.startFailure = t('Aide could not start on this phone: reinstall the app, or tell us what happened.',
         'Aide 没能在这台手机上启动：请重装应用，或把情况告诉我们。');
       this.bump();
+    } finally {
+      if (this.gen === g) this.starting = false;
     }
   }
 
   /** In front again: the relay connection kept or redialed, the world followed again. */
   resume(): void {
-    if (this.owner === null) return;
-    void this.owner.resume();
-    this.watch();
+    this.paused = false;
+    if (this.owner !== null) {
+      void this.owner.resume();
+      this.watch();
+    }
+    this.bump();
   }
 
   /** In the background: the system suspends the app soon after, so the world is not followed. */
   pause(): void {
-    if (this.owner === null) return;
+    this.paused = true;
+    if (this.owner !== null) {
+      const w = this.watching;
+      this.watching = null;
+      if (w !== null) w.cancel();
+      this.owner.pause();
+    }
+    this.bump();
+  }
+
+  /** Ability destroyed: stops streams, owner role, and network listener, and resets state for warm relaunch. */
+  close(): void {
+    this.gen++;
+    this.starting = false;
+    this.paused = false;
+    this.startFailure = '';
     const w = this.watching;
     this.watching = null;
     if (w !== null) w.cancel();
-    this.owner.pause();
+    const o = this.owner;
+    this.owner = null;
+    if (o !== null) o.close();
+    const net = this.net;
+    this.net = null;
+    if (net !== null) {
+      try { net.unregister(() => {}); } catch (_ignored) {}
+    }
+    this.world = new World();
+  }
+
+  /** Signs out while keeping the device key so signing back in reuses it without leaving a ghost device on the relay. */
+  async signOut(): Promise<Outcome> {
+    const o = this.owner;
+    if (o === null) {
+      const out = new Outcome();
+      out.error = this.notReadyError();
+      return out;
+    }
+    try {
+      await o.signOut();
+      this.world = new World();
+      this.world.watched = true;
+      this.world.status = o.getStatus();
+      this.bump();
+      return new Outcome();
+    } catch (e) {
+      return failed(e instanceof Error ? e : new Error(''));
+    }
+  }
+
+  /** Signs back in with the kept device key. */
+  async signIn(): Promise<Outcome> {
+    const o = this.owner;
+    if (o === null) {
+      const out = new Outcome();
+      out.error = this.notReadyError();
+      return out;
+    }
+    try {
+      await o.signIn();
+      this.world.status = o.getStatus();
+      this.bump();
+      return new Outcome();
+    } catch (e) {
+      return failed(e instanceof Error ? e : new Error(''), true);
+    }
+  }
+
+  /** Forgets local identity and device key (used after removal or when switching accounts). */
+  async leave(): Promise<Outcome> {
+    const o = this.owner;
+    if (o === null) {
+      const out = new Outcome();
+      out.error = this.notReadyError();
+      return out;
+    }
+    try {
+      await o.leave();
+      this.world = new World();
+      this.world.watched = true;
+      this.world.status = o.getStatus();
+      this.bump();
+      return new Outcome();
+    } catch (e) {
+      this.world.status = o.getStatus();
+      this.bump();
+      return failed(e instanceof Error ? e : new Error(''));
+    }
   }
 
   private watch(): void {
@@ -103,7 +223,7 @@ export class AppModel {
 
   async logIn(server: string, account: string, password: string, setupCode: string): Promise<string> {
     const o = this.owner;
-    if (o === null) return this.startFailure;
+    if (o === null) return this.notReadyError();
     try {
       if (setupCode.trim() === '') {
         const req = new LogInRequest();
@@ -123,7 +243,7 @@ export class AppModel {
       this.bump();
       return '';
     } catch (e) {
-      return failed(e instanceof Error ? e : new Error('')).error;
+      return failed(e instanceof Error ? e : new Error(''), true).error;
     }
   }
 
@@ -157,7 +277,7 @@ export class AppModel {
     const o = this.owner;
     if (o === null) {
       const out = new Outcome();
-      out.error = this.startFailure;
+      out.error = this.notReadyError();
       return out;
     }
     try {
@@ -246,13 +366,13 @@ export class AppModel {
   }
 
   /** Says something in the room, or sends a message that did not reach someone again in its place (工单 #233). */
-  post(room: Room, text: string, light: boolean, resendOf: string): Promise<Outcome> {
+  post(room: Room, text: string, light: boolean, resendOf: string, idempotencyKey: string = ''): Promise<Outcome> {
     return this.act(async (o: Owner) => {
       const req = new PostRoomMessageRequest();
       req.machineId = room.hostMachineId;
       req.roomId = room.roomId;
       req.text = text;
-      req.idempotencyKey = util.generateRandomUUID();
+      req.idempotencyKey = idempotencyKey !== '' ? idempotencyKey : util.generateRandomUUID();
       req.lightChat = light;
       req.resendOf = resendOf;
       const out = new Outcome();

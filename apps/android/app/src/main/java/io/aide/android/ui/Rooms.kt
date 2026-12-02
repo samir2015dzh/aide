@@ -149,14 +149,17 @@ fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () 
 @Composable
 fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, back: () -> Unit) {
     val world by model.world.collectAsState()
-    var room by remember { mutableStateOf<Room?>(null) }
-    var msgs by remember { mutableStateOf<List<RoomMessage>>(emptyList()) }
-    var failed by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var unreached by remember { mutableStateOf(emptyList<String>()) }
+    var room by remember(machineId, roomId) { mutableStateOf<Room?>(null) }
+    var msgs by remember(machineId, roomId) { mutableStateOf<List<RoomMessage>>(emptyList()) }
+    var failed by remember(machineId, roomId) { mutableStateOf(false) }
+    var deleting by remember(machineId, roomId) { mutableStateOf(false) }
+    var unreached by remember(machineId, roomId) { mutableStateOf(emptyList<String>()) }
+    val mutVersion = remember(machineId, roomId) { java.util.concurrent.atomic.AtomicInteger(0) }
     val scope = rememberCoroutineScope()
     suspend fun read() {
+        val v = mutVersion.get()
         val r = model.readRoom(machineId, roomId)
+        if (mutVersion.get() != v) return
         failed = r == null
         if (r != null) { room = r.room; msgs = r.messages; unreached = r.unreachedMachineIds }
     }
@@ -166,8 +169,9 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
     }
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
-    LaunchedEffect(roomId) {
+    LaunchedEffect(machineId, roomId) {
         while (true) {
+            model.awaitForegroundActive()
             read()
             delay(3_000)
         }
@@ -185,12 +189,22 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
     ) { pad ->
         val r = room
         // The host away (工单 #74): said, with the replies that wait for it; what was read last stays shown.
+        // For shadow rooms replicated across multiple machines, only away when all replica machines are offline.
         val host = world.machines.firstOrNull { it.machineId == machineId }
-        val away = failed || (host != null && !host.online && !host.local)
+        val isShadow = r?.shadow == true || roomId.startsWith("room_shadow_")
+        val shadowReplicas = if (isShadow) world.machines.filter { m -> m.status?.rooms.orEmpty().any { it.roomId == roomId } } else emptyList()
+        val hostOffline = if (isShadow) {
+            if (shadowReplicas.isNotEmpty()) shadowReplicas.all { !it.online && !it.local }
+            else world.machines.isNotEmpty() && world.machines.all { !it.online && !it.local }
+        } else {
+            host != null && !host.online && !host.local
+        }
+        val away = failed || hostOffline
         // What the post office counts for this room (every member's reply, a personal agent's too), else the machines' own count.
         var post by remember { mutableStateOf(0) }
         LaunchedEffect(away) {
             while (away) {
+                model.awaitForegroundActive()
                 post = model.roomWaiting(machineId)[roomId] ?: 0
                 delay(15_000)
             }
@@ -208,7 +222,11 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         val table = mode == ROUNDTABLE
         val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
         fun nameOf(key: String) = r.members.firstOrNull { it.botKey == key }?.name ?: key
-        fun update(p: RoomPatch) = scope.launch { model.updateRoom(machineId, p)?.let { room = it } }
+        fun update(p: RoomPatch) = scope.launch {
+            mutVersion.incrementAndGet()
+            model.updateRoom(machineId, p)?.let { room = it }
+        }
+        var busyMsgs by remember(machineId, roomId) { mutableStateOf<Set<String>>(emptySet()) }
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
@@ -216,7 +234,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
                             Spacer(Modifier.weight(1f))
-                            if (!r.shadow && r.run == "ROOM_RUN_RUNNING") TintedButton(onClick = { scope.launch { model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
+                            if (!r.shadow && r.run == "ROOM_RUN_RUNNING") TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             r.members.forEach { m ->
@@ -264,17 +282,41 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                 // One of the owner's that did not reach someone, sent again in its place (工单 #233; #139 P02 posted a copy and
                 // left it failed): the same message back, at the end, as it went this time.
                 val resend: (RoomMessage) -> Unit = { m ->
-                    scope.launch {
-                        model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again -> msgs = msgs.filter { it.messageId != again.messageId } + again }
-                        read()
+                    if (m.messageId !in busyMsgs) {
+                        busyMsgs = busyMsgs + m.messageId
+                        mutVersion.incrementAndGet()
+                        scope.launch {
+                            try {
+                                model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again ->
+                                    mutVersion.incrementAndGet()
+                                    msgs = msgs.filter { it.messageId != again.messageId } + again
+                                }
+                                read()
+                            } finally {
+                                busyMsgs = busyMsgs - m.messageId
+                            }
+                        }
                     }
                 }
                 // One that reached nobody, taken back (工单 #233): it no longer hangs in the room with nothing to do with it.
                 val delete: (RoomMessage) -> Unit = { m ->
-                    scope.launch {
-                        val why = model.deleteRoomMessage(r, m.messageId)
-                        if (why == null) msgs = msgs.filter { it.messageId != m.messageId } else model.say(why)
-                        read()
+                    if (m.messageId !in busyMsgs) {
+                        busyMsgs = busyMsgs + m.messageId
+                        mutVersion.incrementAndGet()
+                        scope.launch {
+                            try {
+                                val why = model.deleteRoomMessage(r, m.messageId)
+                                if (why == null) {
+                                    mutVersion.incrementAndGet()
+                                    msgs = msgs.filter { it.messageId != m.messageId }
+                                } else {
+                                    model.say(why)
+                                }
+                                read()
+                            } finally {
+                                busyMsgs = busyMsgs - m.messageId
+                            }
+                        }
                     }
                 }
                 msgs.forEach { m ->
@@ -303,7 +345,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                     modifier = Modifier.fillMaxWidth().background(aide.inset).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
-                RoomCompose(model, r, enabled = !away) { m -> msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
+                RoomCompose(model, r, enabled = !away) { m -> mutVersion.incrementAndGet(); msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
             }
         }
     }
@@ -313,6 +355,8 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
 private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo: RoomMessage?, nameOf: (String) -> String, openSession: (String) -> Unit, resend: (RoomMessage) -> Unit, delete: (RoomMessage) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val handOnKeys = remember(m.messageId) { mutableMapOf<String, String>() }
+    var handingOn by remember(m.messageId) { mutableStateOf<Set<String>>(emptySet()) }
     if (m.system) {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(m.text, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.background(aide.inset, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
@@ -389,8 +433,18 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
         if (!r.shadow) m.asks.forEach { k ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("${m.fromName} asks ${nameOf(k)}", "${m.fromName} 想请 ${nameOf(k)}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                PlainButton(onClick = {
-                    scope.launch { model.postRoomMessage(r, t("${m.fromName} asks you to take it from here:\n\n${m.text}", "${m.fromName} 想请你接着看：\n\n${m.text}"), UUID.randomUUID().toString(), listOf(k)) }
+                PlainButton(enabled = k !in handingOn, onClick = {
+                    if (k in handingOn) return@PlainButton
+                    handingOn = handingOn + k
+                    val idem = handOnKeys.getOrPut(k) { UUID.randomUUID().toString() }
+                    scope.launch {
+                        try {
+                            val posted = model.postRoomMessage(r, t("${m.fromName} asks you to take it from here:\n\n${m.text}", "${m.fromName} 想请你接着看：\n\n${m.text}"), idem, listOf(k))
+                            if (posted != null) handOnKeys.remove(k)
+                        } finally {
+                            handingOn = handingOn - k
+                        }
+                    }
                 }) { Text(t("Hand on to ${nameOf(k)}", "转给 ${nameOf(k)}")) }
             }
         }

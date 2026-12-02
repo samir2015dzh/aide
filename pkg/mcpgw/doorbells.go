@@ -88,6 +88,10 @@ type WakeLink struct {
 	// SealedSecret is the signing secret its endpoint checks rings with,
 	// sealed (工单 #231); nil for none given.
 	SealedSecret []byte
+	// Problems holds non-URL validation problems (authorization, signing_secret)
+	// recorded when the wake link was created so ListWakeRequests/OpenWakeLink
+	// can warn the owner instead of offering one-click approval.
+	Problems []*relayv1.WakeProblem
 }
 
 const wakeLinkTTL = 30 * time.Minute
@@ -154,6 +158,11 @@ const wakeRequestSchema = `CREATE TABLE IF NOT EXISTS mcp_wake_requests (
   sealed_auth BYTES,
   auth_hint TEXT NOT NULL,
   sealed_secret BYTES
+)`
+
+const wakeProblemsSchema = `CREATE TABLE IF NOT EXISTS mcp_wake_problems (
+  code_hash TEXT PRIMARY KEY,
+  problems TEXT NOT NULL
 )`
 
 const doorbellHealthSchema = `CREATE TABLE IF NOT EXISTS mcp_doorbell_health (
@@ -244,7 +253,37 @@ broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded
 	if err != nil {
 		return err
 	}
-	if d.Failures == 0 {
+	if d.Failures == 0 && d.Failing == "" && d.FailStep == "" {
+		_, err = b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_doorbell_health WHERE owner_id=? AND inbox=? AND name=?`), d.OwnerID, d.Inbox, d.Name)
+		return err
+	}
+	_, err = b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_doorbell_health(owner_id, inbox, name, failing, step, failures) VALUES(?,?,?,?,?,?)
+ON CONFLICT(owner_id, inbox, name) DO UPDATE SET failing=excluded.failing, step=excluded.step, failures=excluded.failures`),
+		d.OwnerID, d.Inbox, d.Name, d.Failing, d.FailStep, d.Failures)
+	return err
+}
+
+type doorbellHealthUpdater interface {
+	UpdateDoorbellHealth(ctx context.Context, d *Doorbell, prevUpdated time.Time) error
+}
+
+// UpdateDoorbellHealth updates only a doorbell's delivery health fields when
+// the row still matches prevUpdated, so an in-flight ring or check never
+// resurrects a deleted doorbell or rolls back rotated URLs/secrets.
+func (b *SQLBackend) UpdateDoorbellHealth(ctx context.Context, d *Doorbell, prevUpdated time.Time) error {
+	rang := int64(0)
+	if !d.LastRingAt.IsZero() {
+		rang = ms(d.LastRingAt)
+	}
+	res, err := b.DB.ExecContext(ctx, b.q(`UPDATE mcp_doorbells SET broken=?, last_ring_at=?, last_status=?, updated_at=? WHERE owner_id=? AND inbox=? AND name=? AND updated_at=?`),
+		d.Broken, rang, d.LastStatus, ms(d.UpdatedAt), d.OwnerID, d.Inbox, d.Name, ms(prevUpdated))
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	if d.Failures == 0 && d.Failing == "" && d.FailStep == "" {
 		_, err = b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_doorbell_health WHERE owner_id=? AND inbox=? AND name=?`), d.OwnerID, d.Inbox, d.Name)
 		return err
 	}
@@ -300,30 +339,73 @@ func (b *SQLBackend) ListRings(ctx context.Context, ownerID, inbox, name string)
 	return out, rows.Err()
 }
 
+type storedProblem struct {
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func encodeWakeProblems(ps []*relayv1.WakeProblem) string {
+	var out []storedProblem
+	for _, p := range ps {
+		if p != nil && p.Field != "url" {
+			out = append(out, storedProblem{Field: p.Field, Code: p.Code, Message: p.Message})
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+func decodeWakeProblems(raw string) []*relayv1.WakeProblem {
+	if raw == "" {
+		return nil
+	}
+	var ps []storedProblem
+	if json.Unmarshal([]byte(raw), &ps) != nil {
+		return nil
+	}
+	out := make([]*relayv1.WakeProblem, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, &relayv1.WakeProblem{Field: p.Field, Code: p.Code, Message: p.Message})
+	}
+	return out
+}
+
 func (b *SQLBackend) PutWakeLink(ctx context.Context, l *WakeLink) error {
 	if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_links(code_hash, owner_id, inbox, name, expires_at) VALUES(?,?,?,?,?)`),
 		l.CodeHash, l.OwnerID, l.Inbox, l.Name, ms(l.ExpiresAt)); err != nil {
 		return err
 	}
-	if l.URL == "" && l.SealedAuth == nil && l.SealedSecret == nil {
-		return nil
+	if l.URL != "" || l.SealedAuth != nil || l.SealedSecret != nil {
+		if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_requests(code_hash, url, sealed_auth, auth_hint, sealed_secret) VALUES(?,?,?,?,?)`),
+			l.CodeHash, l.URL, l.SealedAuth, l.AuthHint, l.SealedSecret); err != nil {
+			return err
+		}
 	}
-	_, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_requests(code_hash, url, sealed_auth, auth_hint, sealed_secret) VALUES(?,?,?,?,?)`),
-		l.CodeHash, l.URL, l.SealedAuth, l.AuthHint, l.SealedSecret)
-	return err
+	if enc := encodeWakeProblems(l.Problems); enc != "" {
+		if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_problems(code_hash, problems) VALUES(?,?)`), l.CodeHash, enc); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-const wakeLinkCols = `l.code_hash, l.owner_id, l.inbox, l.name, l.expires_at, COALESCE(r.url, ''), r.sealed_auth, COALESCE(r.auth_hint, ''), r.sealed_secret`
+const wakeLinkCols = `l.code_hash, l.owner_id, l.inbox, l.name, l.expires_at, COALESCE(r.url, ''), r.sealed_auth, COALESCE(r.auth_hint, ''), r.sealed_secret, COALESCE(p.problems, '')`
 
-const wakeLinkFrom = ` FROM mcp_wake_links l LEFT JOIN mcp_wake_requests r ON r.code_hash = l.code_hash`
+const wakeLinkFrom = ` FROM mcp_wake_links l LEFT JOIN mcp_wake_requests r ON r.code_hash = l.code_hash LEFT JOIN mcp_wake_problems p ON p.code_hash = l.code_hash`
 
 func scanWakeLink(sc interface{ Scan(...any) error }) (*WakeLink, error) {
 	l := &WakeLink{}
 	var expires int64
-	if err := sc.Scan(&l.CodeHash, &l.OwnerID, &l.Inbox, &l.Name, &expires, &l.URL, &l.SealedAuth, &l.AuthHint, &l.SealedSecret); err != nil {
+	var rawProblems string
+	if err := sc.Scan(&l.CodeHash, &l.OwnerID, &l.Inbox, &l.Name, &expires, &l.URL, &l.SealedAuth, &l.AuthHint, &l.SealedSecret, &rawProblems); err != nil {
 		return nil, err
 	}
 	l.ExpiresAt = fromMS(expires)
+	l.Problems = decodeWakeProblems(rawProblems)
 	return l, nil
 }
 
@@ -336,7 +418,15 @@ func (b *SQLBackend) GetWakeLink(ctx context.Context, codeHash string) (*WakeLin
 }
 
 func (b *SQLBackend) ListWakeLinks(ctx context.Context, ownerID string, now time.Time) ([]*WakeLink, error) {
-	rows, err := b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? AND l.expires_at>? ORDER BY l.expires_at`), ownerID, ms(now))
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if now.IsZero() {
+		rows, err = b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? ORDER BY l.expires_at`), ownerID)
+	} else {
+		rows, err = b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? AND l.expires_at>? ORDER BY l.expires_at`), ownerID, ms(now))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -354,6 +444,9 @@ func (b *SQLBackend) ListWakeLinks(ctx context.Context, ownerID string, now time
 
 func (b *SQLBackend) DeleteWakeLink(ctx context.Context, codeHash string) error {
 	old := ms(time.Now().Add(-wakeLinkTTL))
+	if _, err := b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_wake_problems WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)`), codeHash, old); err != nil {
+		return err
+	}
 	if _, err := b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_wake_requests WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)`), codeHash, old); err != nil {
 		return err
 	}
@@ -405,6 +498,24 @@ func (m *memoryDoorbells) PutDoorbell(_ context.Context, d *Doorbell) error {
 	return nil
 }
 
+func (m *memoryDoorbells) UpdateDoorbellHealth(_ context.Context, d *Doorbell, prevUpdated time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := bellKey(d.OwnerID, d.Inbox, d.Name)
+	cur := m.bells[key]
+	if cur == nil || ms(cur.UpdatedAt) != ms(prevUpdated) {
+		return nil
+	}
+	cur.Broken = d.Broken
+	cur.LastRingAt = d.LastRingAt
+	cur.LastStatus = d.LastStatus
+	cur.UpdatedAt = d.UpdatedAt
+	cur.Failing = d.Failing
+	cur.FailStep = d.FailStep
+	cur.Failures = d.Failures
+	return nil
+}
+
 func (m *memoryDoorbells) DeleteDoorbell(_ context.Context, ownerID, inbox, name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -438,6 +549,7 @@ func (m *memoryDoorbells) PutWakeLink(_ context.Context, l *WakeLink) error {
 		m.links = map[string]*WakeLink{}
 	}
 	c := *l
+	c.Problems = slices.Clone(l.Problems)
 	m.links[l.CodeHash] = &c
 	return nil
 }
@@ -447,6 +559,7 @@ func (m *memoryDoorbells) GetWakeLink(_ context.Context, codeHash string) (*Wake
 	defer m.mu.Unlock()
 	if l := m.links[codeHash]; l != nil {
 		c := *l
+		c.Problems = slices.Clone(l.Problems)
 		return &c, nil
 	}
 	return nil, nil
@@ -457,8 +570,9 @@ func (m *memoryDoorbells) ListWakeLinks(_ context.Context, ownerID string, now t
 	defer m.mu.Unlock()
 	var out []*WakeLink
 	for _, l := range m.links {
-		if l.OwnerID == ownerID && now.Before(l.ExpiresAt) {
+		if l.OwnerID == ownerID && (now.IsZero() || now.Before(l.ExpiresAt)) {
 			c := *l
+			c.Problems = slices.Clone(l.Problems)
 			out = append(out, &c)
 		}
 	}
@@ -496,23 +610,27 @@ type ringState struct {
 var ringAgain = []time.Duration{15 * time.Minute, time.Hour}
 
 // onMessage hears of every message the post office takes in, with the
-// doorbell its sender asked to ring, if any. One that names none (its
-// sender didn't know of a doorbell yet, or is older) rings the agent's own,
-// if it has one.
+// doorbell its sender asked to ring, if any. It resolves the actual target
+// doorbell first so arbitrary sender-supplied names coalesce onto the resolved
+// doorbell and cannot bypass the 1/min rate limit or inject webhook text.
 func (g *Gateway) onMessage(ownerID, inbox string, ring *string) {
 	if !strings.HasPrefix(inbox, "c_") {
 		return
 	}
-	if ring != nil {
-		g.ringSoon(bellKey(ownerID, inbox, *ring), true)
-		return
+	want := ""
+	if ring != nil && *ring != "" {
+		if n, err := identity.NormalizeName(*ring); err == nil {
+			want = n
+		}
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if d, err := g.doorbells.GetDoorbell(ctx, ownerID, inbox, ""); err == nil && d != nil {
-			g.ringSoon(bellKey(ownerID, inbox, ""), true)
+		d, err := g.doorbellFor(ctx, ownerID, inbox, want)
+		if err != nil || d == nil || d.Broken != "" {
+			return
 		}
+		g.ringSoon(bellKey(d.OwnerID, d.Inbox, d.Name), true)
 	}()
 }
 
@@ -576,7 +694,16 @@ func (g *Gateway) ringAgainDue() {
 	var due []string
 	r.mu.Lock()
 	for key, st := range r.state {
-		if !st.pending && st.again < len(ringAgain) && now.Sub(st.last) >= ringAgain[st.again] {
+		if st.pending {
+			continue
+		}
+		if st.again >= len(ringAgain) {
+			if now.Sub(st.last) >= ringAgain[len(ringAgain)-1] {
+				delete(r.state, key)
+			}
+			continue
+		}
+		if now.Sub(st.last) >= ringAgain[st.again] {
 			st.again++
 			due = append(due, key)
 		}
@@ -651,24 +778,26 @@ func (g *Gateway) covered(ctx context.Context, d *Doorbell) map[string]int {
 // tried marks the messages a try told of as rung just now, so they are
 // rung again after 15 minutes, then an hour, while they still wait.
 func (g *Gateway) tried(ctx context.Context, d *Doorbell) {
+	waiting := 0
+	for _, n := range g.covered(ctx, d) {
+		waiting += n
+	}
+	if waiting == 0 {
+		return
+	}
 	now := g.cfg.Now()
 	r := &g.rings
-	for name, n := range g.covered(ctx, d) {
-		if n == 0 {
-			continue
-		}
-		key := bellKey(d.OwnerID, d.Inbox, name)
-		r.mu.Lock()
-		if r.state == nil {
-			r.state = map[string]*ringState{}
-		}
-		if st := r.state[key]; st == nil {
-			r.state[key] = &ringState{last: now}
-		} else if !st.pending {
-			st.last, st.again = now, 0
-		}
-		r.mu.Unlock()
+	key := bellKey(d.OwnerID, d.Inbox, d.Name)
+	r.mu.Lock()
+	if r.state == nil {
+		r.state = map[string]*ringState{}
 	}
+	if st := r.state[key]; st == nil {
+		r.state[key] = &ringState{last: now}
+	} else if !st.pending {
+		st.last, st.again = now, 0
+	}
+	r.mu.Unlock()
 }
 
 // ring rings the doorbell of a name if messages wait for it.
@@ -678,20 +807,39 @@ func (g *Gateway) ring(key string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	d, err := g.doorbellFor(ctx, ownerID, inbox, name)
-	if err == nil && d == nil {
-		g.quiet(key) // gone: nothing to ring again
+	if err == nil && (d == nil || d.Broken != "") {
+		g.quiet(key) // gone or stopped: nothing to ring again
 	}
 	if err != nil || d == nil || d.Broken != "" {
 		return
 	}
-	waiting := g.cfg.Relay.RingWaiting(ownerID, inbox, name)
+	covered := g.covered(ctx, d)
+	waiting := 0
+	singleName := ""
+	distinctNames := 0
+	for n, cnt := range covered {
+		if cnt <= 0 {
+			continue
+		}
+		waiting += cnt
+		distinctNames++
+		if distinctNames == 1 {
+			singleName = n
+		}
+	}
 	if waiting == 0 {
 		g.quiet(key)
 		return
 	}
-	body, _ := json.Marshal(ringBody{Type: "aide.message", As: name, Waiting: waiting, Text: ringText(name)})
+	asName := d.Name
+	if asName == "" && distinctNames == 1 && singleName != "" {
+		if norm, err := identity.NormalizeName(singleName); err == nil {
+			asName = norm
+		}
+	}
+	body, _ := json.Marshal(ringBody{Type: "aide.message", As: asName, Waiting: waiting, Text: ringText(asName)})
 	status, err := g.deliver(ctx, d, body, 3)
-	g.rang(ctx, d, name, status, err)
+	g.rang(ctx, d, asName, status, err)
 }
 
 // deliver posts body to a doorbell's webhook, trying again on 429, 5xx and
@@ -724,15 +872,32 @@ func (g *Gateway) deliver(ctx context.Context, d *Doorbell, body []byte, attempt
 	return status, err
 }
 
+func (g *Gateway) updateDoorbellHealth(ctx context.Context, d *Doorbell, prevUpdated time.Time) error {
+	if u, ok := g.doorbells.(doorbellHealthUpdater); ok {
+		return u.UpdateDoorbellHealth(ctx, d, prevUpdated)
+	}
+	// Fallback for custom DoorbellBackend implementations: re-read first.
+	cur, err := g.doorbells.GetDoorbell(ctx, d.OwnerID, d.Inbox, d.Name)
+	if err != nil || cur == nil || ms(cur.UpdatedAt) != ms(prevUpdated) {
+		return err
+	}
+	cur.Broken, cur.LastRingAt, cur.LastStatus, cur.UpdatedAt = d.Broken, d.LastRingAt, d.LastStatus, d.UpdatedAt
+	cur.Failing, cur.FailStep, cur.Failures = d.Failing, d.FailStep, d.Failures
+	return g.doorbells.PutDoorbell(ctx, cur)
+}
+
 // rang records a ring's answer, for name: a 4xx other than 429 stops the
 // doorbell.
 func (g *Gateway) rang(ctx context.Context, d *Doorbell, name string, status int, err error) {
-	d.LastRingAt, d.LastStatus, d.UpdatedAt = g.cfg.Now(), status, g.cfg.Now()
+	prevUpdated := d.UpdatedAt
+	now := g.cfg.Now()
+	d.LastRingAt, d.LastStatus, d.UpdatedAt = now, status, now
 	g.addRing(ctx, d, false, name, status, err)
 	step, _, why := ringFailure(d.URL, status, err)
 	switch {
 	case err == nil && stops(status):
 		d.Broken, d.Failing, d.FailStep, d.Failures = why, "", step, 0
+		g.quiet(bellKey(d.OwnerID, d.Inbox, d.Name))
 		g.log.Info("mcp: a doorbell stopped", "owner", d.OwnerID, "inbox", d.Inbox, "name", d.Name, "status", status)
 	case step != "":
 		// It still rings, but its owner sees that it isn't getting through
@@ -742,7 +907,7 @@ func (g *Gateway) rang(ctx context.Context, d *Doorbell, name string, status int
 	default:
 		d.Failing, d.FailStep, d.Failures = "", "", 0
 	}
-	g.doorbells.PutDoorbell(ctx, d)
+	g.updateDoorbellHealth(ctx, d, prevUpdated)
 }
 
 func stops(status int) bool {
@@ -879,6 +1044,8 @@ func hashCode(code string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+const maxLiveWakeLinks = 32
+
 // WakeLink makes a one-time link for the owner to set the doorbell of an
 // agent's name up; with the webhook's URL and Authorization value given,
 // the owner only approves them (工单 #228).
@@ -887,12 +1054,26 @@ func (g *Gateway) WakeLink(ctx context.Context, ownerID, inbox, name, webhook, a
 	if err != nil {
 		return nil, err
 	}
+	now := g.cfg.Now()
+	if existing, err := g.doorbells.ListWakeLinks(ctx, ownerID, now); err == nil {
+		other := 0
+		for _, old := range existing {
+			if old.Inbox == inbox && old.Name == name {
+				_ = g.doorbells.DeleteWakeLink(ctx, old.CodeHash)
+			} else {
+				other++
+			}
+		}
+		if other >= maxLiveWakeLinks {
+			return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("too many pending wake requests; wait for the owner to handle or let older ones expire"))
+		}
+	}
 	webhook, auth := strings.TrimSpace(webhook), authorizationValue(authorization)
 	problems := wakeProblems(webhook, auth, g.localWebhooks())
 	b := make([]byte, 15)
 	rand.Read(b)
 	code := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
-	expires := g.cfg.Now().Add(wakeLinkTTL)
+	expires := now.Add(wakeLinkTTL)
 	l := &WakeLink{CodeHash: hashCode(code), OwnerID: ownerID, Inbox: inbox, Name: name, ExpiresAt: expires, URL: webhook}
 	if auth != "" && !hasProblem(problems, "authorization") {
 		if l.SealedAuth, err = g.cfg.Vault.Seal([]byte(auth), linkAAD(l.CodeHash)); err != nil {
@@ -907,6 +1088,7 @@ func (g *Gateway) WakeLink(ctx context.Context, ownerID, inbox, name, webhook, a
 			return nil, err
 		}
 	}
+	l.Problems = problems
 	if err := g.doorbells.PutWakeLink(ctx, l); err != nil {
 		return nil, err
 	}
@@ -988,21 +1170,49 @@ func (g *Gateway) ListWakes(ctx context.Context, ownerID, inbox string) ([]*rela
 	return out, nil
 }
 
+func (g *Gateway) claimWakeLink(codeHash string) (release func(), ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, busy := g.wakeBusy[codeHash]; busy {
+		return nil, false
+	}
+	g.wakeBusy[codeHash] = struct{}{}
+	return func() {
+		g.mu.Lock()
+		delete(g.wakeBusy, codeHash)
+		g.mu.Unlock()
+	}, true
+}
+
 func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetWakeRequest) (*relayv1.SetWakeResponse, error) {
 	inbox, name := req.ClientId, req.Name
 	webhook, auth := strings.TrimSpace(req.Url), authorizationValue(req.Authorization)
 	var link *WakeLink
+	editedURL := false
 	if req.Code != "" || req.RequestId != "" {
+		h := req.RequestId
+		if req.Code != "" {
+			h = hashCode(req.Code)
+		}
+		release, ok := g.claimWakeLink(h)
+		if !ok {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this wake link is already being checked"))
+		}
+		defer release()
 		l, err := g.openLink(ctx, ownerID, req.Code, req.RequestId)
 		if err != nil {
 			return nil, err
 		}
 		inbox, name, link = l.Inbox, l.Name, l
-		// What the agent gave, unless the owner gave other (工单 #228).
+		// What the agent gave, unless the owner gave another URL (工单 #228).
+		// When the owner replaced the agent's URL with a different endpoint,
+		// never forward the agent's sealed Authorization or signing secret to it.
 		if webhook == "" {
 			webhook = l.URL
+		} else if webhook != l.URL {
+			editedURL = true
 		}
-		if auth == "" && l.SealedAuth != nil {
+		if !editedURL && auth == "" && l.SealedAuth != nil {
 			b, err := g.cfg.Vault.Open(l.SealedAuth, linkAAD(l.CodeHash))
 			if err != nil {
 				return nil, err
@@ -1034,7 +1244,7 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 		if secret, err = parseSigningSecret(req.SigningSecret); err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
-	case link != nil && link.SealedSecret != nil:
+	case !editedURL && link != nil && link.SealedSecret != nil:
 		if secret, err = g.cfg.Vault.Open(link.SealedSecret, linkSecretAAD(link.CodeHash)); err != nil {
 			return nil, err
 		}
@@ -1056,7 +1266,11 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 	}
 	d.LastRingAt, d.LastStatus = g.cfg.Now(), int(check.Status)
 	if !check.Ok {
-		d.Broken, d.FailStep = check.Reason, check.Step
+		if check.Step == "http" && stops(int(check.Status)) {
+			d.Broken, d.FailStep = check.Reason, check.Step
+		} else {
+			d.Failing, d.FailStep, d.Failures = check.Reason, check.Step, 1
+		}
 	}
 	if err := g.doorbells.PutDoorbell(ctx, d); err != nil {
 		return nil, err
@@ -1064,6 +1278,15 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 	g.addRing(ctx, d, true, name, int(check.Status), nil)
 	if link != nil {
 		g.doorbells.DeleteWakeLink(ctx, link.CodeHash)
+	}
+	// Clear any pending wake request/link for this doorbell (e.g. when the owner
+	// replaced the agent-proposed URL without submitting code/requestId).
+	if links, err := g.doorbells.ListWakeLinks(ctx, ownerID, time.Time{}); err == nil {
+		for _, l := range links {
+			if l.Inbox == inbox && l.Name == name {
+				_ = g.doorbells.DeleteWakeLink(ctx, l.CodeHash)
+			}
+		}
 	}
 	if check.Ok {
 		g.tried(ctx, d)
@@ -1076,6 +1299,10 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 }
 
 func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*relayv1.CheckWakeResponse, error) {
+	name, err := wakeName(name)
+	if err != nil {
+		return nil, err
+	}
 	d, err := g.doorbells.GetDoorbell(ctx, ownerID, inbox, name)
 	if err != nil {
 		return nil, err
@@ -1083,17 +1310,19 @@ func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*
 	if d == nil {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such doorbell"))
 	}
+	prevUpdated := d.UpdatedAt
 	check := g.check(ctx, d)
-	d.LastRingAt, d.LastStatus, d.UpdatedAt = g.cfg.Now(), int(check.Status), g.cfg.Now()
+	now := g.cfg.Now()
+	d.LastRingAt, d.LastStatus, d.UpdatedAt = now, int(check.Status), now
 	switch {
 	case check.Ok:
 		d.Broken, d.Failing, d.FailStep, d.Failures = "", "", "", 0
 	case check.Step == "http" && stops(int(check.Status)):
-		d.Broken, d.FailStep = check.Reason, check.Step
+		d.Broken, d.Failing, d.FailStep, d.Failures = check.Reason, "", check.Step, 0
 	default:
-		d.Failing, d.FailStep, d.Failures = check.Reason, check.Step, d.Failures+1
+		d.Broken, d.Failing, d.FailStep, d.Failures = "", check.Reason, check.Step, d.Failures+1
 	}
-	if err := g.doorbells.PutDoorbell(ctx, d); err != nil {
+	if err := g.updateDoorbellHealth(ctx, d, prevUpdated); err != nil {
 		return nil, err
 	}
 	g.addRing(ctx, d, true, name, int(check.Status), nil)
@@ -1104,6 +1333,10 @@ func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*
 }
 
 func (g *Gateway) ClearWake(ctx context.Context, ownerID, inbox, name string) error {
+	name, err := wakeName(name)
+	if err != nil {
+		return err
+	}
 	g.quiet(bellKey(ownerID, inbox, name))
 	return g.doorbells.DeleteDoorbell(ctx, ownerID, inbox, name)
 }
@@ -1136,6 +1369,9 @@ func (g *Gateway) wakeTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	}
 	if c.State != StateActive {
 		return docResult(failure(3, "revoked", g.status(c).Next, "", false)), nil
+	}
+	if why := g.limit(c.ID, false); why != "" {
+		return docResult(failure(7, "rate_limit", why, "wait a little, then try again", true)), nil
 	}
 	var args struct {
 		As            string `json:"as"`
@@ -1201,9 +1437,13 @@ func (g *Gateway) doorbellStatus(ctx context.Context, c *Connection, name string
 	if err != nil || d == nil {
 		return out
 	}
-	out["doorbell"] = "on"
-	if d.Broken != "" {
+	switch {
+	case d.Broken != "":
 		out["doorbell"], out["reason"] = "broken", d.Broken
+	case d.Failures > 0:
+		out["doorbell"], out["reason"] = "failing", d.Failing
+	default:
+		out["doorbell"] = "on"
 	}
 	return out
 }

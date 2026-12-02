@@ -49,6 +49,9 @@ func (n *Machine) moveRooms() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, st := range b.rooms {
+		if st.room.Shadow {
+			continue
+		}
 		if moved := moveRoom(st, next); len(moved) > 0 {
 			if err := b.save(st); err != nil {
 				n.log.Warn("a room whose agent connected again not kept", "room", st.room.RoomId, "err", err)
@@ -56,6 +59,40 @@ func (n *Machine) moveRooms() {
 			n.audit.Log(AuditRecord{Kind: "room.move", Subject: "owner", Session: st.room.RoomId, Decision: "allow", Detail: strings.Join(moved, ",")})
 		}
 	}
+}
+
+func deliveryRank(s machinev1.RoomDeliveryState) int {
+	switch s {
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_REPLIED:
+		return 6
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_TAKEN:
+		return 5
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_SENT:
+		return 4
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED:
+		return 3
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_SKIPPED:
+		return 2
+	case machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_REFUSED:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func dedupeStrings(in []string) []string {
+	if len(in) <= 1 {
+		return in
+	}
+	seen := make(map[string]bool, len(in))
+	out := in[:0]
+	for _, s := range in {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // moveRoom puts a room's members that connected again under the clients
@@ -99,18 +136,55 @@ func moveRoom(st *roomState, next map[string]string) []string {
 	}
 	for _, msg := range st.msgs {
 		msg.From = re(msg.From)
-		for _, d := range msg.Deliveries {
-			d.BotKey = re(d.BotKey)
+		if len(msg.Deliveries) > 0 {
+			byBot := make(map[string]int, len(msg.Deliveries))
+			deduped := make([]*machinev1.RoomDelivery, 0, len(msg.Deliveries))
+			for _, d := range msg.Deliveries {
+				d.BotKey = re(d.BotKey)
+				if idx, ok := byBot[d.BotKey]; ok {
+					if deliveryRank(d.State) > deliveryRank(deduped[idx].State) {
+						deduped[idx] = d
+					}
+					continue
+				}
+				byBot[d.BotKey] = len(deduped)
+				deduped = append(deduped, d)
+			}
+			msg.Deliveries = deduped
 		}
 		for i, k := range msg.Mentions {
 			msg.Mentions[i] = re(k)
 		}
+		msg.Mentions = dedupeStrings(msg.Mentions)
 		for i, k := range msg.Asks {
 			msg.Asks[i] = re(k)
 		}
+		msg.Asks = dedupeStrings(msg.Asks)
 	}
-	for i := range st.queue {
-		st.queue[i].Bot = re(st.queue[i].Bot)
+	if len(st.queue) > 0 {
+		type qKey struct{ msg, bot string }
+		queuedCopy := make(map[qKey]string, len(st.queue))
+		for _, msg := range st.msgs {
+			for _, d := range msg.Deliveries {
+				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED {
+					queuedCopy[qKey{msg: msg.MessageId, bot: d.BotKey}] = d.CopyId
+				}
+			}
+		}
+		seen := make(map[qKey]bool, len(st.queue))
+		qOut := make([]roomQueued, 0, len(st.queue))
+		for _, q := range st.queue {
+			q.Bot = re(q.Bot)
+			k := qKey{msg: q.Msg, bot: q.Bot}
+			wantCopy, ok := queuedCopy[k]
+			if seen[k] || !ok {
+				continue
+			}
+			q.Copy = wantCopy
+			seen[k] = true
+			qOut = append(qOut, q)
+		}
+		st.queue = qOut
 	}
 	return moved
 }

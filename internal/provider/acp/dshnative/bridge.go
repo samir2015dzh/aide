@@ -122,12 +122,13 @@ type Options struct {
 
 // Bridge is one connection to the bridge. Not for concurrent use.
 type Bridge struct {
-	conn  net.Conn
-	token string
-	r     *bufio.Reader
-	mu    sync.Mutex
-	n     int
-	Hello Hello
+	conn   net.Conn
+	token  string
+	r      *bufio.Reader
+	mu     sync.Mutex
+	n      int
+	broken bool
+	Hello  Hello
 }
 
 type rendezvous struct {
@@ -223,8 +224,24 @@ type From struct {
 // reads who wrote it, its id, and how to answer, before the text. A bridge
 // without "from" gets the text alone.
 func (c *Bridge) PromptFrom(ctx context.Context, sessionID, requestID, text string, from From, messageID string) error {
+	return c.PromptWithFrom(ctx, sessionID, requestID, text, Selections{}, from, messageID)
+}
+
+// PromptWithFrom sends a prompt with optional selections and agent attribution.
+func (c *Bridge) PromptWithFrom(ctx context.Context, sessionID, requestID, text string, sel Selections, from From, messageID string) error {
 	p := map[string]any{"sessionId": sessionID, "requestId": requestID, "text": text}
-	if c.Hello.Has("from") {
+	if sel.Model != nil || sel.Permission != "" {
+		if !c.Hello.Has("selections") {
+			return ErrBridgeTooOld
+		}
+		if sel.Model != nil {
+			p["model"] = sel.Model
+		}
+		if sel.Permission != "" {
+			p["permission"] = sel.Permission
+		}
+	}
+	if from.Address != "" && c.Hello.Has("from") {
 		p["from"] = from
 		if messageID != "" {
 			p["messageId"] = messageID
@@ -299,6 +316,9 @@ func (c *Bridge) Cancel(ctx context.Context, sessionID string) (bool, error) {
 func (c *Bridge) call(ctx context.Context, method string, params, result any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.broken {
+		return errors.New("the Aide plugin connection closed after an earlier error")
+	}
 	c.n++
 	req, err := json.Marshal(map[string]any{"id": c.n, "token": c.token, "method": method, "params": params})
 	if err != nil {
@@ -309,15 +329,36 @@ func (c *Bridge) call(ctx context.Context, method string, params, result any) er
 	} else {
 		c.conn.SetDeadline(time.Time{})
 	}
-	stop := context.AfterFunc(ctx, func() { c.conn.SetDeadline(time.Now()) })
-	defer stop()
-	if _, err := c.conn.Write(append(req, '\n')); err != nil {
+	var dlMu sync.Mutex
+	callDone := false
+	stop := context.AfterFunc(ctx, func() {
+		dlMu.Lock()
+		if !callDone {
+			c.conn.SetDeadline(time.Now())
+		}
+		dlMu.Unlock()
+	})
+	defer func() {
+		dlMu.Lock()
+		callDone = true
+		dlMu.Unlock()
+		stop()
+		if !c.broken {
+			c.conn.SetDeadline(time.Time{})
+		}
+	}()
+	failConn := func(err error) error {
+		c.broken = true
+		_ = c.conn.Close()
 		return c.ctxErr(ctx, err)
+	}
+	if _, err := c.conn.Write(append(req, '\n')); err != nil {
+		return failConn(err)
 	}
 	for {
 		line, err := c.r.ReadBytes('\n')
 		if err != nil {
-			return c.ctxErr(ctx, err)
+			return failConn(err)
 		}
 		var res struct {
 			ID     int             `json:"id"`

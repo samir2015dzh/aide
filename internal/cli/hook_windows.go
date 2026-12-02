@@ -34,17 +34,21 @@ func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP}
 }
 
-// hookCommand is how an agent's hook names this program, in words Git
-// Bash, cmd.exe and PowerShell read alike (agents run hooks with any of
-// them on Windows): its bare name when the PATH finds it, else its path
-// with forward slashes, quoted only when it has a space.
-func hookCommand(exe string) string {
+// hookCommand is how an agent's hook names this program on Windows: its bare
+// name when the PATH finds it (works in Git Bash, cmd.exe and PowerShell),
+// else quoted for the agent's hook shell (PowerShell for Codex, Git Bash /
+// POSIX shell for Claude Code).
+func hookCommand(exe, agent string) string {
 	if p, err := exec.LookPath("aide"); err == nil && strings.EqualFold(filepath.Clean(p), filepath.Clean(exe)) {
 		return "aide"
 	}
+	if agent == "codex" {
+		p := filepath.Clean(exe)
+		return "& '" + strings.ReplaceAll(p, "'", "''") + "'"
+	}
 	p := filepath.ToSlash(exe)
-	if strings.Contains(p, " ") {
-		return `"` + p + `"`
+	if strings.ContainsAny(p, " \t&|<>^%()!;\"'`$#{},@") {
+		return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
 	}
 	return p
 }

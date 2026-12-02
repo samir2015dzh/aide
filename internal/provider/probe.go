@@ -53,7 +53,10 @@ func Probe(ctx context.Context, env []string, bin string, args ...string) (stdou
 	cmd.Env = env
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	err := cmd.Run()
+	wait, err := StartInGroup(cmd)
+	if err == nil {
+		err = wait()
+	}
 	if err == nil {
 		return out.Bytes(), ProblemNone, ""
 	}

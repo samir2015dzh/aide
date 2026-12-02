@@ -771,14 +771,29 @@ test("a conversation on a machine gone offline says why: one read before shows w
 // 工单 #156 / #158: a picture a reply shows (a file on the machine) is drawn where the reply writes it, the same one a
 // second time only as a chip; its turn keeps it, so it still opens once the file is gone, large over a blurred page.
 test("a picture a reply shows is drawn in it once, kept by its turn, and opens large", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aide-shot-"));
-  const shot = path.join(dir, "screen.png").split(path.sep).join("/");
-  fs.writeFileSync(shot, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+  const pngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const title = "回复里的截图";
-  const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", `say 截图在这 ![界面](${shot}) 再看一次 ![同一张](${shot}) 网上的 ![外链](https://example.com/x.png)`, "-o", "json"));
+  const tmpVar = onWindows ? "TEMP" : "TMPDIR";
+  const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", `env ${tmpVar}`, "-o", "json"));
   const id = started.session.session_id;
-  await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
-  fs.rmSync(dir, { recursive: true, force: true });
+  let sessionTmp = "";
+  await expect.poll(async () => {
+    const s = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
+    if (s.status !== "idle") return false;
+    const m = /^env:\s*(?:TEMP|TMPDIR)=(.+)$/.exec((s.result ?? "").trim());
+    if (!m) return false;
+    sessionTmp = m[1].trim();
+    return sessionTmp.length > 0;
+  }).toBe(true);
+  const shotFile = path.join(sessionTmp, "screen.png");
+  const shot = shotFile.split(path.sep).join("/");
+  fs.writeFileSync(shotFile, Buffer.from(pngB64, "base64"));
+  await cli("session", "send", id, "--message", `say 截图在这 ![界面](${shot}) 再看一次 ![同一张](${shot}) 网上的 ![外链](https://example.com/x.png)`);
+  await expect.poll(async () => {
+    const s = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
+    return s.status === "idle" && (s.result ?? "").includes("截图在这");
+  }).toBe(true);
+  fs.rmSync(shotFile, { force: true });
   const { app, page } = await launch();
   try {
     await open(page, title);

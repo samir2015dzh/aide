@@ -408,14 +408,34 @@ private fun MarkdownTableView(
     }
 }
 
+@Composable
+private fun safeLinkListener(): androidx.compose.ui.text.LinkInteractionListener {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    return remember(uriHandler) {
+        androidx.compose.ui.text.LinkInteractionListener { link ->
+            val url = (link as? LinkAnnotation.Url)?.url ?: return@LinkInteractionListener
+            val scheme = runCatching { android.net.Uri.parse(url).scheme?.lowercase() }.getOrNull()
+            if (scheme == "http" || scheme == "https") {
+                runCatching { uriHandler.openUri(url) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun buildInlineAnnotated(
     text: String,
     textColor: Color,
     inlineCodeBg: Color,
     linkColor: Color,
     baseBold: Boolean = false,
-): AnnotatedString = buildAnnotatedString {
-    appendInlineNodes(parseInlineMarkdown(text), textColor, inlineCodeBg, linkColor, baseBold)
+): AnnotatedString {
+    val linkListener = safeLinkListener()
+    return remember(text, textColor, inlineCodeBg, linkColor, baseBold, linkListener) {
+        buildAnnotatedString {
+            appendInlineNodes(parseInlineMarkdown(text), textColor, inlineCodeBg, linkColor, baseBold, linkListener)
+        }
+    }
 }
 
 private fun AnnotatedString.Builder.appendInlineNodes(
@@ -424,18 +444,19 @@ private fun AnnotatedString.Builder.appendInlineNodes(
     inlineCodeBg: Color,
     linkColor: Color,
     baseBold: Boolean,
+    linkListener: androidx.compose.ui.text.LinkInteractionListener,
 ) {
     for (node in nodes) {
         when (node) {
             is MdInline.Text -> append(node.text)
             is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
-                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, true)
+                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, true, linkListener)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, baseBold)
+                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, baseBold, linkListener)
             }
             is MdInline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, baseBold)
+                appendInlineNodes(node.children, textColor, inlineCodeBg, linkColor, baseBold, linkListener)
             }
             is MdInline.Code -> withStyle(
                 SpanStyle(
@@ -457,6 +478,7 @@ private fun AnnotatedString.Builder.appendInlineNodes(
                     styles = TextLinkStyles(
                         style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                     ),
+                    linkInteractionListener = linkListener,
                 ),
             ) {
                 append(node.label)

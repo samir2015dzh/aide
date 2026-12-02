@@ -3,7 +3,7 @@
 import { Client, GetStatusResponse, Machine, Project, WatchResponse } from '../core/gen/local';
 import { RoomDelivery, RoomDeliveryState, RoomMessage } from '../core/gen/machine';
 import { Session, SessionStatus } from '../core/gen/session';
-import { t } from './Words';
+import { t, turnFailed } from './Words';
 
 function stamp(s: Session): number {
   return s.updatedAt === null ? 0 : s.updatedAt.seconds * 1000 + Math.floor(s.updatedAt.nanos / 1000000);
@@ -47,6 +47,13 @@ export class World {
     this.projects = this.projects.filter((p: Project) => !goneProjects.has(key(p)) && !freshProjects.has(key(p))).concat(r.projects);
     for (const s of r.sessions) this.sessions.set(s.sessionId, s);
     for (const id of r.deletedSessionIds) this.sessions.delete(id);
+    if (gone.size > 0) {
+      const drop: string[] = [];
+      this.sessions.forEach((s: Session, sid: string) => {
+        if (gone.has(s.machineId)) drop.push(sid);
+      });
+      for (const sid of drop) this.sessions.delete(sid);
+    }
   }
 
   machineName(id: string): string {
@@ -117,7 +124,7 @@ export function clientName(c: Client): string {
 }
 
 export function needsYou(s: Session): boolean {
-  return s.status === SessionStatus.SESSION_STATUS_WAITING_INPUT || s.status === SessionStatus.SESSION_STATUS_CRASHED ||
+  return s.status === SessionStatus.SESSION_STATUS_WAITING_INPUT || turnFailed(s) ||
     (s.progress !== null && s.progress.pendingQuestion !== null);
 }
 

@@ -86,7 +86,14 @@ class ConnectClient(
         /** The error an end-of-stream message carries, if any. */
         fun endStreamError(payload: ByteArray): ApiError? {
             if (payload.isEmpty()) return null
-            val o = json.parseToJsonElement(payload.decodeToString()).jsonObject
+            val el = try {
+                json.parseToJsonElement(payload.decodeToString())
+            } catch (e: SerializationException) {
+                throw ApiError("internal", "unreadable end-of-stream payload: ${e.message}")
+            } catch (e: IllegalArgumentException) {
+                throw ApiError("internal", "unreadable end-of-stream payload: ${e.message}")
+            }
+            val o = el as? JsonObject ?: throw ApiError("internal", "unreadable end-of-stream payload")
             val e = o["error"] as? JsonObject ?: return null
             return errorOf(e)
         }
@@ -152,6 +159,7 @@ class ConnectClient(
         val call = http.newCall(request(method, envelope(0, req.toString().encodeToByteArray()), streaming = true))
         val reader = Thread {
             try {
+                var sawEnd = false
                 call.execute().use { res ->
                     if (!res.isSuccessful) {
                         val text = res.body?.string().orEmpty()
@@ -162,16 +170,22 @@ class ConnectClient(
                     while (true) {
                         val (flags, payload) = readEnvelope(source) ?: break
                         if (flags and END_STREAM != 0) {
+                            sawEnd = true
                             endStreamError(payload)?.let { throw it }
                             break
                         }
                         trySendBlocking(json.parseToJsonElement(payload.decodeToString()))
                     }
                 }
+                if (!sawEnd && !call.isCanceled()) {
+                    throw ApiError("unavailable", "stream ended unexpectedly")
+                }
                 close()
             } catch (e: ApiError) {
                 close(e)
             } catch (e: SerializationException) { // uncaught here, it would end the app from this thread
+                close(ApiError("internal", "unreadable message from $method: ${e.message}"))
+            } catch (e: IllegalArgumentException) {
                 close(ApiError("internal", "unreadable message from $method: ${e.message}"))
             } catch (e: IOException) {
                 close(if (call.isCanceled()) null else ApiError("unavailable", e.message ?: "the core is not reachable"))
@@ -185,7 +199,13 @@ class ConnectClient(
 
 private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     enqueue(object : Callback {
-        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        override fun onResponse(call: Call, response: Response) {
+            if (cont.isCancelled) {
+                response.close()
+                return
+            }
+            cont.resume(response) { _, r, _ -> r.close() }
+        }
         override fun onFailure(call: Call, e: IOException) {
             if (!cont.isCancelled) cont.resumeWithException(ApiError("unavailable", e.message ?: "the core is not reachable"))
         }

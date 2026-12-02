@@ -3,10 +3,12 @@ import SwiftUI
 /// The owner's personal agents (the Android Bot page's personal list): online first; each opens its conversation.
 struct BotsView: View {
     @EnvironmentObject var model: AppModel
+    @Binding var selectedBot: String?
+    @State private var path: [String] = []
 
     var body: some View {
         let bots = personalAgents(model.world.clients, machineNames: model.world.machines.compactMap(\.machineName))
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if bots.isEmpty {
                     Text(t("No personal agents yet. Connect one (Hermes, OpenClaw…) from the desktop app.", "还没有个人 agent。可以在桌面端连接一个（Hermes、OpenClaw 等）。"))
@@ -27,6 +29,17 @@ struct BotsView: View {
             .navigationDestination(for: String.self) { id in
                 DirectChatView(clientId: id, name: bots.first { $0.clientId == id }?.name ?? id,
                                mailable: bots.first { $0.clientId == id }?.mailable ?? true)
+                    .id(id)
+            }
+            .onAppear {
+                if let b = selectedBot, path.last != b { path = [b] }
+            }
+            .onChange(of: selectedBot) { b in
+                if let b, path.last != b { path = [b] }
+                else if b == nil && !path.isEmpty { path = [] }
+            }
+            .onChange(of: path) { p in
+                if selectedBot != p.last { selectedBot = p.last }
             }
         }
     }
@@ -46,6 +59,8 @@ struct DirectChatView: View {
     @State private var busy = false
     @State private var failure: String?
     @State private var deleting: RoomMessage?
+    @State private var mutVersion = 0
+    @State private var resendKeys: [String: String] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +90,7 @@ struct DirectChatView: View {
                 TextField(light ? t("Quick chat with \(name)…", "和 \(name) 轻聊一句…") : t("Message \(name)", "给 \(name) 发消息"), text: $text, axis: .vertical)
                     .lineLimit(1 ... 6).padding(10)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .disabled(busy)
                 Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(busy || room == nil || !mailable || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .keyboardShortcut(.return, modifiers: .command)
@@ -84,12 +100,20 @@ struct DirectChatView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: clientId) { await follow() }
-        .confirmationDialog(t("Delete this message?", "删除这条消息？"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+        .task(id: "\(clientId):\(model.active)") {
+            guard model.active else { return }
+            await follow()
+        }
+        .confirmationDialog(
+            t("Delete this message?", "删除这条消息？"),
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { m in
             Button(t("Delete", "删除"), role: .destructive) {
-                if let m = deleting, let room { Task { await remove(m, room) } }
+                if let room { Task { await remove(m, room) } }
             }
-        } message: {
+        } message: { _ in
             Text(t("It reached nobody, so nobody loses it: it goes from the conversation.", "它谁都没送到，删了不影响任何人，只是从对话里去掉。"))
         }
     }
@@ -112,10 +136,14 @@ struct DirectChatView: View {
                 }
                 HStack(spacing: 14) {
                     if resendable(m), let room {
-                        Button(t("Send again", "重发")) { Task { await resend(m, room) } }.font(.caption)
+                        Button(t("Send again", "重发")) { Task { await resend(m, room) } }
+                            .font(.caption)
+                            .disabled(busy)
                     }
                     if reachedNobody(m) {
-                        Button(t("Delete message", "删除消息")) { deleting = m }.font(.caption).foregroundStyle(Fluent.danger)
+                        Button(t("Delete message", "删除消息")) { deleting = m }
+                            .font(.caption).foregroundStyle(Fluent.danger)
+                            .disabled(busy)
                     }
                 }
             }
@@ -129,26 +157,35 @@ struct DirectChatView: View {
     }
 
     private func follow() async {
-        switch await model.openDirectRoom(clientId) {
-        case let .success(r):
-            room = r
-            light = r.mode == "ROOM_MODE_LIGHT"
-        case let .failure(f):
-            failure = f.text
-            return
+        while !Task.isCancelled && model.active && room == nil {
+            switch await model.openDirectRoom(clientId) {
+            case let .success(r):
+                room = r
+                light = r.mode == "ROOM_MODE_LIGHT"
+                failure = nil
+            case let .failure(f):
+                failure = f.text
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
         }
-        while !Task.isCancelled, let room {
-            if let m = await model.roomMessages(room) { messages = m }
+        while !Task.isCancelled && model.active, let room {
+            let v = mutVersion
+            if let m = await model.roomMessages(room), mutVersion == v {
+                messages = m
+            }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
     }
 
     private func send() async {
-        guard let room else { return }
+        guard let room, !busy else { return }
         busy = true
         defer { busy = false }
-        switch await model.post(room, text: text.trimmingCharacters(in: .whitespacesAndNewlines), light: light) {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        switch await model.post(room, text: body, light: light) {
         case let .success(m):
+            mutVersion += 1
             messages = messages.filter { $0.messageId != m.messageId } + [m]
             text = ""
             failure = nil
@@ -158,8 +195,18 @@ struct DirectChatView: View {
 
     /// Sent again in its place (工单 #233): the same message comes back, at the end.
     private func resend(_ m: RoomMessage, _ room: Room) async {
-        switch await model.post(room, text: m.text ?? "", light: m.lightChat ?? false, resendOf: m.messageId) {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        let key = resendKeys[m.messageId] ?? {
+            let k = UUID().uuidString
+            resendKeys[m.messageId] = k
+            return k
+        }()
+        switch await model.post(room, text: m.text ?? "", light: m.lightChat ?? false, resendOf: m.messageId, idempotencyKey: key) {
         case let .success(again):
+            resendKeys.removeValue(forKey: m.messageId)
+            mutVersion += 1
             messages = messages.filter { $0.messageId != again.messageId } + [again]
             failure = nil
         case let .failure(f): failure = f.text
@@ -167,10 +214,15 @@ struct DirectChatView: View {
     }
 
     private func remove(_ m: RoomMessage, _ room: Room) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
         if let why = await model.deleteRoomMessage(room, m.messageId) {
             failure = why
         } else {
+            mutVersion += 1
             messages.removeAll { $0.messageId == m.messageId }
+            failure = nil
         }
         deleting = nil
     }

@@ -950,7 +950,7 @@ func TestClassifyBatchTools(t *testing.T) {
 		t.Fatalf("batch_search: %+v", bs)
 	}
 
-	qo := Classify(toolCall{ToolCallID: "c2", Title: "aide/quick_outline", RawInput: json.RawMessage(`{"paths":["a.go","b.go"]}`)})
+	qo := Classify(toolCall{ToolCallID: "c2", Name: "aide/quick_outline", RawInput: json.RawMessage(`{"paths":["a.go","b.go"]}`)})
 	if qo.Kind != provider.ToolRead || qo.Name != "quick_outline" || qo.Summary != "Outline 2 files" || len(qo.Paths) != 2 {
 		t.Fatalf("quick_outline: %+v", qo)
 	}
@@ -969,7 +969,7 @@ func TestClassifyBatchTools(t *testing.T) {
 
 	aeStrEscape := Classify(toolCall{
 		ToolCallID: "c4",
-		Title:      "apply_edits",
+		Name:       "apply_edits",
 		RawInput:   json.RawMessage(fmt.Sprintf(`{"cwd":%q,"edits":%q}`, ws, fmt.Sprintf(`[{"path":"ok.go"},{"path":%q}]`, filepath.Join(outside, "escape.go")))),
 	})
 	if d := gate(context.Background(), aeStrEscape); d.Allow {

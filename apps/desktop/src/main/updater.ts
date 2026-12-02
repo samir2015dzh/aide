@@ -76,7 +76,7 @@ function save() {
 export function setAutoDownload(on: boolean): UpdateInfo {
   prefs().autoDownload = on;
   save();
-  if (on && update.state === "available") download();
+  if (on && update.state === "available" && !macDiskImage) download();
   else changed();
   return updateInfo();
 }
@@ -102,7 +102,7 @@ function apply(e: UpdateEvent): Update {
 function changed() {
   updateListeners.forEach((f) => f());
   const info = updateInfo();
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update", info);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send("update", info);
 }
 
 let timer: NodeJS.Timeout | undefined;
@@ -158,6 +158,18 @@ export function startUpdater() {
   }, 60_000);
 }
 
+/** Validates an ad-hoc Mac release disk-image URL: must be HTTPS ending in .dmg. */
+function safeMacDiskImage(zip: unknown): string | undefined {
+  if (typeof zip !== "string" || !zip.endsWith(".zip")) return undefined;
+  try {
+    const u = new URL(zip.slice(0, -4) + ".dmg");
+    if (u.protocol !== "https:") return undefined;
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Manual checks bypass freshness and backoff; concurrent calls share the active operation. */
 export async function check() {
   if (["unsupported", "checking", "downloading", "ready"].includes(update.state)) return;
@@ -168,12 +180,12 @@ export async function check() {
     const res = await net.fetch(feedURL, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!res.ok && res.status !== 404) throw new Error(`${feedURL}: HTTP ${res.status}`);
     const body = res.status === 404 ? "" : await res.text();
-    if (body && platform.token === "win") await verifyFeed(body);
+    if (body && (platform.token === "win" || platform.token === "mac")) await verifyFeed(body);
     const feed = body ? JSON.parse(body) : { currentRelease: "" };
     if (typeof feed.currentRelease !== "string") throw new Error("Invalid update feed: currentRelease is missing");
     if (platform.token === "win") windowsPackage = feed.package;
     const zip: unknown = feed.releases?.[0]?.updateTo?.url;
-    macDiskImage = platform.token === "mac" && feed.signed === false && typeof zip === "string" ? zip.replace(/\.zip$/, ".dmg") : undefined;
+    macDiskImage = platform.token === "mac" && feed.signed === false ? safeMacDiskImage(zip) : undefined;
     const remoteNotes = feedNotes(feed.aideNotes);
     notes = [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
     prefs().checkedAt = Date.now();
@@ -200,7 +212,7 @@ function startDownload() {
   }).catch(fail);
 }
 
-/** The Windows feed, signed by the release key (.sig: openssl's DER signature), or an error. */
+/** The update feed, signed by the release key (.sig: openssl's DER signature), or an error. */
 async function verifyFeed(body: string) {
   const res = await net.fetch(`${feedURL}.sig`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`${feedURL}.sig: HTTP ${res.status}`);
@@ -221,13 +233,19 @@ async function downloadPackage(): Promise<string> {
   const dir = path.join(app.getPath("userData"), "update");
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const res = await net.fetch(p.url, { cache: "no-store" });
+  const pkgPath = path.join(dir, name);
+  const res = await net.fetch(p.url, { cache: "no-store", signal: AbortSignal.timeout(10 * 60_000) });
   if (!res.ok || !res.body) throw new Error(`${p.url}: HTTP ${res.status}`);
   const hash = createHash("sha256");
   const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
   body.on("data", (chunk: Buffer) => hash.update(chunk));
-  await pipeline(body, fs.createWriteStream(path.join(dir, name)));
-  if (hash.digest("hex") !== p.sha256) throw new Error(`${p.url}: not the package the feed names`);
+  try {
+    await pipeline(body, fs.createWriteStream(pkgPath));
+    if (hash.digest("hex") !== p.sha256) throw new Error(`${p.url}: not the package the feed names`);
+  } catch (e) {
+    fs.rmSync(pkgPath, { force: true });
+    throw e;
+  }
   fs.writeFileSync(path.join(dir, "RELEASES"), p.releases);
   return dir;
 }
@@ -235,7 +253,7 @@ export function download() {
   if (update.state !== "available") return;
   // Not one this app can install (an ad hoc Mac release): its disk image, to install by hand; the state stays.
   if (macDiskImage) {
-    void shell.openExternal(macDiskImage);
+    if (macDiskImage.startsWith("https://")) void shell.openExternal(macDiskImage);
     return;
   }
   clearTimeout(timer);

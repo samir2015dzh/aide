@@ -233,16 +233,20 @@ func (s *Server) contacts(t *tenant) ([]*identityv1.Contact, error) {
 	return out, nil
 }
 
-// liveClients are the owner's agents whose grant is not revoked.
+// liveClients are the owner's agents whose grant is neither revoked nor expired.
 func (s *Server) liveClients(t *tenant) map[string]bool {
 	entries, err := s.clientEntries(t)
 	if err != nil {
 		return nil
 	}
+	now := time.Now()
 	out := map[string]bool{}
 	for _, e := range entries {
 		g := &identityv1.Grant{}
 		if identity.Unverified(e.Grant, g) == nil {
+			if g.ExpiresAt != nil && now.Add(-identity.ClockSkew).After(g.ExpiresAt.AsTime()) {
+				continue
+			}
 			out[g.ClientId] = true
 		}
 	}
@@ -274,6 +278,19 @@ func (m *messageService) Send(ctx context.Context, req *relayv1.SendSealedReques
 	case !s.isInbox(t, sm.Inbox):
 		return nil, errf(connect.CodeNotFound, "no such inbox: "+sm.Inbox)
 	}
+	var ring *string
+	if sm.Ring != nil {
+		if *sm.Ring == "" {
+			empty := ""
+			ring = &empty
+		} else {
+			n, err := identity.NormalizeName(*sm.Ring)
+			if err != nil {
+				return nil, errf(connect.CodeInvalidArgument, "invalid doorbell name")
+			}
+			ring = &n
+		}
+	}
 	s.maybeExpire()
 	ms := s.messageStore()
 	if st, err := ms.MessageStates(t.ownerID, []string{sm.MessageId}); err == nil && st[sm.MessageId].State != "" {
@@ -303,10 +320,10 @@ func (m *messageService) Send(ctx context.Context, req *relayv1.SendSealedReques
 	if !roomIDPattern.MatchString(room) {
 		room = "" // only a room's id, nothing else on the envelope
 	}
-	if err := ms.PutMessage(t.ownerID, Message{ID: sm.MessageId, Inbox: sm.Inbox, Sealed: sm.Sealed, ReceivedAt: now, ExpiresAt: now.Add(MessageRetention), Ring: sm.Ring, Sender: p.subject.ID, Room: room}); err != nil {
+	if err := ms.PutMessage(t.ownerID, Message{ID: sm.MessageId, Inbox: sm.Inbox, Sealed: sm.Sealed, ReceivedAt: now, ExpiresAt: now.Add(MessageRetention), Ring: ring, Sender: p.subject.ID, Room: room}); err != nil {
 		return nil, err
 	}
-	s.nudgeInbox(t, sm.Inbox, sm.Ring)
+	s.nudgeInbox(t, sm.Inbox, ring)
 	return &relayv1.SendSealedResponse{}, nil
 }
 
@@ -380,7 +397,8 @@ func (m *messageService) Fetch(ctx context.Context, req *relayv1.FetchMessagesRe
 	if limit <= 0 || limit > maxFetch {
 		limit = maxFetch
 	}
-	waiting = waiting[min(int(req.Skip), len(waiting)):]
+	skip := min(uint64(req.Skip), uint64(len(waiting)))
+	waiting = waiting[int(skip):]
 	res := &relayv1.FetchMessagesResponse{More: len(waiting) > limit}
 	var ids []string
 	for _, w := range waiting[:min(limit, len(waiting))] {
@@ -408,18 +426,30 @@ func (m *messageService) Take(ctx context.Context, req *relayv1.TakeMessagesRequ
 
 func (m *messageService) Ack(ctx context.Context, req *relayv1.AckMessagesRequest) (*relayv1.AckMessagesResponse, error) {
 	p := peerFrom(ctx)
+	if len(req.Acks) > maxInboxMessages {
+		return nil, errf(connect.CodeInvalidArgument, "too many acks at once")
+	}
 	byOutcome := map[string][]string{}
+	seen := map[string]bool{}
+	var order []string
 	for _, a := range req.Acks {
 		switch a.Outcome {
 		case "handed", "handled", "held", "refused", "expired":
+			if seen[a.MessageId] {
+				return nil, errf(connect.CodeInvalidArgument, "duplicate message id in ack batch")
+			}
+			seen[a.MessageId] = true
+			if _, ok := byOutcome[a.Outcome]; !ok {
+				order = append(order, a.Outcome)
+			}
 			byOutcome[a.Outcome] = append(byOutcome[a.Outcome], a.MessageId)
 		default:
 			return nil, errf(connect.CodeInvalidArgument, "an outcome is handed, handled, held, refused or expired")
 		}
 	}
 	now := time.Now()
-	for outcome, ids := range byOutcome {
-		if err := m.s.messageStore().SetMessageStates(p.t.ownerID, p.subject.ID, ids, outcome, now); err != nil {
+	for _, outcome := range order {
+		if err := m.s.messageStore().SetMessageStates(p.t.ownerID, p.subject.ID, byOutcome[outcome], outcome, now); err != nil {
 			return nil, err
 		}
 	}
@@ -449,6 +479,12 @@ func (m *messageService) Watch(ctx context.Context, _ *relayv1.WatchInboxRequest
 		s.mu.Unlock()
 	}()
 	for {
+		if p.role == relayv1.Role_ROLE_CLIENT && (grantExpired(p.subject, time.Now()) || s.checkNotRevoked(t, p.subject) != nil) {
+			if p.sess != nil {
+				p.sess.Close()
+			}
+			return errf(connect.CodePermissionDenied, "grant expired or revoked")
+		}
 		n := s.InboxWaiting(t.ownerID, inbox)
 		if err := stream.Send(&relayv1.WatchInboxResponse{Waiting: uint32(n)}); err != nil {
 			return err
@@ -675,7 +711,7 @@ func (m *memoryMessages) ExpireMessages(now time.Time) error {
 			case now.After(msg.ExpiresAt.Add(MessageRetention)):
 				delete(byID, id)
 			case msg.Sealed != nil && now.After(msg.ExpiresAt):
-				msg.Sealed, msg.state = nil, MessageState{State: "expired", At: now}
+				msg.Sealed, msg.state = nil, MessageState{State: "expired", At: now, Sender: msg.state.Sender}
 			}
 		}
 	}
@@ -687,7 +723,7 @@ func (m *memoryMessages) DropInbox(ownerID, inbox string) error {
 	defer m.mu.Unlock()
 	for _, msg := range m.msgs[ownerID] {
 		if msg.Inbox == inbox && msg.Sealed != nil {
-			msg.Sealed, msg.state = nil, MessageState{State: "expired", At: time.Now()}
+			msg.Sealed, msg.state = nil, MessageState{State: "expired", At: time.Now(), Sender: msg.state.Sender}
 		}
 	}
 	delete(m.regs[ownerID], inbox)

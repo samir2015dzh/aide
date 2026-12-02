@@ -118,6 +118,7 @@ fun rememberOwnSessions(model: AppModel, b: Bot): OwnSessions {
     LaunchedEffect(b.key) {
         if (!readsOwn(b.agent)) return@LaunchedEffect
         while (true) {
+            model.awaitForegroundActive()
             try {
                 val api = model.api
                 when {

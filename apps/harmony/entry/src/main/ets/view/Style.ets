@@ -50,3 +50,11 @@ export struct Dot {
       .margin({ right: 8 })
   }
 }
+
+/** Opens a detail page, replacing the current detail destination so Split mode never leaks stacked pages. */
+export function openDetail(stack: NavPathStack, name: string): void {
+  const names = stack.getAllPathName();
+  if (names.length > 0 && names[names.length - 1] === name) return;
+  if (names.length > 0) stack.replacePathByName(name, '');
+  else stack.pushPathByName(name, '');
+}

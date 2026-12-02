@@ -33,7 +33,8 @@ protocol.registerSchemesAsPrivileged([
 
 // Before the single-instance lock: an update's event comes while the app runs.
 const installerEvent = platform.installerEvent();
-if (installerEvent || !app.requestSingleInstanceLock()) app.quit();
+const gotLock = !installerEvent && app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
 
 function serve() {
   // In development the page comes from the Vite server, a different origin.
@@ -46,11 +47,17 @@ function serve() {
     if (url.pathname.startsWith("/api/")) return forward(req, url.pathname.slice(4), socketPath(), cors);
     if (devURL) return new Response("not found", { status: 404 });
     // Static files of the renderer, never outside its directory.
-    const file = path.normalize(path.join(rendererDir, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname)));
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+    } catch {
+      return new Response("bad request", { status: 400 });
+    }
+    const file = path.normalize(path.join(rendererDir, decoded));
     if (!file.startsWith(rendererDir + path.sep)) return new Response("not found", { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString());
     const headers = new Headers(res.headers);
-    if (file.endsWith(".html")) headers.set("content-security-policy", csp);
+    if (file.toLowerCase().endsWith(".html")) headers.set("content-security-policy", csp);
     return new Response(res.body, { status: res.status, headers });
   });
 }
@@ -76,8 +83,8 @@ app.on("second-instance", (_e, argv) => {
 });
 
 app.whenReady().then(async () => {
-  // Quitting still reaches ready: nothing of the app's runs for the installer.
-  if (installerEvent) return;
+  // Quitting still reaches ready: nothing of the app's runs for the installer or a second instance.
+  if (installerEvent || !gotLock) return;
   applyAppearance();
   if (!(await platform.settle())) return;
   platform.registerLinks();

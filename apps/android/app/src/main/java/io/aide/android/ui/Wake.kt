@@ -1,5 +1,8 @@
 package io.aide.android.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +66,7 @@ private enum class WakeStage { Loading, Approve, Manual, Checking, Done }
 @Composable
 fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
     val world by model.world.collectAsState()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var req by remember(open) { mutableStateOf<OpenWakeLinkResponse?>(null) }
     var stage by remember(open) { mutableStateOf(WakeStage.Loading) }
@@ -71,6 +76,7 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
     var key by remember(open) { mutableStateOf("") }
     var check by remember(open) { mutableStateOf<WakeCheck?>(null) }
     var saved by remember(open) { mutableStateOf(false) }
+    var secret by remember(open) { mutableStateOf("") }
     LaunchedEffect(open) {
         val api = model.api ?: return@LaunchedEffect
         try {
@@ -89,11 +95,22 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
         stage = WakeStage.Checking
         check = null
         error = null
+        secret = ""
         scope.launch {
             try {
-                val r = api.setWake(SetWakeRequest(code = open.code, requestId = open.requestId, url = if (asGiven) "" else url.trim(), authorization = if (asGiven) "" else bearer(key), keep = keep))
-                check = r.check
-                saved = r.wake != null
+                // When the owner replaced the agent's URL with another endpoint, omit code/requestId
+                // so no older relay can forward the agent's sealed credentials to the new URL.
+                val cur = req
+                val replacedUrl = !asGiven && !cur?.url.isNullOrEmpty() && url.trim() != cur?.url
+                val body = if (replacedUrl && !cur?.clientId.isNullOrEmpty()) {
+                    SetWakeRequest(clientId = cur!!.clientId, name = cur.name, url = url.trim(), authorization = bearer(key), keep = keep)
+                } else {
+                    SetWakeRequest(code = open.code, requestId = open.requestId, url = if (asGiven) "" else url.trim(), authorization = if (asGiven) "" else bearer(key), keep = keep)
+                }
+                val res = api.setWake(body)
+                check = res.check
+                saved = res.wake != null
+                secret = res.signingSecret
             } catch (e: ApiError) {
                 error = humanError(e)
             }
@@ -163,6 +180,7 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
                 WakeStage.Done -> {
                     val c = check
                     val ok = c?.ok == true
+                    val activeUrl = if (given) r?.url.orEmpty() else url.trim()
                     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             when {
@@ -181,6 +199,16 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
                             },
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (saved && secret.isNotEmpty() && !hostOf(activeUrl).endsWith("cursor.sh")) {
+                        Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Fact(t("Signing secret (shown once)", "签名密钥（仅显示这一次）"), secret, mono = true)
+                            PlainButton(contentPadding = PaddingValues(vertical = 4.dp), onClick = {
+                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                                    .setPrimaryClip(ClipData.newPlainText("Signing secret", secret))
+                                model.say(t("Copied signing secret", "已复制签名密钥"))
+                            }) { Text(t("Copy signing secret", "复制签名密钥")) }
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!ok && !saved && c != null) PlainButton(onClick = { save(keep = true, asGiven = given) }) { Text(t("Save anyway", "仍然保存")) }
@@ -237,6 +265,7 @@ fun DoorbellAlerts(model: AppModel) {
                 action = t("Try again", "再试一次"),
                 busy = id in trying,
             ) {
+                if (id in trying) return@DoorbellCard
                 val api = model.api ?: return@DoorbellCard
                 trying = trying + id
                 scope.launch {
@@ -259,7 +288,7 @@ private fun DoorbellCard(title: String, detail: String, bad: Boolean, action: St
     val shape = RoundedCornerShape(Radius.Lg)
     val tint = if (bad) aide.red else aide.orange
     Row(
-        Modifier.fillMaxWidth().aideCard(shape).border(1.dp, tint.copy(alpha = 0.35f), shape).rowPress(onClick = onClick),
+        Modifier.fillMaxWidth().aideCard(shape).border(1.dp, tint.copy(alpha = 0.35f), shape).rowPress(onClick = { if (!busy) onClick() }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).heightIn(min = 64.dp).background(tint))

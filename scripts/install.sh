@@ -67,7 +67,14 @@ printf '%s             Your coding agents, connected.%s\n\n' "$DIM" "$RESET"
 
 # Aide runs as the user it is installed for. As root, the installer says
 # so and installs for root, or for another user you name.
-AS=""
+RUN_AS_USER=0
+as_user() {
+  if [ "$RUN_AS_USER" = 1 ]; then
+    runuser -u "$FOR_USER" -- env "HOME=$home" "USER=$FOR_USER" "LOGNAME=$FOR_USER" "XDG_RUNTIME_DIR=/run/user/$uid" "$@"
+  else
+    "$@"
+  fi
+}
 if [ "$(id -u)" = 0 ] && [ -z "$FOR_USER" ] && [ -n "$TTY" ]; then
   echo "You are root: Aide will be installed for root."
   printf 'Press Enter to continue, or type another user to install for (q quits): '
@@ -102,7 +109,7 @@ elif [ "$(id -u)" = 0 ]; then
     echo "✓ Installing for $FOR_USER"
   fi
   BIN_DIR="${AIDE_BIN_DIR:-$home/.local/bin}"
-  AS="runuser -u $FOR_USER -- env HOME=$home USER=$FOR_USER LOGNAME=$FOR_USER XDG_RUNTIME_DIR=/run/user/$uid"
+  RUN_AS_USER=1
 elif [ -n "$FOR_USER" ]; then
   die "--user is for root; you are installing for yourself already"
 fi
@@ -128,7 +135,7 @@ prepare_data_dir() {
   target_home="$HOME"
   target_uid="$(id -u)"
   data_base="${XDG_DATA_HOME:-$HOME/.local/share}"
-  if [ -n "$AS" ]; then
+  if [ "$RUN_AS_USER" = 1 ]; then
     target_home="$home"
     target_uid="$uid"
     # Match the environment runuser passes to aided.
@@ -147,7 +154,7 @@ prepare_data_dir() {
     [ -d "$DATA_ENTRY" ] || die "$DATA_ENTRY is not a directory"
     printf '  Existing data: %s\n' "$DATA_ENTRY"
     # shellcheck disable=SC2016 # Expanded by the target user's shell.
-    printf '  Stored at:    %s\n' "$( $AS sh -c 'cd "$1" && pwd -P' sh "$DATA_ENTRY" )"
+    printf '  Stored at:    %s\n' "$( as_user sh -c 'cd "$1" && pwd -P' sh "$DATA_ENTRY" )"
     show_space "$DATA_ENTRY"
     echo '  Keeping this location. Moving existing data is a separate migration.'
     return
@@ -163,7 +170,7 @@ prepare_data_dir() {
   if [ "$OS" = linux ] && [ -f /etc.defaults/VERSION ] && [ -z "${AIDE_DATA_DIR:-}" ]; then
     awk '$2 ~ /^\/volume[0-9]+$/ && ($3 == "btrfs" || $3 == "ext4") && $4 ~ /(^|,)rw(,|$)/ {print $2}' /proc/mounts > "$TMP/mounts"
     while IFS= read -r volume; do
-      $AS test -w "$volume" || continue
+      as_user test -w "$volume" || continue
       available="$(free_kb "$volume")"
       [ "$available" -ge 2097152 ] || continue
       case "$DATA_ENTRY" in "$volume"/*) home_on_volume=true ;; esac
@@ -221,9 +228,9 @@ prepare_data_dir() {
       problem='Please use a path without control characters.'
     fi
     if [ -z "$problem" ] && { [ -e "$selected" ] || [ -L "$selected" ]; }; then
-      if ! $AS test -d "$selected" || ! $AS test -w "$selected"; then
+      if ! as_user test -d "$selected" || ! as_user test -w "$selected"; then
         problem='This location is not a writable directory.'
-      elif [ -n "$( $AS ls -A "$selected" )" ]; then
+      elif [ -n "$( as_user ls -A "$selected" )" ]; then
         problem='This folder is not empty. Choose a new or empty folder for Aide.'
       fi
     fi
@@ -239,7 +246,7 @@ prepare_data_dir() {
         fi
       fi
     fi
-    if [ -z "$problem" ] && ! (umask 077; $AS mkdir -p "$selected"); then
+    if [ -z "$problem" ] && ! (umask 077; as_user mkdir -p "$selected"); then
       problem='Could not create this folder as the installation user. Choose a writable location.'
     fi
     if [ -n "$problem" ]; then
@@ -250,13 +257,13 @@ prepare_data_dir() {
     if [ "$selected" != "$DATA_ENTRY" ]; then
       # ln (without -f) never replaces an existing installation. The
       # dangling link also prevents writes if its data volume goes away.
-      (umask 077; $AS mkdir -p "$(dirname "$DATA_ENTRY")")
-      $AS ln -sT "$selected" "$DATA_ENTRY" 2>/dev/null || {
+      (umask 077; as_user mkdir -p "$(dirname "$DATA_ENTRY")")
+      as_user ln -sT "$selected" "$DATA_ENTRY" 2>/dev/null || {
         # BSD ln has no -T; check first so it cannot put a link inside a directory.
         if [ -e "$DATA_ENTRY" ] || [ -L "$DATA_ENTRY" ]; then
           die "data entry already exists: $DATA_ENTRY; it was not replaced"
         fi
-        $AS ln -s "$selected" "$DATA_ENTRY"
+        as_user ln -s "$selected" "$DATA_ENTRY"
       }
     fi
     printf '\n%s  ✓ Data location: %s%s\n' "$CYAN" "$selected" "$RESET"
@@ -302,7 +309,7 @@ fetch() {
   [ "$(sha256 "$TMP/$1")" = "$want" ] || die "$1 checksum mismatch"
 }
 put() { # file, where: installed for the user Aide is for
-  if [ -n "$AS" ]; then
+  if [ "$RUN_AS_USER" = 1 ]; then
     install -m 0755 -o "$FOR_USER" -g "$(id -gn "$FOR_USER")" "$1" "$2"
   else
     install -m 0755 "$1" "$2"
@@ -311,8 +318,8 @@ put() { # file, where: installed for the user Aide is for
 
 [ "$MODE" = cli ] || prepare_data_dir
 
-if [ -n "$AS" ]; then
-  $AS mkdir -p "$BIN_DIR"
+if [ "$RUN_AS_USER" = 1 ]; then
+  as_user mkdir -p "$BIN_DIR"
 else
   mkdir -p "$BIN_DIR"
 fi
@@ -330,7 +337,7 @@ if [ "$MODE" = machine ]; then
   done
 fi
 echo "✓ installed to $BIN_DIR"
-if [ -z "$AS" ]; then
+if [ "$RUN_AS_USER" = 0 ]; then
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *) echo "note: $BIN_DIR is not on your PATH; add it with:"
@@ -354,14 +361,14 @@ PASSWORD="${AIDE_PASSWORD:-}"
 [ -n "$ACCOUNT" ] && set -- "$@" --account "$ACCOUNT"
 # The terminal goes to aided as its stdin, for what it asks.
 if [ -n "$PASSWORD" ]; then
-  printf '%s\n' "$PASSWORD" | env -u AIDE_PASSWORD $AS "$BIN_DIR/aided" "$@" --password-stdin
+  printf '%s\n' "$PASSWORD" | (unset AIDE_PASSWORD; as_user "$BIN_DIR/aided" "$@" --password-stdin)
 elif [ -n "$TTY" ]; then
-  $AS "$BIN_DIR/aided" "$@" <"$TTY"
+  as_user "$BIN_DIR/aided" "$@" <"$TTY"
 else
-  $AS "$BIN_DIR/aided" "$@"
+  as_user "$BIN_DIR/aided" "$@"
 fi
 # Installed by root: its commands, as the service, are that user's.
-if [ -n "$AS" ]; then
+if [ "$RUN_AS_USER" = 1 ]; then
   echo
   echo "Aide runs as $FOR_USER: run these as $FOR_USER (su - $FOR_USER)"
   if ! su - "$FOR_USER" -c 'command -v aided' >/dev/null 2>&1; then

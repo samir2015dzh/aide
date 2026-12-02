@@ -413,6 +413,50 @@ func Args(spec provider.StartSpec) []string {
 	return args
 }
 
+func argsWithMCPConfig(spec provider.StartSpec, mcpConfigPath string) []string {
+	noMCP := spec
+	noMCP.MCPServers = nil
+	args := Args(noMCP)
+	if mcpConfigPath != "" {
+		args = append(args, "--mcp-config", mcpConfigPath)
+	}
+	return args
+}
+
+func writeMCPConfigFile(spec provider.StartSpec) (string, error) {
+	if len(spec.MCPServers) == 0 {
+		return "", nil
+	}
+	servers := map[string]any{}
+	for _, m := range spec.MCPServers {
+		servers[m.Name] = map[string]any{"type": "stdio", "command": m.Command, "args": m.Args, "env": m.Env}
+	}
+	b, err := json.Marshal(map[string]any{"mcpServers": servers})
+	if err != nil {
+		return "", err
+	}
+	dir := spec.TempDir
+	if dir != "" {
+		_ = os.MkdirAll(dir, 0o700)
+	}
+	f, err := os.CreateTemp(dir, "aide-mcp-*.json")
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	_ = os.Chmod(path, 0o600)
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(path)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}
+
 func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Session, error) {
 	bin := p.binary()
 	if bin == "" {
@@ -425,14 +469,21 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST,
 			fmt.Sprintf("claude: mode %q: not offered (available: %s)", spec.Mode, modeList()))
 	}
-	mode := &atomic.Value{}
-	mode.Store(cmp.Or(spec.Mode, DefaultMode))
-	gate := modeGate(mode, spec)
-	proc, err := provider.StartProc(ctx, bin, Args(spec), spec.WorkDir, spec.Env)
+	mcpPath, err := writeMCPConfigFile(spec)
 	if err != nil {
 		return nil, err
 	}
-	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, ctx: ctx, log: cmp.Or(p.Log, slog.Default())}
+	mode := &atomic.Value{}
+	mode.Store(cmp.Or(spec.Mode, DefaultMode))
+	gate := modeGate(mode, spec)
+	proc, err := provider.StartProc(ctx, bin, argsWithMCPConfig(spec, mcpPath), spec.WorkDir, spec.Env)
+	if err != nil {
+		if mcpPath != "" {
+			os.Remove(mcpPath)
+		}
+		return nil, err
+	}
+	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
 	if spec.NewRef != "" {
 		s.desktop = &desktopEntry{id: spec.NewRef, workDir: spec.WorkDir, title: desktopTitle(spec.Project, spec.Requester, spec.Title)}
 	}
@@ -448,14 +499,14 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 			// or stderr diagnostics are not swallowed as a raw broken pipe (#126).
 			return s, nil
 		}
-		proc.Stop(time.Second)
+		s.Close()
 		return nil, err
 	}
 	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images}); err != nil {
 		if isStdinClosed(err) {
 			return s, nil
 		}
-		proc.Stop(time.Second)
+		s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -478,25 +529,35 @@ func isStdinClosed(err error) bool {
 		strings.Contains(msg, "pipe has been ended")
 }
 
+type permRequest struct {
+	toolName string
+	input    json.RawMessage
+}
+
 type session struct {
-	proc   *provider.Proc
-	events chan provider.Event
-	gate   provider.Gate
-	mode   *atomic.Value // string: its mode now, a preset its gate enforces or one of Claude Code's own
-	ctx    context.Context
-	log    *slog.Logger
+	proc          *provider.Proc
+	events        chan provider.Event
+	gate          provider.Gate
+	mode          *atomic.Value // string: its mode now, a preset its gate enforces or one of Claude Code's own
+	ctx           context.Context
+	log           *slog.Logger
+	mcpConfigPath string
 	// desktop is how the Claude desktop app is to list a new session, once
 	// Claude Code started it (desktop.go); nil after.
 	desktop *desktopEntry
 
-	reqSeq int
-	mu     sync.Mutex
+	reqSeq        int
+	cliMode       string // last CLI permission mode requested on the wire
+	pendingModeID string // request_id of in-flight set_permission_mode control_request
+	pendingModeTo string // mode to activate once pendingModeID succeeds
+	mu            sync.Mutex
 	// The current turn: whether one is running, how many messages were
 	// written and echoed back, and the last result held back while the
 	// agent still had messages to take (with the usage of all held ones).
-	inTurn     bool
-	sent, seen int
-	held       *provider.Event
+	inTurn      bool
+	interrupted bool
+	sent, seen  int
+	held        *provider.Event
 	// ctxTokens is the prompt of the main conversation's last model request
 	// since the last result: how full the context is (a result's usage
 	// adds up all of the turn's requests).
@@ -508,7 +569,7 @@ type session struct {
 	askCalls map[string]bool
 	// perms are what Claude Code, in one of its own modes, asks permission
 	// for, by request id (工单 #200); ref is its session id.
-	perms map[string]json.RawMessage
+	perms map[string]permRequest
 	ref   string
 }
 
@@ -577,7 +638,13 @@ func (s *session) Err() error                    { return s.proc.Err() }
 func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
-func (s *session) Close() error                  { s.proc.Stop(3 * time.Second); return nil }
+func (s *session) Close() error {
+	s.proc.Stop(3 * time.Second)
+	if s.mcpConfigPath != "" {
+		os.Remove(s.mcpConfigPath)
+	}
+	return nil
+}
 
 func (s *session) write(v any) error {
 	b, err := json.Marshal(v)
@@ -590,6 +657,7 @@ func (s *session) write(v any) error {
 func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.mu.Lock()
 	s.inTurn = true
+	s.interrupted = false
 	s.sent++
 	s.mu.Unlock()
 	return s.writeUser(in)
@@ -636,6 +704,7 @@ func (s *session) writeUser(in provider.Input) error {
 
 func (s *session) Interrupt(ctx context.Context) error {
 	s.mu.Lock()
+	s.interrupted = true
 	s.reqSeq++
 	id := fmt.Sprintf("aide-int-%d", s.reqSeq)
 	s.mu.Unlock()
@@ -650,6 +719,7 @@ type line struct {
 	Message   json.RawMessage `json:"message"`
 	RequestID string          `json:"request_id"`
 	Request   json.RawMessage `json:"request"`
+	Response  json.RawMessage `json:"response"`
 	Result    string          `json:"result"`
 	IsError   bool            `json:"is_error"`
 	IsReplay  bool            `json:"isReplay"`
@@ -696,7 +766,12 @@ func (s *session) emit(e provider.Event) {
 }
 
 func (s *session) read() {
-	defer close(s.events)
+	defer func() {
+		if s.mcpConfigPath != "" {
+			os.Remove(s.mcpConfigPath)
+		}
+		close(s.events)
+	}()
 	defer func() {
 		// The process exited with a message it never took (a refused
 		// --resume exits before taking the prompt): report the result.
@@ -806,16 +881,19 @@ func (s *session) read() {
 			if s.held != nil {
 				e.Usage = addUsage(s.held.Usage, e.Usage)
 			}
-			if s.seen < s.sent { // steered messages are next: the turn goes on
+			if s.seen < s.sent && !e.IsError && !s.interrupted { // steered messages are next: the turn goes on
 				s.held = &e
 				s.mu.Unlock()
 				return
 			}
-			s.held, s.inTurn = nil, false
+			s.seen = s.sent
+			s.held, s.inTurn, s.interrupted = nil, false, false
 			s.mu.Unlock()
 			s.emit(e)
 		case "control_request":
 			s.handleControl(l.RequestID, l.Request)
+		case "control_response":
+			s.handleControlResponse(l.Response)
 		}
 	})
 }
@@ -933,6 +1011,12 @@ func (s *session) handleControl(id string, raw json.RawMessage) {
 		}
 		resp = map[string]any{"behavior": "deny", "message": "Aide could not read this question; ask in your reply instead."}
 	case req.Subtype == "can_use_tool" && IsNative(s.mode.Load().(string)):
+		if req.ToolName != "ExitPlanMode" && s.gate != nil {
+			if d := s.gate(s.ctx, Classify(req.ToolName, req.RawInput)); !d.Allow {
+				resp = map[string]any{"behavior": "deny", "message": cmp.Or(d.Reason, "not permitted by Aide")}
+				break
+			}
+		}
 		// In one of its own modes, what Claude Code would ask the person
 		// is asked (工单 #200): a call, or its plan once it has one.
 		if s.askPermission(id, raw) {
@@ -1021,7 +1105,7 @@ func Classify(name string, input json.RawMessage) provider.ToolAction {
 		a.Kind, a.Paths, a.Summary = provider.ToolEdit, []string{in.FilePath}, in.FilePath
 	case "NotebookEdit":
 		a.Kind, a.Paths, a.Summary = provider.ToolEdit, []string{in.NotebookPath}, in.NotebookPath
-	case "Bash", "BashOutput", "KillShell":
+	case "Bash", "BashOutput", "KillShell", "PowerShell", "pwsh":
 		a.Kind, a.Command, a.Summary = provider.ToolShell, in.Command, in.Command
 	case "WebFetch", "WebSearch":
 		a.Kind, a.Summary = provider.ToolNetwork, in.URL+in.Query

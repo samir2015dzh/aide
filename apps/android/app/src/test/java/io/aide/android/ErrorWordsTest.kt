@@ -103,6 +103,8 @@ class ErrorWordsTest {
         assertEquals(unreachable, humanError(IOException("Failed to connect to /127.0.0.1:43123")))
         assertEquals(unreachable, humanError(ApiError("unavailable", "Failed to connect to /127.0.0.1:43123")))
         assertEquals("会话 s_1 正在跑一轮", humanError(ApiError("failed_precondition", "会话 s_1 正在跑一轮")))
+        assertEquals(unexpected, humanError(ApiError("failed_precondition", "session s_1a2b3c4d_01j9xyz1234567890abcdef failed")))
+        assertEquals("这是 Agent 之间的只读影子对话，不能在这里发送或修改。", humanError(ApiError("failed_precondition", "read-only", reason = "room_read_only")))
         assertEquals("这台机器离线了", humanError(UserError("这台机器离线了")))
         for (s in listOf(unexpected, unreachable)) assertFalse(s.contains("composition"))
     }

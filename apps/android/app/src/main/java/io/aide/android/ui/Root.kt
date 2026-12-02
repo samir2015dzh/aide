@@ -119,14 +119,39 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     // Opens on Home (首页) by default per owner's #106 decision (overrides #57).
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val stack = remember { mutableStateListOf<Route>() }
-    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    fun pop() {
+        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+    }
+    BackHandler(enabled = stack.isNotEmpty()) { pop() }
     // A notification tapped: what it is about.
     val opening by model.opening.collectAsState()
-    LaunchedEffect(opening) {
+    LaunchedEffect(opening, world.watched, world.machines) {
         val o = opening ?: return@LaunchedEffect
-        if (o.session.isNotEmpty()) { stack.clear(); stack.add(Route.Session(o.session)) }
+        if (o.session.isNotEmpty()) {
+            stack.clear()
+            stack.add(Route.Session(o.session))
+            model.opened()
+            return@LaunchedEffect
+        }
         if (o.room.isNotEmpty()) {
-            world.rooms.firstOrNull { it.roomId == o.room }?.let { stack.clear(); stack.add(Route.Room(it.hostMachineId, it.roomId)) }
+            if (!world.watched) return@LaunchedEffect
+            val allRooms = world.machines.flatMap { it.status?.rooms.orEmpty() }
+            val hit = world.rooms.firstOrNull { it.roomId == o.room } ?: allRooms.firstOrNull { it.roomId == o.room }
+            if (hit != null) {
+                stack.clear()
+                if (hit.direct && !hit.shadow) {
+                    val botKey = hit.members.firstOrNull { it.botKey.isNotEmpty() }?.botKey
+                        ?: hit.members.firstOrNull { it.address.isNotEmpty() }?.let { "c:${it.address}" }
+                    if (!botKey.isNullOrEmpty()) stack.add(Route.Bot(botKey))
+                    else stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                } else {
+                    stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                }
+                model.opened()
+            } else if (world.machines.isNotEmpty() && world.machines.none { it.syncing }) {
+                model.opened()
+            }
+            return@LaunchedEffect
         }
         model.opened()
     }
@@ -150,10 +175,10 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     val top = at.route
     if (top != null) {
         when (top) {
-            is Route.Session -> SessionPage(model, top.id, back = { stack.removeAt(stack.lastIndex) }, open = { stack[stack.lastIndex] = Route.Session(it) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
-            is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { stack.removeAt(stack.lastIndex) })
-            is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { stack.removeAt(stack.lastIndex) })
-            is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { stack.removeAt(stack.lastIndex) })
+            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { if (stack.isNotEmpty()) stack[stack.lastIndex] = Route.Session(it) else stack.add(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
+            is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { pop() })
+            is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { pop() })
+            is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { pop() })
             is Route.Bot -> BotPage(
                 model, top.key,
                 openSession = { stack.add(Route.Session(it)) },
@@ -188,12 +213,12 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
                         stack.add(Route.Session(h.sessionId, initialTurn = h.turn, initialSeq = h.eventSeq))
                     }
                 },
-                back = { stack.removeAt(stack.lastIndex) },
+                back = { pop() },
             )
-            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, back = { stack.removeAt(stack.lastIndex) })
-            is Route.EditContact -> ContactEditPage(model, top.persona) { stack.removeAt(stack.lastIndex) }
-            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { stack.removeAt(stack.lastIndex) })
-            Route.NewRoom -> NewRoomPage(model, opened = { r -> stack.removeAt(stack.lastIndex); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { stack.removeAt(stack.lastIndex) })
+            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, back = { pop() })
+            is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
+            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
+            Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })
         }
         return@AnimatedContent
     }

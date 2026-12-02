@@ -218,4 +218,34 @@ class ConnectTest {
             assertEquals("internal", e.code)
         }
     }
+
+    @Test fun truncatedStreamWithoutEndEnvelopeThrowsUnavailable() = runBlocking {
+        val body = Buffer()
+            .write(ConnectClient.envelope(0, watchJson.encodeToByteArray()))
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/connect+json").setBody(body))
+        try {
+            api().watch().toList()
+            fail("expected unavailable error on truncated stream")
+        } catch (e: ApiError) {
+            assertEquals("unavailable", e.code)
+        }
+    }
+
+    @Test fun malformedEndStreamPayloadThrowsApiError() {
+        try {
+            ConnectClient.endStreamError("not-json".encodeToByteArray())
+            fail("expected ApiError")
+        } catch (e: ApiError) {
+            assertEquals("internal", e.code)
+        }
+    }
+
+    @Test fun listRoomMessagesEncodesDefaultLimit() {
+        val encoded = ConnectClient.json.encodeToString(
+            io.aide.android.api.ListRoomMessagesRequest.serializer(),
+            io.aide.android.api.ListRoomMessagesRequest("m_1", "r_1"),
+        )
+        val obj = ConnectClient.json.parseToJsonElement(encoded).jsonObject
+        assertEquals("200", obj["limit"]!!.jsonPrimitive.content)
+    }
 }

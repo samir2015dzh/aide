@@ -293,9 +293,10 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
 
 /** The weight a session's state is said with. */
 fun sessionTone(s: Session): Tone = when {
+    io.aide.android.push.LiveNotices.failed(s) -> Tone.Bad
     needsYou(s) -> Tone.Warn
     isLive(s) -> Tone.Live
-    s.status == SessionStatus.CRASHED || s.progress?.lastFailure != null -> Tone.Bad
+    s.status == SessionStatus.IDLE && s.progress?.lastFailure?.kind == "FAILURE_KIND_INTERRUPTED" -> Tone.Quiet
     s.status == SessionStatus.IDLE -> Tone.Good
     else -> Tone.Quiet
 }
@@ -307,9 +308,9 @@ fun sessionTone(s: Session): Tone = when {
 @Composable
 fun StatusDot(s: Session) {
     val color = when {
+        io.aide.android.push.LiveNotices.failed(s) -> aide.red
         needsYou(s) -> aide.orange
         isLive(s) -> aide.accent
-        s.status == SessionStatus.CRASHED || s.progress?.lastFailure != null -> aide.red
         else -> aide.disabled
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -349,7 +350,11 @@ fun statusText(s: Session): String = when (s.status) {
     SessionStatus.QUEUED -> t("queued", "排队中")
     SessionStatus.CRASHED -> t("stopped", "已中断")
     SessionStatus.ARCHIVED -> if (s.workspaceKept) t("archived · worktree kept", "已归档 · 工作区已保留") else t("archived", "已归档")
-    SessionStatus.IDLE -> if (s.progress?.lastFailure != null) t("failed", "失败") else t("done", "完成")
+    SessionStatus.IDLE -> when {
+        io.aide.android.push.LiveNotices.failed(s) -> t("failed", "失败")
+        s.progress?.lastFailure?.kind == "FAILURE_KIND_INTERRUPTED" -> t("interrupted", "已中断")
+        else -> t("done", "完成")
+    }
     SessionStatus.UNKNOWN -> t("state unknown", "状态未知")
     else -> ""
 }

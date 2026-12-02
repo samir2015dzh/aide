@@ -225,6 +225,23 @@ describe("outbox (工单 #115)", () => {
     expect(isTransientSendError({ code: "failed_precondition", message: "session is archived" })).toBe(false);
     expect(isTransientSendError({ code: "permission_denied", message: "forbidden" })).toBe(false);
   });
+
+  it("degrades stale sent items to failed when session returns idle with zero queued messages", async () => {
+    const { degradeStaleSentOutbox } = await import("./outbox");
+    const t0 = "2026-12-02T00:00:00.000Z";
+    let st = emptyOutboxState();
+    st = enqueueOutbox(st, { id: "m1", sessionId: "s1", text: "follow up", now: t0 }).state;
+    st = markOutboxSent(st, "m1", t0);
+    // Within grace period: still sent.
+    st = degradeStaleSentOutbox(st, "s1", true, "dropped", 5000, Date.parse(t0) + 1000);
+    expect(outboxForSession(st, "s1")[0].status).toBe("sent");
+    // After grace period while idle and empty: transitions to failed (retryable).
+    st = degradeStaleSentOutbox(st, "s1", true, "dropped", 5000, Date.parse(t0) + 6000);
+    expect(outboxForSession(st, "s1")[0].status).toBe("failed");
+    expect(outboxForSession(st, "s1")[0].error).toBe("dropped");
+    st = retryOutbox(st, "m1");
+    expect(outboxForSession(st, "s1")[0].status).toBe("pending");
+  });
 });
 
 describe("mergeSessionEvents (工单 #115)", () => {

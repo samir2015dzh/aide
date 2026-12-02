@@ -105,6 +105,7 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
     // Findings too old to show as now are checked again while the roster is open (工单 #53), as the desktop does.
     LaunchedEffect(Unit) {
         while (true) {
+            model.awaitForegroundActive()
             model.checkStaleAgents(Instant.now())
             delay(60_000)
         }
@@ -499,11 +500,13 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
 }
 
-private fun stateWord(s: Session): String = when (s.status) {
-    SessionStatus.RUNNING -> t("Running", "进行中")
-    SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
-    SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
-    SessionStatus.CRASHED -> t("Failed", "出错")
+private fun stateWord(s: Session): String = when {
+    s.status == SessionStatus.RUNNING -> t("Running", "进行中")
+    s.status == SessionStatus.PREPARING -> t("Preparing", "准备中")
+    s.status == SessionStatus.QUEUED -> t("Queued", "排队中")
+    s.status == SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
+    s.status == SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
+    io.aide.android.push.LiveNotices.failed(s) -> t("Failed", "出错")
     else -> t("Idle", "空闲")
 }
 
@@ -651,6 +654,7 @@ class DirectChat {
     /** The archived conversation asked to be deleted, and how archiving or deleting went, said in the list (failed or not). */
     var deleting by mutableStateOf<io.aide.android.api.Room?>(null)
     var note by mutableStateOf<Pair<Boolean, String>?>(null)
+    var mutVersion: Int = 0
 }
 
 @Composable
@@ -665,7 +669,11 @@ private fun rememberDirectChat(model: AppModel, clientId: String): DirectChat {
     LaunchedEffect(chat.room?.roomId) {
         val r = chat.room ?: return@LaunchedEffect
         while (true) {
-            model.roomMessages(r)?.let { chat.messages = it }
+            model.awaitForegroundActive()
+            val v = chat.mutVersion
+            model.roomMessages(r)?.let {
+                if (chat.mutVersion == v && chat.room?.roomId == r.roomId) chat.messages = it
+            }
             delay(3_000)
         }
     }
@@ -721,6 +729,7 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                                     )
                                     chat.creating = false
                                     if (created != null) {
+                                        chat.mutVersion++
                                         chat.room = created
                                         chat.messages = emptyList()
                                         chat.failed = null
@@ -745,6 +754,7 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
             fun label(r: io.aide.android.api.Room) = if (r.updatedAt.isEmpty()) title(r) else "${title(r)} · ${agoText(instant(r.updatedAt), now)}"
             fun pick(r: io.aide.android.api.Room) {
                 if (r.roomId == chat.room?.roomId) return
+                chat.mutVersion++
                 chat.room = r
                 chat.lightChat = r.mode == LIGHT
                 chat.messages = emptyList()
@@ -940,8 +950,11 @@ private suspend fun resendChat(model: AppModel, chat: DirectChat, m: io.aide.and
     if (chat.state is ComposerState.Sending) return
     chat.state = ComposerState.Sending
     model.resendRoomMessageOr(r, m) { why -> chat.state = ComposerState.Failed(why) }?.let { again ->
+        chat.mutVersion++
         chat.put = chat.put - r.roomId // written in, it is back (the host unarchives it, 工单 #202)
-        chat.messages = chat.messages.filter { it.messageId != again.messageId } + again
+        if (chat.room?.roomId == r.roomId) {
+            chat.messages = chat.messages.filter { it.messageId != again.messageId } + again
+        }
         chat.state = ComposerState.Idle
     }
 }
@@ -950,7 +963,12 @@ private suspend fun resendChat(model: AppModel, chat: DirectChat, m: io.aide.and
 private suspend fun deleteChatMessage(model: AppModel, chat: DirectChat, m: io.aide.android.api.RoomMessage) {
     val r = chat.room ?: return
     val why = model.deleteRoomMessage(r, m.messageId)
-    if (why == null) chat.messages = chat.messages.filter { it.messageId != m.messageId } else chat.state = ComposerState.Failed(why)
+    if (why == null) {
+        chat.mutVersion++
+        if (chat.room?.roomId == r.roomId) {
+            chat.messages = chat.messages.filter { it.messageId != m.messageId }
+        }
+    } else chat.state = ComposerState.Failed(why)
 }
 
 @Composable
@@ -963,8 +981,11 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
         chat.state = ComposerState.Sending
         scope.launch {
             model.postRoomMessageOr(r, text.trim(), key, failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
+                chat.mutVersion++
                 chat.put = chat.put - r.roomId
-                chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
+                if (chat.room?.roomId == r.roomId) {
+                    chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
+                }
                 text = ""
                 key = UUID.randomUUID().toString()
                 chat.state = ComposerState.Idle

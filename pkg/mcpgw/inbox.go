@@ -48,7 +48,7 @@ const inboxSchema = `CREATE TABLE IF NOT EXISTS mcp_inboxes (
 
 // ensureInboxes makes the inbox and doorbell tables if they are missing.
 func (b *SQLBackend) ensureInboxes(ctx context.Context) error {
-	for _, schema := range []string{inboxSchema, doorbellSchema, ringSchema, wakeLinkSchema, wakeRequestSchema, doorbellHealthSchema} {
+	for _, schema := range []string{inboxSchema, doorbellSchema, ringSchema, wakeLinkSchema, wakeRequestSchema, wakeProblemsSchema, doorbellHealthSchema} {
 		s := strings.ReplaceAll(schema, " BYTES", " BLOB")
 		if b.Postgres {
 			s = strings.ReplaceAll(schema, " BYTES", " BYTEA")
@@ -132,19 +132,28 @@ func (g *Gateway) inbox(ctx context.Context, c *Connection) (*Inbox, []byte, err
 		return nil, nil, err
 	}
 	if in == nil {
-		priv, _, err := identity.NewInboxKey()
+		l := g.connLock("inbox:" + c.ID)
+		l.Lock()
+		defer l.Unlock()
+		in, err = g.inboxes.GetInbox(ctx, c.ID)
 		if err != nil {
 			return nil, nil, err
 		}
-		sealed, err := g.cfg.Vault.Seal(priv, inboxAAD(c.ID, "key"))
-		if err != nil {
-			return nil, nil, err
+		if in == nil {
+			priv, _, err := identity.NewInboxKey()
+			if err != nil {
+				return nil, nil, err
+			}
+			sealed, err := g.cfg.Vault.Seal(priv, inboxAAD(c.ID, "key"))
+			if err != nil {
+				return nil, nil, err
+			}
+			in = &Inbox{ConnectionID: c.ID, SealedKey: sealed, UpdatedAt: g.cfg.Now()}
+			if err := g.inboxes.PutInbox(ctx, in); err != nil {
+				return nil, nil, err
+			}
+			return in, priv, nil
 		}
-		in = &Inbox{ConnectionID: c.ID, SealedKey: sealed, UpdatedAt: g.cfg.Now()}
-		if err := g.inboxes.PutInbox(ctx, in); err != nil {
-			return nil, nil, err
-		}
-		return in, priv, nil
 	}
 	priv, err := g.cfg.Vault.Open(in.SealedKey, inboxAAD(c.ID, "key"))
 	if err != nil {

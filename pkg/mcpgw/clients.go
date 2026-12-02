@@ -366,11 +366,33 @@ func isSafeTransport(c *http.Client) bool {
 	return ok
 }
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat           = netip.MustParsePrefix("100.64.0.0/10")
+	nat64WellKnown  = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local      = netip.MustParsePrefix("64:ff9b:1::/48")
+	nonPublicBlocks = []netip.Prefix{
+		netip.MustParsePrefix("0.0.0.0/8"),
+		netip.MustParsePrefix("192.0.0.0/24"),
+		netip.MustParsePrefix("198.18.0.0/15"),
+		netip.MustParsePrefix("240.0.0.0/4"),
+		netip.MustParsePrefix("::/96"),
+		netip.MustParsePrefix("100::/64"),
+		netip.MustParsePrefix("2002::/16"),
+	}
+)
 
 func publicAddr(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		cgnat.Contains(ip) || nat64WellKnown.Contains(ip) || nat64Local.Contains(ip) {
+		return false
+	}
+	for _, p := range nonPublicBlocks {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // doorbellAddr: a public address, or a tailnet one (100.64.0.0/10).

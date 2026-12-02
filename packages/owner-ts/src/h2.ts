@@ -61,6 +61,15 @@ export class H2Response {
   }
 }
 
+class PendingPing {
+  done: () => void;
+  fail: (e: Error) => void;
+  constructor(done: () => void, fail: (e: Error) => void) {
+    this.done = done;
+    this.fail = fail;
+  }
+}
+
 class Call {
   readonly id: number;
   readonly response: H2Response = new H2Response();
@@ -76,13 +85,17 @@ class Call {
     this.sendWindow = sendWindow;
   }
 
+  wake(): void {
+    const w = this.waiters;
+    this.waiters = [];
+    for (const x of w) x.done();
+  }
+
   fail(e: Error): void {
     this.finished = true;
     this.headersFailed(e);
     this.response.data.end(e);
-    const w = this.waiters;
-    this.waiters = [];
-    for (const x of w) x.done();
+    this.wake();
   }
 }
 
@@ -99,7 +112,7 @@ export class H2Client {
   private connWaiters: Waiting[] = [];
   private writing: Promise<void> = Promise.resolve();
   private ended: Error | null = null;
-  private pings: Map<number, Waiting> = new Map<number, Waiting>();
+  private pings: Map<number, PendingPing> = new Map<number, PendingPing>();
   private nextPing: number = 1;
   /** Called once when the connection ends (GOAWAY, a broken stream, close()). */
   onEnd: (why: Error) => void = (why: Error) => {};
@@ -137,6 +150,8 @@ export class H2Client {
    */
   async request(headers: Header[], body: Uint8Array): Promise<H2Response> {
     if (this.ended !== null) throw this.ended;
+    const block = hpackEncode(headers);
+    if (block.length > this.peerMaxFrame) throw new Error("h2: headers too large");
     const id = this.nextId;
     this.nextId += 2;
     const call = new Call(id, this.peerInitial);
@@ -145,33 +160,40 @@ export class H2Client {
       call.headersDone = done;
       call.headersFailed = fail;
     });
-    const block = hpackEncode(headers);
-    if (block.length > this.peerMaxFrame) throw new Error("h2: headers too large");
-    await this.send(concat([frameHeader(block.length, HEADERS, END_HEADERS | (body.length === 0 ? END_STREAM : 0), id), block]));
-    let at = 0;
-    while (at < body.length) {
-      if (call.finished) break;
-      const room = Math.min(call.sendWindow, this.peerWindow, this.peerMaxFrame);
-      if (room <= 0) {
-        await new Promise<void>((done: () => void) => {
-          const w = new Waiting(done);
-          call.waiters.push(w);
-          this.connWaiters.push(w);
-        });
-        continue;
+    got.catch(() => {});
+    try {
+      await this.send(concat([frameHeader(block.length, HEADERS, END_HEADERS | (body.length === 0 ? END_STREAM : 0), id), block]));
+      let at = 0;
+      while (at < body.length) {
+        if (call.finished) break;
+        const room = Math.min(call.sendWindow, this.peerWindow, this.peerMaxFrame);
+        if (room <= 0) {
+          await new Promise<void>((done: () => void) => {
+            const w = new Waiting(done);
+            call.waiters.push(w);
+            this.connWaiters.push(w);
+          });
+          continue;
+        }
+        const n = Math.min(room, body.length - at);
+        call.sendWindow -= n;
+        this.peerWindow -= n;
+        const last = at + n === body.length;
+        await this.send(concat([frameHeader(n, DATA, last ? END_STREAM : 0, id), body.subarray(at, at + n)]));
+        at += n;
       }
-      const n = Math.min(room, body.length - at);
-      call.sendWindow -= n;
-      this.peerWindow -= n;
-      const last = at + n === body.length;
-      await this.send(concat([frameHeader(n, DATA, last ? END_STREAM : 0, id), body.subarray(at, at + n)]));
-      at += n;
+    } catch (e) {
+      this.calls.delete(id);
+      const err = e instanceof Error ? e : new Error("h2: send failed");
+      call.fail(err);
+      throw err;
     }
     return got;
   }
 
   /** A round trip to the server, in milliseconds; rejects once timeoutMs pass without the answer. */
   ping(timeoutMs: number): Promise<number> {
+    if (this.ended !== null) return Promise.reject(this.ended);
     const n = this.nextPing++;
     const start = Date.now();
     const opaque = new Uint8Array(8);
@@ -181,12 +203,16 @@ export class H2Client {
         this.pings.delete(n);
         fail(new Error("h2: ping timed out"));
       }, timeoutMs);
-      this.pings.set(n, new Waiting(() => {
+      this.pings.set(n, new PendingPing(() => {
         clearTimeout(timer);
         done(Date.now() - start);
+      }, (e: Error) => {
+        clearTimeout(timer);
+        fail(e);
       }));
       this.send(concat([frameHeader(8, PING, 0, 0), opaque])).catch((e: Error) => {
         clearTimeout(timer);
+        this.pings.delete(n);
         fail(e);
       });
     });
@@ -205,19 +231,31 @@ export class H2Client {
 
   close(): void {
     if (this.ended !== null) return;
-    void this.send(concat([frameHeader(8, GOAWAY, 0, 0), new Uint8Array(8)])).catch(() => {});
-    this.finish(new Error("h2: connection closed"));
+    const goaway = concat([frameHeader(8, GOAWAY, 0, 0), new Uint8Array(8)]);
+    const next = this.writing.then(async () => {
+      try {
+        await this.output.write(goaway);
+      } catch (e) {
+        // ignore write failure while closing
+      } finally {
+        this.output.close();
+      }
+    });
+    this.writing = next.catch(() => {});
+    this.finish(new Error("h2: connection closed"), false);
   }
 
-  private finish(why: Error): void {
+  private finish(why: Error, closeOutput: boolean = true): void {
     if (this.ended !== null) return;
     this.ended = why;
     this.calls.forEach((c: Call) => { c.fail(why); });
     this.calls.clear();
+    this.pings.forEach((p: PendingPing) => { p.fail(why); });
+    this.pings.clear();
     const w = this.connWaiters;
     this.connWaiters = [];
     for (const x of w) x.done();
-    this.output.close();
+    if (closeOutput) this.output.close();
     this.onEnd(why);
   }
 
@@ -241,28 +279,46 @@ export class H2Client {
         const id = u32(h, 5) & 0x7fffffff;
         let payload = length > 0 ? await this.input.read(length) : new Uint8Array(0);
         if ((type === DATA || type === HEADERS) && (flags & PADDED) !== 0) {
+          if (payload.length === 0) throw new Error("h2: empty padded frame");
           const pad = payload[0];
+          if (1 + pad > payload.length) throw new Error("h2: invalid padding");
           payload = payload.subarray(1, payload.length - pad);
         }
-        if (type === HEADERS && (flags & PRIORITY) !== 0) payload = payload.subarray(5);
+        if (type === HEADERS && (flags & PRIORITY) !== 0) {
+          if (payload.length < 5) throw new Error("h2: truncated priority");
+          payload = payload.subarray(5);
+        }
+        if (blockId !== 0 && (type !== CONTINUATION || id !== blockId)) {
+          throw new Error("h2: expected CONTINUATION");
+        }
         switch (type) {
           case SETTINGS:
-            if ((flags & ACK) === 0) {
+            if (id !== 0) throw new Error("h2: SETTINGS on non-zero stream");
+            if ((flags & ACK) !== 0) {
+              if (payload.length !== 0) throw new Error("h2: SETTINGS ACK with payload");
+            } else {
+              if (payload.length % 6 !== 0) throw new Error("h2: invalid SETTINGS length");
               for (let i = 0; i + 6 <= payload.length; i += 6) {
                 const key = (payload[i] << 8) | payload[i + 1];
                 const v = u32(payload, i + 2);
                 if (key === 4) {
+                  if (v > 0x7fffffff) throw new Error("h2: invalid INITIAL_WINDOW_SIZE");
                   const delta = v - this.peerInitial;
                   this.peerInitial = v;
                   this.calls.forEach((c: Call) => { c.sendWindow += delta; });
-                } else if (key === 5) this.peerMaxFrame = v;
+                } else if (key === 5) {
+                  if (v < 16384 || v > 16777215) throw new Error("h2: invalid MAX_FRAME_SIZE");
+                  this.peerMaxFrame = v;
+                }
               }
-              await this.send(frameHeader(0, SETTINGS, ACK, 0));
+              void this.send(frameHeader(0, SETTINGS, ACK, 0)).catch(() => {});
               this.grantedConnection(0);
             }
             break;
           case PING:
-            if ((flags & ACK) === 0) await this.send(concat([frameHeader(8, PING, ACK, 0), payload]));
+            if (id !== 0) throw new Error("h2: PING on non-zero stream");
+            if (payload.length !== 8) throw new Error("h2: invalid PING length");
+            if ((flags & ACK) === 0) void this.send(concat([frameHeader(8, PING, ACK, 0), payload])).catch(() => {});
             else {
               const n = u32(payload, 4);
               const p = this.pings.get(n);
@@ -273,23 +329,27 @@ export class H2Client {
             }
             break;
           case WINDOW_UPDATE: {
+            if (payload.length !== 4) throw new Error("h2: invalid WINDOW_UPDATE length");
             const n = u32(payload, 0) & 0x7fffffff;
+            if (n === 0) throw new Error("h2: zero WINDOW_UPDATE");
             if (id === 0) this.grantedConnection(n);
             else {
               const c = this.calls.get(id);
               if (c !== undefined) {
                 c.sendWindow += n;
-                const w = c.waiters;
-                c.waiters = [];
-                for (const x of w) x.done();
+                c.wake();
               }
             }
             break;
           }
           case GOAWAY:
+            if (id !== 0) throw new Error("h2: GOAWAY on non-zero stream");
+            if (payload.length < 8) throw new Error("h2: invalid GOAWAY length");
             this.finish(new Error("h2: the server went away (error " + u32(payload, 4) + ")"));
             return;
           case RST_STREAM: {
+            if (id === 0) throw new Error("h2: RST_STREAM on stream 0");
+            if (payload.length !== 4) throw new Error("h2: invalid RST_STREAM length");
             const c = this.calls.get(id);
             if (c !== undefined) {
               this.calls.delete(id);
@@ -301,21 +361,27 @@ export class H2Client {
             throw new Error("h2: a push the client did not allow");
           case HEADERS:
           case CONTINUATION:
+            if (id === 0) throw new Error("h2: header frame on stream 0");
             if (type === HEADERS) {
               block = [payload];
               blockId = id;
               blockEnd = (flags & END_STREAM) !== 0;
             } else {
-              if (id !== blockId) throw new Error("h2: CONTINUATION of another stream");
+              if (blockId === 0 || id !== blockId) throw new Error("h2: CONTINUATION of another stream");
               block.push(payload);
             }
             if ((flags & END_HEADERS) !== 0) {
               const headers = this.hpack.decode(concat(block));
+              const hdrId = blockId;
+              const hdrEnd = blockEnd;
               block = [];
-              this.headers(blockId, headers, blockEnd);
+              blockId = 0;
+              blockEnd = false;
+              this.headers(hdrId, headers, hdrEnd);
             }
             break;
           case DATA: {
+            if (id === 0) throw new Error("h2: DATA on stream 0");
             const c = this.calls.get(id);
             if (length > 0) {
               // Read at once into the call's queue: the windows grow back at once.
@@ -324,7 +390,7 @@ export class H2Client {
                 grant.push(frameHeader(4, WINDOW_UPDATE, 0, id));
                 grant.push(u32bytes(length));
               }
-              await this.send(concat(grant));
+              void this.send(concat(grant)).catch(() => {});
             }
             if (c !== undefined) {
               c.response.data.push(payload);
@@ -361,6 +427,7 @@ export class H2Client {
     this.calls.delete(id);
     c.finished = true;
     c.response.data.end(new Error("EOF"));
+    c.wake();
   }
 }
 

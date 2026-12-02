@@ -54,10 +54,58 @@ fun Onboarding(model: AppModel, snackbar: SnackbarHostState) {
             Text("Aide", style = MaterialTheme.typography.displaySmall)
             if (world.status.removed) {
                 Text(t("This phone was signed out by another of your devices. Log in again to use it.", "这台手机已被你的另一台设备登出。重新登录即可继续使用。"), color = MaterialTheme.colorScheme.error)
+                Start(model)
+            } else if (world.status.initialized && world.status.signedOut) {
+                SignedOutPanel(model, world.status.account)
+            } else {
+                Start(model)
             }
-            Start(model)
         }
     }
+}
+
+@Composable
+private fun SignedOutPanel(model: AppModel, account: String) {
+    val scope = rememberCoroutineScope()
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    Text(t("Signed out", "已退出登录"), style = MaterialTheme.typography.headlineSmall)
+    Text(
+        if (account.isNotEmpty()) {
+            t("You signed out of $account on this phone. Sign in again to reconnect.", "你已在这台手机上退出账号 $account，重新登录即可恢复连接。")
+        } else {
+            t("You signed out on this phone. Sign in again to reconnect.", "你已在这台手机上退出登录，重新登录即可恢复连接。")
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    FilledButton(
+        large = true,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                error = model.signIn()
+                busy = false
+            }
+        },
+    ) { Text(t("Sign In Again", "重新登录")) }
+    if (busy) ActivityIndicator(size = 24.dp)
+    PlainButton(
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                error = model.addProfile()
+                busy = false
+            }
+        },
+    ) { Text(t("Use another account…", "使用其他账号…")) }
 }
 
 /** What a new password needs (relay.CheckNewLogin), under its field. */

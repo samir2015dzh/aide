@@ -5,7 +5,7 @@ package cli
 import (
 	"os"
 	"os/exec"
-	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -19,8 +19,9 @@ func processAlive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 // detach makes cmd outlive this process: a session of its own.
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
-// hookCommand is how an agent's hook names this program.
-func hookCommand(exe string) string { return strconv.Quote(exe) }
+// hookCommand is how an agent's hook names this program, POSIX single-quoted
+// so $, backticks, and whitespace in the executable path are never expanded.
+func hookCommand(exe, _ string) string { return "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'" }
 
 // othersCanRead reports whether a file's mode lets other users read it.
 func othersCanRead(fi os.FileInfo) bool { return fi.Mode().Perm()&0o077 != 0 }

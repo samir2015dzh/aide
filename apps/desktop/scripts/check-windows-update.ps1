@@ -58,7 +58,7 @@ try {
 
   Write-Host "> waiting for the app to start $Version by itself"
   Wait "the app at $Version" 180 { Get-CimInstance Win32_Process -Filter "Name='Aide.exe'" | Where-Object { $_.ExecutablePath -like "*\app-$Version\*" } }
-  Wait "its programs" 60 { (& (Join-Path $bin "aide.exe") version) -eq $Version -and (& (Join-Path $bin "aide.exe") version) -eq $Version }
+  Wait "its programs" 60 { (& (Join-Path $bin "aide.exe") version) -eq $Version -and (& (Join-Path $bin "aided.exe") version) -eq $Version }
   # Not busy, the app restarts aided 30 s after seeing its older version.
   Wait "aided restarted" 120 { $now = Daemons; $now.Count -gt 0 -and -not ($now | Where-Object { $before -contains $_ }) }
   Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(Aide|aidedw)\.exe$' } | Format-Table ProcessId, ExecutablePath -Wrap

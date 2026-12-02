@@ -64,7 +64,7 @@ export struct MachinesView {
           .margin({ left: PAD, right: PAD, top: 8 })
           .borderRadius(CARD_RADIUS)
           .backgroundColor($r('app.color.surface_card'))
-        }, (m: Machine) => m.machineId + ':' + m.online + ':' + (m.status === null ? 0 : m.status.runningSessions))
+        }, (m: Machine) => m.machineId + ':' + m.online + ':' + m.version + ':' + (m.status === null ? 'none' : m.status.runningSessions + ':' + m.status.agents.map((a: AgentStatus) => a.name + (a.available ? '1' : '0') + (a.loggedIn ? '1' : '0')).join(',')))
       }.padding({ bottom: 16 })
     }
     .width('100%').height('100%').align(Alignment.Top)

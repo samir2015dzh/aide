@@ -78,16 +78,34 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 	// What it says, as drafts while "prompting" (held lines are none here).
 	var said strings.Builder
 	var saidMu sync.Mutex
+	var lastChunk time.Time
+	var eventsClosed bool
 	go func() {
+		record := func(e provider.Event) {
+			if e.Kind == provider.EventAgentDraft || e.Kind == provider.EventAgentMessage {
+				saidMu.Lock()
+				said.WriteString(e.Text)
+				lastChunk = time.Now()
+				saidMu.Unlock()
+			}
+		}
 		for {
 			select {
-			case e := <-s.events:
-				if e.Kind == provider.EventAgentDraft || e.Kind == provider.EventAgentMessage {
+			case e, ok := <-s.events:
+				if !ok {
 					saidMu.Lock()
-					said.WriteString(e.Text)
+					eventsClosed = true
 					saidMu.Unlock()
+					return
 				}
+				record(e)
 			case <-proc.Done():
+				for e := range s.events {
+					record(e)
+				}
+				saidMu.Lock()
+				eventsClosed = true
+				saidMu.Unlock()
 				return
 			}
 		}
@@ -164,13 +182,18 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 		"prompt": []any{map[string]any{"type": "text", "text": "/usage"}}}); err != nil {
 		return failed(rpcWhy(err))
 	}
-	// Its updates come before its answer; what is still in flight, shortly.
+	// Its updates come before its answer; drain in-flight chunks and wait
+	// briefly for multi-chunk output to go quiet so we never truncate after
+	// the first newline of the quota section.
 	deadline := time.Now().Add(time.Second)
 	for {
 		saidMu.Lock()
 		text := said.String()
+		quiet := !lastChunk.IsZero() && time.Since(lastChunk) >= 100*time.Millisecond
+		closed := eventsClosed
 		saidMu.Unlock()
-		if strings.Contains(text, "### Quota Limits") && strings.Count(text[strings.Index(text, "### Quota Limits"):], "\n") > 0 || time.Now().After(deadline) {
+		hasQuota := strings.Contains(text, "### Quota Limits")
+		if (hasQuota && quiet && len(s.events) == 0) || (closed && len(s.events) == 0) || time.Now().After(deadline) {
 			windows, why, none := parseAgyUsage(text)
 			u.Windows = windows
 			switch {

@@ -6,7 +6,7 @@ import { AgentStatus } from '../core/gen/machine';
 import { model, WORLD_KEY } from '../model/AppModel';
 import { World } from '../model/World';
 import { agentTitle, t } from '../model/Words';
-import { BODY, PAD, PageTitle, RADIUS, SMALL } from './Style';
+import { BODY, openDetail, PAD, PageTitle, RADIUS, SMALL } from './Style';
 
 function world(tick: number): World {
   return model.world;
@@ -14,15 +14,34 @@ function world(tick: number): World {
 
 @Component
 export struct NewTaskView {
-  @StorageProp(WORLD_KEY) tick: number = 0;
+  @StorageProp(WORLD_KEY) @Watch('onWorldChange') tick: number = 0;
   @Consume('stack') stack: NavPathStack;
   @Consume('tab') tab: number;
+  @Consume('selected') selected: string;
   @State machineId: string = '';
   @State projectId: string = '';
   @State agent: string = '';
   @State prompt: string = '';
   @State busy: boolean = false;
   @State failure: string = '';
+
+  onWorldChange(): void {
+    const ms = this.machines();
+    if (this.machineId !== '' && ms.find((m: Machine) => m.machineId === this.machineId) === undefined) {
+      this.machineId = '';
+      this.projectId = '';
+      this.agent = '';
+      return;
+    }
+    if (this.projectId !== '' && this.projects().find((p: Project) => p.projectId === this.projectId) === undefined) {
+      this.projectId = '';
+      this.agent = '';
+      return;
+    }
+    if (this.agent !== '' && this.agents().indexOf(this.agent) < 0) {
+      this.agent = '';
+    }
+  }
 
   private machines(): Machine[] {
     return world(this.tick).machines.filter((m: Machine) => m.online);
@@ -41,7 +60,15 @@ export struct NewTaskView {
       .map((a: AgentStatus) => a.name);
   }
 
+  private canStart(): boolean {
+    if (this.busy || this.machineId === '' || this.projectId === '' || this.agent === '' || this.prompt.trim() === '') return false;
+    if (this.machines().find((m: Machine) => m.machineId === this.machineId) === undefined) return false;
+    if (this.projects().find((p: Project) => p.projectId === this.projectId) === undefined) return false;
+    return this.agents().indexOf(this.agent) >= 0;
+  }
+
   private async start(): Promise<void> {
+    if (!this.canStart()) return;
     this.busy = true;
     const r = await model.startTask(this.machineId, this.projectId, this.agent, this.prompt.trim());
     this.busy = false;
@@ -49,19 +76,9 @@ export struct NewTaskView {
     if (r.ok() && r.sessionId !== '') {
       this.prompt = '';
       this.tab = 0;
-      this.stack.pushPathByName('session:' + r.sessionId, null);
+      this.selected = r.sessionId;
+      openDetail(this.stack, 'session:' + r.sessionId);
     }
-  }
-
-  @Builder
-  choice(label: string, on: boolean, pick: () => void) {
-    Text(label).fontSize(SMALL).fontWeight(on ? FontWeight.Medium : FontWeight.Normal)
-      .padding({ left: 12, right: 12, top: 8, bottom: 8 }).borderRadius(16)
-      .fontColor(on ? $r('app.color.accent_on_subtle') : $r('app.color.text_1'))
-      .backgroundColor(on ? $r('app.color.accent_subtle') : $r('app.color.surface_card'))
-      .border({ width: 1, color: on ? $r('app.color.accent') : $r('app.color.control_border') })
-      .margin({ right: 8, bottom: 8 })
-      .onClick(pick)
   }
 
   @Builder
@@ -80,22 +97,36 @@ export struct NewTaskView {
           }
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(this.machines(), (m: Machine) => {
-              this.choice(m.machineName, m.machineId === this.machineId, () => {
-                this.machineId = m.machineId;
-                this.projectId = '';
-                this.agent = '';
-              })
-            }, (m: Machine) => m.machineId)
+              Text(m.machineName).fontSize(SMALL)
+                .fontWeight(m.machineId === this.machineId ? FontWeight.Medium : FontWeight.Normal)
+                .padding({ left: 12, right: 12, top: 8, bottom: 8 }).borderRadius(16)
+                .fontColor(m.machineId === this.machineId ? $r('app.color.accent_on_subtle') : $r('app.color.text_1'))
+                .backgroundColor(m.machineId === this.machineId ? $r('app.color.accent_subtle') : $r('app.color.surface_card'))
+                .border({ width: 1, color: m.machineId === this.machineId ? $r('app.color.accent') : $r('app.color.control_border') })
+                .margin({ right: 8, bottom: 8 })
+                .onClick(() => {
+                  this.machineId = m.machineId;
+                  this.projectId = '';
+                  this.agent = '';
+                })
+            }, (m: Machine) => m.machineId + ':' + m.machineName + ':' + (m.machineId === this.machineId ? '1' : '0'))
           }
           if (this.machineId !== '') {
             this.label(t('Project', '项目'))
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(this.projects(), (p: Project) => {
-                this.choice(world(this.tick).projectTitle(p.machineId, p.projectId), p.projectId === this.projectId, () => {
-                  this.projectId = p.projectId;
-                  this.agent = '';
-                })
-              }, (p: Project) => p.projectId)
+                Text(world(this.tick).projectTitle(p.machineId, p.projectId)).fontSize(SMALL)
+                  .fontWeight(p.projectId === this.projectId ? FontWeight.Medium : FontWeight.Normal)
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 }).borderRadius(16)
+                  .fontColor(p.projectId === this.projectId ? $r('app.color.accent_on_subtle') : $r('app.color.text_1'))
+                  .backgroundColor(p.projectId === this.projectId ? $r('app.color.accent_subtle') : $r('app.color.surface_card'))
+                  .border({ width: 1, color: p.projectId === this.projectId ? $r('app.color.accent') : $r('app.color.control_border') })
+                  .margin({ right: 8, bottom: 8 })
+                  .onClick(() => {
+                    this.projectId = p.projectId;
+                    this.agent = '';
+                  })
+              }, (p: Project) => p.machineId + '/' + p.projectId + ':' + p.name + ':' + (p.projectId === this.projectId ? '1' : '0'))
             }
           }
           if (this.projectId !== '') {
@@ -106,8 +137,15 @@ export struct NewTaskView {
             }
             Flex({ wrap: FlexWrap.Wrap }) {
               ForEach(this.agents(), (a: string) => {
-                this.choice(agentTitle(a), a === this.agent, () => { this.agent = a; })
-              }, (a: string) => a)
+                Text(agentTitle(a)).fontSize(SMALL)
+                  .fontWeight(a === this.agent ? FontWeight.Medium : FontWeight.Normal)
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 }).borderRadius(16)
+                  .fontColor(a === this.agent ? $r('app.color.accent_on_subtle') : $r('app.color.text_1'))
+                  .backgroundColor(a === this.agent ? $r('app.color.accent_subtle') : $r('app.color.surface_card'))
+                  .border({ width: 1, color: a === this.agent ? $r('app.color.accent') : $r('app.color.control_border') })
+                  .margin({ right: 8, bottom: 8 })
+                  .onClick(() => { this.agent = a; })
+              }, (a: string) => a + ':' + (a === this.agent ? '1' : '0'))
             }
           }
           this.label(t('What to do', '要做的事'))
@@ -120,7 +158,7 @@ export struct NewTaskView {
           Button(this.busy ? t('Starting…', '开始中…') : t('Start', '开始'))
             .width('100%').height(44).margin({ top: 16 })
             .backgroundColor($r('app.color.accent')).fontColor($r('app.color.text_on_accent'))
-            .enabled(!this.busy && this.machineId !== '' && this.projectId !== '' && this.agent !== '' && this.prompt.trim() !== '')
+            .enabled(this.canStart())
             .onClick(() => { void this.start(); })
         }.padding({ left: PAD, right: PAD, bottom: 24 })
       }

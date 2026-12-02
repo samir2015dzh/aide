@@ -2,7 +2,7 @@ import { Connect } from "./firstrun/Connect";
 import { FirstTask } from "./firstrun/FirstTask";
 import { Prepare } from "./firstrun/Prepare";
 import { useProgress } from "./firstrun/progress";
-import { Removed, SignIn } from "./firstrun/SignIn";
+import { Removed, SignedOut, SignIn } from "./firstrun/SignIn";
 import { useStore } from "./store";
 
 /**
@@ -14,6 +14,7 @@ export function FirstRun() {
   const st = useStore();
   const progress = useProgress();
   if (st.status?.removed) return <Removed />;
+  if (st.status?.initialized && st.status?.signedOut) return <SignedOut />;
   if (!st.status?.initialized) return <SignIn />;
   if (progress?.step === "prepare") return <Prepare />;
   if (progress?.step === "agent") return <Connect />;

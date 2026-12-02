@@ -59,22 +59,33 @@ func (s *machineService) ReadDSHSession(ctx context.Context, req *machinev1.Read
 }
 
 // dshVisible is whether p may read a DSH session that works in cwd; nil
-// when it may read none. The owner reads every one. No DSH session is an
-// agent's own, so an agent reads them only with a grant that lets it see
-// sessions it did not start (TASK_VISIBILITY_ALL), and as it sees those:
-// in the projects its grant covers (a session whose folder is one of
-// theirs, or in one), anywhere with all of them. The grant covers this
-// machine, or the agent could not call it.
+// when it may read none.
 func (n *Machine) dshVisible(p *Principal) (func(cwd string) bool, error) {
+	return n.externalVisible(p, "deepseek")
+}
+
+// externalVisible is whether p may read an external session of agent (DSH or
+// Claude Code) that works in cwd; nil when it may read none. The owner reads
+// every one. No external session is an agent's own, so an agent reads them
+// only with a grant that lets it see sessions it did not start
+// (TASK_VISIBILITY_ALL), allows agent, and covers the session's project.
+func (n *Machine) externalVisible(p *Principal, agent string) (func(cwd string) bool, error) {
 	if p.Kind == PrincipalOwner {
 		return func(string) bool { return true }, nil
 	}
 	g := p.Grant
-	if p.Kind != PrincipalClient || g.GetTaskVisibility() != identityv1.TaskVisibility_TASK_VISIBILITY_ALL {
+	if p.Kind != PrincipalClient || g.GetTaskVisibility() != identityv1.TaskVisibility_TASK_VISIBILITY_ALL || !identity.Allows(g.Agents, agent) {
 		return nil, nil
 	}
 	if slices.Contains(g.ProjectIds, "*") {
-		return func(string) bool { return true }, nil
+		var denyRoots []string
+		if proj, err := n.st.Project(aideBridgeProject); err == nil && proj != nil && proj.Path != "" {
+			denyRoots = withReal(proj.Path)
+		}
+		if len(denyRoots) == 0 {
+			return func(string) bool { return true }, nil
+		}
+		return func(cwd string) bool { return !within(denyRoots, cwd) }, nil
 	}
 	projects, err := n.st.Projects()
 	if err != nil {
@@ -82,6 +93,9 @@ func (n *Machine) dshVisible(p *Principal) (func(cwd string) bool, error) {
 	}
 	var roots []string
 	for _, pr := range projects {
+		if pr.ID == aideBridgeProject {
+			continue
+		}
 		if identity.Allows(g.ProjectIds, pr.ID) {
 			roots = append(roots, withReal(pr.Path)...)
 		}
@@ -138,11 +152,20 @@ func withReal(dir string) []string {
 	return out
 }
 
-// within: cwd is one of roots, or in one.
+// within: cwd (once symlinks are resolved when it exists) is one of roots, or in one.
 func within(roots []string, cwd string) bool {
+	if cwd == "" {
+		return false
+	}
+	check := cwd
+	if real, err := filepath.EvalSymlinks(cwd); err == nil {
+		check = real
+	} else {
+		check = filepath.Clean(cwd)
+	}
 	return slices.ContainsFunc(roots, func(root string) bool {
-		rel, err := filepath.Rel(root, cwd)
-		return cwd != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+		rel, err := filepath.Rel(root, check)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 	})
 }
 

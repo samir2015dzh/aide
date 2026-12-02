@@ -39,6 +39,12 @@ for os in linux; do
   done
 done
 for arch in arm64 amd64; do
+  for cmd in aided aide; do
+    need "$cmd-darwin-$arch"
+    grep -q "  $cmd-darwin-$arch\$" "$DIR/checksums.txt" || fail "$cmd-darwin-$arch is not in checksums.txt"
+  done
+done
+for arch in arm64 amd64; do
   for cmd in aided aidedw aide; do
     need "$cmd-windows-$arch.exe"
     grep -q "  $cmd-windows-$arch.exe\$" "$DIR/checksums.txt" || fail "$cmd-windows-$arch.exe is not in checksums.txt"
@@ -69,6 +75,8 @@ for arch in arm64 x64; do
   need "Aide-macos-$arch.dmg"
   need "Aide-macos-$arch.zip"
   need "RELEASES-darwin-$arch.json"
+  need "RELEASES-darwin-$arch.json.sig"
+  openssl dgst -sha256 -verify "$PUB" -signature "$feed.sig" "$feed" >/dev/null 2>&1 || fail "RELEASES-darwin-$arch.json is not signed by the release key"
   grep -q "\"currentRelease\": \"$VERSION\"" "$feed" || fail "RELEASES-darwin-$arch.json is not for $VERSION"
   grep -q "/releases/download/v$VERSION/Aide-macos-$arch.zip\"" "$feed" || fail "RELEASES-darwin-$arch.json names another zip"
 done

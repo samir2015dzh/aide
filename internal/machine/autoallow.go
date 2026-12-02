@@ -37,6 +37,7 @@ type sessionMeta struct {
 	WarmupOutputTokens   uint64    `json:"warmup_output_tokens,omitempty"`
 	AutoWarmupsThisTurn  uint32    `json:"auto_warmups_this_turn,omitempty"`
 	ColdMissTripped      bool      `json:"cold_miss_tripped,omitempty"`
+	TurnEpoch            uint32    `json:"turn_epoch,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {

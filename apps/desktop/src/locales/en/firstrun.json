@@ -40,6 +40,13 @@
     "bodyMachine": "It was removed from your machines, or your account was reset. It no longer accepts tasks. Log in again to use it.",
     "setUp": "Log In Again"
   },
+  "signedOut": {
+    "title": "Signed Out",
+    "body": "You signed out on this computer. Sign in again to reconnect.",
+    "bodyAccount": "You signed out of {{account}} on this computer. Sign in again to reconnect.",
+    "signIn": "Sign In Again",
+    "otherAccount": "Use Another Account…"
+  },
   "machineOnly": {
     "upgrade": "Make This Computer One of Your Devices Too…",
     "leave": "Leave Your Aide…",

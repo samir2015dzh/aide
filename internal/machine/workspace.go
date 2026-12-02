@@ -823,7 +823,17 @@ func (w *Workspace) Remove(ctx context.Context, repo, sessionID string) error {
 	b, err := os.ReadFile(filepath.Join(wt, ".git"))
 	admin := filepath.FromSlash(strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))) // git writes / on Windows too
 	common, cerr := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
-	if err != nil || cerr != nil || !strings.HasPrefix(admin, filepath.Join(common, "worktrees")+string(filepath.Separator)) {
+	safeAdmin := ""
+	if err == nil && cerr == nil && filepath.IsAbs(admin) {
+		if realAdmin, aerr := filepath.EvalSymlinks(filepath.Clean(admin)); aerr == nil {
+			wtMeta := filepath.Join(common, "worktrees")
+			if rel, rerr := filepath.Rel(wtMeta, realAdmin); rerr == nil && rel != "" && rel != "." && rel != ".." &&
+				!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+				safeAdmin = realAdmin
+			}
+		}
+	}
+	if safeAdmin == "" {
 		unlock := w.lock(repo)
 		defer unlock()
 		_, err := git(ctx, repo, "worktree", "remove", "--force", filepath.ToSlash(wt)) // see moveWorktree
@@ -832,7 +842,7 @@ func (w *Workspace) Remove(ctx context.Context, repo, sessionID string) error {
 	if err := os.RemoveAll(wt); err != nil {
 		return err
 	}
-	return os.RemoveAll(admin)
+	return os.RemoveAll(safeAdmin)
 }
 
 // Unsaved lists what the session's worktree holds that its last snapshot

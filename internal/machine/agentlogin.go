@@ -54,7 +54,7 @@ type agentLogin struct {
 
 func (n *Machine) loginOfLocked(name string) *machinev1.AgentLogin {
 	if l := n.logins[name]; l != nil {
-		return l.st
+		return cloneLogin(l.st)
 	}
 	return nil
 }
@@ -100,14 +100,18 @@ func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code stri
 			st.CodeSent = true
 			cur.st = st
 		}
-		return cur.st, nil
+		return cloneLogin(cur.st), nil
 	}
 	if cancel || given != "" {
+		var st *machinev1.AgentLogin
+		if cur != nil {
+			st = cloneLogin(cur.st)
+		}
 		n.mu.Unlock()
 		if given != "" {
 			return nil, reason.New(connect.CodeFailedPrecondition, "login_not_waiting", "no sign-in of Claude Code is under way here")
 		}
-		return cur.GetSt(), nil
+		return st, nil
 	}
 	p, _ := n.provider(name).(*claude.Provider)
 	n.mu.Unlock()
@@ -162,7 +166,16 @@ func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code stri
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("could not start Claude Code's sign-in: %w", err))
 	}
 	n.mu.Lock()
+	if cur := n.logins[name]; cur != nil && cur.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
+		st := cloneLogin(cur.st)
+		n.mu.Unlock()
+		stop()
+		stdin.Close()
+		go wait()
+		return st, nil
+	}
 	n.logins[name] = l
+	ret := cloneLogin(l.st)
 	n.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "agent.login", Subject: "owner", Decision: "allow", Detail: name})
 	noURL := false
@@ -223,10 +236,13 @@ func (n *Machine) StartAgentLoginTo(name, account string, cancel bool, code stri
 		l.st = st
 		n.mu.Unlock()
 	}()
-	return l.st, nil
+	return ret, nil
 }
 
 func cloneLogin(l *machinev1.AgentLogin) *machinev1.AgentLogin {
+	if l == nil {
+		return nil
+	}
 	return &machinev1.AgentLogin{State: l.State, Detail: l.Detail, StartedAt: l.StartedAt, EndedAt: l.EndedAt, Url: l.Url, CodeSent: l.CodeSent, NoCode: l.NoCode, Account: l.Account}
 }
 
@@ -255,14 +271,18 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 		if cancel {
 			cur.cancel()
 		}
-		return cur.st, nil
+		return cloneLogin(cur.st), nil
 	}
 	if cancel || given != "" {
+		var st *machinev1.AgentLogin
+		if cur != nil {
+			st = cloneLogin(cur.st)
+		}
 		n.mu.Unlock()
 		if given != "" {
 			return nil, reason.New(connect.CodeFailedPrecondition, "login_not_waiting", "no sign-in of "+name+" is under way here")
 		}
-		return cur.GetSt(), nil
+		return st, nil
 	}
 	p, _ := n.provider(name).(acpLogin)
 	installed := n.infos[name].Available
@@ -294,7 +314,15 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 		})
 	}}
 	n.mu.Lock()
+	if cur := n.logins[name]; cur != nil && cur.st.State == machinev1.AgentLoginState_AGENT_LOGIN_STATE_WAITING {
+		st := cloneLogin(cur.st)
+		n.mu.Unlock()
+		stop()
+		release()
+		return st, nil
+	}
 	n.logins[name] = l
+	ret := cloneLogin(l.st)
 	n.mu.Unlock()
 	n.audit.Log(AuditRecord{Kind: "agent.login", Subject: "owner", Decision: "allow", Detail: name})
 	go func() {
@@ -339,7 +367,7 @@ func (n *Machine) startACPLogin(name, account string, cancel bool, given string)
 		l.st = st
 		n.mu.Unlock()
 	}()
-	return l.st, nil
+	return ret, nil
 }
 
 // GetSt is the state of a sign-in, nil for none.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Wake, WakeProblem, WakeRequest } from "@aide/proto/local";
 import { i18n } from "../../shared/i18n";
@@ -13,32 +13,46 @@ export const noDoorbells: Doorbells = { requests: [], wakes: [] };
 
 /** How often the window asks again: a request lasts 30 minutes, and a ring that fails shows within a minute. */
 const every = 20_000;
+/** How long to back off after Unimplemented before trying again (unless the daemon reconnects or upgrades sooner). */
+const unimplementedBackoff = 5 * 60_000;
 
 /**
  * The owner's doorbell requests and doorbells, read now, every 20 s while on, and again once a sheet closes (it may
- * have set one up). A relay that keeps none (no MCP gateway) answers Unimplemented: none, not asked again.
+ * have set one up). An Unimplemented answer backs off and retries once the daemon reconnects or changes version.
  */
-export function useDoorbells(on: boolean, sheetOpen: boolean): Doorbells {
+export function useDoorbells(on: boolean, sheetOpen: boolean, version = ""): Doorbells {
   const [d, setD] = useState<Doorbells>(noDoorbells);
-  const [kept, setKept] = useState(true);
+  const retryAt = useRef(0);
   useEffect(() => {
-    if (!on || !kept || sheetOpen) return;
+    retryAt.current = 0;
+  }, [on, version]);
+  useEffect(() => {
+    if (!on || sheetOpen) return;
     let live = true;
-    const read = () =>
-      Promise.all([local.listWakeRequests({}), local.listWakes({ clientId: "" })]).then(
-        ([r, w]) => live && setD({ requests: r.requests, wakes: w.wakes }),
+    const read = () => {
+      if (retryAt.current > Date.now()) return;
+      void Promise.all([local.listWakeRequests({}), local.listWakes({ clientId: "" })]).then(
+        ([r, w]) => {
+          if (!live) return;
+          retryAt.current = 0;
+          setD({ requests: r.requests, wakes: w.wakes });
+        },
         (e) => {
-          if (live && ConnectError.from(e).code === Code.Unimplemented) setKept(false);
+          if (live && ConnectError.from(e).code === Code.Unimplemented) {
+            retryAt.current = Date.now() + unimplementedBackoff;
+            setD(noDoorbells);
+          }
         },
       );
+    };
     read();
     const t = setInterval(read, every);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [on, kept, sheetOpen]);
-  return kept ? d : noDoorbells;
+  }, [on, sheetOpen, version]);
+  return d;
 }
 
 /**

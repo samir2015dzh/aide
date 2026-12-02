@@ -211,7 +211,16 @@ internal fun ClaudeLogin(model: AppModel, m: Machine) {
         if (login.url.isNotEmpty()) {
             Text(login.url, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.semantics { contentDescription = t("Sign-in address", "登录地址") })
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { uri.openUri(login.url) }) { Text(t("Open the sign-in address", "打开登录地址")) }
+                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+                    val scheme = runCatching { android.net.Uri.parse(login.url).scheme?.lowercase() }.getOrNull()
+                    if (scheme == "http" || scheme == "https") {
+                        runCatching { uri.openUri(login.url) }.onFailure {
+                            model.say(t("Couldn't open the sign-in address in a browser.", "无法在浏览器中打开登录地址。"))
+                        }
+                    } else {
+                        model.say(t("Refused to open an unsupported link scheme.", "已拒绝打开不受支持的链接协议。"))
+                    }
+                }) { Text(t("Open the sign-in address", "打开登录地址")) }
                 PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url)) }) { Text(t("Copy address", "复制地址")) }
             }
             if (!login.codeSent) {

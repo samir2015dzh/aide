@@ -19,6 +19,7 @@ export struct LoginView {
   }
 
   async go(): Promise<void> {
+    if (this.busy) return;
     this.busy = true;
     this.failure = '';
     this.failure = await model.logIn(this.server, this.account, this.password, this.setupCode);

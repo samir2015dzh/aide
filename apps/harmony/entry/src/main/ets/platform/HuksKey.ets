@@ -2,11 +2,13 @@
 // ECDSA P-256 over SHA-256, never exported. Its public half is exported as SPKI DER; it signs in HUKS, with DER
 // signatures, as the Go side has them.
 
+import { BusinessError } from '@kit.BasicServicesKit';
 import { huks } from '@kit.UniversalKeystoreKit';
 import { DeviceKey } from '../core/crypto';
 import { KeyStore } from '../core/owner';
 
 const ALIAS = 'aide-device-key';
+const HUKS_ITEM_NOT_EXIST = 12000011;
 
 function param(tag: huks.HuksTag, value: number): huks.HuksParam {
   const p: huks.HuksParam = { tag: tag, value: value };
@@ -42,9 +44,14 @@ class HuksDeviceKey implements DeviceKey {
   async sign(message: Uint8Array): Promise<Uint8Array> {
     const props = keyProperties(huks.HuksKeyPurpose.HUKS_KEY_PURPOSE_SIGN);
     const s = await huks.initSession(ALIAS, options(props, null));
-    const r = await huks.finishSession(s.handle, options(props, message));
-    if (r.outData === undefined) throw new Error('the keystore did not sign');
-    return r.outData;
+    try {
+      const r = await huks.finishSession(s.handle, options(props, message));
+      if (r.outData === undefined) throw new Error('the keystore did not sign');
+      return r.outData;
+    } catch (e) {
+      await huks.abortSession(s.handle, options([], null)).catch(() => {});
+      throw e instanceof Error ? e : new Error('the keystore did not sign');
+    }
   }
 }
 
@@ -60,7 +67,12 @@ export class HuksKeyStore implements KeyStore {
     try {
       have = await huks.isKeyItemExist(ALIAS, options([], null));
     } catch (e) {
-      have = false; // HUKS reports a missing key as an error
+      const be = e as BusinessError;
+      if (be !== undefined && be !== null && be.code === HUKS_ITEM_NOT_EXIST) {
+        have = false;
+      } else {
+        throw e instanceof Error ? e : new Error('keystore unavailable');
+      }
     }
     return have ? this.exported() : null;
   }

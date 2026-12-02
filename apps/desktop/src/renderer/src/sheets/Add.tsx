@@ -19,8 +19,8 @@ const releases = "https://github.com/samir2015dzh/aide/releases/latest/download"
 function addMachineCommand(windows: boolean, server: string, account: string) {
   const q = (s: string) => `'${s.replace(/'/g, windows ? "''" : "'\\''")}'`;
   return windows
-    ? `$env:AIDE_ACCOUNT=${q(account)}; & ([scriptblock]::Create((irm ${releases}/install.ps1))) ${server}`
-    : `curl -fsSL ${releases}/install.sh | AIDE_ACCOUNT=${q(account)} sh -s -- ${server}`;
+    ? `$env:AIDE_ACCOUNT=${q(account)}; & ([scriptblock]::Create((irm ${releases}/install.ps1))) ${q(server)}`
+    : `curl -fsSL ${releases}/install.sh | AIDE_ACCOUNT=${q(account)} sh -s -- ${q(server)}`;
 }
 
 /** Where that PC gets the app: the fork's releases (it has no site, and no Mac app). */

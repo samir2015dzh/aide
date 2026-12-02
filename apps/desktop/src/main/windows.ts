@@ -48,11 +48,16 @@ function secure(win: BrowserWindow) {
     if (!ours(url)) e.preventDefault();
   });
   wc.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) shell.openExternal(url);
+    try {
+      const u = new URL(url);
+      if (u.protocol === "https:" || u.protocol === "http:") void shell.openExternal(u.toString());
+    } catch {}
     return { action: "deny" };
   });
   // Its titles go grey while another window has the focus, as macOS titles do.
-  const focus = () => wc.send("window-focus", win.isFocused());
+  const focus = () => {
+    if (!win.isDestroyed() && !wc.isDestroyed()) wc.send("window-focus", win.isFocused());
+  };
   win.on("focus", focus);
   win.on("blur", focus);
   wc.on("did-finish-load", focus);
@@ -74,7 +79,7 @@ export function mainWindow(): BrowserWindow | undefined {
 }
 
 export function showMain(): BrowserWindow {
-  if (main) {
+  if (main && !main.isDestroyed()) {
     main.show();
     main.focus();
     return main;
@@ -88,7 +93,9 @@ export function showMain(): BrowserWindow {
     webPreferences: webPreferences(),
   });
   secure(main);
-  main.once("ready-to-show", () => main?.show());
+  main.once("ready-to-show", () => {
+    if (main && !main.isDestroyed()) main.show();
+  });
   main.on("closed", () => (main = undefined));
   main.loadURL(page());
   return main;
@@ -101,7 +108,7 @@ export function setMode(m: "onboarding" | "main") {
   try {
     fs.writeFileSync(modeFile(), JSON.stringify({ mode }));
   } catch {} // it opens at the main window's size next time
-  if (!main) return;
+  if (!main || main.isDestroyed()) return;
   const s = sizes[m];
   platform.placeButtons(main, m);
   const b = main.getBounds();
@@ -143,8 +150,8 @@ export function trayPanel(): BrowserWindow {
 export const settingsVisible = () => !!settings && !settings.isDestroyed() && settings.isVisible();
 
 export function showSettings(tab?: string) {
-  if (settings) {
-    if (tab) settings.webContents.send("settings-tab", tab);
+  if (settings && !settings.isDestroyed()) {
+    if (tab && !settings.webContents.isDestroyed()) settings.webContents.send("settings-tab", tab);
     settings.show();
     settings.focus();
     return;
@@ -164,7 +171,9 @@ export function showSettings(tab?: string) {
     webPreferences: webPreferences(),
   });
   secure(settings);
-  settings.once("ready-to-show", () => settings?.show());
+  settings.once("ready-to-show", () => {
+    if (settings && !settings.isDestroyed()) settings.show();
+  });
   settings.on("closed", () => (settings = undefined));
   settings.loadURL(page(`#settings${tab ? "/" + tab : ""}`));
 }
@@ -180,7 +189,9 @@ function showAuxiliary(route: "updates" | "about" | "whats-new", title: string) 
   });
   auxiliary.set(route, win);
   secure(win);
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    if (!win.isDestroyed()) win.show();
+  });
   // A window opened meanwhile, in place of this one closing, keeps its place.
   win.on("closed", () => auxiliary.get(route) === win && auxiliary.delete(route));
   win.loadURL(page(`#${route}`));

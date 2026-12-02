@@ -29,7 +29,7 @@ func TestDSHLetters(t *testing.T) {
 	h := newHarness(t, Limits{})
 	writeDSHSession(t, home, "owners", "/home/alex/app", 1)
 	ctx := context.Background()
-	muse := &Principal{Kind: PrincipalClient, ClientID: "c_muse", Grant: &identityv1.Grant{ClientId: "c_muse", ClientLabel: "Muse", TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL, ProjectIds: []string{"*"}}}
+	muse := &Principal{Kind: PrincipalClient, ClientID: "c_muse", Grant: &identityv1.Grant{ClientId: "c_muse", ClientLabel: "Muse", TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL, ProjectIds: []string{"*"}, Agents: []string{"*"}}}
 	to := dshAddress(h.n.machineID, "owners")
 	if h.n.dshOf(to) != "owners" || h.n.dshOf("dsh_otherone_owners") != "" || h.n.dshOf("s_x") != "" {
 		t.Fatalf("dshOf(%s) = %q", to, h.n.dshOf(to))

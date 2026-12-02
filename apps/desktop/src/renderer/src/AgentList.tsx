@@ -688,9 +688,10 @@ function Defaults({ a, m }: { a: AgentStatus; m: Machine }) {
   const st = useStore();
   const title = codingAgentTitle(a.name);
   // Each save sends them all (SetAgentDefaults replaces them): the default workspace (工单 #230) too.
-  const d = { model: a.defaults?.model ?? "", effort: a.defaults?.effort ?? "", speed: a.defaults?.speed ?? AgentSpeed.UNSPECIFIED, mode: a.defaults?.mode ?? "", project: a.defaults?.project ?? "" };
+  const rawProject = a.defaults?.project ?? "";
   const mine = projectsFor(st.projects.filter((p) => p.machineId === m.machineId), a.name);
-  const defaultProject = mine.find((p) => p.projectId === d.project);
+  const defaultProject = mine.find((p) => p.projectId === rawProject);
+  const d = { model: a.defaults?.model ?? "", effort: a.defaults?.effort ?? "", speed: a.defaults?.speed ?? AgentSpeed.UNSPECIFIED, mode: a.defaults?.mode ?? "", project: defaultProject ? rawProject : "" };
   const own = a.own;
   const same = (v: string) => (v ? t("prepare.sameAsValue", { agent: title, value: v }) : t("prepare.sameAs", { agent: title }));
   const effortsOf = (id: string) => a.models.find((x) => x.id === id)?.efforts;

@@ -20,9 +20,32 @@ struct Timeline {
     private(set) var items: [Item] = []
     private(set) var lastSeq: Int64 = 0
     /// The question waiting for the owner (asked and not yet resolved).
-    private(set) var question: FullQuestion?
+    var question: FullQuestion? { questions.first }
+    private var questions: [FullQuestion] = []
+    private var resolvedIds: Set<String> = []
     private var draft: (index: Int, text: String)?
     private var tools: [String: Int] = [:]
+
+    private mutating func finishDraft() {
+        guard let d = draft else { return }
+        items[d.index] = .agent(id: items[d.index].id, text: d.text, writing: false)
+        draft = nil
+    }
+
+    /// Syncs pending question state from the session snapshot (clears stale questions after daemon crash/restart),
+    /// ignoring older snapshots whose seq lags behind events already applied from the live stream.
+    mutating func syncPending(_ pending: Question?, snapshotSeq: Int64? = nil) {
+        if let seq = snapshotSeq, seq > 0, seq < lastSeq { return }
+        if pending == nil {
+            questions.removeAll()
+        } else if let pid = pending?.questionId, !pid.isEmpty {
+            if resolvedIds.contains(pid) { return }
+            if let idx = questions.firstIndex(where: { $0.questionId == pid }), idx > 0 {
+                let q = questions.remove(at: idx)
+                questions.insert(q, at: 0)
+            }
+        }
+    }
 
     mutating func add(_ e: SessionEvent) {
         if e.number > 0 {
@@ -31,6 +54,7 @@ struct Timeline {
         }
         let id = e.seq ?? UUID().uuidString
         if let m = e.userMessage {
+            finishDraft()
             items.append(.mine(id: id, text: m.text ?? ""))
         } else if let d = e.agentDraft {
             let text = (d.whole ?? false) ? (d.text ?? "") : (draft?.text ?? "") + (d.text ?? "")
@@ -49,6 +73,7 @@ struct Timeline {
             }
             draft = nil
         } else if let c = e.toolCall {
+            finishDraft()
             let title = [c.title, c.name].compactMap { $0 }.first { !$0.isEmpty } ?? t("Tool", "工具")
             let line = [title, c.summary ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
             items.append(.tool(id: id, title: line, result: "", failed: false))
@@ -60,15 +85,19 @@ struct Timeline {
         } else if let m = e.messageReceived {
             items.append(.note(id: id, text: t("From \(m.fromName ?? "an agent"): ", "来自 \(m.fromName ?? "某个 agent")：") + (m.text ?? ""), bad: false))
         } else if let q = e.questionAsked?.question {
-            question = q
+            if let qid = q.questionId { resolvedIds.remove(qid) }
+            questions.removeAll { $0.questionId == q.questionId }
+            questions.append(q)
         } else if let r = e.questionResolved {
-            if r.questionId == question?.questionId { question = nil }
+            if let qid = r.questionId { resolvedIds.insert(qid) }
+            questions.removeAll { $0.questionId == r.questionId }
         } else if let c = e.turnCompleted {
-            draft = nil
+            finishDraft()
             if c.isError ?? false {
                 items.append(.note(id: id, text: failureWords(c.failure), bad: true))
             }
         } else if let x = e.error {
+            finishDraft()
             items.append(.note(id: id, text: failureWords(x.failure), bad: true))
         }
     }

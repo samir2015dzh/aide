@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -532,7 +533,8 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		gate: spec.Gate, origGate: origGate, workDir: spec.WorkDir, startMode: startMode, ctx: ctx,
 		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
 		sessionAllowed: map[string]bool{}, perms: map[string]pendingPerm{},
-		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env}
+		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env,
+		bgPollDur: bgPoll, wakeQuietDur: wakeQuiet, bgLingerDur: bgLinger}
 	s.SetAutoAllow(spec.ACPAutoAllow)
 	if p.Name() == "antigravity" {
 		key := modelContext(bin, spec.Env)
@@ -1165,9 +1167,14 @@ type session struct {
 	interrupted bool
 	cfgMu       sync.Mutex
 	cfg         *sessionConfig
-	// closeMu orders emits from Start against the reader closing events.
-	closeMu sync.RWMutex
-	closed  bool
+	// closeMu orders emits from Start against the reader closing events;
+	// closeChMu guards closeCh so Close can unblock a full s.events send
+	// without waiting for emit's closeMu.RLock.
+	closeMu   sync.RWMutex
+	closed    bool
+	closeChMu sync.Mutex
+	closing   bool
+	closeCh   chan struct{}
 
 	mu      sync.Mutex
 	nextID  int64
@@ -1195,6 +1202,7 @@ type session struct {
 	// whether the result was reported.
 	known    map[string]*toolCall
 	calls    map[string]provider.Decision
+	callSigs map[string]string
 	finished map[string]bool
 	// asked: calls the agent asked permission for; overran: denied calls
 	// it ran anyway (reported once).
@@ -1218,12 +1226,15 @@ type session struct {
 	// Calls running in the background (background.go), by call id; where
 	// Antigravity leaves its messages of them, those read, and whether
 	// they are being followed.
-	bgMu       sync.Mutex
-	bg         map[string]*bgTask
-	bgMessages string
-	bgSeen     map[string]bool
-	bgPolling  bool
-	bgRunning  atomic.Bool
+	bgMu         sync.Mutex
+	bg           map[string]*bgTask
+	bgMessages   string
+	bgSeen       map[string]bool
+	bgPolling    bool
+	bgRunning    atomic.Bool
+	bgPollDur    time.Duration
+	wakeQuietDur time.Duration
+	bgLingerDur  time.Duration
 }
 
 // SetAutoAllow updates the session's ACPAutoAllow scope mid-session (工单 #210).
@@ -1233,7 +1244,7 @@ func (s *session) SetAutoAllow(scope string) {
 		norm = ""
 	}
 	s.autoAllow.Store(norm)
-	if norm == "" {
+	if norm != "session" {
 		s.mu.Lock()
 		clear(s.sessionAllowed)
 		s.mu.Unlock()
@@ -1279,7 +1290,7 @@ func (s *session) isAutoAllowWorkspaceWrite() bool {
 }
 
 func (s *session) isSessionAllowed(key string) bool {
-	if key == "" {
+	if key == "" || s.autoAllowScope() != "session" {
 		return false
 	}
 	s.mu.Lock()
@@ -1423,11 +1434,12 @@ func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
 	allow := false
 	remember := false
 	reason := "denied by owner"
+	allowSession := s.autoAllowScope() == "session"
 	if !r.Declined {
 		for _, a := range r.Answers {
 			txt := strings.TrimSpace(a.Text)
 			switch {
-			case (slices.Contains(a.Selected, PermAllowSession) || txt == PermAllowSession) && !perm.destructive && perm.sessionKey != "":
+			case (slices.Contains(a.Selected, PermAllowSession) || txt == PermAllowSession) && allowSession && !perm.destructive && perm.sessionKey != "":
 				allow = true
 				remember = true
 				reason = "owner-allow-session:" + perm.sessionKey
@@ -1441,10 +1453,10 @@ func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
 			}
 		}
 	}
-	ok, err := s.replyPermission(perm.reqID, perm.options, allow)
-	if allow && !ok {
+	if allow && !hasPermOption(perm.options, true) {
 		d := provider.Decision{Allow: false, Reason: "no allow_once option offered"}
-		s.recordDecision(perm.act, d)
+		s.recordDecision(perm.tc, perm.act, d)
+		_, err := s.replyPermission(perm.reqID, perm.options, true)
 		return err
 	}
 	if allow && remember {
@@ -1455,7 +1467,8 @@ func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
 		s.sessionAllowed[perm.sessionKey] = true
 		s.mu.Unlock()
 	}
-	s.recordDecision(perm.act, provider.Decision{Allow: allow, Reason: reason})
+	s.recordDecision(perm.tc, perm.act, provider.Decision{Allow: allow, Reason: reason})
+	_, err := s.replyPermission(perm.reqID, perm.options, allow)
 	return err
 }
 
@@ -1472,12 +1485,14 @@ func (s *session) cancelPendingPerms(reason string, sendWire bool) {
 	}
 	s.mu.Unlock()
 	for _, perm := range pending {
+		s.recordDecision(perm.tc, perm.act, provider.Decision{Allow: false, Reason: reason})
 		if sendWire {
-			if ok, _ := s.replyPermission(perm.reqID, perm.options, false); !ok {
+			if hasPermOption(perm.options, false) {
+				s.replyPermission(perm.reqID, perm.options, false)
+			} else {
 				s.write(map[string]any{"jsonrpc": "2.0", "id": perm.reqID, "result": map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}})
 			}
 		}
-		s.recordDecision(perm.act, provider.Decision{Allow: false, Reason: reason})
 	}
 }
 
@@ -1537,7 +1552,31 @@ func (s *session) Err() error                    { return s.proc.Err() }
 func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
+
+func (s *session) stopEventsCh() <-chan struct{} {
+	s.closeChMu.Lock()
+	if s.closeCh == nil {
+		s.closeCh = make(chan struct{})
+	}
+	ch := s.closeCh
+	s.closeChMu.Unlock()
+	return ch
+}
+
+func (s *session) signalClose() {
+	s.closeChMu.Lock()
+	if s.closeCh == nil {
+		s.closeCh = make(chan struct{})
+	}
+	if !s.closing {
+		s.closing = true
+		close(s.closeCh)
+	}
+	s.closeChMu.Unlock()
+}
+
 func (s *session) Close() error {
+	s.signalClose()
 	s.cancelPendingPerms("session closed", true)
 	s.endBackground(s.emit)
 	if s.closes && s.sessionID != "" {
@@ -1559,14 +1598,25 @@ func (s *session) Close() error {
 const closeWait = 10 * time.Second
 
 func (s *session) emit(e provider.Event) {
+	stopCh := s.stopEventsCh()
 	s.closeMu.RLock()
 	defer s.closeMu.RUnlock()
 	if s.closed {
 		return
 	}
+	var done <-chan struct{}
+	if s.proc != nil {
+		done = s.proc.Done()
+	}
 	select {
 	case s.events <- e:
-	case <-s.proc.Done():
+		return
+	default:
+	}
+	select {
+	case s.events <- e:
+	case <-done:
+	case <-stopCh:
 	}
 }
 
@@ -1581,6 +1631,11 @@ func (s *session) write(v any) error {
 // request sends a request; done runs on the reader goroutine with the
 // response.
 func (s *session) request(method string, params any, done func(rpcResult)) error {
+	_, err := s.requestID(method, params, done)
+	return err
+}
+
+func (s *session) requestID(method string, params any, done func(rpcResult)) (int64, error) {
 	s.mu.Lock()
 	s.nextID++
 	id := s.nextID
@@ -1590,14 +1645,14 @@ func (s *session) request(method string, params any, done func(rpcResult)) error
 		s.mu.Lock()
 		delete(s.pending, id)
 		s.mu.Unlock()
-		return err
+		return 0, err
 	}
-	return nil
+	return id, nil
 }
 
 func (s *session) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	ch := make(chan rpcResult, 1)
-	if err := s.request(method, params, func(r rpcResult) {
+	id, err := s.requestID(method, params, func(r rpcResult) {
 		// Observe responses on the reader, before the next notification. The
 		// caller goroutine must not overwrite a newer config_option_update.
 		if r.err == nil && s.catalog != nil {
@@ -1607,15 +1662,22 @@ func (s *session) call(ctx context.Context, method string, params any) (json.Raw
 			}
 		}
 		ch <- r
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	select {
 	case r := <-ch:
 		return r.result, r.err
 	case <-ctx.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, ctx.Err()
 	case <-s.proc.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, fmt.Errorf("exited: %v", s.proc.Err())
 	}
 }
@@ -1840,7 +1902,23 @@ func (s *session) read() {
 		s.mu.Unlock()
 		// Nothing follows its background tasks now: said before events close
 		// (the reader keeps reading them).
-		s.endBackground(func(e provider.Event) { s.events <- e })
+		stopCh := s.stopEventsCh()
+		var ctxDone <-chan struct{}
+		if s.ctx != nil {
+			ctxDone = s.ctx.Done()
+		}
+		s.endBackground(func(e provider.Event) {
+			select {
+			case s.events <- e:
+				return
+			default:
+			}
+			select {
+			case s.events <- e:
+			case <-stopCh:
+			case <-ctxDone:
+			}
+		})
 		s.closeMu.Lock()
 		s.closed = true
 		close(s.events)
@@ -1948,7 +2026,11 @@ func (s *session) handleUpdate(params json.RawMessage) {
 				if s.wake != nil {
 					s.wake.Stop()
 				}
-				s.wake = time.AfterFunc(wakeQuiet, s.flush)
+				quiet := s.wakeQuietDur
+				if quiet == 0 {
+					quiet = wakeQuiet
+				}
+				s.wake = time.AfterFunc(quiet, s.flush)
 			}
 			draft := c.Text
 			switch {
@@ -1975,7 +2057,7 @@ func (s *session) handleUpdate(params json.RawMessage) {
 			// session/request_permission before deciding pending calls; decide
 			// unasked calls once they actually start or finish.
 			if u.Status == "in_progress" || done {
-				d, seen := s.getDecision(tc.ToolCallID)
+				d, seen := s.getDecision(tc)
 				if !seen {
 					d = s.decideUnaskedAutoAllow(tc)
 				}
@@ -2001,6 +2083,13 @@ func (s *session) handleUpdate(params json.RawMessage) {
 func (s *session) merge(u toolCall) toolCall {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if u.ToolCallID == "" {
+		s.turnCalls++
+		if u.Title != "" {
+			s.turnTool = u.Title
+		}
+		return u
+	}
 	tc := s.known[u.ToolCallID]
 	if tc == nil {
 		tc = &toolCall{ToolCallID: u.ToolCallID}
@@ -2042,28 +2131,84 @@ func hasInput(raw json.RawMessage) bool {
 	return len(raw) > 0 && string(raw) != "null"
 }
 
-func (s *session) getDecision(callID string) (provider.Decision, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.calls[callID]
-	return d, ok
+// decisionSig fingerprints the security-relevant fields of tc so a cached
+// decision from an earlier update is never reused if the classified action,
+// command, raw input, or target paths change, while benign post-approval
+// title updates or diff entries for already-approved paths preserve the
+// recorded decision.
+func decisionSig(tc toolCall) string {
+	act := Classify(tc)
+	rawPaths := actionPaths(act)
+	paths := make([]string, 0, len(rawPaths))
+	for _, p := range rawPaths {
+		if runtime.GOOS == "windows" && !strings.HasPrefix(strings.ToLower(p), "file:") {
+			p = strings.ToLower(filepath.Clean(filepath.FromSlash(p)))
+		}
+		if !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	slices.Sort(paths)
+	var b strings.Builder
+	b.WriteString(tc.Kind)
+	b.WriteByte(0)
+	b.WriteString(tc.Name)
+	b.WriteByte(0)
+	b.WriteString(string(act.Kind))
+	b.WriteByte(0)
+	b.WriteString(act.Name)
+	b.WriteByte(0)
+	b.WriteString(act.Command)
+	b.WriteByte(0)
+	b.Write(bytes.TrimSpace(tc.RawInput))
+	b.WriteByte(1)
+	for _, p := range paths {
+		b.WriteString(p)
+		b.WriteByte(0)
+	}
+	return b.String()
 }
 
-func (s *session) recordDecision(a provider.ToolAction, d provider.Decision) provider.Decision {
-	s.mu.Lock()
-	if prev, seen := s.calls[a.CallID]; seen {
-		s.mu.Unlock()
-		return prev
+func (s *session) getDecision(tc toolCall) (provider.Decision, bool) {
+	if tc.ToolCallID == "" {
+		return provider.Decision{}, false
 	}
-	s.calls[a.CallID] = d
-	s.mu.Unlock()
+	sig := decisionSig(tc)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.calls[tc.ToolCallID]
+	if !ok || s.callSigs[tc.ToolCallID] != sig {
+		return provider.Decision{}, false
+	}
+	return d, true
+}
+
+func (s *session) recordDecision(tc toolCall, a provider.ToolAction, d provider.Decision) provider.Decision {
+	if a.CallID != "" {
+		sig := decisionSig(tc)
+		s.mu.Lock()
+		if prev, seen := s.calls[a.CallID]; seen && s.callSigs[a.CallID] == sig {
+			s.mu.Unlock()
+			return prev
+		}
+		if s.calls == nil {
+			s.calls = map[string]provider.Decision{}
+		}
+		if s.callSigs == nil {
+			s.callSigs = map[string]string{}
+		}
+		s.calls[a.CallID] = d
+		s.callSigs[a.CallID] = sig
+		s.mu.Unlock()
+	}
 	s.emit(provider.Event{Kind: provider.EventToolCall, CallID: a.CallID, ToolKind: a.Kind, ToolName: a.Name, Summary: a.Summary, Decision: &d})
 	return d
 }
 
-// decide runs the gate once per tool call and reports the call.
+// decide runs the gate once per tool call (re-evaluating if its action
+// signature changes) and reports the call.
 func (s *session) decide(tc toolCall) provider.Decision {
-	if d, seen := s.getDecision(tc.ToolCallID); seen {
+	if d, seen := s.getDecision(tc); seen {
 		return d
 	}
 	a := Classify(tc)
@@ -2071,25 +2216,28 @@ func (s *session) decide(tc toolCall) provider.Decision {
 	if s.gate != nil {
 		d = s.gate(s.ctx, a)
 	}
-	return s.recordDecision(a, d)
+	return s.recordDecision(tc, a, d)
 }
 
 func (s *session) decideUnaskedAutoAllow(tc toolCall) provider.Decision {
 	act := Classify(tc)
 	if s.origGate != nil {
 		if gd := s.origGate(s.ctx, act); !gd.Allow {
-			return s.recordDecision(act, gd)
+			return s.recordDecision(tc, act, gd)
 		}
 	}
 	destructive := isDestructive(act, tc.Kind, s.workDir)
 	cat, readOnlySafe, key := ClassifyAutoAllow(act, tc.Kind, s.workDir)
 	if readOnlySafe {
-		return s.recordDecision(act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
+		return s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
 	}
 	if !destructive && key != "" && s.isSessionAllowed(key) {
-		return s.recordDecision(act, provider.Decision{Allow: true, Reason: "session-allow:" + key})
+		return s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "session-allow:" + key})
 	}
-	return s.decide(tc)
+	return s.recordDecision(tc, act, provider.Decision{
+		Allow:  false,
+		Reason: "auto-allow: unasked non-whitelisted tool call denied",
+	})
 }
 
 // unaskedDenied handles a call the gate denied that the agent reports
@@ -2168,6 +2316,19 @@ func rawText(raw json.RawMessage) string {
 	return string(raw)
 }
 
+func hasPermOption(options []permOption, allow bool) bool {
+	want := "reject_once"
+	if allow {
+		want = "allow_once"
+	}
+	for _, o := range options {
+		if o.Kind == want {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *session) replyPermission(id json.RawMessage, options []permOption, allow bool) (bool, error) {
 	// Never pick allow_always/reject_always: the agent would remember
 	// the choice beyond this session.
@@ -2192,46 +2353,50 @@ func (s *session) permission(id json.RawMessage, params json.RawMessage) {
 		Options  []permOption `json:"options"`
 	}
 	json.Unmarshal(params, &p)
-	s.mu.Lock()
-	if s.asked == nil {
-		s.asked = map[string]bool{}
+	if p.ToolCall.ToolCallID != "" {
+		s.mu.Lock()
+		if s.asked == nil {
+			s.asked = map[string]bool{}
+		}
+		s.asked[p.ToolCall.ToolCallID] = true
+		s.mu.Unlock()
 	}
-	s.asked[p.ToolCall.ToolCallID] = true
-	s.mu.Unlock()
 	tc := s.merge(p.ToolCall)
 	if !s.isAutoAllowWorkspaceWrite() {
 		d := s.decide(tc)
 		s.replyPermission(id, p.Options, d.Allow)
 		return
 	}
-	if d, seen := s.getDecision(tc.ToolCallID); seen {
+	if d, seen := s.getDecision(tc); seen {
 		s.replyPermission(id, p.Options, d.Allow)
 		return
 	}
 	act := Classify(tc)
 	if s.origGate != nil {
 		if gd := s.origGate(s.ctx, act); !gd.Allow {
+			s.recordDecision(tc, act, gd)
 			s.replyPermission(id, p.Options, false)
-			s.recordDecision(act, gd)
 			return
 		}
 	}
 	destructive := isDestructive(act, tc.Kind, s.workDir)
 	cat, readOnlySafe, sessionKey := ClassifyAutoAllow(act, tc.Kind, s.workDir)
 	if readOnlySafe {
-		if ok, _ := s.replyPermission(id, p.Options, true); ok {
-			s.recordDecision(act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
+		if hasPermOption(p.Options, true) {
+			s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
 		} else {
-			s.recordDecision(act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
+			s.recordDecision(tc, act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
 		}
+		s.replyPermission(id, p.Options, true)
 		return
 	}
 	if !destructive && sessionKey != "" && s.isSessionAllowed(sessionKey) {
-		if ok, _ := s.replyPermission(id, p.Options, true); ok {
-			s.recordDecision(act, provider.Decision{Allow: true, Reason: "session-allow:" + sessionKey})
+		if hasPermOption(p.Options, true) {
+			s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "session-allow:" + sessionKey})
 		} else {
-			s.recordDecision(act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
+			s.recordDecision(tc, act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
 		}
+		s.replyPermission(id, p.Options, true)
 		return
 	}
 	// Non-whitelisted call in workspace-write mode: ask the owner asynchronously
@@ -2239,7 +2404,7 @@ func (s *session) permission(id json.RawMessage, params json.RawMessage) {
 	opts := []provider.Option{
 		{Label: PermAllowOnce, Description: "Allow this tool call once"},
 	}
-	if !destructive && sessionKey != "" {
+	if s.autoAllowScope() == "session" && !destructive && sessionKey != "" {
 		opts = append(opts, provider.Option{Label: PermAllowSession, Description: "Allow similar calls in this session"})
 	}
 	opts = append(opts, provider.Option{Label: PermDeny, Description: "Deny this tool call"})
@@ -2311,38 +2476,40 @@ func Classify(tc toolCall) provider.ToolAction {
 			a.Paths = append(a.Paths, c.Path)
 		}
 	}
-	if tc.Kind != "execute" {
-		if bt := firstNonEmpty(provider.BatchToolName(tc.Name), provider.BatchToolName(tc.Title)); bt != "" {
-			a.Name = bt
-			for _, p := range batchToolPaths(bt, tc.RawInput) {
-				if !contains(a.Paths, p) {
-					a.Paths = append(a.Paths, p)
-				}
+	// Only match Aide MCP batch tools by explicit tc.Name (never trust
+	// human-readable tc.Title, which could spoof a tool into ToolRead/ToolSearch).
+	bt := provider.BatchToolName(tc.Name)
+	if bt != "" && tc.Kind != "execute" && tc.Kind != "delete" && tc.Kind != "move" && tc.Kind != "fetch" &&
+		(tc.Kind != "edit" || bt == "apply_edits") {
+		a.Name = bt
+		for _, p := range batchToolPaths(bt, tc.RawInput) {
+			if !contains(a.Paths, p) {
+				a.Paths = append(a.Paths, p)
 			}
-			if a.Summary == "" || provider.BatchToolName(a.Summary) == bt {
-				if t := provider.ToolTitle(bt, tc.RawInput); t != "" {
-					a.Summary = t
-				}
-			}
-			switch bt {
-			case "batch_search":
-				a.Kind = provider.ToolSearch
-			case "quick_outline":
-				a.Kind = provider.ToolRead
-			case "apply_edits":
-				if verify := applyEditsVerify(tc.RawInput); verify != "" {
-					a.Kind = provider.ToolShell
-					a.Command = verify
-				} else {
-					a.Kind = provider.ToolEdit
-				}
-			}
-			if a.Summary == "" {
-				a.Summary = strings.Join(a.Paths, ", ")
-			}
-			a.Summary, _ = provider.Truncate(a.Summary, 500)
-			return a
 		}
+		if a.Summary == "" || provider.BatchToolName(a.Summary) == bt {
+			if t := provider.ToolTitle(bt, tc.RawInput); t != "" {
+				a.Summary = t
+			}
+		}
+		switch bt {
+		case "batch_search":
+			a.Kind = provider.ToolSearch
+		case "quick_outline":
+			a.Kind = provider.ToolRead
+		case "apply_edits":
+			if verify := applyEditsVerify(tc.RawInput); verify != "" {
+				a.Kind = provider.ToolShell
+				a.Command = verify
+			} else {
+				a.Kind = provider.ToolEdit
+			}
+		}
+		if a.Summary == "" {
+			a.Summary = strings.Join(a.Paths, ", ")
+		}
+		a.Summary, _ = provider.Truncate(a.Summary, 500)
+		return a
 	}
 	switch tc.Kind {
 	case "read":
@@ -2382,8 +2549,8 @@ func batchToolPaths(bt string, raw json.RawMessage) []string {
 		if p == "" {
 			return
 		}
-		if rawCwd != "" && !filepath.IsAbs(p) {
-			p = filepath.Join(rawCwd, p)
+		if rawCwd != "" && !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, `\`) && !strings.HasPrefix(p, "~") && !hasWindowsDrivePrefix(p) {
+			p = rawCwd + string(filepath.Separator) + p
 		}
 		if !contains(out, p) {
 			out = append(out, p)
@@ -2396,10 +2563,9 @@ func batchToolPaths(bt string, raw json.RawMessage) []string {
 			if !ok {
 				continue
 			}
-			for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file"} {
+			for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file", "source", "destination", "new_path"} {
 				if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 					add(s)
-					break
 				}
 			}
 		}
@@ -2430,7 +2596,7 @@ func batchToolPaths(bt string, raw json.RawMessage) []string {
 		for _, item := range rawList(in["queries"]) {
 			if m, ok := item.(map[string]any); ok {
 				for _, k := range []string{"path", "dir", "directory"} {
-					if s, ok := m[k].(string); ok {
+					if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 						add(s)
 					}
 				}
@@ -2449,37 +2615,7 @@ func batchToolPaths(bt string, raw json.RawMessage) []string {
 }
 
 func applyEditsVerify(raw json.RawMessage) string {
-	var in map[string]any
-	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
-		return ""
-	}
-	switch v := in["verify"].(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case []any:
-		var parts []string
-		for _, x := range v {
-			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
-				parts = append(parts, strings.TrimSpace(s))
-			}
-		}
-		return strings.Join(parts, " ")
-	case map[string]any:
-		for _, k := range []string{"command", "cmd", "script"} {
-			if s, ok := v[k].(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s)
-			}
-		}
-		if len(v) > 0 {
-			b, _ := json.Marshal(v)
-			return string(b)
-		}
-	case bool:
-		if v {
-			return "verify"
-		}
-	}
-	return ""
+	return provider.ApplyEditsVerify(raw)
 }
 
 func command(raw json.RawMessage) string {
@@ -2491,18 +2627,18 @@ func command(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	if len(in.Command) == 0 {
-		return firstNonEmpty(in.CommandLine, in.ShellLine)
+	trimmed := bytes.TrimSpace(in.Command)
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		var str string
+		if json.Unmarshal(trimmed, &str) == nil && str != "" {
+			return str
+		}
+		var parts []string
+		if json.Unmarshal(trimmed, &parts) == nil && len(parts) > 0 {
+			return strings.Join(parts, " ")
+		}
 	}
-	var str string
-	if json.Unmarshal(in.Command, &str) == nil {
-		return str
-	}
-	var parts []string
-	if json.Unmarshal(in.Command, &parts) == nil {
-		return strings.Join(parts, " ")
-	}
-	return ""
+	return firstNonEmpty(in.CommandLine, in.ShellLine)
 }
 
 func contains(xs []string, x string) bool {

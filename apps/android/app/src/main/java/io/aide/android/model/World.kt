@@ -32,20 +32,37 @@ data class World(
     val workVersion: Long = 0,
 ) {
     fun apply(r: WatchResponse): World {
-        val base = if (r.reset) World(sessions = sessions, watched = true, next = r.next) else this
+        val sameContext = !r.reset || sameWorldContext(status, watched, r.status)
+        val base = if (r.reset) {
+            World(
+                status = if (sameContext) status else (r.status ?: GetStatusResponse()),
+                sessions = if (sameContext) keepOnReset(sessions, r) else emptyMap(),
+                watched = true,
+                next = r.next,
+                workVersion = if (sameContext) workVersion else 0L,
+            )
+        } else {
+            this
+        }
+        val removedMachines = if (r.reset) emptySet() else r.removedMachineIds.toSet()
+        val baseSessions = if (removedMachines.isEmpty()) base.sessions else base.sessions.filterValues { it.machineId !in removedMachines }
         return base.copy(
             status = r.status ?: base.status,
             machines = upsert(base.machines, r.machines, r.removedMachineIds) { it.machineId }.sortedBy { it.machineName.lowercase() },
             clients = upsert(base.clients, r.clients, r.removedGrantIds) { it.grantId }.sortedBy { it.label.lowercase() },
             devices = upsert(base.devices, r.devices, r.removedDeviceKeyIds) { it.keyId },
             projects = upsert(base.projects, r.projects, r.removedProjects.map { "${it.machineId}/${it.projectId}" }) { "${it.machineId}/${it.projectId}" },
-            sessions = mergeSessions(base.sessions, r.sessions, r.deletedSessionIds),
-            workVersion = if (r.workVersion != 0L) r.workVersion else workVersion,
+            sessions = mergeSessions(baseSessions, r.sessions, r.deletedSessionIds),
+            workVersion = if (r.workVersion != 0L) r.workVersion else base.workVersion,
         )
     }
 
-    /** The rooms of several bots on the owner's machines (G2-b/c), from their status: newest first. */
-    val rooms: List<io.aide.android.api.Room> get() = machines.flatMap { it.status?.rooms.orEmpty() }.filter { !it.direct }.sortedByDescending { it.updatedAt }
+    /** The rooms of several bots on the owner's machines (G2-b/c), deduplicating replicated shadow rooms: newest first. */
+    val rooms: List<io.aide.android.api.Room> get() {
+        val online = machines.filter { it.online || it.local }.mapTo(HashSet()) { it.machineId }
+        return oneShadowEach(machines.flatMap { it.status?.rooms.orEmpty() }.filter { !it.direct }, online)
+            .sortedByDescending { instant(it.updatedAt) }
+    }
 
     fun machineName(id: String): String = machines.firstOrNull { it.machineId == id }?.machineName ?: id.take(12)
 
@@ -95,6 +112,58 @@ data class World(
 
     /** One bot's tasks (工单 #97, #102): the buckets every task is put in, of its sessions alone (botSessions, as its face reads them), so both say a task the same. */
     fun bucketsOf(b: Bot): Buckets = Buckets.of(botSessions(b, sessions.values).map { shown(it) })
+}
+
+/** Deduplicates read-only shadow rooms replicated across multiple machines by roomId, keeping newest updatedAt (online preferred on ties) and max unread. */
+fun oneShadowEach(rooms: List<io.aide.android.api.Room>, onlineIds: Set<String> = emptySet()): List<io.aide.android.api.Room> {
+    val out = ArrayList<io.aide.android.api.Room>(rooms.size)
+    val shadowIdx = HashMap<String, Int>()
+    for (r in rooms) {
+        if (!r.shadow) {
+            out += r
+            continue
+        }
+        val idx = shadowIdx[r.roomId]
+        if (idx == null) {
+            shadowIdx[r.roomId] = out.size
+            out += r
+            continue
+        }
+        val prev = out[idx]
+        val prevAt = instant(prev.updatedAt)
+        val curAt = instant(r.updatedAt)
+        val preferCur = curAt.isAfter(prevAt) || (curAt == prevAt && r.hostMachineId in onlineIds && prev.hostMachineId !in onlineIds)
+        val chosen = if (preferCur) r else prev
+        val unread = maxOf(prev.unread, r.unread)
+        out[idx] = if (chosen.unread == unread) chosen else chosen.copy(unread = unread)
+    }
+    return out
+}
+
+private fun sameWorldContext(prev: GetStatusResponse, prevWatched: Boolean, cur: GetStatusResponse?): Boolean {
+    if (cur == null) return true
+    if (!cur.initialized || cur.signedOut || cur.removed) return false
+    if (prevWatched && prev.ownerId != cur.ownerId) return false
+    return true
+}
+
+private fun olderThanCursor(s: Session, c: SessionCursor): Boolean {
+    val st = instant(s.updatedAt)
+    val ct = instant(c.updatedAt)
+    return st.isBefore(ct) || (st == ct && s.sessionId < c.sessionId)
+}
+
+private fun keepOnReset(held: Map<String, Session>, r: WatchResponse): Map<String, Session> {
+    if (held.isEmpty()) return held
+    val present = r.machines.map { it.machineId }.toSet()
+    val authoritative = r.machines.isNotEmpty() || r.status?.relayConnected == true
+    val listed = r.sessions.map { it.sessionId }.toSet()
+    val reachable = r.machines.filter { it.unreachable.isEmpty() && !it.syncing }.map { it.machineId }.toSet()
+    return held.filterValues { s ->
+        if (authoritative && s.machineId.isNotEmpty() && s.machineId !in present && s.sessionId !in listed) return@filterValues false
+        if (reachable.isEmpty()) return@filterValues true
+        s.sessionId in listed || s.machineId !in reachable || (r.next != null && olderThanCursor(s, r.next))
+    }
 }
 
 fun <T> upsert(list: List<T>, changed: List<T>, removed: List<String>, key: (T) -> String): List<T> {

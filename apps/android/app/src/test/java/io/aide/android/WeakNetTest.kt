@@ -190,4 +190,20 @@ class WeakNetTest {
         assertEquals(4, finalItems.size)
         assertEquals(listOf("e1", "e2", "e3", "e4"), finalItems.map { it.key })
     }
+
+    @Test
+    fun staleSentOutboxDegradesToFailedWhenIdleAndEmpty() {
+        var st = OutboxCodec.enqueue(OutboxState(), "s1", "hello", listOf(AttachmentIn("a.txt", "text/plain", "aGVsbG8=")), id = "m1", now = "2026-11-25T00:00:00Z").first
+        st = OutboxCodec.markSent(st, "m1", now = "2026-11-25T00:00:01Z")
+        val tWithin = java.time.Instant.parse("2026-11-25T00:00:04Z").toEpochMilli()
+        val kept = OutboxCodec.degradeStaleSent(st, "s1", idleAndEmpty = true, error = "Not delivered", graceMs = 5000L, nowMs = tWithin)
+        assertEquals(OutboxStatus.SENT, OutboxCodec.forSession(kept, "s1").single().status)
+
+        val tPast = java.time.Instant.parse("2026-11-25T00:00:07Z").toEpochMilli()
+        val degraded = OutboxCodec.degradeStaleSent(st, "s1", idleAndEmpty = true, error = "Not delivered", graceMs = 5000L, nowMs = tPast)
+        val item = OutboxCodec.forSession(degraded, "s1").single()
+        assertEquals(OutboxStatus.FAILED, item.status)
+        assertEquals("Not delivered", item.error)
+        assertTrue(item.attachmentsLost)
+    }
 }

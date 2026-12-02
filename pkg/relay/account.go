@@ -350,6 +350,12 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 	if err := checkJoiner(req.Joiner); err != nil {
 		return nil, err
 	}
+	if off, err := s.sqlite.LoginsOff(); err != nil || off {
+		if err == nil {
+			err = errf(connect.CodeFailedPrecondition, "logging in is turned off for this account; turn it on from a device that is logged in")
+		}
+		return nil, err
+	}
 	t, err := s.tenantFor(owner)
 	if err != nil {
 		return nil, err
@@ -364,12 +370,6 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 		return nil, err
 	}
 	s.logins.succeeded()
-	if off, err := s.sqlite.LoginsOff(); err != nil || off {
-		if err == nil {
-			err = errf(connect.CodeFailedPrecondition, "logging in is turned off for this account; turn it on from a device that is logged in")
-		}
-		return nil, err
-	}
 	res, err := s.logIn(t, key, acct, req.Joiner)
 	if err == nil {
 		s.log.Info("logged in", "kind", req.Joiner.GetKind(), "remote", callerIP(ctx))
@@ -528,14 +528,36 @@ func (s *Server) freeMachineName(t *tenant, name, id string) string {
 	}
 	for i := 2; ; i++ {
 		suffix := fmt.Sprintf("-%d", i)
-		base := name
-		if len(base)+len(suffix) > 63 {
-			base = strings.TrimRight(base[:63-len(suffix)], "-")
-		}
+		base := truncateUTF8(name, 63-len(suffix))
+		base = strings.TrimRight(base, "-")
 		if !taken[base+suffix] {
 			return base + suffix
 		}
 	}
+}
+
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	if maxBytes <= 0 {
+		return ""
+	}
+	n := 0
+	for i := range s {
+		if i > maxBytes {
+			break
+		}
+		n = i
+	}
+	if n == 0 && len(s) > 0 {
+		_, size := utf8.DecodeRuneInString(s)
+		if size <= maxBytes {
+			return s[:size]
+		}
+		return ""
+	}
+	return s[:n]
 }
 
 // DefaultGrant is what an agent that logs in gets: every machine, project
@@ -565,6 +587,12 @@ func (s *Server) IssueGrant(account, password string, clientKey []byte, label, c
 	if d := s.logins.locked(now); d > 0 {
 		return nil, nil, errf(connect.CodeResourceExhausted, fmt.Sprintf("too many wrong passwords; try again in %d minutes", int(d.Minutes())+1))
 	}
+	if off, err := s.sqlite.LoginsOff(); err != nil || off {
+		if err == nil {
+			err = errf(connect.CodeFailedPrecondition, "logging in is turned off for this account")
+		}
+		return nil, nil, err
+	}
 	t, err := s.tenantFor(owner)
 	if err != nil {
 		return nil, nil, err
@@ -578,12 +606,6 @@ func (s *Server) IssueGrant(account, password string, clientKey []byte, label, c
 		return nil, nil, err
 	}
 	s.logins.succeeded()
-	if off, err := s.sqlite.LoginsOff(); err != nil || off {
-		if err == nil {
-			err = errf(connect.CodeFailedPrecondition, "logging in is turned off for this account")
-		}
-		return nil, nil, err
-	}
 	g := DefaultGrant(owner, clientKey, label, now)
 	g.Custodian = custodian
 	g.ReplacesClientIds = replaces
@@ -1032,7 +1054,11 @@ func (s *Server) replaceRootKeys(t *tenant, signer, key *identity.SoftwareKey, k
 		if err := s.store.PutMachineCert(t.ownerID, id, again); err != nil {
 			return nil, err
 		}
-		s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_MachineCert{MachineCert: again}})
+		s.mu.Lock()
+		for q := range t.watchers[id] {
+			q.put(&relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_MachineCert{MachineCert: again}})
+		}
+		s.mu.Unlock()
 		res.ReissuedMachines++
 	}
 	for _, sg := range grants {

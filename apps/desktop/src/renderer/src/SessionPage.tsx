@@ -124,24 +124,42 @@ function SessionStatsOverlay({ s, onClose }: { s: Session; onClose: () => void }
   const [stats, setStats] = useState<AntigravitySessionStats>();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const reqId = useRef(0);
+  const mounted = useRef(true);
+  const first = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = useCallback(() => {
+    const id = ++reqId.current;
     setLoading(true);
     setErr("");
     local
       .getSessionStats({ sessionId: s.sessionId })
       .then(
         (res) => {
+          if (!mounted.current || id !== reqId.current) return;
           setStats(res);
           setLoading(false);
         },
         (e) => {
+          if (!mounted.current || id !== reqId.current) return;
           setErr(errorText(e));
           setLoading(false);
         },
       );
   }, [s.sessionId]);
   useEffect(() => {
-    load();
+    if (first.current) {
+      first.current = false;
+      load();
+      return;
+    }
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
   }, [load, s.progress?.turnCount, s.progress?.lastEventSeq]);
   return (
     <div className="agy-stats-overlay" role="region" aria-label={t("page.stats")}>

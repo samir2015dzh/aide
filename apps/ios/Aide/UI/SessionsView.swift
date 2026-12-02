@@ -4,10 +4,12 @@ import SwiftUI
 /// title, project, machine, state and when it last changed.
 struct SessionsView: View {
     @EnvironmentObject var model: AppModel
+    @Binding var selectedSession: String?
+    @State private var path: [String] = []
 
     var body: some View {
         let g = model.world.groups
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if !model.world.status.isConnected {
                     Section {
@@ -27,7 +29,17 @@ struct SessionsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle(t("Sessions", "会话"))
-            .navigationDestination(for: String.self) { id in SessionView(sessionId: id) }
+            .navigationDestination(for: String.self) { id in SessionView(sessionId: id).id(id) }
+            .onAppear {
+                if let s = selectedSession, path.last != s { path = [s] }
+            }
+            .onChange(of: selectedSession) { s in
+                if let s, path.last != s { path = [s] }
+                else if s == nil && !path.isEmpty { path = [] }
+            }
+            .onChange(of: path) { p in
+                if selectedSession != p.last { selectedSession = p.last }
+            }
         }
     }
 
@@ -70,7 +82,7 @@ struct SessionRow: View {
     }
 
     private var color: Color {
-        if World.needsYou(s) { return s.state == SessionStatus.crashed ? Fluent.danger : Fluent.warning }
+        if World.needsYou(s) { return World.turnFailed(s) ? Fluent.danger : Fluent.warning }
         if World.atWork(s) { return Fluent.accent }
         return .secondary
     }

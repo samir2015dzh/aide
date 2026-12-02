@@ -154,8 +154,12 @@ func (a *app) readUsage(ctx context.Context, c *peer.Client, machines []machineR
 	})
 	out := []machineUsage{}
 	for _, m := range machines {
+		st, ok := status[m.ID]
+		if !ok {
+			continue
+		}
 		var usage *agentUsage
-		for _, ag := range status[m.ID].GetAgents() {
+		for _, ag := range st.GetAgents() {
 			if ag.Name == "claude" {
 				usage = usageFrom(ag.GetUsage())
 				break

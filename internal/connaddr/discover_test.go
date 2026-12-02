@@ -95,3 +95,9 @@ func TestServer(t *testing.T) {
 		t.Errorf("$AIDE_SERVER: %q", got)
 	}
 }
+
+func TestParseRejectsEmptyHost(t *testing.T) {
+	if _, _, err := Parse("https:///o_abcdefghijklmnopqrstuvwx"); err == nil {
+		t.Fatal("expected empty host to be rejected")
+	}
+}

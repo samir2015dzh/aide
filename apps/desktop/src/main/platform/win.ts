@@ -69,7 +69,13 @@ function placePrograms() {
   }
   for (const name of herLeftovers) {
     const to = path.join(binDir, name);
-    if (fs.existsSync(to)) fs.renameSync(to, `${to}.${Date.now()}.old`);
+    if (fs.existsSync(to)) {
+      try {
+        fs.renameSync(to, `${to}.${Date.now()}.old`);
+      } catch (e) {
+        console.warn("moving aside leftover:", name, e);
+      }
+    }
   }
   for (const name of ["aided.exe", "aidedw.exe", "aide.exe"]) {
     const from = fs.statSync(program(name));
@@ -350,9 +356,11 @@ export const win: Platform = {
 
   runInTerminal(_c, command) {
     // A tab of Windows Terminal, else a PowerShell window; either stays when the command ends.
-    const powershell = ["powershell.exe", "-NoExit", "-Command", command];
-    const wt = spawn("wt.exe", powershell, { detached: true, stdio: "ignore" });
-    wt.on("error", () => spawn("cmd.exe", ["/c", "start", "", ...powershell], { detached: true, stdio: "ignore", windowsHide: true }).unref());
+    // Encode as UTF-16LE base64 so arbitrary commands never contain ';' for wt.exe or quoting traps.
+    const encoded = Buffer.from(command, "utf16le").toString("base64");
+    const args = ["-NoExit", "-EncodedCommand", encoded];
+    const wt = spawn("wt.exe", ["powershell.exe", ...args], { detached: true, stdio: "ignore" });
+    wt.on("error", () => spawn("powershell.exe", args, { detached: true, stdio: "ignore", windowsHide: false }).unref());
     wt.unref();
   },
 
@@ -360,8 +368,10 @@ export const win: Platform = {
     if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
     if (to === "files") return void spawn("explorer.exe", [dir], { detached: true, stdio: "ignore" }).unref();
     // A tab of Windows Terminal there, else a PowerShell window.
-    const wt = spawn("wt.exe", ["-d", dir], { detached: true, stdio: "ignore" });
-    wt.on("error", () => spawn("cmd.exe", ["/c", "start", "", "powershell.exe", "-NoExit"], { cwd: dir, detached: true, stdio: "ignore", windowsHide: true }).unref());
+    // Escape ';' because Windows Terminal parses ';' as a subcommand delimiter even inside argv.
+    const wtDir = dir.replace(/;/g, "\\;");
+    const wt = spawn("wt.exe", ["-d", wtDir], { detached: true, stdio: "ignore" });
+    wt.on("error", () => spawn("powershell.exe", ["-NoExit"], { cwd: dir, detached: true, stdio: "ignore", windowsHide: false }).unref());
     wt.unref();
   },
 

@@ -65,29 +65,50 @@ func ToolTitle(name string, args []byte) string {
 	return ""
 }
 
-// BatchToolName returns the canonical Aide MCP batch tool name
-// ("batch_search", "quick_outline", "apply_edits") when s names one directly
-// or with an MCP server prefix (e.g. "mcp__aide__batch_search",
-// "aide/batch_search"), or "" otherwise (工单 #212).
-func BatchToolName(s string) string {
+var aideMCPPrefixes = []string{
+	"",
+	"mcp__aide__", "aide/", "aide:", "aide.", "aide__",
+	"mcp__hermesh__", "hermesh/", "hermesh:", "hermesh.", "hermesh__",
+}
+
+func matchAideMCPTool(s string, allowed []string) string {
 	s = strings.TrimSpace(s)
-	if _, after, ok := strings.Cut(s, ": "); ok {
-		s = strings.TrimSpace(after)
-	}
 	if s == "" || strings.ContainsAny(s, " \t\r\n") {
 		return ""
 	}
-	for _, target := range []string{"batch_search", "quick_outline", "apply_edits"} {
-		if s == target {
-			return target
-		}
-		for _, sep := range []string{"__", "_", "/", ":", ".", "-"} {
-			if strings.HasSuffix(s, sep+target) {
+	for _, target := range allowed {
+		for _, pfx := range aideMCPPrefixes {
+			if s == pfx+target {
 				return target
 			}
 		}
 	}
 	return ""
+}
+
+// BatchToolName returns the canonical Aide MCP batch tool name
+// ("batch_search", "quick_outline", "apply_edits") when s names one directly
+// or with Aide's own MCP server prefix (e.g. "mcp__aide__batch_search",
+// "aide/batch_search"), or "" otherwise (工单 #212).
+func BatchToolName(s string) string {
+	return matchAideMCPTool(s, []string{"batch_search", "quick_outline", "apply_edits"})
+}
+
+// AideMCPToolName returns the canonical Aide built-in MCP tool name when s
+// names one directly or under Aide's own MCP server prefix, or "" for any
+// third-party or unrecognized tool name.
+func AideMCPToolName(s string) string {
+	return matchAideMCPTool(s, []string{
+		"message_send",
+		"message_contacts",
+		"workspace_request",
+		"workspace_requests",
+		"workspace_confirm",
+		"batch_search",
+		"quick_outline",
+		"apply_edits",
+		"aide_message_send",
+	})
 }
 
 func batchToolTitle(bt string, in map[string]any, singlePath string, str func(...string) string) string {

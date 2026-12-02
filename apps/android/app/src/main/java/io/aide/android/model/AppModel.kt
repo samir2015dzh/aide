@@ -104,8 +104,10 @@ class AppModel(private val context: Context) {
     var startError: String? = null
         private set
 
-    var api: LocalApi? = null
+    @Volatile var api: LocalApi? = null
         private set
+    private var apiPort: Long = 0L
+    private var apiToken: String = ""
     private var watching: Job? = null
 
     val keepalive = Keepalive(context)
@@ -113,8 +115,12 @@ class AppModel(private val context: Context) {
     val updates = Updater(context, scope)
     /** The connection service holds the core up in the background. */
     private val _kept = MutableStateFlow(false)
-    /** The core follows the relay and the Watch runs: in front, or kept. */
+    /** The core follows the relay and the Watch runs: in front, or kept, AFTER Aidecore.resume() completes. */
     private val _active = MutableStateFlow(false)
+    val active = _active.asStateFlow()
+    /** True while UI streams/pollers may talk to the local core: true before start() (unit tests), otherwise foreground AND after Aidecore.resume(). */
+    private val _canPoll = MutableStateFlow(true)
+    private var wantActive = false
     private val _online = MutableStateFlow(false)
     /** The relay connection as the app shows it. */
     val link = combine(_active, _online, _world) { a, on, w -> link(a, on, w.status.relayConnected) }
@@ -124,6 +130,7 @@ class AppModel(private val context: Context) {
     private val coreCalls = Dispatchers.IO.limitedParallelism(1)
 
     fun start() {
+        _canPoll.value = false
         scope.launch {
             val (loaded, owner) = withContext(Dispatchers.IO) {
                 OutboxCodec.recoverOnBoot(OutboxCodec.load(outboxFile)) to
@@ -135,6 +142,8 @@ class AppModel(private val context: Context) {
             try {
                 val dir = File(context.filesDir, "aide").apply { mkdirs() }
                 val info = withContext(Dispatchers.IO) { Aidecore.start(dir.absolutePath) }
+                apiPort = info.port
+                apiToken = info.token
                 api = LocalApi(info.port, info.token)
             } catch (e: Exception) {
                 startError = humanError(e)
@@ -157,13 +166,13 @@ class AppModel(private val context: Context) {
 
     private fun foreground() {
         _foreground.value = true
+        if (_active.value) _canPoll.value = true
         follow()
-        _reconnectPulse.tryEmit(Unit)
-        flushOutbox()
     }
 
     private fun background() {
         _foreground.value = false
+        _canPoll.value = false
         follow()
     }
 
@@ -176,16 +185,33 @@ class AppModel(private val context: Context) {
     /** The core runs and the Watch follows it while the app is in front or kept; else both pause. */
     private fun follow() {
         if (api == null) return // not started: start() follows once it is
-        val active = _foreground.value || _kept.value
-        if (active) {
-            scope.launch(coreCalls) { Aidecore.resume() }
-            if (watching?.isActive != true) watching = scope.launch { watch() }
-        } else if (_active.value) {
+        val want = _foreground.value || _kept.value
+        val wasWant = wantActive
+        wantActive = want
+        if (want) {
+            scope.launch {
+                withContext(coreCalls) {
+                    Aidecore.resume()
+                    val p = Aidecore.port()
+                    if (p > 0L && p != apiPort && apiToken.isNotEmpty()) {
+                        apiPort = p
+                        api = LocalApi(p, apiToken)
+                    }
+                }
+                if (!wantActive) return@launch
+                _active.value = true
+                _canPoll.value = _foreground.value
+                _reconnectPulse.tryEmit(Unit)
+                flushOutbox()
+                if (watching?.isActive != true) watching = scope.launch { watch() }
+            }
+        } else if (wasWant || _active.value) {
+            _active.value = false
+            _canPoll.value = false
             watching?.cancel()
             watching = null
             scope.launch(coreCalls) { Aidecore.pause() }
         }
-        _active.value = active
     }
 
     /**
@@ -204,7 +230,7 @@ class AppModel(private val context: Context) {
 
     /** The world while in front or kept: the first message, then each change; again after an error. */
     private suspend fun watch() = coroutineScope {
-        val api = api ?: return@coroutineScope
+        if (api == null) return@coroutineScope
         // Doorbells waiting on the owner (工单 #228, #229).
         launch {
             while (true) {
@@ -222,13 +248,16 @@ class AppModel(private val context: Context) {
         }
         while (true) {
             _active.first { it }
+            val curApi = api ?: return@coroutineScope
             try {
-                api.watch().collect { r ->
+                curApi.watch().collect { r ->
                     val roomsBefore = _world.value.rooms
                     val wasWatched = _world.value.watched
                     val wasRelay = _world.value.status.relayConnected
                     _world.value = _world.value.apply(r)
                     if (!wasRelay && _world.value.status.relayConnected) {
+                        doorbellsRetryAtMs = 0L
+                        doorbellsDisabledVersion = ""
                         _reconnectPulse.tryEmit(Unit)
                         flushOutbox()
                     }
@@ -236,7 +265,7 @@ class AppModel(private val context: Context) {
                     // not what was unread before the first look.
                     if (wasWatched) roomNotices(roomsBefore, _world.value.rooms, roomOpen).forEach { Push.notify(context, show(it)) }
                     if (r.status != null) {
-                        phaseFor(r.status.initialized, r.status.removed)
+                        phaseFor(r.status.initialized, r.status.removed, r.status.signedOut)
                         guardLocalConversations(r.status)
                     }
                     if (_world.value.watched) notify(live.look(_world.value))
@@ -273,7 +302,7 @@ class AppModel(private val context: Context) {
         try {
             val st = api.status()
             _world.value = _world.value.copy(status = st)
-            phaseFor(st.initialized, st.removed)
+            phaseFor(st.initialized, st.removed, st.signedOut)
             guardLocalConversations(st)
         } catch (e: ApiError) {
             if (_phase.value == Phase.Starting) {
@@ -283,8 +312,8 @@ class AppModel(private val context: Context) {
         }
     }
 
-    private fun phaseFor(initialized: Boolean, removed: Boolean) {
-        _phase.value = if (initialized && !removed) Phase.Ready else Phase.Onboarding
+    private fun phaseFor(initialized: Boolean, removed: Boolean, signedOut: Boolean = false) {
+        _phase.value = if (initialized && !removed && !signedOut) Phase.Ready else Phase.Onboarding
     }
 
     /** Notices from the Watch, shown as notifications. */
@@ -293,30 +322,35 @@ class AppModel(private val context: Context) {
         c.show.forEach { Push.notify(context, show(it)) }
     }
 
-    /** Wi-Fi to cellular and back: the core connects again at once. */
+    /** Wi-Fi to cellular, offline recovery and back: the core connects again at once (serialized on coreCalls). */
     private fun watchNetwork() {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
-        var current: Network? = null
-        _online.value = cm.activeNetwork != null
+        var lastNetwork: Network? = cm.activeNetwork
+        var lostNetwork = lastNetwork == null
+        _online.value = lastNetwork != null
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (current != null && current != network) Aidecore.networkChanged()
-                current = network
+                val switchedOrRecovered = lostNetwork || (lastNetwork != null && lastNetwork != network)
+                lastNetwork = network
+                lostNetwork = false
                 _online.value = true
+                if (switchedOrRecovered) {
+                    scope.launch(coreCalls) { Aidecore.networkChanged() }
+                }
                 _reconnectPulse.tryEmit(Unit)
                 flushOutbox()
             }
 
             override fun onLost(network: Network) {
-                if (network == current) {
-                    current = null
+                if (network == lastNetwork) {
+                    lostNetwork = true
                     _online.value = false
                 }
             }
 
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                if (network == current) {
-                    Aidecore.pathChanged()
+                if (network == lastNetwork) {
+                    scope.launch(coreCalls) { Aidecore.pathChanged() }
                     _reconnectPulse.tryEmit(Unit)
                     flushOutbox()
                 }
@@ -325,11 +359,12 @@ class AppModel(private val context: Context) {
     }
 
     // Doorbells (工单 #228, #229): the ones the owner's agents asked for and the owner's own, asked of the core every
-    // 20 s while the app is in front (the watch doesn't carry them); a relay that keeps none answers Unimplemented and
-    // is not asked again. A new request is told once as a notification, its tap opening its approval.
+    // 20 s while the app is in front (the watch doesn't carry them); an Unimplemented answer backs off and retries
+    // once the relay reconnects or the version changes. A new request is told once as a notification.
     private val _doorbells = MutableStateFlow(Doorbells())
     val doorbells = _doorbells.asStateFlow()
-    private var doorbellsKept = true
+    private var doorbellsRetryAtMs = 0L
+    private var doorbellsDisabledVersion = ""
     private val wakeTold = mutableSetOf<String>()
 
     /** A doorbell's approval, open: from a link (aide://wake?code=…), a notification, or Needs You. */
@@ -343,14 +378,19 @@ class AppModel(private val context: Context) {
 
     fun closeWake() {
         _wakeOpen.value = null
+        doorbellsRetryAtMs = 0L
         scope.launch { refreshDoorbells() }
     }
 
     suspend fun refreshDoorbells() {
         val api = api ?: return
-        if (!doorbellsKept || !_world.value.status.initialized) return
+        val status = _world.value.status
+        if (!status.initialized || status.signedOut || status.removed) return
+        if (doorbellsRetryAtMs > 0L && System.currentTimeMillis() < doorbellsRetryAtMs && status.version == doorbellsDisabledVersion) return
         try {
             val d = Doorbells(api.listWakeRequests().requests, api.listWakes().wakes)
+            doorbellsRetryAtMs = 0L
+            doorbellsDisabledVersion = ""
             _doorbells.value = d
             for (r in d.requests) {
                 if (!wakeTold.add(r.requestId)) continue
@@ -361,7 +401,10 @@ class AppModel(private val context: Context) {
                 ))
             }
         } catch (e: ApiError) {
-            if (e.code == "unimplemented") doorbellsKept = false
+            if (e.code == "unimplemented") {
+                doorbellsDisabledVersion = status.version
+                doorbellsRetryAtMs = System.currentTimeMillis() + 5 * 60_000L
+            }
         }
     }
 
@@ -424,6 +467,30 @@ class AppModel(private val context: Context) {
     /** Sets a new server up with the setup code it printed, keeping this account and password, and logs in to it. */
     suspend fun setUp(server: String, setupCode: String, account: String, password: String): String? = onboard {
         it.setup(server, setupCode.trim(), account.trim(), password, deviceLabel, devicePlatform)
+    }
+
+    /** Signs a previously signed-out profile back in using its kept device key (or transitions to removed). */
+    suspend fun signIn(): String? {
+        val api = api ?: return t("Aide’s core is not running.", "Aide 的核心没有运行。")
+        return try {
+            api.signIn()
+            refreshStatus()
+            null
+        } catch (e: ApiError) {
+            loginError(e)
+        }
+    }
+
+    /** Switches to a fresh empty profile so the user can sign in to another account. */
+    suspend fun addProfile(): String? {
+        val api = api ?: return t("Aide’s core is not running.", "Aide 的核心没有运行。")
+        return try {
+            api.addProfile()
+            refreshStatus()
+            null
+        } catch (e: ApiError) {
+            humanError(e)
+        }
     }
 
     private suspend fun onboard(call: suspend (LocalApi) -> Unit): String? {
@@ -608,15 +675,23 @@ class AppModel(private val context: Context) {
         null
     }
 
+    private val resendKeys = mutableMapOf<String, String>()
+
     /**
      * The owner's message that did not reach someone, sent again in its place (工单 #233): the same message back (or, from
      * a machine before that, a new one with its words); null when it could not be asked, why given to failed.
      */
-    suspend fun resendRoomMessageOr(room: io.aide.android.api.Room, m: io.aide.android.api.RoomMessage, failed: (String) -> Unit): io.aide.android.api.RoomMessage? = try {
-        api!!.resendRoomMessage(room.hostMachineId, room.roomId, m, java.util.UUID.randomUUID().toString())
-    } catch (e: Exception) {
-        failed(humanError(e))
-        null
+    suspend fun resendRoomMessageOr(room: io.aide.android.api.Room, m: io.aide.android.api.RoomMessage, failed: (String) -> Unit): io.aide.android.api.RoomMessage? {
+        val rkKey = "${room.roomId}:${m.messageId}"
+        val key = resendKeys.getOrPut(rkKey) { java.util.UUID.randomUUID().toString() }
+        return try {
+            val res = api!!.resendRoomMessage(room.hostMachineId, room.roomId, m, key)
+            resendKeys.remove(rkKey)
+            res
+        } catch (e: Exception) {
+            failed(humanError(e))
+            null
+        }
     }
 
     /** Takes back the owner's message that reached nobody (工单 #233); null, or why not. */
@@ -741,7 +816,7 @@ class AppModel(private val context: Context) {
         val api = api!!
         val s = if (to != null) {
             if (to.status == io.aide.android.api.SessionStatus.ARCHIVED) api.archive(to.sessionId, false)
-            api.sendMessage(to.sessionId, text, files)
+            api.sendMessage(to.sessionId, text, files, clientMessageId = key)
         } else {
             api.startSession(machineId, p.projectId, agent, text, key, p.model, p.effort, p.mode, files)
         }
@@ -749,6 +824,11 @@ class AppModel(private val context: Context) {
         if (s == null) Result.failure(ApiError("internal", "")) else Result.success(s)
     } catch (e: Exception) {
         Result.failure(UserError(humanError(e)))
+    }
+
+    /** Suspends until UI polling is allowed (in foreground and after Aidecore.resume() once started). */
+    suspend fun awaitForegroundActive() {
+        _canPoll.first { it }
     }
 
     /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */
@@ -799,12 +879,23 @@ class AppModel(private val context: Context) {
         scope.launch(outboxWrites) { runCatching { conversationsOwnerFile.writeText(owner) } }
     }
 
-    /** Forgets the queue and every conversation's cached events, in memory and on disk. */
+    /** Forgets the queue, cached events, and all per-account in-memory/pref caches on sign-out or account switch. */
     fun clearLocalConversations() {
         conversationsEpoch++
         outboxRetryJob?.cancel()
         _outbox.value = OutboxState()
         scheduleOutboxSave()
+        SentPictures.clear()
+        conversations.edit().clear().apply()
+        resendKeys.clear()
+        _doorbells.value = Doorbells()
+        doorbellsRetryAtMs = 0L
+        doorbellsDisabledVersion = ""
+        wakeTold.clear()
+        _personas.value = null
+        _personasError.value = null
+        _wakeOpen.value = null
+        _opening.value = null
         scope.launch(outboxWrites) { runCatching { sessionEventsDir.deleteRecursively() } }
     }
 
@@ -830,6 +921,10 @@ class AppModel(private val context: Context) {
 
     fun reconcileOutbox(sessionId: String, events: List<io.aide.android.api.SessionEvent>) {
         updateOutbox(OutboxCodec.reconcileWithEvents(_outbox.value, sessionId, events))
+    }
+
+    fun reconcileOutboxIdle(sessionId: String, idleAndEmpty: Boolean, error: String, graceMs: Long = 5000L) {
+        updateOutbox(OutboxCodec.degradeStaleSent(_outbox.value, sessionId, idleAndEmpty, error, graceMs))
     }
 
     fun flushOutbox(sessionId: String? = null) {
@@ -1117,7 +1212,7 @@ fun humanError(e: Throwable): String {
     }
 }
 
-private val internalIdRE = Regex("""(?i)\b[cmgs]_[0-9a-z]{10,}\b""")
+private val internalIdRE = Regex("""(?i)\b[cmgs]_[0-9a-z_]{10,}\b""")
 private val systemRE = Regex("""(?i)dial tcp|i/o timeout|\bEOF\b|context deadline exceeded|context canceled|rpc error|panic:|goroutine \d|exit status \d|no such file or directory|connection refused|connection reset""")
 
 /**
@@ -1146,14 +1241,14 @@ fun loginError(e: ApiError): String = when (e.code) {
     "already_exists" -> if (e.message.contains("set up already")) {
         t("This server is set up already: log in with its account instead.", "这台服务器已经设置过了，请改用它的账号登录。")
     } else {
-        e.message
+        humanError(e)
     }
     "failed_precondition" -> when {
         e.message.contains("not set up") -> t("This server is not set up yet: set it up with the setup code it printed.", "这台服务器还没有设置，请用它显示的设置码来设置。")
         e.message.contains("turned off") -> t("Logging in is turned off for this account. Turn it on from a device that is logged in.", "这个账号的登录已关闭，请在已登录的设备上重新打开。")
-        else -> e.message
+        else -> humanError(e)
     }
-    else -> e.message.ifEmpty { e.code }
+    else -> humanError(e)
 }
 
 /**
@@ -1182,6 +1277,9 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "session_no_machine" -> t("No machine keeps this session.", "找不到保存这个会话的机器。")
         "claude_not_set_up" -> t("Claude Code is not set up on this machine.", "这台机器上还没有设置 Claude Code。")
         "claude_cli_missing" -> t("Claude Code’s command line is not installed on this machine.", "这台机器上没有安装 Claude Code 命令行。")
+        "claude_no_project" -> t("No project on this machine holds ${a("folder")}, the folder it worked in: add that folder as a project to go on with it in Aide.", "这台机器上没有哪个项目包含它工作的文件夹 ${a("folder")}：把这个文件夹加为项目，就能在 Aide 里接着聊。")
+        "claude_folder_gone" -> t("${a("folder")}, the folder it worked in, is no longer on this machine, so it can’t go on there: go on in Claude, or start a new task in Aide.", "它工作的文件夹 ${a("folder")} 已经不在这台机器上了，没法在原处接着聊：回 Claude 里继续，或在 Aide 里新派一个任务。")
+        "claude_no_transcript" -> t("Claude Code’s record of this conversation isn’t on this machine, so it can’t go on here: go on in Claude, or start a new task in Aide.", "这台机器上没有 Claude Code 对这段对话的记录，没法在这里接着聊：回 Claude 里继续，或在 Aide 里新派一个任务。")
         "machine_paused" -> t("You paused this machine: resume it to hand it work.", "这台机器已被你暂停：恢复后才能派活。")
         "agent_paused" -> t("You paused ${a("agent")} on this machine: resume it to start new work with it.", "${a("agent")} 在这台机器上已被你暂停：恢复后才能给它派新任务。")
         "agent_paused_until" -> t("You paused ${a("agent")} on this machine until ${a("until")}.", "${a("agent")} 在这台机器上已被你暂停，到 ${a("until")} 自动恢复。")
@@ -1195,11 +1293,31 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "room_members_count" -> t("A room has 1 to ${a("max")} members.", "一个房间要有 1 到 ${a("max")} 个成员。")
         "room_not_in_charter" -> t("${a("agent")} (project ${a("project")}) is not on this room’s member list.", "${a("agent")}（项目 ${a("project")}）不在这个房间的成员名单里。")
         "room_not_found" -> t("The machine keeping this room no longer has it.", "负责这个房间的机器上找不到它了。")
+        "room_read_only" -> t("This shadow conversation between agents is read-only.", "这是 Agent 之间的只读影子对话，不能在这里发送或修改。")
         "room_message_not_found" -> t("That message is no longer in this conversation.", "这条消息已经不在对话里了。")
         "room_nothing_to_resend" -> t("Nobody this message failed to reach is in the conversation any more.", "这条消息没送到的成员已经不在对话里了，没法重发。")
         "room_message_delivered" -> t("This message reached someone, so it stays: only one that reached nobody can be deleted.", "这条消息已经送到了人，留在对话里；只有谁都没送到的消息才能删除。")
         "room_message_not_owners" -> t("Only your own message can be sent again.", "只有你自己发的消息能重发。")
         "nothing_to_say" -> t("Nothing written yet.", "还没写内容。")
+        "send_in_progress" -> t("The same message is still being delivered: wait a moment and try again.", "同一条消息还在投递中：请稍等片刻再试。")
+        "conversation_rollback_unsupported" -> t("This agent does not support rolling back the conversation.", "这个 Agent 不支持回退对话。")
+        "mode_fixed" -> t("This agent keeps its permission mode for the whole session: start a new session in the mode you want.", "这个 Agent 在会话开始时固定权限模式，运行中无法切换：请用想要的模式新开会话。")
+        "mode_above_project" -> t("Project “${a("project")}” limits sessions to ${a("ceiling")}, and mode “${a("mode")}” exceeds it: pick a mode within that limit or raise the project’s permission.", "项目「${a("project")}」的权限上限为 ${a("ceiling")}，模式「${a("mode")}」超出了上限：请选更低权限的模式，或先调高项目权限。")
+        "warmup_in_progress" -> t("A prompt cache warmup is already running.", "提示词缓存预热已在运行中。")
+        "fork_in_place" -> t("This session works directly in the project’s folder without per-turn snapshots, so it cannot be forked.", "这个会话直接在项目目录里工作，没有按轮次保存快照，无法分叉。")
+        "fork_turn_not_completed" -> t("That turn has not completed yet, so it cannot be forked from.", "那一轮还没有完成，无法从这里分叉。")
+        "fork_snapshot_missing" -> t("The snapshot for that turn is no longer in the project’s repository, so it cannot be forked from.", "那一轮的快照已经不在项目仓库里，无法分叉。")
+        "login_no_url" -> t("Claude Code’s sign-in has not printed its link yet: wait a moment and try again.", "Claude Code 的登录链接还没出来：稍等片刻再试。")
+        "login_bad_code" -> t("That is not a valid sign-in code.", "这不是有效的登录码。")
+        "login_no_code" -> t("This sign-in finishes in the browser and does not take a code.", "这个登录在浏览器里完成，不需要输入登录码。")
+        "login_not_waiting" -> t("No sign-in is in progress on this machine.", "这台机器上当前没有进行中的登录。")
+        "login_agent_missing" -> t("This agent is not installed on this machine: install it first.", "这台机器上还没有安装这个 Agent：请先安装。")
+        "account_agent" -> t("This coding agent does not manage accounts in Aide: only Claude Code, Codex and Antigravity do.", "这个编码 Agent 不在 Aide 里管理账号：只有 Claude Code、Codex 和 Antigravity 支持。")
+        "account_label" -> t("An account’s name is one line of 1 to 40 characters.", "账号名称必须是 1 到 40 个字符的单行文字。")
+        "account_missing" -> t("No such account of this agent is on this machine.", "这台机器上找不到这个 Agent 的该账号。")
+        "account_login_waiting" -> t("A sign-in for this agent is already in progress: finish or cancel it first.", "这个 Agent 正在登录中：请先完成或取消登录。")
+        "account_in_use" -> t("A session, check or sign-in is using this account: wait for it or stop it first.", "有会话、检测或登录正在使用这个账号：请先等它结束或停止。")
+        "account_active" -> t("This is the account currently in use: select another account first.", "这是当前正在使用的账号：请先切换到其他账号。")
         else -> null
     }
 }

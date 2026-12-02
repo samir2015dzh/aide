@@ -197,6 +197,9 @@ func (g *Gateway) exchangeCode(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "code_verifier does not match the code_challenge")
 		return
 	}
+	l := g.connLock("oauth:" + c.ConnectionID)
+	l.Lock()
+	defer l.Unlock()
 	conn, err := g.db.GetConnection(ctx, c.ConnectionID)
 	if err != nil || conn == nil || !conn.Live() {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "the connection has ended")
@@ -221,8 +224,31 @@ func pkceMatches(verifier, challenge string) bool {
 func (g *Gateway) refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	f := r.PostForm
+	tokenHash := hashSecret("token", f.Get("refresh_token"))
 	now := g.cfg.Now()
-	t, err := g.db.GetToken(ctx, hashSecret("token", f.Get("refresh_token")))
+	t, err := g.db.GetToken(ctx, tokenHash)
+	if err != nil {
+		g.log.Error("mcp: refresh", "err", err)
+		oauthError(w, http.StatusInternalServerError, "server_error", "")
+		return
+	}
+	if t == nil || t.Kind != KindRefresh {
+		oauthError(w, http.StatusBadRequest, "invalid_grant", "unknown, expired or revoked refresh token")
+		return
+	}
+	if f.Get("client_id") != t.ClientID {
+		oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token was issued to another client")
+		return
+	}
+	if f.Get("resource") != "" && !g.sameResource(f.Get("resource")) {
+		oauthError(w, http.StatusBadRequest, "invalid_target", g.resourceRequired())
+		return
+	}
+	l := g.connLock("oauth:" + t.ConnectionID)
+	l.Lock()
+	defer l.Unlock()
+	now = g.cfg.Now()
+	t, err = g.db.GetToken(ctx, tokenHash)
 	if err != nil {
 		g.log.Error("mcp: refresh", "err", err)
 		oauthError(w, http.StatusInternalServerError, "server_error", "")
@@ -237,14 +263,6 @@ func (g *Gateway) refresh(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "unknown, expired or revoked refresh token")
 		return
 	}
-	if f.Get("client_id") != t.ClientID {
-		oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token was issued to another client")
-		return
-	}
-	if f.Get("resource") != "" && !g.sameResource(f.Get("resource")) {
-		oauthError(w, http.StatusBadRequest, "invalid_target", g.resourceRequired())
-		return
-	}
 	conn, err := g.db.GetConnection(ctx, t.ConnectionID)
 	if err != nil || conn == nil || !conn.Live() {
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "the connection has ended; connect again")
@@ -256,16 +274,23 @@ func (g *Gateway) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !rotated {
+		// Re-read to see the persisted RotatedAt in case another node rotated first.
+		if fresh, ferr := g.db.GetToken(ctx, tokenHash); ferr == nil && fresh != nil {
+			t = fresh
+		}
 		// Used before. Right after its rotation it is a client retrying a
 		// response it lost: honoured once more, and what the lost response
 		// carried no longer works. Later, it was stolen: the family ends.
-		if now.Sub(t.RotatedAt) > refreshRetryWindow {
+		if t.RotatedAt.IsZero() || now.Sub(t.RotatedAt) > refreshRetryWindow {
 			g.db.RevokeTokens(ctx, "", t.FamilyID, now)
 			g.log.Warn("mcp: refresh token reused; its family is revoked", "connection", t.ConnectionID)
 			oauthError(w, http.StatusBadRequest, "invalid_grant", "the refresh token was already used")
 			return
 		}
-		g.db.RevokeTokens(ctx, "", t.FamilyID, now)
+		if err := g.db.RevokeTokens(ctx, "", t.FamilyID, now); err != nil {
+			oauthError(w, http.StatusInternalServerError, "server_error", "")
+			return
+		}
 	}
 	g.issueTokens(w, r, conn, t.ClientID, t.FamilyID)
 }
@@ -276,6 +301,11 @@ func (g *Gateway) issueTokens(w http.ResponseWriter, r *http.Request, conn *Conn
 	now := g.cfg.Now()
 	accessExp, refreshExp := now.Add(accessTTL), now.Add(refreshIdle)
 	if exp, ok := g.grantExpiry(conn); ok && conn.State == StateActive {
+		if !exp.After(now) {
+			_ = g.endConnection(ctx, conn.ID, StateExpired, "grant expired")
+			oauthError(w, http.StatusBadRequest, "invalid_grant", "the connection has expired; connect again")
+			return
+		}
 		accessExp, refreshExp = minTime(accessExp, exp), minTime(refreshExp, exp)
 	}
 	access, refresh := "hm_at_"+randomToken(32), "hm_rt_"+randomToken(32)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -109,7 +110,9 @@ func startSpawn(bin string, args []string, dir string, env []string) (*Proc, err
 	}
 	if errors.Is(err, spawn.ErrHelperGone) {
 		pid, err = spawn.Start(bin, argv, env, dir, inR, outW, errW)
-		exited = waitPid(pid)
+		if err == nil {
+			exited = waitPid(pid)
+		}
 	}
 	inR.Close()
 	outW.Close()
@@ -156,6 +159,9 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 		return nil, nil, err
 	}
 	defer null.Close()
+	if env == nil {
+		env = os.Environ()
+	}
 	env = dedupEnv(env)
 	outR, outW, err := spawn.Pipe(true)
 	if err != nil {
@@ -171,7 +177,9 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 	pid, exited, err := h.Start(bin, append([]string{bin}, args...), env, dir, null, outW, errW)
 	if errors.Is(err, spawn.ErrHelperGone) {
 		pid, err = spawn.Start(bin, append([]string{bin}, args...), env, dir, null, outW, errW)
-		exited = waitPid(pid)
+		if err == nil {
+			exited = waitPid(pid)
+		}
 	}
 	outW.Close()
 	errW.Close()
@@ -180,7 +188,15 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 		errR.Close()
 		return nil, nil, err
 	}
-	stop := context.AfterFunc(ctx, func() { syscall.Kill(-pid, syscall.SIGKILL) })
+	var killMu sync.Mutex
+	reaped := false
+	stop := context.AfterFunc(ctx, func() {
+		killMu.Lock()
+		defer killMu.Unlock()
+		if !reaped {
+			syscall.Kill(-pid, syscall.SIGKILL)
+		}
+	})
 	defer stop()
 	var errBuf []byte
 	done := make(chan struct{})
@@ -189,7 +205,12 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 	<-done
 	outR.Close()
 	errR.Close()
-	err = spawn.ExitErr(<-exited)
+	ws := <-exited
+	killMu.Lock()
+	reaped = true
+	killMu.Unlock()
+	stop()
+	err = spawn.ExitErr(ws)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
@@ -199,6 +220,10 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 // waitPid reaps a child of this process.
 func waitPid(pid int) <-chan syscall.WaitStatus {
 	ch := make(chan syscall.WaitStatus, 1)
+	if pid <= 0 {
+		close(ch)
+		return ch
+	}
 	go func() {
 		var ws syscall.WaitStatus
 		for {

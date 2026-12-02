@@ -12,6 +12,8 @@ type Env struct {
 	WorkDir          string
 	ProjectDir       string
 	AllowVerify      bool
+	AllowVerifyFn    func(context.Context) bool
+	AllowWriteFn     func(context.Context) bool
 	SpillDir         string
 	OnExplicitIgnore func(relPath, tool string)
 }

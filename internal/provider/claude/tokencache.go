@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -561,10 +562,7 @@ func normalizeMillis(v int64) int64 {
 }
 
 func parseIntLoose(s string) (int64, error) {
-	s = strings.TrimSpace(s)
-	var n int64
-	_, err := fmt.Sscanf(s, "%d", &n)
-	return n, err
+	return strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 }
 
 func setField(m map[string]json.RawMessage, names []string, value string) {
@@ -583,10 +581,23 @@ func setEpoch(m map[string]json.RawMessage, names []string, ms int64) {
 		if raw, ok := m[n]; ok {
 			var s string
 			if json.Unmarshal(raw, &s) == nil {
+				if _, err := time.Parse(time.RFC3339, s); err == nil {
+					m[n], _ = json.Marshal(time.UnixMilli(ms).UTC().Format(time.RFC3339))
+					return
+				}
+				if v, err := parseIntLoose(s); err == nil && v > 0 && v < 1e12 {
+					m[n], _ = json.Marshal(fmt.Sprintf("%d", ms/1000))
+					return
+				}
 				m[n], _ = json.Marshal(fmt.Sprintf("%d", ms))
-			} else {
-				m[n], _ = json.Marshal(ms)
+				return
 			}
+			var num int64
+			if json.Unmarshal(raw, &num) == nil && num > 0 && num < 1e12 {
+				m[n], _ = json.Marshal(ms / 1000)
+				return
+			}
+			m[n], _ = json.Marshal(ms)
 			return
 		}
 	}

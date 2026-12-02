@@ -11,6 +11,12 @@ struct SessionView: View {
     @State private var failure: String?
 
     private var session: Session? { model.world.sessions[sessionId] }
+    private var archived: Bool { session?.state == SessionStatus.archived }
+    private var canSend: Bool {
+        guard !archived else { return false }
+        let by = session?.createdBy ?? ""
+        return by.isEmpty || by == "owner"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +28,7 @@ struct SessionView: View {
                             QuestionCard(question: q) { answers, decline in
                                 failure = await model.answer(sessionId, qid, answers, decline: decline)
                             }
+                            .id(qid)
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
@@ -33,11 +40,32 @@ struct SessionView: View {
                 Label(failure, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Fluent.danger)
                     .padding(.horizontal, 16).padding(.top, 6)
             }
-            composer
+            if canSend {
+                composer
+            } else {
+                Text(archived ? t("This conversation is archived (read-only).", "这条对话已归档（只读）。")
+                              : t("Started by another agent (read-only).", "由其他 agent 发起（只读）。"))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.bar)
+            }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: sessionId) { await follow() }
+        .onChange(of: session?.progress?.pendingQuestion) { q in
+            timeline.syncPending(q, snapshotSeq: session?.progress?.lastSeqNumber)
+        }
+        .onChange(of: session?.state) { st in
+            if st == SessionStatus.crashed || st == SessionStatus.idle || st == SessionStatus.archived {
+                timeline.syncPending(session?.progress?.pendingQuestion, snapshotSeq: session?.progress?.lastSeqNumber)
+            }
+        }
+        .task(id: "\(sessionId):\(model.active)") {
+            guard model.active else { return }
+            timeline.syncPending(session?.progress?.pendingQuestion, snapshotSeq: session?.progress?.lastSeqNumber)
+            await follow()
+        }
     }
 
     private var title: String {
@@ -80,6 +108,7 @@ struct SessionView: View {
             TextField(t("Message", "发消息"), text: $text, axis: .vertical)
                 .lineLimit(1 ... 6).padding(10)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+                .disabled(sending)
             if working && text.isEmpty {
                 Button {
                     Task { failure = await model.interrupt(sessionId) }
@@ -89,7 +118,7 @@ struct SessionView: View {
             } else {
                 Button {
                     let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !body.isEmpty else { return }
+                    guard !body.isEmpty && !sending else { return }
                     Task {
                         sending = true
                         failure = await model.send(sessionId, body)
@@ -106,13 +135,33 @@ struct SessionView: View {
         .background(.bar)
     }
 
-    /// Follows the session's events while the page is open, from where it was.
+    /// Follows the session's events while the page is open and app is active, from where it was.
     private func follow() async {
-        await model.markSeen(sessionId)
-        while !Task.isCancelled {
+        var seenTask: Task<Void, Never>? = Task { await model.markSeen(sessionId) }
+        defer { seenTask?.cancel() }
+        var seenSeq = max(timeline.lastSeq, session?.progress?.lastSeqNumber ?? 0)
+        while !Task.isCancelled && model.active {
             guard let stream = model.events(sessionId, after: timeline.lastSeq) else { return }
             do {
-                for try await e in stream { timeline.add(e) }
+                for try await e in stream {
+                    let prev = timeline.lastSeq
+                    timeline.add(e)
+                    failure = nil
+                    if timeline.lastSeq > prev,
+                       timeline.lastSeq > seenSeq,
+                       (e.turnCompleted != nil || e.agentMessage != nil || e.questionAsked != nil) {
+                        seenSeq = timeline.lastSeq
+                        seenTask?.cancel()
+                        seenTask = Task {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            if !Task.isCancelled { await model.markSeen(sessionId) }
+                        }
+                    }
+                }
+                if archived { return }
+            } catch let e as ApiError {
+                failure = humanError(e)
+                if e.code == "not_found" || e.code == "permission_denied" { return }
             } catch {
                 NSLog("aide: events: \(error)")
             }

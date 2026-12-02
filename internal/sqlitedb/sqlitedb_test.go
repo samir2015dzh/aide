@@ -106,3 +106,30 @@ func TestAddColumnAndFailureWords(t *testing.T) {
 		t.Fatalf("failure: %v", err)
 	}
 }
+
+func TestFileURISpecialCharsPreservesPragmas(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "dir#1%20")
+	path := filepath.Join(dir, "a#b%20.db")
+	db, err := Open(path, []string{"CREATE TABLE t (v INTEGER)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var mode string
+	if err := db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || !strings.EqualFold(mode, "wal") {
+		t.Fatalf("journal_mode = %q, err = %v", mode, err)
+	}
+	var fk int
+	if err := db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
+		t.Fatalf("foreign_keys = %d, err = %v", fk, err)
+	}
+	rd, err := OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	var qo int
+	if err := rd.QueryRow("PRAGMA query_only").Scan(&qo); err != nil || qo != 1 {
+		t.Fatalf("query_only = %d, err = %v", qo, err)
+	}
+}

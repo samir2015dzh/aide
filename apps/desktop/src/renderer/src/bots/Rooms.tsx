@@ -24,19 +24,52 @@ import { Composer, type ComposerState } from "./Composer";
 // and what became of it, a [FINAL] reply sealed as the room's result, to copy or export.
 
 /**
+ * Deduplicates read-only shadow rooms replicated across multiple machines by roomId,
+ * keeping the copy with the newest updatedAt (preferring an online machine on ties)
+ * and the maximum unread count.
+ */
+export function oneShadowEach(rooms: Room[], onlineIds?: ReadonlySet<string>): Room[] {
+  const out: Room[] = [];
+  const shadowIdx = new Map<string, number>();
+  for (const r of rooms) {
+    if (!r.shadow) {
+      out.push(r);
+      continue;
+    }
+    const existingIdx = shadowIdx.get(r.roomId);
+    if (existingIdx === undefined) {
+      shadowIdx.set(r.roomId, out.length);
+      out.push(r);
+      continue;
+    }
+    const prev = out[existingIdx];
+    const prevSec = prev.updatedAt?.seconds ?? 0n;
+    const prevNanos = prev.updatedAt?.nanos ?? 0;
+    const curSec = r.updatedAt?.seconds ?? 0n;
+    const curNanos = r.updatedAt?.nanos ?? 0;
+    const curNewer = curSec > prevSec || (curSec === prevSec && curNanos > prevNanos);
+    const sameTime = curSec === prevSec && curNanos === prevNanos;
+    const preferCur = curNewer || (sameTime && !!onlineIds?.has(r.hostMachineId) && !onlineIds?.has(prev.hostMachineId));
+    const chosen = preferCur ? r : prev;
+    const unread = Math.max(prev.unread, r.unread);
+    out[existingIdx] = chosen.unread === unread ? chosen : { ...chosen, unread };
+  }
+  return out;
+}
+
+/**
  * The rooms on the owner's machines, from their status on the Watch the app has (each machine puts the rooms it
  * hosts there), newest first: nothing is asked for while the window is idle.
  */
 export function useRooms(): Room[] {
   const st = useStore();
-  return useMemo(
-    () =>
-      st.machines
-        .flatMap((m) => m.status?.rooms ?? [])
-        .filter((r) => !r.direct)
-        .sort((x, y) => Number(y.updatedAt?.seconds ?? 0n) - Number(x.updatedAt?.seconds ?? 0n)),
-    [st.machines],
-  );
+  return useMemo(() => {
+    const online = new Set(st.machines.filter((m) => m.online || m.local).map((m) => m.machineId));
+    return oneShadowEach(
+      st.machines.flatMap((m) => m.status?.rooms ?? []).filter((r) => !r.direct),
+      online,
+    ).sort((x, y) => Number(y.updatedAt?.seconds ?? 0n) - Number(x.updatedAt?.seconds ?? 0n));
+  }, [st.machines]);
 }
 
 /**
@@ -321,18 +354,39 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const [key, setKey] = useState(() => crypto.randomUUID());
+  const resendKeys = useRef(new Map<string, string>());
+  const mutVersion = useRef(0);
+  const activeTarget = useRef({ machineId, roomId });
+  activeTarget.current = { machineId, roomId };
   const [renaming, setRenaming] = useState<string | null>(null);
   const ref = { machineId, roomId };
   // What was read last stays shown while the host can't be read (工单 #74): the room is not gone, its host is away.
-  const read = () =>
-    local.listRoomMessages({ machineId, roomId, limit: 300 }).then(
-      (r) => (setRoom(r.room), setMsgs(r.messages), setUnreached(r.unreachedMachineIds), setError("")),
-      (e) => setError(errorText(e)),
+  const read = () => {
+    const v = mutVersion.current;
+    const target = { machineId, roomId };
+    return local.listRoomMessages({ machineId, roomId, limit: 300 }).then(
+      (r) => {
+        if (mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
+        setRoom(r.room);
+        setMsgs(r.messages);
+        setUnreached(r.unreachedMachineIds);
+        setError("");
+      },
+      (e) => {
+        if (mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
+        setError(errorText(e));
+      },
     );
+  };
   useEffect(() => {
+    mutVersion.current++;
+    resendKeys.current.clear();
     read();
     const every = setInterval(read, 3000);
-    return () => clearInterval(every);
+    return () => {
+      mutVersion.current++;
+      clearInterval(every);
+    };
   }, [machineId, roomId]);
   // Read up to the newest: what the roster counts as not read goes.
   const last = msgs[msgs.length - 1]?.messageId;
@@ -345,7 +399,11 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     return () => window.aide?.roomOpen?.("");
   }, [roomId]);
   const host = st.machines.find((m) => m.machineId === machineId);
-  const away = !!host && !host.online && !host.local;
+  const isShadow = room?.shadow === true || roomId.startsWith("room_shadow_");
+  const shadowReplicas = isShadow ? st.machines.filter((m) => (m.status?.rooms ?? []).some((r) => r.roomId === roomId)) : [];
+  const away = isShadow
+    ? (shadowReplicas.length > 0 ? shadowReplicas.every((m) => !m.online && !m.local) : st.machines.length > 0 && st.machines.every((m) => !m.online && !m.local))
+    : !!host && !host.online && !host.local;
   const post = usePostWaiting(away || error ? [machineId] : []);
   const waiting = waitingReplies(st, roomId, post);
   const awayBanner = (away || (error && waiting.count > 0)) && (
@@ -367,28 +425,41 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const shadow = !!room.shadow;
   const table = room.mode === RoomMode.ROUNDTABLE;
   const light = room.mode === RoomMode.LIGHT;
-  const update = (patch: { name?: string; mode?: RoomMode; maxRounds?: number }) =>
-    local.updateRoom({ machineId, room: { roomId, ...patch } }).then(setRoom, (e) => setState({ kind: "error", text: errorText(e) }));
-  const send = async (override?: { text: string; mentions: string[] }) => {
+  const update = (patch: { name?: string; mode?: RoomMode; maxRounds?: number }) => {
+    mutVersion.current++;
+    return local.updateRoom({ machineId, room: { roomId, ...patch } }).then(setRoom, (e) => setState({ kind: "error", text: errorText(e) }));
+  };
+  const send = async (override?: { text: string; mentions: string[] }, overrideKey?: string) => {
     const body = override?.text ?? text;
     if (shadow || !body.trim() || state.kind === "sending") return;
     setState({ kind: "sending" });
+    const idem = override ? (overrideKey ?? crypto.randomUUID()) : key;
+    mutVersion.current++;
     try {
-      const m = await local.postRoomMessage({ machineId, roomId, text: body, mentions: override?.mentions ?? mentions, idempotencyKey: override ? crypto.randomUUID() : key, lightChat: light });
+      const m = await local.postRoomMessage({ machineId, roomId, text: body, mentions: override?.mentions ?? mentions, idempotencyKey: idem, lightChat: light });
+      mutVersion.current++;
       setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
       if (!override) (setText(""), setMentions([]), setKey(crypto.randomUUID()));
       setState({ kind: "idle" });
       read();
     } catch (err) {
-      setState({ kind: "error", text: errorText(err), retry: () => void send(override) });
+      setState({ kind: "error", text: errorText(err), retry: () => void send(override, idem) });
     }
   };
   // Sent again in its place (工单 #233): the same message comes back at the end, delivered or failed anew in words.
   const resendMsg = async (m: RoomMessage) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
+    let rk = resendKeys.current.get(m.messageId);
+    if (!rk) {
+      rk = crypto.randomUUID();
+      resendKeys.current.set(m.messageId, rk);
+    }
+    mutVersion.current++;
     try {
-      const again = await local.postRoomMessage({ machineId, roomId, text: m.text, mentions: m.mentions, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat, resendOf: m.messageId });
+      const again = await local.postRoomMessage({ machineId, roomId, text: m.text, mentions: m.mentions, idempotencyKey: rk, lightChat: m.lightChat, resendOf: m.messageId });
+      resendKeys.current.delete(m.messageId);
+      mutVersion.current++;
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });
       read();
@@ -404,7 +475,13 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
         title: t("rooms.deleteMsgTitle"),
         message: t("rooms.deleteMsgMessage"),
         button: t("rooms.deleteMsg"),
-        run: () => local.deleteRoomMessage({ machineId, roomId, messageId: m.messageId }).then(() => setMsgs((x) => x.filter((y) => y.messageId !== m.messageId))),
+        run: () => {
+          mutVersion.current++;
+          return local.deleteRoomMessage({ machineId, roomId, messageId: m.messageId }).then(() => {
+            mutVersion.current++;
+            setMsgs((x) => x.filter((y) => y.messageId !== m.messageId));
+          });
+        },
       },
     });
   const woken = mentions.length > 0 ? mentions : table && room.members[0] ? [room.members[0].botKey] : [];

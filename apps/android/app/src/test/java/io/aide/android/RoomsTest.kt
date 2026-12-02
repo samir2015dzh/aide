@@ -57,4 +57,20 @@ class RoomsTest {
         assertEquals("", unreachableKey(listOf(RoomMemberCheck("c:c_ok")), now))
         assertEquals(unreachableKey(listOf(a, b), now), unreachableKey(listOf(b, RoomMemberCheck("c:c_ok"), a), now))
     }
+
+    @Test
+    fun deduplicatesReplicatedShadowRooms() {
+        val older = Room(roomId = "room_shadow_1", name = "A ↔ B", shadow = true, hostMachineId = "m_1", updatedAt = "2026-12-01T10:00:00Z", unread = 2)
+        val newer = Room(roomId = "room_shadow_1", name = "A ↔ B", shadow = true, hostMachineId = "m_2", updatedAt = "2026-12-01T10:05:00Z", unread = 1)
+        val tieOffline = Room(roomId = "room_shadow_2", name = "C ↔ D", shadow = true, hostMachineId = "m_off", updatedAt = "2026-12-01T10:00:00Z", unread = 0)
+        val tieOnline = Room(roomId = "room_shadow_2", name = "C ↔ D", shadow = true, hostMachineId = "m_on", updatedAt = "2026-12-01T10:00:00Z", unread = 3)
+        val out = io.aide.android.model.oneShadowEach(listOf(older, newer, tieOffline, tieOnline, table), onlineIds = setOf("m_on", "m_1"))
+        assertEquals(3, out.size)
+        val s1 = out.first { it.roomId == "room_shadow_1" }
+        assertEquals("m_2", s1.hostMachineId)
+        assertEquals(2, s1.unread)
+        val s2 = out.first { it.roomId == "room_shadow_2" }
+        assertEquals("m_on", s2.hostMachineId)
+        assertEquals(3, s2.unread)
+    }
 }

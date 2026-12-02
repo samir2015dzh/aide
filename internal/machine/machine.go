@@ -164,6 +164,8 @@ type Machine struct {
 	// store, so only first sight and upgrades touch the database.
 	grantSeen  map[string]uint64
 	statusKick chan struct{}
+	stopOnce   sync.Once
+	stopCh     chan struct{}
 	lock       *flock.Lock
 	// conn is the relay connection while there is one (notices go over it).
 	conn    *transport.RelayConn
@@ -302,7 +304,7 @@ func Open(cfg Config) (*Machine, error) {
 	n := &Machine{cfg: cfg, log: cfg.Logger, st: st, key: key, lock: lock, inboxWake: make(chan struct{}, 1), machineID: identity.MachineID(identity.MarshalPublicKey(key.Public())),
 		infos: map[string]provider.Info{}, logins: map[string]*agentLogin{}, usageNoCLI: map[string]bool{}, agentUsage: agentUsages{}, releases: map[string]releaseRead{}, updating: map[string]bool{}, hidden: map[string]hiddenAgent{}, offers: map[string]provider.Offers{}, offersAt: map[string]time.Time{}, probeLogged: map[string]time.Time{}, probeFailed: map[string]string{}, defaults: map[string]*identityv1.AgentDefaults{}, tunnels: map[*tunnel]struct{}{}, adminSeen: map[string]time.Time{}, grantSeen: map[string]uint64{}, kept: map[string]keptModels{}, accountGen: map[string]uint64{}, accountHolds: map[string]int{}, accountUses: map[string]uint64{},
 		kickoffPacks: map[string]bool{}, eventUsageAt: map[string]time.Time{}, eventUsageTimers: map[string]*time.Timer{}, sessionUsageTokens: map[string]uint64{},
-		statusKick: make(chan struct{}, 1), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
+		statusKick: make(chan struct{}, 1), stopCh: make(chan struct{}), revocations: &identityv1.RevocationList{MinGrantVersions: map[string]uint64{}}}
 	if n.audit, err = OpenAudit(filepath.Join(cfg.DataDir, "audit"), key); err != nil {
 		return nil, err
 	}
@@ -422,6 +424,11 @@ func (n *Machine) loadState() error {
 }
 
 func (n *Machine) Close() error {
+	n.stopOnce.Do(func() {
+		if n.stopCh != nil {
+			close(n.stopCh)
+		}
+	})
 	n.stopResumeTimers()
 	n.stopEventUsageTimers()
 	n.sessions.closeProcesses()
@@ -901,6 +908,7 @@ func (n *Machine) applyRevocations(r *identityv1.RevocationList) {
 	}
 	n.mu.Unlock()
 	n.st.SetProto(kRevocations, cur)
+	n.prunePushTargets(cur.RevokedDeviceKeys)
 	for _, t := range close {
 		t.conn.Close()
 	}
@@ -918,6 +926,13 @@ func (n *Machine) deviceSignedOut(keyID string) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return slices.Contains(n.revocations.GetRevokedDeviceKeys(), keyID)
+}
+
+// machineRevoked tells whether the machine with id has been revoked.
+func (n *Machine) machineRevoked(id string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Contains(n.revocations.GetRevokedMachineIds(), id)
 }
 
 func (n *Machine) clientsForGrant(grantID string) []string {

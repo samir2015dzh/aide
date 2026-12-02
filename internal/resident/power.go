@@ -60,6 +60,7 @@ type Saver struct {
 	// app is the desktop app's main process, while it watches (SetApp).
 	app atomic.Int64
 
+	checkMu   sync.Mutex
 	mu        sync.Mutex
 	state     State
 	idleSince time.Time // zero while something goes on
@@ -164,7 +165,9 @@ func (s *Saver) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			s.checkMu.Lock()
 			s.set(false, "aided stopping")
+			s.checkMu.Unlock()
 			return
 		case <-s.kick:
 		case <-t.C:
@@ -180,6 +183,8 @@ func (s *Saver) check(wake string) time.Duration {
 	if !s.supported {
 		return checkEvery
 	}
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
 	busy, viewers := 0, s.viewers.Load()
 	if wake == "" && viewers == 0 && s.busy != nil {
 		busy = s.busy()

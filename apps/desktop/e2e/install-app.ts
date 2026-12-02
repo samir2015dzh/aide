@@ -116,9 +116,18 @@ export async function installer(inApplications = false, move: "success" | "cance
     autoUpdater.setFeedURL = () => {};
     autoUpdater.checkForUpdates = () => { state.downloads++; autoUpdater.emit("update-available"); };
     autoUpdater.quitAndInstall = () => { state.installs++; };
+    const crypto = require("node:crypto");
+    const testKeys = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const realVerify = crypto.verify;
+    crypto.verify = (alg, data, key, sig) => realVerify(alg, data, testKeys.publicKey, sig);
+    let lastFeedBody = "";
     const fetch = net.fetch.bind(net);
     net.fetch = async (url, ...args) => {
-      if (!String(url).includes("/RELEASES-darwin-")) return fetch(url, ...args);
+      const s = String(url);
+      if (!s.includes("/RELEASES-darwin-")) return fetch(url, ...args);
+      if (s.endsWith(".sig")) {
+        return new Response(crypto.sign("sha256", Buffer.from(lastFeedBody), testKeys.privateKey), { status: 200 });
+      }
       state.feedRequests++;
       while (state.holdFeed) await new Promise((r) => realTimeout(r, 10));
       const summary = { improvements: ["Read update highlights in Aide."], fixes: [] };
@@ -126,10 +135,11 @@ export async function installer(inApplications = false, move: "success" | "cance
       if (state.longNotes) {
         summary.improvements = zh.improvements = Array.from({ length: 5 }, (_, i) => (i + 1) + ". " + "Improved update reliability and responsiveness. ".repeat(16));
       }
-      return new Response(JSON.stringify({ currentRelease: state.latest, aideNotes: state.badNotes ? null : [
+      lastFeedBody = JSON.stringify({ currentRelease: state.latest, aideNotes: state.badNotes ? null : [
         { version: state.latest, summary: { en: summary, "zh-CN": zh } },
         { version: "1.1.0", summary: { en: summary, "zh-CN": zh } }
-      ] }), { status: state.feedFails ? 503 : 200 });
+      ] });
+      return new Response(lastFeedBody, { status: state.feedFails ? 503 : 200 });
     };
     require("node:module").syncBuiltinESMExports();
     import(require("node:url").pathToFileURL(config.entry).href);

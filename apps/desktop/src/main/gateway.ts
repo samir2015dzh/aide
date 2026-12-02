@@ -26,6 +26,7 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
   const method = apiPath.slice(apiPath.lastIndexOf("/") + 1);
   calls.set(method, (calls.get(method) ?? 0) + 1);
   const body = Buffer.from(await req.arrayBuffer());
+  if (req.signal?.aborted) return new Response("aborted", { status: 499, headers: cors });
   // A window's call: while one holds a stream open, aided does not save power (internal/owner ViewerHeader).
   const headers: Record<string, string> = { "content-length": String(body.length), "aide-viewer": "window" };
   for (const h of forwardedHeaders) {
@@ -35,10 +36,12 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
   return new Promise<Response>((resolve) => {
     open++;
     let done = false;
+    let onAbort: (() => void) | undefined;
     const finish = () => {
       if (!done) {
         done = true;
         open--;
+        if (onAbort) req.signal?.removeEventListener("abort", onAbort);
       }
     };
     const up = http.request({ socketPath: socket, path: apiPath, method: "POST", headers }, (res) => {
@@ -58,7 +61,14 @@ export async function forward(req: Request, apiPath: string, socket: string, cor
       }));
     });
     up.on("close", finish);
-    req.signal?.addEventListener("abort", () => up.destroy());
+    onAbort = () => up.destroy();
+    if (req.signal?.aborted) {
+      up.destroy();
+      finish();
+      resolve(new Response("aborted", { status: 499, headers: cors }));
+      return;
+    }
+    req.signal?.addEventListener("abort", onAbort, { once: true });
     up.end(body);
   });
 }

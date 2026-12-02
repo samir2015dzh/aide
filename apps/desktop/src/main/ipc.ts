@@ -31,7 +31,7 @@ let pending: Command | undefined;
  */
 export function command(c: Command) {
   const win = showMain();
-  if (menuState.main) win.webContents.send("command", c);
+  if (menuState.main && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send("command", c);
   else pending = c;
 }
 
@@ -122,7 +122,7 @@ export function registerIPC() {
     });
   });
   ipcMain.on("run-in-terminal", (e, c: TerminalCommand) => {
-    if (trusted(e) && c in terminalCommands) platform.runInTerminal(c, terminalCommands[c]);
+    if (trusted(e) && typeof c === "string" && Object.hasOwn(terminalCommands, c)) platform.runInTerminal(c, terminalCommands[c]);
   });
 
   // Asked by the page. Failures come back as { error } with a

@@ -85,13 +85,13 @@ type Owner struct {
 	pendingMu  sync.Mutex   // pending names (pendingNames)
 	cardsMu    sync.Mutex   // one card sync at a time (cards.go)
 	// The information boundary (boundary.go): one publish at a time, the
-	// file's hash as last published, the watch started once.
-	boundaryMu   sync.Mutex
-	boundarySent [32]byte
-	boundaryOnce sync.Once
-	removed      bool   // the relay no longer counts this device as the owner's
-	signedOut    bool   // SignOut: set up, but it neither connects nor signs
-	account      string // the account, as the center named it (display)
+	// file's hash as last published, and the run context of the active watcher.
+	boundaryMu     sync.Mutex
+	boundarySent   [32]byte
+	boundaryRunCtx context.Context
+	removed        bool   // the relay no longer counts this device as the owner's
+	signedOut      bool   // SignOut: set up, but it neither connects nor signs
+	account        string // the account, as the center named it (display)
 
 	localMachine *machine.Machine
 	// lastMachines: the machines as the relay last listed them, shown
@@ -183,7 +183,12 @@ func openProfile(cfg Config) (*Owner, error) {
 	}
 	o := &Owner{cfg: cfg, log: cfg.Logger, st: st, lock: lock, limits: sessionstate.FromEnv()}
 	o.rep = newReplica(o)
-	return o, o.load()
+	if err := o.load(); err != nil {
+		st.db.Close()
+		lock.Release()
+		return nil, err
+	}
+	return o, nil
 }
 
 func (o *Owner) load() error {
@@ -879,12 +884,7 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 		return "", errNoLocalMachine
 	}
 	if !enabled {
-		o.mu.Lock()
-		if o.localCancel != nil {
-			o.localCancel()
-			o.localCancel, o.localMachine = nil, nil
-		}
-		o.mu.Unlock()
+		o.stopLocalMachine()
 		return "", o.st.set(kLocalMachine, []byte("0"))
 	}
 	o.mu.Lock()
@@ -1013,11 +1013,13 @@ func (o *Owner) startLocalMachine() error {
 			o.log.Warn("local machine stopped", "err", err)
 		}
 		n.Close()
+		o.mu.Lock()
+		if o.localMachine == n {
+			o.localCancel, o.localMachine, o.localDone = nil, nil, nil
+		}
+		o.mu.Unlock()
 		close(done)
 		if errors.Is(err, machine.ErrErased) && o.onErase != nil {
-			o.mu.Lock()
-			o.localCancel, o.localMachine, o.localDone = nil, nil, nil
-			o.mu.Unlock()
 			o.onErase(o, "", "")
 		}
 	}()
@@ -2456,10 +2458,26 @@ func (o *Owner) StopRoom(ctx context.Context, req *localv1.RoomRef) (*machinev1.
 }
 
 func (o *Owner) MarkRoomSeen(ctx context.Context, req *localv1.RoomRef) (*machinev1.Room, error) {
-	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.Room, error) { return l.MarkRoomSeen(req.RoomId) },
-		func(n *peer.Machine) (*machinev1.Room, error) {
-			return n.Admin.MarkRoomSeen(ctx, &machinev1.MarkRoomSeenRequest{RoomId: req.RoomId})
-		})
+	mark := func(mid string) (*machinev1.Room, error) {
+		return onDSHMachine(ctx, o, mid, func(l *machine.Local) (*machinev1.Room, error) { return l.MarkRoomSeen(req.RoomId) },
+			func(n *peer.Machine) (*machinev1.Room, error) {
+				return n.Admin.MarkRoomSeen(ctx, &machinev1.MarkRoomSeenRequest{RoomId: req.RoomId})
+			})
+	}
+	res, err := mark(req.MachineId)
+	if strings.HasPrefix(req.RoomId, "room_shadow_") {
+		if machines, merr := o.roomMachines(ctx); merr == nil {
+			for _, m := range machines {
+				if m.MachineId == req.MachineId {
+					continue
+				}
+				if r, rerr := mark(m.MachineId); rerr == nil && res == nil {
+					res, err = r, nil
+				}
+			}
+		}
+	}
+	return res, err
 }
 
 func (o *Owner) DeleteRoom(ctx context.Context, req *localv1.RoomRef) (*machinev1.DeleteRoomResponse, error) {
@@ -2896,19 +2914,21 @@ func (o *Owner) revokedHere() map[string]bool {
 }
 
 func clientsFrom(res *relayv1.ListClientsResponse, ownerID string, trust *identity.Trust, revoked map[string]bool) []*localv1.Client {
+	if trust == nil {
+		return nil
+	}
+	now := time.Now()
 	byGrant := map[string]*localv1.Client{}
 	var out []*localv1.Client
 	for _, c := range res.Clients {
-		g, _, err := trust.VerifyGrant(c.Grant, time.Now())
-		expired := false
-		if err != nil {
-			// Expired grants still show up so they can be renewed.
-			g = &identityv1.Grant{}
-			if identity.Unverified(c.Grant, g) != nil || g.OwnerId != ownerID {
-				continue
-			}
-			expired = true
+		g, _, err := trust.VerifyGrantCrypto(c.Grant)
+		if err != nil || g.OwnerId != ownerID {
+			continue
 		}
+		// Expired grants still show up so they can be renewed, provided their
+		// cryptographic signature and client binding verified.
+		expired := (g.ExpiresAt != nil && now.After(g.ExpiresAt.AsTime())) ||
+			(g.NotBefore != nil && now.Before(g.NotBefore.AsTime()))
 		a := &localv1.Client{ClientId: g.ClientId, GrantId: g.GrantId, Label: g.ClientLabel, Fingerprint: identity.ShortFingerprint(g.ClientPublicKey),
 			Spec: specFromGrant(g), GrantVersion: g.Version, ExpiresAt: g.ExpiresAt, Online: c.Online && !expired, Recent: c.Recent && !expired, LastSeen: c.LastSeen, Revoked: c.Revoked || revoked[g.GrantId],
 			Custodian: g.Custodian, Icon: g.ClientIcon, Image: g.ClientImage, HerMachineId: g.HerMachineId,
@@ -2936,10 +2956,16 @@ func (o *Owner) latestGrant(ctx context.Context, grantID string) (*identityv1.Gr
 	if err != nil {
 		return nil, err
 	}
+	o.mu.Lock()
+	trust, ownerID := o.trust, o.ownerID
+	o.mu.Unlock()
+	if trust == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("owner trust is not initialized"))
+	}
 	var best *identityv1.Grant
 	for _, c := range res.Clients {
-		g := &identityv1.Grant{}
-		if identity.Unverified(c.Grant, g) != nil || g.GrantId != grantID {
+		g, _, err := trust.VerifyGrantCrypto(c.Grant)
+		if err != nil || g.OwnerId != ownerID || g.GrantId != grantID {
 			continue
 		}
 		if best == nil || g.Version > best.Version {
@@ -3287,7 +3313,7 @@ func (o *Owner) SetSessionMode(ctx context.Context, req *sessionv1.SetSessionMod
 	if err != nil {
 		return nil, err
 	}
-	return n.Session.SetSessionMode(ctx, req)
+	return o.written(req.SessionId)(n.Session.SetSessionMode(ctx, req))
 }
 
 // ReadAttachment gives back a file a session keeps, from its machine

@@ -10,6 +10,10 @@ export interface ScopeChoice {
   allProjects: boolean;
   /** "machineID/projectID". */
   projects: ReadonlySet<string>;
+  /** Machines named by an existing grant whose projects are not currently loaded (e.g. offline). */
+  unloadedMachines?: ReadonlySet<string>;
+  /** Project IDs named by an existing grant not matched by any currently loaded project. */
+  unloadedProjects?: ReadonlySet<string>;
   /** Every coding agent, including ones installed later. */
   allAgents: boolean;
   agents: ReadonlySet<string>;
@@ -40,17 +44,21 @@ export function scopeOfClient(client: Client, projects: Project[]): ScopeChoice 
   const machines = (client.spec?.machineIds ?? []).filter((m) => m !== "*");
   const ids = (client.spec?.projectIds ?? []).filter((p) => p !== "*");
   const named = (client.spec?.agents ?? []).filter((a) => a !== "*");
+  const allProjects = machines.length === 0 && ids.length === 0;
+  const loadedMachines = new Set(projects.map((p) => p.machineId));
+  const matched = projects.filter(
+    (p) =>
+      (machines.length === 0 || machines.includes(p.machineId)) &&
+      (ids.length === 0 || ids.includes(p.projectId)),
+  );
+  const matchedIds = new Set(matched.map((p) => p.projectId));
+  const unloadedMachines = allProjects ? new Set<string>() : new Set(machines.filter((m) => !loadedMachines.has(m)));
+  const unloadedProjects = allProjects ? new Set<string>() : new Set(ids.filter((id) => !matchedIds.has(id)));
   return {
-    allProjects: machines.length === 0 && ids.length === 0,
-    projects: new Set(
-      projects
-        .filter(
-          (p) =>
-            (machines.length === 0 || machines.includes(p.machineId)) &&
-            (ids.length === 0 || ids.includes(p.projectId)),
-        )
-        .map((p) => `${p.machineId}/${p.projectId}`),
-    ),
+    allProjects,
+    projects: new Set(matched.map((p) => `${p.machineId}/${p.projectId}`)),
+    unloadedMachines: unloadedMachines.size > 0 ? unloadedMachines : undefined,
+    unloadedProjects: unloadedProjects.size > 0 ? unloadedProjects : undefined,
     allAgents: named.length === 0,
     agents: new Set(named),
     ttlDays: longLived(client) ? 0 : 30,
@@ -66,13 +74,22 @@ export function scopeSpec(scope: ScopeChoice): GrantSpec {
       const i = key.indexOf("/");
       return [key.slice(0, i), key.slice(i + 1)];
     });
-    spec.machineIds = [...new Set(pairs.map((p) => p[0]))].sort();
-    spec.projectIds = [...new Set(pairs.map((p) => p[1]))].sort();
+    const mIds = new Set(pairs.map((p) => p[0]));
+    const pIds = new Set(pairs.map((p) => p[1]));
+    for (const m of scope.unloadedMachines ?? []) mIds.add(m);
+    for (const p of scope.unloadedProjects ?? []) pIds.add(p);
+    spec.machineIds = [...mIds].sort();
+    spec.projectIds = [...pIds].sort();
   }
   return spec;
 }
 
 /** At least one project (or all) and one coding agent (or all). */
 export function scopeComplete(scope: ScopeChoice): boolean {
-  return (scope.allProjects || scope.projects.size > 0) && (scope.allAgents || scope.agents.size > 0);
+  const hasProject =
+    scope.allProjects ||
+    scope.projects.size > 0 ||
+    (scope.unloadedMachines?.size ?? 0) > 0 ||
+    (scope.unloadedProjects?.size ?? 0) > 0;
+  return hasProject && (scope.allAgents || scope.agents.size > 0);
 }

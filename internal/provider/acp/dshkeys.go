@@ -77,8 +77,11 @@ func (s *session) keyLoaded() bool {
 	s.cfgMu.Lock()
 	var configID, value string
 	if s.cfg != nil {
-		if m := s.cfg.option("model"); m != nil {
-			configID, value = m.ID, m.current()
+		for _, m := range s.cfg.modelOptions() {
+			if v := m.current(); routeOf(v) != "" {
+				configID, value = m.ID, v
+				break
+			}
 		}
 	}
 	s.cfgMu.Unlock()
