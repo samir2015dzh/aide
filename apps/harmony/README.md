@@ -36,10 +36,14 @@ ARKTS_SDK=<sdk>/ets node tools/check.cjs
 
 CI runs it (`.github/workflows/harmony.yml`), with `packages/owner-ts`'s tests against the Go relay and machines.
 
+## No background notifications
+
+By ruling (裁定记录（七）, 2026-12-02), the first release has no background notifications, here as on the iPhone (no
+Push Kit, no APNs): the app is up to date while it is open. Push credentials are bound to the bundle name, so a
+deployer could not make their own for `com.aide.app`; push comes later, following whoever builds the app.
+
 ## Not done yet
 
 - Built and run on a device: needs DevEco Studio or the command-line tools (a Huawei login) and a NEXT device.
-- Notifications in the background (Push Kit): its credentials belong to the app's AppGallery project, at odds with
-  ruling 7 (each deployer their own); waiting on a ruling. Until then the app is up to date while in front.
 - As on the iPhone's first release: attachments, rooms with several bots, the doorbell's approval page, account
   settings (password, sign out, devices).
