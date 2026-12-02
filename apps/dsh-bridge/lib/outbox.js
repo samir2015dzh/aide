@@ -65,18 +65,25 @@ export class Outbox {
     }
     /** The sends waiting for aided, once some are (at most waitMs). Each is handed out once. */
     async take(waitMs, signal) {
+        if (signal?.aborted)
+            return [];
         if (this.queue.length === 0 && waitMs > 0) {
             await new Promise((resolve) => {
-                const t = setTimeout(finish, waitMs);
-                function finish() {
+                const finish = () => {
                     clearTimeout(t);
                     signal?.removeEventListener("abort", finish);
+                    const idx = this.takers.indexOf(finish);
+                    if (idx >= 0)
+                        this.takers.splice(idx, 1);
                     resolve();
-                }
-                signal?.addEventListener("abort", finish);
+                };
+                const t = setTimeout(finish, waitMs);
+                signal?.addEventListener("abort", finish, { once: true });
                 this.takers.push(finish);
             });
         }
+        if (signal?.aborted)
+            return [];
         return this.queue.splice(0);
     }
     /** aided's answer to a send: sent, or refused with why. */

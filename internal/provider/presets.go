@@ -83,10 +83,15 @@ func PresetGate(mode, workDir string, next Gate) Gate {
 					return d
 				}
 			case ToolMCP, ToolOther:
-				if BatchToolName(a.Name) == "apply_edits" {
+				switch AideMCPToolName(a.Name) {
+				case "apply_edits":
 					if d, ok := checkEdit(a); !ok {
 						return d
 					}
+				case "message_send", "message_contacts", "workspace_request", "workspace_requests", "workspace_confirm", "batch_search", "quick_outline", "aide_message_send":
+					// Aide's own built-in tools enforce their own server-side checks.
+				default:
+					return deny("workspace-write mode: external or unrecognized tool calls are not allowed; start the session in danger-full-access to allow them")
 				}
 			}
 		}
@@ -192,8 +197,8 @@ func editPaths(a ToolAction) []string {
 	return out
 }
 
-// CleanWorkspace resolves symlinks in workDir and returns its clean absolute
-// path, or "" if workDir is empty or cannot be resolved.
+// CleanWorkspace resolves symlinks and NTFS junctions in workDir and returns
+// its clean absolute path, or "" if workDir is empty or cannot be resolved.
 func CleanWorkspace(workDir string) string {
 	if strings.TrimSpace(workDir) == "" {
 		return ""
@@ -206,12 +211,37 @@ func CleanWorkspace(workDir string) string {
 	if !ok {
 		return ""
 	}
-	return r
+	return canonicalExistingDir(r)
+}
+
+func isDriveLetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+// ParseFileURI converts a local file: URI to an absolute OS path, or ("", false)
+// if invalid, non-local, or not absolute on the current OS.
+func ParseFileURI(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "file") || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) {
+		return "", false
+	}
+	p := u.Path
+	if runtime.GOOS == "windows" {
+		if len(p) >= 3 && p[0] == '/' && isDriveLetter(p[1]) && p[2] == ':' {
+			p = p[1:]
+		}
+		p = filepath.FromSlash(p)
+	}
+	if p == "" || strings.ContainsRune(p, 0) || !filepath.IsAbs(p) {
+		return "", false
+	}
+	return p, true
 }
 
 // InsideDir reports whether p (relative to dir when not absolute) stays at or
-// below dir once symlinks are resolved component-by-component before collapsing
-// ".." segments (matching OS kernel path lookup). dir must be resolved.
+// below dir once symlinks and junctions are resolved component-by-component
+// before collapsing ".." segments (matching OS kernel path lookup). dir must
+// be resolved.
 func InsideDir(dir, p string) bool {
 	if dir == "" {
 		return false
@@ -221,17 +251,11 @@ func InsideDir(dir, p string) bool {
 		return false
 	}
 	if strings.HasPrefix(strings.ToLower(p), "file:") {
-		u, err := url.Parse(p)
-		if err != nil || !strings.EqualFold(u.Scheme, "file") || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) {
+		parsed, ok := ParseFileURI(p)
+		if !ok {
 			return false
 		}
-		p = u.Path
-		if runtime.GOOS == "windows" {
-			p = filepath.FromSlash(strings.TrimPrefix(p, "/"))
-		}
-		if p == "" || strings.ContainsRune(p, 0) {
-			return false
-		}
+		p = parsed
 	}
 	if isWindowsDriveRelative(p) {
 		return false
@@ -241,6 +265,9 @@ func InsideDir(dir, p string) bool {
 	}
 	resolved, ok := resolvePath(dir, p)
 	if !ok {
+		return false
+	}
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.VolumeName(dir), filepath.VolumeName(resolved)) {
 		return false
 	}
 	rel, err := filepath.Rel(dir, resolved)
@@ -253,7 +280,7 @@ func isWindowsDriveRelative(p string) bool {
 	if filepath.VolumeName(p) != "" && !filepath.IsAbs(p) {
 		return true
 	}
-	if len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' {
+	if len(p) >= 2 && isDriveLetter(p[0]) && p[1] == ':' {
 		if len(p) == 2 || (p[2] != '/' && p[2] != '\\') {
 			return true
 		}
@@ -268,11 +295,21 @@ func splitPathComponents(s string) []string {
 	return strings.Split(s, "/")
 }
 
+// ResolvePath resolves p component-by-component from base (or p's volume root
+// when absolute), following symlinks and Windows NTFS junctions before
+// collapsing ".." segments.
+func ResolvePath(base, p string) (string, bool) {
+	return resolvePath(base, p)
+}
+
 // resolvePath walks p component-by-component from base (or p's volume root if
-// absolute), resolving each symlink before applying subsequent ".." segments.
-// Non-existent trailing segments are kept lexically after their resolved parent;
-// symlink loops or unstat-able errors fail closed (ok=false).
+// absolute), resolving each symlink/junction before applying subsequent ".."
+// segments. Non-existent trailing segments are kept lexically after their
+// resolved parent; loops or unstat-able errors fail closed (ok=false).
 func resolvePath(base, p string) (string, bool) {
+	if isWindowsDriveRelative(p) {
+		return "", false
+	}
 	var cur string
 	var comps []string
 	if filepath.IsAbs(p) {
@@ -295,32 +332,41 @@ func resolvePath(base, p string) (string, bool) {
 		}
 		next := filepath.Join(cur, c)
 		fi, err := os.Lstat(next)
-		if err == nil && fi.Mode()&os.ModeSymlink != 0 {
-			depth++
-			if depth > 40 {
+		if err == nil {
+			target, isLink, ok := readLinkOrReparse(next, fi)
+			if !ok {
 				return "", false
 			}
-			target, rerr := os.Readlink(next)
-			if rerr != nil {
-				return "", false
+			if isLink {
+				depth++
+				if depth > 40 {
+					return "", false
+				}
+				if isWindowsDriveRelative(target) {
+					return "", false
+				}
+				var tComps []string
+				if filepath.IsAbs(target) {
+					tVol := filepath.VolumeName(target)
+					cur = tVol + string(filepath.Separator)
+					tComps = splitPathComponents(target[len(tVol):])
+				} else if strings.HasPrefix(target, "/") || strings.HasPrefix(target, `\`) {
+					// Root-relative target on Windows (e.g. \Windows\System32):
+					// rebase onto the current drive root instead of cur.
+					cur = filepath.VolumeName(cur) + string(filepath.Separator)
+					tComps = splitPathComponents(target)
+				} else {
+					tComps = splitPathComponents(target)
+				}
+				rest := comps[i+1:]
+				merged := make([]string, 0, len(tComps)+len(rest))
+				merged = append(merged, tComps...)
+				merged = append(merged, rest...)
+				comps = merged
+				i = -1
+				continue
 			}
-			var tComps []string
-			if filepath.IsAbs(target) {
-				tVol := filepath.VolumeName(target)
-				cur = tVol + string(filepath.Separator)
-				tComps = splitPathComponents(target[len(tVol):])
-			} else {
-				tComps = splitPathComponents(target)
-			}
-			rest := comps[i+1:]
-			merged := make([]string, 0, len(tComps)+len(rest))
-			merged = append(merged, tComps...)
-			merged = append(merged, rest...)
-			comps = merged
-			i = -1
-			continue
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", false
 		}
 		cur = next

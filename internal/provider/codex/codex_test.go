@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +101,33 @@ func TestNotProgress(t *testing.T) {
 		if notProgress(m) != want {
 			t.Errorf("notProgress(%q) = %v", m, !want)
 		}
+	}
+}
+
+func TestReadDoesNotDeadlockOnDraftBurst(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "burst.jsonl")
+	var b strings.Builder
+	for i := 0; i < 400; i++ {
+		b.WriteString(`{"method":"item/agentMessage/delta","params":{"delta":"a"}}` + "\n")
+	}
+	b.WriteString(`{"id":1,"result":{"ok":true}}` + "\n")
+	if err := os.WriteFile(out, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proc, err := provider.StartProc(context.Background(), "cat", []string{out}, t.TempDir(), os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := make(chan rpcResult, 1)
+	s := &session{proc: proc, events: make(chan provider.Event, 4), ctx: context.Background(), pending: map[int64]chan rpcResult{1: ch}}
+	defer s.Close()
+	go s.read()
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			t.Fatalf("rpc response error: %v", r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reader deadlocked on full s.events before delivering RPC response")
 	}
 }

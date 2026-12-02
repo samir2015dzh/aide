@@ -67,6 +67,9 @@ func setRecordArchived(path string, archived bool) error {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return err
 	}
+	if r == nil {
+		r = map[string]any{}
+	}
 	if v, _ := r["isArchived"].(bool); v == archived {
 		return nil
 	}
@@ -80,6 +83,9 @@ func setIndexArchived(dir, id string, archived bool) error {
 	idx := map[string]any{"v": 1, "archived": []any{}}
 	if b, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(b, &idx)
+		if idx == nil {
+			idx = map[string]any{"v": 1, "archived": []any{}}
+		}
 	} else if !archived {
 		return nil
 	}

@@ -81,6 +81,14 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 	var lastChunk time.Time
 	var eventsClosed bool
 	go func() {
+		record := func(e provider.Event) {
+			if e.Kind == provider.EventAgentDraft || e.Kind == provider.EventAgentMessage {
+				saidMu.Lock()
+				said.WriteString(e.Text)
+				lastChunk = time.Now()
+				saidMu.Unlock()
+			}
+		}
 		for {
 			select {
 			case e, ok := <-s.events:
@@ -90,13 +98,11 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 					saidMu.Unlock()
 					return
 				}
-				if e.Kind == provider.EventAgentDraft || e.Kind == provider.EventAgentMessage {
-					saidMu.Lock()
-					said.WriteString(e.Text)
-					lastChunk = time.Now()
-					saidMu.Unlock()
-				}
+				record(e)
 			case <-proc.Done():
+				for e := range s.events {
+					record(e)
+				}
 				saidMu.Lock()
 				eventsClosed = true
 				saidMu.Unlock()

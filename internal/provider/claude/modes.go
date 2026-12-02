@@ -131,22 +131,84 @@ func modeGate(mode *atomic.Value, spec provider.StartSpec) provider.Gate {
 }
 
 // setMode makes mode the session's, telling Claude Code the mode it is to
-// run in when that changes (set_permission_mode).
+// run in when that changes (set_permission_mode). Switching into a native mode
+// waits for Claude Code's control_response confirmation before relaxing s.mode
+// so a rejected set_permission_mode can never leave the session unguarded under
+// --dangerously-skip-permissions.
 func (s *session) setMode(mode string) error {
-	prev := s.mode.Swap(mode).(string)
-	if cliMode(prev) == cliMode(mode) {
+	wantCLI := cliMode(mode)
+	s.mu.Lock()
+	if s.cliMode == "" {
+		s.cliMode = cliMode(s.mode.Load().(string))
+	}
+	if s.cliMode == wantCLI {
+		if !IsNative(mode) || s.pendingModeID == "" {
+			s.mode.Store(mode)
+			s.pendingModeID = ""
+			s.pendingModeTo = ""
+		} else {
+			s.pendingModeTo = mode
+		}
+		s.mu.Unlock()
 		return nil
 	}
-	s.mu.Lock()
+	prevMode := s.mode.Load().(string)
+	prevCLI := s.cliMode
+	prevPendingID := s.pendingModeID
+	prevPendingTo := s.pendingModeTo
 	s.reqSeq++
 	id := fmt.Sprintf("aide-mode-%d", s.reqSeq)
+	s.cliMode = wantCLI
+	s.pendingModeID = id
+	s.pendingModeTo = mode
+	if !IsNative(mode) {
+		// Switching into a preset: apply the gate immediately (fail-closed).
+		s.mode.Store(mode)
+	}
 	s.mu.Unlock()
 	if err := s.write(map[string]any{"type": "control_request", "request_id": id,
-		"request": map[string]any{"subtype": "set_permission_mode", "mode": cliMode(mode)}}); err != nil {
-		s.mode.CompareAndSwap(mode, prev)
+		"request": map[string]any{"subtype": "set_permission_mode", "mode": wantCLI}}); err != nil {
+		s.mu.Lock()
+		if s.pendingModeID == id {
+			s.cliMode = prevCLI
+			s.pendingModeID = prevPendingID
+			s.pendingModeTo = prevPendingTo
+			s.mode.Store(prevMode)
+		}
+		s.mu.Unlock()
 		return err
 	}
 	return nil
+}
+
+func (s *session) handleControlResponse(raw json.RawMessage) {
+	if len(raw) == 0 {
+		return
+	}
+	var resp struct {
+		Subtype   string `json:"subtype"`
+		RequestID string `json:"request_id"`
+	}
+	if json.Unmarshal(raw, &resp) != nil || resp.RequestID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if resp.RequestID != s.pendingModeID {
+		return
+	}
+	target := s.pendingModeTo
+	s.pendingModeID = ""
+	s.pendingModeTo = ""
+	if resp.Subtype == "success" {
+		if target != "" {
+			s.mode.Store(target)
+		}
+	} else {
+		// Claude Code rejected set_permission_mode: keep s.mode as-is and
+		// restore s.cliMode to match the active mode so retries re-send.
+		s.cliMode = cliMode(s.mode.Load().(string))
+	}
 }
 
 // reportedMode is the mode a system line (init, status) says Claude Code
@@ -163,10 +225,25 @@ func (s *session) reportedMode(b []byte) string {
 	if json.Unmarshal(b, &l) != nil || !IsNative(l.PermissionMode) {
 		return ""
 	}
+	s.mu.Lock()
+	if s.pendingModeID != "" && s.pendingModeTo == l.PermissionMode {
+		s.pendingModeID = ""
+		s.pendingModeTo = ""
+		s.cliMode = l.PermissionMode
+		s.mode.Store(l.PermissionMode)
+		s.mu.Unlock()
+		return l.PermissionMode
+	}
+	s.mu.Unlock()
 	cur := s.mode.Load().(string)
 	if !IsNative(cur) || cur == l.PermissionMode || !s.mode.CompareAndSwap(cur, l.PermissionMode) {
 		return ""
 	}
+	s.mu.Lock()
+	if s.pendingModeID == "" {
+		s.cliMode = l.PermissionMode
+	}
+	s.mu.Unlock()
 	return l.PermissionMode
 }
 
@@ -222,9 +299,9 @@ func (s *session) askPermission(id string, raw json.RawMessage) bool {
 		Options: []provider.Option{{Label: PermAllow, Description: "Let it go ahead, this once"}, {Label: PermDeny, Description: "Refuse it; or type what it should do instead"}}}}}
 	s.mu.Lock()
 	if s.perms == nil {
-		s.perms = map[string]json.RawMessage{}
+		s.perms = map[string]permRequest{}
 	}
-	s.perms[id] = p.Input
+	s.perms[id] = permRequest{toolName: p.ToolName, input: p.Input}
 	s.mu.Unlock()
 	s.emit(provider.Event{Kind: provider.EventQuestion, Question: q})
 	return true
@@ -234,7 +311,7 @@ func (s *session) askPermission(id string, raw json.RawMessage) bool {
 // when id is not one.
 func (s *session) answerPermission(id string, r provider.Reply) (bool, error) {
 	s.mu.Lock()
-	input, ok := s.perms[id]
+	perm, ok := s.perms[id]
 	delete(s.perms, id)
 	s.mu.Unlock()
 	if !ok {
@@ -249,10 +326,16 @@ func (s *session) answerPermission(id string, r provider.Reply) (bool, error) {
 			}
 		}
 	}
+	if allow && perm.toolName != "ExitPlanMode" && s.gate != nil {
+		if d := s.gate(s.ctx, Classify(perm.toolName, perm.input)); !d.Allow {
+			allow = false
+			why = cmp.Or(d.Reason, "not permitted by Aide")
+		}
+	}
 	resp := map[string]any{"behavior": "deny", "message": cmp.Or(why, "The person did not allow this.")}
 	if allow {
 		var in map[string]any
-		if json.Unmarshal(input, &in) != nil || in == nil {
+		if json.Unmarshal(perm.input, &in) != nil || in == nil {
 			in = map[string]any{}
 		}
 		resp = map[string]any{"behavior": "allow", "updatedInput": in}

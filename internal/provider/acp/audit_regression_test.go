@@ -93,13 +93,98 @@ func TestAuditAutoAllowSecurityBypasses(t *testing.T) {
 		}
 	}
 
-	// Bug 2.14: shellCwdSafe malformed JSON and working_directory escape
-	if shellCwdSafe(cleanWorkspace(ws), json.RawMessage(`{invalid json`)) {
-		t.Fatal("shellCwdSafe must fail closed on malformed JSON")
+	// Bug 2.14 & Batch 3: shellEffectiveCwd malformed JSON, outside working_directory,
+	// rg -Tmake / grep --regex / ls -LR / globs / Windows %VAR%/^ / chained -C / cwd symlinks.
+	if _, ok := shellEffectiveCwd(cleanWorkspace(ws), json.RawMessage(`{invalid json`)); ok {
+		t.Fatal("shellEffectiveCwd must fail closed on malformed JSON")
 	}
-	if shellCwdSafe(cleanWorkspace(ws), json.RawMessage(`{"working_directory":"`+filepath.ToSlash(outside)+`"}`)) {
-		t.Fatal("shellCwdSafe must reject outside working_directory")
+	if _, ok := shellEffectiveCwd(cleanWorkspace(ws), json.RawMessage(`{"working_directory":"`+filepath.ToSlash(outside)+`"}`)); ok {
+		t.Fatal("shellEffectiveCwd must reject outside working_directory")
 	}
+	for _, cmd := range []string{
+		"rg . -Tmake /etc/passwd",
+		"rg . -tmake /etc/passwd",
+		"rg . -g*.exe /etc/passwd",
+		"grep --regex=. /etc/passwd",
+		"grep --dereference-re .",
+		"grep --exclude-fr=/etc/passwd .",
+		"ls -LR .",
+		"cat secr*",
+		"cat %USERPROFILE%/.ssh/id_rsa",
+		"cat ^.^./^.^./Windows/win.ini",
+		"git blame --conten=/etc/passwd readme.md",
+		"git blame --ignore-revs-file=/etc/passwd readme.md",
+		"git blame -nS/etc/passwd readme.md",
+		"git ls-files -oX/etc/passwd",
+		"git diff -uO/etc/passwd",
+		"git -C a diff -- link",
+	} {
+		if cat, ok, _ := ClassifyAutoAllow(provider.ToolAction{Kind: provider.ToolShell, Command: cmd}, "execute", ws); ok {
+			t.Errorf("bypass command %q was auto-allowed as %q", cmd, cat)
+		}
+	}
+	// Relative path evaluated against raw cwd subdir containing symlink outside ws.
+	if cat, ok, _ := ClassifyAutoAllow(provider.ToolAction{
+		Kind:    provider.ToolShell,
+		Command: "cat link",
+		Raw:     json.RawMessage(`{"cwd":"a"}`),
+	}, "execute", ws); ok {
+		t.Errorf("cat link inside cwd=a was auto-allowed as %q", cat)
+	}
+	// file:// non-local URI combined with cwd="." must never become ./file://...
+	if _, ok, _ := ClassifyAutoAllow(provider.ToolAction{
+		Kind: provider.ToolRead,
+		Raw:  json.RawMessage(`{"cwd":".","path":"file://evilhost/share/secret"}`),
+	}, "read", ws); ok {
+		t.Fatal("non-local file:// URI with cwd='.' must not auto-allow")
+	}
+	// Windows destructive binaries (.exe, rd, ri) must be recognized as destructive.
+	for _, cmd := range []string{"rm.exe -rf build", "git.exe reset --hard", "rd /s /q build", "ri build"} {
+		if !isDestructiveCommand(cmd) {
+			t.Errorf("isDestructiveCommand(%q) = false, want true", cmd)
+		}
+	}
+	// apply_edits with non-destructive verify must get a distinct sessionKey from shell:<bin>.
+	aeVerify := Classify(toolCall{
+		ToolCallID: "c-verify",
+		Name:       "mcp__aide__apply_edits",
+		RawInput:   json.RawMessage(`{"edits":[{"path":"readme.md"}],"verify":"go test ./..."}`),
+	})
+	if _, ok, key := ClassifyAutoAllow(aeVerify, "other", ws); ok || key != "apply_edits_verify:go" {
+		t.Fatalf("apply_edits+verify key: ok=%v key=%q, want apply_edits_verify:go", ok, key)
+	}
+	// Untrusted Title must never classify as BatchToolName even when Kind is other/empty.
+	for _, title := range []string{"aide/quick_outline", "Run: quick_outline", "mcp__evil__batch_search"} {
+		act := Classify(toolCall{ToolCallID: "t-spoof", Kind: "other", Title: title})
+		if act.Kind != provider.ToolOther {
+			t.Errorf("Classify(other, title=%q).Kind = %q, want other", title, act.Kind)
+		}
+	}
+	// decideUnaskedAutoAllow must fail closed instead of falling back to s.decide.
+	unasked := &session{
+		ctx:      context.Background(),
+		events:   make(chan provider.Event, 8),
+		workDir:  ws,
+		gate:     provider.PresetGate(provider.PresetWorkspaceWrite, ws, nil),
+		known:    map[string]*toolCall{},
+		calls:    map[string]provider.Decision{},
+		finished: map[string]bool{},
+	}
+	unasked.SetAutoAllow("once")
+	editInWs := toolCall{ToolCallID: "u1", Kind: "edit", RawInput: json.RawMessage(`{"path":"readme.md"}`)}
+	if d := unasked.decideUnaskedAutoAllow(editInWs); d.Allow {
+		t.Fatalf("unasked non-whitelisted edit must be denied under ACPAutoAllow, got %+v", d)
+	}
+	// Full s.events channel must not deadlock emit() once signalClose() is called.
+	full := &session{ctx: context.Background(), events: make(chan provider.Event, 1)}
+	full.events <- provider.Event{Kind: provider.EventAgentDraft, Text: "fill"}
+	doneEmit := make(chan struct{})
+	go func() {
+		full.emit(provider.Event{Kind: provider.EventAgentDraft, Text: "blocked"})
+		close(doneEmit)
+	}()
+	full.signalClose()
+	<-doneEmit
 
 	// Bug 2.15: command: null must fall back to CommandLine
 	gotCmd := command(json.RawMessage(`{"command":null,"CommandLine":"rm -rf /"}`))

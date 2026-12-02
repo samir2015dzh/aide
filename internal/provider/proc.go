@@ -36,6 +36,7 @@ type Proc struct {
 
 	writeMu sync.Mutex
 	done    chan struct{}
+	errMu   sync.Mutex
 	err     error
 
 	tree      *tracked      // descendants, wherever they moved
@@ -93,6 +94,7 @@ func startProc(bin string, args []string, dir string, env []string) (*Proc, erro
 	if err := joinGroup(cmd); err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
+		releaseGroup(cmd.Process.Pid)
 		outR.Close()
 		return nil, err
 	}
@@ -152,6 +154,7 @@ func StartInGroup(cmd *exec.Cmd) (wait func() error, err error) {
 	if err := joinGroup(cmd); err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
+		releaseGroup(cmd.Process.Pid)
 		return nil, err
 	}
 	return func() error {
@@ -176,6 +179,7 @@ func runTo(ctx context.Context, bin string, args []string, dir string, env []str
 	if err := joinGroup(cmd); err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
+		releaseGroup(cmd.Process.Pid)
 		return err
 	}
 	err := cmd.Wait()
@@ -222,7 +226,9 @@ func (p *Proc) wait(wait func() error) {
 			err = fmt.Errorf("%w: %s", err, lastLines(tail, 5))
 		}
 	}
+	p.errMu.Lock()
 	p.err = err
+	p.errMu.Unlock()
 	close(p.done)
 }
 
@@ -265,7 +271,11 @@ func (p *Proc) LastOutput() time.Time {
 }
 
 func (p *Proc) Done() <-chan struct{} { return p.done }
-func (p *Proc) Err() error            { return p.err }
+func (p *Proc) Err() error {
+	p.errMu.Lock()
+	defer p.errMu.Unlock()
+	return p.err
+}
 func (p *Proc) StderrTail() string    { return p.stderr.String() }
 
 // Diagnosis is what an agent's process is doing, for the report of a

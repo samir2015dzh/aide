@@ -288,6 +288,9 @@ func SetArchived(home, id string, archived bool) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+	if w == nil {
+		w = map[string]any{}
+	}
 	g, _ := w["global"].(map[string]any)
 	if g == nil {
 		g = map[string]any{}

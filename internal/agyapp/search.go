@@ -1,7 +1,6 @@
 package agyapp
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -427,7 +426,34 @@ func extractToolCommandText(tc *sessionv1.ToolCall) string {
 	return strings.TrimSpace(tc.GetTitle())
 }
 
+func wordCanBeJSONEscaped(w string) bool {
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return true
+		}
+	}
+	return false
+}
+
 func transcriptMayContainQuery(path, cleanQ string, qBytesLower []byte, isASCII bool) bool {
+	// Skip prefilter rejection for tokens that JSON encoding may escape
+	// (quotes, backslashes, HTML chars, non-ASCII \uXXXX).
+	var safeWords [][]byte
+	maxWordLen := 0
+	for _, w := range strings.Fields(cleanQ) {
+		if wordCanBeJSONEscaped(w) {
+			continue
+		}
+		wb := []byte(strings.ToLower(w))
+		safeWords = append(safeWords, wb)
+		if len(wb) > maxWordLen {
+			maxWordLen = len(wb)
+		}
+	}
+	if len(safeWords) == 0 {
+		return true
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return false
@@ -437,38 +463,54 @@ func transcriptMayContainQuery(path, cleanQ string, qBytesLower []byte, isASCII 
 	if err != nil || st.Size() == 0 {
 		return false
 	}
-	var data []byte
-	if st.Size() <= transcriptPrefilterCapB {
-		data, err = io.ReadAll(f)
-		if err != nil {
-			return false
-		}
-	} else {
-		offset := st.Size() - transcriptTailReadB
-		buf := make([]byte, transcriptTailReadB)
-		n, rerr := f.ReadAt(buf, offset)
-		if rerr != nil && rerr != io.EOF {
-			return false
-		}
-		data = buf[:n]
-	}
-	// Note: JSON strings escape quotes/newlines, so for multi-word queries check
-	// individual non-trivial tokens during prefilter so JSON-escaped newlines don't
-	// cause false negatives before full JSON unmarshaling.
-	words := strings.Fields(cleanQ)
-	for _, w := range words {
-		wb := []byte(strings.ToLower(w))
-		if isASCII && isBytesASCII(wb) {
-			if !bytesContainsASCIIFold(data, wb) {
-				return false
+	found := make([]bool, len(safeWords))
+	remaining := len(safeWords)
+	checkChunk := func(data []byte) bool {
+		for i, wb := range safeWords {
+			if found[i] {
+				continue
 			}
-		} else {
-			if !bytes.Contains(bytes.ToLower(data), wb) {
-				return false
+			if bytesContainsASCIIFold(data, wb) {
+				found[i] = true
+				remaining--
+				if remaining == 0 {
+					return true
+				}
 			}
 		}
+		return false
 	}
-	return true
+	const chunkSize = 256 << 10
+	overlap := maxWordLen
+	if overlap > chunkSize/2 {
+		overlap = chunkSize / 2
+	}
+	buf := make([]byte, overlap+chunkSize)
+	carry := 0
+	for {
+		n, rerr := f.Read(buf[carry:])
+		if n > 0 {
+			window := buf[:carry+n]
+			if checkChunk(window) {
+				return true
+			}
+			if overlap > 0 {
+				if len(window) >= overlap {
+					copy(buf[:overlap], window[len(window)-overlap:])
+					carry = overlap
+				} else {
+					carry = len(window)
+				}
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return false
+		}
+	}
+	return remaining == 0
 }
 
 func isBytesASCII(b []byte) bool {

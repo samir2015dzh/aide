@@ -597,9 +597,8 @@ func modified(f *files) time.Time {
 
 func read(id string, f *files) *conv {
 	key := stamp(f)
-	cacheKey := key + "|id:" + id
 	cache.Lock()
-	if c, ok := cache.m[cacheKey]; ok && c.stamp == key {
+	if c, ok := cache.m[id]; ok && c.stamp == key {
 		cache.Unlock()
 		return c.c
 	}
@@ -716,7 +715,7 @@ func read(id string, f *files) *conv {
 	if len(cache.m) >= 512 {
 		clear(cache.m)
 	}
-	cache.m[cacheKey] = cached{stamp: key, c: c}
+	cache.m[id] = cached{stamp: key, c: c}
 	cache.Unlock()
 	return c
 }
@@ -820,6 +819,14 @@ func mergeDBAndTranscriptItems(dbItems, trItems []convItem) []convItem {
 	return merged
 }
 
+func sqliteFileURIPath(path string) string {
+	p := filepath.ToSlash(path)
+	p = strings.ReplaceAll(p, "%", "%25")
+	p = strings.ReplaceAll(p, "?", "%3F")
+	p = strings.ReplaceAll(p, "#", "%23")
+	return p
+}
+
 // readDBFull reads a conversation database read-only: steps (including type 23
 // checkpoints), gen_metadata ChatModelMetadata rows, and trajectory_metadata_blob.
 func readDBFull(path string) (*dbParsed, error) {
@@ -827,7 +834,7 @@ func readDBFull(path string) (*dbParsed, error) {
 	if _, err := os.Stat(path + "-wal"); errors.Is(err, os.ErrNotExist) {
 		mode = "immutable=1"
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?"+mode+"&_pragma=query_only(1)&_pragma=busy_timeout(2000)")
+	db, err := sql.Open("sqlite", "file:"+sqliteFileURIPath(path)+"?"+mode+"&_pragma=query_only(1)&_pragma=busy_timeout(2000)")
 	if err != nil {
 		return nil, err
 	}

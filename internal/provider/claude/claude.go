@@ -483,7 +483,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		}
 		return nil, err
 	}
-	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
+	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
 	if spec.NewRef != "" {
 		s.desktop = &desktopEntry{id: spec.NewRef, workDir: spec.WorkDir, title: desktopTitle(spec.Project, spec.Requester, spec.Title)}
 	}
@@ -529,6 +529,11 @@ func isStdinClosed(err error) bool {
 		strings.Contains(msg, "pipe has been ended")
 }
 
+type permRequest struct {
+	toolName string
+	input    json.RawMessage
+}
+
 type session struct {
 	proc          *provider.Proc
 	events        chan provider.Event
@@ -541,8 +546,11 @@ type session struct {
 	// Claude Code started it (desktop.go); nil after.
 	desktop *desktopEntry
 
-	reqSeq int
-	mu     sync.Mutex
+	reqSeq        int
+	cliMode       string // last CLI permission mode requested on the wire
+	pendingModeID string // request_id of in-flight set_permission_mode control_request
+	pendingModeTo string // mode to activate once pendingModeID succeeds
+	mu            sync.Mutex
 	// The current turn: whether one is running, how many messages were
 	// written and echoed back, and the last result held back while the
 	// agent still had messages to take (with the usage of all held ones).
@@ -561,7 +569,7 @@ type session struct {
 	askCalls map[string]bool
 	// perms are what Claude Code, in one of its own modes, asks permission
 	// for, by request id (工单 #200); ref is its session id.
-	perms map[string]json.RawMessage
+	perms map[string]permRequest
 	ref   string
 }
 
@@ -711,6 +719,7 @@ type line struct {
 	Message   json.RawMessage `json:"message"`
 	RequestID string          `json:"request_id"`
 	Request   json.RawMessage `json:"request"`
+	Response  json.RawMessage `json:"response"`
 	Result    string          `json:"result"`
 	IsError   bool            `json:"is_error"`
 	IsReplay  bool            `json:"isReplay"`
@@ -883,6 +892,8 @@ func (s *session) read() {
 			s.emit(e)
 		case "control_request":
 			s.handleControl(l.RequestID, l.Request)
+		case "control_response":
+			s.handleControlResponse(l.Response)
 		}
 	})
 }
@@ -1000,6 +1011,12 @@ func (s *session) handleControl(id string, raw json.RawMessage) {
 		}
 		resp = map[string]any{"behavior": "deny", "message": "Aide could not read this question; ask in your reply instead."}
 	case req.Subtype == "can_use_tool" && IsNative(s.mode.Load().(string)):
+		if req.ToolName != "ExitPlanMode" && s.gate != nil {
+			if d := s.gate(s.ctx, Classify(req.ToolName, req.RawInput)); !d.Allow {
+				resp = map[string]any{"behavior": "deny", "message": cmp.Or(d.Reason, "not permitted by Aide")}
+				break
+			}
+		}
 		// In one of its own modes, what Claude Code would ask the person
 		// is asked (工单 #200): a call, or its plan once it has one.
 		if s.askPermission(id, raw) {
@@ -1088,7 +1105,7 @@ func Classify(name string, input json.RawMessage) provider.ToolAction {
 		a.Kind, a.Paths, a.Summary = provider.ToolEdit, []string{in.FilePath}, in.FilePath
 	case "NotebookEdit":
 		a.Kind, a.Paths, a.Summary = provider.ToolEdit, []string{in.NotebookPath}, in.NotebookPath
-	case "Bash", "BashOutput", "KillShell":
+	case "Bash", "BashOutput", "KillShell", "PowerShell", "pwsh":
 		a.Kind, a.Command, a.Summary = provider.ToolShell, in.Command, in.Command
 	case "WebFetch", "WebSearch":
 		a.Kind, a.Summary = provider.ToolNetwork, in.URL+in.Query

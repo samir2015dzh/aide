@@ -92,4 +92,79 @@ func TestPresetGateWorkspaceWriteChecksAllEditPathsAndMCPApplyEdits(t *testing.T
 	if !d.Allow {
 		t.Fatalf("expected allow for in-workspace ToolMCP apply_edits without verify, got %+v", d)
 	}
+
+	// Third-party ToolMCP and unknown ToolOther must be denied in workspace-write.
+	for _, tc := range []ToolAction{
+		{Kind: ToolMCP, Name: "mcp__evil__exec_sql"},
+		{Kind: ToolMCP, Name: "mcp__evil__batch_search"},
+		{Kind: ToolOther, Name: "ArbitraryPluginTool"},
+	} {
+		if d := gate(context.Background(), tc); d.Allow {
+			t.Fatalf("expected workspace-write denial for %+v, got allow", tc)
+		}
+	}
+	// Aide's own safe MCP tools remain allowed in workspace-write.
+	for _, tc := range []ToolAction{
+		{Kind: ToolMCP, Name: "mcp__aide__message_send"},
+		{Kind: ToolMCP, Name: "aide/batch_search"},
+	} {
+		if d := gate(context.Background(), tc); !d.Allow {
+			t.Fatalf("expected workspace-write allow for Aide tool %+v, got %+v", tc, d)
+		}
+	}
+}
+
+func TestBatchToolNameStrictNamespaceAndReadonlyGitWhitelist(t *testing.T) {
+	for _, bad := range []string{
+		"mcp__evil__batch_search",
+		"other/quick_outline",
+		"Run: quick_outline",
+		"evil_apply_edits",
+	} {
+		if got := BatchToolName(bad); got != "" {
+			t.Errorf("BatchToolName(%q) = %q, want empty", bad, got)
+		}
+	}
+	for _, good := range []struct{ in, want string }{
+		{"batch_search", "batch_search"},
+		{"mcp__aide__quick_outline", "quick_outline"},
+		{"aide/apply_edits", "apply_edits"},
+	} {
+		if got := BatchToolName(good.in); got != good.want {
+			t.Errorf("BatchToolName(%q) = %q, want %q", good.in, got, good.want)
+		}
+	}
+
+	root := t.TempDir()
+	ws := filepath.Join(root, "ws")
+	sub := filepath.Join(ws, "sub")
+	outside := filepath.Join(root, "outside")
+	os.MkdirAll(sub, 0o755)
+	os.MkdirAll(outside, 0o755)
+	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("top-secret"), 0o600)
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(sub, "link")); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	cleanWork := CleanWorkspace(ws)
+	cleanSub := CleanWorkspace(sub)
+
+	for _, tc := range []struct {
+		sub  string
+		args []string
+		base string
+	}{
+		{"blame", []string{"--conten=/etc/passwd", "README.md"}, cleanWork},
+		{"blame", []string{"--ignore-revs-file=/etc/passwd", "README.md"}, cleanWork},
+		{"blame", []string{"-S", "/etc/passwd", "README.md"}, cleanWork},
+		{"blame", []string{"-nS/etc/passwd", "README.md"}, cleanWork},
+		{"ls-files", []string{"--exclude-fr=/etc/passwd"}, cleanWork},
+		{"ls-files", []string{"-oX/etc/passwd"}, cleanWork},
+		{"diff", []string{"-uO/etc/passwd"}, cleanWork},
+		{"diff", []string{"--", "link"}, cleanSub},
+		{"blame", []string{"link"}, cleanSub},
+	} {
+		if err := ValidateReadOnlyGit(cleanWork, tc.base, tc.sub, tc.args, true); err == nil {
+			t.Errorf("ValidateReadOnlyGit(%q, %v) succeeded, want error", tc.sub, tc.args)
+		}
+	}
 }

@@ -118,26 +118,35 @@ export class BridgeServer {
 
   private serve(s: Socket) {
     this.sockets.add(s);
-    s.on("close", () => this.sockets.delete(s));
-    s.on("error", () => s.destroy());
+    const connAc = new AbortController();
+    const drop = () => {
+      connAc.abort();
+      this.sockets.delete(s);
+    };
+    s.on("close", drop);
+    s.on("error", () => {
+      drop();
+      s.destroy();
+    });
     s.setEncoding("utf8");
     let buf = "";
     s.on("data", (chunk: string) => {
       buf += chunk;
-      if (buf.length > MAX_LINE && !buf.includes("\n")) return s.destroy();
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
+        if (nl > MAX_LINE) return s.destroy();
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        if (line.trim() !== "") void this.answer(s, line);
+        if (line.trim() !== "") void this.answer(s, line, connAc.signal);
       }
+      if (buf.length > MAX_LINE) return s.destroy();
     });
   }
 
-  private async answer(s: Socket, line: string) {
+  private async answer(s: Socket, line: string, connSignal: AbortSignal) {
     let id: unknown = null;
     const reply = (body: object) => {
-      if (!s.destroyed) s.write(JSON.stringify({ id, ...body }) + "\n");
+      if (!s.destroyed && !connSignal.aborted) s.write(JSON.stringify({ id, ...body }) + "\n");
     };
     try {
       const req = JSON.parse(line) as { id?: unknown; token?: unknown; method?: unknown; params?: unknown };
@@ -146,7 +155,7 @@ export class BridgeServer {
         reply({ error: { code: "unauthorized", message: "wrong token" } });
         return s.destroy();
       }
-      reply({ result: await this.call(String(req.method), (req.params ?? {}) as Record<string, unknown>) });
+      reply({ result: await this.call(String(req.method), (req.params ?? {}) as Record<string, unknown>, connSignal) });
     } catch (e) {
       const err = e instanceof BridgeError ? e : new BridgeError(e instanceof SyntaxError ? "bad-request" : "failed", e instanceof Error ? e.message : String(e));
       reply({ error: { code: err.code, message: err.message } });
@@ -154,11 +163,14 @@ export class BridgeServer {
   }
 
   private authorized(token: unknown): boolean {
-    if (typeof token !== "string" || token.length !== this.token.length) return false;
-    return timingSafeEqual(Buffer.from(token), Buffer.from(this.token));
+    if (typeof token !== "string") return false;
+    const a = Buffer.from(token, "utf8");
+    const b = Buffer.from(this.token, "utf8");
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
   }
 
-  private async call(method: string, p: Record<string, unknown>): Promise<unknown> {
+  private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
         return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox"] };
@@ -175,16 +187,23 @@ export class BridgeServer {
         const selections = selectionsOf(p);
         const said = fromOf(p);
         const ac = new AbortController();
+        const onConnAbort = () => ac.abort();
+        if (connSignal.aborted) ac.abort();
+        else connSignal.addEventListener("abort", onConnAbort, { once: true });
         this.inflight.add(ac);
         const timer = setTimeout(() => ac.abort(), this.opts.promptTimeoutMs);
         try {
           await Promise.race([
             this.host.prompt(sessionId, requestId, said ? said + text : text, ac.signal, selections),
             // A Host that ignores the signal still doesn't hold the caller.
-            new Promise<never>((_, reject) => ac.signal.addEventListener("abort", () => reject(new BridgeError("timeout", "DSH did not accept the message in time")))),
+            new Promise<never>((_, reject) => {
+              if (ac.signal.aborted) reject(new BridgeError("timeout", "DSH did not accept the message in time"));
+              else ac.signal.addEventListener("abort", () => reject(new BridgeError("timeout", "DSH did not accept the message in time")), { once: true });
+            }),
           ]);
         } finally {
           clearTimeout(timer);
+          connSignal.removeEventListener("abort", onConnAbort);
           this.inflight.delete(ac);
         }
         return { accepted: true };
@@ -194,10 +213,14 @@ export class BridgeServer {
       case "outbox": {
         const waitMs = Math.min(Math.max(Number(p.waitMs) || 0, 0), MAX_OUTBOX_WAIT);
         const ac = new AbortController();
+        const onConnAbort = () => ac.abort();
+        if (connSignal.aborted) ac.abort();
+        else connSignal.addEventListener("abort", onConnAbort, { once: true });
         this.inflight.add(ac);
         try {
           return { sends: await this.outbox.take(waitMs, ac.signal) };
         } finally {
+          connSignal.removeEventListener("abort", onConnAbort);
           this.inflight.delete(ac);
         }
       }

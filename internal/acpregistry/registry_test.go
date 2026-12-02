@@ -502,15 +502,23 @@ func TestSecureDownload(t *testing.T) {
 // earlier agent may still be running from them (#147).
 func TestReinstallGoesBeside(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "1.2.3")
-	if got := freshDir(dir); got != dir {
-		t.Fatalf("free: %s", got)
+	if got, err := freshDir(dir); err != nil || got != dir {
+		t.Fatalf("free: %s, err=%v", got, err)
 	}
 	for _, d := range []string{dir, dir + "-2"} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := freshDir(dir); got != dir+"-3" {
-		t.Fatalf("taken: %s", got)
+	if got, err := freshDir(dir); err != nil || got != dir+"-3" {
+		t.Fatalf("taken: %s, err=%v", got, err)
+	}
+	// Non-ENOENT (parent is a regular file, ENOTDIR) must fail instead of looping forever.
+	fileParent := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(fileParent, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := freshDir(filepath.Join(fileParent, "child")); err == nil {
+		t.Fatal("freshDir under regular file parent must return error")
 	}
 }

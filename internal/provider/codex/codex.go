@@ -475,8 +475,13 @@ type session struct {
 	sawTotal      bool
 	base          *tokens
 	contextTokens uint64 // the turn's latest request's input: how full the context is
-	closeMu       sync.RWMutex
-	closed        bool
+	evMu          sync.Mutex
+	evWake        chan struct{}
+	evQueue       []provider.Event
+	evClosed      bool
+	evCloseOnce   sync.Once
+	evStop        chan struct{}
+	evStartOnce   sync.Once
 	// questions waiting for an answer: asked asynchronously in a message
 	// (answered by steering the turn) or blocking (requestUserInput,
 	// answered by replying to the request).
@@ -508,17 +513,76 @@ func (s *session) LastActivity() time.Time {
 	return time.Time{}
 }
 func (s *session) Diagnose() provider.Diagnosis { return s.proc.Diagnose() }
-func (s *session) Close() error                 { s.proc.Stop(3 * time.Second); return nil }
+
+func (s *session) initEvents() {
+	s.evStartOnce.Do(func() {
+		s.evWake = make(chan struct{}, 1)
+		s.evStop = make(chan struct{})
+		go s.deliverEvents()
+	})
+}
+
+func (s *session) Close() error {
+	s.initEvents()
+	s.evCloseOnce.Do(func() { close(s.evStop) })
+	s.proc.Stop(3 * time.Second)
+	return nil
+}
+
+func (s *session) deliverEvents() {
+	defer close(s.events)
+	for {
+		s.evMu.Lock()
+		if len(s.evQueue) == 0 {
+			closed := s.evClosed
+			s.evMu.Unlock()
+			if closed {
+				return
+			}
+			select {
+			case <-s.evWake:
+			case <-s.evStop:
+				return
+			}
+			continue
+		}
+		ev := s.evQueue[0]
+		s.evQueue[0] = provider.Event{}
+		s.evQueue = s.evQueue[1:]
+		if len(s.evQueue) == 0 {
+			s.evQueue = nil
+		}
+		s.evMu.Unlock()
+		select {
+		case s.events <- ev:
+		case <-s.evStop:
+			return
+		}
+	}
+}
 
 func (s *session) emit(e provider.Event) {
-	s.closeMu.RLock()
-	defer s.closeMu.RUnlock()
-	if s.closed {
+	s.initEvents()
+	s.evMu.Lock()
+	if s.evClosed {
+		s.evMu.Unlock()
 		return
 	}
+	// Coalesce consecutive incremental drafts so stdout reading never blocks
+	// on s.events (which would deadlock JSON-RPC responses in Start/Steer).
+	if e.Kind == provider.EventAgentDraft && len(s.evQueue) > 0 {
+		last := &s.evQueue[len(s.evQueue)-1]
+		if last.Kind == provider.EventAgentDraft {
+			last.Text += e.Text
+			s.evMu.Unlock()
+			return
+		}
+	}
+	s.evQueue = append(s.evQueue, e)
+	s.evMu.Unlock()
 	select {
-	case s.events <- e:
-	case <-s.proc.Done():
+	case s.evWake <- struct{}{}:
+	default:
 	}
 }
 
@@ -653,11 +717,15 @@ type message struct {
 }
 
 func (s *session) read() {
+	s.initEvents()
 	defer func() {
-		s.closeMu.Lock()
-		s.closed = true
-		close(s.events)
-		s.closeMu.Unlock()
+		s.evMu.Lock()
+		s.evClosed = true
+		s.evMu.Unlock()
+		select {
+		case s.evWake <- struct{}{}:
+		default:
+		}
 	}()
 	s.proc.Lines(func(b []byte) {
 		// High-volume notifications we do not use: skip without parsing.
@@ -738,7 +806,7 @@ func (s *session) Answer(ctx context.Context, id string, r provider.Reply) error
 		for _, qid := range in.ids {
 			list := []string{r.Message} // never an empty answer
 			if !r.Declined {
-				list = nil
+				list = []string{}
 				for _, a := range r.Answers {
 					if a.ItemID == qid {
 						list = append(append(list, a.Selected...), nonEmpty(a.Text)...)

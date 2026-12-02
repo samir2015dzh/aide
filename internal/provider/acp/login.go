@@ -31,7 +31,14 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer, e
 	}
 	defer proc.Stop(time.Second)
 	s := &session{name: p.Name(), proc: proc, ctx: ctx, events: make(chan provider.Event, 256), pending: map[int64]func(rpcResult){},
-		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{}}
+		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
+		gate: func(context.Context, provider.ToolAction) provider.Decision {
+			return provider.Decision{Reason: "login only"}
+		}}
+	go func() {
+		for range s.events {
+		}
+	}()
 	go s.read()
 	done := make(chan error, 1)
 	go func() {

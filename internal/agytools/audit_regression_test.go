@@ -13,7 +13,14 @@ func TestAuditReadonlyGitValidation(t *testing.T) {
 	badQueries := []string{
 		"diff --no-index /dev/null /etc/passwd",
 		"diff /dev/null /etc/passwd",
+		"diff -uO/etc/passwd",
 		"blame --contents=/etc/passwd README.md",
+		"blame --conten=/etc/passwd README.md",
+		"blame --ignore-revs-file=/etc/passwd README.md",
+		"blame -S /etc/passwd README.md",
+		"blame -nS/etc/passwd README.md",
+		"ls-files --exclude-fr=/etc/passwd",
+		"ls-files -oX/etc/passwd",
 		"log -- :(top)../../etc/passwd",
 		"remote show origin",
 		"remote show -n https://example.com",
@@ -35,6 +42,16 @@ func TestAuditReadonlyGitValidation(t *testing.T) {
 	for _, q := range goodQueries {
 		if _, err := validateReadonlyGitArgs(ws, q); err != nil {
 			t.Errorf("validateReadonlyGitArgs(%q) failed: %v", q, err)
+		}
+	}
+	// Subdir symlink escape relative to searchAbs (Item 1.26).
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("top-secret\n"), 0o600)
+	sub := filepath.Join(ws, "sub")
+	os.MkdirAll(sub, 0o755)
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(sub, "link")); err == nil {
+		if _, err := validateReadonlyGitArgsIn(ws, sub, "blame link"); err == nil {
+			t.Fatal("validateReadonlyGitArgsIn(sub, 'blame link') succeeded, want workspace escape error")
 		}
 	}
 }

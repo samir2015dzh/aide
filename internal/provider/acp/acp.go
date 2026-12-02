@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1166,9 +1167,14 @@ type session struct {
 	interrupted bool
 	cfgMu       sync.Mutex
 	cfg         *sessionConfig
-	// closeMu orders emits from Start against the reader closing events.
-	closeMu sync.RWMutex
-	closed  bool
+	// closeMu orders emits from Start against the reader closing events;
+	// closeChMu guards closeCh so Close can unblock a full s.events send
+	// without waiting for emit's closeMu.RLock.
+	closeMu   sync.RWMutex
+	closed    bool
+	closeChMu sync.Mutex
+	closing   bool
+	closeCh   chan struct{}
 
 	mu      sync.Mutex
 	nextID  int64
@@ -1479,12 +1485,14 @@ func (s *session) cancelPendingPerms(reason string, sendWire bool) {
 	}
 	s.mu.Unlock()
 	for _, perm := range pending {
+		s.recordDecision(perm.tc, perm.act, provider.Decision{Allow: false, Reason: reason})
 		if sendWire {
-			if ok, _ := s.replyPermission(perm.reqID, perm.options, false); !ok {
+			if hasPermOption(perm.options, false) {
+				s.replyPermission(perm.reqID, perm.options, false)
+			} else {
 				s.write(map[string]any{"jsonrpc": "2.0", "id": perm.reqID, "result": map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}})
 			}
 		}
-		s.recordDecision(perm.tc, perm.act, provider.Decision{Allow: false, Reason: reason})
 	}
 }
 
@@ -1544,7 +1552,31 @@ func (s *session) Err() error                    { return s.proc.Err() }
 func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
+
+func (s *session) stopEventsCh() <-chan struct{} {
+	s.closeChMu.Lock()
+	if s.closeCh == nil {
+		s.closeCh = make(chan struct{})
+	}
+	ch := s.closeCh
+	s.closeChMu.Unlock()
+	return ch
+}
+
+func (s *session) signalClose() {
+	s.closeChMu.Lock()
+	if s.closeCh == nil {
+		s.closeCh = make(chan struct{})
+	}
+	if !s.closing {
+		s.closing = true
+		close(s.closeCh)
+	}
+	s.closeChMu.Unlock()
+}
+
 func (s *session) Close() error {
+	s.signalClose()
 	s.cancelPendingPerms("session closed", true)
 	s.endBackground(s.emit)
 	if s.closes && s.sessionID != "" {
@@ -1566,6 +1598,7 @@ func (s *session) Close() error {
 const closeWait = 10 * time.Second
 
 func (s *session) emit(e provider.Event) {
+	stopCh := s.stopEventsCh()
 	s.closeMu.RLock()
 	defer s.closeMu.RUnlock()
 	if s.closed {
@@ -1577,7 +1610,13 @@ func (s *session) emit(e provider.Event) {
 	}
 	select {
 	case s.events <- e:
+		return
+	default:
+	}
+	select {
+	case s.events <- e:
 	case <-done:
+	case <-stopCh:
 	}
 }
 
@@ -1863,7 +1902,23 @@ func (s *session) read() {
 		s.mu.Unlock()
 		// Nothing follows its background tasks now: said before events close
 		// (the reader keeps reading them).
-		s.endBackground(func(e provider.Event) { s.events <- e })
+		stopCh := s.stopEventsCh()
+		var ctxDone <-chan struct{}
+		if s.ctx != nil {
+			ctxDone = s.ctx.Done()
+		}
+		s.endBackground(func(e provider.Event) {
+			select {
+			case s.events <- e:
+				return
+			default:
+			}
+			select {
+			case s.events <- e:
+			case <-stopCh:
+			case <-ctxDone:
+			}
+		})
 		s.closeMu.Lock()
 		s.closed = true
 		close(s.events)
@@ -2083,7 +2138,16 @@ func hasInput(raw json.RawMessage) bool {
 // recorded decision.
 func decisionSig(tc toolCall) string {
 	act := Classify(tc)
-	paths := actionPaths(act)
+	rawPaths := actionPaths(act)
+	paths := make([]string, 0, len(rawPaths))
+	for _, p := range rawPaths {
+		if runtime.GOOS == "windows" && !strings.HasPrefix(strings.ToLower(p), "file:") {
+			p = strings.ToLower(filepath.Clean(filepath.FromSlash(p)))
+		}
+		if !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
 	slices.Sort(paths)
 	var b strings.Builder
 	b.WriteString(tc.Kind)
@@ -2170,7 +2234,10 @@ func (s *session) decideUnaskedAutoAllow(tc toolCall) provider.Decision {
 	if !destructive && key != "" && s.isSessionAllowed(key) {
 		return s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "session-allow:" + key})
 	}
-	return s.decide(tc)
+	return s.recordDecision(tc, act, provider.Decision{
+		Allow:  false,
+		Reason: "auto-allow: unasked non-whitelisted tool call denied",
+	})
 }
 
 // unaskedDenied handles a call the gate denied that the agent reports
@@ -2409,13 +2476,9 @@ func Classify(tc toolCall) provider.ToolAction {
 			a.Paths = append(a.Paths, c.Path)
 		}
 	}
-	// Only match Aide MCP batch tools by explicit tc.Name, or by tc.Title when
-	// tc.Kind is unspecified/"other" (never let a crafted Title downgrade an
-	// edit/delete/move/execute/fetch tool into ToolRead/ToolSearch).
+	// Only match Aide MCP batch tools by explicit tc.Name (never trust
+	// human-readable tc.Title, which could spoof a tool into ToolRead/ToolSearch).
 	bt := provider.BatchToolName(tc.Name)
-	if bt == "" && (tc.Kind == "" || tc.Kind == "other") {
-		bt = provider.BatchToolName(tc.Title)
-	}
 	if bt != "" && tc.Kind != "execute" && tc.Kind != "delete" && tc.Kind != "move" && tc.Kind != "fetch" &&
 		(tc.Kind != "edit" || bt == "apply_edits") {
 		a.Name = bt

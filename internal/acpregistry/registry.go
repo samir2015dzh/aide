@@ -737,20 +737,45 @@ func (r *Registry) installBinary(ctx context.Context, entry Entry, target Binary
 		if verDir == "" {
 			verDir = "latest"
 		}
-		finalDir = freshDir(filepath.Join(r.installedRoot(), sanitizeSegment(name), verDir))
+		var err error
+		finalDir, err = freshDir(filepath.Join(r.installedRoot(), sanitizeSegment(name), verDir))
+		if err != nil {
+			return InstallResult{}, fmt.Errorf("choose install directory: %w", err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(finalDir), 0o700); err != nil {
 		return InstallResult{}, err
 	}
-	_ = os.RemoveAll(finalDir)
+	var backupDir string
+	if _, err := os.Lstat(finalDir); err == nil {
+		bdir, berr := freshDir(finalDir + ".bak")
+		if berr != nil {
+			return InstallResult{}, fmt.Errorf("stage existing install backup: %w", berr)
+		}
+		if rerr := moveDir(finalDir, bdir); rerr != nil {
+			return InstallResult{}, fmt.Errorf("backup existing install: %w", rerr)
+		}
+		backupDir = bdir
+	}
+	restoreBackup := func() {
+		if backupDir != "" {
+			_ = os.RemoveAll(finalDir)
+			_ = moveDir(backupDir, finalDir)
+		}
+	}
 	if err := moveDir(extractDir, finalDir); err != nil {
+		restoreBackup()
 		return InstallResult{}, fmt.Errorf("place installed files: %w", err)
 	}
 
 	cmdPath, err := resolveInstalledCommand(finalDir, target.Cmd)
 	if err != nil {
 		_ = os.RemoveAll(finalDir)
+		restoreBackup()
 		return InstallResult{}, err
+	}
+	if backupDir != "" {
+		_ = os.RemoveAll(backupDir)
 	}
 	if runtime.GOOS != "windows" {
 		_ = os.Chmod(cmdPath, 0o755)
@@ -773,16 +798,23 @@ func (r *Registry) installBinary(ctx context.Context, entry Entry, target Binary
 // installed before, its agent maybe still running) the first free dir-2,
 // dir-3, …: what is there is left alone, since Windows removes neither a
 // running program's file nor its folder; Uninstall removes them all.
-func freshDir(dir string) string {
-	if _, err := os.Lstat(dir); os.IsNotExist(err) {
-		return dir
+func freshDir(dir string) (string, error) {
+	if _, err := os.Lstat(dir); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return dir, nil
+		}
+		return "", err
 	}
-	for i := 2; ; i++ {
+	for i := 2; i <= 10000; i++ {
 		d := fmt.Sprintf("%s-%d", dir, i)
-		if _, err := os.Lstat(d); os.IsNotExist(err) {
-			return d
+		if _, err := os.Lstat(d); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return d, nil
+			}
+			return "", err
 		}
 	}
+	return "", fmt.Errorf("too many existing install directories for %s", dir)
 }
 
 // Uninstall removes any machine-isolated binary installation for name.

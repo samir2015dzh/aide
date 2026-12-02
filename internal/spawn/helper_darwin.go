@@ -206,6 +206,7 @@ func StartHelper(exe string, args ...string) (*Helper, error) {
 	ours.Close()
 	if err != nil {
 		cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, err
 	}
 	uc := fc.(*net.UnixConn)
@@ -318,9 +319,19 @@ func (h *Helper) Start(path string, argv, env []string, dir string, stdin, stdou
 	// control data must fit the socket buffer whole (EMSGSIZE otherwise),
 	// and the body (the environment) can be larger than that.
 	h.wmu.Lock()
-	_, _, err = h.c.WriteMsgUnix(b[:4], oob, nil)
+	n, oobn, err := h.c.WriteMsgUnix(b[:4], oob, nil)
+	if err == nil && oobn != len(oob) {
+		err = io.ErrShortWrite
+	}
+	if err == nil && n < 4 {
+		_, err = h.c.Write(b[n:4])
+	}
 	if err == nil {
 		_, err = h.c.Write(b[4:])
+	}
+	if err != nil {
+		// A partial write would desynchronize framing for future requests.
+		_ = h.c.Close()
 	}
 	h.wmu.Unlock()
 	if err != nil {
