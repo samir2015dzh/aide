@@ -472,7 +472,7 @@ func (n *Machine) skip(st *roomState, msg *machinev1.RoomMessage, d *machinev1.R
 	}
 	speaker := memberOf(r, msg.From)
 	if to := nextInTurn(r, d.BotKey, not...); to != nil {
-		w := wake{mem: to, text: msg.Text}
+		w := wake{mem: proto.CloneOf(to), text: msg.Text}
 		if msg.System { // a call to wrap up
 			w.wrapUp, w.text = true, fmt.Sprintf("原本请来收口的 %s 超时未回复", name)
 			say(fmt.Sprintf("%s；改请 %s 汇总共识收口。", d.Reason, to.Name))
@@ -492,7 +492,7 @@ func (n *Machine) skip(st *roomState, msg *machinev1.RoomMessage, d *machinev1.R
 		}
 		return nil, nil, "圆桌停下了：没有成员接得上"
 	}
-	call, w := wrapUp(r, speaker, "没有别的成员能接力了", d.Reason+"；没有别的成员能接力，")
+	call, w := wrapUp(r, proto.CloneOf(speaker), "没有别的成员能接力了", d.Reason+"；没有别的成员能接力，")
 	st.msgs = append(st.msgs, call)
 	return call, []wake{w}, ""
 }

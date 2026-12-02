@@ -163,8 +163,16 @@ func newMessage(dir, text string, atts []*sessionv1.Attachment) (m message, err 
 // dropFiles removes the files newMessage saved for m, for a message that
 // was not taken.
 func (m message) dropFiles() {
-	if len(m.files) > 0 {
-		os.RemoveAll(filepath.Dir(m.files[0].Path))
+	seen := map[string]bool{}
+	for _, f := range m.files {
+		if f == nil || f.Path == "" {
+			continue
+		}
+		dir := filepath.Dir(f.Path)
+		if !seen[dir] {
+			seen[dir] = true
+			os.RemoveAll(dir)
+		}
 	}
 }
 

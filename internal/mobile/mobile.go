@@ -29,7 +29,9 @@ type Core struct {
 	token string
 	log   *slog.Logger
 
+	lifeMu sync.Mutex // serialises Resume, Pause and Close end-to-end
 	mu     sync.Mutex
+	closed bool
 	ln     net.Listener // while in front (listen)
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -46,6 +48,7 @@ func Start(dataDir string, log *slog.Logger) (*Core, error) {
 	rand.Read(b)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
+		o.Close()
 		return nil, err
 	}
 	c := &Core{o: o, port: ln.Addr().(*net.TCPAddr).Port, token: hex.EncodeToString(b), log: log}
@@ -104,8 +107,13 @@ func (c *Core) Token() string { return c.token }
 // Resume serves LocalService again and keeps the owner's relay connection
 // up (the app is in front).
 func (c *Core) Resume() {
+	c.lifeMu.Lock()
+	defer c.lifeMu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
 	c.listenLocked()
 	if c.cancel != nil {
 		return
@@ -125,6 +133,12 @@ func (c *Core) Resume() {
 // no more after it resumed (Apple's TN2277), so it is closed here and
 // opened again by Resume; calls under way go on.
 func (c *Core) Pause() {
+	c.lifeMu.Lock()
+	defer c.lifeMu.Unlock()
+	c.pauseLocked()
+}
+
+func (c *Core) pauseLocked() {
 	c.mu.Lock()
 	cancel, done := c.cancel, c.done
 	c.cancel, c.done = nil, nil
@@ -138,6 +152,23 @@ func (c *Core) Pause() {
 		cancel()
 		<-done
 	}
+}
+
+// Close stops the server and owner role and releases all database and lock
+// handles held under dataDir.
+func (c *Core) Close() {
+	c.lifeMu.Lock()
+	defer c.lifeMu.Unlock()
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	c.closed = true
+	c.mu.Unlock()
+	c.pauseLocked()
+	_ = c.srv.Close()
+	c.o.Close()
 }
 
 // Reconnect connects to the relay and the machines again: the network

@@ -459,6 +459,8 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 	// Daily times: once a day each, on time (a time passed while asleep is
 	// not caught up: the next reset or the next day's time is), and not
 	// when its windows are already running.
+	var dailyDue []string
+	var dailyDay string
 	if len(s.Times) > 0 {
 		loc := time.Local
 		if n.qw.loc != nil {
@@ -466,6 +468,7 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 		}
 		local := now.In(loc)
 		day := local.Format("2006-01-02")
+		dailyDay = day
 		for _, t := range s.Times {
 			var hh, mm int
 			fmt.Sscanf(t, "%d:%d", &hh, &mm)
@@ -473,12 +476,12 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 			if s.DailyDone[t] == day || now.Before(at) {
 				continue
 			}
-			if s.DailyDone == nil {
-				s.DailyDone = map[string]string{}
-			}
-			s.DailyDone[t] = day
-			changed = true
 			if now.Sub(at) > quotaWarmLate {
+				if s.DailyDone == nil {
+					s.DailyDone = map[string]string{}
+				}
+				s.DailyDone[t] = day
+				changed = true
 				continue
 			}
 			// The groups whose windows are not running now.
@@ -490,11 +493,22 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 					running[w.Label] = true
 				}
 			}
+			added := false
 			for g := range groups {
 				if running[g] || due[g] != nil {
 					continue
 				}
 				due[g] = &warmJob{trigger: "daily", label: g, daily: t}
+				added = true
+			}
+			if added {
+				dailyDue = append(dailyDue, t)
+			} else if len(groups) > 0 {
+				if s.DailyDone == nil {
+					s.DailyDone = map[string]string{}
+				}
+				s.DailyDone[t] = day
+				changed = true
 			}
 		}
 	}
@@ -518,6 +532,15 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 	// failure's wait is not over. The next minute looks again.
 	if busy || paused || machinePaused || now.Before(s.NextTry) {
 		return
+	}
+	if len(dailyDue) > 0 {
+		if s.DailyDone == nil {
+			s.DailyDone = map[string]string{}
+		}
+		for _, t := range dailyDue {
+			s.DailyDone[t] = dailyDay
+		}
+		changed = true
 	}
 	jobs := make([]*warmJob, 0, len(due))
 	for _, j := range due {

@@ -110,10 +110,16 @@ func (o *Owner) herGrants(ctx context.Context, machineID string) []string {
 	if err != nil {
 		return nil
 	}
+	o.mu.Lock()
+	trust, ownerID := o.trust, o.ownerID
+	o.mu.Unlock()
+	if trust == nil {
+		return nil
+	}
 	var ids []string
 	for _, c := range res.Clients {
-		g := &identityv1.Grant{}
-		if identity.Unverified(c.Grant, g) != nil || g.OwnerId != o.ownerID || g.HerMachineId != machineID || c.Revoked || slices.Contains(ids, g.GrantId) {
+		g, _, err := trust.VerifyGrantCrypto(c.Grant)
+		if err != nil || g.OwnerId != ownerID || g.HerMachineId != machineID || c.Revoked || slices.Contains(ids, g.GrantId) {
 			continue
 		}
 		ids = append(ids, g.GrantId)

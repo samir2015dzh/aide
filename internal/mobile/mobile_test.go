@@ -14,7 +14,7 @@ func TestResumeFallsBackWhenPreviousPortOccupied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Pause()
+	defer c.Close()
 
 	origPort := c.Port()
 	c.Pause()
@@ -39,3 +39,29 @@ func TestResumeFallsBackWhenPreviousPortOccupied(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+func TestConcurrentPauseResumeAndClose(t *testing.T) {
+	c, err := Start(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 5 {
+			c.Pause()
+			c.Resume()
+		}
+	}()
+	for range 5 {
+		c.Pause()
+		c.Resume()
+	}
+	<-done
+	if c.Port() == 0 {
+		t.Fatal("expected active loopback port after Pause/Resume cycles")
+	}
+	c.Close()
+	c.Close() // idempotent
+}
+

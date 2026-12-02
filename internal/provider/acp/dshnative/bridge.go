@@ -224,8 +224,24 @@ type From struct {
 // reads who wrote it, its id, and how to answer, before the text. A bridge
 // without "from" gets the text alone.
 func (c *Bridge) PromptFrom(ctx context.Context, sessionID, requestID, text string, from From, messageID string) error {
+	return c.PromptWithFrom(ctx, sessionID, requestID, text, Selections{}, from, messageID)
+}
+
+// PromptWithFrom sends a prompt with optional selections and agent attribution.
+func (c *Bridge) PromptWithFrom(ctx context.Context, sessionID, requestID, text string, sel Selections, from From, messageID string) error {
 	p := map[string]any{"sessionId": sessionID, "requestId": requestID, "text": text}
-	if c.Hello.Has("from") {
+	if sel.Model != nil || sel.Permission != "" {
+		if !c.Hello.Has("selections") {
+			return ErrBridgeTooOld
+		}
+		if sel.Model != nil {
+			p["model"] = sel.Model
+		}
+		if sel.Permission != "" {
+			p["permission"] = sel.Permission
+		}
+	}
+	if from.Address != "" && c.Hello.Has("from") {
 		p["from"] = from
 		if messageID != "" {
 			p["messageId"] = messageID

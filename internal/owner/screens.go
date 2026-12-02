@@ -81,7 +81,15 @@ func (l *localService) watchRound(ctx context.Context, send func(*localv1.WatchR
 			return err
 		}
 		if !ok || m == nil {
-			return nil
+			if screenMode(o.Status()) != "machine" {
+				return errNewRound
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(100 * time.Millisecond):
+				return errNewRound
+			}
 		}
 		ready, ch := make(chan struct{}), make(chan *localv1.WatchSessionsResponse, watcherBuffer)
 		changes = ch

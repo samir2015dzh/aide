@@ -62,6 +62,12 @@ func Open(cfg Config) (*Device, error) {
 		return nil, err
 	}
 	d := &Device{cfg: cfg, profiles: map[string]*Owner{}, lock: lock, addrs: localAddresses()}
+	ok := false
+	defer func() {
+		if !ok {
+			d.Close()
+		}
+	}()
 	if err := d.migrate(); err != nil {
 		return nil, fmt.Errorf("moving the owner into a profile: %w", err)
 	}
@@ -90,6 +96,7 @@ func Open(cfg Config) (*Device, error) {
 			return nil, err
 		}
 	}
+	ok = true
 	return d, nil
 }
 
@@ -185,6 +192,7 @@ func (d *Device) owner() *Owner {
 // Run runs the current profile, and the one that becomes current after it,
 // until ctx ends.
 func (d *Device) Run(ctx context.Context) {
+	d.stop()
 	d.mu.Lock()
 	d.runCtx = ctx
 	d.startLocked()
@@ -192,9 +200,14 @@ func (d *Device) Run(ctx context.Context) {
 	d.PathChanged()
 	<-ctx.Done()
 	d.mu.Lock()
-	d.runCtx = nil
+	same := d.runCtx == ctx
+	if same {
+		d.runCtx = nil
+	}
 	d.mu.Unlock()
-	d.stop()
+	if same {
+		d.stop()
+	}
 }
 
 // startLocked starts the current profile when the device runs. Callers hold

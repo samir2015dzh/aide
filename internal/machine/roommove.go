@@ -163,14 +163,24 @@ func moveRoom(st *roomState, next map[string]string) []string {
 	}
 	if len(st.queue) > 0 {
 		type qKey struct{ msg, bot string }
+		queuedCopy := make(map[qKey]string, len(st.queue))
+		for _, msg := range st.msgs {
+			for _, d := range msg.Deliveries {
+				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED {
+					queuedCopy[qKey{msg: msg.MessageId, bot: d.BotKey}] = d.CopyId
+				}
+			}
+		}
 		seen := make(map[qKey]bool, len(st.queue))
 		qOut := make([]roomQueued, 0, len(st.queue))
 		for _, q := range st.queue {
 			q.Bot = re(q.Bot)
 			k := qKey{msg: q.Msg, bot: q.Bot}
-			if seen[k] {
+			wantCopy, ok := queuedCopy[k]
+			if seen[k] || !ok {
 				continue
 			}
+			q.Copy = wantCopy
 			seen[k] = true
 			qOut = append(qOut, q)
 		}

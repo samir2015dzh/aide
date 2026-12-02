@@ -41,7 +41,7 @@ func (s *adminService) ReadClaudeSession(ctx context.Context, req *machinev1.Rea
 // ListClaudeSessions for an agent: those it may see as it sees DSH's
 // (dshVisible), for its roster; the index folders are the owner's.
 func (s *machineService) ListClaudeSessions(ctx context.Context, _ *machinev1.ListClaudeSessionsRequest) (*machinev1.ListClaudeSessionsResponse, error) {
-	visible, err := s.n.dshVisible(principalFrom(ctx))
+	visible, err := s.n.externalVisible(principalFrom(ctx), "claude")
 	if err != nil || visible == nil {
 		return &machinev1.ListClaudeSessionsResponse{}, err
 	}

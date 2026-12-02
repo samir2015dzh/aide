@@ -121,7 +121,7 @@ func (n *Machine) prunePushTargets(revoked []string) {
 	}
 	n.notices.mu.Lock()
 	defer n.notices.mu.Unlock()
-	kept := n.notices.targets[:0]
+	kept := make([]pushTarget, 0, len(n.notices.targets))
 	for _, t := range n.notices.targets {
 		drop := false
 		for _, id := range revoked {

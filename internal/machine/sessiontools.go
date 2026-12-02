@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -24,6 +25,7 @@ import (
 	"github.com/samir2015dzh/aide/internal/localipc"
 	"github.com/samir2015dzh/aide/internal/paths"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
@@ -95,6 +97,15 @@ func (n *Machine) forgetSession(id string) {
 	n.wsReqs.mu.Lock()
 	delete(n.wsReqs.sessions, id)
 	n.wsReqs.mu.Unlock()
+	if n.cfg.DataDir != "" {
+		b := n.roomBook()
+		b.mu.Lock()
+		if _, ok := b.links[id]; ok {
+			delete(b.links, id)
+			_ = b.saveLinks()
+		}
+		b.mu.Unlock()
+	}
 }
 
 // mcpServers are the tools a session's coding agent gets.
@@ -161,12 +172,14 @@ type ToolWhoAmI struct {
 	RequesterID string `json:"requester_address"`
 	// Channel: the session is in a managed workspace whose requests go
 	// through Aide (workspacereq.go).
-	Channel    bool   `json:"workspace_channel,omitempty"`
-	Agent      string `json:"agent,omitempty"`
-	WorkDir    string `json:"work_dir,omitempty"`
-	ProjectDir string `json:"project_dir,omitempty"`
-	Mode       string `json:"mode,omitempty"`
-	SpillDir   string `json:"spill_dir,omitempty"`
+	Channel     bool   `json:"workspace_channel,omitempty"`
+	Agent       string `json:"agent,omitempty"`
+	WorkDir     string `json:"work_dir,omitempty"`
+	ProjectDir  string `json:"project_dir,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	AllowWrite  bool   `json:"allow_write,omitempty"`
+	AllowVerify bool   `json:"allow_verify,omitempty"`
+	SpillDir    string `json:"spill_dir,omitempty"`
 }
 
 // ToolSent is a message a session wrote.
@@ -202,6 +215,40 @@ func (n *Machine) toolHandler(f func(ctx context.Context, session string, req To
 	}
 }
 
+func sessionWritePolicy(r *sessionRow, proj *Project, info provider.Info) (allowWrite, allowVerify bool) {
+	switch r.Agent {
+	case "claude":
+		tier := claude.Tier(cmp.Or(r.Mode, claude.DefaultMode))
+		if c := claudeCeiling(r.Agent, proj); c != "" && !claude.Within(tier, c) {
+			tier = c
+		}
+		return tier == provider.PresetWorkspaceWrite || tier == provider.PresetFullAccess, tier == provider.PresetFullAccess
+	case "codex":
+		if r.Mode == "" {
+			return true, true
+		}
+		return r.Mode == provider.PresetWorkspaceWrite || r.Mode == provider.PresetFullAccess, r.Mode == provider.PresetFullAccess
+	case "antigravity":
+		m := cmp.Or(r.Mode, provider.PresetWorkspaceWrite)
+		return m == provider.PresetWorkspaceWrite || m == provider.PresetFullAccess, m == provider.PresetFullAccess
+	case dshAgent:
+		m := r.Mode
+		if m == "" && proj != nil {
+			m = proj.DSHPreset
+		}
+		if m == "" {
+			m = info.Own.Mode
+		}
+		return m == provider.PresetWorkspaceWrite || m == provider.PresetFullAccess, m == provider.PresetFullAccess
+	default:
+		m := cmp.Or(r.Mode, info.Own.Mode)
+		if m == "" && len(info.Modes) == 0 {
+			return true, false
+		}
+		return m == provider.PresetWorkspaceWrite || m == provider.PresetFullAccess, m == provider.PresetFullAccess
+	}
+}
+
 func (n *Machine) toolWhoAmI(ctx context.Context, session string, _ ToolRequest) (any, error) {
 	var r *sessionRow
 	if n.sessions != nil {
@@ -221,14 +268,19 @@ func (n *Machine) toolWhoAmI(ctx context.Context, session string, _ ToolRequest)
 			return nil, errors.New("no such session")
 		}
 	}
+	proj, _ := n.st.Project(r.ProjectID)
 	var projDir string
-	if proj, _ := n.st.Project(r.ProjectID); proj != nil {
+	if proj != nil {
 		projDir = proj.Path
 	}
 	workDir := r.Worktree
 	if workDir == "" && r.Workspace == 2 { // WORKSPACE_IN_PLACE
 		workDir = projDir
 	}
+	n.mu.Lock()
+	info := n.infos[r.Agent]
+	n.mu.Unlock()
+	allowWrite, allowVerify := sessionWritePolicy(r, proj, info)
 	out := ToolWhoAmI{
 		Session:     session,
 		Machine:     n.Name(),
@@ -238,6 +290,8 @@ func (n *Machine) toolWhoAmI(ctx context.Context, session string, _ ToolRequest)
 		WorkDir:     workDir,
 		ProjectDir:  projDir,
 		Mode:        r.Mode,
+		AllowWrite:  allowWrite,
+		AllowVerify: allowVerify,
 		SpillDir:    filepath.Join(n.cfg.DataDir, "sessions", session, "tmp", "spill"),
 	}
 	if ws, err := n.sessionWorkspace(session); err == nil {

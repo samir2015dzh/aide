@@ -193,7 +193,7 @@ func (n *Machine) acceptRootChain(rc *identityv1.RootChain) {
 		n.mu.Lock()
 		var drop []*tunnel
 		for t := range n.tunnels {
-			if t.principal.Kind == PrincipalOwner && t.principal.SignerKey != "" && !n.trust.HasRootKey(t.principal.SignerKey) {
+			if (t.principal.Kind == PrincipalOwner || t.principal.Kind == PrincipalClient) && t.principal.SignerKey != "" && !n.trust.HasRootKey(t.principal.SignerKey) {
 				drop = append(drop, t)
 			}
 		}
@@ -256,7 +256,7 @@ func (n *Machine) serveTunnel(ctx context.Context, raw net.Conn, via string, own
 		p.SignerKey = sub.SignerKeyID
 	}
 	if sub.Kind == identity.SubjectClient {
-		p = &Principal{Kind: PrincipalClient, ClientID: sub.ID, Grant: sub.Grant}
+		p = &Principal{Kind: PrincipalClient, ClientID: sub.ID, Grant: sub.Grant, SignerKey: sub.SignerKeyID}
 		n.rememberClient(sub.ID, sub.Grant)
 	}
 	t := &tunnel{principal: p, conn: tc}
@@ -307,6 +307,14 @@ func (n *Machine) authInterceptor() connect.Interceptor {
 			}
 		}
 		if p.Kind == PrincipalClient {
+			if p.SignerKey != "" {
+				n.mu.Lock()
+				trust := n.trust
+				n.mu.Unlock()
+				if trust != nil && !trust.HasRootKey(p.SignerKey) {
+					return connect.NewError(connect.CodePermissionDenied, errors.New("grant root key was removed"))
+				}
+			}
 			if err := n.checkGrant(p.Grant); err != nil {
 				return connect.NewError(connect.CodePermissionDenied, err)
 			}

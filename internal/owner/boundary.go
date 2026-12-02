@@ -40,22 +40,30 @@ type boundaryFile struct {
 // this device last published them; it keeps looking every two minutes while
 // this owner is running.
 func (o *Owner) syncBoundary() {
-	o.boundaryOnce.Do(func() {
-		o.mu.Lock()
-		runCtx := o.runCtx
-		o.mu.Unlock()
-		go func() {
+	o.mu.Lock()
+	runCtx := o.runCtx
+	signedOut := o.signedOut || o.device == nil
+	start := runCtx != nil && !signedOut && o.boundaryRunCtx != runCtx
+	if start {
+		o.boundaryRunCtx = runCtx
+	}
+	o.mu.Unlock()
+	if start {
+		go func(ctx context.Context) {
+			defer func() {
+				o.mu.Lock()
+				if o.boundaryRunCtx == ctx {
+					o.boundaryRunCtx = nil
+				}
+				o.mu.Unlock()
+			}()
 			t := time.NewTicker(2 * time.Minute)
 			defer t.Stop()
 			for {
-				if runCtx != nil {
-					select {
-					case <-runCtx.Done():
-						return
-					case <-t.C:
-					}
-				} else {
-					<-t.C
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
 				}
 				o.mu.Lock()
 				signedOut := o.signedOut || o.device == nil
@@ -65,8 +73,8 @@ func (o *Owner) syncBoundary() {
 				}
 				o.publishBoundary()
 			}
-		}()
-	})
+		}(runCtx)
+	}
 	o.publishBoundary()
 }
 

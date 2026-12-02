@@ -142,7 +142,7 @@ type dshSent struct {
 func (n *Machine) dshSender(rpcID string) (from, name string) {
 	b, err := n.st.Get(dshSentKey(rpcID))
 	var s dshSent
-	if err != nil || b == nil || json.Unmarshal(b, &s) != nil {
+	if err != nil || b == nil || json.Unmarshal(b, &s) != nil || s.From == "owner" {
 		return "", ""
 	}
 	return s.From, s.Name
@@ -266,13 +266,14 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 		return nil, err
 	}
 	defer b.Close()
-	if p.Kind != PrincipalOwner {
-		if old, _ := n.st.Get(dshSentKey(reqID)); old != nil {
-			if from, _ := n.dshSender(reqID); from != p.ID() {
-				return nil, cerr(connect.CodeInvalidArgument, "request_id %q names another sender's message", reqID)
-			}
+	if old, _ := n.st.Get(dshSentKey(reqID)); old != nil {
+		var prev dshSent
+		if json.Unmarshal(old, &prev) == nil && prev.From != "" && prev.From != p.ID() {
+			return nil, cerr(connect.CodeInvalidArgument, "request_id %q names another sender's message", reqID)
 		}
-		b, _ := json.Marshal(dshSent{From: p.ID(), Name: p.Name()})
+	} else {
+		rec := dshSent{From: p.ID(), Name: p.Name()}
+		b, _ := json.Marshal(rec)
 		if err := n.st.Set(dshSentKey(reqID), b); err != nil {
 			return nil, err
 		}
@@ -300,9 +301,15 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 	if sel.Permission != "" {
 		detail += " permission=" + sel.Permission
 	}
-	if err := b.Prompt(pctx, req.SessionId, reqID, text, sel); err != nil {
-		n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "error", Detail: detail + " error=" + err.Error()})
-		return nil, dshBridgeErr(err)
+	var perr error
+	if p.Kind == PrincipalOwner {
+		perr = b.Prompt(pctx, req.SessionId, reqID, text, sel)
+	} else {
+		perr = b.PromptWithFrom(pctx, req.SessionId, reqID, text, sel, dshnative.From{Address: p.ID(), Name: p.Name()}, "")
+	}
+	if perr != nil {
+		n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "error", Detail: detail + " error=" + perr.Error()})
+		return nil, dshBridgeErr(perr)
 	}
 	n.audit.Log(AuditRecord{Kind: "dsh.send", Subject: p.ID(), Session: req.SessionId, Decision: "allow", Detail: detail})
 	return &machinev1.SendDSHMessageResponse{RequestId: reqID}, nil

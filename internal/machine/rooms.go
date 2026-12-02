@@ -76,14 +76,53 @@ type roomState struct {
 }
 
 // roomLink is a coding agent's session here that talks for a room: where
-// what it says goes (this machine, or the room's host), and the wake its
-// turn answers.
+// what it says goes (this machine, or the room's host), and the wakes its
+// turns answer (FIFO).
 type roomLink struct {
-	Room   string `json:"room"`
-	Host   string `json:"host"`
-	BotKey string `json:"bot"`
-	Agent  string `json:"agent"`
-	Wake   string `json:"wake"`
+	Room   string   `json:"room"`
+	Host   string   `json:"host"`
+	BotKey string   `json:"bot"`
+	Agent  string   `json:"agent"`
+	Wake   string   `json:"wake,omitempty"`
+	Wakes  []string `json:"wakes,omitempty"`
+}
+
+func (l *roomLink) pushWake(id string) {
+	if l.Wake != "" && len(l.Wakes) == 0 {
+		l.Wakes = []string{l.Wake}
+	}
+	l.Wakes = append(l.Wakes, id)
+	l.Wake = l.Wakes[0]
+}
+
+func (l *roomLink) popWake() string {
+	if len(l.Wakes) == 0 {
+		w := l.Wake
+		l.Wake = ""
+		return w
+	}
+	w := l.Wakes[0]
+	l.Wakes = l.Wakes[1:]
+	if len(l.Wakes) > 0 {
+		l.Wake = l.Wakes[0]
+	} else {
+		l.Wake = ""
+	}
+	return w
+}
+
+func (l *roomLink) dropWake(id string) {
+	for i := len(l.Wakes) - 1; i >= 0; i-- {
+		if l.Wakes[i] == id {
+			l.Wakes = append(l.Wakes[:i], l.Wakes[i+1:]...)
+			break
+		}
+	}
+	if len(l.Wakes) > 0 {
+		l.Wake = l.Wakes[0]
+	} else if l.Wake == id {
+		l.Wake = ""
+	}
 }
 
 type roomBook struct {
@@ -997,34 +1036,52 @@ func (n *Machine) roomWakeHere(ctx context.Context, room *machinev1.Room, mem *m
 	for id, l := range b.links {
 		if l.Room == room.RoomId && l.Agent == mem.Agent {
 			sid = id
+			break
 		}
 	}
 	if sid != "" {
-		b.links[sid].Wake = wakeID // the next turn answers this wake
+		b.links[sid].pushWake(wakeID) // the next turn answers this wake
 	}
 	b.mu.Unlock()
 	if sid != "" {
-		if _, err := n.sessions.Send(ctx, owner, sid, text, nil); err == nil {
+		_, err := n.sessions.Send(ctx, owner, sid, text, nil)
+		if err == nil {
 			b.mu.Lock()
 			defer b.mu.Unlock()
 			return b.saveLinks()
 		}
-		// Gone (deleted, archived): a new one.
-	}
-	s, err := n.sessions.Start(ctx, owner, &sessionv1.StartSessionRequest{Agent: mem.Agent, ProjectId: mem.ProjectId, Prompt: text, Title: "房间「" + room.Name + "」"})
-	if err != nil {
-		return err
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.links[s.SessionId] = &roomLink{Room: room.RoomId, Host: host, BotKey: mem.BotKey, Agent: mem.Agent, Wake: wakeID}
-	if st := b.rooms[room.RoomId]; st != nil {
-		if m := memberOf(st.room, mem.BotKey); m != nil {
-			m.SessionId = s.SessionId
-			b.save(st)
+		b.mu.Lock()
+		if l := b.links[sid]; l != nil {
+			l.dropWake(wakeID)
 		}
+		code := connect.CodeOf(err)
+		gone := code == connect.CodeNotFound || code == connect.CodeFailedPrecondition
+		if gone {
+			delete(b.links, sid)
+		}
+		_ = b.saveLinks()
+		b.mu.Unlock()
+		if !gone {
+			return err
+		}
+		// Gone (deleted, archived): start a fresh session below.
 	}
-	return b.saveLinks()
+	register := func(newSID string) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		link := &roomLink{Room: room.RoomId, Host: host, BotKey: mem.BotKey, Agent: mem.Agent}
+		link.pushWake(wakeID)
+		b.links[newSID] = link
+		if st := b.rooms[room.RoomId]; st != nil {
+			if m := memberOf(st.room, mem.BotKey); m != nil {
+				m.SessionId = newSID
+				b.save(st)
+			}
+		}
+		_ = b.saveLinks()
+	}
+	_, err := n.sessions.start(ctx, owner, &sessionv1.StartSessionRequest{Agent: mem.Agent, ProjectId: mem.ProjectId, Prompt: text, Title: "房间「" + room.Name + "」"}, startOpts{beforeDispatch: register})
+	return err
 }
 
 // takeRoomWake: another machine of the owner's, a room's host, wakes (or
@@ -1130,11 +1187,14 @@ func (n *Machine) roomTurn(s noticeSession, e *sessionv1.SessionEvent) {
 	b.mu.Lock()
 	l := b.links[s.id]
 	var link roomLink
+	var wakeID string
 	if l != nil {
 		link = *l
+		wakeID = l.popWake()
+		_ = b.saveLinks()
 	}
 	b.mu.Unlock()
-	if l == nil {
+	if l == nil || wakeID == "" {
 		return
 	}
 	text, failure := tc.TurnCompleted.Result, ""
@@ -1146,10 +1206,10 @@ func (n *Machine) roomTurn(s noticeSession, e *sessionv1.SessionEvent) {
 		failure = turnFailureWords(f)
 	}
 	if link.Host == n.machineID {
-		go n.roomMemberSaid(link.Room, link.BotKey, link.Wake+"_r", text, link.Wake, failure)
+		go n.roomMemberSaid(link.Room, link.BotKey, wakeID+"_r", text, wakeID, failure)
 		return
 	}
-	n.roomReply(link.Host, link.Room, s.id, link.Agent, link.Wake, text, failure)
+	n.roomReply(link.Host, link.Room, s.id, link.Agent, wakeID, text, failure)
 }
 
 // roomReply sends a room's host what one of this machine's coding agents said.

@@ -219,18 +219,9 @@ func (n *Machine) serveDSH(ctx context.Context) {
 				up, stamp = err == nil, s
 			}
 			if err == nil {
-				n.mu.Lock()
-				wake := n.dshPending
-				n.dshPending = false
-				n.mu.Unlock()
-				if wake {
-					select {
-					case n.inboxWake <- struct{}{}:
-					default:
-					}
-				}
+				n.flushDSHPending()
 				if b.Hello.Has("outbox") {
-					n.followDSHOutbox(ctx, b)
+					n.followDSHOutbox(ctx, b, home, &stamp)
 				}
 				b.Close()
 			}
@@ -242,10 +233,28 @@ func (n *Machine) serveDSH(ctx context.Context) {
 	}
 }
 
+func (n *Machine) flushDSHPending() {
+	n.mu.Lock()
+	wake := n.dshPending
+	n.dshPending = false
+	n.mu.Unlock()
+	if wake {
+		select {
+		case n.inboxWake <- struct{}{}:
+		default:
+		}
+	}
+}
+
 // followDSHOutbox takes the sessions' sends from the plugin until it stops
 // answering.
-func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge) {
+func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home string, stamp *time.Time) {
 	for ctx.Err() == nil {
+		n.flushDSHPending()
+		if s := dshnative.ReportStamp(home); !s.Equal(*stamp) {
+			*stamp = s
+			n.CheckAgents(true, 0)
+		}
 		octx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		sends, err := b.Outbox(octx, 20*time.Second)
 		cancel()
@@ -278,7 +287,8 @@ func (n *Machine) dshSend(s dshnative.Send) (messageID, to string, refused *dshn
 	if err != nil {
 		return refuse("%v", err)
 	}
-	if _, err := n.dshOwnSession(home, s.SessionID); err != nil {
+	sess, err := n.dshOwnSession(home, s.SessionID)
+	if err != nil {
 		return refuse("%s", connectMessage(err))
 	}
 	if !n.dshTakenOver(s.SessionID) {
@@ -304,7 +314,7 @@ func (n *Machine) dshSend(s dshnative.Send) (messageID, to string, refused *dshn
 		}
 		dest = last.Address
 	}
-	addr, why := n.dshRecipient(dest)
+	addr, why := n.dshRecipient(dest, sess.Cwd)
 	if why != "" {
 		return refuse("%s", why)
 	}
@@ -356,8 +366,9 @@ func (n *Machine) dshSentLastHour(id string, now time.Time) int {
 
 // dshRecipient is the agent a DSH session may write to under to: its
 // address (c_…, c_…/<conversation>) or its name, an agent this machine's
-// grants name. Not a session, nor anyone else.
-func (n *Machine) dshRecipient(to string) (*inboxv1.Address, string) {
+// grants name that is also authorized to see this DSH session. Not a
+// session, nor anyone else.
+func (n *Machine) dshRecipient(to, sessionCwd string) (*inboxv1.Address, string) {
 	inbox, conv, _ := strings.Cut(strings.TrimPrefix(to, "@"), "/")
 	switch {
 	case strings.HasPrefix(inbox, "m_"), strings.HasPrefix(inbox, "s_"), strings.HasPrefix(inbox, "dsh_"):
@@ -365,6 +376,10 @@ func (n *Machine) dshRecipient(to string) (*inboxv1.Address, string) {
 	}
 	for _, g := range n.Local().Grants() {
 		if g.ClientId == inbox || !strings.HasPrefix(inbox, "c_") && conv == "" && strings.EqualFold(g.ClientLabel, inbox) {
+			vis, err := n.dshVisible(&Principal{Kind: PrincipalClient, ClientID: g.ClientId, Grant: g})
+			if err != nil || vis == nil || !vis(sessionCwd) {
+				return nil, fmt.Sprintf("%s is not authorized to see this DSH session", to)
+			}
 			return &inboxv1.Address{Inbox: g.ClientId, Session: conv}, ""
 		}
 	}

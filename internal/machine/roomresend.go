@@ -68,7 +68,7 @@ func (n *Machine) resendRoomMessage(ctx context.Context, req *machinev1.PostRoom
 			kept = append(kept, d)
 			continue
 		}
-		wakes = append(wakes, wake{mem: mem, text: msg.Text, light: msg.LightChat})
+		wakes = append(wakes, wake{mem: proto.CloneOf(mem), text: msg.Text, light: msg.LightChat})
 	}
 	if len(wakes) == 0 {
 		b.mu.Unlock()

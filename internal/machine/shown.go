@@ -128,25 +128,34 @@ func readPicture(path string) (data []byte, mediaType string, ok bool) {
 }
 
 // readPictureIn reads the picture at path only when its symlink-resolved path
-// lies strictly inside the session's resolved workDir.
-func readPictureIn(path, workDir string) (data []byte, mediaType string, ok bool) {
-	if path == "" || workDir == "" {
-		return nil, "", false
-	}
-	realRoot, err := filepath.EvalSymlinks(workDir)
-	if err != nil {
+// lies strictly inside one of the session's resolved allowed roots.
+func readPictureIn(path string, roots ...string) (data []byte, mediaType string, ok bool) {
+	if path == "" || len(roots) == 0 {
 		return nil, "", false
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, "", false
 	}
-	rel, err := filepath.Rel(realRoot, real)
-	if err != nil || rel == "" || rel == "." || rel == ".." ||
-		strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return nil, "", false
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		realRoot, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(realRoot, real)
+		if err == nil && rel != "" && rel != "." && rel != ".." &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return readPicture(real)
+		}
 	}
-	return readPicture(real)
+	return nil, "", false
+}
+
+func (s *Sessions) shownRoots(id, workDir string) []string {
+	return []string{workDir, filepath.Join(s.dataDir, "sessions", id, "tmp"), s.attachmentsDir(id)}
 }
 
 func (s *Sessions) shownDir(id string) string {
@@ -159,6 +168,7 @@ func (s *Sessions) shownDir(id string) string {
 func (s *Sessions) keepShown(id, workDir string, written []string) []*sessionv1.AttachmentInfo {
 	var out []*sessionv1.AttachmentInfo
 	have := map[string]bool{}
+	roots := s.shownRoots(id, workDir)
 	for _, w := range written {
 		if len(out) == maxShownPerTurn {
 			break
@@ -167,7 +177,7 @@ func (s *Sessions) keepShown(id, workDir string, written []string) []*sessionv1.
 		if path == "" {
 			continue
 		}
-		data, mt, ok := readPictureIn(path, workDir)
+		data, mt, ok := readPictureIn(path, roots...)
 		if !ok {
 			continue
 		}
@@ -259,7 +269,7 @@ func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentReq
 		// Not kept yet (its turn runs) or never (a turn from before): the
 		// picture as it is now.
 		path := pictureFile(req.Path, workDir)
-		if data, mt, ok := readPictureIn(path, workDir); ok {
+		if data, mt, ok := readPictureIn(path, s.shownRoots(req.SessionId, workDir)...); ok {
 			sum := sha256.Sum256(data)
 			return &sessionv1.ReadAttachmentResponse{Name: filepath.Base(path), MediaType: mt, Size: uint64(len(data)), Sha256: hex.EncodeToString(sum[:]), Data: data}, nil
 		}

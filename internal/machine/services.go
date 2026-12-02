@@ -224,7 +224,7 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 	active := s.n.sessions.ActiveByProject()
 	out := &machinev1.ListProjectsResponse{}
 	for _, pr := range projects {
-		if p.Kind == PrincipalClient && !identity.Allows(p.Grant.ProjectIds, pr.ID) {
+		if p.Kind == PrincipalClient && (pr.ID == aideBridgeProject || !identity.Allows(p.Grant.ProjectIds, pr.ID)) {
 			continue
 		}
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,

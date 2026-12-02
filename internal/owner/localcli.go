@@ -104,6 +104,7 @@ func (d *Device) runCLI(ctx context.Context, v any, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, append(args, "-o", "json")...)
+	hideWindow(cmd)
 	cmd.Env = append(os.Environ(), brandenv.Both("APP_SOCKET", d.sock)...)
 	cmd.Stdin = nil
 	out, err := cmd.Output()

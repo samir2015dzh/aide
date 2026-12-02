@@ -453,6 +453,9 @@ func (s *Sessions) canWrite(p *Principal, r *sessionRow) bool {
 	if p.Kind != PrincipalClient {
 		return false
 	}
+	if p.Grant == nil || !identity.Allows(p.Grant.ProjectIds, r.ProjectID) || !identity.Allows(p.Grant.Agents, r.Agent) {
+		return false
+	}
 	return r.CreatedBy == p.ClientID || p.Grant.GetHerMachineId() != "" && s.canRead(p, r)
 }
 
@@ -463,7 +466,7 @@ func (s *Sessions) find(p *Principal, id string, write bool) (*live, *sessionRow
 	var r *sessionRow
 	if l != nil {
 		l.mu.Lock()
-		r = l.row
+		r = cloneRow(l.row)
 		l.mu.Unlock()
 	} else {
 		var err error
@@ -502,14 +505,15 @@ type resumed struct{ ref, dir string }
 // it goes on with; notice, what its first turn's fresh agent conversation
 // is told before the prompt (a fork's, see forkNotice).
 type startOpts struct {
-	ext           *resumed
-	notice        string
-	forkRef       string
-	inPlaceDir    string
-	copyDirtyFrom string
-	meta          sessionMeta
-	hasMeta       bool
-	rescuedEvent  *sessionv1.SessionRescued
+	ext            *resumed
+	notice         string
+	forkRef        string
+	inPlaceDir     string
+	copyDirtyFrom  string
+	meta           sessionMeta
+	hasMeta        bool
+	rescuedEvent   *sessionv1.SessionRescued
+	beforeDispatch func(sessionID string)
 }
 
 func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.StartSessionRequest, opts startOpts) (*sessionv1.Session, error) {
@@ -570,6 +574,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		}
 		req = proto.CloneOf(req)
 		req.ProjectId = def
+	}
+	if !owner && req.ProjectId == aideBridgeProject {
+		return nil, cerr(connect.CodePermissionDenied, "project %q is reserved for the owner", req.ProjectId)
 	}
 	if !owner && !identity.Allows(g.ProjectIds, req.ProjectId) {
 		return nil, cerr(connect.CodePermissionDenied, "project %q is not in this client's grant", req.ProjectId)
@@ -725,6 +732,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		l.mu.Lock()
 		ns = noticeSession{id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil}
 		l.mu.Unlock()
+	}
+	if opts.beforeDispatch != nil {
+		opts.beforeDispatch(id)
 	}
 	s.dispatch()
 	if s.notice != nil && !owner { // the owner hears of a session an agent started
@@ -1320,6 +1330,19 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 	return s.toProto(l.row), nil
 }
 
+func (s *Sessions) dropQueuedMessages(id string, msgs ...message) {
+	for _, m := range msgs {
+		m.dropFiles()
+		if m.by != "" && s.st != nil {
+			for _, cid := range m.clientIDs {
+				if cid != "" {
+					s.st.ForgetSentMessage(m.by, id, cid)
+				}
+			}
+		}
+	}
+}
+
 func (s *Sessions) interrupt(l *live, by string) {
 	f := &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED, Message: by}
 	l.mu.Lock()
@@ -1328,8 +1351,14 @@ func (s *Sessions) interrupt(l *live, by string) {
 		l.mu.Unlock()
 		s.stopTurn(l, nil, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	case sessionv1.SessionStatus_SESSION_STATUS_QUEUED: // not started: it never runs
+		var dropped []message
+		if !l.restarting {
+			dropped = append(dropped, l.pending)
+		}
+		dropped = append(dropped, l.followUps...)
 		l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
 		l.mu.Unlock()
+		s.dropQueuedMessages(l.id, dropped...)
 		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	case sessionv1.SessionStatus_SESSION_STATUS_PREPARING: // prepare stops it
 		l.stop = f
@@ -1386,12 +1415,19 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		l.mu.Unlock()
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is starting the turn another agent's message waits for; interrupt it first", id)
 	}
+	var dropped []message
+	if !l.restarting {
+		dropped = append(dropped, l.pending)
+	}
+	dropped = append(dropped, l.followUps...)
+	l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
 	ps := l.sess
 	l.sess = nil
 	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED)
 	row := snapshotRow(l.row)
 	l.mu.Unlock()
+	s.dropQueuedMessages(id, dropped...)
 	if ps != nil {
 		ps.Close()
 	}
@@ -1632,9 +1668,16 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	l.row.Progress.LastFailure = kept.GetFailure()
 	l.row.Progress.LastMessageExcerpt, _ = provider.Truncate(kept.GetResult(), 280)
 	l.row.ProviderRef = ""
+	if !l.row.metaLoaded {
+		l.row.meta = s.loadSessionMeta(id)
+		l.row.metaLoaded = true
+	}
+	l.row.meta.TurnEpoch++
+	rollbackMeta := l.row.meta
 	l.rollbackNotice = rollbackNotice(turn, last)
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	l.mu.Unlock()
+	s.saveSessionMeta(id, rollbackMeta)
 	if ps != nil {
 		ps.Close()
 	}
@@ -1770,8 +1813,9 @@ func (s *Sessions) Delete(ctx context.Context, p *Principal, id string) error {
 	if err != nil || r == nil {
 		return err
 	}
-	// Deleting is for good: a worktree that archiving kept goes too.
-	if r.Workspace != identityv1.Workspace_WORKSPACE_IN_PLACE && s.ws.Exists(id) {
+	// Deleting is for good: a worktree that archiving kept goes too, unless
+	// a forked session shares that directory.
+	if r.Workspace != identityv1.Workspace_WORKSPACE_IN_PLACE && s.ws.Exists(id) && !s.worktreeShared(id) {
 		s.freeWorktree(ctx, r.ProjectID, id)
 	}
 	if r.Workspace != identityv1.Workspace_WORKSPACE_IN_PLACE && !s.ws.none {
@@ -1819,6 +1863,7 @@ func (s *Sessions) Rename(ctx context.Context, p *Principal, id, title string) (
 		r.Title = title
 		row = r
 	}
+	row.seenOnly = true
 	if err := s.w.sync(writeOp{row: row}); err != nil {
 		return nil, err
 	}
@@ -2320,11 +2365,17 @@ func (s *Sessions) prepare(l *live) {
 		l.prepCancel = nil
 		stop := l.stop
 		l.stop = nil
+		var dropped []message
 		if stop != nil { // interrupted: what it was to run never runs
+			if !l.restarting {
+				dropped = append(dropped, l.pending)
+			}
+			dropped = append(dropped, l.followUps...)
 			l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
 		}
 		l.mu.Unlock()
 		if stop != nil {
+			s.dropQueuedMessages(id, dropped...)
 			s.settle(l, stop, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 			return
 		}
@@ -2537,9 +2588,15 @@ func (s *Sessions) prepare(l *live) {
 	l.prepCancel = nil
 	if f := l.stop; f != nil { // interrupted while preparing
 		l.stop = nil
+		var dropped []message
+		if !l.restarting {
+			dropped = append(dropped, l.pending)
+		}
+		dropped = append(dropped, l.followUps...)
 		l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
 		l.mu.Unlock()
 		ps.Close()
+		s.dropQueuedMessages(id, dropped...)
 		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 		return
 	}
@@ -2613,13 +2670,11 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 	st := l.row.Status
 	l.mu.Unlock()
 	if mine && wc != nil {
-		if wc.err == "" {
-			msg := "agent process exited during cache warmup"
-			if err := ps.Err(); err != nil {
-				msg += ": " + err.Error()
-			}
-			wc.err = msg
+		msg := "agent process exited during cache warmup"
+		if err := ps.Err(); err != nil {
+			msg += ": " + err.Error()
 		}
+		wc.setErrIfEmpty(msg)
 		wc.finish()
 		s.dispatch()
 		return
@@ -2665,13 +2720,9 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		}
 		switch e.Kind {
 		case provider.EventError:
-			wc.err = cmp.Or(e.Text, fmsg)
+			wc.setErr(cmp.Or(e.Text, fmsg))
 		case provider.EventTurnCompleted:
-			wc.usage = e.Usage
-			if e.IsError && wc.err == "" {
-				wc.err = cmp.Or(e.Text, fmsg, "warmup turn failed")
-			}
-			wc.finish()
+			wc.complete(e.Usage, e.IsError, cmp.Or(e.Text, fmsg, "warmup turn failed"))
 		}
 		return
 	}
@@ -3216,12 +3267,13 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	// an idle in between (callers waiting for idle wait for them too). A
 	// failed turn takes them with it, like the messages steered into it.
 	l.mu.Lock()
-	next, dropped := l.followUps, 0
+	next := l.followUps
+	var droppedMsgs []message
 	l.followUps = nil
 	if isTerminal(l.row.Status) {
-		next = nil
+		droppedMsgs, next = next, nil
 	} else if status != sessionv1.SessionStatus_SESSION_STATUS_IDLE || tc.IsError {
-		next, dropped = nil, len(next)
+		droppedMsgs, next = next, nil
 	}
 	if len(next) > 0 {
 		m := next[0]
@@ -3234,9 +3286,12 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	} else {
 		changed := s.setStatusLocked(l, status)
 		l.mu.Unlock()
-		if dropped > 0 {
-			msg := fmt.Sprintf("%d message(s) sent during the turn were not delivered because it failed; send them again", dropped)
-			s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg}}})
+		if len(droppedMsgs) > 0 {
+			s.dropQueuedMessages(l.id, droppedMsgs...)
+			if !isTerminal(status) {
+				msg := fmt.Sprintf("%d message(s) sent during the turn were not delivered because it failed; send them again", len(droppedMsgs))
+				s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg}}})
+			}
 		}
 		if changed {
 			s.statusChanged(l, status, reason)
@@ -3422,7 +3477,11 @@ func (s *Sessions) emitOutput(l *live, e *sessionv1.SessionEvent, output string)
 		l.draftQueued = 0
 		s.scheduleDraft(l)
 	}
-	e.TurnId = strconv.FormatUint(uint64(l.turn), 10)
+	if epoch := l.row.meta.TurnEpoch; epoch > 0 {
+		e.TurnId = fmt.Sprintf("%d.%d", l.turn, epoch)
+	} else {
+		e.TurnId = strconv.FormatUint(uint64(l.turn), 10)
+	}
 	p := l.row.Progress
 	p.LastEventSeq, p.LastEventAt = l.seq, e.Ts
 	var row *sessionRow

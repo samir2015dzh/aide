@@ -87,12 +87,13 @@ func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 }
 
 // reply sends a question's resolution to the agent; the turn goes on.
-func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.QuestionResolution, by string, answers []*sessionv1.Answer, clientIDs ...string) {
+// Reports false if the question was already resolved.
+func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.QuestionResolution, by string, answers []*sessionv1.Answer, clientIDs ...string) bool {
 	now := time.Now()
 	l.mu.Lock()
 	if w.resolved {
 		l.mu.Unlock()
-		return
+		return false
 	}
 	w.resolved = true
 	for i, x := range l.questions {
@@ -128,6 +129,7 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 		QuestionId: w.q.QuestionId, Resolution: res, By: by, Answers: redactAnswers(w.q, answers), ClientMessageIds: clientIDs}}})
 	s.audit.Log(AuditRecord{Kind: "session.question", Subject: by, Session: sessionID, Action: w.q.QuestionId,
 		Decision: strings.ToLower(strings.TrimPrefix(res.String(), "QUESTION_RESOLUTION_")), Detail: answersDetail(answers)})
+	return true
 }
 
 // dropQuestions forgets the questions of a turn that ended or stopped.
@@ -234,8 +236,7 @@ func (s *Sessions) answerWithText(l *live, by, text string, clientIDs []string) 
 		}
 		answers = append(answers, a)
 	}
-	s.reply(l, w, provider.Reply{Answers: providerAnswers(answers)}, sessionv1.QuestionResolution_QUESTION_RESOLUTION_ANSWERED, by, answers, clientIDs...)
-	return true
+	return s.reply(l, w, provider.Reply{Answers: providerAnswers(answers)}, sessionv1.QuestionResolution_QUESTION_RESOLUTION_ANSWERED, by, answers, clientIDs...)
 }
 
 // checkAnswers validates answers against the question: every item is

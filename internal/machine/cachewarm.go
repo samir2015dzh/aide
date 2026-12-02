@@ -34,10 +34,53 @@ const (
 )
 
 type warmupCapture struct {
+	mu    sync.Mutex
 	done  chan struct{}
 	usage provider.Usage
 	err   string
 	once  sync.Once
+}
+
+func (w *warmupCapture) setErr(msg string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.err = msg
+	w.mu.Unlock()
+}
+
+func (w *warmupCapture) setErrIfEmpty(msg string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	if w.err == "" {
+		w.err = msg
+	}
+	w.mu.Unlock()
+}
+
+func (w *warmupCapture) complete(u provider.Usage, isErr bool, errMsg string) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.usage = u
+	if isErr && w.err == "" {
+		w.err = errMsg
+	}
+	w.mu.Unlock()
+	w.finish()
+}
+
+func (w *warmupCapture) snapshot() (provider.Usage, string) {
+	if w == nil {
+		return provider.Usage{}, ""
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.usage, w.err
 }
 
 func (w *warmupCapture) finish() {
@@ -323,22 +366,34 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 	}
 
 	if startErr != nil {
-		wc.err = startErr.Error()
+		wc.setErr(startErr.Error())
 		wc.finish()
 	} else {
 		select {
 		case <-wc.done:
 		case <-ctx.Done():
+			// Detach and close the process before releasing l.warmTurn/l.warming
+			// so delayed warmup output cannot leak into a subsequent user turn.
+			l.mu.Lock()
+			detach := ps != nil && l.sess == ps
+			if detach {
+				l.sess = nil
+				l.row.Pgid = 0
+			}
+			l.mu.Unlock()
 			if ps != nil {
 				_ = ps.Interrupt(context.Background())
+				if detach {
+					_ = ps.Close()
+				}
 			}
-			wc.err = ctx.Err().Error()
+			wc.setErrIfEmpty(ctx.Err().Error())
 			wc.finish()
 		}
 	}
 
 	now := time.Now()
-	u := wc.usage
+	u, wcErr := wc.snapshot()
 	effModel := cmp.Or(agentModel, model)
 	costUSD := u.CostUSD
 	costEst := false
@@ -366,13 +421,13 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 		StreamingMs:      u.StreamingMs,
 	}
 
-	hit := wc.err == "" && u.CacheReadTokens > 0
-	if wc.err == "" && prevCtx >= minCacheContextTokens && u.CacheReadTokens > 0 {
+	hit := wcErr == "" && u.CacheReadTokens > 0
+	if wcErr == "" && prevCtx >= minCacheContextTokens && u.CacheReadTokens > 0 {
 		hit = float64(u.CacheReadTokens) >= float64(prevCtx)*0.5
 	}
 
 	l.mu.Lock()
-	if wc.err == "" {
+	if wcErr == "" {
 		l.row.meta.WarmupCount++
 		l.row.meta.WarmupInputTokens += u.InputTokens
 		l.row.meta.WarmupOutputTokens += u.OutputTokens
@@ -401,7 +456,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 				Auto:  auto,
 				Usage: uProto,
 				Hit:   hit,
-				Error: wc.err,
+				Error: wcErr,
 			},
 		},
 	})
@@ -412,7 +467,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 			Subject:  subject,
 			Session:  id,
 			Decision: "allow",
-			Detail:   fmt.Sprintf("hit=%v in=%d cache_read=%d err=%q", hit, u.InputTokens, u.CacheReadTokens, wc.err),
+			Detail:   fmt.Sprintf("hit=%v in=%d cache_read=%d err=%q", hit, u.InputTokens, u.CacheReadTokens, wcErr),
 		})
 	}
 	s.changed(id)
@@ -481,9 +536,7 @@ func (s *Sessions) startWarmupProcess(
 		ACPAutoAllow: autoAllow,
 		Title:        title,
 		Env:          env,
-		Gate: func(_ context.Context, _ provider.ToolAction) provider.Decision {
-			return provider.Decision{Allow: false, Reason: "cache warmup turn denies tool calls"}
-		},
+		Gate:         s.gate(l),
 		Instructions: workspacePrompt(proj.Path),
 		Project:      proj.ID,
 	}

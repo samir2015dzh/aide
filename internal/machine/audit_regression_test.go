@@ -12,6 +12,7 @@ import (
 	inboxv1 "github.com/samir2015dzh/aide/gen/go/aide/inbox/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
@@ -125,10 +126,20 @@ func TestMoveRoomSkipsShadowAndDedupes(t *testing.T) {
 				Mentions: []string{"c:c_old", "c:c_new"},
 				Asks:     []string{"c:c_old", "c:c_new"},
 			},
+			{
+				MessageId: "msg_2",
+				From:      "owner",
+				Deliveries: []*machinev1.RoomDelivery{
+					{BotKey: "c:c_old", CopyId: "copy_q1", State: machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED},
+					{BotKey: "c:c_new", CopyId: "copy_q2", State: machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED},
+				},
+			},
 		},
 		queue: []roomQueued{
 			{Msg: "msg_1", Copy: "copy_1", Bot: "c:c_old"},
 			{Msg: "msg_1", Copy: "copy_2", Bot: "c:c_new"},
+			{Msg: "msg_2", Copy: "copy_q1", Bot: "c:c_old"},
+			{Msg: "msg_2", Copy: "copy_q2", Bot: "c:c_new"},
 		},
 	}
 	moved := moveRoom(st, map[string]string{"c_old": "c_new"})
@@ -138,7 +149,7 @@ func TestMoveRoomSkipsShadowAndDedupes(t *testing.T) {
 	if len(st.msgs[0].Deliveries) != 1 || st.msgs[0].Deliveries[0].State != machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_REPLIED {
 		t.Fatalf("deliveries not deduped to best state: %+v", st.msgs[0].Deliveries)
 	}
-	if len(st.msgs[0].Mentions) != 1 || len(st.msgs[0].Asks) != 1 || len(st.queue) != 1 {
+	if len(st.msgs[0].Mentions) != 1 || len(st.msgs[0].Asks) != 1 || len(st.queue) != 1 || st.queue[0].Msg != "msg_2" || st.queue[0].Copy != st.msgs[1].Deliveries[0].CopyId {
 		t.Fatalf("mentions=%v asks=%v queue=%+v", st.msgs[0].Mentions, st.msgs[0].Asks, st.queue)
 	}
 }
@@ -184,9 +195,10 @@ func TestMachineRevocationAndDSHGrantChecks(t *testing.T) {
 	h := newHarness(t, DefaultLimits())
 	n := h.n
 
-	// Push targets for revoked devices are pruned.
+	// Push targets for revoked devices are pruned without mutating prior slice views.
 	n.notices.mu.Lock()
-	n.notices.targets = []pushTarget{{keyID: "dev_bad"}, {keyID: "dev_ok"}}
+	orig := []pushTarget{{keyID: "dev_bad"}, {keyID: "dev_ok"}}
+	n.notices.targets = orig
 	n.notices.mu.Unlock()
 	n.applyRevocations(&identityv1.RevocationList{RevokedDeviceKeys: []string{"dev_bad"}, RevokedMachineIds: []string{"m_bad"}})
 	n.notices.mu.Lock()
@@ -194,6 +206,9 @@ func TestMachineRevocationAndDSHGrantChecks(t *testing.T) {
 	n.notices.mu.Unlock()
 	if remaining != 1 {
 		t.Fatalf("push targets after revocation = %d, want 1", remaining)
+	}
+	if orig[0].keyID != "dev_bad" {
+		t.Fatalf("prunePushTargets mutated caller backing array: %+v", orig)
 	}
 
 	// Revoked machine wake is refused.
@@ -206,8 +221,8 @@ func TestMachineRevocationAndDSHGrantChecks(t *testing.T) {
 		t.Fatalf("takeRoomWake from revoked machine = %q, want refused", got)
 	}
 
-	// dshVisible requires deepseek in client grant Agents.
-	noDSH := &Principal{
+	// externalVisible checks the requested agent ("deepseek" vs "claude").
+	onlyClaude := &Principal{
 		Kind:     PrincipalClient,
 		ClientID: "c_1",
 		Grant: &identityv1.Grant{
@@ -216,16 +231,178 @@ func TestMachineRevocationAndDSHGrantChecks(t *testing.T) {
 			Agents:         []string{"claude"},
 		},
 	}
-	vis, err := n.dshVisible(noDSH)
-	if err != nil || vis != nil {
+	if vis, err := n.dshVisible(onlyClaude); err != nil || vis != nil {
 		t.Fatalf("dshVisible allowed client without deepseek grant: vis=%v err=%v", vis != nil, err)
+	}
+	if vis, err := n.externalVisible(onlyClaude, "claude"); err != nil || vis == nil {
+		t.Fatalf("externalVisible(claude) denied claude-granted client: vis=%v err=%v", vis != nil, err)
 	}
 	// Non-owner cannot override DSH permission mode.
 	if _, err := n.sendDSHMessage(context.Background(), &machinev1.SendDSHMessageRequest{
 		SessionId:  "dsh_1",
 		Text:       "hi",
 		Permission: "danger-full-access",
-	}, noDSH); err == nil {
+	}, onlyClaude); err == nil {
 		t.Fatal("non-owner allowed to set DSH permission mode")
 	}
 }
+
+func TestNarrowedGrantBlocksCanWriteAndBridgeProject(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	narrowed := &Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_1",
+		Grant: &identityv1.Grant{
+			ProjectIds: []string{"other"},
+			Agents:     []string{"fake"},
+		},
+	}
+	row := &sessionRow{ID: "s_1", ProjectID: "demo", Agent: "fake", CreatedBy: "c_1"}
+	if h.s.canWrite(narrowed, row) {
+		t.Fatal("canWrite allowed client after project was removed from its grant")
+	}
+	narrowedAgent := &Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_1",
+		Grant: &identityv1.Grant{
+			ProjectIds: []string{"demo"},
+			Agents:     []string{"claude"},
+		},
+	}
+	if h.s.canWrite(narrowedAgent, row) {
+		t.Fatal("canWrite allowed client after agent was removed from its grant")
+	}
+	wildcard := &Principal{
+		Kind:     PrincipalClient,
+		ClientID: "c_wild",
+		Grant: &identityv1.Grant{
+			ProjectIds: []string{"*"},
+			Agents:     []string{"*"},
+		},
+	}
+	if _, err := h.s.Start(context.Background(), wildcard, &sessionv1.StartSessionRequest{
+		ProjectId: aideBridgeProject,
+		Agent:     "fake",
+		Prompt:    "hi",
+	}); err == nil {
+		t.Fatal("non-owner wildcard client was allowed to start session in aide-dsh-bridge")
+	}
+}
+
+func TestSessionWritePolicyFailClosed(t *testing.T) {
+	cases := []struct {
+		name       string
+		row        *sessionRow
+		proj       *Project
+		wantWrite  bool
+		wantVerify bool
+	}{
+		{"claude-plan", &sessionRow{Agent: "claude", Mode: "plan"}, nil, false, false},
+		{"claude-default", &sessionRow{Agent: "claude", Mode: "default"}, nil, false, false},
+		{"claude-dontAsk", &sessionRow{Agent: "claude", Mode: "dontAsk"}, nil, false, false},
+		{"claude-acceptEdits", &sessionRow{Agent: "claude", Mode: "acceptEdits"}, nil, true, false},
+		{"claude-ceiling-ro", &sessionRow{Agent: "claude", Mode: "acceptEdits"}, &Project{DSHPreset: "read-only"}, false, false},
+		{"claude-ceiling-ww", &sessionRow{Agent: "claude", Mode: ""}, &Project{DSHPreset: "workspace-write"}, true, false},
+		{"dsh-proj-ro", &sessionRow{Agent: dshAgent, Mode: ""}, &Project{DSHPreset: "read-only"}, false, false},
+		{"dsh-custom-preset", &sessionRow{Agent: dshAgent, Mode: "custom-ro"}, nil, false, false},
+		{"dsh-ww", &sessionRow{Agent: dshAgent, Mode: "workspace-write"}, nil, true, false},
+		{"dsh-full", &sessionRow{Agent: dshAgent, Mode: "danger-full-access"}, nil, true, true},
+	}
+	for _, tc := range cases {
+		w, v := sessionWritePolicy(tc.row, tc.proj, provider.Info{})
+		if w != tc.wantWrite || v != tc.wantVerify {
+			t.Errorf("%s: got (write=%v, verify=%v), want (%v, %v)", tc.name, w, v, tc.wantWrite, tc.wantVerify)
+		}
+	}
+}
+
+func TestReadPictureInAllowsSessionTmpBlocksHostTmp(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 32))
+	workDir := t.TempDir()
+	sessTmp := t.TempDir()
+	hostTmp := t.TempDir()
+	inWork := filepath.Join(workDir, "a.png")
+	inSessTmp := filepath.Join(sessTmp, "b.png")
+	inHostTmp := filepath.Join(hostTmp, "c.png")
+	for _, p := range []string{inWork, inSessTmp, inHostTmp} {
+		if err := os.WriteFile(p, png, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, ok := readPictureIn(inWork, workDir, sessTmp); !ok {
+		t.Fatal("workDir image should be allowed")
+	}
+	if _, _, ok := readPictureIn(inSessTmp, workDir, sessTmp); !ok {
+		t.Fatal("session tmp image should be allowed")
+	}
+	if _, _, ok := readPictureIn(inHostTmp, workDir, sessTmp); ok {
+		t.Fatal("host tmp image outside session roots must be rejected")
+	}
+}
+
+func TestDeletePreservesSharedWorktreeAndRollbackUniqueTurnID(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t, DefaultLimits())
+	owner := &Principal{Kind: PrincipalOwner}
+	h.p = owner
+
+	s1, err := h.s.Start(ctx, owner, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "fake", Prompt: "turn1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.wait(s1.SessionId, idle)
+	// Turn 2 so we can roll back to turn 1.
+	if _, err := h.s.Send(ctx, owner, s1.SessionId, "turn2", nil); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(s1.SessionId, idle)
+	evsBefore, err := h.s.st.Events(s1.SessionId, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turn2IDBefore string
+	for _, e := range evsBefore {
+		if tc := e.GetTurnCompleted(); tc != nil && tc.Turn == 2 {
+			turn2IDBefore = e.TurnId
+		}
+	}
+	if _, err := h.s.Rollback(ctx, owner, s1.SessionId, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.Send(ctx, owner, s1.SessionId, "turn2-after-rollback", nil); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(s1.SessionId, idle)
+	evsAfter, err := h.s.st.Events(s1.SessionId, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turn2IDAfter string
+	for _, e := range evsAfter {
+		if tc := e.GetTurnCompleted(); tc != nil && tc.Turn == 2 {
+			turn2IDAfter = e.TurnId
+		}
+	}
+	if turn2IDBefore == "" || turn2IDAfter == "" || turn2IDBefore == turn2IDAfter {
+		t.Fatalf("rollback reused TurnId: before=%q after=%q", turn2IDBefore, turn2IDAfter)
+	}
+
+	// Fork sharing worktree, then delete original session: shared worktree must survive.
+	forked, err := h.s.Fork(ctx, owner, &sessionv1.ForkSessionRequest{
+		SessionId:      s1.SessionId,
+		ShareWorkspace: true,
+		Prompt:         "forked",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.wait(forked.SessionId, idle)
+	sharedDir := h.s.ws.Path(s1.SessionId)
+	if err := h.s.Delete(ctx, owner, s1.SessionId); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(sharedDir); err != nil || !fi.IsDir() {
+		t.Fatalf("Delete removed worktree shared with active forked session: %v", err)
+	}
+}
+
