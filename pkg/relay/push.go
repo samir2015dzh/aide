@@ -116,15 +116,30 @@ func verifyPushTarget(t *tenant, pt *relayv1.PushTarget) (*identityv1.PushRegist
 	return reg, identity.KeyID(pub), nil
 }
 
+func (s *Server) deviceRevoked(t *tenant, keyID string) bool {
+	s.mu.Lock()
+	rev := t.revocations
+	s.mu.Unlock()
+	if rev == nil {
+		return false
+	}
+	for _, k := range rev.RevokedDeviceKeys {
+		if k == keyID {
+			return true
+		}
+	}
+	return false
+}
+
 // pushTargets lists the owner's registrations that still verify (a removed
-// device's no longer do, and are forgotten).
+// or signed-out device's no longer do, and are forgotten).
 func (s *Server) pushTargets(t *tenant) map[string]*relayv1.PushTarget {
 	all, err := s.pushStore().PushTargets(t.ownerID)
 	if err != nil {
 		return nil
 	}
 	for key, pt := range all {
-		if _, _, err := verifyPushTarget(t, pt); err != nil {
+		if _, dk, err := verifyPushTarget(t, pt); err != nil || s.deviceRevoked(t, dk) {
 			s.pushStore().DeletePushTarget(t.ownerID, key)
 			delete(all, key)
 		}
@@ -153,6 +168,9 @@ func (o *ownerControl) RegisterPush(ctx context.Context, req *relayv1.RegisterPu
 	}
 	if key != identity.KeyID(p.subject.PublicKey) {
 		return nil, errf(connect.CodePermissionDenied, "a device registers only itself")
+	}
+	if o.s.deviceRevoked(t, key) {
+		return nil, errf(connect.CodePermissionDenied, "this device was signed out")
 	}
 	switch {
 	case reg.Token == "":

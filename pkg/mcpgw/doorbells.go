@@ -88,6 +88,10 @@ type WakeLink struct {
 	// SealedSecret is the signing secret its endpoint checks rings with,
 	// sealed (工单 #231); nil for none given.
 	SealedSecret []byte
+	// Problems holds non-URL validation problems (authorization, signing_secret)
+	// recorded when the wake link was created so ListWakeRequests/OpenWakeLink
+	// can warn the owner instead of offering one-click approval.
+	Problems []*relayv1.WakeProblem
 }
 
 const wakeLinkTTL = 30 * time.Minute
@@ -154,6 +158,11 @@ const wakeRequestSchema = `CREATE TABLE IF NOT EXISTS mcp_wake_requests (
   sealed_auth BYTES,
   auth_hint TEXT NOT NULL,
   sealed_secret BYTES
+)`
+
+const wakeProblemsSchema = `CREATE TABLE IF NOT EXISTS mcp_wake_problems (
+  code_hash TEXT PRIMARY KEY,
+  problems TEXT NOT NULL
 )`
 
 const doorbellHealthSchema = `CREATE TABLE IF NOT EXISTS mcp_doorbell_health (
@@ -244,7 +253,7 @@ broken=excluded.broken, last_ring_at=excluded.last_ring_at, last_status=excluded
 	if err != nil {
 		return err
 	}
-	if d.Failures == 0 {
+	if d.Failures == 0 && d.Failing == "" && d.FailStep == "" {
 		_, err = b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_doorbell_health WHERE owner_id=? AND inbox=? AND name=?`), d.OwnerID, d.Inbox, d.Name)
 		return err
 	}
@@ -300,30 +309,73 @@ func (b *SQLBackend) ListRings(ctx context.Context, ownerID, inbox, name string)
 	return out, rows.Err()
 }
 
+type storedProblem struct {
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func encodeWakeProblems(ps []*relayv1.WakeProblem) string {
+	var out []storedProblem
+	for _, p := range ps {
+		if p != nil && p.Field != "url" {
+			out = append(out, storedProblem{Field: p.Field, Code: p.Code, Message: p.Message})
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+func decodeWakeProblems(raw string) []*relayv1.WakeProblem {
+	if raw == "" {
+		return nil
+	}
+	var ps []storedProblem
+	if json.Unmarshal([]byte(raw), &ps) != nil {
+		return nil
+	}
+	out := make([]*relayv1.WakeProblem, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, &relayv1.WakeProblem{Field: p.Field, Code: p.Code, Message: p.Message})
+	}
+	return out
+}
+
 func (b *SQLBackend) PutWakeLink(ctx context.Context, l *WakeLink) error {
 	if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_links(code_hash, owner_id, inbox, name, expires_at) VALUES(?,?,?,?,?)`),
 		l.CodeHash, l.OwnerID, l.Inbox, l.Name, ms(l.ExpiresAt)); err != nil {
 		return err
 	}
-	if l.URL == "" && l.SealedAuth == nil && l.SealedSecret == nil {
-		return nil
+	if l.URL != "" || l.SealedAuth != nil || l.SealedSecret != nil {
+		if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_requests(code_hash, url, sealed_auth, auth_hint, sealed_secret) VALUES(?,?,?,?,?)`),
+			l.CodeHash, l.URL, l.SealedAuth, l.AuthHint, l.SealedSecret); err != nil {
+			return err
+		}
 	}
-	_, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_requests(code_hash, url, sealed_auth, auth_hint, sealed_secret) VALUES(?,?,?,?,?)`),
-		l.CodeHash, l.URL, l.SealedAuth, l.AuthHint, l.SealedSecret)
-	return err
+	if enc := encodeWakeProblems(l.Problems); enc != "" {
+		if _, err := b.DB.ExecContext(ctx, b.q(`INSERT INTO mcp_wake_problems(code_hash, problems) VALUES(?,?)`), l.CodeHash, enc); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-const wakeLinkCols = `l.code_hash, l.owner_id, l.inbox, l.name, l.expires_at, COALESCE(r.url, ''), r.sealed_auth, COALESCE(r.auth_hint, ''), r.sealed_secret`
+const wakeLinkCols = `l.code_hash, l.owner_id, l.inbox, l.name, l.expires_at, COALESCE(r.url, ''), r.sealed_auth, COALESCE(r.auth_hint, ''), r.sealed_secret, COALESCE(p.problems, '')`
 
-const wakeLinkFrom = ` FROM mcp_wake_links l LEFT JOIN mcp_wake_requests r ON r.code_hash = l.code_hash`
+const wakeLinkFrom = ` FROM mcp_wake_links l LEFT JOIN mcp_wake_requests r ON r.code_hash = l.code_hash LEFT JOIN mcp_wake_problems p ON p.code_hash = l.code_hash`
 
 func scanWakeLink(sc interface{ Scan(...any) error }) (*WakeLink, error) {
 	l := &WakeLink{}
 	var expires int64
-	if err := sc.Scan(&l.CodeHash, &l.OwnerID, &l.Inbox, &l.Name, &expires, &l.URL, &l.SealedAuth, &l.AuthHint, &l.SealedSecret); err != nil {
+	var rawProblems string
+	if err := sc.Scan(&l.CodeHash, &l.OwnerID, &l.Inbox, &l.Name, &expires, &l.URL, &l.SealedAuth, &l.AuthHint, &l.SealedSecret, &rawProblems); err != nil {
 		return nil, err
 	}
 	l.ExpiresAt = fromMS(expires)
+	l.Problems = decodeWakeProblems(rawProblems)
 	return l, nil
 }
 
@@ -336,7 +388,15 @@ func (b *SQLBackend) GetWakeLink(ctx context.Context, codeHash string) (*WakeLin
 }
 
 func (b *SQLBackend) ListWakeLinks(ctx context.Context, ownerID string, now time.Time) ([]*WakeLink, error) {
-	rows, err := b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? AND l.expires_at>? ORDER BY l.expires_at`), ownerID, ms(now))
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if now.IsZero() {
+		rows, err = b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? ORDER BY l.expires_at`), ownerID)
+	} else {
+		rows, err = b.DB.QueryContext(ctx, b.q(`SELECT `+wakeLinkCols+wakeLinkFrom+` WHERE l.owner_id=? AND l.expires_at>? ORDER BY l.expires_at`), ownerID, ms(now))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -354,6 +414,9 @@ func (b *SQLBackend) ListWakeLinks(ctx context.Context, ownerID string, now time
 
 func (b *SQLBackend) DeleteWakeLink(ctx context.Context, codeHash string) error {
 	old := ms(time.Now().Add(-wakeLinkTTL))
+	if _, err := b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_wake_problems WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)`), codeHash, old); err != nil {
+		return err
+	}
 	if _, err := b.DB.ExecContext(ctx, b.q(`DELETE FROM mcp_wake_requests WHERE code_hash=? OR code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at<?)`), codeHash, old); err != nil {
 		return err
 	}
@@ -438,6 +501,7 @@ func (m *memoryDoorbells) PutWakeLink(_ context.Context, l *WakeLink) error {
 		m.links = map[string]*WakeLink{}
 	}
 	c := *l
+	c.Problems = slices.Clone(l.Problems)
 	m.links[l.CodeHash] = &c
 	return nil
 }
@@ -447,6 +511,7 @@ func (m *memoryDoorbells) GetWakeLink(_ context.Context, codeHash string) (*Wake
 	defer m.mu.Unlock()
 	if l := m.links[codeHash]; l != nil {
 		c := *l
+		c.Problems = slices.Clone(l.Problems)
 		return &c, nil
 	}
 	return nil, nil
@@ -457,8 +522,9 @@ func (m *memoryDoorbells) ListWakeLinks(_ context.Context, ownerID string, now t
 	defer m.mu.Unlock()
 	var out []*WakeLink
 	for _, l := range m.links {
-		if l.OwnerID == ownerID && now.Before(l.ExpiresAt) {
+		if l.OwnerID == ownerID && (now.IsZero() || now.Before(l.ExpiresAt)) {
 			c := *l
+			c.Problems = slices.Clone(l.Problems)
 			out = append(out, &c)
 		}
 	}
@@ -907,6 +973,7 @@ func (g *Gateway) WakeLink(ctx context.Context, ownerID, inbox, name, webhook, a
 			return nil, err
 		}
 	}
+	l.Problems = problems
 	if err := g.doorbells.PutWakeLink(ctx, l); err != nil {
 		return nil, err
 	}
@@ -988,21 +1055,49 @@ func (g *Gateway) ListWakes(ctx context.Context, ownerID, inbox string) ([]*rela
 	return out, nil
 }
 
+func (g *Gateway) claimWakeLink(codeHash string) (release func(), ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, busy := g.wakeBusy[codeHash]; busy {
+		return nil, false
+	}
+	g.wakeBusy[codeHash] = struct{}{}
+	return func() {
+		g.mu.Lock()
+		delete(g.wakeBusy, codeHash)
+		g.mu.Unlock()
+	}, true
+}
+
 func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetWakeRequest) (*relayv1.SetWakeResponse, error) {
 	inbox, name := req.ClientId, req.Name
 	webhook, auth := strings.TrimSpace(req.Url), authorizationValue(req.Authorization)
 	var link *WakeLink
+	editedURL := false
 	if req.Code != "" || req.RequestId != "" {
+		h := req.RequestId
+		if req.Code != "" {
+			h = hashCode(req.Code)
+		}
+		release, ok := g.claimWakeLink(h)
+		if !ok {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this wake link is already being checked"))
+		}
+		defer release()
 		l, err := g.openLink(ctx, ownerID, req.Code, req.RequestId)
 		if err != nil {
 			return nil, err
 		}
 		inbox, name, link = l.Inbox, l.Name, l
-		// What the agent gave, unless the owner gave other (工单 #228).
+		// What the agent gave, unless the owner gave another URL (工单 #228).
+		// When the owner replaced the agent's URL with a different endpoint,
+		// never forward the agent's sealed Authorization or signing secret to it.
 		if webhook == "" {
 			webhook = l.URL
+		} else if webhook != l.URL {
+			editedURL = true
 		}
-		if auth == "" && l.SealedAuth != nil {
+		if !editedURL && auth == "" && l.SealedAuth != nil {
 			b, err := g.cfg.Vault.Open(l.SealedAuth, linkAAD(l.CodeHash))
 			if err != nil {
 				return nil, err
@@ -1034,7 +1129,7 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 		if secret, err = parseSigningSecret(req.SigningSecret); err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
-	case link != nil && link.SealedSecret != nil:
+	case !editedURL && link != nil && link.SealedSecret != nil:
 		if secret, err = g.cfg.Vault.Open(link.SealedSecret, linkSecretAAD(link.CodeHash)); err != nil {
 			return nil, err
 		}
@@ -1056,7 +1151,11 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 	}
 	d.LastRingAt, d.LastStatus = g.cfg.Now(), int(check.Status)
 	if !check.Ok {
-		d.Broken, d.FailStep = check.Reason, check.Step
+		if check.Step == "http" && stops(int(check.Status)) {
+			d.Broken, d.FailStep = check.Reason, check.Step
+		} else {
+			d.Failing, d.FailStep, d.Failures = check.Reason, check.Step, 1
+		}
 	}
 	if err := g.doorbells.PutDoorbell(ctx, d); err != nil {
 		return nil, err
@@ -1076,6 +1175,10 @@ func (g *Gateway) SetWake(ctx context.Context, ownerID string, req *relayv1.SetW
 }
 
 func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*relayv1.CheckWakeResponse, error) {
+	name, err := wakeName(name)
+	if err != nil {
+		return nil, err
+	}
 	d, err := g.doorbells.GetDoorbell(ctx, ownerID, inbox, name)
 	if err != nil {
 		return nil, err
@@ -1089,9 +1192,9 @@ func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*
 	case check.Ok:
 		d.Broken, d.Failing, d.FailStep, d.Failures = "", "", "", 0
 	case check.Step == "http" && stops(int(check.Status)):
-		d.Broken, d.FailStep = check.Reason, check.Step
+		d.Broken, d.Failing, d.FailStep, d.Failures = check.Reason, "", check.Step, 0
 	default:
-		d.Failing, d.FailStep, d.Failures = check.Reason, check.Step, d.Failures+1
+		d.Broken, d.Failing, d.FailStep, d.Failures = "", check.Reason, check.Step, d.Failures+1
 	}
 	if err := g.doorbells.PutDoorbell(ctx, d); err != nil {
 		return nil, err
@@ -1104,6 +1207,10 @@ func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*
 }
 
 func (g *Gateway) ClearWake(ctx context.Context, ownerID, inbox, name string) error {
+	name, err := wakeName(name)
+	if err != nil {
+		return err
+	}
 	g.quiet(bellKey(ownerID, inbox, name))
 	return g.doorbells.DeleteDoorbell(ctx, ownerID, inbox, name)
 }
@@ -1201,9 +1308,13 @@ func (g *Gateway) doorbellStatus(ctx context.Context, c *Connection, name string
 	if err != nil || d == nil {
 		return out
 	}
-	out["doorbell"] = "on"
-	if d.Broken != "" {
+	switch {
+	case d.Broken != "":
 		out["doorbell"], out["reason"] = "broken", d.Broken
+	case d.Failures > 0:
+		out["doorbell"], out["reason"] = "failing", d.Failing
+	default:
+		out["doorbell"] = "on"
 	}
 	return out
 }

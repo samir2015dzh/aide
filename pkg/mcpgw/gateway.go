@@ -157,6 +157,7 @@ type Gateway struct {
 	dcr       map[string][]time.Time // DCR registrations per IP
 	inboxes   InboxBackend           // the connections' inboxes (inbox.go)
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
+	wakeBusy  map[string]struct{}    // wake link code hashes currently being checked/redeemed
 	rings     ringer
 	stop      chan struct{}
 	done      chan struct{}
@@ -194,7 +195,7 @@ func New(cfg Config) (*Gateway, error) {
 	}
 	g := &Gateway{cfg: cfg, log: cfg.Logger, db: cfg.Backend, issuer: issuer, resource: resource, secret: make([]byte, 32),
 		tools: cli.Tools(), keys: map[string]cachedKey{}, peers: map[string]*keptPeer{}, connLocks: map[string]*sync.Mutex{}, dcr: map[string][]time.Time{},
-		stop: make(chan struct{}), done: make(chan struct{})}
+		wakeBusy: map[string]struct{}{}, stop: make(chan struct{}), done: make(chan struct{})}
 	if len(cfg.CSRFKey) > 0 {
 		g.secret = cfg.CSRFKey
 	} else {
@@ -313,6 +314,13 @@ func (g *Gateway) OwnerGone(ctx context.Context, ownerID string) {
 	for _, d := range bells {
 		if err := g.doorbells.DeleteDoorbell(ctx, ownerID, d.Inbox, d.Name); err != nil {
 			g.log.Warn("mcp: forgetting a doorbell", "owner", ownerID, "err", err)
+		}
+	}
+	if links, err := g.doorbells.ListWakeLinks(ctx, ownerID, time.Time{}); err == nil {
+		for _, l := range links {
+			if err := g.doorbells.DeleteWakeLink(ctx, l.CodeHash); err != nil {
+				g.log.Warn("mcp: forgetting a wake link", "owner", ownerID, "err", err)
+			}
 		}
 	}
 }

@@ -366,11 +366,16 @@ func isSafeTransport(c *http.Client) bool {
 	return ok
 }
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat          = netip.MustParsePrefix("100.64.0.0/10")
+	nat64WellKnown = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local     = netip.MustParsePrefix("64:ff9b:1::/48")
+)
 
 func publicAddr(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() &&
+		!cgnat.Contains(ip) && !nat64WellKnown.Contains(ip) && !nat64Local.Contains(ip)
 }
 
 // doorbellAddr: a public address, or a tailnet one (100.64.0.0/10).

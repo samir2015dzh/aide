@@ -101,6 +101,7 @@ type tenant struct {
 	reported    map[string]*relayv1.ReportStatusRequest // name and version
 	lastSeen    map[string]time.Time
 	watchers    map[string]map[*updates]struct{} // each machine's WatchUpdates streams
+	revMu       sync.Mutex                       // serializes applyRevocations read-modify-write
 	revocations *identityv1.RevocationList
 	// ownerWatchers are woken when what WatchOwner sends may have changed.
 	ownerWatchers map[chan struct{}]struct{}
@@ -524,8 +525,7 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 		}
 		return nil, errors.New("this relay does not serve that owner")
 	}
-	before := t.trust.RootVersion()
-	sub, err := t.trust.VerifyCredentials(h.Credentials, time.Now())
+	sub, err := t.trust.Clone().VerifyCredentials(h.Credentials, time.Now())
 	superseded := false
 	if err != nil {
 		// A machine or agent whose credential was replaced (owner recovery or a
@@ -536,10 +536,6 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 			return nil, err
 		}
 		superseded = true
-	}
-	if t.trust.RootVersion() != before {
-		s.store.SetRootChain(t.ownerID, t.trust.RootChain())
-		s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_RootChain{RootChain: t.trust.RootChain()}})
 	}
 	want := map[relayv1.Role]identity.SubjectKind{
 		relayv1.Role_ROLE_MACHINE: identity.SubjectMachine,
@@ -559,6 +555,11 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 			return nil, err
 		}
 		sub, superseded = alt, true
+	}
+	if rc := h.Credentials.GetRootChain(); rc != nil {
+		if err := s.acceptRootChain(t, rc); err != nil {
+			return nil, err
+		}
 	}
 	if sub.Kind == identity.SubjectMachine {
 		known, err := s.store.MachineCerts(t.ownerID)
@@ -739,11 +740,38 @@ func (s *Server) controlMux(role relayv1.Role) http.Handler {
 	case relayv1.Role_ROLE_CLIENT:
 		mux.Handle(relayv1connect.NewClientControlServiceHandler(&clientControl{s: s}, transport.NoCompression))
 		mux.Handle(relayv1connect.NewMessageServiceHandler(&messageService{s: s}, transport.NoCompression))
+		return s.checkClientLive(mux)
 	case relayv1.Role_ROLE_OWNER:
 		path, h := relayv1connect.NewOwnerControlServiceHandler(&ownerControl{s: s}, transport.NoCompression)
 		mux.Handle(path, countOwnerRPCs(h))
 	}
 	return mux
+}
+
+func grantExpired(sub *identity.Subject, now time.Time) bool {
+	if sub == nil || sub.Kind != identity.SubjectClient {
+		return false
+	}
+	return sub.Grant == nil || sub.Grant.ExpiresAt == nil || now.Add(-identity.ClockSkew).After(sub.Grant.ExpiresAt.AsTime())
+}
+
+// checkClientLive refuses control and post-office calls once a client's grant
+// has expired or been revoked after admission, and closes its connection.
+func (s *Server) checkClientLive(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p := peerFrom(r.Context()); p != nil && p.role == relayv1.Role_ROLE_CLIENT {
+			if grantExpired(p.subject, time.Now()) || s.checkNotRevoked(p.t, p.subject) != nil {
+				if p.sess != nil {
+					p.sess.Close()
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				w.Write([]byte(`{"code":"permission_denied","message":"grant expired or revoked"}`))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // mOwnerRPCs counts the owner devices' control calls by method: what an
@@ -773,6 +801,12 @@ func (s *Server) handleTunnel(p *peer, st net.Conn, machineID string) {
 		return
 	}
 	if p.role == relayv1.Role_ROLE_CLIENT {
+		if grantExpired(p.subject, time.Now()) {
+			if p.sess != nil {
+				p.sess.Close()
+			}
+			return
+		}
 		if !identity.Allows(p.subject.Grant.MachineIds, machineID) || s.checkNotRevoked(p.t, p.subject) != nil {
 			return
 		}
@@ -843,6 +877,8 @@ func (s *Server) ApplyRevocations(ownerID string, in *identityv1.RevocationList)
 }
 
 func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) error {
+	t.revMu.Lock()
+	defer t.revMu.Unlock()
 	defer s.wakeOwner(t)
 	in = proto.Clone(in).(*identityv1.RevocationList)
 	in.OwnerId = t.ownerID
@@ -906,6 +942,9 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 		p.sess.Close()
 	}
 	s.broadcastMachineUpdate(t, &relayv1.MachineUpdate{Update: &relayv1.MachineUpdate_Revocations{Revocations: cur}})
+	if len(in.RevokedDeviceKeys) > 0 {
+		s.broadcastPushTargets(t)
+	}
 	s.pushGrants(t)
 	return nil
 }

@@ -486,6 +486,9 @@ func (b *SQLBackend) Sweep(ctx context.Context, now time.Time) error {
 		{`DELETE FROM mcp_clients WHERE source='dcr' AND ((last_used=0 AND created_at < ?) OR (last_used > 0 AND last_used < ?))
 AND client_id NOT IN (SELECT client_id FROM mcp_connections)`,
 			[]any{n - int64(7*24*time.Hour/time.Millisecond), n - int64(90*24*time.Hour/time.Millisecond)}},
+		{`DELETE FROM mcp_wake_problems WHERE code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at < ?)`, []any{n}},
+		{`DELETE FROM mcp_wake_requests WHERE code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at < ?)`, []any{n}},
+		{`DELETE FROM mcp_wake_links WHERE expires_at < ?`, []any{n}},
 	} {
 		if _, err := b.DB.ExecContext(ctx, b.q(stmt.query), stmt.args...); err != nil {
 			return err

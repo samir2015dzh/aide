@@ -146,8 +146,14 @@ func lastErr(err error) string {
 // wakeRequestProto is a live wake link as its owner's apps list it.
 func (g *Gateway) wakeRequestProto(l *WakeLink) *relayv1.WakeRequest {
 	tests := g.localWebhooks()
+	problems := wakeProblems(l.URL, "", tests)
+	for _, p := range l.Problems {
+		if p != nil && p.Field != "url" {
+			problems = append(problems, p)
+		}
+	}
 	r := &relayv1.WakeRequest{RequestId: l.CodeHash, ClientId: l.Inbox, Name: l.Name, Url: l.URL, AuthorizationHint: l.AuthHint,
-		Problems: wakeProblems(l.URL, "", tests), RequestedAt: timestamppb.New(l.ExpiresAt.Add(-wakeLinkTTL)), ExpiresAt: timestamppb.New(l.ExpiresAt)}
+		Problems: problems, RequestedAt: timestamppb.New(l.ExpiresAt.Add(-wakeLinkTTL)), ExpiresAt: timestamppb.New(l.ExpiresAt)}
 	if l.SealedSecret != nil {
 		if secret, err := g.cfg.Vault.Open(l.SealedSecret, linkSecretAAD(l.CodeHash)); err == nil {
 			sum := sha256.Sum256(secret)
