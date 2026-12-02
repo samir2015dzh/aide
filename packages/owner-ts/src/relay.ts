@@ -2,7 +2,7 @@
 // HTTP (LogIn, SetUp), the WebSocket that becomes one byte stream, the admission handshake on it, and the yamux
 // session after. HTTP and WebSocket are the platform's (interfaces below): Node's in the tests, HarmonyOS's in the app.
 
-import { concat, equal, fromUtf8, utf8 } from "./bytes";
+import { concat, equal, fromUtf8, truncateUtf16Safe, utf8 } from "./bytes";
 import type { Crypto, DeviceKey } from "./crypto";
 import { RootChain, Signed, Trust } from "./identity";
 import { Challenge, deviceCredentials, hello, HelloResult, Joiner, logInRequest, LogInResponse, ROLE_OWNER, setUpRequest, STREAM_CONTROL, streamHeader } from "./relaymsg";
@@ -84,11 +84,26 @@ export function serverUrl(typed: string): string {
   if (at > 0) s = s.substring(0, at);
   s = s.replace(/\/+$/, "");
   if (s.startsWith("http://") || s.startsWith("https://")) return s;
-  const host = s.split("/")[0].split(":")[0];
-  return (/^[0-9.]+$/.test(host) || host === "localhost" || host.includes(":") ? "http://" : "https://") + s;
+  const authority = s.split("/")[0];
+  let isIpOrLocal = false;
+  if (authority.startsWith("[")) {
+    isIpOrLocal = true;
+  } else {
+    const firstColon = authority.indexOf(":");
+    const lastColon = authority.lastIndexOf(":");
+    if (firstColon !== -1 && firstColon !== lastColon) {
+      isIpOrLocal = true;
+      s = "[" + authority + "]" + s.substring(authority.length);
+    } else {
+      const host = firstColon >= 0 ? authority.substring(0, firstColon) : authority;
+      isIpOrLocal = /^[0-9.]+$/.test(host) || host === "localhost";
+    }
+  }
+  return (isIpOrLocal ? "http://" : "https://") + s;
 }
 
 const PUBLIC = "aide.relay.v1.RelayPublicService";
+const CONNECT_TIMEOUT = 15000;
 
 /**
  * Logs this device in to the owner's server (LogIn), or sets a new one up with its setup code (SetUp): the server
@@ -100,9 +115,9 @@ export async function logIn(c: Crypto, http: Http, typedServer: string, key: Dev
   const base = serverUrl(typedServer);
   const j = new Joiner();
   j.publicKey = key.spki();
-  j.label = label.substring(0, 100);
-  j.platform = platform.substring(0, 40);
-  j.hostname = label.substring(0, 255);
+  j.label = truncateUtf16Safe(label, 100);
+  j.platform = truncateUtf16Safe(platform, 40);
+  j.hostname = truncateUtf16Safe(label, 255);
   const body = setupCode === "" ? logInRequest(account, password, j) : setUpRequest(setupCode, account, password, j);
   const res = LogInResponse.decode(await connectUnary(http, base, PUBLIC, setupCode === "" ? "LogIn" : "SetUp", body));
   const t = new Trust(c, res.ownerId);
@@ -155,20 +170,47 @@ export class RelayConnection {
  * Dials the relay and is admitted as the owner's device (Challenge → Hello with the device's credentials and its
  * proof → HelloResult), then runs yamux over the same bytes. A refusal says why, as the relay put it.
  */
-export async function connect(key: DeviceKey, ws: WsDialer, id: Identity): Promise<RelayConnection> {
-  const q = new ByteQueue();
-  const sink = await ws.dial(connectUrl(id.relayUrl), "aide.v1", new Dialed(q));
-  try {
-    const ch = Challenge.decode(await readFrame(q));
-    const proof = await key.sign(admitMessage(ch.relayId, ch.nonce, ROLE_OWNER));
-    await sink.write(frame(hello(deviceCredentials(id.rootChain, id.deviceCert), proof)));
-    const res = HelloResult.decode(await readFrame(q));
-    if (!res.ok) throw new ConnectError("permission_denied", "the relay refused this device: " + res.error);
-  } catch (e) {
-    sink.close();
-    throw e instanceof Error ? e : new Error("admission failed");
-  }
-  return new RelayConnection(new YamuxSession(q, sink), sink);
+export function connect(key: DeviceKey, ws: WsDialer, id: Identity, timeoutMs: number = CONNECT_TIMEOUT): Promise<RelayConnection> {
+  return new Promise<RelayConnection>((done: (v: RelayConnection) => void, fail: (e: Error) => void) => {
+    const q = new ByteQueue();
+    let sink: Sink | null = null;
+    let settled = false;
+    const finishErr = (e: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (sink !== null) sink.close();
+      fail(e);
+    };
+    const timer = setTimeout(() => {
+      const err = new ConnectError("deadline_exceeded", "relay connect timed out");
+      q.end(err);
+      finishErr(err);
+    }, timeoutMs);
+    const run = async (): Promise<void> => {
+      const dialed = await ws.dial(connectUrl(id.relayUrl), "aide.v1", new Dialed(q));
+      if (settled) {
+        dialed.close();
+        return;
+      }
+      sink = dialed;
+      const ch = Challenge.decode(await readFrame(q));
+      const proof = await key.sign(admitMessage(ch.relayId, ch.nonce, ROLE_OWNER));
+      await dialed.write(frame(hello(deviceCredentials(id.rootChain, id.deviceCert), proof)));
+      const res = HelloResult.decode(await readFrame(q));
+      if (!res.ok) throw new ConnectError("permission_denied", "the relay refused this device: " + res.error);
+      if (settled) {
+        dialed.close();
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      done(new RelayConnection(new YamuxSession(q, dialed), dialed));
+    };
+    run().catch((e: Error) => {
+      finishErr(e instanceof Error ? e : new Error("admission failed"));
+    });
+  });
 }
 
 class Dialed implements WsHandlers {

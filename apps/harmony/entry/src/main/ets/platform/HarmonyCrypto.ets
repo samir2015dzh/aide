@@ -47,7 +47,7 @@ class X25519Share implements KeyShare {
 export class HarmonyCrypto implements TlsCrypto {
   async sha256(data: Uint8Array): Promise<Uint8Array> {
     const md = cryptoFramework.createMd('SHA256');
-    await md.update(blob(data));
+    if (data.length > 0) await md.update(blob(data));
     return (await md.digest()).data;
   }
 

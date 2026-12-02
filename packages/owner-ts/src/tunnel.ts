@@ -33,7 +33,7 @@ export class MachineCredentials {
  * Checks the peer is the machine wanted (transport.VerifyPeer): its credentials, after a longer chain it carries is
  * taken, are a machine cert the owner's root signs, for machineId, and its certificate's key is that cert's key.
  */
-export async function verifyMachine(trust: Trust, machineId: string, cert: PeerCert): Promise<void> {
+export async function verifyMachine(trust: Trust, machineId: string, cert: PeerCert): Promise<RootChain | null> {
   if (cert.credentials.length === 0) throw new Error("peer certificate carries no aide credentials");
   const creds = MachineCredentials.decode(cert.credentials);
   if (creds.rootChain.certs.length > 0) await trust.acceptRootChain(creds.rootChain);
@@ -41,24 +41,40 @@ export async function verifyMachine(trust: Trust, machineId: string, cert: PeerC
   const m = await trust.verifyMachineCert(creds.machineCert);
   if (m.machineId !== machineId) throw new Error(`the peer is machine ${m.machineId}, not ${machineId}`);
   if (!equal(m.machinePublicKey, cert.spki)) throw new Error("certificate key does not match credentials");
+  return creds.rootChain.certs.length > 0 ? creds.rootChain : null;
 }
 
 /** TLS (this device's certificate, the machine checked) and HTTP/2 over a byte stream to the machine. */
 export async function openTunnelOver(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, machineId: string, input: Source, output: Sink): Promise<H2Client> {
   const serial = c.random(8);
   serial[0] &= 0x3f;
+  if (serial[0] === 0) serial[0] = 1;
   const cert = await tunnelCertificate(key, deviceCredentials(id.rootChain, id.deviceCert), serial, Date.now());
   const tls = new TlsConnection(c, input, output);
-  await tls.handshake(key, cert, (p: PeerCert) => verifyMachine(trust, machineId, p));
-  if (tls.peer.alpn !== "h2") throw new Error("the machine did not agree to HTTP/2");
-  const h2 = new H2Client(tls, tls);
-  await h2.start();
-  return h2;
+  let pendingChain: RootChain | null = null;
+  try {
+    await tls.handshake(key, cert, async (p: PeerCert) => {
+      pendingChain = await verifyMachine(trust.clone(), machineId, p);
+    });
+    if (tls.peer.alpn !== "h2") throw new Error("the machine did not agree to HTTP/2");
+    if (pendingChain !== null) await trust.acceptRootChain(pendingChain);
+    const h2 = new H2Client(tls, tls);
+    await h2.start();
+    return h2;
+  } catch (e) {
+    tls.close();
+    throw e instanceof Error ? e : new Error("tunnel failed");
+  }
 }
 
 /** A tunnel to a machine through the relay (a yamux stream, StreamHeader TUNNEL). */
 export async function openTunnel(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, relay: RelayConnection, machineId: string): Promise<H2Client> {
   const s = await relay.session.open();
-  await s.write(frame(streamHeader(STREAM_TUNNEL, machineId)));
-  return openTunnelOver(c, key, id, trust, machineId, s, s);
+  try {
+    await s.write(frame(streamHeader(STREAM_TUNNEL, machineId)));
+    return await openTunnelOver(c, key, id, trust, machineId, s, s);
+  } catch (e) {
+    s.close();
+    throw e instanceof Error ? e : new Error("tunnel failed");
+  }
 }

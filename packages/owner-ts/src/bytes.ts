@@ -21,17 +21,25 @@ export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/** UTF-8 of a string (HarmonyOS has no global TextEncoder). */
+/** UTF-8 of a string (HarmonyOS has no global TextEncoder); lone surrogates become U+FFFD. */
 export function utf8(s: string): Uint8Array {
   const out: number[] = [];
   for (let i = 0; i < s.length; i++) {
     let c = s.charCodeAt(i);
-    if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
-      const d = s.charCodeAt(i + 1);
-      if (d >= 0xdc00 && d < 0xe000) {
-        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
-        i++;
+    if (c >= 0xd800 && c < 0xdc00) {
+      if (i + 1 < s.length) {
+        const d = s.charCodeAt(i + 1);
+        if (d >= 0xdc00 && d < 0xe000) {
+          c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+          i++;
+        } else {
+          c = 0xfffd;
+        }
+      } else {
+        c = 0xfffd;
       }
+    } else if (c >= 0xdc00 && c < 0xe000) {
+      c = 0xfffd;
     }
     if (c < 0x80) out.push(c);
     else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
@@ -41,22 +49,61 @@ export function utf8(s: string): Uint8Array {
   return new Uint8Array(out);
 }
 
-/** The string UTF-8 bytes say (a byte that does not fit is U+FFFD). */
+/** The string UTF-8 bytes say (invalid, truncated, surrogate or overlong sequences become U+FFFD). */
 export function fromUtf8(b: Uint8Array): string {
   let s = "";
   let i = 0;
   while (i < b.length) {
     const c = b[i];
+    if (c < 0x80) {
+      s += String.fromCharCode(c);
+      i++;
+      continue;
+    }
     let cp = 0xfffd;
     let n = 1;
-    if (c < 0x80) cp = c;
-    else if (c >= 0xc0 && c < 0xe0 && i + 1 < b.length) { cp = ((c & 31) << 6) | (b[i + 1] & 63); n = 2; }
-    else if (c >= 0xe0 && c < 0xf0 && i + 2 < b.length) { cp = ((c & 15) << 12) | ((b[i + 1] & 63) << 6) | (b[i + 2] & 63); n = 3; }
-    else if (c >= 0xf0 && i + 3 < b.length) { cp = ((c & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63); n = 4; }
+    if (c >= 0xc2 && c < 0xe0 && i + 1 < b.length) {
+      const b1 = b[i + 1];
+      if ((b1 & 0xc0) === 0x80) {
+        cp = ((c & 0x1f) << 6) | (b1 & 0x3f);
+        n = 2;
+      }
+    } else if (c >= 0xe0 && c < 0xf0 && i + 2 < b.length) {
+      const b1 = b[i + 1];
+      const b2 = b[i + 2];
+      if ((b1 & 0xc0) === 0x80 && (b2 & 0xc0) === 0x80) {
+        const cand = ((c & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f);
+        if (cand >= 0x800 && (cand < 0xd800 || cand > 0xdfff)) {
+          cp = cand;
+          n = 3;
+        }
+      }
+    } else if (c >= 0xf0 && c <= 0xf4 && i + 3 < b.length) {
+      const b1 = b[i + 1];
+      const b2 = b[i + 2];
+      const b3 = b[i + 3];
+      if ((b1 & 0xc0) === 0x80 && (b2 & 0xc0) === 0x80 && (b3 & 0xc0) === 0x80) {
+        const cand = ((c & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
+        if (cand >= 0x10000 && cand <= 0x10ffff) {
+          cp = cand;
+          n = 4;
+        }
+      }
+    }
     s += String.fromCodePoint(cp);
     i += n;
   }
   return s;
+}
+
+/** Truncates s to at most max UTF-16 code units without splitting a surrogate pair. */
+export function truncateUtf16Safe(s: string, max: number): string {
+  if (s.length <= max) return s;
+  if (max <= 0) return "";
+  let end = max;
+  const last = s.charCodeAt(end - 1);
+  if (last >= 0xd800 && last < 0xdc00) end--;
+  return s.substring(0, end);
 }
 
 const base32Alphabet = "abcdefghijklmnopqrstuvwxyz234567";

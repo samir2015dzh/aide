@@ -250,7 +250,7 @@ export class Owner {
     this.paused = false;
     if (this.link === null || this.signedOut) return;
     await this.link.resume();
-    if (this.link.connected() && this.rep !== null) this.rep.start();
+    if (!this.paused && !this.signedOut && this.link !== null && this.link.connected() && this.rep !== null) this.rep.start();
   }
 
   async networkChanged(): Promise<void> {
@@ -261,6 +261,26 @@ export class Owner {
   close(): void {
     if (this.rep !== null) this.rep.stop();
     if (this.link !== null) this.link.stop();
+  }
+
+  /** Forgets this device's identity and key so the user can sign in again. */
+  async leave(): Promise<void> {
+    if (this.rep !== null) this.rep.stop();
+    if (this.link !== null) this.link.stop();
+    this.rep = null;
+    this.link = null;
+    this.trust = null;
+    this.key = null;
+    this.id = null;
+    this.deviceKeyId = "";
+    this.signedOut = false;
+    this.removed = false;
+    this.keptMachines = [];
+    this.keptClients = [];
+    await this.p.store().remove(K_IDENTITY);
+    await this.p.store().remove(K_KEPT);
+    await this.p.keys().remove();
+    this.kick();
   }
 
   // ---- GetStatus, LogIn, Setup, GetLogin ----
@@ -298,12 +318,11 @@ export class Owner {
   }
 
   private async join(server: string, account: string, password: string, label: string, platform: string, setupCode: string): Promise<string> {
-    if (this.id !== null && !this.signedOut) throw new ConnectError("already_exists", "this device is already set up");
+    if (this.id !== null && !this.signedOut && !this.removed) throw new ConnectError("already_exists", "this device is already set up");
     const base = serverUrl(server);
     await this.checkRelay(base);
     const keys = this.p.keys();
-    let key = await keys.load();
-    if (key === null) key = await keys.create();
+    const key = await keys.create();
     const id = await logIn(this.p.crypto(), this.p.http(), base, key, account, password,
       label !== "" ? label : this.p.label(), platform !== "" ? platform : this.p.platformName(), setupCode);
     if (this.rep !== null) this.rep.stop();
@@ -380,7 +399,14 @@ export class Owner {
     return rep !== null && rep.listed ? rep.clients : this.keptClients;
   }
 
-  private findMachine(idOrName: string): LocalMachine {
+  private async ensureListed(): Promise<void> {
+    const rep = this.rep;
+    if (rep !== null && !rep.listed) await rep.settle(2000);
+  }
+
+  private async findMachine(idOrName: string): Promise<LocalMachine> {
+    for (const m of this.machines()) if (m.machineId === idOrName || m.machineName === idOrName) return m;
+    await this.ensureListed();
     for (const m of this.machines()) if (m.machineId === idOrName || m.machineName === idOrName) return m;
     throw new ConnectError("not_found", `no machine "${idOrName}"`);
   }
@@ -407,10 +433,12 @@ export class Owner {
   }
 
   /** The machine a session is on, by its id (sessionMachine). */
-  private sessionMachine(sessionId: string): LocalMachine {
+  private async sessionMachine(sessionId: string): Promise<LocalMachine> {
     this.requireInit();
     const parts = sessionId.split("_");
     if (parts.length < 3 || parts[0] !== "s") throw new ConnectError("invalid_argument", "bad session id", "bad_session_id");
+    for (const m of this.machines()) if (ownsSession(m.machineId, sessionId)) return m;
+    await this.ensureListed();
     for (const m of this.machines()) if (ownsSession(m.machineId, sessionId)) return m;
     throw new ConnectError("not_found", "no machine owns this session", "session_no_machine");
   }
@@ -428,7 +456,8 @@ export class Owner {
     let st: ServerStream | null = null;
     let stopped = false;
     const run = async (): Promise<void> => {
-      const m = this.sessionMachine(req.sessionId);
+      const m = await this.sessionMachine(req.sessionId);
+      if (stopped) return;
       const ask = new StreamEventsRequest();
       ask.sessionId = req.sessionId;
       ask.afterSeq = req.afterSeq;
@@ -436,6 +465,7 @@ export class Owner {
       ask.partial = req.partial;
       ask.view = req.view;
       const h = await this.tunnel(m);
+      if (stopped) return;
       st = await serverStream(h, "machine", SESSION, "StreamEvents", ask.encode());
       if (stopped) {
         st.cancel();
@@ -457,12 +487,12 @@ export class Owner {
   }
 
   async markSessionSeen(req: MarkSessionSeenRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     return this.written(Session.decode(await this.call(m, SESSION, "MarkSessionSeen", req.encode())));
   }
 
   async sendMessage(req: SendMessageRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionSend();
     ask.sessionId = req.sessionId;
     ask.text = req.text;
@@ -473,7 +503,7 @@ export class Owner {
   }
 
   async answerQuestion(req: AnswerQuestionRequest): Promise<AnswerQuestionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionAnswer();
     ask.sessionId = req.sessionId;
     ask.questionId = req.questionId;
@@ -486,7 +516,7 @@ export class Owner {
   }
 
   async interruptSession(req: InterruptSessionRequest): Promise<SessionResponse> {
-    const m = this.sessionMachine(req.sessionId);
+    const m = await this.sessionMachine(req.sessionId);
     const ask = new SessionInterrupt();
     ask.sessionId = req.sessionId;
     return this.written(Session.decode(await this.call(m, SESSION, "InterruptSession", ask.encode())));
@@ -495,7 +525,7 @@ export class Owner {
   async startSession(req: StartSessionRequest): Promise<SessionResponse> {
     this.requireInit();
     if (req.session === null) throw new ConnectError("invalid_argument", "no session to start");
-    const m = this.findMachine(req.machineId);
+    const m = await this.findMachine(req.machineId);
     return this.written(StartSessionResponse.decode(await this.call(m, SESSION, "StartSession", req.session.encode())).session);
   }
 
@@ -503,6 +533,7 @@ export class Owner {
 
   async openDirectRoom(req: OpenDirectRoomRequest): Promise<OpenDirectRoomResponse> {
     this.requireInit();
+    await this.ensureListed();
     const machines = this.machines().filter((m: LocalMachine) => m.online);
     machines.sort((a: LocalMachine, b: LocalMachine) => (a.machineName < b.machineName ? -1 : a.machineName > b.machineName ? 1 : 0));
     let host: LocalMachine | null = null;
@@ -540,11 +571,12 @@ export class Owner {
     ask.roomId = req.roomId;
     ask.limit = req.limit;
     if (req.roomId.startsWith(SHADOW_PREFIX)) return this.shadowMessages(ask);
-    return ListRoomMessagesResponse.decode(await this.call(this.findMachine(req.machineId), ADMIN, "ListRoomMessages", ask.encode()));
+    return ListRoomMessagesResponse.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "ListRoomMessages", ask.encode()));
   }
 
   /** A shadow conversation as one (shadowMessages): each machine's copy, put together by message id, in order. */
   private async shadowMessages(req: MachineListMessages): Promise<ListRoomMessagesResponse> {
+    await this.ensureListed();
     const all = new MachineListMessages();
     all.roomId = req.roomId;
     const parts: ListRoomMessagesResponse[] = [];
@@ -598,7 +630,7 @@ export class Owner {
     ask.mentions = req.mentions;
     ask.lightChat = req.lightChat;
     ask.resendOf = req.resendOf;
-    return RoomMessage.decode(await this.call(this.findMachine(req.machineId), ADMIN, "PostRoomMessage", ask.encode()));
+    return RoomMessage.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "PostRoomMessage", ask.encode()));
   }
 
   async deleteRoomMessage(req: RoomMessageRef): Promise<DeleteRoomMessageResponse> {
@@ -606,7 +638,7 @@ export class Owner {
     const ask = new DeleteRoomMessageRequest();
     ask.roomId = req.roomId;
     ask.messageId = req.messageId;
-    return DeleteRoomMessageResponse.decode(await this.call(this.findMachine(req.machineId), ADMIN, "DeleteRoomMessage", ask.encode()));
+    return DeleteRoomMessageResponse.decode(await this.call(await this.findMachine(req.machineId), ADMIN, "DeleteRoomMessage", ask.encode()));
   }
 
   // ---- Watch ----
@@ -622,23 +654,33 @@ export class Owner {
 
   private sessionListeners: Set<(c: Change) => void> = new Set<(c: Change) => void>();
   private keeping: boolean = false;
+  private keepAgain: boolean = false;
 
   /** Keeps the relay's lists (offline) for a start without it (keepListed, keepClients). */
   private async keep(): Promise<void> {
     const rep = this.rep;
-    if (rep === null || !rep.listed || this.keeping) return;
-    this.keeping = true;
-    const w = new WatchResponse();
-    for (const m of rep.machines) {
-      const x = LocalMachine.decode(m.encode());
-      x.status = null;
-      w.machines.push(x);
+    if (rep === null || !rep.listed) return;
+    if (this.keeping) {
+      this.keepAgain = true;
+      return;
     }
-    w.clients = rep.clients;
-    this.keptMachines = rep.machines;
-    this.keptClients = rep.clients;
+    this.keeping = true;
     try {
-      await this.p.store().set(K_KEPT, w.encode());
+      do {
+        this.keepAgain = false;
+        const cur = this.rep;
+        if (cur === null || !cur.listed) return;
+        const w = new WatchResponse();
+        for (const m of cur.machines) {
+          const x = LocalMachine.decode(m.encode());
+          x.status = null;
+          w.machines.push(x);
+        }
+        w.clients = cur.clients;
+        this.keptMachines = cur.machines;
+        this.keptClients = cur.clients;
+        await this.p.store().set(K_KEPT, w.encode());
+      } while (this.keepAgain);
     } finally {
       this.keeping = false;
     }
@@ -719,12 +761,14 @@ export class Owner {
     let w = new Shown();
     let mode = "";
     let round = 0;
+    let ready = false;
     const first = async (): Promise<void> => {
       const r = ++round;
-      w = new Shown();
+      ready = false;
       mode = this.mode();
       if (mode === "owner" && this.rep !== null) await this.rep.settle(2000);
       if (stopped || r !== round) return;
+      w = new Shown();
       const out = this.diff(w, mode);
       out.reset = true;
       if (mode === "owner" && this.rep !== null) {
@@ -732,10 +776,11 @@ export class Owner {
         out.sessions = page.sessions;
         out.next = page.next;
       }
+      ready = true;
       send(out);
     };
     const onChange = (ch: Change): void => {
-      if (stopped || mode !== "owner") return;
+      if (stopped || !ready || mode !== "owner") return;
       const out = ch.listsChanged ? this.diff(w, mode) : new WatchResponse();
       out.sessions = ch.sessions;
       out.deletedSessionIds = ch.deleted;
@@ -747,6 +792,7 @@ export class Owner {
         void first();
         return;
       }
+      if (!ready) return;
       const out = this.diff(w, mode);
       if (out.encode().length > 0) send(out);
     };

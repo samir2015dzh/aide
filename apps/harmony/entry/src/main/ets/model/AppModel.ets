@@ -31,10 +31,10 @@ export class Outcome {
   }
 }
 
-function failed(e: Error): Outcome {
+function failed(e: Error, forLogin: boolean = false): Outcome {
   const o = new Outcome();
-  if (e instanceof ConnectError) o.error = humanError(e.code, e.reason, e.message);
-  else o.error = humanError('unknown', '', '');
+  if (e instanceof ConnectError) o.error = humanError(e.code, e.reason, e.message, forLogin);
+  else o.error = humanError('unknown', '', '', forLogin);
   return o;
 }
 
@@ -43,6 +43,9 @@ export class AppModel {
   private owner: Owner | null = null;
   private watching: Streaming | null = null;
   private net: connection.NetConnection | null = null;
+  private starting: boolean = false;
+  private paused: boolean = false;
+  private destroyed: boolean = false;
   startFailure: string = '';
 
   private bump(): void {
@@ -51,13 +54,18 @@ export class AppModel {
 
   /** Starts the owner role once (EntryAbility.onCreate). */
   async start(context: common.Context): Promise<void> {
-    if (this.owner !== null) return;
+    if (this.owner !== null || this.starting || this.destroyed) return;
+    this.starting = true;
     try {
       const p = await HarmonyPlatform.open(context);
       const o = new Owner(p);
-      this.owner = o;
       await o.start();
-      this.watch();
+      if (this.destroyed) {
+        o.close();
+        return;
+      }
+      this.owner = o;
+      this.startFailure = '';
       const net = connection.createNetConnection();
       net.on('netAvailable', () => {
         void o.networkChanged();
@@ -67,15 +75,21 @@ export class AppModel {
       });
       net.register(() => {});
       this.net = net;
+      if (this.paused) o.pause();
+      else this.watch();
     } catch (e) {
+      this.owner = null;
       this.startFailure = t('Aide could not start on this phone: reinstall the app, or tell us what happened.',
         'Aide 没能在这台手机上启动：请重装应用，或把情况告诉我们。');
       this.bump();
+    } finally {
+      this.starting = false;
     }
   }
 
   /** In front again: the relay connection kept or redialed, the world followed again. */
   resume(): void {
+    this.paused = false;
     if (this.owner === null) return;
     void this.owner.resume();
     this.watch();
@@ -83,11 +97,37 @@ export class AppModel {
 
   /** In the background: the system suspends the app soon after, so the world is not followed. */
   pause(): void {
+    this.paused = true;
     if (this.owner === null) return;
     const w = this.watching;
     this.watching = null;
     if (w !== null) w.cancel();
     this.owner.pause();
+  }
+
+  /** Ability destroyed: stops streams, owner role, and network listener. */
+  close(): void {
+    this.destroyed = true;
+    const w = this.watching;
+    this.watching = null;
+    if (w !== null) w.cancel();
+    const o = this.owner;
+    this.owner = null;
+    if (o !== null) o.close();
+    const net = this.net;
+    this.net = null;
+    if (net !== null) net.unregister(() => {});
+  }
+
+  /** Signs out / clears local identity so the user can sign in again. */
+  async leave(): Promise<void> {
+    const o = this.owner;
+    if (o === null) return;
+    await o.leave();
+    this.world = new World();
+    this.world.watched = true;
+    this.world.status = o.getStatus();
+    this.bump();
   }
 
   private watch(): void {
@@ -123,7 +163,7 @@ export class AppModel {
       this.bump();
       return '';
     } catch (e) {
-      return failed(e instanceof Error ? e : new Error('')).error;
+      return failed(e instanceof Error ? e : new Error(''), true).error;
     }
   }
 
@@ -246,13 +286,13 @@ export class AppModel {
   }
 
   /** Says something in the room, or sends a message that did not reach someone again in its place (工单 #233). */
-  post(room: Room, text: string, light: boolean, resendOf: string): Promise<Outcome> {
+  post(room: Room, text: string, light: boolean, resendOf: string, idempotencyKey: string = ''): Promise<Outcome> {
     return this.act(async (o: Owner) => {
       const req = new PostRoomMessageRequest();
       req.machineId = room.hostMachineId;
       req.roomId = room.roomId;
       req.text = text;
-      req.idempotencyKey = util.generateRandomUUID();
+      req.idempotencyKey = idempotencyKey !== '' ? idempotencyKey : util.generateRandomUUID();
       req.lightChat = light;
       req.resendOf = resendOf;
       const out = new Outcome();

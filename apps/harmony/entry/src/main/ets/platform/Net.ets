@@ -50,34 +50,57 @@ class WsSink implements Sink {
   }
 }
 
+const WS_CONNECT_TIMEOUT = 15000;
+
 export class HarmonyWs implements WsDialer {
   dial(url: string, protocol: string, h: WsHandlers): Promise<Sink> {
     return new Promise<Sink>((resolve: (s: Sink) => void, reject: (e: Error) => void) => {
       const ws = webSocket.createWebSocket();
       let open = false;
       let ended = false;
+      const clearListeners = (): void => {
+        try { ws.off('open'); } catch (e) {}
+        try { ws.off('message'); } catch (e) {}
+        try { ws.off('close'); } catch (e) {}
+        try { ws.off('error'); } catch (e) {}
+      };
       const end = (why: string): void => {
         if (ended) return;
         ended = true;
+        clearTimeout(timer);
+        clearListeners();
         if (open) h.closed(why);
-        else reject(new Error('websocket: ' + why));
+        else {
+          ws.close().catch(() => {});
+          reject(new Error('websocket: ' + why));
+        }
       };
+      const timer = setTimeout(() => {
+        end('connect timed out');
+      }, WS_CONNECT_TIMEOUT);
       ws.on('open', () => {
+        if (ended) {
+          ws.close().catch(() => {});
+          return;
+        }
         open = true;
+        clearTimeout(timer);
         resolve(new WsSink(ws));
       });
       ws.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
-        if (data instanceof ArrayBuffer) h.data(new Uint8Array(data));
+        if (!ended && data instanceof ArrayBuffer) h.data(new Uint8Array(data));
       });
       ws.on('close', (err: BusinessError, r: webSocket.CloseResult) => {
-        end(r.code + ' ' + r.reason);
+        const detail = r !== undefined && r !== null ? (r.code + ' ' + r.reason)
+          : (err !== undefined && err !== null && err.message !== undefined ? err.message : 'closed');
+        end(detail);
       });
       ws.on('error', (err: BusinessError) => {
-        end(err.message);
+        end(err !== undefined && err !== null && err.message !== undefined ? err.message : 'error');
       });
       const opts: webSocket.WebSocketRequestOptions = { protocol: protocol };
       ws.connect(url, opts).catch((e: BusinessError) => {
-        end(e.message);
+        end(e !== undefined && e !== null && e.message !== undefined ? e.message : 'connect failed');
       });
     });
   }

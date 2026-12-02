@@ -3,7 +3,7 @@
 import { Client, GetStatusResponse, Machine, Project, WatchResponse } from '../core/gen/local';
 import { RoomDelivery, RoomDeliveryState, RoomMessage } from '../core/gen/machine';
 import { Session, SessionStatus } from '../core/gen/session';
-import { t } from './Words';
+import { t, turnFailed } from './Words';
 
 function stamp(s: Session): number {
   return s.updatedAt === null ? 0 : s.updatedAt.seconds * 1000 + Math.floor(s.updatedAt.nanos / 1000000);
@@ -117,7 +117,7 @@ export function clientName(c: Client): string {
 }
 
 export function needsYou(s: Session): boolean {
-  return s.status === SessionStatus.SESSION_STATUS_WAITING_INPUT || s.status === SessionStatus.SESSION_STATUS_CRASHED ||
+  return s.status === SessionStatus.SESSION_STATUS_WAITING_INPUT || turnFailed(s) ||
     (s.progress !== null && s.progress.pendingQuestion !== null);
 }
 

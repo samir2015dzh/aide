@@ -1,11 +1,10 @@
 // The sessions (design 02-sessions): waiting on the owner, at work, the rest; each opens its page.
 
-import { Session } from '../core/gen/session';
+import { Session, SessionStatus } from '../core/gen/session';
 import { model, WORLD_KEY } from '../model/AppModel';
-import { Groups, World } from '../model/World';
-import { agentTitle, agoText, failureWords, stateWord, t } from '../model/Words';
-import { SessionStatus } from '../core/gen/session';
-import { BODY, PAD, PageTitle, SectionHeader, SMALL, TINY } from './Style';
+import { World } from '../model/World';
+import { agentTitle, agoText, failureWords, stateWord, t, turnFailed } from '../model/Words';
+import { BODY, openDetail, PAD, PageTitle, SectionHeader, SMALL, TINY } from './Style';
 
 function world(tick: number): World {
   return model.world;
@@ -18,7 +17,7 @@ function title(s: Session): string {
 
 function meta(w: World, s: Session): string {
   const parts: string[] = [];
-  if (s.status === SessionStatus.SESSION_STATUS_CRASHED && s.progress !== null && s.progress.lastFailure !== null) {
+  if (turnFailed(s) && s.progress !== null && s.progress.lastFailure !== null) {
     parts.push(failureWords(s.progress.lastFailure));
   } else if (s.status === SessionStatus.SESSION_STATUS_RUNNING || s.status === SessionStatus.SESSION_STATUS_QUEUED) {
     parts.push(agentTitle(s.agent));
@@ -29,14 +28,21 @@ function meta(w: World, s: Session): string {
 }
 
 function stateColor(s: Session): Resource {
+  if (turnFailed(s)) return $r('app.color.error_text');
   switch (s.status) {
     case SessionStatus.SESSION_STATUS_WAITING_INPUT: return $r('app.color.caution_text');
-    case SessionStatus.SESSION_STATUS_CRASHED: return $r('app.color.error_text');
     case SessionStatus.SESSION_STATUS_RUNNING:
     case SessionStatus.SESSION_STATUS_QUEUED:
     case SessionStatus.SESSION_STATUS_PREPARING: return $r('app.color.accent_text');
     default: return $r('app.color.text_2');
   }
+}
+
+function rowKey(s: Session, selected: string): string {
+  const sec = s.updatedAt === null ? 0 : s.updatedAt.seconds;
+  const fail = turnFailed(s) ? '1' : '0';
+  const sel = selected === s.sessionId ? '1' : '0';
+  return s.sessionId + ':' + sec + ':' + s.status + ':' + fail + ':' + sel + ':' + s.title;
 }
 
 @Component
@@ -64,22 +70,8 @@ export struct SessionsView {
     .backgroundColor(this.selected === s.sessionId ? $r('app.color.accent_subtle') : $r('app.color.surface_card'))
     .onClick(() => {
       this.selected = s.sessionId;
-      this.stack.pushPathByName('session:' + s.sessionId, null);
+      openDetail(this.stack, 'session:' + s.sessionId);
     })
-  }
-
-  @Builder
-  group(header: string, list: Session[]) {
-    if (list.length > 0) {
-      ListItemGroup({ header: this.head(header) }) {
-        ForEach(list, (s: Session) => {
-          ListItem() {
-            this.row(s)
-          }
-        }, (s: Session) => s.sessionId + ':' + (s.updatedAt === null ? 0 : s.updatedAt.seconds) + ':' + s.status)
-      }
-      .divider({ strokeWidth: 1, color: $r('app.color.divider') })
-    }
   }
 
   @Builder
@@ -96,9 +88,36 @@ export struct SessionsView {
           .fontSize(BODY).fontColor($r('app.color.text_2')).padding(PAD).width('100%')
       } else {
         List() {
-          this.group(t('Needs you', '需要你'), this.groups().needsYou)
-          this.group(t('Working', '进行中'), this.groups().working)
-          this.group(t('Recent', '最近'), this.groups().recent)
+          if (world(this.tick).groups().needsYou.length > 0) {
+            ListItemGroup({ header: this.head(t('Needs you', '需要你')) }) {
+              ForEach(world(this.tick).groups().needsYou, (s: Session) => {
+                ListItem() {
+                  this.row(s)
+                }
+              }, (s: Session) => rowKey(s, this.selected))
+            }
+            .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+          }
+          if (world(this.tick).groups().working.length > 0) {
+            ListItemGroup({ header: this.head(t('Working', '进行中')) }) {
+              ForEach(world(this.tick).groups().working, (s: Session) => {
+                ListItem() {
+                  this.row(s)
+                }
+              }, (s: Session) => rowKey(s, this.selected))
+            }
+            .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+          }
+          if (world(this.tick).groups().recent.length > 0) {
+            ListItemGroup({ header: this.head(t('Recent', '最近')) }) {
+              ForEach(world(this.tick).groups().recent, (s: Session) => {
+                ListItem() {
+                  this.row(s)
+                }
+              }, (s: Session) => rowKey(s, this.selected))
+            }
+            .divider({ strokeWidth: 1, color: $r('app.color.divider') })
+          }
         }
         .layoutWeight(1)
         .sticky(StickyStyle.Header)
@@ -106,9 +125,5 @@ export struct SessionsView {
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.surface_page'))
-  }
-
-  groups(): Groups {
-    return world(this.tick).groups();
   }
 }

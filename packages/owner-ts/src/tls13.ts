@@ -112,6 +112,7 @@ export class TlsConnection implements Source, Sink {
   private send: Traffic | null = null;
   private recv: Traffic | null = null;
   private writing: Promise<void> = Promise.resolve();
+  private closed: boolean = false;
   readonly peer: Peer = new Peer();
 
   constructor(c: TlsCrypto, input: Source, output: Sink) {
@@ -130,6 +131,7 @@ export class TlsConnection implements Source, Sink {
 
   write(b: Uint8Array): Promise<void> {
     const next = this.writing.then(async () => {
+      if (this.closed) throw new Error("tls: connection closed");
       for (let at = 0; at < b.length; at += MAX_PLAINTEXT) await this.writeRecord(APPLICATION, b.subarray(at, Math.min(b.length, at + MAX_PLAINTEXT)));
     });
     this.writing = next.catch(() => {});
@@ -137,7 +139,18 @@ export class TlsConnection implements Source, Sink {
   }
 
   close(): void {
-    void this.writeRecord(ALERT, new Uint8Array([1, 0])).catch(() => {}).then(() => this.output.close());
+    if (this.closed) return;
+    this.closed = true;
+    const next = this.writing.then(async () => {
+      try {
+        await this.writeRecord(ALERT, new Uint8Array([1, 0]));
+      } catch (e) {
+        // ignore alert write failure on close
+      } finally {
+        this.output.close();
+      }
+    });
+    this.writing = next.catch(() => {});
   }
 
   private async writeRecord(type: number, body: Uint8Array): Promise<void> {
@@ -161,7 +174,8 @@ export class TlsConnection implements Source, Sink {
       const body = await this.input.read(n);
       if (h[0] === CHANGE_CIPHER) continue; // middlebox compatibility: ignored
       const t = this.recv;
-      if (t === null || h[0] !== APPLICATION) return [new Uint8Array([h[0]]), body];
+      if (t === null) return [new Uint8Array([h[0]]), body];
+      if (h[0] !== APPLICATION) throw new Error("tls: unexpected plaintext record " + h[0]);
       const plain = await this.c.aesGcmOpen(t.key, t.nonce(), h, body);
       let end = plain.length - 1;
       while (end >= 0 && plain[end] === 0) end--;
@@ -206,23 +220,31 @@ export class TlsConnection implements Source, Sink {
 
     const sh = await nextMessage();
     if (sh[0] !== 2) throw new Error("tls: expected ServerHello");
+    if (buf.length !== 0) throw new Error("tls: unexpected trailing plaintext after ServerHello");
     let at = 4 + 2;
+    if (at + 33 > sh.length) throw new Error("tls: truncated ServerHello");
     if (equal(sh.subarray(at, at + 32), HRR_RANDOM)) throw new Error("tls: HelloRetryRequest not supported");
     at += 32;
     at += 1 + sh[at]; // session id
+    if (at + 5 > sh.length) throw new Error("tls: truncated ServerHello");
     const suite = (sh[at] << 8) | sh[at + 1];
     if (suite !== TLS_AES_128_GCM_SHA256) throw new Error("tls: cipher suite " + suite);
     at += 3;
     const extEnd = at + 2 + ((sh[at] << 8) | sh[at + 1]);
+    if (extEnd > sh.length) throw new Error("tls: truncated ServerHello extensions");
     at += 2;
     let peerShare = new Uint8Array(0);
     let version = 0;
-    while (at < extEnd) {
+    while (at + 4 <= extEnd) {
       const type = (sh[at] << 8) | sh[at + 1];
       const n = (sh[at + 2] << 8) | sh[at + 3];
+      if (at + 4 + n > extEnd) throw new Error("tls: truncated ServerHello extension");
       const body = sh.subarray(at + 4, at + 4 + n);
-      if (type === 0x002b) version = (body[0] << 8) | body[1];
-      if (type === 0x0033 && ((body[0] << 8) | body[1]) === X25519) peerShare = body.subarray(4, 4 + ((body[2] << 8) | body[3]));
+      if (type === 0x002b && body.length >= 2) version = (body[0] << 8) | body[1];
+      if (type === 0x0033 && body.length >= 4 && ((body[0] << 8) | body[1]) === X25519) {
+        const keyLen = (body[2] << 8) | body[3];
+        if (4 + keyLen <= body.length) peerShare = body.subarray(4, 4 + keyLen);
+      }
       at += 4 + n;
     }
     if (version !== 0x0304 || peerShare.length !== 32) throw new Error("tls: the peer did not speak TLS 1.3 with X25519");
@@ -237,44 +259,69 @@ export class TlsConnection implements Source, Sink {
 
     let certRequest: Uint8Array | null = null;
     let peerKey = new Uint8Array(0);
+    let gotEE = false;
+    let gotCertReq = false;
+    let gotCert = false;
+    let certVerified = false;
     for (;;) {
       const m = await nextMessage();
       const body = m.subarray(4);
       if (m[0] === 8) {
+        if (gotEE || gotCertReq || gotCert || certVerified) throw new Error("tls: unexpected EncryptedExtensions");
+        gotEE = true;
         // EncryptedExtensions: ALPN, if any.
         let p = 2;
-        while (p < body.length) {
+        while (p + 4 <= body.length) {
           const type = (body[p] << 8) | body[p + 1];
           const n = (body[p + 2] << 8) | body[p + 3];
-          if (type === 0x0010) this.peer.alpn = fromUtf8(body.subarray(p + 7, p + 4 + n));
+          if (p + 4 + n > body.length) throw new Error("tls: truncated EncryptedExtensions");
+          if (type === 0x0010 && n >= 3) this.peer.alpn = fromUtf8(body.subarray(p + 7, p + 4 + n));
           p += 4 + n;
         }
       } else if (m[0] === 13) {
+        if (!gotEE || gotCertReq || gotCert) throw new Error("tls: unexpected CertificateRequest");
+        if (body.length < 1 || 1 + body[0] > body.length) throw new Error("tls: truncated CertificateRequest");
+        gotCertReq = true;
         certRequest = body.subarray(1, 1 + body[0]);
       } else if (m[0] === 11) {
+        if (!gotEE || gotCert) throw new Error("tls: unexpected Certificate");
+        gotCert = true;
         // Certificate: one, as identity.PeerCredentials wants.
+        if (body.length < 4) throw new Error("tls: truncated Certificate");
         const ctx = body[0];
+        if (4 + ctx > body.length) throw new Error("tls: truncated Certificate");
         const listLen = (body[1 + ctx] << 16) | (body[2 + ctx] << 8) | body[3 + ctx];
         let p = 4 + ctx;
         const end = p + listLen;
+        if (end > body.length) throw new Error("tls: truncated Certificate list");
         const certs: Uint8Array[] = [];
         while (p < end) {
+          if (p + 3 > end) throw new Error("tls: truncated Certificate entry");
           const n = (body[p] << 16) | (body[p + 1] << 8) | body[p + 2];
+          if (p + 3 + n + 2 > end) throw new Error("tls: truncated Certificate entry");
           certs.push(body.subarray(p + 3, p + 3 + n));
           p += 3 + n;
-          p += 2 + ((body[p] << 8) | body[p + 1]);
+          const extLen = (body[p] << 8) | body[p + 1];
+          if (p + 2 + extLen > end) throw new Error("tls: truncated Certificate extensions");
+          p += 2 + extLen;
         }
         if (certs.length !== 1) throw new Error("tls: expected exactly one peer certificate");
         this.peer.cert = parseCert(certs[0]);
         peerKey = this.peer.cert.spki;
         await verifyPeer(this.peer.cert);
       } else if (m[0] === 15) {
+        if (!gotCert || certVerified) throw new Error("tls: unexpected CertificateVerify");
+        if (body.length < 4) throw new Error("tls: truncated CertificateVerify");
         const alg = (body[0] << 8) | body[1];
-        const sig = body.subarray(4, 4 + ((body[2] << 8) | body[3]));
+        const sigLen = (body[2] << 8) | body[3];
+        if (4 + sigLen > body.length) throw new Error("tls: truncated CertificateVerify");
+        const sig = body.subarray(4, 4 + sigLen);
         if (alg !== ECDSA_P256_SHA256) throw new Error("tls: peer signed with " + alg);
         const signed = concat([SPACES, utf8("TLS 1.3, server CertificateVerify\u0000"), await this.c.sha256(concat(transcript))]);
         if (peerKey.length === 0 || !(await this.c.verifyP256(peerKey, signed, sig))) throw new Error("tls: the peer does not hold its certificate's key");
+        certVerified = true;
       } else if (m[0] === 20) {
+        if (!gotCert || !certVerified || peerKey.length === 0) throw new Error("tls: peer Finished without CertificateVerify");
         const want = await this.c.hmacSha256(await k.expandLabel(sHs, "finished", new Uint8Array(0), 32), await this.c.sha256(concat(transcript)));
         if (!equal(want, body)) throw new Error("tls: the peer's Finished does not match");
         transcript.push(m);
@@ -284,7 +331,8 @@ export class TlsConnection implements Source, Sink {
       }
       transcript.push(m);
     }
-    if (peerKey.length === 0) throw new Error("tls: the peer sent no certificate");
+    if (!certVerified || peerKey.length === 0) throw new Error("tls: the peer did not prove possession of its certificate key");
+    if (buf.length !== 0) throw new Error("tls: unexpected trailing handshake bytes after Finished");
 
     const master = await k.extract(await k.derive(hs, "derived", new Uint8Array(0)), new Uint8Array(32));
     const cAp = await k.derive(master, "c ap traffic", concat(transcript));

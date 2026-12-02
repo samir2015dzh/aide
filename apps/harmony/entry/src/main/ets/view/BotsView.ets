@@ -4,7 +4,7 @@ import { Client } from '../core/gen/local';
 import { model, WORLD_KEY } from '../model/AppModel';
 import { clientName, World } from '../model/World';
 import { agoText, t } from '../model/Words';
-import { BODY, Dot, PAD, PageTitle, TINY } from './Style';
+import { BODY, Dot, openDetail, PAD, PageTitle, TINY } from './Style';
 
 function world(tick: number): World {
   return model.world;
@@ -14,6 +14,7 @@ function world(tick: number): World {
 export struct BotsView {
   @StorageProp(WORLD_KEY) tick: number = 0;
   @Consume('stack') stack: NavPathStack;
+  @Consume('selected') selected: string;
 
   build() {
     Column() {
@@ -37,10 +38,11 @@ export struct BotsView {
             .width('100%')
             .backgroundColor($r('app.color.surface_card'))
             .onClick(() => {
-              this.stack.pushPathByName('bot:' + c.clientId, null);
+              this.selected = '';
+              openDetail(this.stack, 'bot:' + c.clientId);
             })
           }
-        }, (c: Client) => c.grantId + ':' + c.online)
+        }, (c: Client) => c.grantId + ':' + c.online + ':' + clientName(c))
       }
       .divider({ strokeWidth: 1, color: $r('app.color.divider') })
       .layoutWeight(1)

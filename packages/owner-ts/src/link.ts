@@ -106,17 +106,23 @@ export class RelayLink {
       if (err instanceof ConnectError && err.code === "permission_denied") this.events.refused(new Error(err.message));
       throw new ConnectError("unavailable", "relay unreachable: " + err.message);
     }
+    if (this.stopped) {
+      c.close();
+      throw new ConnectError("unavailable", "signed out");
+    }
     this.use(c);
     return c;
   }
 
-  /** Makes c the connection: the old one's control client and tunnels go with it. */
+  /** Makes c the connection: any previous connection's control client and tunnels go with it. */
   private use(c: RelayConnection): void {
     const old = this.conn;
     this.conn = c;
-    this.ctl = null;
-    this.dropTunnels();
-    if (old !== null && old !== c) old.close();
+    if (old !== null && old !== c) {
+      this.ctl = null;
+      this.dropTunnels();
+      old.close();
+    }
     c.session.onEnd = (why: Error) => {
       if (this.conn === c) {
         this.conn = null;
@@ -197,23 +203,57 @@ export class RelayLink {
    * answer is kept, the other closed.
    */
   async resume(): Promise<void> {
+    if (this.stopped) return;
     const kept = this.conn;
     if (kept === null || kept.session.isClosed()) {
       const w = this.wake;
       if (w !== null) w();
       return;
     }
-    const pinged = kept.session.ping(5000).then(() => true, () => false);
+    const pinged = kept.session.ping(5000).then((): boolean => true, (): boolean => false);
     const dialed = connect(this.key, this.ws, this.id).then((c: RelayConnection): RelayConnection | null => c, (): RelayConnection | null => null);
-    if (await pinged) {
+    let winner = "";
+    let wonConn: RelayConnection | null = null;
+    await new Promise<void>((done: () => void) => {
+      let pending = 2;
+      const checkDone = (): void => {
+        pending--;
+        if (winner === "" && pending === 0) done();
+      };
+      pinged.then((ok: boolean) => {
+        if (ok && winner === "") {
+          winner = "kept";
+          done();
+        } else {
+          checkDone();
+        }
+      }, () => { checkDone(); });
+      dialed.then((c: RelayConnection | null) => {
+        if (c !== null && winner === "") {
+          winner = "dialed";
+          wonConn = c;
+          done();
+        } else {
+          if (c !== null) c.close();
+          checkDone();
+        }
+      }, () => { checkDone(); });
+    });
+    if (this.stopped) {
+      if (wonConn !== null) wonConn.close();
+      return;
+    }
+    if (winner === "kept") {
       dialed.then((c: RelayConnection | null) => {
         if (c !== null) c.close();
       }, () => {});
       return;
     }
-    const c = await dialed;
-    if (c !== null && !this.stopped) this.use(c);
-    else kept.close();
+    if (winner === "dialed" && wonConn !== null) {
+      this.use(wonConn);
+      return;
+    }
+    kept.close();
   }
 
   /** The network changed (reconnect): a connection that answers a ping within 500 ms is kept, else redialed. */
@@ -238,6 +278,14 @@ export class RelayLink {
     const p = this.openControl();
     this.ctl = p;
     p.then((h: H2Client) => {
+      if (this.ctl !== p) {
+        h.close();
+        return;
+      }
+      if (h.isClosed()) {
+        if (this.ctl === p) this.ctl = null;
+        return;
+      }
       h.onEnd = () => {
         if (this.ctl === p) this.ctl = null;
       };
@@ -245,6 +293,14 @@ export class RelayLink {
       if (this.ctl === p) this.ctl = null;
     });
     return p;
+  }
+
+  /** Drops the cached control client so the next call opens a fresh CONTROL stream. */
+  forgetControl(): void {
+    const c = this.ctl;
+    if (c === null) return;
+    this.ctl = null;
+    c.then((h: H2Client) => { h.close(); }, () => {});
   }
 
   private async openControl(): Promise<H2Client> {
@@ -263,6 +319,14 @@ export class RelayLink {
     const p = this.openMachine(machineId);
     tunnels.set(machineId, p);
     p.then((h: H2Client) => {
+      if (this.tunnels !== tunnels || tunnels.get(machineId) !== p) {
+        h.close();
+        return;
+      }
+      if (h.isClosed()) {
+        if (tunnels.get(machineId) === p) tunnels.delete(machineId);
+        return;
+      }
       h.onEnd = () => {
         if (tunnels.get(machineId) === p) tunnels.delete(machineId);
       };
@@ -274,7 +338,13 @@ export class RelayLink {
 
   private async openMachine(machineId: string): Promise<H2Client> {
     const c = await this.relay();
-    return within(openTunnel(this.c, this.key, this.id, this.trust, c, machineId), TUNNEL_TIMEOUT, "the tunnel to " + machineId);
+    const opened = openTunnel(this.c, this.key, this.id, this.trust, c, machineId);
+    try {
+      return await within(opened, TUNNEL_TIMEOUT, "the tunnel to " + machineId);
+    } catch (e) {
+      opened.then((h: H2Client) => { h.close(); }, () => {});
+      throw e instanceof Error ? e : new Error("tunnel failed");
+    }
   }
 
   /** Drops a machine's tunnel (a call through it failed): the next call opens another. */

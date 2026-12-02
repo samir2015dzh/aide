@@ -23,4 +23,8 @@ export default class EntryAbility extends UIAbility {
   onBackground(): void {
     model.pause();
   }
+
+  onDestroy(): void {
+    model.close();
+  }
 }

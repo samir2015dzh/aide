@@ -15,6 +15,7 @@ export class Item {
   id: string = '';
   text: string = '';
   writing: boolean = false;
+  done: boolean = false;
   result: string = '';
   bad: boolean = false;
 }
@@ -32,25 +33,47 @@ export class Timeline {
   lastSeq: number = 0;
   /** The question waiting for the owner (asked and not yet resolved). */
   question: Question | null = null;
+  private questions: Question[] = [];
   private draft: number = -1;
   private tools: Map<string, number> = new Map<string, number>();
-  private n: number = 0;
+  private rev: number = 0;
+
+  private finishDraft(): void {
+    if (this.draft < 0) return;
+    const it = this.copy(this.items[this.draft]);
+    it.writing = false;
+    this.items[this.draft] = it;
+    this.draft = -1;
+  }
+
+  /** Syncs pending question state from the session snapshot (clears stale questions after daemon restart/crash). */
+  syncPending(pending: Question | null): void {
+    if (pending === null) {
+      this.questions = [];
+      this.question = null;
+      return;
+    }
+    const rest = this.questions.filter((q: Question) => q.questionId !== pending.questionId);
+    this.questions = [pending].concat(rest);
+    this.question = pending;
+  }
 
   add(e: SessionEvent): void {
     if (e.seq > 0) {
       if (e.seq <= this.lastSeq) return; // seen already (a stream started again from before)
       this.lastSeq = e.seq;
     }
-    const id = e.seq > 0 ? 'e' + e.seq : 'x' + (this.n++);
+    const id = e.seq > 0 ? 'e' + e.seq : 'x' + (++this.rev);
     if (e.userMessage !== null) {
+      this.finishDraft();
       this.items.push(item(MINE, id, e.userMessage.text));
     } else if (e.agentDraft !== null) {
       const d = e.agentDraft;
       if (this.draft >= 0) {
-        const it = this.items[this.draft];
+        const it = this.copy(this.items[this.draft]);
         it.text = d.whole ? d.text : it.text + d.text;
         it.writing = true;
-        this.items[this.draft] = this.copy(it);
+        this.items[this.draft] = it;
       } else {
         const it = item(AGENT, id, d.text);
         it.writing = true;
@@ -66,6 +89,7 @@ export class Timeline {
       } else this.items.push(item(AGENT, id, e.agentMessage.text));
       this.draft = -1;
     } else if (e.toolCall !== null) {
+      this.finishDraft();
       const c = e.toolCall;
       const title = c.title !== '' ? c.title : c.name !== '' ? c.name : t('Tool', '工具');
       this.items.push(item(TOOL, id, c.summary !== '' ? title + ' · ' + c.summary : title));
@@ -75,6 +99,7 @@ export class Timeline {
       const at = this.tools.get(r.callId);
       if (at !== undefined) {
         const it = this.copy(this.items[at]);
+        it.done = true;
         it.result = r.summary;
         it.bad = r.isError;
         this.items[at] = it;
@@ -83,18 +108,23 @@ export class Timeline {
       const m = e.messageReceived;
       const from = m.fromName !== '' ? m.fromName : t('an agent', '某个 agent');
       this.items.push(item(NOTE, id, t(`From ${from}: `, `来自 ${from}：`) + m.text));
-    } else if (e.questionAsked !== null) {
-      this.question = e.questionAsked.question;
+    } else if (e.questionAsked !== null && e.questionAsked.question !== null) {
+      const q = e.questionAsked.question;
+      this.questions = this.questions.filter((x: Question) => x.questionId !== q.questionId).concat([q]);
+      this.question = this.questions[0];
     } else if (e.questionResolved !== null) {
-      if (this.question !== null && e.questionResolved.questionId === this.question.questionId) this.question = null;
+      const qid = e.questionResolved.questionId;
+      this.questions = this.questions.filter((x: Question) => x.questionId !== qid);
+      this.question = this.questions.length > 0 ? this.questions[0] : null;
     } else if (e.turnCompleted !== null) {
-      this.draft = -1;
+      this.finishDraft();
       if (e.turnCompleted.isError) {
         const it = item(NOTE, id, failureWords(e.turnCompleted.failure));
         it.bad = true;
         this.items.push(it);
       }
     } else if (e.error !== null) {
+      this.finishDraft();
       const it = item(NOTE, id, failureWords(e.error.failure));
       it.bad = true;
       this.items.push(it);
@@ -105,9 +135,10 @@ export class Timeline {
   private copy(i: Item): Item {
     const c = new Item();
     c.kind = i.kind;
-    c.id = i.id + '+';
+    c.id = 'm' + (++this.rev);
     c.text = i.text;
     c.writing = i.writing;
+    c.done = i.done;
     c.result = i.result;
     c.bad = i.bad;
     return c;

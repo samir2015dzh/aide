@@ -145,6 +145,7 @@ class Feed {
   ready: boolean = false;
   more: boolean = false;
   following: boolean = false;
+  gen: number = 0;
   stream: ServerStream | null = null;
   err: string = "";
 }
@@ -220,6 +221,7 @@ export class Replica {
     if (s !== null) s.cancel();
     this.feeds.forEach((f: Feed) => {
       f.following = false;
+      f.gen++;
       f.ready = false;
       const st = f.stream;
       f.stream = null;
@@ -263,11 +265,18 @@ export class Replica {
       try {
         const h = await this.link.control();
         const st = await serverStream(h, "relay", OWNER, "WatchOwner", new WatchOwnerRequest().encode());
+        if (!this.running || this.generation !== gen) {
+          st.cancel();
+          return;
+        }
         this.ownerStream = st;
         for (;;) {
           const b = await st.next();
           if (b === null) break;
-          if (this.generation !== gen) return;
+          if (!this.running || this.generation !== gen) {
+            st.cancel();
+            return;
+          }
           await this.ownerUpdate(OwnerUpdate.decode(b));
         }
         await this.pollOnce(h);
@@ -276,8 +285,9 @@ export class Replica {
           await this.pollOwner(gen);
           return;
         }
+        if (this.running && this.generation === gen) this.link.forgetControl();
       }
-      if (this.generation !== gen) return;
+      if (!this.running || this.generation !== gen) return;
       await sleep(2000);
     }
   }
@@ -288,8 +298,9 @@ export class Replica {
       try {
         await this.pollOnce(await this.link.control());
       } catch (e) {
-        // unreachable now: tried again
+        if (this.running && this.generation === gen) this.link.forgetControl();
       }
+      if (!this.running || this.generation !== gen) return;
       await sleep(5000);
     }
   }
@@ -324,6 +335,7 @@ export class Replica {
     const known = new Map<string, LocalMachine>();
     for (const m of this.machines) known.set(m.machineId, m);
     const out: LocalMachine[] = [];
+    const present = new Set<string>();
     for (const e of res.machines) {
       if (e.machineCert === null) continue;
       let id = "";
@@ -335,6 +347,7 @@ export class Replica {
       } catch (err) {
         continue; // not trustworthy: never shown
       }
+      present.add(id);
       const k = known.get(id);
       const m = new LocalMachine();
       m.machineId = id;
@@ -354,6 +367,14 @@ export class Replica {
     }
     out.sort((a: LocalMachine, b: LocalMachine) => compareString(a.machineName, b.machineName));
     this.machines = out;
+    const stale: string[] = [];
+    this.feeds.forEach((_f: Feed, id: string) => {
+      if (!present.has(id)) stale.push(id);
+    });
+    for (const id of stale) {
+      this.unfollow(id);
+      this.feeds.delete(id);
+    }
     for (const m of out) {
       if (m.online && this.running) this.follow(m.machineId);
       else if (!m.online) this.unfollow(m.machineId);
@@ -424,13 +445,15 @@ export class Replica {
     const f = this.feed(machineId);
     if (f.following) return;
     f.following = true;
-    void this.followMachine(machineId, f, this.generation);
+    const fgen = ++f.gen;
+    void this.followMachine(machineId, f, this.generation, fgen);
   }
 
   private unfollow(machineId: string): void {
     const f = this.feeds.get(machineId);
     if (f === undefined) return;
     f.following = false;
+    f.gen++;
     f.ready = false;
     const st = f.stream;
     f.stream = null;
@@ -438,21 +461,29 @@ export class Replica {
   }
 
   /** Follows a machine's Watch, resumed with its token; tried again after 2 s, twice as long each time, up to 30 s. */
-  private async followMachine(machineId: string, f: Feed, gen: number): Promise<void> {
+  private async followMachine(machineId: string, f: Feed, gen: number, feedGen: number): Promise<void> {
     let backoff = 2000;
-    while (f.following && this.generation === gen) {
+    while (f.following && this.generation === gen && f.gen === feedGen) {
       try {
         const h = await this.link.machine(machineId);
+        if (!f.following || this.generation !== gen || f.gen !== feedGen) return;
         const req = new WatchRequest();
         req.resumeToken = f.token;
         req.heldAt = f.heldAt;
         req.limit = KEEP_SESSIONS;
         req.view = SessionView.SESSION_VIEW_BASIC;
         const st = await serverStream(h, "machine", MACHINE, "Watch", req.encode());
+        if (!f.following || this.generation !== gen || f.gen !== feedGen) {
+          st.cancel();
+          return;
+        }
         f.stream = st;
         const first = await within(st.next(), 15000, "the machine's first page");
+        if (!f.following || this.generation !== gen || f.gen !== feedGen) {
+          st.cancel();
+          return;
+        }
         if (first === null) throw new Error("stopped at once");
-        if (!f.following || this.generation !== gen) return;
         this.machineChanged(machineId, f, MachineWatch.decode(first));
         f.ready = true;
         f.err = "";
@@ -461,14 +492,15 @@ export class Replica {
         this.checkSettled();
         for (;;) {
           const b = await st.next();
-          if (b === null || !f.following || this.generation !== gen) break;
+          if (b === null || !f.following || this.generation !== gen || f.gen !== feedGen) break;
           this.machineChanged(machineId, f, MachineWatch.decode(b));
         }
       } catch (e) {
+        if (!f.following || this.generation !== gen || f.gen !== feedGen) return;
         f.err = e instanceof Error ? e.message : "unreachable";
         this.link.forget(machineId);
       }
-      if (!f.following || this.generation !== gen) return;
+      if (!f.following || this.generation !== gen || f.gen !== feedGen) return;
       f.ready = false;
       this.listsChanged();
       this.checkSettled();
@@ -527,7 +559,20 @@ export class Replica {
   withStatus(list: LocalMachine[]): void {
     for (const m of list) {
       const f = this.feeds.get(m.machineId);
-      if (m.online && f !== undefined && f.ready) m.status = f.status;
+      if (!m.online) {
+        m.unreachable = "offline";
+        m.syncing = false;
+      } else if (f !== undefined && f.ready) {
+        m.status = f.status;
+        m.unreachable = "";
+        m.syncing = false;
+      } else if (f !== undefined && f.err !== "") {
+        m.unreachable = f.err;
+        m.syncing = false;
+      } else {
+        m.unreachable = "";
+        m.syncing = true;
+      }
     }
   }
 

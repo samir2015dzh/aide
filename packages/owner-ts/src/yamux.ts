@@ -39,6 +39,15 @@ class Pending {
   }
 }
 
+class PendingPing {
+  done: () => void;
+  fail: (e: Error) => void;
+  constructor(done: () => void, fail: (e: Error) => void) {
+    this.done = done;
+    this.fail = fail;
+  }
+}
+
 /** One stream: bytes in (read, readSome) and out (write), closed by either side. */
 export class YamuxStream implements Sink, Source {
   readonly id: number;
@@ -58,22 +67,22 @@ export class YamuxStream implements Sink, Source {
   /** Exactly n bytes (the peer's window grows back as they are read). */
   async read(n: number): Promise<Uint8Array> {
     const b = await this.incoming.read(n);
-    await this.consumed(b.length);
+    this.consumed(b.length);
     return b;
   }
 
   async readSome(): Promise<Uint8Array> {
     const b = await this.incoming.readSome();
-    await this.consumed(b.length);
+    this.consumed(b.length);
     return b;
   }
 
-  private async consumed(n: number): Promise<void> {
+  private consumed(n: number): void {
     this.unacked += n;
-    if (this.unacked >= WINDOW / 2 && !this.closed) {
+    if (this.unacked >= WINDOW / 2 && !this.reset) {
       const delta = this.unacked;
       this.unacked = 0;
-      await this.session.send(header(TYPE_WINDOW, 0, this.id, delta), new Uint8Array(0));
+      void this.session.send(header(TYPE_WINDOW, 0, this.id, delta), new Uint8Array(0)).catch(() => {});
     }
   }
 
@@ -96,6 +105,9 @@ export class YamuxStream implements Sink, Source {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    const w = this.windowWaiters;
+    this.windowWaiters = [];
+    for (const p of w) p.done();
     void this.session.send(header(TYPE_WINDOW, FIN, this.id, 0), new Uint8Array(0)).catch(() => {});
   }
 
@@ -121,7 +133,7 @@ export class YamuxSession {
   private output: Sink;
   private nextId: number = 1;
   private streams: Map<number, YamuxStream> = new Map<number, YamuxStream>();
-  private pings: Map<number, Pending> = new Map<number, Pending>();
+  private pings: Map<number, PendingPing> = new Map<number, PendingPing>();
   private nextPing: number = 1;
   private writing: Promise<void> = Promise.resolve();
   private ended: Error | null = null;
@@ -164,6 +176,7 @@ export class YamuxSession {
 
   /** A round trip to the relay, in milliseconds; rejects once timeoutMs pass without the answer. */
   ping(timeoutMs: number): Promise<number> {
+    if (this.ended !== null) return Promise.reject(this.ended);
     const id = this.nextPing++;
     const start = Date.now();
     return new Promise<number>((done: (ms: number) => void, fail: (e: Error) => void) => {
@@ -171,9 +184,12 @@ export class YamuxSession {
         this.pings.delete(id);
         fail(new Error("yamux: ping timed out"));
       }, timeoutMs);
-      this.pings.set(id, new Pending(() => {
+      this.pings.set(id, new PendingPing(() => {
         clearTimeout(timer);
         done(Date.now() - start);
+      }, (e: Error) => {
+        clearTimeout(timer);
+        fail(e);
       }));
       this.send(header(TYPE_PING, SYN, 0, id), new Uint8Array(0)).catch((e: Error) => {
         clearTimeout(timer);
@@ -185,16 +201,28 @@ export class YamuxSession {
 
   close(): void {
     if (this.ended !== null) return;
-    void this.send(header(TYPE_GOAWAY, 0, 0, 0), new Uint8Array(0)).catch(() => {});
-    this.finish(new Error("yamux: session closed"));
+    const goaway = header(TYPE_GOAWAY, 0, 0, 0);
+    const next = this.writing.then(async () => {
+      try {
+        await this.output.write(goaway);
+      } catch (e) {
+        // ignore write failure while closing
+      } finally {
+        this.output.close();
+      }
+    });
+    this.writing = next.catch(() => {});
+    this.finish(new Error("yamux: session closed"), false);
   }
 
-  private finish(why: Error): void {
+  private finish(why: Error, closeOutput: boolean = true): void {
     if (this.ended !== null) return;
     this.ended = why;
-    this.streams.forEach((s: YamuxStream) => { s.end(why, false); });
+    this.streams.forEach((s: YamuxStream) => { s.end(why, true); });
     this.streams.clear();
-    this.output.close();
+    this.pings.forEach((p: PendingPing) => { p.fail(why); });
+    this.pings.clear();
+    if (closeOutput) this.output.close();
     this.onEnd(why);
   }
 
@@ -208,7 +236,7 @@ export class YamuxSession {
         const id = u32(h, 4);
         const length = u32(h, 8);
         if (type === TYPE_PING) {
-          if ((flags & SYN) !== 0) await this.send(header(TYPE_PING, ACK, 0, length), new Uint8Array(0));
+          if ((flags & SYN) !== 0) void this.send(header(TYPE_PING, ACK, 0, length), new Uint8Array(0)).catch(() => {});
           else {
             const p = this.pings.get(length);
             if (p !== undefined) {
@@ -227,7 +255,7 @@ export class YamuxSession {
         const s = this.streams.get(id);
         if ((flags & SYN) !== 0 && s === undefined) {
           // The relay opened a stream: this side takes none.
-          await this.send(header(TYPE_WINDOW, RST, id, 0), new Uint8Array(0));
+          void this.send(header(TYPE_WINDOW, RST, id, 0), new Uint8Array(0)).catch(() => {});
           continue;
         }
         if (s === undefined) continue;

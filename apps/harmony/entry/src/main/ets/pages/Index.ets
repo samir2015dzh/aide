@@ -52,7 +52,7 @@ struct Index {
   @Builder
   tabBar(i: number) {
     Column({ space: 2 }) {
-      Badge({ count: i === 0 ? model.world.needsYouCount() : 0, maxCount: 99, style: { badgeSize: 16, badgeColor: '#FFB900' } }) {
+      Badge({ count: this.tick >= 0 && i === 0 ? model.world.needsYouCount() : 0, maxCount: 99, style: { badgeSize: 16, badgeColor: '#FFB900' } }) {
         Image(this.tabs[i].icon).width(24).height(24)
           .fillColor(this.tab === i ? $r('app.color.accent_text') : $r('app.color.text_2'))
       }
@@ -80,15 +80,30 @@ struct Index {
 
   build() {
     Column() {
-      if (model.startFailure !== '' && this.tick >= 0) {
+      if (this.tick >= 0 && model.startFailure !== '') {
         Text(model.startFailure).fontSize(BODY).fontColor($r('app.color.error_text')).padding(PAD)
-      } else if (!model.world.watched) {
+      } else if (this.tick >= 0 && !model.world.watched) {
         Column() {
           LoadingProgress().width(32).height(32)
           Text(t('Starting…', '启动中…')).fontSize(TINY).fontColor($r('app.color.text_2'))
         }.width('100%').height('100%').justifyContent(FlexAlign.Center)
-      } else if (!model.world.status.initialized || model.world.status.signedOut) {
+      } else if (this.tick >= 0 && (!model.world.status.initialized || model.world.status.signedOut)) {
         LoginView()
+      } else if (this.tick >= 0 && model.world.status.removed) {
+        Column({ space: 16 }) {
+          Text(t('This phone was removed from the account.', '这台手机已被移出账号。'))
+            .fontSize(BODY).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_1'))
+          Text(t('Sign in again with your account to reconnect.', '重新登录你的账号即可恢复连接。'))
+            .fontSize(TINY).fontColor($r('app.color.text_2'))
+          Button(t('Sign in again', '重新登录'))
+            .height(44).padding({ left: 24, right: 24 })
+            .backgroundColor($r('app.color.accent')).fontColor($r('app.color.text_on_accent'))
+            .onClick(() => {
+              this.stack.clear();
+              this.selected = '';
+              void model.leave();
+            })
+        }.width('100%').height('100%').padding(PAD).justifyContent(FlexAlign.Center)
       } else {
         Navigation(this.stack) {
           this.main()

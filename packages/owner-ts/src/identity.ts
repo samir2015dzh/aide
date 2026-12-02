@@ -187,6 +187,11 @@ export class MachineCert {
   }
 }
 
+function sameSigned(a: Signed, b: Signed): boolean {
+  return a.type === b.type && a.signerKeyId === b.signerKeyId && a.alg === b.alg &&
+    equal(a.body, b.body) && equal(a.signature, b.signature);
+}
+
 /**
  * The owner's root chain as this device holds it, and what its current root keys sign (pkg/identity Trust): a longer
  * chain that agrees with the one held is taken; v1 is the one key the owner id names, signed by itself; each later
@@ -204,6 +209,15 @@ export class Trust {
     this.ownerId = ownerId;
   }
 
+  clone(): Trust {
+    const t = new Trust(this.c, this.ownerId);
+    t.chain = this.chain.slice();
+    t.root = this.root;
+    t.rootKeys = new Map<string, Uint8Array>();
+    this.rootKeys.forEach((v: Uint8Array, k: string) => { t.rootKeys.set(k, v); });
+    return t;
+  }
+
   rootChain(): RootChain {
     const rc = new RootChain();
     rc.certs = this.chain.slice();
@@ -217,16 +231,16 @@ export class Trust {
   /** Takes a longer chain that agrees with the one held (true), keeps the one held for a shorter or equal one (false). */
   async acceptRootChain(chain: RootChain): Promise<boolean> {
     const certs = chain.certs;
-    for (let i = 0; i < this.chain.length && i < certs.length; i++) {
-      if (!equal(this.chain[i].body, certs[i].body)) throw new Error(`conflicting root cert v${i + 1}`);
+    if (certs.length === 0) throw new Error("empty root chain");
+    const heldChain = this.chain.slice();
+    const heldLen = heldChain.length;
+    for (let i = 0; i < heldLen && i < certs.length; i++) {
+      if (!sameSigned(heldChain[i], certs[i])) throw new Error(`conflicting root cert v${i + 1}`);
     }
-    if (certs.length <= this.chain.length) {
-      if (certs.length === 0) throw new Error("empty root chain");
-      return false;
-    }
+    if (certs.length <= heldLen) return false;
     let prev = this.root;
     let prevKeys = this.rootKeys;
-    for (let i = this.chain.length; i < certs.length; i++) {
+    for (let i = heldLen; i < certs.length; i++) {
       const s = certs[i];
       const rc = RootCert.decode(s.body);
       if (rc.ownerId !== this.ownerId) throw new Error("root cert is for a different owner");
@@ -251,6 +265,11 @@ export class Trust {
       prev = rc;
       prevKeys = keys;
     }
+    // Re-check against current chain after async verification: never downgrade or accept a forked chain.
+    for (let i = 0; i < this.chain.length && i < certs.length; i++) {
+      if (!sameSigned(this.chain[i], certs[i])) throw new Error(`conflicting root cert v${i + 1}`);
+    }
+    if (certs.length <= this.chain.length) return false;
     this.chain = certs.slice();
     this.root = prev;
     this.rootKeys = prevKeys;
