@@ -159,9 +159,14 @@ class Attachments {
     fun refuse(why: String) { refused = listOf(why) }
     fun remove(d: Draft) { files.remove(d); refused = emptyList() }
     fun clear() { files.clear(); refused = emptyList() }
-    fun wire(): List<AttachmentIn> = files.map {
-        it.thumb?.let { th -> SentPictures.keep(it.bytes, th) } // its bubble shows it (工单 #143)
-        AttachmentIn(it.name, it.type, java.util.Base64.getEncoder().encodeToString(it.bytes))
+    suspend fun wire(): List<AttachmentIn> {
+        val snap = files.toList()
+        return withContext(Dispatchers.Default) {
+            snap.map {
+                it.thumb?.let { th -> SentPictures.keep(it.bytes, th) } // its bubble shows it (工单 #143)
+                AttachmentIn(it.name, it.type, java.util.Base64.getEncoder().encodeToString(it.bytes))
+            }
+        }
     }
 }
 
@@ -245,14 +250,25 @@ private suspend fun addUris(context: Context, a: Attachments, uris: List<Uri>) {
     if (allRefused.isNotEmpty()) a.refused = allRefused + a.refused
 }
 
-/** A photo just taken, at most 2048 px on its long side as JPEG, so the agent can look at it (up to 3.5 MB). */
+/** A photo just taken, subsampled before decoding and scaled to at most 2048 px on its long side as JPEG. */
 private fun photoOf(file: File): Draft? {
-    val full = BitmapFactory.decodeFile(file.path) ?: return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        file.delete()
+        return null
+    }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
+    val full = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    file.delete()
+    if (full == null) return null
     val scale = minOf(1f, 2048f / maxOf(full.width, full.height))
-    val bmp = if (scale < 1f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt(), (full.height * scale).toInt(), true) else full
+    val bmp = if (scale < 1f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
     val out = ByteArrayOutputStream()
     bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-    file.delete()
+    if (bmp !== full) bmp.recycle()
+    full.recycle()
     val bytes = out.toByteArray()
     return Draft("photo-${System.currentTimeMillis() / 1000}.jpg", "image/jpeg", bytes, thumbOf(bytes))
 }

@@ -125,12 +125,33 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     // A notification tapped: what it is about.
     val opening by model.opening.collectAsState()
-    LaunchedEffect(opening, world.watched) {
+    LaunchedEffect(opening, world.watched, world.machines) {
         val o = opening ?: return@LaunchedEffect
-        if (o.room.isNotEmpty() && !world.watched) return@LaunchedEffect
-        if (o.session.isNotEmpty()) { stack.clear(); stack.add(Route.Session(o.session)) }
+        if (o.session.isNotEmpty()) {
+            stack.clear()
+            stack.add(Route.Session(o.session))
+            model.opened()
+            return@LaunchedEffect
+        }
         if (o.room.isNotEmpty()) {
-            world.rooms.firstOrNull { it.roomId == o.room }?.let { stack.clear(); stack.add(Route.Room(it.hostMachineId, it.roomId)) }
+            if (!world.watched) return@LaunchedEffect
+            val allRooms = world.machines.flatMap { it.status?.rooms.orEmpty() }
+            val hit = world.rooms.firstOrNull { it.roomId == o.room } ?: allRooms.firstOrNull { it.roomId == o.room }
+            if (hit != null) {
+                stack.clear()
+                if (hit.direct && !hit.shadow) {
+                    val botKey = hit.members.firstOrNull { it.botKey.isNotEmpty() }?.botKey
+                        ?: hit.members.firstOrNull { it.address.isNotEmpty() }?.let { "c:${it.address}" }
+                    if (!botKey.isNullOrEmpty()) stack.add(Route.Bot(botKey))
+                    else stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                } else {
+                    stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                }
+                model.opened()
+            } else if (world.machines.isNotEmpty() && world.machines.none { it.syncing }) {
+                model.opened()
+            }
+            return@LaunchedEffect
         }
         model.opened()
     }

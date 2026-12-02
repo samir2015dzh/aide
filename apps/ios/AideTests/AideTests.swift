@@ -71,6 +71,22 @@ final class WorldTests: XCTestCase {
         XCTAssertTrue(World.turnFailed(w.sessions["s_fail"]!))
         XCTAssertFalse(World.turnFailed(w.sessions["s_int"]!))
     }
+
+    func testRemovedMachineDropsSessions() throws {
+        var w = World().apply(try decode("""
+        {"reset":true,"status":{"initialized":true},
+         "machines":[{"machineId":"m1","machineName":"a"},{"machineId":"m2","machineName":"b"}],
+         "sessions":[
+           {"sessionId":"s1","machineId":"m1","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T10:00:00Z"},
+           {"sessionId":"s2","machineId":"m2","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T10:00:00Z"}
+         ]}
+        """, as: WatchResponse.self))
+        w = w.apply(try decode("""
+        {"removedMachineIds":["m1"]}
+        """, as: WatchResponse.self))
+        XCTAssertEqual(w.machines.map(\.machineId), ["m2"])
+        XCTAssertEqual(Array(w.sessions.keys), ["s2"])
+    }
 }
 
 final class ConnectTests: XCTestCase {
@@ -163,8 +179,24 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(t.question?.questionId, "q1")
         t.add(try ev(#"{"seq":"7","questionResolved":{"questionId":"q1"}}"#))
         XCTAssertEqual(t.question?.questionId, "q2")
-        t.syncPending(nil)
+        // Stale snapshot (seq 4 < lastSeq 7) must not wipe live pending question q2.
+        t.syncPending(nil, snapshotSeq: 4)
+        XCTAssertEqual(t.question?.questionId, "q2")
+        // Up-to-date snapshot (seq 7 >= lastSeq 7) with nil pending clears stale question.
+        t.syncPending(nil, snapshotSeq: 7)
         XCTAssertNil(t.question)
+    }
+
+    func testSetWakeResponseDecoding() throws {
+        let res = try ConnectClient.decoder.decode(SetWakeResponse.self, from: Data("""
+        {"wake":{"name":"hermes","url":"https://hook.example/a","state":"on"},
+         "check":{"ok":false,"status":401,"reason":"unauthorized","step":"http","target":"hook.example"},
+         "signingSecret":"whsec_test123"}
+        """.utf8))
+        XCTAssertEqual(res.wake?.name, "hermes")
+        XCTAssertEqual(res.check?.ok, false)
+        XCTAssertEqual(res.check?.status, 401)
+        XCTAssertEqual(res.signingSecret, "whsec_test123")
     }
 }
 

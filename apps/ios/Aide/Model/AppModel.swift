@@ -11,7 +11,8 @@ final class AppModel: ObservableObject {
     /// The core could not start: why, said on the first page.
     @Published private(set) var startFailure: String?
     @Published private(set) var started = false
-    @Published private(set) var active = true
+    /// True only while the app is in front AND the core's loopback listener is running.
+    @Published private(set) var active = false
     @Published var pendingWakeCode: String?
 
     private(set) var api: ConnectClient?
@@ -21,16 +22,20 @@ final class AppModel: ObservableObject {
     private var corePort = 0
     private var coreToken = ""
     private var starting = false
+    private var wantActive = true
 
-    /// Starts the core once, with its data in Application Support (kept across updates, backed up with the app).
+    /// Starts the core once, with its data in Application Support (excluded from iCloud/iTunes backup so device keys never leave this device).
     func start() {
         guard api == nil && !starting else { return }
         starting = true
         coreQueue.async { [weak self] in
             do {
-                let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                var dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
                     .appendingPathComponent("Aide", isDirectory: true)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try dir.setResourceValues(values)
                 var err: NSError?
                 guard let info = AidecoreStart(dir.path, &err) else {
                     throw err ?? ApiError(code: "internal", message: "the core did not start")
@@ -44,9 +49,18 @@ final class AppModel: ObservableObject {
                     self.coreToken = token
                     self.api = ConnectClient(port: port, token: token)
                     self.started = true
-                    self.path.pathUpdateHandler = { _ in AidecorePathChanged() }
+                    let q = self.coreQueue
+                    self.path.pathUpdateHandler = { _ in
+                        q.async { AidecorePathChanged() }
+                    }
                     self.path.start(queue: DispatchQueue(label: "aide.path"))
-                    if self.active { self.watch() } else { self.coreQueue.async { AidecorePause() } }
+                    if self.wantActive {
+                        self.active = true
+                        self.watch()
+                    } else {
+                        self.active = false
+                        self.coreQueue.async { AidecorePause() }
+                    }
                 }
             } catch {
                 NSLog("aide: core start failed: \(error)")
@@ -60,28 +74,31 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The app came to the front: the relay connection up, loopback port refreshed if re-bound, the world followed again.
+    /// The app came to the front: resume the core first, refresh the loopback port if re-bound, then activate views and Watch.
     func resume() {
-        active = true
+        wantActive = true
         guard started else { return }
         coreQueue.async { [weak self] in
             AidecoreResume()
             let newPort = AidecorePort()
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, self.wantActive else { return }
                 if newPort > 0 && newPort != self.corePort {
-                    self.corePort = newPort
                     self.watching?.cancel()
                     self.watching = nil
+                    self.api?.close()
+                    self.corePort = newPort
                     self.api = ConnectClient(port: newPort, token: self.coreToken)
                 }
-                if self.active { self.watch() }
+                self.active = true
+                self.watch()
             }
         }
     }
 
     /// The app went to the background: iOS suspends it soon after, so the core stops following the machines.
     func pause() {
+        wantActive = false
         active = false
         watching?.cancel()
         watching = nil
@@ -142,6 +159,37 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Signs a previously signed-out profile back in using its kept device key (or transitions to removed for Leave).
+    func signIn() async -> String? {
+        guard let api else { return startFailure }
+        do {
+            let _: Empty = try await api.unary("SignIn", Empty(), timeout: 60)
+            let s: GetStatusResponse = try await api.unary("GetStatus", Empty())
+            world.status = s
+            return nil
+        } catch let e as ApiError {
+            return humanError(e, forLogin: true)
+        } catch {
+            return humanError(ApiError(code: "unknown", message: ""), forLogin: true)
+        }
+    }
+
+    /// Switches to a fresh empty profile so the user can sign in to another account.
+    func addProfile() async -> String? {
+        guard let api else { return startFailure }
+        do {
+            let _: Empty = try await api.unary("AddProfile", Empty(), timeout: 30)
+            let s: GetStatusResponse = try await api.unary("GetStatus", Empty())
+            pendingWakeCode = nil
+            world = World(status: s, watched: true)
+            return nil
+        } catch let e as ApiError {
+            return humanError(e)
+        } catch {
+            return humanError(ApiError(code: "unknown", message: ""))
+        }
+    }
+
     /// Leaves a removed device or signs out of the current account so the user can sign in again.
     func leave() async -> String? {
         guard let api else { return startFailure }
@@ -149,6 +197,7 @@ final class AppModel: ObservableObject {
             let method = world.status.isRemoved ? "Leave" : "SignOut"
             let _: Empty = try await api.unary(method, Empty(), timeout: 30)
             let s: GetStatusResponse = try await api.unary("GetStatus", Empty())
+            pendingWakeCode = nil
             world = World(status: s, watched: true)
             return nil
         } catch let e as ApiError {
@@ -170,8 +219,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func approveWake(code: String) async -> String? {
-        await act { let _: SetWakeResponse = try await $0.unary("SetWake", SetWakeRequest(code: code)) }
+    func approveWake(code: String, keep: Bool = false) async -> Result<SetWakeResponse, StartFailure> {
+        guard let api else { return .failure(StartFailure(text: startFailure ?? "")) }
+        do {
+            let r: SetWakeResponse = try await api.unary("SetWake", SetWakeRequest(code: code, keep: keep), timeout: 60)
+            return .success(r)
+        } catch let e as ApiError {
+            return .failure(StartFailure(text: humanError(e)))
+        } catch {
+            return .failure(StartFailure(text: humanError(ApiError(code: "unknown", message: ""))))
+        }
     }
 }
 

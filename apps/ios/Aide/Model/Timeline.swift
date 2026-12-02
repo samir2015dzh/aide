@@ -22,6 +22,7 @@ struct Timeline {
     /// The question waiting for the owner (asked and not yet resolved).
     var question: FullQuestion? { questions.first }
     private var questions: [FullQuestion] = []
+    private var resolvedIds: Set<String> = []
     private var draft: (index: Int, text: String)?
     private var tools: [String: Int] = [:]
 
@@ -31,14 +32,18 @@ struct Timeline {
         draft = nil
     }
 
-    /// Syncs pending question state from the session snapshot (clears stale questions after daemon crash/restart).
-    mutating func syncPending(_ pending: Question?) {
+    /// Syncs pending question state from the session snapshot (clears stale questions after daemon crash/restart),
+    /// ignoring older snapshots whose seq lags behind events already applied from the live stream.
+    mutating func syncPending(_ pending: Question?, snapshotSeq: Int64? = nil) {
+        if let seq = snapshotSeq, seq > 0, seq < lastSeq { return }
         if pending == nil {
             questions.removeAll()
-        } else if let pid = pending?.questionId, !pid.isEmpty,
-                  let idx = questions.firstIndex(where: { $0.questionId == pid }), idx > 0 {
-            let q = questions.remove(at: idx)
-            questions.insert(q, at: 0)
+        } else if let pid = pending?.questionId, !pid.isEmpty {
+            if resolvedIds.contains(pid) { return }
+            if let idx = questions.firstIndex(where: { $0.questionId == pid }), idx > 0 {
+                let q = questions.remove(at: idx)
+                questions.insert(q, at: 0)
+            }
         }
     }
 
@@ -80,9 +85,11 @@ struct Timeline {
         } else if let m = e.messageReceived {
             items.append(.note(id: id, text: t("From \(m.fromName ?? "an agent"): ", "来自 \(m.fromName ?? "某个 agent")：") + (m.text ?? ""), bad: false))
         } else if let q = e.questionAsked?.question {
+            if let qid = q.questionId { resolvedIds.remove(qid) }
             questions.removeAll { $0.questionId == q.questionId }
             questions.append(q)
         } else if let r = e.questionResolved {
+            if let qid = r.questionId { resolvedIds.insert(qid) }
             questions.removeAll { $0.questionId == r.questionId }
         } else if let c = e.turnCompleted {
             finishDraft()

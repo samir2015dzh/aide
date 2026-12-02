@@ -26,6 +26,10 @@ final class ConnectClient {
         session = URLSession(configuration: c)
     }
 
+    func close() {
+        session.invalidateAndCancel()
+    }
+
     static let decoder = JSONDecoder()
     static let encoder: JSONEncoder = {
         let e = JSONEncoder()

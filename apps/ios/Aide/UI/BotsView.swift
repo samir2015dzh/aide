@@ -29,6 +29,7 @@ struct BotsView: View {
             .navigationDestination(for: String.self) { id in
                 DirectChatView(clientId: id, name: bots.first { $0.clientId == id }?.name ?? id,
                                mailable: bots.first { $0.clientId == id }?.mailable ?? true)
+                    .id(id)
             }
             .onAppear {
                 if let b = selectedBot, path.last != b { path = [b] }

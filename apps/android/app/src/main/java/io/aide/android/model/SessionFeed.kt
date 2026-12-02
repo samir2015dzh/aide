@@ -161,7 +161,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         }
         var backoff = 1000L
         while (isActive) {
-            model.foreground.first { it }
+            model.awaitForegroundActive()
             val api = model.api ?: return@launch
             draftStartMs = 0L
             draftBaseChars = 0

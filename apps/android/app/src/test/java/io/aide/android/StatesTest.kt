@@ -103,4 +103,13 @@ class StatesTest {
             Locale.setDefault(keep)
         }
     }
+
+    @Test fun failedSessionToneBeatsNeedsYou() {
+        val crashed = Session(sessionId = "c", status = SessionStatus.CRASHED)
+        val failedIdle = Session(sessionId = "f", status = SessionStatus.IDLE, progress = SessionProgress(lastFailure = Failure(kind = "FAILURE_KIND_QUOTA")))
+        val waiting = Session(sessionId = "w", status = SessionStatus.WAITING_INPUT)
+        assertEquals(io.aide.android.ui.Tone.Bad, io.aide.android.ui.sessionTone(crashed))
+        assertEquals(io.aide.android.ui.Tone.Bad, io.aide.android.ui.sessionTone(failedIdle))
+        assertEquals(io.aide.android.ui.Tone.Warn, io.aide.android.ui.sessionTone(waiting))
+    }
 }

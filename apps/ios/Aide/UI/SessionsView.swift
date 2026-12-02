@@ -29,7 +29,7 @@ struct SessionsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle(t("Sessions", "会话"))
-            .navigationDestination(for: String.self) { id in SessionView(sessionId: id) }
+            .navigationDestination(for: String.self) { id in SessionView(sessionId: id).id(id) }
             .onAppear {
                 if let s = selectedSession, path.last != s { path = [s] }
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The iPhone app (工单 #232 P2): the owner role runs in this process (the Go core), the pages talk to it on
 /// 127.0.0.1; in front it follows the owner's world, in the background iOS suspends it.
@@ -45,6 +46,14 @@ struct RootView: View {
     @State private var leaving = false
     @State private var leaveError: String?
 
+    private var canPresentWake: Bool {
+        model.started
+            && model.world.watched
+            && model.world.status.isInitialized
+            && !model.world.status.isSignedOut
+            && !model.world.status.isRemoved
+    }
+
     var body: some View {
         Group {
             if let why = model.startFailure {
@@ -55,8 +64,6 @@ struct RootView: View {
                 .padding(32)
             } else if !model.started || !model.world.watched {
                 ProgressView(t("Starting…", "正在启动…"))
-            } else if !model.world.status.isInitialized || model.world.status.isSignedOut {
-                LoginView()
             } else if model.world.status.isRemoved {
                 VStack(spacing: 16) {
                     Image(systemName: "person.crop.circle.badge.xmark").font(.largeTitle).foregroundStyle(Fluent.danger)
@@ -80,18 +87,73 @@ struct RootView: View {
                     .disabled(leaving)
                 }
                 .padding(32)
+            } else if model.world.status.isInitialized && model.world.status.isSignedOut {
+                SignedOutView(onReset: { session = nil; bot = nil })
+            } else if !model.world.status.isInitialized {
+                LoginView()
             } else if width == .regular {
                 PadRoot(section: $section, session: $session, bot: $bot)
             } else {
                 MainTabs(section: $section, session: $session, bot: $bot)
             }
         }
-        .sheet(isPresented: Binding(get: { model.pendingWakeCode != nil }, set: { if !$0 { model.pendingWakeCode = nil } })) {
+        .onChange(of: model.world.status) { st in
+            if !st.isInitialized || st.isSignedOut || st.isRemoved {
+                session = nil
+                bot = nil
+                model.pendingWakeCode = nil
+            }
+        }
+        .sheet(isPresented: Binding(get: { canPresentWake && model.pendingWakeCode != nil }, set: { if !$0 { model.pendingWakeCode = nil } })) {
             if let code = model.pendingWakeCode {
                 WakeLinkSheet(code: code)
                     .environmentObject(model)
             }
         }
+    }
+}
+
+/// Shown when the current profile is initialized but signed out: restores keys via SignIn or opens a fresh profile.
+struct SignedOutView: View {
+    @EnvironmentObject var model: AppModel
+    let onReset: () -> Void
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        let account = model.world.status.account ?? ""
+        VStack(spacing: 16) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark").font(.largeTitle).foregroundStyle(Fluent.accent)
+            Text(t("Signed out", "已退出登录")).font(.headline)
+            Text(account.isEmpty
+                 ? t("You signed out on this device. Sign in again to reconnect.", "你已在这台设备上退出登录，重新登录即可恢复连接。")
+                 : t("You signed out of \(account) on this device. Sign in again to reconnect.", "你已在这台设备上退出账号 \(account)，重新登录即可恢复连接。"))
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if let failure {
+                Text(failure).font(.footnote).foregroundStyle(Fluent.danger).multilineTextAlignment(.center)
+            }
+            Button {
+                Task {
+                    busy = true
+                    failure = await model.signIn()
+                    busy = false
+                }
+            } label: {
+                if busy { ProgressView() } else { Text(t("Sign in again", "重新登录")).bold() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy)
+            Button(t("Use another account…", "使用其他账号…")) {
+                Task {
+                    busy = true
+                    failure = await model.addProfile()
+                    if failure == nil { onReset() }
+                    busy = false
+                }
+            }
+            .disabled(busy)
+        }
+        .padding(32)
     }
 }
 
@@ -102,15 +164,85 @@ struct WakeLinkSheet: View {
     let code: String
     @State private var info: OpenWakeLinkResponse?
     @State private var failure: String?
+    @State private var check: WakeCheck?
+    @State private var saved = false
+    @State private var signingSecret: String?
+    @State private var copiedSecret = false
     @State private var busy = false
+
+    private func approve(keep: Bool) {
+        Task {
+            busy = true
+            failure = nil
+            switch await model.approveWake(code: code, keep: keep) {
+            case let .success(res):
+                check = res.check
+                saved = res.wake != nil || (res.check?.ok ?? false)
+                let secret = (res.signingSecret ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                signingSecret = secret.isEmpty ? nil : secret
+                if saved && signingSecret == nil && (res.check?.ok ?? false) {
+                    model.pendingWakeCode = nil
+                    dismiss()
+                }
+            case let .failure(f):
+                failure = f.text
+            }
+            busy = false
+        }
+    }
+
+    private func checkFailureText(_ c: WakeCheck) -> String {
+        if let reason = c.reason, !reason.isEmpty {
+            if let status = c.status, status > 0 { return "HTTP \(status) · \(reason)" }
+            return reason
+        }
+        if let status = c.status, status > 0 {
+            return t("The webhook answered HTTP \(status).", "Webhook 返回了 HTTP \(status)。")
+        }
+        return t("The test ring could not reach the webhook.", "试叫没能连上这个 Webhook。")
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let info {
+                if saved {
+                    Section {
+                        if check?.ok ?? false {
+                            Label(t("Doorbell is on and answered the test ring.", "门铃已开启，试叫已收到回应。"), systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(Fluent.success)
+                        } else {
+                            Label(t("Doorbell saved, though the test ring failed.", "门铃已保存，但试叫未通过。"), systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(Fluent.warning)
+                            if let check {
+                                Text(checkFailureText(check)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if let secret = signingSecret {
+                        Section(t("Signing secret (shown once)", "签名密钥（仅显示这一次）")) {
+                            Text(secret).font(.footnote.monospaced()).textSelection(.enabled)
+                            Button {
+                                UIPasteboard.general.string = secret
+                                copiedSecret = true
+                            } label: {
+                                Label(copiedSecret ? t("Copied", "已复制") : t("Copy signing secret", "复制签名密钥"), systemImage: copiedSecret ? "checkmark" : "doc.on.doc")
+                            }
+                        }
+                    }
+                    Section {
+                        Button {
+                            model.pendingWakeCode = nil
+                            dismiss()
+                        } label: {
+                            HStack { Spacer(); Text(t("Done", "完成")).bold(); Spacer() }
+                        }
+                    }
+                } else if let info {
                     Section(t("Doorbell request", "门铃请求")) {
                         if let name = info.name, !name.isEmpty { LabeledContent(t("Agent", "Agent"), value: name) }
                         if let url = info.url, !url.isEmpty { LabeledContent("URL", value: url) }
+                        if let hint = info.authorizationHint, !hint.isEmpty { LabeledContent(t("Key", "密钥"), value: hint) }
+                        if let shint = info.signingSecretHint, !shint.isEmpty { LabeledContent(t("Signing secret", "签名密钥"), value: shint) }
                         if let problems = info.problems, !problems.isEmpty {
                             ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
                                 Label(p.message ?? t("Invalid doorbell configuration", "门铃配置无效"), systemImage: "exclamationmark.triangle")
@@ -118,20 +250,23 @@ struct WakeLinkSheet: View {
                             }
                         }
                     }
+                    if let check, !(check.ok ?? false) {
+                        Section {
+                            Label(checkFailureText(check), systemImage: "exclamationmark.triangle").foregroundStyle(Fluent.danger)
+                            Button {
+                                approve(keep: true)
+                            } label: {
+                                HStack { Spacer(); if busy { ProgressView() } else { Text(t("Keep anyway", "仍要保留")) }; Spacer() }
+                            }
+                            .disabled(busy)
+                        }
+                    }
                     if let failure {
                         Section { Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(Fluent.danger) }
                     }
                     Section {
                         Button {
-                            Task {
-                                busy = true
-                                failure = await model.approveWake(code: code)
-                                busy = false
-                                if failure == nil {
-                                    model.pendingWakeCode = nil
-                                    dismiss()
-                                }
-                            }
+                            approve(keep: false)
                         } label: {
                             HStack { Spacer(); if busy { ProgressView() } else { Text(t("Approve", "批准")).bold() }; Spacer() }
                         }
@@ -153,6 +288,12 @@ struct WakeLinkSheet: View {
                 }
             }
             .task(id: code) {
+                info = nil
+                failure = nil
+                check = nil
+                saved = false
+                signingSecret = nil
+                copiedSecret = false
                 switch await model.openWakeLink(code: code) {
                 case let .success(r): info = r
                 case let .failure(f): failure = f.text

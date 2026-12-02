@@ -61,6 +61,7 @@ import io.aide.android.api.ReadAttachmentResponse
 import io.aide.android.model.ReplyPicture
 import io.aide.android.model.SentPictures
 import io.aide.android.model.sizeText
+import kotlinx.coroutines.launch
 
 // A session's pictures on the phone (工单 #156, #158): the thumbnails of what a message attached, from the machine
 // when sent from elsewhere; the pictures a reply shows, under it, each once; full screen over a blurred page on a tap.
@@ -79,7 +80,18 @@ private fun picture(sha: String, path: String): Fetched {
     val key = SentPictures.key(src?.sessionId.orEmpty(), sha, path)
     var got by remember(key) { mutableStateOf(SentPictures.of(key)?.let { Fetched(it, false) } ?: Fetched(null, src == null)) }
     LaunchedEffect(key, src) {
-        if (got.pic == null && src != null) got = SentPictures.fetch(src.sessionId, sha, path, src.read).let { Fetched(it, it == null) }
+        if (src == null) return@LaunchedEffect
+        val full = SentPictures.ofFull(key)
+        if (full != null) {
+            got = Fetched(full, false)
+            return@LaunchedEffect
+        }
+        val fetched = SentPictures.fetch(src.sessionId, sha, path, src.read)
+        if (fetched != null) {
+            got = Fetched(fetched, false)
+        } else if (got.pic == null) {
+            got = Fetched(null, true)
+        }
     }
     return got
 }
@@ -106,7 +118,10 @@ internal fun ReplyPictures(pictures: List<ReplyPicture>, modifier: Modifier = Mo
 
 @Composable
 private fun ReplyPictureView(p: ReplyPicture) {
-    val got = picture(p.kept?.sha256.orEmpty(), if (p.kept == null) p.path else "")
+    val src = LocalPictureSource.current
+    val sha = p.kept?.sha256.orEmpty()
+    val relPath = if (p.kept == null) p.path else ""
+    val got = picture(sha, relPath)
     val name = p.kept?.name?.ifEmpty { null } ?: p.path.substringAfterLast('/').substringAfterLast('\\')
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.Lg)
@@ -122,7 +137,10 @@ private fun ReplyPictureView(p: ReplyPicture) {
             else -> Box(Modifier.size(160.dp, 120.dp).clip(shape).background(aide.fill2))
         }
         if (p.alt.isNotEmpty()) Text(p.alt, fontSize = 11.sp, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
-        if (open && pic != null) Lightbox(pic, name, SentPictures.sizeOf(p.kept?.sha256 ?: ""), p.path) { open = false }
+        if (open && pic != null) {
+            val sizeKey = SentPictures.key(src?.sessionId.orEmpty(), sha, relPath)
+            Lightbox(pic, name, SentPictures.sizeOf(sizeKey), p.path) { open = false }
+        }
     }
 }
 
@@ -130,6 +148,7 @@ private fun ReplyPictureView(p: ReplyPicture) {
 @Composable
 internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, close: () -> Unit) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         LaunchedEffect(Unit) {
@@ -163,7 +182,10 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                         menu,
                         { menu = false },
                         listOfNotNull(
-                            MenuEntry(t("Save to Photos", "存储到相册")) { menu = false; savePicture(context, pic, name) },
+                            MenuEntry(t("Save to Photos", "存储到相册")) {
+                                menu = false
+                                scope.launch(kotlinx.coroutines.Dispatchers.IO) { savePicture(context, pic, name) }
+                            },
                             if (path.isNotEmpty()) MenuEntry(t("Copy path", "拷贝路径")) {
                                 menu = false
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("path", path))

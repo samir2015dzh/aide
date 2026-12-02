@@ -22,6 +22,13 @@ struct World: Equatable {
         let gone = (r.removedProjects ?? []).map { "\($0.machineId)/\($0.projectId)" }
         w.projects = Self.upsert(w.projects, r.projects ?? [], gone) { "\($0.machineId)/\($0.projectId)" }
         var sessions = (r.reset ?? false) ? [:] : w.sessions
+        if let goneMachines = r.removedMachineIds, !goneMachines.isEmpty {
+            let goneSet = Set(goneMachines)
+            sessions = sessions.filter { s in
+                guard let mid = s.value.machineId else { return true }
+                return !goneSet.contains(mid)
+            }
+        }
         for s in r.sessions ?? [] { sessions[s.sessionId] = s }
         for id in r.deletedSessionIds ?? [] { sessions[id] = nil }
         w.sessions = sessions

@@ -63,8 +63,11 @@ struct SessionProgress: Codable, Equatable {
     var phase: String?
     var lastMessageExcerpt: String?
     var currentTool: String?
+    var lastEventSeq: String?
     var pendingQuestion: Question?
     var lastFailure: Failure?
+
+    var lastSeqNumber: Int64 { lastEventSeq.flatMap(Int64.init) ?? 0 }
 }
 
 struct Session: Codable, Equatable, Identifiable {
@@ -315,7 +318,27 @@ struct OpenWakeLinkResponse: Codable {
     var name: String?
     var url: String?
     var authorizationHint: String?
+    var signingSecretHint: String?
     var problems: [WakeProblem]?
 }
-struct SetWakeRequest: Codable { let code: String }
-struct SetWakeResponse: Codable { var signingSecret: String? }
+struct WakeInfo: Codable, Equatable {
+    var name: String?
+    var url: String?
+    var state: String?
+}
+struct WakeCheck: Codable, Equatable {
+    var ok: Bool?
+    var status: Int?
+    var reason: String?
+    var step: String?
+    var target: String?
+}
+struct SetWakeRequest: Codable {
+    let code: String
+    var keep: Bool = false
+}
+struct SetWakeResponse: Codable {
+    var wake: WakeInfo?
+    var check: WakeCheck?
+    var signingSecret: String?
+}

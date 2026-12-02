@@ -293,9 +293,9 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
 
 /** The weight a session's state is said with. */
 fun sessionTone(s: Session): Tone = when {
+    io.aide.android.push.LiveNotices.failed(s) -> Tone.Bad
     needsYou(s) -> Tone.Warn
     isLive(s) -> Tone.Live
-    io.aide.android.push.LiveNotices.failed(s) -> Tone.Bad
     s.status == SessionStatus.IDLE && s.progress?.lastFailure?.kind == "FAILURE_KIND_INTERRUPTED" -> Tone.Quiet
     s.status == SessionStatus.IDLE -> Tone.Good
     else -> Tone.Quiet
@@ -308,9 +308,9 @@ fun sessionTone(s: Session): Tone = when {
 @Composable
 fun StatusDot(s: Session) {
     val color = when {
+        io.aide.android.push.LiveNotices.failed(s) -> aide.red
         needsYou(s) -> aide.orange
         isLive(s) -> aide.accent
-        io.aide.android.push.LiveNotices.failed(s) -> aide.red
         else -> aide.disabled
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current

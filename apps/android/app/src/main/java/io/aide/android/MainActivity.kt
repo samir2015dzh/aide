@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { AideTheme { Root(model) } }
-        handle(intent)
+        if (savedInstanceState == null) handle(intent)
         // A newer release, looked for at most once a day (update/Updater.kt); only a new version is said.
         model.updates.checkQuietly { r ->
             model.say(t("Aide ${r.version} is out: update it in Settings.", "Aide ${r.version} 已发布：可在「设置」里更新。"))
@@ -38,16 +38,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handle(intent)
     }
 
     /** A notification the app showed, tapped: what it is about; an agent's doorbell link (工单 #228): its approval. */
     private fun handle(intent: Intent?) {
-        val data = intent?.data
+        if (intent == null || intent.getBooleanExtra(EXTRA_HANDLED, false)) return
+        val data = intent.data
         if (data?.scheme == "aide" && data.host == "wake") {
+            intent.putExtra(EXTRA_HANDLED, true)
             data.getQueryParameter("code")?.takeIf { it.isNotEmpty() }?.let { model.openWake(code = it) }
             return
         }
-        Push.target(intent)?.let { model.open(it) }
+        Push.target(intent)?.let {
+            intent.putExtra(EXTRA_HANDLED, true)
+            model.open(it)
+        }
+    }
+
+    companion object {
+        private const val EXTRA_HANDLED = "io.aide.android.EXTRA_INTENT_HANDLED"
     }
 }

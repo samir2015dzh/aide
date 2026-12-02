@@ -65,7 +65,7 @@ struct NewTaskView: View {
         } else {
             NavigationStack(path: $path) {
                 formBody
-                    .navigationDestination(for: String.self) { SessionView(sessionId: $0) }
+                    .navigationDestination(for: String.self) { SessionView(sessionId: $0).id($0) }
             }
         }
     }

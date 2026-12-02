@@ -115,8 +115,10 @@ class AppModel(private val context: Context) {
     val updates = Updater(context, scope)
     /** The connection service holds the core up in the background. */
     private val _kept = MutableStateFlow(false)
-    /** The core follows the relay and the Watch runs: in front, or kept. */
+    /** The core follows the relay and the Watch runs: in front, or kept, AFTER Aidecore.resume() completes. */
     private val _active = MutableStateFlow(false)
+    val active = _active.asStateFlow()
+    private var wantActive = false
     private val _online = MutableStateFlow(false)
     /** The relay connection as the app shows it. */
     val link = combine(_active, _online, _world) { a, on, w -> link(a, on, w.status.relayConnected) }
@@ -162,8 +164,6 @@ class AppModel(private val context: Context) {
     private fun foreground() {
         _foreground.value = true
         follow()
-        _reconnectPulse.tryEmit(Unit)
-        flushOutbox()
     }
 
     private fun background() {
@@ -180,24 +180,27 @@ class AppModel(private val context: Context) {
     /** The core runs and the Watch follows it while the app is in front or kept; else both pause. */
     private fun follow() {
         if (api == null) return // not started: start() follows once it is
-        val wasActive = _active.value
-        val active = _foreground.value || _kept.value
-        _active.value = active
-        if (active) {
+        val want = _foreground.value || _kept.value
+        val wasWant = wantActive
+        wantActive = want
+        if (want) {
             scope.launch {
-                val rebound = withContext(coreCalls) {
+                withContext(coreCalls) {
                     Aidecore.resume()
                     val p = Aidecore.port()
                     if (p > 0L && p != apiPort && apiToken.isNotEmpty()) {
                         apiPort = p
                         api = LocalApi(p, apiToken)
-                        true
-                    } else false
+                    }
                 }
-                if (rebound) _reconnectPulse.tryEmit(Unit)
-                if (_active.value && watching?.isActive != true) watching = scope.launch { watch() }
+                if (!wantActive) return@launch
+                _active.value = true
+                _reconnectPulse.tryEmit(Unit)
+                flushOutbox()
+                if (watching?.isActive != true) watching = scope.launch { watch() }
             }
-        } else if (wasActive) {
+        } else if (wasWant || _active.value) {
+            _active.value = false
             watching?.cancel()
             watching = null
             scope.launch(coreCalls) { Aidecore.pause() }
@@ -312,30 +315,35 @@ class AppModel(private val context: Context) {
         c.show.forEach { Push.notify(context, show(it)) }
     }
 
-    /** Wi-Fi to cellular and back: the core connects again at once. */
+    /** Wi-Fi to cellular, offline recovery and back: the core connects again at once (serialized on coreCalls). */
     private fun watchNetwork() {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
-        var current: Network? = null
-        _online.value = cm.activeNetwork != null
+        var lastNetwork: Network? = cm.activeNetwork
+        var lostNetwork = lastNetwork == null
+        _online.value = lastNetwork != null
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (current != null && current != network) Aidecore.networkChanged()
-                current = network
+                val switchedOrRecovered = lostNetwork || (lastNetwork != null && lastNetwork != network)
+                lastNetwork = network
+                lostNetwork = false
                 _online.value = true
+                if (switchedOrRecovered) {
+                    scope.launch(coreCalls) { Aidecore.networkChanged() }
+                }
                 _reconnectPulse.tryEmit(Unit)
                 flushOutbox()
             }
 
             override fun onLost(network: Network) {
-                if (network == current) {
-                    current = null
+                if (network == lastNetwork) {
+                    lostNetwork = true
                     _online.value = false
                 }
             }
 
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                if (network == current) {
-                    Aidecore.pathChanged()
+                if (network == lastNetwork) {
+                    scope.launch(coreCalls) { Aidecore.pathChanged() }
                     _reconnectPulse.tryEmit(Unit)
                     flushOutbox()
                 }
@@ -452,6 +460,30 @@ class AppModel(private val context: Context) {
     /** Sets a new server up with the setup code it printed, keeping this account and password, and logs in to it. */
     suspend fun setUp(server: String, setupCode: String, account: String, password: String): String? = onboard {
         it.setup(server, setupCode.trim(), account.trim(), password, deviceLabel, devicePlatform)
+    }
+
+    /** Signs a previously signed-out profile back in using its kept device key (or transitions to removed). */
+    suspend fun signIn(): String? {
+        val api = api ?: return t("Aide’s core is not running.", "Aide 的核心没有运行。")
+        return try {
+            api.signIn()
+            refreshStatus()
+            null
+        } catch (e: ApiError) {
+            loginError(e)
+        }
+    }
+
+    /** Switches to a fresh empty profile so the user can sign in to another account. */
+    suspend fun addProfile(): String? {
+        val api = api ?: return t("Aide’s core is not running.", "Aide 的核心没有运行。")
+        return try {
+            api.addProfile()
+            refreshStatus()
+            null
+        } catch (e: ApiError) {
+            humanError(e)
+        }
     }
 
     private suspend fun onboard(call: suspend (LocalApi) -> Unit): String? {
@@ -777,7 +809,7 @@ class AppModel(private val context: Context) {
         val api = api!!
         val s = if (to != null) {
             if (to.status == io.aide.android.api.SessionStatus.ARCHIVED) api.archive(to.sessionId, false)
-            api.sendMessage(to.sessionId, text, files)
+            api.sendMessage(to.sessionId, text, files, clientMessageId = key)
         } else {
             api.startSession(machineId, p.projectId, agent, text, key, p.model, p.effort, p.mode, files)
         }
@@ -785,6 +817,11 @@ class AppModel(private val context: Context) {
         if (s == null) Result.failure(ApiError("internal", "")) else Result.success(s)
     } catch (e: Exception) {
         Result.failure(UserError(humanError(e)))
+    }
+
+    /** Suspends until both UI is in foreground and core loopback listener is active (after Aidecore.resume). */
+    suspend fun awaitForegroundActive() {
+        combine(foreground, active) { fg, act -> fg && act }.first { it }
     }
 
     /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */
@@ -835,12 +872,23 @@ class AppModel(private val context: Context) {
         scope.launch(outboxWrites) { runCatching { conversationsOwnerFile.writeText(owner) } }
     }
 
-    /** Forgets the queue and every conversation's cached events, in memory and on disk. */
+    /** Forgets the queue, cached events, and all per-account in-memory/pref caches on sign-out or account switch. */
     fun clearLocalConversations() {
         conversationsEpoch++
         outboxRetryJob?.cancel()
         _outbox.value = OutboxState()
         scheduleOutboxSave()
+        SentPictures.clear()
+        conversations.edit().clear().apply()
+        resendKeys.clear()
+        _doorbells.value = Doorbells()
+        doorbellsRetryAtMs = 0L
+        doorbellsDisabledVersion = ""
+        wakeTold.clear()
+        _personas.value = null
+        _personasError.value = null
+        _wakeOpen.value = null
+        _opening.value = null
         scope.launch(outboxWrites) { runCatching { sessionEventsDir.deleteRecursively() } }
     }
 
@@ -866,6 +914,10 @@ class AppModel(private val context: Context) {
 
     fun reconcileOutbox(sessionId: String, events: List<io.aide.android.api.SessionEvent>) {
         updateOutbox(OutboxCodec.reconcileWithEvents(_outbox.value, sessionId, events))
+    }
+
+    fun reconcileOutboxIdle(sessionId: String, idleAndEmpty: Boolean, error: String, graceMs: Long = 5000L) {
+        updateOutbox(OutboxCodec.degradeStaleSent(_outbox.value, sessionId, idleAndEmpty, error, graceMs))
     }
 
     fun flushOutbox(sessionId: String? = null) {

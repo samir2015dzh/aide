@@ -345,6 +345,21 @@ fun SessionPage(
                 val memoryOnly by model.outboxMemoryOnly.collectAsState()
                 val sid = s?.sessionId.orEmpty()
                 val queued = remember(outboxAll, sid) { if (sid.isEmpty()) emptyList() else OutboxCodec.forSession(outboxAll, sid) }
+                val machineOnline = s != null && world.machines.firstOrNull { it.machineId == s.machineId }?.let { it.online || it.local } == true
+                val caughtUp = s != null && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
+                val idleAndEmpty = machineOnline && caughtUp &&
+                    (s.status == SessionStatus.IDLE || s.status == SessionStatus.CRASHED || s.status == SessionStatus.ARCHIVED)
+                val oldestSentMs = remember(queued) {
+                    queued.filter { it.status == OutboxStatus.SENT }
+                        .minOfOrNull { runCatching { Instant.parse(it.updatedAt).toEpochMilli() }.getOrDefault(0L) }
+                }
+                LaunchedEffect(sid, idleAndEmpty, oldestSentMs) {
+                    if (sid.isEmpty() || !idleAndEmpty || oldestSentMs == null) return@LaunchedEffect
+                    val graceMs = 5000L
+                    val waitMs = (oldestSentMs + graceMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                    if (waitMs > 0L) delay(waitMs)
+                    model.reconcileOutboxIdle(sid, true, t("Not delivered", "未送达"), graceMs)
+                }
                 if (loading && items.isEmpty() && queued.isEmpty()) {
                     ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
                 } else {

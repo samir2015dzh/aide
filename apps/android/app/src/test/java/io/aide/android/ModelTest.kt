@@ -81,6 +81,30 @@ class WorldTest {
         assertEquals(setOf("s_b"), switched.sessions.keys)
     }
 
+    @Test fun removedMachineDropsSessionsOnResetAndIncremental() {
+        val st = GetStatusResponse(initialized = true, ownerId = "o_a", relayConnected = true)
+        val s1 = s("s_1", SessionStatus.IDLE, "2026-01-02T10:00:00Z").copy(machineId = "m_1")
+        val s2 = s("s_2", SessionStatus.IDLE, "2026-01-02T10:00:00Z").copy(machineId = "m_2")
+        val s3 = s("s_3", SessionStatus.IDLE, "2026-01-02T10:00:00Z").copy(machineId = "m_3")
+        var w = World().apply(WatchResponse(
+            reset = true,
+            status = st,
+            machines = listOf(Machine("m_1", "a", online = true), Machine("m_2", "b", online = true), Machine("m_3", "c", online = true)),
+            sessions = listOf(s1, s2, s3),
+        ))
+        // Incremental removedMachineIds drops m_1's session immediately.
+        w = w.apply(WatchResponse(removedMachineIds = listOf("m_1")))
+        assertEquals(setOf("s_2", "s_3"), w.sessions.keys)
+        // Authoritative reset without m_2 drops m_2's session while keeping offline m_3's session.
+        w = w.apply(WatchResponse(
+            reset = true,
+            status = st,
+            machines = listOf(Machine("m_3", "c", unreachable = "offline")),
+            sessions = emptyList(),
+        ))
+        assertEquals(setOf("s_3"), w.sessions.keys)
+    }
+
     @Test fun aLaterStateWins() {
         var w = World().apply(WatchResponse(sessions = listOf(s("x", SessionStatus.RUNNING, "2026-01-02T00:00:00.5Z"))))
         w = w.apply(WatchResponse(sessions = listOf(s("x", SessionStatus.IDLE, "2026-01-02T00:00:00.25Z")))) // older (shorter fraction)

@@ -66,6 +66,16 @@ class LocalApi(port: Long, token: String) {
         call<Empty, JsonElement>("Leave", Empty())
     }
 
+    /** Signs the current signed-out profile back in using its kept device key. */
+    suspend fun signIn() {
+        call<Empty, JsonElement>("SignIn", Empty(), timeoutSeconds = 60)
+    }
+
+    /** Switches to a fresh uninitialized profile so the user can log in to another account. */
+    suspend fun addProfile() {
+        call<Empty, JsonElement>("AddProfile", Empty())
+    }
+
     suspend fun listDSHSessions(): ListDSHSessionsResponse = call("ListDSHSessions", Empty(), timeoutSeconds = 60)
 
     /** The Claude desktop app's Claude Code sessions on the owner's machines (docs/claude-sessions.md). */

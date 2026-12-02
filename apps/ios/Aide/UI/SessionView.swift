@@ -54,11 +54,16 @@ struct SessionView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: session?.progress?.pendingQuestion) { q in
-            timeline.syncPending(q)
+            timeline.syncPending(q, snapshotSeq: session?.progress?.lastSeqNumber)
+        }
+        .onChange(of: session?.state) { st in
+            if st == SessionStatus.crashed || st == SessionStatus.idle || st == SessionStatus.archived {
+                timeline.syncPending(session?.progress?.pendingQuestion, snapshotSeq: session?.progress?.lastSeqNumber)
+            }
         }
         .task(id: "\(sessionId):\(model.active)") {
             guard model.active else { return }
-            timeline.syncPending(session?.progress?.pendingQuestion)
+            timeline.syncPending(session?.progress?.pendingQuestion, snapshotSeq: session?.progress?.lastSeqNumber)
             await follow()
         }
     }
@@ -132,15 +137,25 @@ struct SessionView: View {
 
     /// Follows the session's events while the page is open and app is active, from where it was.
     private func follow() async {
-        await model.markSeen(sessionId)
+        var seenTask: Task<Void, Never>? = Task { await model.markSeen(sessionId) }
+        defer { seenTask?.cancel() }
+        var seenSeq = max(timeline.lastSeq, session?.progress?.lastSeqNumber ?? 0)
         while !Task.isCancelled && model.active {
             guard let stream = model.events(sessionId, after: timeline.lastSeq) else { return }
             do {
                 for try await e in stream {
                     let prev = timeline.lastSeq
                     timeline.add(e)
-                    if timeline.lastSeq > prev && (e.turnCompleted != nil || e.agentMessage != nil || e.questionAsked != nil) {
-                        await model.markSeen(sessionId)
+                    failure = nil
+                    if timeline.lastSeq > prev,
+                       timeline.lastSeq > seenSeq,
+                       (e.turnCompleted != nil || e.agentMessage != nil || e.questionAsked != nil) {
+                        seenSeq = timeline.lastSeq
+                        seenTask?.cancel()
+                        seenTask = Task {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                            if !Task.isCancelled { await model.markSeen(sessionId) }
+                        }
                     }
                 }
                 if archived { return }
