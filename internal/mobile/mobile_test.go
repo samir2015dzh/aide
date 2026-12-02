@@ -64,4 +64,3 @@ func TestConcurrentPauseResumeAndClose(t *testing.T) {
 	c.Close()
 	c.Close() // idempotent
 }
-

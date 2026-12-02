@@ -179,7 +179,7 @@ test("adding a machine: its system, then the app or a command (Linux: the comman
   const how = sheet.getByRole("group", { name: "安装方式" });
   const viaApp = how.getByRole("button", { name: "安装应用" });
   const viaCommand = how.getByRole("button", { name: "终端命令" });
-  const install = `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | AIDE_ACCOUNT='${st.account}' sh -s -- ${st.relayUrl}`;
+  const install = `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | AIDE_ACCOUNT='${st.account}' sh -s -- '${st.relayUrl}'`;
 
   // A Mac, by default with the app: opened there, then logged in to this server with the account, as a machine only.
   await expect(sheet.getByRole("button", { name: "Mac", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -197,7 +197,7 @@ test("adding a machine: its system, then the app or a command (Linux: the comman
   // A Windows PC: the app, or install.ps1 in PowerShell.
   await sheet.getByRole("button", { name: "Windows" }).click();
   await expect(sheet).toContainText("PowerShell · 用你平时写代码的用户");
-  await expect(sheet).toContainText(`$env:AIDE_ACCOUNT='${st.account}'; & ([scriptblock]::Create((irm https://github.com/samir2015dzh/aide/releases/latest/download/install.ps1))) ${st.relayUrl}`);
+  await expect(sheet).toContainText(`$env:AIDE_ACCOUNT='${st.account}'; & ([scriptblock]::Create((irm https://github.com/samir2015dzh/aide/releases/latest/download/install.ps1))) '${st.relayUrl}'`);
   await snap(page, "sheet-add-machine-windows");
   await viaApp.click();
   await expect(sheet).toContainText("在那台电脑上打开github.com/samir2015dzh/aide/releases/latest");

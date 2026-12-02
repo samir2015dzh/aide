@@ -799,6 +799,14 @@ func (r *Registry) installBinary(ctx context.Context, entry Entry, target Binary
 // dir-3, …: what is there is left alone, since Windows removes neither a
 // running program's file nor its folder; Uninstall removes them all.
 func freshDir(dir string) (string, error) {
+	parent := filepath.Dir(filepath.Clean(dir))
+	if fi, err := os.Stat(parent); err == nil {
+		if !fi.IsDir() {
+			return "", fmt.Errorf("install parent %s is not a directory", parent)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
 	if _, err := os.Lstat(dir); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return dir, nil

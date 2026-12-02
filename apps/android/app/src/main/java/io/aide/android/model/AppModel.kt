@@ -118,6 +118,8 @@ class AppModel(private val context: Context) {
     /** The core follows the relay and the Watch runs: in front, or kept, AFTER Aidecore.resume() completes. */
     private val _active = MutableStateFlow(false)
     val active = _active.asStateFlow()
+    /** True while UI streams/pollers may talk to the local core: true before start() (unit tests), otherwise foreground AND after Aidecore.resume(). */
+    private val _canPoll = MutableStateFlow(true)
     private var wantActive = false
     private val _online = MutableStateFlow(false)
     /** The relay connection as the app shows it. */
@@ -128,6 +130,7 @@ class AppModel(private val context: Context) {
     private val coreCalls = Dispatchers.IO.limitedParallelism(1)
 
     fun start() {
+        _canPoll.value = false
         scope.launch {
             val (loaded, owner) = withContext(Dispatchers.IO) {
                 OutboxCodec.recoverOnBoot(OutboxCodec.load(outboxFile)) to
@@ -163,11 +166,13 @@ class AppModel(private val context: Context) {
 
     private fun foreground() {
         _foreground.value = true
+        if (_active.value) _canPoll.value = true
         follow()
     }
 
     private fun background() {
         _foreground.value = false
+        _canPoll.value = false
         follow()
     }
 
@@ -195,12 +200,14 @@ class AppModel(private val context: Context) {
                 }
                 if (!wantActive) return@launch
                 _active.value = true
+                _canPoll.value = _foreground.value
                 _reconnectPulse.tryEmit(Unit)
                 flushOutbox()
                 if (watching?.isActive != true) watching = scope.launch { watch() }
             }
         } else if (wasWant || _active.value) {
             _active.value = false
+            _canPoll.value = false
             watching?.cancel()
             watching = null
             scope.launch(coreCalls) { Aidecore.pause() }
@@ -819,9 +826,9 @@ class AppModel(private val context: Context) {
         Result.failure(UserError(humanError(e)))
     }
 
-    /** Suspends until both UI is in foreground and core loopback listener is active (after Aidecore.resume). */
+    /** Suspends until UI polling is allowed (in foreground and after Aidecore.resume() once started). */
     suspend fun awaitForegroundActive() {
-        combine(foreground, active) { fg, act -> fg && act }.first { it }
+        _canPoll.first { it }
     }
 
     /** The owner's next message in a session, from its page (工单 #91: with its files); null when it went, else why. */

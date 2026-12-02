@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -96,18 +97,22 @@ func TestAuditApplyEditsDynamicModeAndSanitizedEnv(t *testing.T) {
 	t.Setenv("AIDE_TOOLS_TOKEN", "secret-token-value")
 	t.Setenv("AIDE_TOOLS_SOCKET", "/tmp/secret.sock")
 	mode = "danger-full-access"
+	verifyCmd := `printf "tok=%s sock=%s" "$AIDE_TOOLS_TOKEN" "$AIDE_TOOLS_SOCKET"`
+	if runtime.GOOS == "windows" {
+		verifyCmd = `if defined AIDE_TOOLS_TOKEN (echo LEAK_TOK) else (if defined AIDE_TOOLS_SOCKET (echo LEAK_SOCK) else (echo tok= sock=))`
+	}
 	inEnv := ApplyEditsInput{
 		Edits: []FileEdit{{
 			Path:  "a.txt",
 			Hunks: []EditHunk{{Target: "hello", Replacement: "world"}},
 		}},
-		Verify: `printf "tok=%s sock=%s" "$AIDE_TOOLS_TOKEN" "$AIDE_TOOLS_SOCKET"`,
+		Verify: verifyCmd,
 	}
 	out, err := ApplyEdits(context.Background(), env, inEnv)
 	if err != nil {
 		t.Fatalf("ApplyEdits in danger-full-access failed: %v", err)
 	}
-	if strings.Contains(out, "secret-token-value") || strings.Contains(out, "/tmp/secret.sock") {
+	if strings.Contains(out, "secret-token-value") || strings.Contains(out, "/tmp/secret.sock") || strings.Contains(out, "LEAK_") {
 		t.Fatalf("verify child leaked AIDE_TOOLS_* env vars: %s", out)
 	}
 	if !strings.Contains(out, "tok= sock=") {

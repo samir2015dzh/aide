@@ -86,13 +86,14 @@ class ConnectClient(
         /** The error an end-of-stream message carries, if any. */
         fun endStreamError(payload: ByteArray): ApiError? {
             if (payload.isEmpty()) return null
-            val o = try {
-                json.parseToJsonElement(payload.decodeToString()) as? JsonObject
+            val el = try {
+                json.parseToJsonElement(payload.decodeToString())
             } catch (e: SerializationException) {
                 throw ApiError("internal", "unreadable end-of-stream payload: ${e.message}")
             } catch (e: IllegalArgumentException) {
                 throw ApiError("internal", "unreadable end-of-stream payload: ${e.message}")
-            } ?: return null
+            }
+            val o = el as? JsonObject ?: throw ApiError("internal", "unreadable end-of-stream payload")
             val e = o["error"] as? JsonObject ?: return null
             return errorOf(e)
         }

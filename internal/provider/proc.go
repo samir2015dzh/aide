@@ -276,7 +276,7 @@ func (p *Proc) Err() error {
 	defer p.errMu.Unlock()
 	return p.err
 }
-func (p *Proc) StderrTail() string    { return p.stderr.String() }
+func (p *Proc) StderrTail() string { return p.stderr.String() }
 
 // Diagnosis is what an agent's process is doing, for the report of a
 // stall: the programs still running under it, newest first (what it may

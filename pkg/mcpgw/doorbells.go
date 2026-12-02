@@ -813,15 +813,30 @@ func (g *Gateway) ring(key string) {
 	if err != nil || d == nil || d.Broken != "" {
 		return
 	}
+	covered := g.covered(ctx, d)
 	waiting := 0
-	for _, n := range g.covered(ctx, d) {
-		waiting += n
+	singleName := ""
+	distinctNames := 0
+	for n, cnt := range covered {
+		if cnt <= 0 {
+			continue
+		}
+		waiting += cnt
+		distinctNames++
+		if distinctNames == 1 {
+			singleName = n
+		}
 	}
 	if waiting == 0 {
 		g.quiet(key)
 		return
 	}
 	asName := d.Name
+	if asName == "" && distinctNames == 1 && singleName != "" {
+		if norm, err := identity.NormalizeName(singleName); err == nil {
+			asName = norm
+		}
+	}
 	body, _ := json.Marshal(ringBody{Type: "aide.message", As: asName, Waiting: waiting, Text: ringText(asName)})
 	status, err := g.deliver(ctx, d, body, 3)
 	g.rang(ctx, d, asName, status, err)

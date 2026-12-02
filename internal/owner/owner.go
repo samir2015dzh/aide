@@ -89,9 +89,9 @@ type Owner struct {
 	boundaryMu     sync.Mutex
 	boundarySent   [32]byte
 	boundaryRunCtx context.Context
-	removed      bool   // the relay no longer counts this device as the owner's
-	signedOut    bool   // SignOut: set up, but it neither connects nor signs
-	account      string // the account, as the center named it (display)
+	removed        bool   // the relay no longer counts this device as the owner's
+	signedOut      bool   // SignOut: set up, but it neither connects nor signs
+	account        string // the account, as the center named it (display)
 
 	localMachine *machine.Machine
 	// lastMachines: the machines as the relay last listed them, shown

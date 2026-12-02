@@ -405,4 +405,3 @@ func TestDeletePreservesSharedWorktreeAndRollbackUniqueTurnID(t *testing.T) {
 		t.Fatalf("Delete removed worktree shared with active forked session: %v", err)
 	}
 }
-

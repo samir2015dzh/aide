@@ -388,7 +388,8 @@ var cliLimits = sync.OnceValue(sessionstate.FromEnv)
 // eventView is an event as the contract shows it: common fields, then
 // the fields of its type.
 func eventView(e *sessionv1.SessionEvent) object {
-	turn, _ := strconv.Atoi(e.TurnId)
+	turnStr, _, _ := strings.Cut(e.TurnId, ".")
+	turn, _ := strconv.Atoi(turnStr)
 	o := object{{"seq", e.Seq}, {"ts", tsJSON(e.Ts)}, {"turn", turn}}
 	typed := func(t string, fs ...field) object { return append(append(o, field{"type", t}), fs...) }
 	switch k := e.Kind.(type) {

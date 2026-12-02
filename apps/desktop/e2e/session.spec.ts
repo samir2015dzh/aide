@@ -773,16 +773,27 @@ test("a conversation on a machine gone offline says why: one read before shows w
 test("a picture a reply shows is drawn in it once, kept by its turn, and opens large", async () => {
   const pngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const title = "回复里的截图";
-  const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt",
-    `shell node -e "require('fs').writeFileSync('screen.png',Buffer.from('${pngB64}','base64'))"\nsay 截图在这 ![界面](screen.png) 再看一次 ![同一张](screen.png) 网上的 ![外链](https://example.com/x.png)`, "-o", "json"));
+  const tmpVar = onWindows ? "TEMP" : "TMPDIR";
+  const started = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", title, "--prompt", `env ${tmpVar}`, "-o", "json"));
   const id = started.session.session_id;
-  await expect.poll(async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.status).toBe("idle");
-  // Delete the original file in the session workspace to verify the pinned copy in turn 1 survives deletion.
-  await cli("session", "send", id, "--message", `shell node -e "require('fs').rmSync('screen.png',{force:true})"\nsay 已删原图`);
+  let sessionTmp = "";
   await expect.poll(async () => {
     const s = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
-    return s.status === "idle" && s.result === "已删原图";
+    if (s.status !== "idle") return false;
+    const m = /^env:\s*(?:TEMP|TMPDIR)=(.+)$/.exec((s.result ?? "").trim());
+    if (!m) return false;
+    sessionTmp = m[1].trim();
+    return sessionTmp.length > 0;
   }).toBe(true);
+  const shotFile = path.join(sessionTmp, "screen.png");
+  const shot = shotFile.split(path.sep).join("/");
+  fs.writeFileSync(shotFile, Buffer.from(pngB64, "base64"));
+  await cli("session", "send", id, "--message", `say 截图在这 ![界面](${shot}) 再看一次 ![同一张](${shot}) 网上的 ![外链](https://example.com/x.png)`);
+  await expect.poll(async () => {
+    const s = JSON.parse(await cli("session", "get", id, "-o", "json")).session;
+    return s.status === "idle" && (s.result ?? "").includes("截图在这");
+  }).toBe(true);
+  fs.rmSync(shotFile, { force: true });
   const { app, page } = await launch();
   try {
     await open(page, title);

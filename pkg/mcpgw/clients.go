@@ -367,9 +367,9 @@ func isSafeTransport(c *http.Client) bool {
 }
 
 var (
-	cgnat          = netip.MustParsePrefix("100.64.0.0/10")
-	nat64WellKnown = netip.MustParsePrefix("64:ff9b::/96")
-	nat64Local     = netip.MustParsePrefix("64:ff9b:1::/48")
+	cgnat           = netip.MustParsePrefix("100.64.0.0/10")
+	nat64WellKnown  = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local      = netip.MustParsePrefix("64:ff9b:1::/48")
 	nonPublicBlocks = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
 		netip.MustParsePrefix("192.0.0.0/24"),
