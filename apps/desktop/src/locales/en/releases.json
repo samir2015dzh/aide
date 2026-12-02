@@ -1,4 +1,19 @@
 {
+  "0.2.25": {
+      "improvements": [
+          "Aide is now on the Mac: the desktop app ships for Apple silicon and Intel (macOS 13 or later), with the same machines, sessions and coding agents as on Windows. Until an Apple developer account is in place it is signed ad hoc, and it updates itself from these releases just like the Windows app.",
+          "First iPhone app: follow your machines and sessions, answer your agents' questions, dispatch work and chat with your personal agents. This release carries an unsigned IPA — sign it with your own certificate to install (no App Store or TestFlight for now). The same app runs on iPad with a split-view layout and hardware-keyboard shortcuts.",
+          "First HarmonyOS app: the whole client protocol stack was rewritten natively in ArkTS, with login, sessions, dispatch, machines and Bot chat. There is no ready-made package in this release — building the HAP needs a Huawei developer account, so for now you build and sign it yourself in DevEco Studio.",
+          "Wake your agents by doorbell: an agent can register a webhook endpoint with its own key, and registrations appear under 'Needs you' on desktop and Android for one-tap approval. A doorbell that stops working says which step is stuck, in plain words.",
+          "Every coding agent can have a default workspace, per machine and agent: dispatch without naming a workspace and the task lands in the default, instead of failing or picking one at random. The dispatch screen shows which workspace a task will land in.",
+          "Failed messages can be resent where they sit, and a message that reached nobody can be deleted after a confirmation; failure reasons are written in plain language instead of raw error text."
+      ],
+      "fixes": [
+          "A deep security and stability pass: four full-codebase audit rounds fixed 155 issues — trust-chain and certificate checks, relay revocations, workspace and attachment bounds, sandbox gates and the TLS stack — each fix with regression tests.",
+          "A reconnected agent's rooms now follow its new identity instead of pointing at the old one, and unread counts stay right after messages are deleted.",
+          "DSH sessions show the real DSH version instead of the handshake placeholder, and the DSH model picker lists one model per row, with thinking level as its own control."
+      ]
+  },
   "0.2.24": {
       "improvements": [
           "Agent-level auto warm-up (Claude, Antigravity, Codex): leave it on in Agent settings and a tiny conversation opens the new window the moment the 5-hour or weekly quota refreshes; daily scheduled times work too. Every warm-up lands in the session ledger, so its cost stays visible.",
