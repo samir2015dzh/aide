@@ -43,7 +43,8 @@ function build() {
 
 /** Past the first run: the main window's commands work (opening it when it is closed). */
 function ready(): boolean {
-  return currentMenuState().main || world.status?.initialized === true || world.status?.machineOnly === true;
+  const st = world.status;
+  return currentMenuState().main || ((st?.initialized === true || st?.machineOnly === true) && !st?.signedOut && !st?.removed);
 }
 
 function template(): MenuItemConstructorOptions[] {

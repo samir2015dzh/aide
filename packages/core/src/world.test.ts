@@ -87,6 +87,17 @@ describe("following Watch", () => {
       sessions: [live],
     }));
     expect(w.sessions.map((s) => s.sessionId).sort()).toEqual(["s_live", "s_off"]);
+    // When m_b is removed from machines (no longer offline, gone completely), its sessions are dropped on reset too.
+    w = applyWatch(w, msg({
+      reset: true,
+      status: st,
+      machines: [machine("m_a", "mac")],
+      sessions: [live],
+    }));
+    expect(w.sessions.map((s) => s.sessionId)).toEqual(["s_live"]);
+    // Incremental removedMachineIds also prunes sessions of that machine.
+    w = applyWatch(w, msg({ removedMachineIds: ["m_a"] }));
+    expect(w.sessions).toEqual([]);
   });
 
   test("a session on a machine that cannot be read has no known state", () => {

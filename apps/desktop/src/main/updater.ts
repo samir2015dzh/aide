@@ -180,10 +180,9 @@ export async function check() {
     const res = await net.fetch(feedURL, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!res.ok && res.status !== 404) throw new Error(`${feedURL}: HTTP ${res.status}`);
     const body = res.status === 404 ? "" : await res.text();
-    if (body && platform.token === "win") await verifyFeed(body);
+    if (body && (platform.token === "win" || platform.token === "mac")) await verifyFeed(body);
     const feed = body ? JSON.parse(body) : { currentRelease: "" };
     if (typeof feed.currentRelease !== "string") throw new Error("Invalid update feed: currentRelease is missing");
-    if (body && platform.token === "mac" && feed.signed === false) await verifyFeed(body);
     if (platform.token === "win") windowsPackage = feed.package;
     const zip: unknown = feed.releases?.[0]?.updateTo?.url;
     macDiskImage = platform.token === "mac" && feed.signed === false ? safeMacDiskImage(zip) : undefined;
@@ -234,13 +233,19 @@ async function downloadPackage(): Promise<string> {
   const dir = path.join(app.getPath("userData"), "update");
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  const res = await net.fetch(p.url, { cache: "no-store" });
+  const pkgPath = path.join(dir, name);
+  const res = await net.fetch(p.url, { cache: "no-store", signal: AbortSignal.timeout(10 * 60_000) });
   if (!res.ok || !res.body) throw new Error(`${p.url}: HTTP ${res.status}`);
   const hash = createHash("sha256");
   const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
   body.on("data", (chunk: Buffer) => hash.update(chunk));
-  await pipeline(body, fs.createWriteStream(path.join(dir, name)));
-  if (hash.digest("hex") !== p.sha256) throw new Error(`${p.url}: not the package the feed names`);
+  try {
+    await pipeline(body, fs.createWriteStream(pkgPath));
+    if (hash.digest("hex") !== p.sha256) throw new Error(`${p.url}: not the package the feed names`);
+  } catch (e) {
+    fs.rmSync(pkgPath, { force: true });
+    throw e;
+  }
   fs.writeFileSync(path.join(dir, "RELEASES"), p.releases);
   return dir;
 }

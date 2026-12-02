@@ -12,10 +12,16 @@ import { ErrorLine, Working, useAction } from "./common";
 
 const key = (p: Project) => `${p.machineId}/${p.projectId}`;
 
-/** The coding agents ready on some machine. */
+const knownAgentOrder = new Map<string, number>(codingAgentIds.map((id, i) => [id, i]));
+
+function sortAgents(ids: Iterable<string>): string[] {
+  return [...new Set(ids)].sort((a, b) => (knownAgentOrder.get(a) ?? 1e9) - (knownAgentOrder.get(b) ?? 1e9) || a.localeCompare(b));
+}
+
+/** The coding agents ready on some machine (including custom ACP agents). */
 function readyAgents(st: Store): string[] {
-  const ready = new Set(st.machines.flatMap((m) => (m.status?.agents ?? []).filter((a) => a.available).map((a) => a.name)));
-  return codingAgentIds.filter((a) => ready.has(a));
+  const ready = st.machines.flatMap((m) => (m.status?.agents ?? []).filter((a) => a.available).map((a) => a.name));
+  return sortAgents(ready);
 }
 
 /** A new agent's scope: every project on this Mac, and every coding agent, including ones installed later. */
@@ -27,7 +33,17 @@ export function newScope(st: Store): ScopeChoice {
 function projectsText(st: Store, s: ScopeChoice): string {
   if (s.allProjects) return i18n.t("sheets:scope.allProjects");
   const picked = st.projects.filter((p) => s.projects.has(key(p)));
-  if (!picked.length) return i18n.t("sheets:scope.none");
+  if (!picked.length) {
+    const unloaded = [...(s.unloadedProjects ?? [])];
+    if (unloaded.length) {
+      return unloaded.length <= 3 ? unloaded.join(i18n.t("sheets:scope.separator")) : i18n.t("sheets:scope.projectCount", { count: unloaded.length });
+    }
+    const unloadedM = [...(s.unloadedMachines ?? [])];
+    if (unloadedM.length) {
+      return unloadedM.map((id) => machineName(st, id)).join(i18n.t("sheets:scope.separator"));
+    }
+    return i18n.t("sheets:scope.none");
+  }
   const names = picked.length <= 3 ? picked.map((p) => p.projectId).join(i18n.t("sheets:scope.separator")) : i18n.t("sheets:scope.projectCount", { count: picked.length });
   const machines = new Set(picked.map((p) => p.machineId));
   return machines.size === 1 ? i18n.t("sheets:scope.onMachine", { machine: machineName(st, picked[0].machineId), names }) : names;
@@ -52,8 +68,8 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
     if (!n.delete(k)) n.add(k);
     return n;
   };
-  const agents = codingAgentIds.filter((a) => readyAgents(st).includes(a) || scope.agents.has(a));
-  const picked = codingAgentIds.filter((a) => scope.agents.has(a));
+  const agents = sortAgents([...readyAgents(st), ...scope.agents]);
+  const picked = sortAgents(scope.agents);
   const row = (id: "p" | "a", k: string, v: string, opts: ReactNode) => (
     <div className="srow2" role="group" aria-label={k}>
       <div className="top">
@@ -122,7 +138,7 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
           </div>
         </div>
       </div>
-      {!scope.allProjects && !scope.projects.size && <p className="sheet-note warn">{t("scope.needProject")}</p>}
+      {!scope.allProjects && !scope.projects.size && !(scope.unloadedMachines?.size || scope.unloadedProjects?.size) && <p className="sheet-note warn">{t("scope.needProject")}</p>}
       {!scope.allAgents && !scope.agents.size && <p className="sheet-note warn">{t("scope.needAgent")}</p>}
     </>
   );
@@ -187,11 +203,13 @@ export function AgentScopeSheet({ machineId, agent }: { machineId: string; agent
   const close = () => st.set({ sheet: null });
   const name = codingAgentTitle(agent);
   const only = (p: Project) => p.agents.length === 1 && p.agents[0] === agent;
+  const machineAgents = st.machines.find((m) => m.machineId === machineId)?.status?.agents.map((a) => a.name) ?? [];
+  const allMachineAgents = sortAgents([...codingAgentIds, ...machineAgents]);
   const save = async () => {
     const changed = projects.filter((p) => on.has(key(p)) !== mayUse(p));
     const done = await act.go(async () => {
       for (const p of changed) {
-        const agents = on.has(key(p)) ? [...p.agents, agent] : (p.agents.length > 0 ? p.agents : codingAgentIds).filter((x) => x !== agent);
+        const agents = on.has(key(p)) ? [...p.agents, agent] : (p.agents.length > 0 ? p.agents : allMachineAgents).filter((x) => x !== agent);
         await local.addProject({ machineId, projectId: p.projectId, path: p.path, workspace: p.workspace, defaultBaseRef: p.workspace === Workspace.IN_PLACE ? "" : p.defaultBaseRef, description: p.description, agents });
       }
     });

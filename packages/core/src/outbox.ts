@@ -362,6 +362,39 @@ export function reconcileOutboxWithEvents(state: OutboxState, sessionId: string,
 }
 
 /**
+ * Transitions stale "sent" outbox markers to "failed" when the session is already idle/archived
+ * with zero queued follow-ups on the machine and the message never appeared in the transcript
+ * (e.g. an interrupted/failed turn or daemon restart discarded pending follow-ups).
+ */
+export function degradeStaleSentOutbox(
+  state: OutboxState,
+  sessionId: string,
+  idleAndEmpty: boolean,
+  error: string,
+  graceMs = 5000,
+  nowMs = Date.now(),
+): OutboxState {
+  if (!idleAndEmpty) return state;
+  let changed = false;
+  const nowIso = new Date(nowMs).toISOString();
+  const items = state.items.map((it) => {
+    if (it.sessionId !== sessionId || it.status !== "sent") return it;
+    const sentAt = Date.parse(it.updatedAt);
+    if (!Number.isNaN(sentAt) && nowMs - sentAt < graceMs) return it;
+    changed = true;
+    const lostFiles = it.attachments.length > 0 && it.attachments.some((a) => a.dataBase64 === "");
+    return {
+      ...it,
+      status: "failed" as const,
+      error,
+      updatedAt: nowIso,
+      ...(lostFiles ? { attachmentsLost: true } : {}),
+    };
+  });
+  return changed ? { ...state, items } : state;
+}
+
+/**
  * Merges incoming session events into the existing ordered list, strictly
  * deduplicating by non-zero server sequence number (`seq`) and maintaining
  * ascending `seq` order. Used on reconnect catch-up so overlapping chunks

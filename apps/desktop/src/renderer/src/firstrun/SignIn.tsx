@@ -416,6 +416,59 @@ export function Upgrade({ relay, cancel }: { relay: string; cancel: () => void }
 }
 
 /**
+ * This profile was signed out on this computer while keeping its keys:
+ * SignIn picks them back up (or discovers the device was removed, for Leave),
+ * and AddProfile opens a fresh profile to log in to another account.
+ */
+export function SignedOut() {
+  const { t } = useTranslation("firstrun");
+  const st = useStore();
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const account = st.status?.account ?? "";
+  const signIn = async () => {
+    setBusy(true);
+    try {
+      await local.signIn({});
+      await st.refresh();
+    } catch (e) {
+      setTrouble(troubleOf(t, e, t("authorize.failed")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const useAnother = async () => {
+    setBusy(true);
+    try {
+      await local.addProfile({});
+      setProgress(null);
+      await st.refresh();
+    } catch (e) {
+      setTrouble(troubleOf(t, e, t("authorize.failed")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Frame sheet={trouble && <TroubleSheet trouble={trouble} close={() => setTrouble(null)} />}>
+      <div className="status">
+        <Icon name="devices" className="ob-big-ic" />
+        <h2 className="ob-h">{t("signedOut.title")}</h2>
+        <p className="ob-p">{account ? t("signedOut.bodyAccount", { account }) : t("signedOut.body")}</p>
+        <button className="btn primary lg" disabled={busy} onClick={() => void signIn()}>
+          {busy ? t("authorize.settingUp") : t("signedOut.signIn")}
+        </button>
+        <div className="center-line">
+          <button className="link" disabled={busy} onClick={() => void useAnother()}>
+            {t("signedOut.otherAccount")}
+          </button>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/**
  * This computer is no longer one of the owner's devices: another signed it
  * out, or the account started over. Or, a machine only, its owner
  * removed it.

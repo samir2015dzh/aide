@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { SessionStatus, type Session } from "@aide/proto/session";
 import type { Machine } from "@aide/proto/local";
 import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/proto/machine";
-import { RoomTimeline, SidebarRooms } from "./Rooms";
+import { oneShadowEach, RoomTimeline, SidebarRooms } from "./Rooms";
 import {
   allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, roster, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
   type Bot, type ConvParams, type Roster, withCatalogModels,
@@ -42,9 +42,22 @@ import { freshModels } from "../agents";
 
 // The owner's contacts (docs/personas.md), read once for every bot page and the roster, again when one changes.
 let personaCache: Persona[] = [];
+let personaGen = 0;
 const personaSubs = new Set<() => void>();
 function loadPersonas() {
-  local.listPersonas({}).then((r) => ((personaCache = r.personas), personaSubs.forEach((f) => f())), () => {});
+  const g = personaGen;
+  local.listPersonas({}).then((r) => {
+    if (g !== personaGen) return;
+    personaCache = r.personas;
+    personaSubs.forEach((f) => f());
+  }, () => {});
+}
+
+/** Forgets cached personas (signing out, switching accounts). */
+export function clearPersonaCache() {
+  personaGen++;
+  personaCache = [];
+  personaSubs.forEach((f) => f());
 }
 
 export function usePersonas(): Persona[] {
@@ -596,7 +609,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       let to: Session | undefined;
       if (current && !fresh && !opts.withContextOf) {
         if (current.status === SessionStatus.ARCHIVED) await local.unarchiveSession({ sessionId: current.sessionId }); // rule 6
-        to = (await local.sendMessage({ sessionId: current.sessionId, text: body, attachments })).session;
+        to = (await local.sendMessage({ sessionId: current.sessionId, text: body, attachments, clientMessageId: key })).session;
         setState({ kind: "done", text: t("composer.sentIn", { title: displayTitle(current) }) });
       } else {
         const prompt = opts.withContextOf ? withContext(opts.withContextOf, displayTitle(opts.withContextOf), body) : body;
@@ -965,14 +978,15 @@ function DirectChat({ b }: { b: Bot }) {
     [st.machines, clientId],
   );
   // Read-only agent-to-agent shadow conversations involving this bot (工单 #124).
-  const peerShadows = useMemo(
-    () =>
+  const peerShadows = useMemo(() => {
+    const online = new Set(st.machines.filter((m) => m.online || m.local).map((m) => m.machineId));
+    return oneShadowEach(
       st.machines
         .flatMap((m) => m.status?.rooms ?? [])
-        .filter((r) => r.shadow && r.members.some((mem) => mem.botKey === b.key))
-        .sort((x, y) => Number(y.updatedAt?.seconds ?? 0n) - Number(x.updatedAt?.seconds ?? 0n)),
-    [st.machines, b.key],
-  );
+        .filter((r) => r.shadow && r.members.some((mem) => mem.botKey === b.key)),
+      online,
+    ).sort((x, y) => Number(y.updatedAt?.seconds ?? 0n) - Number(x.updatedAt?.seconds ?? 0n));
+  }, [st.machines, b.key]);
   // Archived, brought back or deleted here (工单 #202): so at once, until the machines' status says so too.
   const [put, setPut] = useState<Record<string, "archived" | "open" | "deleted">>({});
   const directRooms = useMemo(
@@ -995,22 +1009,34 @@ function DirectChat({ b }: { b: Bot }) {
   useEffect(() => {
     if (!listOpen) setListNote(null);
   }, [listOpen]);
+  const resendKeys = useRef(new Map<string, string>());
+  const mutVersion = useRef(0);
+  const activeRoomId = useRef("");
+  activeRoomId.current = room?.roomId ?? "";
   // Where the page opens: the conversation with news last, not archived, of all the owner's machines' — the phone's
   // too (工单 #202: the same on both).
-  const openNewest = () =>
-    local.openDirectRoom({ clientId }).then((r) => {
+  const openNewest = () => {
+    mutVersion.current++;
+    return local.openDirectRoom({ clientId }).then((r) => {
       if (!r.room) return;
+      mutVersion.current++;
       setRoom(r.room);
       setFresh(undefined);
       setMsgs([]);
       setLight(r.room.mode === RoomMode.LIGHT);
       setError("");
     }, (e) => setError(errorText(e)));
+  };
   useEffect(() => {
     let gone = false;
+    mutVersion.current++;
+    resendKeys.current.clear();
     local.openDirectRoom({ clientId }).then((r) => {
       if (gone || !r.room) return;
+      mutVersion.current++;
       setRoom(r.room);
+      setFresh(undefined);
+      setMsgs([]);
       setLight(r.room.mode === RoomMode.LIGHT);
       setError("");
     }, (e) => !gone && setError(errorText(e)));
@@ -1020,7 +1046,17 @@ function DirectChat({ b }: { b: Bot }) {
   useEffect(() => {
     if (!room) return;
     let gone = false;
-    const read = () => local.listRoomMessages({ machineId: room.hostMachineId, roomId: room.roomId, limit: 200 }).then((r) => !gone && (setMsgs(r.messages), setFresh(r.room)), () => {});
+    const rid = room.roomId;
+    const hostId = room.hostMachineId;
+    const read = () => {
+      const v = mutVersion.current;
+      return local.listRoomMessages({ machineId: hostId, roomId: rid, limit: 200 }).then((r) => {
+        if (gone || mutVersion.current !== v || activeRoomId.current !== rid) return;
+        if (r.room && r.room.roomId !== rid) return;
+        setMsgs(r.messages);
+        setFresh(r.room);
+      }, () => {});
+    };
     read();
     const every = setInterval(read, 3000);
     return () => ((gone = true), clearInterval(every));
@@ -1028,6 +1064,7 @@ function DirectChat({ b }: { b: Bot }) {
   const startNewChat = async () => {
     if (creating) return;
     setCreating(true);
+    mutVersion.current++;
     try {
       const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const created = await local.createRoom({
@@ -1036,6 +1073,7 @@ function DirectChat({ b }: { b: Bot }) {
         mode: light ? RoomMode.LIGHT : RoomMode.MANUAL,
         maxRounds: 0,
       });
+      mutVersion.current++;
       setRoom(created);
       setFresh(created);
       setMsgs([]);
@@ -1052,6 +1090,7 @@ function DirectChat({ b }: { b: Bot }) {
     const was = light;
     setLight(nextLight);
     if (room) {
+      mutVersion.current++;
       // Not switched: why is said by the composer, and the mode shown goes back (审计 I).
       local.updateRoom({ machineId: room.hostMachineId, room: { roomId: room.roomId, mode: nextLight ? RoomMode.LIGHT : RoomMode.MANUAL } }).then(setRoom, (e) => {
         setLight(was);
@@ -1062,8 +1101,10 @@ function DirectChat({ b }: { b: Bot }) {
   const send = async () => {
     if (!room || !text.trim() || state.kind === "sending") return;
     setState({ kind: "sending" });
+    mutVersion.current++;
     try {
       const m = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text, idempotencyKey: key, lightChat: light });
+      mutVersion.current++;
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId))); // written in, it is back (the host unarchives it, 工单 #202)
       setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
       setText("");
@@ -1075,7 +1116,6 @@ function DirectChat({ b }: { b: Bot }) {
   };
   // A message that reached nobody, sent again in its place (工单 #233; #139 P02 posted a copy and left it failed for good):
   // the same message comes back at the end, delivered or failed anew in words.
-  const resendKeys = useRef(new Map<string, string>());
   const resend = async (m: RoomMessage) => {
     if (!room || state.kind === "sending") return;
     setState({ kind: "sending" });
@@ -1085,9 +1125,11 @@ function DirectChat({ b }: { b: Bot }) {
       rk = crypto.randomUUID();
       resendKeys.current.set(rkKey, rk);
     }
+    mutVersion.current++;
     try {
       const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: rk, lightChat: m.lightChat, resendOf: m.messageId });
       resendKeys.current.delete(rkKey);
+      mutVersion.current++;
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId)));
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });
@@ -1104,7 +1146,13 @@ function DirectChat({ b }: { b: Bot }) {
         title: t("rooms.deleteMsgTitle"),
         message: t("rooms.deleteMsgMessage"),
         button: t("rooms.deleteMsg"),
-        run: () => local.deleteRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, messageId: m.messageId }).then(() => setMsgs((x) => x.filter((y) => y.messageId !== m.messageId))),
+        run: () => {
+          mutVersion.current++;
+          return local.deleteRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, messageId: m.messageId }).then(() => {
+            mutVersion.current++;
+            setMsgs((x) => x.filter((y) => y.messageId !== m.messageId));
+          });
+        },
       },
     });
   };
@@ -1114,6 +1162,7 @@ function DirectChat({ b }: { b: Bot }) {
   const convWhen = (r: Room) => listTime(new Date(Number(r.updatedAt?.seconds ?? 0n) * 1000), now);
   const pick = (r: Room, close = true) => {
     if (r.roomId !== activeRoom?.roomId) {
+      mutVersion.current++;
       setRoom(r);
       setFresh(r);
       setMsgs([]);

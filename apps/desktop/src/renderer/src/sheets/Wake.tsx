@@ -140,7 +140,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
       // omit code/requestId so no older relay can forward the agent's sealed credentials to the new URL.
       const replacedURL = !asGiven && !!req?.url && url.trim() !== req.url;
       const to =
-        replacedURL && req.clientId
+        replacedURL && req?.clientId
           ? { clientId: req.clientId, name: req.name }
           : sheet.code
             ? { code: sheet.code }
@@ -203,9 +203,10 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
         <div className="wk-lab">{t("wake.recent")}</div>
         <div className="wk-kv" role="list" aria-label={t("wake.recent")}>
           {wake.recent.length ? (
-            wake.recent.map((r, i) => (
-              <div role="listitem" key={i}><span>{agoText(dateOf(r.at)!, now)}</span><b>{ringText(r, wake.name)}</b></div>
-            ))
+            wake.recent.map((r, i) => {
+              const at = dateOf(r.at);
+              return <div role="listitem" key={i}><span>{at ? agoText(at, now) : ""}</span><b>{ringText(r, wake.name)}</b></div>;
+            })
           ) : (
             <div role="listitem"><span>{t("wake.never")}</span></div>
           )}

@@ -59,4 +59,16 @@ describe("scope", () => {
     expect(scopeSpec({ ...s, allAgents: true }).agents).toEqual(["*"]);
     expect(scopeComplete({ ...s, allAgents: true, agents: new Set() })).toBe(true);
   });
+
+  test("preserves offline machines and unloaded project IDs when editing/renewing a grant", () => {
+    const c = create(ClientSchema, { spec: { machineIds: ["m1", "m2"], projectIds: ["app", "web"], agents: ["claude", "custom-acp"] } });
+    // Only m1 is online/loaded; m2 is offline so its project "web" is absent from projects[].
+    const p1 = create(ProjectSchema, { machineId: "m1", projectId: "app" });
+    const sc = scopeOfClient(c, [p1]);
+    expect(scopeComplete(sc)).toBe(true);
+    const out = scopeSpec(sc);
+    expect(out.machineIds).toEqual(["m1", "m2"]);
+    expect(out.projectIds).toEqual(["app", "web"]);
+    expect(out.agents).toEqual(["claude", "custom-acp"]);
+  });
 });

@@ -311,7 +311,7 @@ export function AideProvider({ children }: { children: ReactNode }) {
     [world.noteSession],
   );
 
-  const doorbells = useDoorbells(!!world.status?.initialized && !world.status.machineOnly && !world.down, ui.sheet !== null, world.status?.version ?? "");
+  const doorbells = useDoorbells(!!world.status?.initialized && !world.status.machineOnly && !world.status.signedOut && !world.status.removed && !world.down, ui.sheet !== null, world.status?.version ?? "");
   const store = useMemo<Store>(
     () => ({
       ...data,

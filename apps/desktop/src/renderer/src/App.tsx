@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AboutWindow, UpdatesWindow, WhatsNewWindow } from "./update";
 import { FirstRun, useFirstRunPending } from "./FirstRun";
 import { Mark } from "@aide/ui";
+import { clearPersonaCache } from "./bots/Bots";
 import { Upgrade } from "./firstrun/SignIn";
 import { MainWindow } from "./MainWindow";
 import { SettingsWindow } from "./Settings";
 import { AideProvider, useStore } from "./store";
 import { guardLocalConversations } from "./session/outbox";
+import { clearSentFiles } from "./session/sentFiles";
 import { TrayPanel } from "./TrayPanel";
 
 export function App() {
@@ -17,7 +19,25 @@ export function App() {
   if (location.hash === "#about") return <AboutWindow />;
   if (location.hash === "#whats-new") return <WhatsNewWindow />;
   const settings = location.hash.startsWith("#settings");
-  return <AideProvider>{settings ? <SettingsWindow /> : <Root />}</AideProvider>;
+  return <AideProvider><AccountCacheGuard />{settings ? <SettingsWindow /> : <Root />}</AideProvider>;
+}
+
+/** Clears per-window in-memory caches (personas, picture blob URLs) when signing out or switching accounts. */
+function AccountCacheGuard() {
+  const st = useStore();
+  const prevOwner = useRef<string | null>(null);
+  useEffect(() => {
+    const s = st.status;
+    if (!s) return;
+    const member = (s.initialized || s.machineOnly) && !s.signedOut && !s.removed && s.ownerId !== "";
+    const cur = member ? s.ownerId : "";
+    if (prevOwner.current !== null && prevOwner.current !== cur) {
+      clearSentFiles();
+      clearPersonaCache();
+    }
+    prevOwner.current = cur;
+  }, [st.status]);
+  return null;
 }
 
 /** First run until this device belongs to an owner and its first-run pages are done, then the main window. */
@@ -29,7 +49,7 @@ function Root() {
   const upgrading = st.upgrading && st.status?.machineOnly === true;
   const ready = member && !st.status?.removed && !st.status?.signedOut && !firstRun && !upgrading;
   // What this device keeps of conversations is the signed-in account's (工单 #115).
-  useEffect(() => guardLocalConversations(st.status), [st.status]);
+  useEffect(() => guardLocalConversations(st.status, clearPersonaCache), [st.status]);
   // The window takes its size once aided answers, and keeps it if it stops answering later.
   useEffect(() => {
     if (st.status) window.aide?.setWindowMode(ready ? "main" : "onboarding");

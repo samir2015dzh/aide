@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { create } from "@bufbuild/protobuf";
 import { AttachmentSchema, type SessionEvent } from "@aide/proto/session";
 import {
+  degradeStaleSentOutbox,
   emptyOutboxState,
   enqueueOutbox,
   isTransientSendError,
@@ -25,6 +26,7 @@ import { local } from "../api";
 import { errorText } from "../store";
 import { clearSessionEventCache, dropPersistedSessionEvents } from "./events";
 import { isMainWindowHash } from "./keep";
+import { clearSentFiles } from "./sentFiles";
 
 const STORAGE_KEY = "aide.outbox.v1";
 /** The account the locally kept conversations and queue belong to (owner_id). */
@@ -212,6 +214,10 @@ class DesktopOutboxManager {
     this.setState(reconcileOutboxWithEvents(this.state, sessionId, events));
   }
 
+  reconcileIdle(sessionId: string, idleAndEmpty: boolean, error: string, graceMs = 5000) {
+    this.setState(degradeStaleSentOutbox(this.state, sessionId, idleAndEmpty, error, graceMs));
+  }
+
   async flushAll() {
     const ready = nextOutboxMessages(this.state);
     await Promise.all(ready.map((m) => this.flushSession(m.sessionId)));
@@ -295,11 +301,11 @@ export function useSessionOutbox(sessionId: string): OutboxMessage[] {
 export type AccountStatus = { ownerId: string; signedOut: boolean; removed: boolean; initialized: boolean; machineOnly: boolean };
 
 /**
- * The conversations kept on this device (the queue, the cached events) are the signed-in
+ * The conversations kept on this device (the queue, the cached events, in-memory caches) are the signed-in
  * account's: signing out, being removed, or another account signing in forgets them.
  * Called by the main window whenever the status changes.
  */
-export function guardLocalConversations(status: AccountStatus | null | undefined) {
+export function guardLocalConversations(status: AccountStatus | null | undefined, onReset?: () => void) {
   if (!status || !isOutboxWindow()) return;
   let kept: string | null = null;
   try {
@@ -314,6 +320,8 @@ export function guardLocalConversations(status: AccountStatus | null | undefined
   if (kept !== null || !member) {
     desktopOutbox().clear();
     clearSessionEventCache();
+    clearSentFiles();
+    onReset?.();
   }
   try {
     localStorage.setItem(OWNER_KEY, owner);

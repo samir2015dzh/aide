@@ -189,7 +189,7 @@ const wakeTold = new Set<string>();
 let wakesRetryAt = 0;
 let wakesDisabledVersion = "";
 async function noticeWakeRequests() {
-  if (!world.status?.initialized || world.status.machineOnly) return;
+  if (!world.status?.initialized || world.status.machineOnly || world.status.signedOut || world.status.removed) return;
   if (wakesRetryAt > 0 && Date.now() < wakesRetryAt && world.status.version === wakesDisabledVersion) return;
   const local = createClient(
     LocalService,

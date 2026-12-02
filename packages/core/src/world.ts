@@ -63,14 +63,18 @@ function olderThanCursor(s: Session, c: SessionCursor): boolean {
   return st < ct || (st === ct && s.sessionId < c.sessionId);
 }
 
-/** Drops ghost sessions deleted on reachable machines while preserving older pages and offline machines' held sessions. */
+/** Drops ghost sessions deleted on reachable or removed machines while preserving older pages and offline machines' held sessions. */
 function keepOnReset(held: Session[], m: WatchResponse): Session[] {
   if (held.length === 0) return held;
+  const authoritativeMachines = m.machines.length > 0 || m.status?.relayConnected === true;
+  const known = new Set(m.machines.map((x) => x.machineId));
   const reachable = new Set(m.machines.filter((x) => x.unreachable === "" && !x.syncing).map((x) => x.machineId));
-  if (reachable.size === 0) return held;
+  if (!authoritativeMachines && reachable.size === 0) return held;
   const listed = new Set(m.sessions.map((s) => s.sessionId));
   return held.filter((s) => {
-    if (listed.has(s.sessionId) || !reachable.has(s.machineId)) return true;
+    if (listed.has(s.sessionId)) return true;
+    if (authoritativeMachines && !known.has(s.machineId)) return false;
+    if (!reachable.has(s.machineId)) return true;
     return m.next !== undefined && olderThanCursor(s, m.next);
   });
 }
@@ -88,6 +92,9 @@ export function applyWatch(w: World, m: WatchResponse): World {
         workVersion: sameContext ? w.workVersion : 0,
       }
     : w;
+  const goneMachines = m.removedMachineIds.length > 0 ? new Set(m.removedMachineIds) : undefined;
+  const mergedSessions = mergeSessions(base.sessions, m.sessions, m.deletedSessionIds);
+  const sessions = goneMachines ? mergedSessions.filter((s) => !goneMachines.has(s.machineId)) : mergedSessions;
   const next: World = {
     ...base,
     status: m.status ?? base.status,
@@ -96,7 +103,7 @@ export function applyWatch(w: World, m: WatchResponse): World {
     clients: upsert(base.clients, m.clients, m.removedGrantIds, (x) => x.grantId),
     devices: upsert(base.devices, m.devices, m.removedDeviceKeyIds, (x) => x.keyId),
     projects: upsert(base.projects, m.projects, m.removedProjects.map(projectKey), projectKey),
-    sessions: mergeSessions(base.sessions, m.sessions, m.deletedSessionIds),
+    sessions,
     loaded: true,
   };
   if (m.reset) next.next = w.loaded && sameContext ? relistedCursor(w.next, m.next) : m.next;

@@ -15,7 +15,7 @@ import type { Platform, WindowKind } from "./types";
 // Development and test runs do neither: they use a daemon of their own,
 // and must not register the Electron binary to start at login. Nor does a
 // packaged app pointed at another daemon (AIDE_DATA_DIR, as tests do).
-const installed = app.isPackaged && process.platform === "darwin" && !process.env.AIDE_DATA_DIR && !testDataDir;
+const installed = app.isPackaged && process.platform === "darwin" && !process.env.AIDE_DATA_DIR && !process.env.DATA_DIR && !testDataDir;
 const agent = { type: "agentService", serviceName: "com.aide.app.daemon.plist" } as const;
 let devLoginItem = false;
 

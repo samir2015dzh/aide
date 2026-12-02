@@ -57,7 +57,7 @@ function serve() {
     if (!file.startsWith(rendererDir + path.sep)) return new Response("not found", { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString());
     const headers = new Headers(res.headers);
-    if (file.endsWith(".html")) headers.set("content-security-policy", csp);
+    if (file.toLowerCase().endsWith(".html")) headers.set("content-security-policy", csp);
     return new Response(res.body, { status: res.status, headers });
   });
 }

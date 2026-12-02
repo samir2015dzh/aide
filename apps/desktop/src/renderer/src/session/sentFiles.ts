@@ -10,6 +10,7 @@ export type Picture = { url: string; name: string; size: number; sha256: string 
 
 const kept = new Map<string, Picture>();
 const most = 80;
+let generation = 0;
 
 async function sha256(data: Uint8Array): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>));
@@ -20,17 +21,28 @@ function keep(key: string, p: Picture) {
   kept.set(key, p);
   while (kept.size > most) {
     const [old, q] = kept.entries().next().value!;
-    if (![...kept.values()].some((x) => x !== q && x.url === q.url)) URL.revokeObjectURL(q.url);
     kept.delete(old);
+    if (![...kept.values()].some((x) => x.url === q.url)) URL.revokeObjectURL(q.url);
   }
+}
+
+/** Forgets cached picture thumbnails and revokes their object URLs (signing out, another account). */
+export function clearSentFiles() {
+  generation++;
+  const urls = new Set<string>();
+  for (const p of kept.values()) urls.add(p.url);
+  kept.clear();
+  asked.clear();
+  for (const u of urls) URL.revokeObjectURL(u);
 }
 
 /** Keeps the pictures of a message about to be sent. */
 export async function rememberSent(files: { name?: string; mediaType: string; data: Uint8Array }[]): Promise<void> {
+  const g = generation;
   for (const f of files) {
     if (!f.mediaType.startsWith("image/")) continue;
     const sum = await sha256(f.data);
-    if (kept.has(sum)) continue;
+    if (g !== generation || kept.has(sum)) continue;
     keep(sum, { url: URL.createObjectURL(new Blob([f.data as Uint8Array<ArrayBuffer>], { type: f.mediaType })), name: f.name ?? "", size: f.data.length, sha256: sum });
   }
 }
@@ -47,7 +59,7 @@ const queue: (() => void)[] = [];
 const asked = new Map<string, Promise<Picture | null>>();
 
 async function slot<T>(f: () => Promise<T>): Promise<T> {
-  if (asking >= atOnce) await new Promise<void>((go) => queue.push(go));
+  while (asking >= atOnce) await new Promise<void>((go) => queue.push(go));
   asking++;
   try {
     return await f();
@@ -64,15 +76,19 @@ function fetchPicture(sessionId: string, sha: string, path: string): Promise<Pic
   if (have) return Promise.resolve(have);
   let p = asked.get(key);
   if (!p) {
+    const g = generation;
     p = slot(() => local.readAttachment({ sessionId, sha256: sha, path }))
       .then((res) => {
+        if (g !== generation) return null;
         const pic = { url: URL.createObjectURL(new Blob([res.data as Uint8Array<ArrayBuffer>], { type: res.mediaType })), name: res.name, size: Number(res.size), sha256: res.sha256 };
         keep(key, pic);
-        if (!sha) keep(res.sha256, pic);
+        if (!sha && res.sha256) keep(res.sha256, pic);
         return pic;
       })
       .catch(() => null)
-      .finally(() => asked.delete(key));
+      .finally(() => {
+        if (asked.get(key) === p) asked.delete(key);
+      });
     asked.set(key, p);
   }
   return p;

@@ -93,7 +93,7 @@ function view(): TrayView {
   const st = world.status;
   const u = updateInfo().update;
   return {
-    state: !st ? "daemon" : !st.initialized && !st.machineOnly ? "setup" : st.relayConnected ? "ok" : "down",
+    state: !st ? "daemon" : ((!st.initialized && !st.machineOnly) || st.signedOut || st.removed) ? "setup" : st.relayConnected ? "ok" : "down",
     online: world.machines.filter((m) => m.online).length,
     attention: attention().length,
     running: running().length,
