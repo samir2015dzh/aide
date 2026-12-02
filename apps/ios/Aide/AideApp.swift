@@ -13,6 +13,7 @@ struct AideApp: App {
                 .environmentObject(model)
                 .tint(Fluent.accent)
                 .onAppear { model.start() }
+                .onOpenURL { model.openURL($0) }
         }
         .onChange(of: phase) { p in
             switch p {
@@ -38,22 +39,125 @@ struct RootView: View {
     /// Regular on an iPad in full screen and ½ / ⅔ Split View: the columns (P3); compact on an iPhone, and on an iPad in
     /// ⅓ Split View or Slide Over: the iPhone's tabs.
     @Environment(\.horizontalSizeClass) private var width
+    @State private var section: PadRoot.Section? = .sessions
+    @State private var session: String?
+    @State private var bot: String?
+    @State private var leaving = false
+    @State private var leaveError: String?
 
     var body: some View {
-        if let why = model.startFailure {
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(Fluent.danger)
-                Text(why).multilineTextAlignment(.center)
+        Group {
+            if let why = model.startFailure {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(Fluent.danger)
+                    Text(why).multilineTextAlignment(.center)
+                }
+                .padding(32)
+            } else if !model.started || !model.world.watched {
+                ProgressView(t("Starting…", "正在启动…"))
+            } else if !model.world.status.isInitialized || model.world.status.isSignedOut {
+                LoginView()
+            } else if model.world.status.isRemoved {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.crop.circle.badge.xmark").font(.largeTitle).foregroundStyle(Fluent.danger)
+                    Text(t("This device was removed from the account.", "这台设备已被移出账号。")).font(.headline)
+                    Text(t("Sign in again with your account to reconnect.", "重新登录你的账号即可恢复连接。"))
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    if let leaveError {
+                        Text(leaveError).font(.footnote).foregroundStyle(Fluent.danger).multilineTextAlignment(.center)
+                    }
+                    Button {
+                        Task {
+                            leaving = true
+                            leaveError = await model.leave()
+                            if leaveError == nil { session = nil; bot = nil }
+                            leaving = false
+                        }
+                    } label: {
+                        if leaving { ProgressView() } else { Text(t("Sign in again", "重新登录")).bold() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(leaving)
+                }
+                .padding(32)
+            } else if width == .regular {
+                PadRoot(section: $section, session: $session, bot: $bot)
+            } else {
+                MainTabs(section: $section, session: $session, bot: $bot)
             }
-            .padding(32)
-        } else if !model.started || !model.world.watched {
-            ProgressView(t("Starting…", "正在启动…"))
-        } else if !model.world.status.isInitialized {
-            LoginView()
-        } else if width == .regular {
-            PadRoot()
-        } else {
-            MainTabs()
+        }
+        .sheet(isPresented: Binding(get: { model.pendingWakeCode != nil }, set: { if !$0 { model.pendingWakeCode = nil } })) {
+            if let code = model.pendingWakeCode {
+                WakeLinkSheet(code: code)
+                    .environmentObject(model)
+            }
+        }
+    }
+}
+
+/// Approves a doorbell link opened via aide://wake?code=...
+struct WakeLinkSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let code: String
+    @State private var info: OpenWakeLinkResponse?
+    @State private var failure: String?
+    @State private var busy = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let info {
+                    Section(t("Doorbell request", "门铃请求")) {
+                        if let name = info.name, !name.isEmpty { LabeledContent(t("Agent", "Agent"), value: name) }
+                        if let url = info.url, !url.isEmpty { LabeledContent("URL", value: url) }
+                        if let problems = info.problems, !problems.isEmpty {
+                            ForEach(Array(problems.enumerated()), id: \.offset) { _, p in
+                                Label(p.message ?? t("Invalid doorbell configuration", "门铃配置无效"), systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(Fluent.danger)
+                            }
+                        }
+                    }
+                    if let failure {
+                        Section { Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(Fluent.danger) }
+                    }
+                    Section {
+                        Button {
+                            Task {
+                                busy = true
+                                failure = await model.approveWake(code: code)
+                                busy = false
+                                if failure == nil {
+                                    model.pendingWakeCode = nil
+                                    dismiss()
+                                }
+                            }
+                        } label: {
+                            HStack { Spacer(); if busy { ProgressView() } else { Text(t("Approve", "批准")).bold() }; Spacer() }
+                        }
+                        .disabled(busy || !(info.problems ?? []).isEmpty)
+                    }
+                } else if let failure {
+                    Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(Fluent.danger)
+                } else {
+                    HStack { Spacer(); ProgressView(); Spacer() }
+                }
+            }
+            .navigationTitle(t("Doorbell", "门铃"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(t("Close", "关闭")) {
+                        model.pendingWakeCode = nil
+                        dismiss()
+                    }
+                }
+            }
+            .task(id: code) {
+                switch await model.openWakeLink(code: code) {
+                case let .success(r): info = r
+                case let .failure(f): failure = f.text
+                }
+            }
         }
     }
 }

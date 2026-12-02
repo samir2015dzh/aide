@@ -79,16 +79,24 @@ final class ConnectClient {
                         throw Self.error(from: data) ?? ApiError(code: "unknown", message: "HTTP \(status)")
                     }
                     var buf = Data()
+                    var needed = 5
+                    var sawEnd = false
                     for try await b in bytes {
                         buf.append(b)
+                        guard buf.count >= needed else { continue }
                         while let (flags, payload) = Self.nextEnvelope(&buf) {
                             if flags & 0x02 != 0 {
+                                sawEnd = true
                                 if let e = Self.endError(payload) { throw e }
                                 cont.finish()
                                 return
                             }
                             cont.yield(try Self.decoder.decode(Res.self, from: payload))
                         }
+                        needed = Self.neededBytes(buf)
+                    }
+                    if !sawEnd {
+                        throw ApiError(code: "unavailable", message: "stream ended unexpectedly")
                     }
                     cont.finish()
                 } catch let e as ApiError {
@@ -112,15 +120,24 @@ final class ConnectClient {
         return d
     }
 
+    /// How many bytes must be buffered before the next complete envelope can be extracted.
+    private static func neededBytes(_ buf: Data) -> Int {
+        guard buf.count >= 5 else { return 5 }
+        let s = buf.startIndex
+        let size = Int(buf[s + 1]) << 24 | Int(buf[s + 2]) << 16 | Int(buf[s + 3]) << 8 | Int(buf[s + 4])
+        return size >= 0 ? 5 + size : 5
+    }
+
     /// The next whole envelope at the start of buf, taken off it; nil while it has not all come.
     static func nextEnvelope(_ buf: inout Data) -> (UInt8, Data)? {
         guard buf.count >= 5 else { return nil }
-        let b = [UInt8](buf.prefix(5))
-        let size = Int(b[1]) << 24 | Int(b[2]) << 16 | Int(b[3]) << 8 | Int(b[4])
-        guard buf.count >= 5 + size else { return nil }
-        let payload = Data(buf.subdata(in: buf.startIndex + 5 ..< buf.startIndex + 5 + size))
-        buf = Data(buf.dropFirst(5 + size))
-        return (b[0], payload)
+        let s = buf.startIndex
+        let flags = buf[s]
+        let size = Int(buf[s + 1]) << 24 | Int(buf[s + 2]) << 16 | Int(buf[s + 3]) << 8 | Int(buf[s + 4])
+        guard size >= 0, buf.count >= 5 + size else { return nil }
+        let payload = buf.subdata(in: s + 5 ..< s + 5 + size)
+        buf.removeSubrange(s ..< s + 5 + size)
+        return (flags, payload)
     }
 
     private struct WireError: Decodable {

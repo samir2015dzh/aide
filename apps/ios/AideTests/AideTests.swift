@@ -53,6 +53,24 @@ final class WorldTests: XCTestCase {
         XCTAssertFalse(agoText("2026-12-01T11:55:00.123Z", now: now).isEmpty)
         XCTAssertEqual(agoText(nil, now: now), "")
     }
+
+    func testFailedIdleTurnAndDateSorting() throws {
+        let w = World().apply(try decode("""
+        {"reset":true,"status":{"initialized":true,"removed":true,"signedOut":false},
+         "sessions":[
+           {"sessionId":"s_whole","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T10:00:00Z"},
+           {"sessionId":"s_frac","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T10:00:00.500Z"},
+           {"sessionId":"s_fail","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T09:00:00Z","progress":{"lastFailure":{"kind":"FAILURE_KIND_QUOTA"}}},
+           {"sessionId":"s_int","status":"SESSION_STATUS_IDLE","updatedAt":"2026-12-01T08:00:00Z","progress":{"lastFailure":{"kind":"FAILURE_KIND_INTERRUPTED"}}}
+         ]}
+        """, as: WatchResponse.self))
+        XCTAssertTrue(w.status.isRemoved)
+        let g = w.groups
+        XCTAssertEqual(g.needsYou.map(\.sessionId), ["s_fail"])
+        XCTAssertEqual(g.recent.map(\.sessionId), ["s_frac", "s_whole", "s_int"])
+        XCTAssertTrue(World.turnFailed(w.sessions["s_fail"]!))
+        XCTAssertFalse(World.turnFailed(w.sessions["s_int"]!))
+    }
 }
 
 final class ConnectTests: XCTestCase {
@@ -83,10 +101,13 @@ final class ConnectTests: XCTestCase {
     /// 工单 #235: the core's internal text is never what the person reads.
     func testInternalTextNotShown() {
         XCTAssertTrue(looksInternal("c_wmexon2lzsr2bmydpo3n4uka has no inbox yet"))
+        XCTAssertTrue(looksInternal("session s_1a2b3c4d_01j9xyz1234567890 failed"))
         XCTAssertTrue(looksInternal("sending: dial tcp 192.0.2.1:443: i/o timeout"))
         XCTAssertFalse(looksInternal("session s_1 has a turn in progress (running)"))
         XCTAssertFalse(humanError(ApiError(code: "internal", message: "c_wmexon2lzsr2bmydpo3n4uka has no inbox yet")).contains("c_"))
         XCTAssertEqual(humanError(ApiError(code: "failed_precondition", message: "no project p1 here")), "no project p1 here")
+        XCTAssertNotEqual(humanError(ApiError(code: "permission_denied", message: "forbidden")), humanError(ApiError(code: "permission_denied", message: "forbidden"), forLogin: true))
+        XCTAssertFalse(humanError(ApiError(code: "unavailable", message: "raw", reason: "no_host_online")).contains("raw"))
     }
 }
 
@@ -121,6 +142,29 @@ final class TimelineTests: XCTestCase {
         t.add(try ev(#"{"seq":"4","agentMessage":{"text":"again"}}"#)) // seen already
         XCTAssertEqual(t.items.count, n)
         XCTAssertEqual(t.lastSeq, 9)
+    }
+
+    func testDraftFinalizationAndQuestionQueue() throws {
+        var t = Timeline()
+        t.add(try ev(#"{"seq":"1","agentDraft":{"text":"part 1"}}"#))
+        t.add(try ev(#"{"seq":"2","toolCall":{"callId":"c1","name":"Bash","summary":"ls"}}"#))
+        if case let .agent(_, text, writing) = t.items[0] {
+            XCTAssertEqual(text, "part 1")
+            XCTAssertFalse(writing)
+        } else { XCTFail() }
+        t.add(try ev(#"{"seq":"3","agentDraft":{"text":"part 2"}}"#))
+        t.add(try ev(#"{"seq":"4","turnCompleted":{"isError":false}}"#))
+        if case let .agent(_, text, writing) = t.items[2] {
+            XCTAssertEqual(text, "part 2")
+            XCTAssertFalse(writing)
+        } else { XCTFail() }
+        t.add(try ev(#"{"seq":"5","questionAsked":{"question":{"questionId":"q1","items":[]}}}"#))
+        t.add(try ev(#"{"seq":"6","questionAsked":{"question":{"questionId":"q2","items":[]}}}"#))
+        XCTAssertEqual(t.question?.questionId, "q1")
+        t.add(try ev(#"{"seq":"7","questionResolved":{"questionId":"q1"}}"#))
+        XCTAssertEqual(t.question?.questionId, "q2")
+        t.syncPending(nil)
+        XCTAssertNil(t.question)
     }
 }
 
