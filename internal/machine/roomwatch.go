@@ -58,6 +58,7 @@ type roomQueued struct {
 	Bot     string    `json:"bot"`
 	Speaker string    `json:"speaker,omitempty"`
 	Text    string    `json:"text"`
+	Light   bool      `json:"light,omitempty"`
 	At      time.Time `json:"at"`
 }
 
@@ -106,7 +107,7 @@ func (b *roomBook) admit(st *roomState, msg *machinev1.RoomMessage, wakes []wake
 				d.State = machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_QUEUED
 			}
 		}
-		st.queue = append(st.queue, roomQueued{Msg: msg.MessageId, Copy: w.copyID, Bot: w.mem.BotKey, Speaker: w.speaker, Text: w.text, At: now})
+		st.queue = append(st.queue, roomQueued{Msg: msg.MessageId, Copy: w.copyID, Bot: w.mem.BotKey, Speaker: w.speaker, Text: w.text, Light: w.light, At: now})
 	}
 	return wakes[:free]
 }
@@ -149,7 +150,7 @@ func (n *Machine) drainRooms(ctx context.Context) {
 			}
 		}
 		b.woken[q.Copy] = time.Now()
-		go_ = append(go_, next{st: st, msg: msg, room: cloneRoom(st.room), w: wake{mem: mem, speaker: q.Speaker, text: q.Text, copyID: q.Copy, wrapUp: msg.System}, before: lastMsgs(st.msgs[:i])})
+		go_ = append(go_, next{st: st, msg: msg, room: cloneRoom(st.room), w: wake{mem: proto.Clone(mem).(*machinev1.RoomMember), speaker: q.Speaker, text: q.Text, copyID: q.Copy, light: q.Light, wrapUp: msg.System}, before: lastMsgs(st.msgs[:i])})
 		n.settleRun(st)
 		b.save(st)
 		free--
@@ -158,6 +159,10 @@ func (n *Machine) drainRooms(ctx context.Context) {
 	for _, x := range go_ {
 		d := n.wakeMember(ctx, x.room, x.w, x.before)
 		b.mu.Lock()
+		if b.rooms[x.room.RoomId] != x.st {
+			b.mu.Unlock()
+			continue
+		}
 		settle(x.msg, []*machinev1.RoomDelivery{d})
 		n.settleRun(x.st)
 		b.save(x.st)
@@ -418,6 +423,10 @@ func (n *Machine) skipQuiet(ctx context.Context, now time.Time) {
 	for _, x := range todo {
 		got := n.wakeAll(ctx, x.room, x.wakes, x.before)
 		b.mu.Lock()
+		if b.rooms[x.room.RoomId] != x.st {
+			b.mu.Unlock()
+			continue
+		}
 		if x.carrier != nil {
 			settle(x.carrier, got)
 			if x.carrier.System {

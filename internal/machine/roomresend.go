@@ -46,9 +46,14 @@ func (n *Machine) resendRoomMessage(ctx context.Context, req *machinev1.PostRoom
 	}
 	msg := st.msgs[i]
 	// The same tap twice (a retry of a request whose answer was lost): sent once.
-	if req.IdempotencyKey != "" && st.keys[req.IdempotencyKey] == msg.MessageId {
-		b.mu.Unlock()
-		return proto.Clone(msg).(*machinev1.RoomMessage), nil
+	// Namespaced under "resend:" so reusing the original post key still resends.
+	resendKey := ""
+	if req.IdempotencyKey != "" {
+		resendKey = "resend:" + req.IdempotencyKey
+		if st.keys[resendKey] == msg.MessageId {
+			b.mu.Unlock()
+			return proto.Clone(msg).(*machinev1.RoomMessage), nil
+		}
 	}
 	if msg.From != "owner" || msg.System || msg.Final {
 		b.mu.Unlock()
@@ -70,19 +75,27 @@ func (n *Machine) resendRoomMessage(ctx context.Context, req *machinev1.PostRoom
 		return nil, reason.New(connect.CodeFailedPrecondition, "room_nothing_to_resend", "nobody this message failed to reach is in the room")
 	}
 	msg.Deliveries = kept
-	// The owner's word again: the room goes on from it, at the end, now (its answer comes after what was said since).
-	st.msgs = append(slices.Delete(st.msgs, i, i+1), msg)
-	msg.At = timestamppb.Now()
-	r.Round, r.TraceId, r.Run, r.Archived = 0, newID("tr_"), machinev1.RoomRun_ROOM_RUN_UNSPECIFIED, false
-	before := slices.Clone(st.msgs[:len(st.msgs)-1])
+	var before []*machinev1.RoomMessage
+	if len(kept) == 0 {
+		// Reached nobody yet: the owner's word again, at the end, now (its answer comes after what was said since).
+		st.msgs = append(slices.Delete(st.msgs, i, i+1), msg)
+		msg.At = timestamppb.Now()
+		r.Round, r.TraceId, r.Run, r.Archived = 0, newID("tr_"), machinev1.RoomRun_ROOM_RUN_UNSPECIFIED, false
+		before = lastMsgs(st.msgs[:len(st.msgs)-1])
+		r.SeenMessageId = msg.MessageId
+		r.UpdatedAt = msg.At
+	} else {
+		// Partially delivered already: keep chronology and active roundtable state.
+		r.Archived = false
+		before = lastMsgs(st.msgs[:i])
+		r.UpdatedAt = timestamppb.Now()
+	}
 	wakes = pending(msg, wakes)
 	wakes = b.admit(st, msg, wakes)
-	if req.IdempotencyKey != "" {
-		st.keys[req.IdempotencyKey] = msg.MessageId
+	if resendKey != "" {
+		st.keys[resendKey] = msg.MessageId
 	}
 	n.settleRun(st)
-	r.SeenMessageId = msg.MessageId
-	r.UpdatedAt = msg.At
 	room := cloneRoom(r)
 	b.mu.Unlock()
 
@@ -91,6 +104,9 @@ func (n *Machine) resendRoomMessage(ctx context.Context, req *machinev1.PostRoom
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.rooms[room.RoomId] != st {
+		return proto.Clone(msg).(*machinev1.RoomMessage), nil
+	}
 	settle(msg, got)
 	n.settleRun(st)
 	if err := b.save(st); err != nil {
@@ -185,9 +201,9 @@ func plainFailures(st *roomState) bool {
 }
 
 // inWords: a failure the machine already says in words (deliveryFailure,
-// a turn that did not finish, a room stopped).
+// a turn that did not finish, a room stopped, post-office expiry).
 func inWords(s string) bool {
-	return strings.HasPrefix(s, "没送到 ") || strings.HasPrefix(s, "房间停下了") || strings.Contains(s, " 这一轮没完成：")
+	return strings.HasPrefix(s, "没送到 ") || strings.HasPrefix(s, "房间停下了") || strings.HasPrefix(s, "在邮局放太久过期了") || strings.Contains(s, " 这一轮没完成：")
 }
 
 // legacyFailure is the error an old failure's text stood for.

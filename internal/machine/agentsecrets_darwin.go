@@ -41,37 +41,58 @@ var secretKey struct {
 	key []byte
 }
 
-// keychainKey is the sealing key, from the keychain, made and kept there the
-// first time.
-func keychainKey() ([]byte, error) {
+// keychainKey is the sealing key, from the keychain. When create is true, it is
+// made and stored there the first time; openSecret passes false so decrypting
+// existing ciphertext never creates a brand-new key.
+func keychainKey(create bool) ([]byte, error) {
 	secretKey.Lock()
 	defer secretKey.Unlock()
 	if secretKey.key != nil {
 		return secretKey.key, nil
 	}
-	out, err := exec.Command("/usr/bin/security", "find-generic-password", "-s", keychainService, "-a", keychainAccount, "-w").Output()
-	if err == nil {
-		k, derr := hex.DecodeString(strings.TrimSpace(string(out)))
-		if derr != nil || len(k) != 32 {
-			return nil, errors.New("the keychain item " + keychainService + " is not a key Aide made")
+	readKey := func() ([]byte, error, bool) {
+		out, err := exec.Command("/usr/bin/security", "find-generic-password", "-s", keychainService, "-a", keychainAccount, "-w").Output()
+		if err == nil {
+			k, derr := hex.DecodeString(strings.TrimSpace(string(out)))
+			if derr != nil || len(k) != 32 {
+				return nil, errors.New("the keychain item " + keychainService + " is not a key Aide made"), false
+			}
+			return k, nil, false
 		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 44 { // 44: no such item
+			return nil, nil, true
+		}
+		return nil, fmt.Errorf("reading the keychain: %w", err), false
+	}
+	k, err, missing := readKey()
+	if err != nil {
+		return nil, err
+	}
+	if !missing {
 		secretKey.key = k
 		return k, nil
 	}
-	var ee *exec.ExitError
-	if !errors.As(err, &ee) || ee.ExitCode() != 44 { // 44: no such item
-		return nil, fmt.Errorf("reading the keychain: %w", err)
+	if !create {
+		return nil, errors.New("the keychain item " + keychainService + " is missing")
 	}
-	k := make([]byte, 32)
+	k = make([]byte, 32)
 	if _, err := rand.Read(k); err != nil {
 		return nil, err
 	}
 	cmd := exec.Command("/usr/bin/security", "-i")
-	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s %s -a %s -l \"Aide agent secrets\" -w %s\n", keychainService, keychainAccount, hex.EncodeToString(k)))
+	// Omit -U so two concurrent processes racing on first creation cannot
+	// overwrite each other's key; if the other won, re-read its item below.
+	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -s %s -a %s -l \"Aide agent secrets\" -w %s\n", keychainService, keychainAccount, hex.EncodeToString(k)))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil || strings.Contains(stderr.String(), "rror") {
-		return nil, fmt.Errorf("keeping the key in the keychain: %v %s", err, strings.TrimSpace(stderr.String()))
+	runErr := cmd.Run()
+	if errText := strings.TrimSpace(stderr.String()); runErr != nil || errText != "" {
+		if existing, rerr, stillMissing := readKey(); rerr == nil && !stillMissing {
+			secretKey.key = existing
+			return existing, nil
+		}
+		return nil, fmt.Errorf("keeping the key in the keychain: %v %s", runErr, errText)
 	}
 	secretKey.key = k
 	return k, nil
@@ -79,7 +100,7 @@ func keychainKey() ([]byte, error) {
 
 // sealSecret seals a custom agent's secret with the keychain's key (AES-GCM).
 func sealSecret(b []byte) ([]byte, error) {
-	k, err := keychainKey()
+	k, err := keychainKey(true)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +122,7 @@ func openSecret(b []byte) ([]byte, error) {
 	if !ok {
 		return b, nil
 	}
-	k, err := keychainKey()
+	k, err := keychainKey(false)
 	if err != nil {
 		return nil, err
 	}

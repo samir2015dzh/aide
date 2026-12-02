@@ -879,12 +879,7 @@ func (o *Owner) SetLocalMachine(ctx context.Context, enabled bool, name string) 
 		return "", errNoLocalMachine
 	}
 	if !enabled {
-		o.mu.Lock()
-		if o.localCancel != nil {
-			o.localCancel()
-			o.localCancel, o.localMachine = nil, nil
-		}
-		o.mu.Unlock()
+		o.stopLocalMachine()
 		return "", o.st.set(kLocalMachine, []byte("0"))
 	}
 	o.mu.Lock()

@@ -47,6 +47,15 @@ func Resume() {
 	}
 }
 
+// Port returns the current loopback port serving LocalService (may change
+// across Pause/Resume if the previous ephemeral port was claimed while paused).
+func Port() int {
+	if c := started(); c != nil {
+		return c.Port()
+	}
+	return 0
+}
+
 // Pause stops following the machines, keeping the relay connection to try
 // again first (the app went to the background).
 func Pause() {

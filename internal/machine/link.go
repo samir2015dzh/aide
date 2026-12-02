@@ -190,6 +190,17 @@ func (n *Machine) acceptRootChain(rc *identityv1.RootChain) {
 	}
 	if changed {
 		n.st.SetProto(kRootChain, n.trust.RootChain())
+		n.mu.Lock()
+		var drop []*tunnel
+		for t := range n.tunnels {
+			if t.principal.Kind == PrincipalOwner && t.principal.SignerKey != "" && !n.trust.HasRootKey(t.principal.SignerKey) {
+				drop = append(drop, t)
+			}
+		}
+		n.mu.Unlock()
+		for _, t := range drop {
+			t.conn.Close()
+		}
 		n.audit.Log(AuditRecord{Kind: "root_chain", Detail: fmt.Sprintf("the owner's root keys changed (root cert v%d)", n.trust.RootVersion())})
 		n.log.Info("adopted a longer owner root chain", "version", n.trust.RootVersion())
 	}
@@ -242,6 +253,7 @@ func (n *Machine) serveTunnel(ctx context.Context, raw net.Conn, via string, own
 	p := &Principal{Kind: PrincipalOwner}
 	if sub.Kind == identity.SubjectOwnerDevice {
 		p.DeviceKey = identity.KeyID(sub.PublicKey)
+		p.SignerKey = sub.SignerKeyID
 	}
 	if sub.Kind == identity.SubjectClient {
 		p = &Principal{Kind: PrincipalClient, ClientID: sub.ID, Grant: sub.Grant}
@@ -280,6 +292,19 @@ func (n *Machine) authInterceptor() connect.Interceptor {
 		p := principalFrom(ctx)
 		if p == nil {
 			return connect.NewError(connect.CodeUnauthenticated, errUnauthenticated)
+		}
+		if p.Kind == PrincipalOwner {
+			if p.DeviceKey != "" && n.deviceSignedOut(p.DeviceKey) {
+				return connect.NewError(connect.CodePermissionDenied, errors.New("this device was signed out"))
+			}
+			if p.SignerKey != "" {
+				n.mu.Lock()
+				trust := n.trust
+				n.mu.Unlock()
+				if trust != nil && !trust.HasRootKey(p.SignerKey) {
+					return connect.NewError(connect.CodePermissionDenied, errors.New("device certificate root key was removed"))
+				}
+			}
 		}
 		if p.Kind == PrincipalClient {
 			if err := n.checkGrant(p.Grant); err != nil {

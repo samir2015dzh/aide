@@ -183,7 +183,11 @@ func fileName(name string) string {
 	}
 	if r := []rune(name); len(r) > 120 {
 		ext := filepath.Ext(name)
-		name = string(r[:120-len([]rune(ext))]) + ext
+		if er := []rune(ext); len(er) < 120 {
+			name = string(r[:120-len(er)]) + ext
+		} else {
+			name = string(r[:120])
+		}
 	}
 	return name
 }

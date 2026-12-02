@@ -299,7 +299,7 @@ func TestDSHTakeoverByAgentAndSelections(t *testing.T) {
 	b := startFakeBridge(t, home)
 	ctx := context.Background()
 	agent := func(vis identityv1.TaskVisibility) (context.Context, *machineService) {
-		p := &Principal{Kind: PrincipalClient, ClientID: "c_muse", Grant: &identityv1.Grant{ClientId: "c_muse", ClientLabel: "Muse", TaskVisibility: vis, ProjectIds: []string{"*"}}}
+		p := &Principal{Kind: PrincipalClient, ClientID: "c_muse", Grant: &identityv1.Grant{ClientId: "c_muse", ClientLabel: "Muse", TaskVisibility: vis, ProjectIds: []string{"*"}, Agents: []string{"*"}}}
 		return context.WithValue(ctx, principalKey{}, p), &machineService{n: h.n}
 	}
 	actx, svc := agent(identityv1.TaskVisibility_TASK_VISIBILITY_ALL)
@@ -321,17 +321,20 @@ func TestDSHTakeoverByAgentAndSelections(t *testing.T) {
 		t.Fatalf("an agent that can't read it: %v", err)
 	}
 
-	// Its options, then a message that sets the model and permission first.
+	// Its options, then an agent message that sets the model (permission override is owner-only).
 	o, err := svc.DSHSessionOptions(actx, &machinev1.DSHSessionOptionsRequest{SessionId: "owners"})
 	if err != nil || len(o.Models) != 1 || o.Models[0].Model != "v4" || len(o.Permissions) != 2 || o.CurrentPermission != "ask" || o.CurrentModel.GetModel() != "v4" {
 		t.Fatalf("options: %v %v", o, err)
 	}
-	r, err := send(&machinev1.SendDSHMessageRequest{Text: "接着做", Model: &machinev1.DSHModel{Provider: "deepseek", Model: "v4", Effort: "high"}, Permission: "auto"})
+	if _, err := send(&machinev1.SendDSHMessageRequest{Text: "escalate", Permission: "auto"}); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("agent changing permission: %v, want permission_denied", err)
+	}
+	r, err := send(&machinev1.SendDSHMessageRequest{Text: "接着做", Model: &machinev1.DSHModel{Provider: "deepseek", Model: "v4", Effort: "high"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := b.prompts[len(b.prompts)-1]
-	if got["requestId"] != r.RequestId || got["permission"] != "auto" || fmt.Sprint(got["model"]) != "map[effort:high model:v4 provider:deepseek]" {
+	if got["requestId"] != r.RequestId || fmt.Sprint(got["model"]) != "map[effort:high model:v4 provider:deepseek]" {
 		t.Fatalf("the bridge got %v", got)
 	}
 	// Half a model: refused here.
@@ -339,15 +342,19 @@ func TestDSHTakeoverByAgentAndSelections(t *testing.T) {
 		t.Errorf("a model without its provider: %v", err)
 	}
 	// Another agent can't reuse its request id.
-	other := &Principal{Kind: PrincipalClient, ClientID: "c_other", Grant: &identityv1.Grant{ClientId: "c_other", TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL, ProjectIds: []string{"*"}}}
+	other := &Principal{Kind: PrincipalClient, ClientID: "c_other", Grant: &identityv1.Grant{ClientId: "c_other", TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL, ProjectIds: []string{"*"}, Agents: []string{"*"}}}
 	if _, err := svc.SendDSHMessage(context.WithValue(ctx, principalKey{}, other), &machinev1.SendDSHMessageRequest{SessionId: "owners", Text: "x", RequestId: r.RequestId}); codeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("another's request id: %v", err)
 	}
 
 	// DSH writes the messages with their request ids: the agent's reads as its own, the owner's as the owner's.
-	owner, err := h.n.SendDSHMessage(ctx, &machinev1.SendDSHMessageRequest{SessionId: "owners", Text: "我也说一句"})
+	// The owner may also change the permission preset.
+	owner, err := h.n.SendDSHMessage(ctx, &machinev1.SendDSHMessageRequest{SessionId: "owners", Text: "我也说一句", Permission: "auto"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if gotOwner := b.prompts[len(b.prompts)-1]; gotOwner["permission"] != "auto" {
+		t.Fatalf("owner permission not forwarded: %v", gotOwner)
 	}
 	appendDSHPrompts(t, home, "owners", "/home/alex/app", [][2]string{{r.RequestId, "接着做"}, {owner.RequestId, "我也说一句"}, {"", "在 DSH 里打的"}})
 	res, err := h.n.ReadDSHSession(&machinev1.ReadDSHSessionRequest{SessionId: "owners", Limit: 100})
@@ -367,7 +374,7 @@ func TestDSHTakeoverByAgentAndSelections(t *testing.T) {
 	// An older plugin: options and selections refused, nothing sent; a plain message still goes.
 	b.features = nil
 	before := len(b.prompts)
-	if _, err := send(&machinev1.SendDSHMessageRequest{Text: "x", Permission: "auto"}); codeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "older") || len(b.prompts) != before {
+	if _, err := h.n.SendDSHMessage(ctx, &machinev1.SendDSHMessageRequest{SessionId: "owners", Text: "x", Permission: "auto"}); codeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "older") || len(b.prompts) != before {
 		t.Fatalf("selections to an older plugin: %v", err)
 	}
 	if _, err := svc.DSHSessionOptions(actx, &machinev1.DSHSessionOptionsRequest{SessionId: "owners"}); codeOf(err) != connect.CodeFailedPrecondition {

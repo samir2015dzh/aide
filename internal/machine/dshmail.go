@@ -143,6 +143,7 @@ func (n *Machine) dshWaiting() {
 // session is no longer "running" (it ran, or a few seconds passed).
 func (n *Machine) watchDSHTurn(id, address, messageID string) {
 	n.handedToTurn(address, messageID)
+	stop := n.stopCh
 	go func() {
 		home, err := dshnative.Home(shellenv.Environ())
 		if err != nil {
@@ -151,8 +152,24 @@ func (n *Machine) watchDSHTurn(id, address, messageID string) {
 		start := time.Now()
 		ran := false
 		for time.Since(start) < dshHandledWatch {
-			time.Sleep(2 * time.Second)
+			timer := time.NewTimer(2 * time.Second)
+			select {
+			case <-stop:
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), dshBridgeDial)
+			if stop != nil {
+				stopCancel := func() { cancel() }
+				go func() {
+					select {
+					case <-stop:
+						stopCancel()
+					case <-ctx.Done():
+					}
+				}()
+			}
 			b, err := dshnative.DialBridge(ctx, home)
 			if err != nil {
 				cancel()

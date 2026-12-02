@@ -63,17 +63,28 @@ func Start(dataDir string, log *slog.Logger) (*Core, error) {
 }
 
 // Port is the loopback port LocalService is served on.
-func (c *Core) Port() int { return c.port }
+func (c *Core) Port() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.port
+}
 
-// listenLocked serves LocalService on its port again, unless it is.
+// listenLocked serves LocalService on its port again, unless it is. If the
+// previous ephemeral port was claimed while suspended, bind a fresh one and
+// update c.port so callers can reconnect cleanly via Port().
 func (c *Core) listenLocked() {
 	if c.ln != nil {
 		return
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", c.port))
 	if err != nil {
-		c.log.Error("local API not served", "err", err)
-		return
+		c.log.Warn("previous local API port unavailable; binding a fresh port", "port", c.port, "err", err)
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			c.log.Error("local API not served", "err", err)
+			return
+		}
+		c.port = ln.Addr().(*net.TCPAddr).Port
 	}
 	c.serveLocked(ln)
 }

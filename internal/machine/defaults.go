@@ -271,6 +271,30 @@ func (n *Machine) forgetDefaultProject(project string) {
 	}
 }
 
+// pruneDefaultProject clears project as the default workspace of any agent no
+// longer allowed to use it after AddProject narrows the project's agent list.
+func (n *Machine) pruneDefaultProject(project string, agents []string) {
+	if len(agents) == 0 {
+		return
+	}
+	n.mu.Lock()
+	var changed []*identityv1.AgentDefaults
+	for a, d := range n.defaults {
+		if d.GetProject() == project && !slices.Contains(agents, a) {
+			c := proto.CloneOf(d)
+			c.Project = ""
+			n.defaults[a] = c
+			changed = append(changed, c)
+		}
+	}
+	n.mu.Unlock()
+	for _, d := range changed {
+		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
+			n.log.Warn("clearing a narrowed project as a default", "agent", d.Agent, "err", err)
+		}
+	}
+}
+
 // defaultProject is the project agent's sessions start in when the client
 // names none (工单 #230); "" for none.
 func (n *Machine) defaultProject(agent string) string {

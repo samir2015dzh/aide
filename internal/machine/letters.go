@@ -330,6 +330,15 @@ func (n *Machine) takeSealed(ctx context.Context, sm *relayv1.SealedMessage) str
 	case info.Kind == "machine":
 		return bounce("sessions take messages from agents, not from other sessions")
 	case strings.HasPrefix(m.GetTo().GetSession(), "room_"):
+		var rg *identityv1.Grant
+		for _, x := range n.Local().Grants() {
+			if x.ClientId == info.Inbox {
+				rg = x
+			}
+		}
+		if rg == nil {
+			return bounce("your grant doesn't cover this machine")
+		}
 		return n.takeRoomLetter(m, info)
 	}
 	if err := n.checkLetter(m, info.Inbox, ""); err != nil {

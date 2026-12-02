@@ -100,15 +100,41 @@ func (n *Machine) acceptPushTargets(pts *relayv1.PushTargets) {
 		if err != nil || reg.OwnerId != owner || !bytes.Equal(reg.DevicePublicKey, dc.DevicePublicKey) || len(reg.NoticePublicKey) != 32 {
 			continue
 		}
+		keyID := identity.KeyID(pub)
+		if n.deviceSignedOut(keyID) {
+			continue
+		}
 		kinds := map[string]bool{}
 		for _, k := range reg.Kinds {
 			kinds[k] = true
 		}
-		ts = append(ts, pushTarget{keyID: identity.KeyID(pub), key: reg.NoticePublicKey, kinds: kinds})
+		ts = append(ts, pushTarget{keyID: keyID, key: reg.NoticePublicKey, kinds: kinds})
 	}
 	n.notices.mu.Lock()
 	n.notices.targets = ts
 	n.notices.mu.Unlock()
+}
+
+func (n *Machine) prunePushTargets(revoked []string) {
+	if len(revoked) == 0 {
+		return
+	}
+	n.notices.mu.Lock()
+	defer n.notices.mu.Unlock()
+	kept := n.notices.targets[:0]
+	for _, t := range n.notices.targets {
+		drop := false
+		for _, id := range revoked {
+			if t.keyID == id {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			kept = append(kept, t)
+		}
+	}
+	n.notices.targets = kept
 }
 
 // sessionNotice tells the owner's devices of event e, if it is one they

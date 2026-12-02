@@ -201,7 +201,17 @@ func stores(batch []writeOp) bool {
 // The row is stored because it changed, so it is stamped updated now.
 func snapshotRow(r *sessionRow) *sessionRow {
 	r.UpdatedAt = time.Now()
+	return cloneRow(r)
+}
+
+// cloneRow copies a session row (and nested proto fields) without mutating UpdatedAt.
+func cloneRow(r *sessionRow) *sessionRow {
 	c := *r
-	c.Progress = proto.Clone(r.Progress).(*sessionv1.SessionProgress)
+	if r.Progress != nil {
+		c.Progress = proto.Clone(r.Progress).(*sessionv1.SessionProgress)
+	}
+	if r.Seen != nil {
+		c.Seen = proto.Clone(r.Seen).(*sessionv1.SessionSeen)
+	}
 	return &c
 }

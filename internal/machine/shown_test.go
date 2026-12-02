@@ -75,16 +75,22 @@ func TestReadAttachment(t *testing.T) {
 		t.Fatalf("bad sha: %v", err)
 	}
 
-	// The pictures a reply shows are kept when the turn ends: the same file once,
-	// never a web address, never a file that is not a picture.
-	dir := t.TempDir()
+	// The pictures a reply shows are kept when the turn ends: only inside the
+	// session's workspace, the same file once, never a web address, never a file
+	// that is not a picture.
+	dir := h.s.ws.Path(id)
 	shot := filepath.Join(dir, "screen.png")
 	secret := filepath.Join(dir, "secret.txt")
 	other := filepath.Join(dir, "other.png")
+	outsideDir := t.TempDir()
+	outside := filepath.Join(outsideDir, "host-secret.png")
+	escapeLink := filepath.Join(dir, "escape.png")
 	os.WriteFile(shot, pic, 0o600)
 	os.WriteFile(secret, []byte("the secret is 42"), 0o600)
 	os.WriteFile(other, pic, 0o600)
-	h.send(id, "say look ![screen]("+shot+") again ![same]("+shot+") ![s]("+secret+") ![w](https://example.com/x.png) ![later]("+filepath.Join(dir, "later.png")+")")
+	os.WriteFile(outside, pic, 0o600)
+	_ = os.Symlink(outside, escapeLink)
+	h.send(id, "say look ![screen]("+shot+") again ![same]("+shot+") ![s]("+secret+") ![out]("+outside+") ![esc]("+escapeLink+") ![w](https://example.com/x.png) ![later]("+filepath.Join(dir, "later.png")+")")
 	h.wait(id, idle)
 	tc := h.lastTurn(id)
 	if len(tc.Shown) != 1 || tc.Shown[0].Path != shot || tc.Shown[0].Sha256 != shaOf(pic) || tc.Shown[0].Name != "screen.png" || !tc.Shown[0].Image {
@@ -111,7 +117,9 @@ func TestReadAttachment(t *testing.T) {
 	if res, err := read(owner, "", later); err != nil || !bytes.Equal(res.Data, pic) || res.Sha256 != shaOf(pic) {
 		t.Fatalf("shown, not kept: %v", err)
 	}
-	// Never a file no reply showed, nor one that is not a picture.
+	// Never a file outside the workspace, a symlink escape, a file no reply showed, nor one that is not a picture.
+	notFound(read(owner, "", outside))
+	notFound(read(owner, "", escapeLink))
 	notFound(read(owner, "", other))
 	notFound(read(owner, "", secret))
 

@@ -503,7 +503,7 @@ func (n *Machine) TestCustomAgent(ctx context.Context, def *machinev1.CustomAgen
 		}))
 	}
 	if err != nil {
-		res.Reason = err.Error()
+		res.Reason = provider.Redact(err.Error())
 	}
 	return res, nil
 }

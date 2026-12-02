@@ -257,6 +257,9 @@ func (n *Machine) sendDSHMessage(ctx context.Context, req *machinev1.SendDSHMess
 		}
 		sel.Model = &dshnative.Model{Provider: m.Provider, Model: m.Model, Effort: m.Effort}
 	}
+	if req.Permission != "" && p.Kind != PrincipalOwner {
+		return nil, cerr(connect.CodePermissionDenied, "only the owner may change a DSH session's permission mode")
+	}
 	sel.Permission = req.Permission
 	home, b, err := n.dshTakeoverBridge(ctx, req.SessionId)
 	if err != nil {

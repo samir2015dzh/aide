@@ -27,10 +27,11 @@ const (
 
 // question is a question waiting for an answer.
 type question struct {
-	q     *sessionv1.Question
-	ref   string // the provider's id
-	ps    provider.Session
-	since time.Time
+	q        *sessionv1.Question
+	ref      string // the provider's id
+	ps       provider.Session
+	since    time.Time
+	resolved bool
 }
 
 // turnActive: a turn is under way (running, or paused on a question).
@@ -89,6 +90,11 @@ func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.QuestionResolution, by string, answers []*sessionv1.Answer, clientIDs ...string) {
 	now := time.Now()
 	l.mu.Lock()
+	if w.resolved {
+		l.mu.Unlock()
+		return
+	}
+	w.resolved = true
 	for i, x := range l.questions {
 		if x == w {
 			l.questions = append(l.questions[:i], l.questions[i+1:]...)
@@ -128,6 +134,9 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 func (s *Sessions) dropQuestions(l *live) {
 	l.mu.Lock()
 	qs := l.questions
+	for _, w := range qs {
+		w.resolved = true
+	}
 	l.questions = nil
 	l.row.Progress.PendingQuestion = nil
 	l.mu.Unlock()

@@ -70,7 +70,7 @@ func (n *Machine) dshVisible(p *Principal) (func(cwd string) bool, error) {
 		return func(string) bool { return true }, nil
 	}
 	g := p.Grant
-	if p.Kind != PrincipalClient || g.GetTaskVisibility() != identityv1.TaskVisibility_TASK_VISIBILITY_ALL {
+	if p.Kind != PrincipalClient || g.GetTaskVisibility() != identityv1.TaskVisibility_TASK_VISIBILITY_ALL || !identity.Allows(g.Agents, "deepseek") {
 		return nil, nil
 	}
 	if slices.Contains(g.ProjectIds, "*") {

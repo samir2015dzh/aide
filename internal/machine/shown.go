@@ -127,6 +127,28 @@ func readPicture(path string) (data []byte, mediaType string, ok bool) {
 	return data, mediaType, true
 }
 
+// readPictureIn reads the picture at path only when its symlink-resolved path
+// lies strictly inside the session's resolved workDir.
+func readPictureIn(path, workDir string) (data []byte, mediaType string, ok bool) {
+	if path == "" || workDir == "" {
+		return nil, "", false
+	}
+	realRoot, err := filepath.EvalSymlinks(workDir)
+	if err != nil {
+		return nil, "", false
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, "", false
+	}
+	rel, err := filepath.Rel(realRoot, real)
+	if err != nil || rel == "" || rel == "." || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return nil, "", false
+	}
+	return readPicture(real)
+}
+
 func (s *Sessions) shownDir(id string) string {
 	return filepath.Join(s.attachmentsDir(id), "shown")
 }
@@ -145,7 +167,7 @@ func (s *Sessions) keepShown(id, workDir string, written []string) []*sessionv1.
 		if path == "" {
 			continue
 		}
-		data, mt, ok := readPicture(path)
+		data, mt, ok := readPictureIn(path, workDir)
 		if !ok {
 			continue
 		}
@@ -181,9 +203,15 @@ func writeKept(dst string, data []byte) error {
 // ReadAttachment gives back a file the session keeps
 // (SessionService.ReadAttachment).
 func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentRequest) (*sessionv1.ReadAttachmentResponse, error) {
-	_, r, err := s.find(p, req.SessionId, false)
+	l, r, err := s.find(p, req.SessionId, false)
 	if err != nil {
 		return nil, err
+	}
+	workDir := r.Worktree
+	if l != nil {
+		l.mu.Lock()
+		workDir = l.row.Worktree
+		l.mu.Unlock()
 	}
 	sha := strings.ToLower(req.Sha256)
 	if sha == "" && req.Path == "" || sha != "" && !isSHA256(sha) {
@@ -230,8 +258,8 @@ func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentReq
 	case sha == "" && shown && p.Kind == PrincipalOwner:
 		// Not kept yet (its turn runs) or never (a turn from before): the
 		// picture as it is now.
-		path := pictureFile(req.Path, r.Worktree)
-		if data, mt, ok := readPicture(path); ok {
+		path := pictureFile(req.Path, workDir)
+		if data, mt, ok := readPictureIn(path, workDir); ok {
 			sum := sha256.Sum256(data)
 			return &sessionv1.ReadAttachmentResponse{Name: filepath.Base(path), MediaType: mt, Size: uint64(len(data)), Sha256: hex.EncodeToString(sum[:]), Data: data}, nil
 		}

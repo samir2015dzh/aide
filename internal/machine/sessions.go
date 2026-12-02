@@ -82,8 +82,10 @@ type Principal struct {
 	Kind     PrincipalKind
 	ClientID string
 	Grant    *identityv1.Grant
-	// An owner device's device key id, over a tunnel (signing it out ends it).
+	// An owner device's device key id, over a tunnel (signing it out ends it),
+	// and the root key id that signed its device cert (removing the root key ends it).
 	DeviceKey string
+	SignerKey string
 }
 
 func (p *Principal) ID() string {
@@ -521,15 +523,27 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		if id, err := s.st.Idempotent(p.ID(), req.IdempotencyKey); err != nil {
 			return nil, err
 		} else if id != "" {
-			_, r, err := s.find(p, id, false)
+			l, r, err := s.find(p, id, false)
 			if err != nil {
 				return nil, err
+			}
+			if l != nil {
+				l.mu.Lock()
+				r = cloneRow(l.row)
+				l.mu.Unlock()
 			}
 			return s.toProto(r), nil
 		}
 	}
 	if s.paused() {
 		return nil, reason.New(connect.CodeUnavailable, "machine_paused", "this machine is paused by its owner")
+	}
+	if !owner && !identity.Allows(g.Agents, req.Agent) {
+		return nil, cerr(connect.CodePermissionDenied, "agent %q is not in this client's grant", req.Agent)
+	}
+	prov := s.provider(req.Agent)
+	if prov == nil {
+		return nil, cerr(connect.CodeInvalidArgument, "unknown agent %q (one of: %s)", req.Agent, strings.Join(AgentNames(), ", "))
 	}
 	var repo githubRepo
 	if req.Repo != "" {
@@ -559,13 +573,6 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	}
 	if !owner && !identity.Allows(g.ProjectIds, req.ProjectId) {
 		return nil, cerr(connect.CodePermissionDenied, "project %q is not in this client's grant", req.ProjectId)
-	}
-	if !owner && !identity.Allows(g.Agents, req.Agent) {
-		return nil, cerr(connect.CodePermissionDenied, "agent %q is not in this client's grant", req.Agent)
-	}
-	prov := s.provider(req.Agent)
-	if prov == nil {
-		return nil, cerr(connect.CodeInvalidArgument, "unknown agent %q (one of: %s)", req.Agent, strings.Join(AgentNames(), ", "))
 	}
 	if paused, until := s.agentPausedUntil(req.Agent); paused {
 		if until.IsZero() {
@@ -713,9 +720,15 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if meta != (sessionMeta{}) {
 		s.saveSessionMeta(id, meta)
 	}
+	var ns noticeSession
+	if s.notice != nil && !owner {
+		l.mu.Lock()
+		ns = noticeSession{id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil}
+		l.mu.Unlock()
+	}
 	s.dispatch()
 	if s.notice != nil && !owner { // the owner hears of a session an agent started
-		go s.notice(noticeSession{id, r.Title, r.CreatedBy, r.ProjectID, r.Agent, l.asker, l.askerConv, r.Conversation, nil}, queued)
+		go s.notice(ns, queued)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -845,7 +858,7 @@ func (s *Sessions) list(p *Principal, req *sessionv1.ListSessionsRequest) ([]*se
 		s.mu.Unlock()
 		if l != nil {
 			l.mu.Lock()
-			r = l.row
+			r = cloneRow(l.row)
 			l.mu.Unlock()
 		}
 		if !s.canRead(p, r) {
@@ -1893,13 +1906,12 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 	}
 	seen, changed := seenNow(r, req)
 	changed = changed && r.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
-	var row *sessionRow
 	if changed {
 		r.Seen = seen
-		c := *r
-		c.Progress = proto.Clone(r.Progress).(*sessionv1.SessionProgress)
-		c.seenOnly = true
-		row = &c
+	}
+	row := cloneRow(r)
+	if changed {
+		row.seenOnly = true
 	}
 	if l != nil {
 		l.mu.Unlock()
@@ -1908,7 +1920,7 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 		s.burnAck(req.SessionId)
 	}
 	if !changed {
-		return s.toProto(r), nil
+		return s.toProto(row), nil
 	}
 	if err := s.w.sync(writeOp{row: row}); err != nil {
 		return nil, err
@@ -2113,9 +2125,14 @@ func (s *Sessions) ListEvents(p *Principal, req *sessionv1.ListEventsRequest) (*
 const maxDiff = 10 << 20
 
 func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDiffRequest) (*sessionv1.GetDiffResponse, error) {
-	_, r, err := s.find(p, req.SessionId, false)
+	l, r, err := s.find(p, req.SessionId, false)
 	if err != nil {
 		return nil, err
+	}
+	if l != nil {
+		l.mu.Lock()
+		r = cloneRow(l.row)
+		l.mu.Unlock()
 	}
 	if r.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE {
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s works in place in its project directory, so it has no diff of its own; "+
@@ -3268,7 +3285,12 @@ func (s *Sessions) refreshDiffStat(l *live) {
 				l.statRunning = false
 			}
 			l.mu.Unlock()
-			s.w.put(writeOp{row: row})
+			s.mu.Lock()
+			stillLive := s.live[l.id] == l
+			s.mu.Unlock()
+			if stillLive {
+				s.w.put(writeOp{row: row})
+			}
 			if !again {
 				return
 			}

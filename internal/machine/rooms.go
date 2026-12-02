@@ -586,8 +586,9 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 	if id, ok := st.keys[req.IdempotencyKey]; ok && req.IdempotencyKey != "" {
 		for _, m := range st.msgs {
 			if m.MessageId == id {
+				out := proto.Clone(m).(*machinev1.RoomMessage)
 				b.mu.Unlock()
-				return m, nil
+				return out, nil
 			}
 		}
 	}
@@ -606,10 +607,10 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 		// Light chat naming nobody is for everyone in the room: each answers in a word (工单 #123), else no one would hear it.
 		if r.Direct || slices.Contains(msg.Mentions, mem.BotKey) || (r.Mode == machinev1.RoomMode_ROOM_MODE_ROUNDTABLE && len(msg.Mentions) == 0 && mem == r.Members[0]) ||
 			(light && len(msg.Mentions) == 0) {
-			wakes = append(wakes, wake{mem: mem, text: text, light: light})
+			wakes = append(wakes, wake{mem: proto.Clone(mem).(*machinev1.RoomMember), text: text, light: light})
 		}
 	}
-	before := slices.Clone(st.msgs)
+	before := lastMsgs(st.msgs)
 	// In the room before anyone is woken: an answer that comes back at once finds what it answers.
 	wakes = pending(msg, wakes)
 	st.msgs = append(st.msgs, msg)
@@ -630,6 +631,9 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.rooms[room.RoomId] != st {
+		return proto.Clone(msg).(*machinev1.RoomMessage), nil
+	}
 	settle(msg, got)
 	n.settleRun(st)
 	if err := b.save(st); err != nil {
@@ -663,7 +667,11 @@ func settle(msg *machinev1.RoomMessage, got []*machinev1.RoomDelivery) {
 }
 
 func lastMsgs(msgs []*machinev1.RoomMessage) []*machinev1.RoomMessage {
-	return slices.Clone(msgs)
+	out := make([]*machinev1.RoomMessage, len(msgs))
+	for i, m := range msgs {
+		out[i] = proto.Clone(m).(*machinev1.RoomMessage)
+	}
+	return out
 }
 
 // buildRoomContext bounds the conversation history attached to a wake payload
@@ -725,8 +733,12 @@ func oneLineText(s string) string {
 
 // cloneRoom is what the wakes read of a room without the lock.
 func cloneRoom(r *machinev1.Room) *machinev1.Room {
+	members := make([]*machinev1.RoomMember, len(r.Members))
+	for i, m := range r.Members {
+		members[i] = proto.Clone(m).(*machinev1.RoomMember)
+	}
 	return &machinev1.Room{RoomId: r.RoomId, Name: r.Name, Direct: r.Direct, Shadow: r.Shadow, Mode: r.Mode, MaxRounds: r.MaxRounds, Round: r.Round, TraceId: r.TraceId,
-		Charter: r.Charter, CharterDeviceCert: r.CharterDeviceCert, Members: slices.Clone(r.Members)}
+		Charter: r.Charter, CharterDeviceCert: r.CharterDeviceCert, Members: members}
 }
 
 func memberOf(r *machinev1.Room, key string) *machinev1.RoomMember {
@@ -1020,6 +1032,11 @@ func (n *Machine) roomWakeHere(ctx context.Context, room *machinev1.Room, mem *m
 // room's charter, signed by one of the owner's devices, naming this host,
 // this machine, this agent and this project.
 func (n *Machine) takeRoomWake(ctx context.Context, m *inboxv1.Message, info *identity.ContactInfo) string {
+	if n.machineRevoked(info.Inbox) {
+		n.log.Warn("a room's wake from a revoked machine", "message", m.MessageId, "from", info.Inbox)
+		n.audit.Log(AuditRecord{Kind: "room.wake", Subject: info.Inbox, Session: m.GetTo().GetSession(), Decision: "deny", Detail: "revoked machine"})
+		return "refused"
+	}
 	w := m.RoomWake
 	c, err := n.trust.VerifyRoomCharter(w.Charter, w.CharterDeviceCert)
 	if err != nil || c.HostMachineId != info.Inbox || c.RoomId != m.GetTo().GetSession() ||
@@ -1029,6 +1046,40 @@ func (n *Machine) takeRoomWake(ctx context.Context, m *inboxv1.Message, info *id
 		n.log.Warn("a room's wake without its charter", "message", m.MessageId, "from", info.Inbox, "err", err)
 		n.audit.Log(AuditRecord{Kind: "room.wake", Subject: info.Inbox, Session: m.GetTo().GetSession(), Decision: "deny", Detail: "agent=" + w.Agent})
 		return "refused"
+	}
+	dedupeKeys := []string{}
+	if m.MessageId != "" {
+		dedupeKeys = append(dedupeKeys, "rw:m:"+m.MessageId)
+	}
+	if !w.Stop && w.WakeId != "" {
+		dedupeKeys = append(dedupeKeys, "rw:w:"+w.WakeId)
+	}
+	if len(dedupeKeys) > 0 {
+		n.mu.Lock()
+		for _, k := range dedupeKeys {
+			if _, seen := n.lettersSeen[k]; seen {
+				n.mu.Unlock()
+				return "handled"
+			}
+		}
+		now := time.Now()
+		if n.lettersSeen == nil {
+			n.lettersSeen = map[string]time.Time{}
+		}
+		for _, k := range dedupeKeys {
+			n.lettersSeen[k] = now
+		}
+		n.mu.Unlock()
+	}
+	unsee := func() {
+		if len(dedupeKeys) == 0 {
+			return
+		}
+		n.mu.Lock()
+		for _, k := range dedupeKeys {
+			delete(n.lettersSeen, k)
+		}
+		n.mu.Unlock()
 	}
 	room := &machinev1.Room{RoomId: c.RoomId, Name: w.RoomName}
 	mem := &machinev1.RoomMember{BotKey: "m:" + n.machineID + "/" + w.Agent, Agent: w.Agent, ProjectId: w.ProjectId, MachineId: n.machineID}
@@ -1043,6 +1094,7 @@ func (n *Machine) takeRoomWake(ctx context.Context, m *inboxv1.Message, info *id
 	}
 	if err := n.roomWakeHere(ctx, room, mem, m.Text, w.WakeId, info.Inbox); err != nil {
 		if connect.CodeOf(err) == connect.CodeUnavailable {
+			unsee()
 			return "" // paused, or for now: it waits at the post office
 		}
 		n.roomReply(info.Inbox, c.RoomId, "", w.Agent, w.WakeId, "", err.Error())
@@ -1123,6 +1175,11 @@ func (n *Machine) roomReply(host, roomID, sessionID, agent, wakeID, text, failur
 // answer, or what a coding agent on another machine said (its machine's
 // RoomReply). What became of it, for the post office.
 func (n *Machine) takeRoomLetter(m *inboxv1.Message, info *identity.ContactInfo) string {
+	if info.Kind == "machine" && n.machineRevoked(info.Inbox) {
+		n.log.Warn("a room's reply from a revoked machine", "message", m.MessageId, "from", info.Inbox)
+		n.audit.Log(AuditRecord{Kind: "room.in", Subject: info.Inbox, Session: m.GetTo().GetSession(), Decision: "deny", Detail: "revoked machine"})
+		return "refused"
+	}
 	b := n.roomBook()
 	b.mu.Lock()
 	st := b.rooms[m.GetTo().GetSession()]
@@ -1206,6 +1263,10 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 	}
 	r := st.room
 	mem := memberOf(r, botKey)
+	if mem == nil {
+		b.mu.Unlock()
+		return true
+	}
 	answered, skipped, wrapping := "", false, false
 	for _, x := range st.msgs {
 		for _, d := range x.Deliveries {
@@ -1269,7 +1330,9 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 		default:
 			var next []*machinev1.RoomMember
 			for _, k := range names {
-				next = append(next, memberOf(r, k))
+				if m := memberOf(r, k); m != nil {
+					next = append(next, m)
+				}
 			}
 			// No member named (a name not in the room counts for none): the next in the room's order (工单 #159).
 			if m := nextInTurn(r, botKey); len(next) == 0 && m != nil {
@@ -1280,12 +1343,12 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 			case r.Round >= r.MaxRounds:
 				// No [FINAL] by the limit: the last to speak wraps it up (工单 #159).
 				var w wake
-				limit, w = wrapUp(r, mem, fmt.Sprintf("到了轮次上限（%d 轮）", r.MaxRounds), fmt.Sprintf("到达轮次上限（%d 轮），还没有人以 [FINAL] 收口：", r.MaxRounds))
+				limit, w = wrapUp(r, proto.Clone(mem).(*machinev1.RoomMember), fmt.Sprintf("到了轮次上限（%d 轮）", r.MaxRounds), fmt.Sprintf("到达轮次上限（%d 轮），还没有人以 [FINAL] 收口：", r.MaxRounds))
 				wakes = append(wakes, w)
 			default:
 				r.Round++
 				for _, m := range next {
-					wakes = append(wakes, wake{mem: m, speaker: mem.Name, text: text})
+					wakes = append(wakes, wake{mem: proto.Clone(m).(*machinev1.RoomMember), speaker: mem.Name, text: text})
 				}
 			}
 		}
@@ -1320,6 +1383,9 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.rooms[roomID] != st {
+		return true
+	}
 	settle(carrier, got)
 	if limit != nil {
 		wrapNotSent(st, limit)

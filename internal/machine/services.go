@@ -513,6 +513,7 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		// An agent with no default workspace takes the first it is given (工单 #230): set, shown and changed as any
 		// default; one with a default keeps it.
 		n.adoptDefaultProject(p.ProjectId, agents)
+		n.pruneDefaultProject(p.ProjectId, agents)
 		if mode == identityv1.Workspace_WORKSPACE_IN_PLACE {
 			return "project " + p.ProjectId + " added (sessions work in place)", nil
 		}
@@ -672,7 +673,7 @@ var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("un
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.SilentBurns = nil, nil, nil, nil, nil
+		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns = nil, nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
 			a.Login = nil // its address to open is the owner's alone (工单 #118)
 			a.ModelCatalogs = slices.DeleteFunc(a.ModelCatalogs, func(c *machinev1.AgentModelCatalog) bool {
