@@ -32,9 +32,10 @@ const (
 func ClassifyAutoAllow(act provider.ToolAction, rawKind string, workDir string) (category string, readOnlySafe bool, sessionKey string) {
 	cleanWork := cleanWorkspace(workDir)
 	rk := strings.ToLower(strings.TrimSpace(rawKind))
+	isApplyEdits := provider.BatchToolName(act.Name) == "apply_edits"
 
 	// 1 & 2: Workspace-confined reads and searches.
-	if rk != "edit" && rk != "delete" && rk != "move" && rk != "execute" && rk != "fetch" {
+	if !isApplyEdits && rk != "edit" && rk != "delete" && rk != "move" && rk != "execute" && rk != "fetch" {
 		if rk == "read" || act.Kind == provider.ToolRead {
 			if cleanWork != "" && pathsWithinWorkspace(cleanWork, actionPaths(act)) {
 				return "read_workspace", true, "read_workspace"
@@ -48,7 +49,9 @@ func ClassifyAutoAllow(act provider.ToolAction, rawKind string, workDir string) 
 	}
 
 	// 3 & 4: Workspace-confined read-only git and shell commands.
-	if act.Kind == provider.ToolShell || rk == "execute" {
+	// apply_edits always writes files, so it is never readOnlySafe even when
+	// paired with a read-only verify command.
+	if !isApplyEdits && (act.Kind == provider.ToolShell || rk == "execute") {
 		if cleanWork != "" && shellCwdSafe(cleanWork, act.Raw) {
 			if tokens, ok := parseSimpleCommand(act.Command); ok && len(tokens) > 0 {
 				if isGitReadOnly(cleanWork, tokens) {
@@ -91,6 +94,18 @@ func isDestructive(act provider.ToolAction, rawKind string, workDir string) bool
 		return true
 	}
 	cleanWork := cleanWorkspace(workDir)
+	if provider.BatchToolName(act.Name) == "apply_edits" {
+		if cleanWork == "" {
+			return true
+		}
+		paths := actionPaths(act)
+		if len(paths) == 0 || !pathsWithinWorkspace(cleanWork, paths) {
+			return true
+		}
+		if strings.TrimSpace(act.Command) != "" && isDestructiveCommand(act.Command) {
+			return true
+		}
+	}
 	switch {
 	case rk == "edit" || rk == "move" || act.Kind == provider.ToolEdit:
 		if cleanWork == "" {
@@ -213,7 +228,7 @@ func patchHasDelete(raw json.RawMessage) bool {
 
 // parseSimpleCommand tokenizes a single command line, rejecting any shell
 // chaining, redirection, subshells, command substitution, parameter expansion,
-// newlines, or unclosed quotes.
+// unquoted escapes, brace expansion, newlines, or unclosed quotes.
 func parseSimpleCommand(cmd string) ([]string, bool) {
 	s := strings.TrimSpace(cmd)
 	if s == "" {
@@ -258,7 +273,7 @@ func parseSimpleCommand(cmd string) ([]string, bool) {
 					cur.Reset()
 					inToken = false
 				}
-			case '$', '(', ')':
+			case '$', '(', ')', '\\', '{', '}':
 				return nil, false
 			default:
 				cur.WriteRune(r)
@@ -306,11 +321,27 @@ func isGitReadOnly(cleanWork string, tokens []string) bool {
 	}
 	sub := tokens[i]
 	args := tokens[i+1:]
+	afterDashDash := false
 	for _, a := range args {
+		if a == "--" {
+			afterDashDash = true
+			continue
+		}
+		if afterDashDash {
+			continue
+		}
 		if a == "--output" || strings.HasPrefix(a, "--output=") ||
 			a == "--ext-diff" || a == "--no-index" ||
+			a == "--contents" || strings.HasPrefix(a, "--contents=") ||
+			a == "--orderfile" || strings.HasPrefix(a, "--orderfile=") ||
+			a == "-O" || strings.HasPrefix(a, "-O") ||
+			a == "--exclude-from" || strings.HasPrefix(a, "--exclude-from=") ||
+			a == "--exclude-per-directory" || strings.HasPrefix(a, "--exclude-per-directory=") ||
+			a == "--mailmap" || strings.HasPrefix(a, "--mailmap=") ||
+			a == "--textconv" || strings.HasPrefix(a, "--textconv=") ||
 			a == "--exec" || strings.HasPrefix(a, "--exec=") ||
-			a == "--open-files-in-pager" || strings.HasPrefix(a, "--open-files-in-pager=") {
+			a == "--open-files-in-pager" || strings.HasPrefix(a, "--open-files-in-pager=") ||
+			(sub == "ls-files" && (a == "-X" || strings.HasPrefix(a, "-X"))) {
 			return false
 		}
 	}
@@ -336,9 +367,10 @@ func isGitReadOnly(cleanWork string, tokens []string) bool {
 				}
 			case strings.HasPrefix(a, "--contains="), strings.HasPrefix(a, "--no-contains="),
 				strings.HasPrefix(a, "--merged="), strings.HasPrefix(a, "--no-merged="),
-				strings.HasPrefix(a, "--points-at="), strings.HasPrefix(a, "--sort="), strings.HasPrefix(a, "--format="):
+				strings.HasPrefix(a, "--points-at="):
 				listMode = true
-			case a == "-a", a == "--all", a == "-r", a == "--remotes", a == "-v", a == "-vv", a == "--verbose", a == "--show-current", a == "--color", a == "--no-color":
+			case strings.HasPrefix(a, "--sort="), strings.HasPrefix(a, "--format="),
+				a == "-a", a == "--all", a == "-r", a == "--remotes", a == "-v", a == "-vv", a == "--verbose", a == "--show-current", a == "--color", a == "--no-color":
 			default:
 				// Reject -d, -D, -m, -M, -c, -C, -f, -u, --delete, --move, --copy, etc.
 				return false
@@ -354,6 +386,10 @@ func isGitReadOnly(cleanWork string, tokens []string) bool {
 			switch {
 			case a == "-l", a == "--list":
 				hasList = true
+			case strings.HasPrefix(a, "--contains="), strings.HasPrefix(a, "--no-contains="),
+				strings.HasPrefix(a, "--merged="), strings.HasPrefix(a, "--no-merged="),
+				strings.HasPrefix(a, "--points-at="):
+				hasList = true
 			case strings.HasPrefix(a, "--sort="), strings.HasPrefix(a, "--format="), a == "-n":
 			case strings.HasPrefix(a, "-"):
 				return false
@@ -367,19 +403,61 @@ func isGitReadOnly(cleanWork string, tokens []string) bool {
 		switch args[0] {
 		case "-v", "--verbose":
 			return len(args) == 1
-		case "show", "get-url":
+		case "show":
+			hasNoQuery := false
+			hasRemote := false
 			for _, a := range args[1:] {
-				if strings.HasPrefix(a, "-") && a != "-n" && a != "--push" && a != "--all" {
+				if strings.HasPrefix(a, "-") {
+					if a != "-n" {
+						return false
+					}
+					hasNoQuery = true
+					continue
+				}
+				if strings.Contains(a, "://") || strings.ContainsAny(a, `:/\`) {
 					return false
 				}
+				hasRemote = true
 			}
-			return len(args) >= 2
+			return hasNoQuery && hasRemote
+		case "get-url":
+			hasRemote := false
+			for _, a := range args[1:] {
+				if strings.HasPrefix(a, "-") {
+					if a != "--push" && a != "--all" {
+						return false
+					}
+					continue
+				}
+				if strings.Contains(a, "://") || strings.ContainsAny(a, `:/\`) {
+					return false
+				}
+				hasRemote = true
+			}
+			return hasRemote
 		default:
 			return false
 		}
 	default:
 		return false
 	}
+}
+
+func hasParentTraversal(p string) bool {
+	norm := strings.ReplaceAll(p, `\`, "/")
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+func hasWindowsDrivePrefix(p string) bool {
+	if filepath.VolumeName(p) != "" {
+		return true
+	}
+	return len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':'
 }
 
 func gitPathArgsSafe(cleanWork string, args []string) bool {
@@ -389,12 +467,45 @@ func gitPathArgsSafe(cleanWork string, args []string) bool {
 			afterDashDash = true
 			continue
 		}
-		if afterDashDash {
-			if strings.HasPrefix(a, ":") {
-				continue // git pathspec magic such as :(exclude)
+		if !afterDashDash && strings.HasPrefix(a, "-") {
+			continue
+		}
+		p := a
+		isPathspec := false
+		if strings.HasPrefix(p, ":") {
+			if afterDashDash || strings.HasPrefix(p, ":(") || strings.HasPrefix(p, ":/") || strings.HasPrefix(p, ":!") || strings.HasPrefix(p, ":^") {
+				isPathspec = true
+				rest := p[1:]
+				if strings.HasPrefix(rest, "(") {
+					end := strings.IndexByte(rest, ')')
+					if end < 0 {
+						return false
+					}
+					rest = rest[end+1:]
+				} else {
+					rest = strings.TrimLeft(rest, "/!^*")
+				}
+				p = rest
+				if p == "" {
+					continue
+				}
 			}
-			if !withinWorkspaceResolved(cleanWork, a) {
+		}
+		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "~") ||
+			filepath.IsAbs(p) || hasWindowsDrivePrefix(p) || hasParentTraversal(p) {
+			return false
+		}
+		if afterDashDash || isPathspec {
+			if !withinWorkspaceResolved(cleanWork, p) {
 				return false
+			}
+		} else {
+			// If a pre-"--" arg names an existing workspace path (e.g. a symlink),
+			// ensure its target stays inside cleanWork.
+			if _, err := os.Lstat(filepath.Join(cleanWork, p)); err == nil {
+				if !withinWorkspaceResolved(cleanWork, p) {
+					return false
+				}
 			}
 		}
 	}
@@ -425,14 +536,19 @@ func isShellReadOnly(cleanWork string, tokens []string) bool {
 			a == "--pre-glob" || strings.HasPrefix(a, "--pre-glob=") ||
 			a == "--file" || strings.HasPrefix(a, "--file=") ||
 			a == "--files-from" || strings.HasPrefix(a, "--files-from=") ||
+			a == "--files0-from" || strings.HasPrefix(a, "--files0-from=") ||
 			a == "--exclude-from" || strings.HasPrefix(a, "--exclude-from=") ||
+			a == "--ignore-file" || strings.HasPrefix(a, "--ignore-file=") ||
 			a == "-o" || a == "--output" || strings.HasPrefix(a, "--output=") {
 			return false
 		}
 		if base == "tail" && (a == "-f" || a == "-F" || a == "--follow" || strings.HasPrefix(a, "--follow=")) {
 			return false
 		}
-		if (base == "rg" || base == "grep") && (a == "-f" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "f") && a != "--files")) {
+		if base == "rg" && (a == "--follow" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], "fL"))) {
+			return false
+		}
+		if base == "grep" && (a == "--dereference-recursive" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], "fR"))) {
 			return false
 		}
 	}
@@ -454,8 +570,24 @@ func isShellReadOnly(cleanWork string, tokens []string) bool {
 			return false // reading stdin is not useful here
 		}
 		if strings.HasPrefix(a, "-") {
-			if (base == "rg" || base == "grep") && (a == "-e" || a == "--regexp" || strings.HasPrefix(a, "--regexp=") || (strings.HasPrefix(a, "-e") && len(a) > 2)) {
-				hasExplicitPattern = true
+			if base == "rg" || base == "grep" {
+				if a == "--regexp" || strings.HasPrefix(a, "--regexp=") {
+					hasExplicitPattern = true
+				} else if !strings.HasPrefix(a, "--") && len(a) > 1 {
+					if idx := strings.IndexByte(a[1:], 'e'); idx >= 0 {
+						hasExplicitPattern = true
+						// If 'e' is the final char of the short flag bundle (e.g. "-e" or "-ie"),
+						// it consumes the next argument as the pattern. Otherwise the trailing
+						// bytes (e.g. "-ie.") are the pattern itself.
+						if idx == len(a[1:])-1 {
+							if i+1 >= len(args) {
+								return false
+							}
+							i++
+						}
+						continue
+					}
+				}
 			}
 			if shellFlagTakesArg(base, a) {
 				if i+1 >= len(args) {
@@ -498,7 +630,7 @@ func shellFlagTakesArg(base, flag string) bool {
 	case "head", "tail":
 		return flag == "-n" || flag == "--lines" || flag == "-c" || flag == "--bytes"
 	case "ls":
-		return flag == "-I" || flag == "--ignore" || flag == "--hide" || flag == "--color" ||
+		return flag == "-I" || flag == "--ignore" || flag == "--hide" ||
 			flag == "--time-style" || flag == "--quoting-style" || flag == "--format" ||
 			flag == "--sort" || flag == "--time" || flag == "-w" || flag == "--width" || flag == "-T" || flag == "--tabsize"
 	case "stat":
@@ -514,7 +646,7 @@ func shellFlagTakesArg(base, flag string) bool {
 	case "grep":
 		switch flag {
 		case "-e", "--regexp", "-A", "--after-context", "-B", "--before-context", "-C", "--context",
-			"-m", "--max-count", "--include", "--exclude", "--exclude-dir", "--color", "--colour",
+			"-m", "--max-count", "--include", "--exclude", "--exclude-dir",
 			"--label", "-d", "--directories", "-D", "--devices":
 			return true
 		}
@@ -527,13 +659,17 @@ func shellCwdSafe(cleanWork string, raw json.RawMessage) bool {
 		return true
 	}
 	var in struct {
-		Cwd  string `json:"cwd"`
-		Cwd2 string `json:"Cwd"`
+		Cwd              string `json:"cwd"`
+		Cwd2             string `json:"Cwd"`
+		WorkingDirectory string `json:"working_directory"`
+		WorkingDirCamel  string `json:"workingDirectory"`
+		Dir              string `json:"dir"`
+		Directory        string `json:"directory"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
-		return true
+		return false
 	}
-	for _, d := range []string{in.Cwd, in.Cwd2} {
+	for _, d := range []string{in.Cwd, in.Cwd2, in.WorkingDirectory, in.WorkingDirCamel, in.Dir, in.Directory} {
 		if strings.TrimSpace(d) != "" && !withinWorkspaceResolved(cleanWork, strings.TrimSpace(d)) {
 			return false
 		}
@@ -554,12 +690,17 @@ func actionPaths(act provider.ToolAction) []string {
 	}
 	var in map[string]any
 	if len(act.Raw) > 0 && json.Unmarshal(act.Raw, &in) == nil {
-		baseCwd, _ := in["cwd"].(string)
-		baseCwd = strings.TrimSpace(baseCwd)
+		baseCwd := ""
+		for _, ck := range []string{"cwd", "Cwd", "working_directory", "workingDirectory"} {
+			if s, ok := in[ck].(string); ok && strings.TrimSpace(s) != "" {
+				baseCwd = strings.TrimSpace(s)
+				break
+			}
+		}
 		resolveRel := func(p string) string {
 			p = normalizeInputPath(p)
-			if p != "" && baseCwd != "" && !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, `\`) {
-				return filepath.Join(baseCwd, p)
+			if p != "" && baseCwd != "" && !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, `\`) && !strings.HasPrefix(p, "~") && !hasWindowsDrivePrefix(p) {
+				return baseCwd + string(filepath.Separator) + p
 			}
 			return p
 		}
@@ -580,10 +721,9 @@ func actionPaths(act provider.ToolAction) []string {
 		}
 		for _, item := range rawList(in["edits"]) {
 			if m, ok := item.(map[string]any); ok {
-				for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file"} {
+				for _, k := range []string{"path", "file_path", "filePath", "file", "TargetFile", "target_file", "source", "destination", "new_path"} {
 					if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 						add(resolveRel(s))
-						break
 					}
 				}
 			}
@@ -621,8 +761,8 @@ func rawList(v any) []any {
 
 func normalizeInputPath(p string) string {
 	p = strings.TrimSpace(p)
-	if strings.HasPrefix(p, "file://") {
-		if u, err := url.Parse(p); err == nil && u.Scheme == "file" {
+	if strings.HasPrefix(strings.ToLower(p), "file://") {
+		if u, err := url.Parse(p); err == nil && strings.EqualFold(u.Scheme, "file") && (u.Host == "" || strings.EqualFold(u.Host, "localhost")) {
 			up := u.Path
 			if runtime.GOOS == "windows" {
 				up = filepath.FromSlash(strings.TrimPrefix(up, "/"))
@@ -634,14 +774,7 @@ func normalizeInputPath(p string) string {
 }
 
 func cleanWorkspace(workDir string) string {
-	if strings.TrimSpace(workDir) == "" {
-		return ""
-	}
-	abs, err := filepath.Abs(workDir)
-	if err != nil {
-		return ""
-	}
-	return resolveExistingPath(filepath.Clean(abs), 0)
+	return provider.CleanWorkspace(workDir)
 }
 
 func withinWorkspace(workDir, p string) bool {
@@ -653,6 +786,9 @@ func withinWorkspace(workDir, p string) bool {
 }
 
 func pathsWithinWorkspace(cleanWork string, paths []string) bool {
+	if len(paths) == 0 {
+		return false
+	}
 	for _, p := range paths {
 		if !withinWorkspaceResolved(cleanWork, p) {
 			return false
@@ -662,39 +798,5 @@ func pathsWithinWorkspace(cleanWork string, paths []string) bool {
 }
 
 func withinWorkspaceResolved(cleanWork, p string) bool {
-	p = normalizeInputPath(p)
-	if p == "" || strings.HasPrefix(p, "~") {
-		return false
-	}
-	if !filepath.IsAbs(p) {
-		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) {
-			return false
-		}
-		p = filepath.Join(cleanWork, p)
-	}
-	rel, err := filepath.Rel(cleanWork, resolveExistingPath(filepath.Clean(p), 0))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
-func resolveExistingPath(p string, depth int) string {
-	rest := ""
-	for cur := p; ; {
-		if r, err := filepath.EvalSymlinks(cur); err == nil {
-			return filepath.Join(r, rest)
-		}
-		if fi, err := os.Lstat(cur); err == nil && fi.Mode()&os.ModeSymlink != 0 && depth < 40 {
-			if t, err := os.Readlink(cur); err == nil {
-				if !filepath.IsAbs(t) {
-					t = filepath.Join(filepath.Dir(cur), t)
-				}
-				return resolveExistingPath(filepath.Join(filepath.Clean(t), rest), depth+1)
-			}
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		cur = parent
-	}
+	return provider.InsideDir(cleanWork, p)
 }

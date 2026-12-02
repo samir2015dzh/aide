@@ -34,9 +34,9 @@ import (
 const (
 	kAgentDefaults = "agent_defaults/"
 	kAgentOffers   = "agent_offers/"
-	// offersFormat is how what an agent offered is kept: 3 since models are
-	// listed once each with provider-first naming ("<provider> · <id>", 工单 #117).
-	offersFormat = 3
+	// offersFormat is how what an agent offered is kept: 4 re-normalizes
+	// router model names with tag-preserving SplitRoute.
+	offersFormat = 4
 )
 
 // keptOffers is what an agent offered as kept (agent_offers/): Format 0 is

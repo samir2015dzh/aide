@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -561,10 +562,7 @@ func normalizeMillis(v int64) int64 {
 }
 
 func parseIntLoose(s string) (int64, error) {
-	s = strings.TrimSpace(s)
-	var n int64
-	_, err := fmt.Sscanf(s, "%d", &n)
-	return n, err
+	return strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 }
 
 func setField(m map[string]json.RawMessage, names []string, value string) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -180,7 +181,15 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 		errR.Close()
 		return nil, nil, err
 	}
-	stop := context.AfterFunc(ctx, func() { syscall.Kill(-pid, syscall.SIGKILL) })
+	var killMu sync.Mutex
+	reaped := false
+	stop := context.AfterFunc(ctx, func() {
+		killMu.Lock()
+		defer killMu.Unlock()
+		if !reaped {
+			syscall.Kill(-pid, syscall.SIGKILL)
+		}
+	})
 	defer stop()
 	var errBuf []byte
 	done := make(chan struct{})
@@ -189,7 +198,12 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 	<-done
 	outR.Close()
 	errR.Close()
-	err = spawn.ExitErr(<-exited)
+	ws := <-exited
+	killMu.Lock()
+	reaped = true
+	killMu.Unlock()
+	stop()
+	err = spawn.ExitErr(ws)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}

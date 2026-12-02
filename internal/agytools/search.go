@@ -217,7 +217,7 @@ func BatchSearch(ctx context.Context, env Env, in BatchSearchInput) (string, err
 			}
 		}
 		if qType == "git" {
-			if _, err := validateReadonlyGitArgs(q.Pattern); err != nil {
+			if _, err := validateReadonlyGitArgs(workRoot, q.Pattern); err != nil {
 				return "", fmt.Errorf("batch_search: query #%d: %w", i+1, err)
 			}
 		}
@@ -1060,17 +1060,25 @@ var readonlyGitSubcommands = map[string]bool{
 }
 
 var forbiddenGitFlags = map[string]bool{
-	"-c":            true,
-	"--config":      true,
-	"--config-env":  true,
-	"--exec-path":   true,
-	"--git-dir":     true,
-	"--work-tree":   true,
-	"--output":      true,
-	"--ext-diff":    true,
-	"--textconv":    true,
-	"--exec":        true,
-	"--upload-pack": true,
+	"-c":                      true,
+	"--config":                true,
+	"--config-env":            true,
+	"--exec-path":             true,
+	"--git-dir":               true,
+	"--work-tree":             true,
+	"--output":                true,
+	"--ext-diff":              true,
+	"--textconv":              true,
+	"--exec":                  true,
+	"--upload-pack":           true,
+	"--no-index":              true,
+	"--contents":              true,
+	"--orderfile":             true,
+	"-O":                      true,
+	"--exclude-from":          true,
+	"--exclude-per-directory": true,
+	"--mailmap":               true,
+	"--open-files-in-pager":   true,
 }
 
 var allowedBranchBoolFlags = map[string]bool{
@@ -1204,7 +1212,7 @@ func tokenizeGitArgs(input string) ([]string, error) {
 	return tokens, nil
 }
 
-func validateReadonlyGitArgs(pattern string) ([]string, error) {
+func validateReadonlyGitArgs(workRoot, pattern string) ([]string, error) {
 	tokens, err := tokenizeGitArgs(strings.TrimSpace(pattern))
 	if err != nil {
 		return nil, err
@@ -1224,18 +1232,31 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 	}
 
 	rest := tokens[1:]
+	afterDashDash := false
 	for _, arg := range rest {
-		flagName := arg
-		if eq := strings.IndexByte(arg, '='); eq >= 0 {
-			flagName = arg[:eq]
+		if arg == "--" {
+			afterDashDash = true
+			continue
 		}
-		if forbiddenGitFlags[flagName] ||
-			strings.HasPrefix(arg, "--output=") ||
-			strings.HasPrefix(flagName, "--ext-") ||
-			strings.HasPrefix(flagName, "--textconv") ||
-			strings.HasPrefix(arg, "-C") ||
-			(strings.HasPrefix(arg, "-c") && len(arg) >= 2) {
-			return nil, fmt.Errorf("flag %q is not allowed in read-only git query", arg)
+		if !afterDashDash {
+			flagName := arg
+			if eq := strings.IndexByte(arg, '='); eq >= 0 {
+				flagName = arg[:eq]
+			}
+			if forbiddenGitFlags[flagName] ||
+				strings.HasPrefix(arg, "--output=") ||
+				strings.HasPrefix(arg, "--contents=") ||
+				strings.HasPrefix(arg, "--orderfile=") ||
+				strings.HasPrefix(arg, "--exclude-from=") ||
+				strings.HasPrefix(arg, "--open-files-in-pager=") ||
+				strings.HasPrefix(flagName, "--ext-") ||
+				strings.HasPrefix(flagName, "--textconv") ||
+				strings.HasPrefix(arg, "-C") ||
+				(strings.HasPrefix(arg, "-c") && len(arg) >= 2) ||
+				(strings.HasPrefix(arg, "-O") && len(arg) >= 2) ||
+				(subcmd == "ls-files" && (arg == "-X" || strings.HasPrefix(arg, "-X"))) {
+				return nil, fmt.Errorf("flag %q is not allowed in read-only git query", arg)
+			}
 		}
 	}
 
@@ -1332,7 +1353,9 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 					continue
 				}
 				if allowedTagValueFlags[flagName] {
-					hasList = true
+					if flagName == "--contains" || flagName == "--no-contains" || flagName == "--points-at" || flagName == "--merged" || flagName == "--no-merged" {
+						hasList = true
+					}
 					if !hasEq && flagName != "--color" && flagName != "--column" {
 						expectVal = true
 					}
@@ -1358,6 +1381,7 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 
 	case "remote":
 		var rSub string
+		hasNoQuery := false
 		for _, arg := range rest {
 			if rSub == "" {
 				if arg == "-v" || arg == "--verbose" {
@@ -1375,9 +1399,21 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 				if !okFlag {
 					return nil, fmt.Errorf("flag %q is not allowed for git remote %s", arg, rSub)
 				}
+				if rSub == "show" && arg == "-n" {
+					hasNoQuery = true
+				}
 			} else if strings.Contains(arg, "://") || strings.ContainsAny(arg, `:/\`) {
 				return nil, fmt.Errorf("remote target %q must be a configured remote name, not a URL or path", arg)
 			}
+		}
+		if rSub == "show" && !hasNoQuery {
+			return nil, errors.New("git remote show requires -n in read-only mode to avoid network access")
+		}
+	}
+
+	if subcmd != "branch" && subcmd != "tag" && subcmd != "remote" {
+		if err := validateGitPathArgs(workRoot, rest); err != nil {
+			return nil, err
 		}
 	}
 
@@ -1387,8 +1423,98 @@ func validateReadonlyGitArgs(pattern string) ([]string, error) {
 	return out, nil
 }
 
+func validateGitPathArgs(workRoot string, args []string) error {
+	afterDashDash := false
+	for _, a := range args {
+		if a == "--" {
+			afterDashDash = true
+			continue
+		}
+		if !afterDashDash && strings.HasPrefix(a, "-") {
+			continue
+		}
+		if err := validateSingleGitArg(workRoot, a, afterDashDash); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func hasParentTraversal(p string) bool {
+	norm := strings.ReplaceAll(p, `\`, "/")
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+func hasWindowsDrivePrefix(p string) bool {
+	if filepath.VolumeName(p) != "" {
+		return true
+	}
+	return len(p) >= 2 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':'
+}
+
+func validateSingleGitArg(workRoot, arg string, afterDashDash bool) error {
+	p := arg
+	isPathspec := false
+	if strings.HasPrefix(p, ":") {
+		if afterDashDash || strings.HasPrefix(p, ":(") || strings.HasPrefix(p, ":/") || strings.HasPrefix(p, ":!") || strings.HasPrefix(p, ":^") {
+			isPathspec = true
+			rest := p[1:]
+			if strings.HasPrefix(rest, "(") {
+				end := strings.IndexByte(rest, ')')
+				if end < 0 {
+					return fmt.Errorf("malformed git pathspec %q", arg)
+				}
+				rest = rest[end+1:]
+			} else {
+				rest = strings.TrimLeft(rest, "/!^*")
+			}
+			p = rest
+			if p == "" {
+				return nil
+			}
+		}
+	}
+	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "~") || filepath.IsAbs(p) || hasWindowsDrivePrefix(p) || hasParentTraversal(p) {
+		return fmt.Errorf("git argument %q escapes workspace root", arg)
+	}
+	if workRoot != "" && (afterDashDash || isPathspec) {
+		if _, _, err := resolveContainedPath(workRoot, p); err != nil {
+			return fmt.Errorf("git path %q escapes workspace root", arg)
+		}
+	} else if workRoot != "" {
+		// If a pre-"--" argument resolves to an existing path (including a symlink
+		// inside the workspace), ensure it stays inside workRoot.
+		if _, err := os.Lstat(filepath.Join(workRoot, p)); err == nil {
+			if _, _, rerr := resolveContainedPath(workRoot, p); rerr != nil {
+				return fmt.Errorf("git path %q escapes workspace root", arg)
+			}
+		}
+	}
+	return nil
+}
+
+func sanitizedChildEnv() []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		up := strings.ToUpper(k)
+		if up == "AIDE_TOOLS_TOKEN" || up == "AIDE_TOOLS_SOCKET" ||
+			up == "HERMESH_TOOLS_TOKEN" || up == "HERMESH_TOOLS_SOCKET" {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
 func runReadonlyGitQuery(ctx context.Context, workRoot, searchAbs, pattern string) (string, error) {
-	args, err := validateReadonlyGitArgs(pattern)
+	args, err := validateReadonlyGitArgs(workRoot, pattern)
 	if err != nil {
 		return "", err
 	}
@@ -1405,7 +1531,7 @@ func runReadonlyGitQuery(ctx context.Context, workRoot, searchAbs, pattern strin
 
 	cmd := exec.CommandContext(runCtx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(sanitizedChildEnv(),
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_OPTIONAL_LOCKS=0",
 		"PAGER=cat",

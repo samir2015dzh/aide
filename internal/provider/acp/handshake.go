@@ -75,7 +75,7 @@ func (p *Provider) Handshake(ctx context.Context, env []string, dir string) (Gre
 				err = errors.New("no answer in time")
 			}
 		}
-		if tail := lastLine(proc.StderrTail()); tail != "" && !strings.Contains(err.Error(), tail) {
+		if tail := provider.Redact(lastLine(proc.StderrTail())); tail != "" && !strings.Contains(err.Error(), tail) {
 			return fmt.Errorf("%s: %v; it printed: %s", step, err, tail)
 		}
 		return fmt.Errorf("%s: %w", step, err)

@@ -88,6 +88,7 @@ func listModels(ctx context.Context, env []string, bin string, withUsage bool) (
 	}()
 	defer func() {
 		in.Close()
+		cancel()
 		for range lines { // what it writes until it exits
 		}
 	}()

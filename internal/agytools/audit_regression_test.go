@@ -1,0 +1,99 @@
+package agytools
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAuditReadonlyGitValidation(t *testing.T) {
+	ws := t.TempDir()
+	badQueries := []string{
+		"diff --no-index /dev/null /etc/passwd",
+		"diff /dev/null /etc/passwd",
+		"blame --contents=/etc/passwd README.md",
+		"log -- :(top)../../etc/passwd",
+		"remote show origin",
+		"remote show -n https://example.com",
+		"tag --sort=refname evil-tag",
+		"tag --format=%(refname) evil-tag",
+	}
+	for _, q := range badQueries {
+		if _, err := validateReadonlyGitArgs(ws, q); err == nil {
+			t.Errorf("validateReadonlyGitArgs(%q) succeeded, want error", q)
+		}
+	}
+	goodQueries := []string{
+		"remote show -n origin",
+		"tag -l --sort=refname",
+		"status --short",
+		"log -n 5 --oneline",
+		"diff HEAD~1..HEAD",
+	}
+	for _, q := range goodQueries {
+		if _, err := validateReadonlyGitArgs(ws, q); err != nil {
+			t.Errorf("validateReadonlyGitArgs(%q) failed: %v", q, err)
+		}
+	}
+}
+
+func TestAuditApplyEditsDynamicModeAndSanitizedEnv(t *testing.T) {
+	ws := t.TempDir()
+	f := filepath.Join(ws, "a.txt")
+	if err := os.WriteFile(f, []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mode := "read-only"
+	env := Env{
+		WorkDir:     ws,
+		AllowVerify: true, // stale snapshot must be overridden by AllowVerifyFn
+		AllowWriteFn: func(context.Context) bool {
+			return mode != "read-only"
+		},
+		AllowVerifyFn: func(context.Context) bool {
+			return mode == "danger-full-access"
+		},
+	}
+
+	in := ApplyEditsInput{
+		Edits: []FileEdit{{
+			Path:  "a.txt",
+			Hunks: []EditHunk{{Target: "hello", Replacement: "world"}},
+		}},
+	}
+	if _, err := ApplyEdits(context.Background(), env, in); err == nil {
+		t.Fatal("expected read-only AllowWriteFn to reject ApplyEdits")
+	}
+
+	mode = "workspace-write"
+	inVerify := in
+	inVerify.Verify = "echo hi"
+	if _, err := ApplyEdits(context.Background(), env, inVerify); err == nil {
+		t.Fatal("expected downgraded workspace-write AllowVerifyFn to reject verify despite AllowVerify=true")
+	}
+
+	// Verify subprocess must not receive AIDE_TOOLS_TOKEN or AIDE_TOOLS_SOCKET.
+	t.Setenv("AIDE_TOOLS_TOKEN", "secret-token-value")
+	t.Setenv("AIDE_TOOLS_SOCKET", "/tmp/secret.sock")
+	mode = "danger-full-access"
+	inEnv := ApplyEditsInput{
+		Edits: []FileEdit{{
+			Path:  "a.txt",
+			Hunks: []EditHunk{{Target: "hello", Replacement: "world"}},
+		}},
+		Verify: `printf "tok=%s sock=%s" "$AIDE_TOOLS_TOKEN" "$AIDE_TOOLS_SOCKET"`,
+	}
+	out, err := ApplyEdits(context.Background(), env, inEnv)
+	if err != nil {
+		t.Fatalf("ApplyEdits in danger-full-access failed: %v", err)
+	}
+	if strings.Contains(out, "secret-token-value") || strings.Contains(out, "/tmp/secret.sock") {
+		t.Fatalf("verify child leaked AIDE_TOOLS_* env vars: %s", out)
+	}
+	if !strings.Contains(out, "tok= sock=") {
+		t.Fatalf("unexpected verify output: %s", out)
+	}
+}

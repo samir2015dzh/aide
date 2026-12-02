@@ -119,10 +119,11 @@ func appServer(ctx context.Context, env []string, bin string, do func(call func(
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	wait, err := provider.StartInGroup(cmd)
+	if err != nil {
 		return err
 	}
-	defer cmd.Wait()
+	defer wait()
 	defer in.Close()
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
@@ -474,6 +475,7 @@ type session struct {
 	sawTotal      bool
 	base          *tokens
 	contextTokens uint64 // the turn's latest request's input: how full the context is
+	closeMu       sync.RWMutex
 	closed        bool
 	// questions waiting for an answer: asked asynchronously in a message
 	// (answered by steering the turn) or blocking (requestUserInput,
@@ -509,6 +511,11 @@ func (s *session) Diagnose() provider.Diagnosis { return s.proc.Diagnose() }
 func (s *session) Close() error                 { s.proc.Stop(3 * time.Second); return nil }
 
 func (s *session) emit(e provider.Event) {
+	s.closeMu.RLock()
+	defer s.closeMu.RUnlock()
+	if s.closed {
+		return
+	}
 	select {
 	case s.events <- e:
 	case <-s.proc.Done():
@@ -533,14 +540,23 @@ func (s *session) call(ctx context.Context, method string, params any) (json.Raw
 	s.mu.Unlock()
 	b, _ := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
 	if err := s.proc.WriteLine(b); err != nil {
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, err
 	}
 	select {
 	case r := <-ch:
 		return r.result, r.err
 	case <-ctx.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, ctx.Err()
 	case <-s.proc.Done():
+		s.mu.Lock()
+		delete(s.pending, id)
+		s.mu.Unlock()
 		return nil, fmt.Errorf("codex exited: %v", s.proc.Err())
 	}
 }
@@ -568,6 +584,10 @@ func (s *session) send(ctx context.Context, in provider.Input) error {
 	s.mu.Unlock()
 	res, err := s.call(ctx, "turn/start", map[string]any{"threadId": s.threadID, "input": input(in)})
 	if err != nil {
+		s.mu.Lock()
+		s.inTurn = false
+		s.turnID = ""
+		s.mu.Unlock()
 		return err
 	}
 	var tr struct {
@@ -577,7 +597,7 @@ func (s *session) send(ctx context.Context, in provider.Input) error {
 	}
 	json.Unmarshal(res, &tr)
 	s.mu.Lock()
-	if tr.Turn.ID != "" {
+	if s.inTurn && tr.Turn.ID != "" {
 		s.turnID = tr.Turn.ID
 	}
 	s.mu.Unlock()
@@ -633,7 +653,12 @@ type message struct {
 }
 
 func (s *session) read() {
-	defer close(s.events)
+	defer func() {
+		s.closeMu.Lock()
+		s.closed = true
+		close(s.events)
+		s.closeMu.Unlock()
+	}()
 	s.proc.Lines(func(b []byte) {
 		// High-volume notifications we do not use: skip without parsing.
 		for _, skip := range skipNotifications {

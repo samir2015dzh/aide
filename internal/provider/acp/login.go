@@ -30,7 +30,8 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer, e
 		return err
 	}
 	defer proc.Stop(time.Second)
-	s := &session{name: p.Name(), proc: proc, ctx: ctx, events: make(chan provider.Event, 256), pending: map[int64]func(rpcResult){}}
+	s := &session{name: p.Name(), proc: proc, ctx: ctx, events: make(chan provider.Event, 256), pending: map[int64]func(rpcResult){},
+		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{}}
 	go s.read()
 	done := make(chan error, 1)
 	go func() {
@@ -61,10 +62,25 @@ func (p *Provider) Login(ctx context.Context, method string, output io.Writer, e
 	previous := ""
 	printOutput := func() {
 		current := proc.StderrTail()
-		if current != previous {
-			fmt.Fprint(output, strings.TrimPrefix(current, previous))
-			previous = current
+		if current == previous {
+			return
 		}
+		if delta, ok := strings.CutPrefix(current, previous); ok {
+			fmt.Fprint(output, delta)
+		} else {
+			// The bounded ring wrapped: find the longest suffix of previous
+			// that prefixes current so we only print genuinely new bytes.
+			overlap := 0
+			maxOverlap := min(len(previous), len(current))
+			for n := maxOverlap; n > 0; n-- {
+				if strings.HasPrefix(current, previous[len(previous)-n:]) {
+					overlap = n
+					break
+				}
+			}
+			fmt.Fprint(output, current[overlap:])
+		}
+		previous = current
 	}
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()

@@ -181,8 +181,15 @@ var tokenExtractRE = regexp.MustCompile(`[A-Za-z0-9_$]{3,}|[\p{Han}]{2,}`)
 // atomically with rollback on OS write errors, and optionally runs verify when
 // env.AllowVerify is true.
 func ApplyEdits(ctx context.Context, env Env, in ApplyEditsInput) (string, error) {
+	if env.AllowWriteFn != nil && !env.AllowWriteFn(ctx) {
+		return "", errors.New("apply_edits: modifying files is not allowed in read-only mode (0 files modified)")
+	}
 	verifyCmd := strings.TrimSpace(in.Verify)
-	if verifyCmd != "" && !env.AllowVerify {
+	allowVerify := env.AllowVerify
+	if env.AllowVerifyFn != nil {
+		allowVerify = env.AllowVerifyFn(ctx)
+	}
+	if verifyCmd != "" && !allowVerify {
 		return "", errors.New("apply_edits: 'verify' requires full-access/shell permission (0 files modified)")
 	}
 
@@ -841,7 +848,7 @@ func runVerifyCommand(ctx context.Context, workRoot, command string, timeout tim
 		cmd = exec.CommandContext(runCtx, "sh", "-c", command)
 	}
 	cmd.Dir = workRoot
-	cmd.Env = append(os.Environ(), "PAGER=cat", "CI=1")
+	cmd.Env = append(sanitizedChildEnv(), "PAGER=cat", "CI=1")
 
 	out, err := cmd.CombinedOutput()
 	elapsedMs := time.Since(start).Milliseconds()

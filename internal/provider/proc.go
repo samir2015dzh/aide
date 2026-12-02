@@ -328,6 +328,7 @@ func (p *Proc) Stop(grace time.Duration) {
 	p.writeMu.Unlock()
 	select {
 	case <-p.done:
+		return
 	case <-time.After(grace):
 	}
 	KillGroup(p.Pgid())

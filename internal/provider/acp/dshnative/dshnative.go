@@ -320,11 +320,25 @@ func SetArchived(home, id string, archived bool) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".aide.tmp"
-	if err := os.WriteFile(tmp, out, 0o644); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), "workspace.json.*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	if _, err := f.Write(out); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // archivedIDs is the sessions archived in DSH Desktop's sidebar: its

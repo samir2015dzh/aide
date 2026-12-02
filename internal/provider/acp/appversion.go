@@ -140,13 +140,19 @@ func asarFile(archive, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	fileSize := st.Size()
 	var head [16]byte
 	if _, err := io.ReadFull(f, head[:]); err != nil {
 		return nil, err
 	}
 	le := binary.LittleEndian
 	headerSize, jsonSize := int64(le.Uint32(head[4:8])), int64(le.Uint32(head[12:16]))
-	if le.Uint32(head[0:4]) != 4 || jsonSize > asarHeaderMax || jsonSize+8 > headerSize {
+	innerSize := int64(le.Uint32(head[8:12]))
+	if le.Uint32(head[0:4]) != 4 || jsonSize > asarHeaderMax || jsonSize+8 > headerSize || innerSize+4 > headerSize || jsonSize+4 > innerSize || 16+jsonSize > fileSize || 8+headerSize > fileSize {
 		return nil, errors.New("not an asar archive")
 	}
 	js := make([]byte, jsonSize)
@@ -178,7 +184,7 @@ func asarFile(archive, name string) ([]byte, error) {
 		return b, nil
 	}
 	off, err := strconv.ParseInt(e.Offset, 10, 64)
-	if err != nil || off < 0 {
+	if err != nil || off < 0 || 8+headerSize+off+e.Size > fileSize {
 		return nil, fmt.Errorf("%s's offset %q", name, e.Offset)
 	}
 	b := make([]byte, e.Size)

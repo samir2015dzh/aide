@@ -19,6 +19,9 @@ import (
 // Archive archives (or unarchives) the session ref in the desktop app's
 // index, where it has a record; none (no app, or not listed): nothing to do.
 func (p *Provider) Archive(_ context.Context, ref string, archived bool, _ []string) error {
+	if ref == "" || strings.ContainsAny(ref, `/\*?[]`) || strings.Contains(ref, "..") {
+		return nil
+	}
 	home, _ := os.UserHomeDir()
 	for _, idx := range desktopIndexes(home, os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")) {
 		files, _ := filepath.Glob(filepath.Join(idx, "*", "*", "local_"+ref+".json"))
@@ -106,15 +109,29 @@ func setIndexArchived(dir, id string, archived bool) error {
 	return writeWhole(path, idx)
 }
 
-// writeWhole writes v as JSON under another name first, then puts it in place.
+// writeWhole writes v as JSON under a unique temp file first, then puts it in place.
 func writeWhole(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := path + ".aide.tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(path), ".aide-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmp := f.Name()
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }

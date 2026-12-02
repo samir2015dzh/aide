@@ -126,7 +126,8 @@ func isGenericGroup(s string) bool {
 	}
 }
 func stripAccountSuffix(s string) string {
-	low := strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+	low := strings.ToLower(s)
 	for _, suf := range []string{" account", "-account", "_account"} {
 		if strings.HasSuffix(low, suf) {
 			if trimmed := strings.TrimSpace(s[:len(s)-len(suf)]); trimmed != "" {
@@ -134,7 +135,7 @@ func stripAccountSuffix(s string) string {
 			}
 		}
 	}
-	return strings.TrimSpace(s)
+	return s
 }
 
 // NormalizeModels is models an agent's session offered, kept from an

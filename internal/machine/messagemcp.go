@@ -112,11 +112,26 @@ func serveMessageMCPTransport(ctx context.Context, tr mcp.Transport) error {
 		addWorkspaceTools(s, call, replyText)
 	}
 	if who.WorkDir != "" {
+		currentMode := func(ctx context.Context) (string, bool) {
+			var cur ToolWhoAmI
+			if err := call(ctx, "/whoami", ToolRequest{}, &cur); err != nil {
+				return "", false
+			}
+			return cur.Mode, true
+		}
 		agytools.RegisterMCPTools(s, agytools.Env{
 			WorkDir:     who.WorkDir,
 			ProjectDir:  who.ProjectDir,
 			AllowVerify: who.Mode == "danger-full-access",
-			SpillDir:    who.SpillDir,
+			AllowVerifyFn: func(ctx context.Context) bool {
+				m, ok := currentMode(ctx)
+				return ok && m == "danger-full-access"
+			},
+			AllowWriteFn: func(ctx context.Context) bool {
+				m, ok := currentMode(ctx)
+				return ok && m != "read-only"
+			},
+			SpillDir: who.SpillDir,
 			OnExplicitIgnore: func(relPath, tool string) {
 				var ack map[string]bool
 				_ = call(context.Background(), "/ignore/trace", ToolRequest{Path: relPath, Tool: tool}, &ack)

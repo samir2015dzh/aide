@@ -210,7 +210,7 @@ func (n *Machine) toolWhoAmI(ctx context.Context, session string, _ ToolRequest)
 		n.sessions.mu.Unlock()
 		if l != nil {
 			l.mu.Lock()
-			r = snapshotRow(l.row)
+			r = cloneRow(l.row)
 			l.mu.Unlock()
 		}
 	}
