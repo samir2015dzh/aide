@@ -32,6 +32,7 @@
 import { packager } from "@electron/packager";
 import { flipFuses, FuseV1Options, FuseVersion } from "@electron/fuses";
 import { execFileSync } from "node:child_process";
+import { sign } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { releaseCatalog } from "../src/shared/update.ts";
@@ -158,8 +159,15 @@ if (onMac) {
     });
   } else {
     step("signing ad hoc (no MAC_SIGN_IDENTITY: not for distribution through Gatekeeper)");
+    // Sign nested frameworks/helpers first, then the outer bundle without --deep so Helpers keep --options runtime.
+    const frameworks = path.join(contents, "Frameworks");
+    if (fs.existsSync(frameworks)) {
+      for (const entry of fs.readdirSync(frameworks)) {
+        sh("codesign", ["--force", "--deep", "--sign", "-", path.join(frameworks, entry)]);
+      }
+    }
     for (const name of ["aided", "aide"]) sh("codesign", ["--force", "--sign", "-", "--options", "runtime", path.join(helpers, name)]);
-    sh("codesign", ["--force", "--deep", "--sign", "-", appDir]);
+    sh("codesign", ["--force", "--sign", "-", appDir]);
   }
   sh("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appDir]);
   if (notarize) {
@@ -186,6 +194,9 @@ fs.writeFileSync(feed, JSON.stringify({
   aideNotes: releaseCatalog(enNotes, zhNotes, version),
   signed: !!identity,
 }, null, 2));
+if (process.env.RELEASE_SIGNING_KEY_FILE) {
+  fs.writeFileSync(`${feed}.sig`, sign("sha256", fs.readFileSync(feed), fs.readFileSync(process.env.RELEASE_SIGNING_KEY_FILE, "utf8")));
+}
 console.log(`✓ ${zip}\n✓ ${feed}`);
 
 if (onMac) {

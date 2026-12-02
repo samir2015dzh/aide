@@ -209,6 +209,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
         fun nameOf(key: String) = r.members.firstOrNull { it.botKey == key }?.name ?: key
         fun update(p: RoomPatch) = scope.launch { model.updateRoom(machineId, p)?.let { room = it } }
+        var busyMsgs by remember(machineId, roomId) { mutableStateOf<Set<String>>(emptySet()) }
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
@@ -264,17 +265,31 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                 // One of the owner's that did not reach someone, sent again in its place (工单 #233; #139 P02 posted a copy and
                 // left it failed): the same message back, at the end, as it went this time.
                 val resend: (RoomMessage) -> Unit = { m ->
-                    scope.launch {
-                        model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again -> msgs = msgs.filter { it.messageId != again.messageId } + again }
-                        read()
+                    if (m.messageId !in busyMsgs) {
+                        busyMsgs = busyMsgs + m.messageId
+                        scope.launch {
+                            try {
+                                model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again -> msgs = msgs.filter { it.messageId != again.messageId } + again }
+                                read()
+                            } finally {
+                                busyMsgs = busyMsgs - m.messageId
+                            }
+                        }
                     }
                 }
                 // One that reached nobody, taken back (工单 #233): it no longer hangs in the room with nothing to do with it.
                 val delete: (RoomMessage) -> Unit = { m ->
-                    scope.launch {
-                        val why = model.deleteRoomMessage(r, m.messageId)
-                        if (why == null) msgs = msgs.filter { it.messageId != m.messageId } else model.say(why)
-                        read()
+                    if (m.messageId !in busyMsgs) {
+                        busyMsgs = busyMsgs + m.messageId
+                        scope.launch {
+                            try {
+                                val why = model.deleteRoomMessage(r, m.messageId)
+                                if (why == null) msgs = msgs.filter { it.messageId != m.messageId } else model.say(why)
+                                read()
+                            } finally {
+                                busyMsgs = busyMsgs - m.messageId
+                            }
+                        }
                     }
                 }
                 msgs.forEach { m ->

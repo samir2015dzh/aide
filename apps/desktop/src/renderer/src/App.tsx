@@ -27,7 +27,7 @@ function Root() {
   // A machine only has the main window too; becoming one of the owner's devices too, logging in again.
   const member = st.status?.initialized === true || st.status?.machineOnly === true;
   const upgrading = st.upgrading && st.status?.machineOnly === true;
-  const ready = member && !st.status?.removed && !firstRun && !upgrading;
+  const ready = member && !st.status?.removed && !st.status?.signedOut && !firstRun && !upgrading;
   // What this device keeps of conversations is the signed-in account's (工单 #115).
   useEffect(() => guardLocalConversations(st.status), [st.status]);
   // The window takes its size once aided answers, and keeps it if it stops answering later.

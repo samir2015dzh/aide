@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,7 @@ import io.aide.android.api.Session
 import io.aide.android.model.AppModel
 import io.aide.android.model.AttachKind
 import io.aide.android.model.FeedTelemetry
+import io.aide.android.model.MAX_ATTACHMENT_BYTES
 import io.aide.android.model.PASTED_TYPE
 import io.aide.android.model.PendingFile
 import io.aide.android.model.SentPictures
@@ -107,6 +109,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 
 // The box to write in (工单 #92, as the desktop's, after Claude's input box; one for a session's page, a bot's page,
@@ -169,13 +172,32 @@ fun rememberAttachments(key: Any? = null): Attachments = remember(key) { Attachm
 private fun metaOf(cr: ContentResolver, uri: Uri): PendingFile {
     var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
     var size = -1L
-    cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-        if (c.moveToFirst()) {
-            c.getString(0)?.let { name = it }
-            if (!c.isNull(1)) size = c.getLong(1)
+    val type = runCatching { cr.getType(uri).orEmpty() }.getOrDefault("")
+    runCatching {
+        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                c.getString(0)?.let { name = it }
+                if (!c.isNull(1)) size = c.getLong(1)
+            }
         }
     }
-    return PendingFile(name, cr.getType(uri).orEmpty(), size)
+    return PendingFile(name, type, size)
+}
+
+/** Reads at most [maxBytes] from [stream]; returns null if the stream exceeds the limit. */
+private fun readBounded(stream: InputStream, maxBytes: Long): ByteArray? {
+    if (maxBytes < 0L) return null
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+        val n = stream.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
 
 private fun thumbOf(bytes: ByteArray): ImageBitmap? = runCatching {
@@ -186,19 +208,41 @@ private fun thumbOf(bytes: ByteArray): ImageBitmap? = runCatching {
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }.getOrNull()
 
-/** Reads what fits of the picked files (their sizes checked first, so nothing too big is read) into a's list. */
+/** Reads what fits of the picked files (their sizes checked first, and bounded while reading) into a's list. */
 private suspend fun addUris(context: Context, a: Attachments, uris: List<Uri>) {
     val cr = context.contentResolver
     val metas = withContext(Dispatchers.IO) { uris.map { it to metaOf(cr, it) } }
-    val (take, refused) = admitAttachments(a.files.map { null to it.pending }, metas.map { it.first to it.second }) { it.second }
-    val drafts = withContext(Dispatchers.IO) {
-        take.mapNotNull { (uri, f) ->
-            val bytes = cr.openInputStream(uri!!)?.use { it.readBytes() } ?: return@mapNotNull null
-            Draft(f.name, f.type, bytes, if (attachKind(f) == AttachKind.IMAGE) thumbOf(bytes) else null)
+    val (take, initialRefused) = admitAttachments(a.files.map { null to it.pending }, metas.map { it.first to it.second }) { it.second }
+    val existingBytes = a.files.sumOf { it.bytes.size.toLong() }
+    val (drafts, readRefused) = withContext(Dispatchers.IO) {
+        val kept = mutableListOf<Draft>()
+        val extraRefused = mutableListOf<String>()
+        var remaining = (MAX_ATTACHMENT_BYTES - existingBytes).coerceAtLeast(0L)
+        for ((uri, f) in take) {
+            val kind = kindWord(attachKind(f))
+            val stream = runCatching { cr.openInputStream(uri!!) }.getOrNull()
+            if (stream == null) {
+                extraRefused += t("$kind “${f.name}” could not be read", "$kind「${f.name}」无法读取")
+                continue
+            }
+            val read = runCatching { stream.use { readBounded(it, remaining) } }
+            if (read.isFailure) {
+                extraRefused += t("$kind “${f.name}” could not be read", "$kind「${f.name}」无法读取")
+                continue
+            }
+            val bytes = read.getOrNull()
+            if (bytes == null) {
+                extraRefused += t("$kind “${f.name}” was not added: a message’s attachments add up to 32 MB at most", "$kind「${f.name}」没加上：一条消息的附件合计最多 32 MB")
+                continue
+            }
+            remaining = (remaining - bytes.size.toLong()).coerceAtLeast(0L)
+            kept += Draft(f.name, f.type, bytes, if (attachKind(f) == AttachKind.IMAGE) thumbOf(bytes) else null)
         }
+        kept to extraRefused
     }
     a.add(drafts)
-    if (refused.isNotEmpty()) a.refused = refused + a.refused
+    val allRefused = initialRefused + readRefused
+    if (allRefused.isNotEmpty()) a.refused = allRefused + a.refused
 }
 
 /** A photo just taken, at most 2048 px on its long side as JPEG, so the agent can look at it (up to 3.5 MB). */
@@ -244,10 +288,12 @@ fun Composer(
     // What + offers (工单 #91, #91 扩充二): a photo taken now, pictures, files, audio, a recording; each read into the box.
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris -> if (attach != null && uris.isNotEmpty()) scope.launch { addUris(context, attach, uris) } }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (attach != null && uris.isNotEmpty()) scope.launch { addUris(context, attach, uris) } }
-    var shot by remember { mutableStateOf<File?>(null) }
+    var shotPath by rememberSaveable { mutableStateOf<String?>(null) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val f = shot
+        val f = shotPath?.let(::File)
+        shotPath = null
         if (ok && f != null && attach != null) scope.launch { withContext(Dispatchers.IO) { photoOf(f) }?.let { attach.add(listOf(it)) } }
+        else f?.delete()
     }
     val record = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.data?.let { uri -> if (attach != null) scope.launch { addUris(context, attach, listOf(uri)) } } }
     val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -258,7 +304,7 @@ fun Composer(
         PlusItem(t("Take a photo", "拍照")) {
             tryLaunch(t("This phone has no camera app to call", "这台手机没有可调用的相机")) {
                 val f = File(File(context.cacheDir, "camera").apply { mkdirs() }, "shot-${System.currentTimeMillis()}.jpg")
-                shot = f
+                shotPath = f.absolutePath
                 takePhoto.launch(FileProvider.getUriForFile(context, context.packageName + ".attach", f))
             }
         },

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConnectError } from "@connectrpc/connect";
 import type { TFunction } from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { rootPlatform } from "@aide/core";
@@ -278,7 +279,8 @@ function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
 
   const go = async () => {
     // Reminders: start with the login session (in the menu bar) and notify.
-    for (const k of ["openAtLogin", "notifyQuestion", "notifyFailed"]) save(k, remind);
+    save("openAtLogin", remind);
+    void window.aide?.setPreferences?.({ notifyQuestion: remind, notifyFailed: remind });
     (window.aide as { setLoginItem?: (on: boolean) => void } | undefined)?.setLoginItem?.(remind);
     setBusy(true);
     // The pages after this one, before aided says it is set up (so the main window never flashes).
@@ -451,10 +453,10 @@ type Trouble = { title: string; message: string; detail?: string };
  * says "relay unreachable (host): reason" when this network can't reach it.
  */
 function troubleOf(t: TFunction<"firstrun">, e: unknown, title: string): Trouble {
-  const text = errorText(e);
-  const m = /^relay unreachable \(([^)]+)\): (.*)$/s.exec(text);
+  const raw = e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const m = /^relay unreachable \(([^)]+)\): (.*)$/s.exec(raw);
   if (m) return { title: t("unreachable.title"), message: t("unreachable.body", { host: m[1] }), detail: m[2] };
-  return { title, message: text };
+  return { title, message: errorText(e) };
 }
 
 function TroubleSheet({ trouble, close }: { trouble: Trouble; close: () => void }) {

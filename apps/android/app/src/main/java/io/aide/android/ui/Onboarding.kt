@@ -54,6 +54,8 @@ fun Onboarding(model: AppModel, snackbar: SnackbarHostState) {
             Text("Aide", style = MaterialTheme.typography.displaySmall)
             if (world.status.removed) {
                 Text(t("This phone was signed out by another of your devices. Log in again to use it.", "这台手机已被你的另一台设备登出。重新登录即可继续使用。"), color = MaterialTheme.colorScheme.error)
+            } else if (world.status.signedOut) {
+                Text(t("This account is signed out on this phone. Log in again to continue.", "这台手机上的账号已经登出，请重新登录。"), color = MaterialTheme.colorScheme.error)
             }
             Start(model)
         }

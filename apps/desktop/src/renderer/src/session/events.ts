@@ -168,6 +168,11 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
           again = followAgainIn(broken++);
         }
         if (stop.signal.aborted) break;
+        if (draft !== "") {
+          draft = "";
+          clearTimeout(timer);
+          flush();
+        }
         await new Promise<void>((resolve) => {
           const done = () => {
             clearTimeout(t);

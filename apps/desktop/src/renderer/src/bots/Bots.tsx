@@ -1075,11 +1075,19 @@ function DirectChat({ b }: { b: Bot }) {
   };
   // A message that reached nobody, sent again in its place (工单 #233; #139 P02 posted a copy and left it failed for good):
   // the same message comes back at the end, delivered or failed anew in words.
+  const resendKeys = useRef(new Map<string, string>());
   const resend = async (m: RoomMessage) => {
     if (!room || state.kind === "sending") return;
     setState({ kind: "sending" });
+    const rkKey = `${room.roomId}:${m.messageId}`;
+    let rk = resendKeys.current.get(rkKey);
+    if (!rk) {
+      rk = crypto.randomUUID();
+      resendKeys.current.set(rkKey, rk);
+    }
     try {
-      const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat, resendOf: m.messageId });
+      const again = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text: m.text, idempotencyKey: rk, lightChat: m.lightChat, resendOf: m.messageId });
+      resendKeys.current.delete(rkKey);
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId)));
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });

@@ -39,9 +39,9 @@ export function showTray() {
   worldListeners.add(update);
   updateListeners.add(update);
   ipcMain.handle("tray-view", (e) => (e.senderFrame && ours(e.senderFrame.url) ? view() : null));
-  ipcMain.on("tray-action", (e, a: TrayAction) => e.sender === panel?.webContents && act(a));
+  ipcMain.on("tray-action", (e, a: TrayAction) => panel && !panel.isDestroyed() && e.sender === panel.webContents && act(a));
   ipcMain.on("tray-size", (e, h: unknown) => {
-    if (e.sender !== panel?.webContents || typeof h !== "number" || h <= 0 || h >= 600) return;
+    if (!panel || panel.isDestroyed() || e.sender !== panel.webContents || typeof h !== "number" || h <= 0 || h >= 600) return;
     panel.setSize(268, Math.ceil(h));
     if (panel.isVisible()) place(panel);
   });
@@ -59,7 +59,7 @@ export function showTray() {
 
 /** For tests: what the panel shows, whether it is open, and whether the icon shows its dot. */
 export function trayState() {
-  return { view: view(), open: panel?.isVisible() ?? false, badge: shownIcon.startsWith("dot"), panel: () => panel, toggle, menu: contextMenu };
+  return { view: view(), open: !!panel && !panel.isDestroyed() && panel.isVisible(), badge: shownIcon.startsWith("dot"), panel: () => panel, toggle, menu: contextMenu };
 }
 
 function update() {
@@ -71,7 +71,7 @@ function update() {
     tray.setImage(icon(badge, v.state !== "ok"));
     shownIcon = key;
   }
-  panel?.webContents.send("tray-view", v);
+  if (panel && !panel.isDestroyed() && !panel.webContents.isDestroyed()) panel.webContents.send("tray-view", v);
 }
 
 const live = (s: Session) => s.status !== SessionStatus.ARCHIVED;
@@ -104,29 +104,33 @@ function view(): TrayView {
 /** Opens the panel under the icon, or closes it. It closes by itself when it loses focus. */
 function toggle() {
   if (!tray) return;
-  if (!panel) {
+  if (!panel || panel.isDestroyed()) {
     makingPanel = true;
     panel = trayPanel();
     makingPanel = false;
     panel.on("blur", () => {
-      if (!panel?.isVisible()) return; // hidden by a button of its own
+      if (!panel || panel.isDestroyed() || !panel.isVisible()) return; // hidden by a button of its own
       blurredAt = Date.now();
       panel.hide();
     });
-    panel.on("hide", () => (closing = setTimeout(() => panel?.destroy(), 30_000)));
+    panel.on("hide", () => {
+      closing = setTimeout(() => {
+        if (panel && !panel.isDestroyed()) panel.destroy();
+      }, 30_000);
+    });
     panel.on("closed", () => (panel = undefined));
   }
   if (panel.isVisible()) return panel.hide();
   if (!mac && Date.now() - blurredAt < 300) return; // the click on the icon that just closed it
   clearTimeout(closing);
   place(panel);
-  panel.webContents.send("tray-view", view());
+  if (!panel.webContents.isDestroyed()) panel.webContents.send("tray-view", view());
   panel.show();
 }
 
 /** Under the icon in a menu bar at the top of the screen, above it in a taskbar at the bottom. */
 function place(p: BrowserWindow) {
-  if (!tray) return;
+  if (!tray || p.isDestroyed()) return;
   let b = tray.getBounds();
   // An icon hidden in the taskbar's overflow has no place of its own: where the click was.
   if (b.width === 0) b = { ...screen.getCursorScreenPoint(), width: 0, height: 0 };
@@ -151,7 +155,7 @@ function contextMenu(): Menu {
 }
 
 function act(a: TrayAction) {
-  panel?.hide();
+  if (panel && !panel.isDestroyed()) panel.hide();
   if (a === "attention") {
     // The sessions in the sidebar's order.
     const s = attention()[0];

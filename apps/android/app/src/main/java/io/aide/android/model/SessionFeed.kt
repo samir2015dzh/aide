@@ -85,6 +85,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
     val telemetry = _telemetry.asStateFlow()
     private var draftStartMs = 0L
     private var draftBaseChars = 0
+    private var draftChars = 0
     private val _loading = MutableStateFlow(true)
     val loading = _loading.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -162,6 +163,9 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         while (isActive) {
             model.foreground.first { it }
             val api = model.api ?: return@launch
+            draftStartMs = 0L
+            draftBaseChars = 0
+            draftChars = 0
             try {
                 api.sessionEvents(sessionId, transcript.lastSeq).collect { e ->
                     backoff = 1000L
@@ -182,16 +186,17 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                             _telemetry.value = measureEventsTelemetry(snapEvents)
                             draftStartMs = 0L
                             draftBaseChars = 0
+                            draftChars = 0
                         }
                     } else if (e.agentDraft != null && caughtUp) {
-                        val txt = e.agentDraft.text
+                        draftChars = if (e.agentDraft.whole) e.agentDraft.text.length else draftChars + e.agentDraft.text.length
                         val nowMs = System.currentTimeMillis()
-                        if (draftStartMs == 0L || txt.length < draftBaseChars) {
+                        if (draftStartMs == 0L || draftChars < draftBaseChars) {
                             draftStartMs = nowMs
-                            draftBaseChars = txt.length
+                            draftBaseChars = draftChars
                         } else {
                             val dtSec = (nowMs - draftStartMs) / 1000.0
-                            val delta = txt.length - draftBaseChars
+                            val delta = draftChars - draftBaseChars
                             if (dtSec >= 0.25 && delta > 0) {
                                 _telemetry.value = _telemetry.value.copy(tokPerSec = delta / 3.6 / dtSec)
                             }

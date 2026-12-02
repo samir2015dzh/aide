@@ -76,7 +76,7 @@ function save() {
 export function setAutoDownload(on: boolean): UpdateInfo {
   prefs().autoDownload = on;
   save();
-  if (on && update.state === "available") download();
+  if (on && update.state === "available" && !macDiskImage) download();
   else changed();
   return updateInfo();
 }
@@ -102,7 +102,7 @@ function apply(e: UpdateEvent): Update {
 function changed() {
   updateListeners.forEach((f) => f());
   const info = updateInfo();
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update", info);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send("update", info);
 }
 
 let timer: NodeJS.Timeout | undefined;
@@ -158,6 +158,18 @@ export function startUpdater() {
   }, 60_000);
 }
 
+/** Validates an ad-hoc Mac release disk-image URL: must be HTTPS ending in .dmg. */
+function safeMacDiskImage(zip: unknown): string | undefined {
+  if (typeof zip !== "string" || !zip.endsWith(".zip")) return undefined;
+  try {
+    const u = new URL(zip.slice(0, -4) + ".dmg");
+    if (u.protocol !== "https:") return undefined;
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Manual checks bypass freshness and backoff; concurrent calls share the active operation. */
 export async function check() {
   if (["unsupported", "checking", "downloading", "ready"].includes(update.state)) return;
@@ -171,9 +183,10 @@ export async function check() {
     if (body && platform.token === "win") await verifyFeed(body);
     const feed = body ? JSON.parse(body) : { currentRelease: "" };
     if (typeof feed.currentRelease !== "string") throw new Error("Invalid update feed: currentRelease is missing");
+    if (body && platform.token === "mac" && feed.signed === false) await verifyFeed(body);
     if (platform.token === "win") windowsPackage = feed.package;
     const zip: unknown = feed.releases?.[0]?.updateTo?.url;
-    macDiskImage = platform.token === "mac" && feed.signed === false && typeof zip === "string" ? zip.replace(/\.zip$/, ".dmg") : undefined;
+    macDiskImage = platform.token === "mac" && feed.signed === false ? safeMacDiskImage(zip) : undefined;
     const remoteNotes = feedNotes(feed.aideNotes);
     notes = [...remoteNotes, ...bundled.filter((n) => !remoteNotes.some((r) => r.version === n.version))];
     prefs().checkedAt = Date.now();
@@ -200,7 +213,7 @@ function startDownload() {
   }).catch(fail);
 }
 
-/** The Windows feed, signed by the release key (.sig: openssl's DER signature), or an error. */
+/** The update feed, signed by the release key (.sig: openssl's DER signature), or an error. */
 async function verifyFeed(body: string) {
   const res = await net.fetch(`${feedURL}.sig`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`${feedURL}.sig: HTTP ${res.status}`);
@@ -235,7 +248,7 @@ export function download() {
   if (update.state !== "available") return;
   // Not one this app can install (an ad hoc Mac release): its disk image, to install by hand; the state stays.
   if (macDiskImage) {
-    void shell.openExternal(macDiskImage);
+    if (macDiskImage.startsWith("https://")) void shell.openExternal(macDiskImage);
     return;
   }
   clearTimeout(timer);

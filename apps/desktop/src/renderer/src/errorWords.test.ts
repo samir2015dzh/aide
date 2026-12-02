@@ -20,6 +20,7 @@ test("what was worded for people is said; the app's own slips and the transport'
 // wrapped errors — are not said either; its plain sentences still are.
 test("aided's internal text is not said", () => {
   assert.equal(looksInternal("c_wmexon2lzsr2bmydpo3n4uka has no inbox yet"), true);
+  assert.equal(looksInternal("session s_1a2b3c4d_01j9xyz1234567890abcdef failed"), true);
   assert.equal(looksInternal("sending: dial tcp 10.0.0.1:443: i/o timeout"), true);
   assert.equal(looksInternal("a: b: c: d"), true);
   assert.equal(looksInternal("session s_1 has a turn in progress (running)"), false);

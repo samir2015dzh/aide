@@ -136,8 +136,17 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
     setCheck(undefined);
     await act.go(async () => {
       // From a link or a request, it names the agent and the name (and works once); as given, the relay takes the
-      // webhook and key the agent gave (工单 #228).
-      const to = sheet.code ? { code: sheet.code } : sheet.requestId ? { requestId: sheet.requestId } : { clientId: sheet.clientId, name };
+      // webhook and key the agent gave (工单 #228). When the owner replaced the agent's URL with another endpoint,
+      // omit code/requestId so no older relay can forward the agent's sealed credentials to the new URL.
+      const replacedURL = !asGiven && !!req?.url && url.trim() !== req.url;
+      const to =
+        replacedURL && req.clientId
+          ? { clientId: req.clientId, name: req.name }
+          : sheet.code
+            ? { code: sheet.code }
+            : sheet.requestId
+              ? { requestId: sheet.requestId }
+              : { clientId: sheet.clientId, name };
       const res = await local.setWake({ ...to, url: asGiven ? "" : url.trim(), authorization: asGiven ? "" : bearer(key), keep });
       setCheck(res.check);
       setSaved(!!res.wake);
@@ -284,7 +293,7 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
               <span className="muted" style={{ fontSize: 12.5 }}>{check ? wakeReason(check.status, check.reason, check.step, check.target) : act.error}</span>
             </div>
           )}
-          {saved && secret && !isGrok(url) && (
+          {saved && secret && !isGrok(given ? (req?.url ?? "") : url.trim()) && (
             <details className="wk-how">
               <summary>{t("wake.secret")}</summary>
               <div className="msgbox">{secret}</div>

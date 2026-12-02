@@ -186,15 +186,17 @@ jobs:
           MAC_NOTARIZE_KEY: ${{ secrets.MAC_NOTARIZE_KEY }}
           MAC_NOTARIZE_KEY_ID: ${{ secrets.MAC_NOTARIZE_KEY_ID }}
           MAC_NOTARIZE_ISSUER: ${{ secrets.MAC_NOTARIZE_ISSUER }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           umask 077
           if [ -n "$MAC_NOTARIZE_KEY" ]; then
             printf '%s\n' "$MAC_NOTARIZE_KEY" > "$RUNNER_TEMP/notarize.p8"
             export MAC_NOTARIZE_KEY_FILE="$RUNNER_TEMP/notarize.p8"
           fi
-          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} node apps/desktop/scripts/package-mac.mjs
-          rm -f "$RUNNER_TEMP/notarize.p8"
-      - run: gh release upload "$TAG" dist/Aide-macos-${{ matrix.arch }}.dmg dist/Aide-macos-${{ matrix.arch }}.zip dist/RELEASES-darwin-${{ matrix.arch }}.json --clobber
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/release.key"
+          VERSION="${GITHUB_REF_NAME#v}" AIDE_ARCH=${{ matrix.arch }} RELEASE_SIGNING_KEY_FILE="$RUNNER_TEMP/release.key" node apps/desktop/scripts/package-mac.mjs
+          rm -f "$RUNNER_TEMP/notarize.p8" "$RUNNER_TEMP/release.key"
+      - run: gh release upload "$TAG" dist/Aide-macos-${{ matrix.arch }}.dmg dist/Aide-macos-${{ matrix.arch }}.zip dist/RELEASES-darwin-${{ matrix.arch }}.json dist/RELEASES-darwin-${{ matrix.arch }}.json.sig --clobber
   # The iPhone app (工单 #232 P2): an unsigned IPA, which people sign with their own certificate to install
   # (裁定记录（二）: no App Store, no TestFlight for now).
   ios-app:

@@ -15,7 +15,7 @@ on:
       apps:
         description: the apps the release has (scripts/release-check.sh RELEASE_APPS)
         type: string
-        default: win32-x64 darwin-arm64 darwin-x64 ios
+        default: win32-x64 darwin-arm64 darwin-x64 ios android
       relay_image:
         description: also the relay image (built only when release.yml was asked to)
         type: boolean

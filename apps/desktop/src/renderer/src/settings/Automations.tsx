@@ -23,6 +23,7 @@ export function Automations() {
   const now = useNow(30_000);
   const [res, setRes] = useState<ListAutomationsResponse>();
   const [error, setError] = useState("");
+  const [runningId, setRunningId] = useState<string | null>(null);
   const load = useCallback(() => {
     local.listAutomations({}).then(
       (r) => (setRes(r), setError("")),
@@ -52,7 +53,12 @@ export function Automations() {
   };
   const runNow = (e: AutomationEntry) => {
     const a = e.automation!;
-    st.run(() => local.runAutomation({ machineId: e.machineId, automationId: a.automationId }), t("automations.ran", { name: a.name })).then(load);
+    const id = `${e.machineId}/${a.automationId}`;
+    if (runningId === id) return;
+    setRunningId(id);
+    st.run(() => local.runAutomation({ machineId: e.machineId, automationId: a.automationId }), t("automations.ran", { name: a.name }))
+      .then(load)
+      .finally(() => setRunningId((cur) => (cur === id ? null : cur)));
   };
   const remove = (e: AutomationEntry) => {
     const a = e.automation!;
@@ -83,13 +89,14 @@ export function Automations() {
         <div className="fgroup" role="list" aria-label={t("automations.head")}>
           {res.automations.map((e) => {
             const a = e.automation!;
+            const rowId = `${e.machineId}/${a.automationId}`;
             const run = a.lastRun;
             const outcome = outcomeName(run);
             const at = when(dateOf(run?.at), e.machineId);
             const last = outcome ? t(`automations.last.${outcome}`, { when: at, error: runError(run?.error ?? "") }) : t("automations.last.never");
             const session = outcome === "started" ? run!.sessionId : "";
             return (
-              <div key={`${e.machineId}/${a.automationId}`} className="frow au-row" role="listitem" aria-label={a.name}>
+              <div key={rowId} className="frow au-row" role="listitem" aria-label={a.name}>
                 <div className="ft">
                   <div className="fn">{a.name}</div>
                   <div className="fdesc">
@@ -107,7 +114,7 @@ export function Automations() {
                   </div>
                 </div>
                 <div className="au-acts">
-                  <button type="button" className="btn sm" onClick={() => runNow(e)}>
+                  <button type="button" className="btn sm" disabled={runningId === rowId} onClick={() => runNow(e)}>
                     <Icon name="play" className="sm" />
                     {t("automations.runNow")}
                   </button>

@@ -14,7 +14,7 @@ export function FirstRun() {
   const st = useStore();
   const progress = useProgress();
   if (st.status?.removed) return <Removed />;
-  if (!st.status?.initialized) return <SignIn />;
+  if (!st.status?.initialized || st.status?.signedOut) return <SignIn />;
   if (progress?.step === "prepare") return <Prepare />;
   if (progress?.step === "agent") return <Connect />;
   if (progress?.step === "first") return <FirstTask agent={progress.agent} />;

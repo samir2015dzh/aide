@@ -32,7 +32,18 @@ data class World(
     val workVersion: Long = 0,
 ) {
     fun apply(r: WatchResponse): World {
-        val base = if (r.reset) World(sessions = sessions, watched = true, next = r.next) else this
+        val sameContext = !r.reset || sameWorldContext(status, watched, r.status)
+        val base = if (r.reset) {
+            World(
+                status = if (sameContext) status else (r.status ?: GetStatusResponse()),
+                sessions = if (sameContext) keepOnReset(sessions, r) else emptyMap(),
+                watched = true,
+                next = r.next,
+                workVersion = if (sameContext) workVersion else 0L,
+            )
+        } else {
+            this
+        }
         return base.copy(
             status = r.status ?: base.status,
             machines = upsert(base.machines, r.machines, r.removedMachineIds) { it.machineId }.sortedBy { it.machineName.lowercase() },
@@ -40,7 +51,7 @@ data class World(
             devices = upsert(base.devices, r.devices, r.removedDeviceKeyIds) { it.keyId },
             projects = upsert(base.projects, r.projects, r.removedProjects.map { "${it.machineId}/${it.projectId}" }) { "${it.machineId}/${it.projectId}" },
             sessions = mergeSessions(base.sessions, r.sessions, r.deletedSessionIds),
-            workVersion = if (r.workVersion != 0L) r.workVersion else workVersion,
+            workVersion = if (r.workVersion != 0L) r.workVersion else base.workVersion,
         )
     }
 
@@ -95,6 +106,29 @@ data class World(
 
     /** One bot's tasks (工单 #97, #102): the buckets every task is put in, of its sessions alone (botSessions, as its face reads them), so both say a task the same. */
     fun bucketsOf(b: Bot): Buckets = Buckets.of(botSessions(b, sessions.values).map { shown(it) })
+}
+
+private fun sameWorldContext(prev: GetStatusResponse, prevWatched: Boolean, cur: GetStatusResponse?): Boolean {
+    if (cur == null) return true
+    if (!cur.initialized || cur.signedOut || cur.removed) return false
+    if (prevWatched && prev.ownerId != cur.ownerId) return false
+    return true
+}
+
+private fun olderThanCursor(s: Session, c: SessionCursor): Boolean {
+    val st = instant(s.updatedAt)
+    val ct = instant(c.updatedAt)
+    return st.isBefore(ct) || (st == ct && s.sessionId < c.sessionId)
+}
+
+private fun keepOnReset(held: Map<String, Session>, r: WatchResponse): Map<String, Session> {
+    if (held.isEmpty()) return held
+    val reachable = r.machines.filter { it.unreachable.isEmpty() && !it.syncing }.map { it.machineId }.toSet()
+    if (reachable.isEmpty()) return held
+    val listed = r.sessions.map { it.sessionId }.toSet()
+    return held.filterValues { s ->
+        s.sessionId in listed || s.machineId !in reachable || (r.next != null && olderThanCursor(s, r.next))
+    }
 }
 
 fun <T> upsert(list: List<T>, changed: List<T>, removed: List<String>, key: (T) -> String): List<T> {

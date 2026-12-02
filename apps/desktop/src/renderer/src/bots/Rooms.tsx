@@ -321,6 +321,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const [key, setKey] = useState(() => crypto.randomUUID());
+  const resendKeys = useRef(new Map<string, string>());
   const [renaming, setRenaming] = useState<string | null>(null);
   const ref = { machineId, roomId };
   // What was read last stays shown while the host can't be read (工单 #74): the room is not gone, its host is away.
@@ -330,6 +331,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
       (e) => setError(errorText(e)),
     );
   useEffect(() => {
+    resendKeys.current.clear();
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
@@ -387,8 +389,14 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const resendMsg = async (m: RoomMessage) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
+    let rk = resendKeys.current.get(m.messageId);
+    if (!rk) {
+      rk = crypto.randomUUID();
+      resendKeys.current.set(m.messageId, rk);
+    }
     try {
-      const again = await local.postRoomMessage({ machineId, roomId, text: m.text, mentions: m.mentions, idempotencyKey: crypto.randomUUID(), lightChat: m.lightChat, resendOf: m.messageId });
+      const again = await local.postRoomMessage({ machineId, roomId, text: m.text, mentions: m.mentions, idempotencyKey: rk, lightChat: m.lightChat, resendOf: m.messageId });
+      resendKeys.current.delete(m.messageId);
       setMsgs((x) => [...x.filter((y) => y.messageId !== again.messageId), again]);
       setState({ kind: "idle" });
       read();

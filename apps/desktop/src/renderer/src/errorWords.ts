@@ -16,7 +16,7 @@ const networkRE = /failed to fetch|networkerror|load failed|econnrefused|enotfou
  * aided's own words that are not for people (工单 #235): an internal id (a client's, machine's, grant's, session's),
  * a transport's or the system's error, a chain of wrapped Go errors. Said as an error, its detail logged.
  */
-const internalIdRE = /\b[cmgs]_[0-9a-z]{10,}\b/i;
+const internalIdRE = /\b[cmgs]_[0-9a-z_]{10,}\b/i;
 const systemRE = /dial tcp|i\/o timeout|\bEOF\b|context deadline exceeded|context canceled|rpc error|panic:|goroutine \d|exit status \d|no such file or directory|connection refused|connection reset/i;
 export function looksInternal(text: string): boolean {
   return internalIdRE.test(text) || systemRE.test(text) || text.split(": ").length > 3;

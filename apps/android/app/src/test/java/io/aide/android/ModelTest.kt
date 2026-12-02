@@ -2,11 +2,13 @@ package io.aide.android
 
 import io.aide.android.api.Client
 import io.aide.android.api.Failure
+import io.aide.android.api.GetStatusResponse
 import io.aide.android.api.Machine
 import io.aide.android.api.Question
 import io.aide.android.api.QuestionItem
 import io.aide.android.api.QuestionOption
 import io.aide.android.api.Session
+import io.aide.android.api.SessionCursor
 import io.aide.android.api.SessionProgress
 import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
@@ -45,6 +47,38 @@ class WorldTest {
         assertEquals(setOf("old", "new"), w.sessions.keys)
         w = w.apply(WatchResponse(deletedSessionIds = listOf("old")))
         assertEquals(setOf("new"), w.sessions.keys)
+    }
+
+    @Test fun resetClearsSessionsOnAccountChangeOrSignOutAndDropsGhosts() {
+        val stA = GetStatusResponse(initialized = true, ownerId = "o_a")
+        val stOut = GetStatusResponse(initialized = true, ownerId = "o_a", signedOut = true)
+        val stB = GetStatusResponse(initialized = true, ownerId = "o_b")
+        val live = s("s_live", SessionStatus.RUNNING, "2026-01-02T12:00:00Z").copy(machineId = "m_1")
+        val ghost = s("s_ghost", SessionStatus.IDLE, "2026-01-02T11:00:00Z").copy(machineId = "m_1")
+        val older = s("s_older", SessionStatus.IDLE, "2026-01-01T00:00:00Z").copy(machineId = "m_1")
+        val offline = s("s_off", SessionStatus.IDLE, "2026-01-02T10:00:00Z").copy(machineId = "m_2")
+        var w = World().apply(WatchResponse(
+            reset = true,
+            status = stA,
+            machines = listOf(Machine("m_1", "mac", online = true), Machine("m_2", "vps", online = true)),
+            sessions = listOf(live, ghost, offline),
+        ))
+        w = w.copy(sessions = w.sessions + (older.sessionId to older))
+        // Same-account reconnect with cursor between ghost and older: ghost dropped, older & offline kept.
+        w = w.apply(WatchResponse(
+            reset = true,
+            status = stA,
+            machines = listOf(Machine("m_1", "mac", online = true), Machine("m_2", "vps", unreachable = "offline")),
+            sessions = listOf(live),
+            next = SessionCursor("2026-01-02T00:00:00Z", "s_cursor"),
+        ))
+        assertEquals(setOf("s_live", "s_older", "s_off"), w.sessions.keys)
+        // Sign-out clears everything.
+        val signedOut = w.apply(WatchResponse(reset = true, status = stOut))
+        assertTrue(signedOut.sessions.isEmpty())
+        // Account switch clears previous owner's sessions.
+        val switched = w.apply(WatchResponse(reset = true, status = stB, machines = listOf(Machine("m_3", "pc", online = true)), sessions = listOf(s("s_b", SessionStatus.IDLE, "2026-01-03T00:00:00Z").copy(machineId = "m_3"))))
+        assertEquals(setOf("s_b"), switched.sessions.keys)
     }
 
     @Test fun aLaterStateWins() {
@@ -165,6 +199,7 @@ class AccountTest {
         assertTrue(loginError(ApiError("failed_precondition", "logging in is turned off for this account; turn it on from a device that is logged in")).startsWith("Logging in is turned off"))
         assertTrue(loginError(ApiError("already_exists", "this server is set up already: log in with its account")).startsWith("This server is set up already"))
         assertEquals("the password needs at least 8 characters", loginError(ApiError("invalid_argument", "the password needs at least 8 characters")))
+        assertFalse(loginError(ApiError("unavailable", "dial tcp 10.0.0.1:443: i/o timeout")).contains("dial tcp"))
     }
 }
 

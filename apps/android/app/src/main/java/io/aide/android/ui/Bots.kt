@@ -499,11 +499,13 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
 }
 
-private fun stateWord(s: Session): String = when (s.status) {
-    SessionStatus.RUNNING -> t("Running", "进行中")
-    SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
-    SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
-    SessionStatus.CRASHED -> t("Failed", "出错")
+private fun stateWord(s: Session): String = when {
+    s.status == SessionStatus.RUNNING -> t("Running", "进行中")
+    s.status == SessionStatus.PREPARING -> t("Preparing", "准备中")
+    s.status == SessionStatus.QUEUED -> t("Queued", "排队中")
+    s.status == SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
+    s.status == SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
+    io.aide.android.push.LiveNotices.failed(s) -> t("Failed", "出错")
     else -> t("Idle", "空闲")
 }
 

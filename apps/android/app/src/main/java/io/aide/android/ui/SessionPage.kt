@@ -688,11 +688,18 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                     EffortControl(s.agent, efforts, chosenEffort, effortWhy) { chosenEffort = it }
                     if (modeOptions.isNotEmpty()) {
                         ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
+                            val prevMode = chosenMode
                             chosenMode = nextMode
                             if (canLiveMode && chosenModel == runsModel && chosenEffort == runsEffort && nextMode.isNotEmpty() && nextMode != s.mode) {
                                 scope.launch {
                                     val label = modeOptions.firstOrNull { it.value == nextMode }?.label ?: nextMode
-                                    model.say(model.setMode(s, nextMode) ?: t("Mode is now $label", "权限档已改为 $label"))
+                                    val err = model.setMode(s, nextMode)
+                                    if (err != null) {
+                                        if (chosenMode == nextMode) chosenMode = prevMode
+                                        model.say(err)
+                                    } else {
+                                        model.say(t("Mode is now $label", "权限档已改为 $label"))
+                                    }
                                 }
                             }
                         }

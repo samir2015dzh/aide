@@ -266,7 +266,9 @@ private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus
     val projects = world.projects.filter { it.machineId == machineId && (it.agents.isEmpty() || a.name in it.agents) }
     val scope = rememberCoroutineScope()
     val am = withCatalogModels(a) ?: a
-    val d = a.defaults ?: io.aide.android.api.AgentDefaults()
+    val rawDefaults = a.defaults ?: io.aide.android.api.AgentDefaults()
+    val defaultProject = projects.firstOrNull { it.projectId == rawDefaults.project }
+    val d = if (defaultProject == null && rawDefaults.project.isNotEmpty()) rawDefaults.copy(project = "") else rawDefaults
     val own = am.own
     val name = agentTitle(a.name)
     val same = { v: String -> if (v.isEmpty()) t("Same as $name", "跟随 $name") else t("Same as $name ($v)", "跟随 $name（$v）") }
@@ -281,7 +283,6 @@ private fun AgentDefaultsCard(model: AppModel, machineId: String, a: AgentStatus
             note = if (model.setAgentDefaults(machineId, next.copy(agent = a.name))) true to t("Saved: $what", "已保存：$what") else false to t("Not saved", "没保存上")
         }
     }
-    val defaultProject = projects.firstOrNull { it.projectId == d.project }
     SectionHeader(t("Defaults", "默认值"))
     Column(Modifier.fillMaxWidth().aideCard()) {
         DefaultRow(
