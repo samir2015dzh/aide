@@ -221,7 +221,11 @@ func (r *Rules) Ignored(relPath string, isDir bool) bool {
 			continue
 		}
 		if seg == ".." {
-			return false
+			if len(segs) == 0 {
+				return false
+			}
+			segs = segs[:len(segs)-1]
+			continue
 		}
 		if r.caseInsensitive {
 			seg = strings.ToLower(seg)

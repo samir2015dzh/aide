@@ -32,3 +32,12 @@ func TestLinkSocket(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestToolsSocketShortID(t *testing.T) {
+	long := "/tmp/" + strings.Repeat("x", 120)
+	a := Tools(long+"/a", "m_1")
+	b := Tools(long+"/b", "")
+	if a == b || len(a) > 100 || len(b) > 100 {
+		t.Fatalf("unexpected tools sockets: %q, %q", a, b)
+	}
+}

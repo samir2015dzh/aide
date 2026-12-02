@@ -92,7 +92,7 @@ func (g *Gateway) handleConsentPage(w http.ResponseWriter, r *http.Request) {
 		d.Progress, d.State, d.Message = true, conn.State, g.status(conn).Next
 		d.ContinueURL = "/oauth/consent/continue?id=" + url.QueryEscape(id)
 	}
-	g.render(w, consentPage, d)
+	g.render(w, http.StatusOK, consentPage, d)
 }
 
 func (g *Gateway) pageData(r *http.Request, id string, c *Client, a *Authorization) consentData {
@@ -121,8 +121,15 @@ func (g *Gateway) handleConsentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PostForm.Get("id")
+	if id == "" || !hmacEqual(r.PostForm.Get("csrf"), g.csrfToken(id)) {
+		g.errorPage(w, r, http.StatusBadRequest, "This connection request has expired. Connect from the app again.")
+		return
+	}
+	l := g.connLock("authz:" + id)
+	l.Lock()
+	defer l.Unlock()
 	a, _ := g.authorization(r, id)
-	if a == nil || !hmacEqual(r.PostForm.Get("csrf"), g.csrfToken(id)) {
+	if a == nil {
 		g.errorPage(w, r, http.StatusBadRequest, "This connection request has expired. Connect from the app again.")
 		return
 	}
@@ -153,8 +160,7 @@ func (g *Gateway) handleConsentAction(w http.ResponseWriter, r *http.Request) {
 			if why := loginRefusal(err); why != "" {
 				d := g.pageData(r, id, c, a)
 				d.Error, d.Typed = d.T[why], r.PostForm.Get("account")
-				w.WriteHeader(http.StatusUnauthorized)
-				g.render(w, consentPage, d)
+				g.render(w, http.StatusUnauthorized, consentPage, d)
 				return
 			}
 			if err != nil {
@@ -175,7 +181,15 @@ func (g *Gateway) handleConsentAction(w http.ResponseWriter, r *http.Request) {
 // handleConsentContinue sends the browser back to the app with a code.
 func (g *Gateway) handleConsentContinue(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	a, _ := g.authorization(r, r.URL.Query().Get("id"))
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		g.errorPage(w, r, http.StatusBadRequest, "This connection request has expired. Connect from the app again.")
+		return
+	}
+	l := g.connLock("authz:" + id)
+	l.Lock()
+	defer l.Unlock()
+	a, _ := g.authorization(r, id)
 	if a == nil || a.ConnectionID == "" {
 		g.errorPage(w, r, http.StatusBadRequest, "This connection request has expired. Connect from the app again.")
 		return
@@ -210,17 +224,19 @@ func (g *Gateway) errorPage(w http.ResponseWriter, r *http.Request, status int, 
 	if zh, ok := zhErrors[msg]; ok && lang == "zh" {
 		msg = zh
 	}
-	w.WriteHeader(status)
-	g.render(w, errorPageTmpl, consentData{T: t, Lang: lang, Message: msg})
+	g.render(w, status, errorPageTmpl, consentData{T: t, Lang: lang, Message: msg})
 }
 
-func (g *Gateway) render(w http.ResponseWriter, t *template.Template, d consentData) {
+func (g *Gateway) render(w http.ResponseWriter, status int, t *template.Template, d consentData) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	if status != 0 && status != http.StatusOK {
+		w.WriteHeader(status)
+	}
 	if err := t.Execute(w, d); err != nil {
 		g.log.Warn("mcp: render", "err", err)
 	}

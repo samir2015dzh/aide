@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 func dataDir() string {
@@ -50,7 +49,7 @@ func Control(dataDir string) string {
 	if len(p) > 100 {
 		abs, _ := filepath.Abs(dataDir)
 		h := sha256.Sum256([]byte(abs))
-		p = filepath.Join(os.TempDir(), fmt.Sprintf("aide-control-%d-%x.sock", os.Getuid(), h[:8]))
+		p = shortSocket(fmt.Sprintf("control-%x.sock", h[:8]))
 	}
 	return p
 }
@@ -59,7 +58,9 @@ func Control(dataDir string) string {
 func Tools(dataDir, machineID string) string {
 	p := filepath.Join(dataDir, "tools.sock")
 	if len(p) > 100 {
-		p = filepath.Join(os.TempDir(), "aide-"+strings.TrimPrefix(machineID, "m_")[:12]+".sock")
+		abs, _ := filepath.Abs(dataDir)
+		h := sha256.Sum256([]byte(abs + "\x00" + machineID))
+		p = shortSocket(fmt.Sprintf("tools-%x.sock", h[:8]))
 	}
 	return p
 }
@@ -72,7 +73,17 @@ func Link(cliHome string) string {
 	if len(p) > 100 {
 		abs, _ := filepath.Abs(cliHome)
 		h := sha256.Sum256([]byte(abs))
-		p = filepath.Join(os.TempDir(), fmt.Sprintf("aide-link-%d-%x.sock", os.Getuid(), h[:8]))
+		p = shortSocket(fmt.Sprintf("link-%x.sock", h[:8]))
+	}
+	return p
+}
+
+// shortSocket places a fallback Unix socket inside localDir(), falling back
+// to /tmp/aide-<uid> only when TMPDIR itself would exceed the sun_path limit.
+func shortSocket(name string) string {
+	p := filepath.Join(localDir(), name)
+	if len(p) > 100 {
+		p = filepath.Join("/tmp", fmt.Sprintf("aide-%d", os.Getuid()), name)
 	}
 	return p
 }

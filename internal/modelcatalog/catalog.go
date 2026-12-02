@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -428,18 +429,37 @@ func (c *Catalog) fetch(ctx context.Context, rawURL string) ([]byte, error) {
 }
 
 func (c *Catalog) writeCache(p persistedCatalog) error {
-	if err := os.MkdirAll(filepath.Dir(c.cachePath), 0o700); err != nil {
+	dir := filepath.Dir(c.cachePath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	data, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
-	tmp := c.cachePath + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	f, err := os.CreateTemp(dir, filepath.Base(c.cachePath)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, c.cachePath)
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, c.cachePath); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // ParseModelsDev parses anomalyco/models.dev api.json into normalized entries.
@@ -736,6 +756,12 @@ func (f *flexUint32) UnmarshalJSON(b []byte) error {
 			*f = flexUint32(uint32(n))
 		}
 		return nil
+	}
+	var str string
+	if err := json.Unmarshal(b, &str); err == nil {
+		if n, err := strconv.ParseFloat(strings.TrimSpace(str), 64); err == nil && n > 0 && n <= math.MaxUint32 {
+			*f = flexUint32(uint32(n))
+		}
 	}
 	return nil
 }

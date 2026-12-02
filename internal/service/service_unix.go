@@ -72,6 +72,11 @@ func Install(bin, dataDir, logDir string, args ...string) error {
 		}
 		return nil
 	case "linux":
+		for _, tok := range append([]string{bin, dataDir}, args...) {
+			if strings.ContainsAny(tok, "\r\n\x00") {
+				return fmt.Errorf("invalid control character in systemd service argument %q", tok)
+			}
+		}
 		text := unitText(bin, dataDir, args)
 		// Lingering first: it starts the user's systemd, which a session
 		// opened with su lacks, and keeps it running after logout.
@@ -265,7 +270,7 @@ RestartSec=5
 
 [Install]
 WantedBy=default.target
-`, bin, unitArgs(args), dataDir)
+`, systemdQuote(bin), unitArgs(args), systemdQuote(dataDir))
 }
 
 // ReloadOldJob updates the launchd job an older version installed, when this
@@ -320,7 +325,12 @@ func Supervised(dataDir string) bool {
 func InstalledFor(dataDir string) bool {
 	if runtime.GOOS == "linux" {
 		b, err := os.ReadFile(systemdUnit())
-		return err == nil && strings.Contains(string(b), "--data-dir "+dataDir+"\n")
+		if err != nil {
+			return false
+		}
+		s := string(b)
+		q := systemdQuote(dataDir)
+		return strings.Contains(s, "--data-dir "+q+"\n") || strings.Contains(s, "--data-dir "+dataDir+"\n")
 	}
 	b, err := os.ReadFile(launchdPlist())
 	return err == nil && strings.Contains(string(b), "<string>--data-dir</string><string>"+xmlEscape(dataDir)+"</string>")
@@ -337,9 +347,22 @@ func plistArgs(args []string) string {
 func unitArgs(args []string) string {
 	var b strings.Builder
 	for _, a := range args {
-		b.WriteString(a + " ")
+		b.WriteString(systemdQuote(a) + " ")
 	}
 	return b.String()
+}
+
+// systemdQuote escapes a systemd ExecStart= token: % specifiers are doubled,
+// and tokens containing whitespace or quoting/escape characters are wrapped
+// in C-style double quotes.
+func systemdQuote(s string) string {
+	escaped := strings.ReplaceAll(s, "%", "%%")
+	if escaped == "" || strings.ContainsAny(escaped, " \t\r\n\"'\\;:") {
+		escaped = strings.ReplaceAll(escaped, `\`, `\\`)
+		escaped = strings.ReplaceAll(escaped, `"`, `\"`)
+		return `"` + escaped + `"`
+	}
+	return escaped
 }
 
 // RunInBackground starts `bin run` for the machine in dataDir apart from

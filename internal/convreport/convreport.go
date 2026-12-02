@@ -57,11 +57,16 @@ func Record(home, agent, key string, now time.Time) error {
 		}
 	}
 	for len(r.Conversations) > most {
-		oldest, at := "", now
+		var oldest string
+		var at time.Time
+		first := true
 		for k, t := range r.Conversations {
-			if t.Before(at) {
-				oldest, at = k, t
+			if first || t.Before(at) {
+				oldest, at, first = k, t, false
 			}
+		}
+		if first {
+			break
 		}
 		delete(r.Conversations, oldest)
 	}

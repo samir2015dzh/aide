@@ -207,6 +207,9 @@ func (g *Gateway) toolHandler(t cli.Tool) mcp.ToolHandler {
 			if err := json.Unmarshal(req.Params.Arguments, &values); err != nil {
 				return docResult(failure(2, "usage", "the arguments are not a JSON object", "", false)), nil
 			}
+			if values == nil {
+				values = map[string]any{}
+			}
 		}
 		capWait(t, values)
 		args, err := t.Args(values)
@@ -250,6 +253,9 @@ func (g *Gateway) statusTool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	c, err := g.connectionOf(ctx, req)
 	if err != nil {
 		return docResult(failure(1, "internal", err.Error(), "", true)), nil
+	}
+	if why := g.limit(c.ID, false); why != "" {
+		return docResult(failure(7, "rate_limit", why, "wait a little, then try again", true)), nil
 	}
 	var args struct {
 		As string `json:"as"`
@@ -409,6 +415,22 @@ func (g *Gateway) sweepLimits() {
 		if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= time.Hour {
 			delete(g.dcr, ip)
 		}
+	}
+	for id, k := range g.keys {
+		if now.After(k.exp) {
+			delete(g.keys, id)
+		}
+	}
+	for id, l := range g.connLocks {
+		if !l.TryLock() {
+			continue
+		}
+		_, hasKey := g.keys[id]
+		_, hasPeer := g.peers[id]
+		if !hasKey && !hasPeer {
+			delete(g.connLocks, id)
+		}
+		l.Unlock()
 	}
 	g.mu.Unlock()
 }

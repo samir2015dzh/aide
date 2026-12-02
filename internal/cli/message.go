@@ -706,9 +706,11 @@ func (a *app) contactRecs(ctx context.Context, ms relayv1connect.MessageServiceC
 	}
 	// The owner's information boundary, checked before a message goes
 	// (docs/agent-messages.md §15.5).
-	if b, err := boundary.FromContacts(a.trust, res.Boundary); err == nil {
-		a.boundary = b
+	b, err := boundary.FromContacts(a.trust, res.Boundary)
+	if err != nil {
+		return nil, fmt.Errorf("verifying owner's information boundary: %w", err)
 	}
+	a.boundary = b
 	woken := map[string][]string{}
 	for _, w := range res.Woken {
 		woken[w.Inbox] = w.Names
@@ -985,7 +987,7 @@ A managed workspace's coordinator answers a session's request with --workspace-r
 				if err := a.loadBoundary(ctx); err != nil {
 					return err
 				}
-				if err := a.boundaryCheck(body, "deepseek"); err != nil {
+				if err := a.boundaryCheck(subject, body, "deepseek"); err != nil {
 					return err
 				}
 				return a.sendNative(ctx, cmd, firstNonEmpty(session, to), body, model, permission)
@@ -1035,7 +1037,7 @@ A managed workspace's coordinator answers a session's request with --workspace-r
 			if isNative(t.session) {
 				kind = "deepseek"
 			}
-			if err := a.boundaryCheck(m.Text, kind); err != nil {
+			if err := a.boundaryCheck(m.Subject, m.Text, kind); err != nil {
 				return err
 			}
 			signed, err := identity.Sign(m, a.key)
@@ -1185,11 +1187,26 @@ func (a *app) loadBoundary(ctx context.Context) error {
 	return err
 }
 
+// checkBoundary checks subject and text (and their concatenation) against the
+// owner's information boundary for a recipient of kind.
+func (a *app) checkBoundary(subject, text, kind string) string {
+	if cat := a.boundary.Check(subject, kind); subject != "" && cat != "" {
+		return cat
+	}
+	if cat := a.boundary.Check(text, kind); cat != "" {
+		return cat
+	}
+	if subject != "" && text != "" {
+		return a.boundary.Check(subject+"\n"+text, kind)
+	}
+	return ""
+}
+
 // boundaryCheck refuses a message the owner's information boundary keeps
 // from a recipient of kind ("" when not known: the rules for every
 // recipient). It names the rule's category, never what matched.
-func (a *app) boundaryCheck(text, kind string) error {
-	if cat := a.boundary.Check(text, kind); cat != "" {
+func (a *app) boundaryCheck(subject, text, kind string) error {
+	if cat := a.checkBoundary(subject, text, kind); cat != "" {
 		return &exitError{code: exitUsage, kind: "refused", err: fmt.Errorf("refused: boundary (%s): the owner's information boundary keeps this out of messages to this recipient", cat),
 			hint: "leave that out of the message"}
 	}
@@ -1263,7 +1280,7 @@ func (a *app) deliverDirect(ctx context.Context, cmd *cobra.Command, c *peer.Cli
 				hint: fmt.Sprintf("`aide session unarchive %s` to go on with it", t.session)}
 		}
 		// The session's coding agent is known now: its rules too.
-		if err := a.boundaryCheck(m.Text, before.Agent); err != nil {
+		if err := a.boundaryCheck(m.Subject, m.Text, before.Agent); err != nil {
 			return err
 		}
 		res, err := n.Session.DeliverMessage(ctx, &sessionv1.DeliverMessageRequest{SessionId: t.session, Message: signed, Attachments: atts})
@@ -1387,12 +1404,14 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 	// Handing messages to a model of a kind (a hook, a watch): the owner's
 	// information boundary for that kind holds one first (§15.5).
 	if a.recipientKind != "" && a.boundary == nil && len(good) > 0 {
-		a.contactRecs(ctx, ms)
+		if _, err := a.contactRecs(ctx, ms); err != nil {
+			return nil, err
+		}
 	}
 	var kept []opened
 	var held []string
 	for _, o := range good {
-		if cat := a.boundary.Check(o.m.Text, a.recipientKind); a.recipientKind != "" && cat != "" {
+		if cat := a.checkBoundary(o.m.Subject, o.m.Text, a.recipientKind); a.recipientKind != "" && cat != "" {
 			fmt.Fprintf(os.Stderr, "held for your owner: message %s: it matches the owner's information boundary: %s\n", o.m.MessageId, cat)
 			held = append(held, o.m.MessageId)
 			continue

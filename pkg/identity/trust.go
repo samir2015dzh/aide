@@ -231,7 +231,9 @@ func (t *Trust) VerifyMachineCert(s *identityv1.Signed) (*identityv1.MachineCert
 	return nc, pub, nil
 }
 
-func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Grant, *ecdsa.PublicKey, error) {
+// VerifyGrantCrypto verifies a grant's root signature, owner binding, and
+// client public key / client ID match without checking NotBefore/ExpiresAt.
+func (t *Trust) VerifyGrantCrypto(s *identityv1.Signed) (*identityv1.Grant, *ecdsa.PublicKey, error) {
 	g := &identityv1.Grant{}
 	if err := t.verifyByRoot(s, g); err != nil {
 		return nil, nil, fmt.Errorf("grant: %w", err)
@@ -245,6 +247,14 @@ func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Gr
 	}
 	if g.ClientId != ClientID(g.ClientPublicKey) {
 		return nil, nil, errors.New("grant: client id does not match key")
+	}
+	return g, pub, nil
+}
+
+func (t *Trust) VerifyGrant(s *identityv1.Signed, now time.Time) (*identityv1.Grant, *ecdsa.PublicKey, error) {
+	g, pub, err := t.VerifyGrantCrypto(s)
+	if err != nil {
+		return nil, nil, err
 	}
 	if nb := g.NotBefore.AsTime(); g.NotBefore != nil && now.Add(ClockSkew).Before(nb) {
 		return nil, nil, errors.New("grant: not yet valid")

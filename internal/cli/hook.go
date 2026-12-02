@@ -386,7 +386,7 @@ func (a *app) installHooks(cmd *cobra.Command, agent string) error {
 	if err != nil {
 		return err
 	}
-	command := hookCommand(exe) + " message hook " + agent
+	command := hookCommand(exe, agent) + " message hook " + agent
 	home, _ := os.UserHomeDir()
 	path := filepath.Join(home, ".claude", "settings.json")
 	if agent == "claude" && os.Getenv("CLAUDE_CONFIG_DIR") != "" {

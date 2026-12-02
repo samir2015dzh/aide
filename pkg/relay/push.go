@@ -206,7 +206,7 @@ func (n *machineControl) Notify(ctx context.Context, req *relayv1.NotifyRequest)
 	targets := s.pushTargets(p.t)
 	for _, sn := range req.Notices {
 		pt := targets[sn.DeviceKeyId]
-		if pt == nil || len(sn.Sealed) == 0 || len(sn.Sealed) > 3000 || len(sn.Thread) > 64 {
+		if pt == nil || len(sn.Sealed) == 0 || len(sn.Sealed) > 3000 || len(sn.Thread) > 64 || len(sn.Kind) > 32 {
 			continue
 		}
 		s.deliver(pt, sn.Sealed, sn.Kind, sn.Thread)
@@ -249,7 +249,18 @@ func (s *Server) deliver(pt *relayv1.PushTarget, sealed []byte, kind, thread str
 }
 
 func (s *Server) send(pusher Pusher, p Push, ownerID string) {
+	if s.pushSem != nil {
+		select {
+		case s.pushSem <- struct{}{}:
+		default:
+			s.log.Warn("push dropped: too many in-flight deliveries", "owner", ownerID)
+			return
+		}
+	}
 	go func() {
+		if s.pushSem != nil {
+			defer func() { <-s.pushSem }()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := pusher.Push(ctx, p); err != nil {

@@ -632,12 +632,12 @@ in), a LaunchAgent on macOS, a Task Scheduler logon task on Windows.
 			fmt.Println("✓ The service is stopped and won't start again; `aided service install` brings it back")
 			return nil
 		}})
-	logFile := filepath.Join(dataDir, "logs", "aided.log")
 	startsWhen := "at boot"
 	if runtime.GOOS != "linux" { // a LaunchAgent, a logon task
 		startsWhen = "at login"
 	}
 	serviceLine = func(byHand bool) bool {
+		logFile := filepath.Join(dataDir, "logs", "aided.log")
 		switch {
 		case service.Running() && service.AtBoot():
 			fmt.Printf("service      running, starts %s · log: %s\n", startsWhen, logHint(logFile, true))

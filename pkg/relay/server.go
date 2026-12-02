@@ -62,6 +62,7 @@ type Server struct {
 	relayID string
 	// noticeLimit bounds the notices each machine sends.
 	noticeLimit *rateLimiter
+	pushSem     chan struct{}
 	pushMem     memoryPush
 	// The post office (messages.go): its store when the Backend has none,
 	// its limits, and what hears of each message it takes in.
@@ -128,13 +129,15 @@ type peer struct {
 	inProcess bool
 	// heard: when it was last heard from (nil in process).
 	heard func() time.Time
+	// expiryTimer closes a ROLE_CLIENT session when its grant expires.
+	expiryTimer *time.Timer
 }
 
 func New(cfg Config) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{cfg: cfg, log: cfg.Logger, tenants: map[string]*tenant{}, stop: make(chan struct{})}
+	s := &Server{cfg: cfg, log: cfg.Logger, tenants: map[string]*tenant{}, stop: make(chan struct{}), pushSem: make(chan struct{}, 64)}
 	s.noticeLimit = newRateLimiter(noticesPerMinute, time.Minute)
 	s.messageLimit = newRateLimiter(messagesPerMinute, time.Minute)
 	s.pairLimit = newRateLimiter(pairPerHour, time.Hour)
@@ -668,6 +671,20 @@ func (s *Server) register(p *peer) {
 		old = t.machines[p.subject.ID]
 		t.machines[p.subject.ID] = p
 	}
+	if p.role == relayv1.Role_ROLE_CLIENT && p.subject != nil && p.subject.Grant != nil && p.subject.Grant.ExpiresAt != nil && p.sess != nil {
+		exp := p.subject.Grant.ExpiresAt.AsTime()
+		if exp.Before(identity.NoExpiry) {
+			d := time.Until(exp.Add(identity.ClockSkew))
+			if d < 0 {
+				d = 0
+			}
+			// Cap timer duration to avoid int64 overflow (~290y); finite grants are shorter.
+			if d < 365*24*time.Hour*100 {
+				sess := p.sess
+				p.expiryTimer = time.AfterFunc(d, func() { sess.Close() })
+			}
+		}
+	}
 	t.lastSeen[p.subject.ID] = time.Now()
 	s.wakeOwnerLocked(t)
 	s.mu.Unlock()
@@ -681,6 +698,10 @@ func (s *Server) register(p *peer) {
 func (s *Server) unregister(p *peer) {
 	t := p.t
 	s.mu.Lock()
+	if p.expiryTimer != nil {
+		p.expiryTimer.Stop()
+		p.expiryTimer = nil
+	}
 	delete(t.peers, p)
 	if p.role == relayv1.Role_ROLE_MACHINE && t.machines[p.subject.ID] == p {
 		delete(t.machines, p.subject.ID)

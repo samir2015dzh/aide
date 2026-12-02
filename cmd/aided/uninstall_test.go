@@ -119,4 +119,29 @@ func TestUninstallRefuses(t *testing.T) {
 			t.Error("the kept worktree was removed")
 		}
 	})
+	t.Run("relative data directory pointing at home", func(t *testing.T) {
+		never := func(string) (string, error) { t.Fatal("asked"); return "", nil }
+		_, _, _, bin := fakeInstall(t)
+		home, _ := os.UserHomeDir()
+		wd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(home); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chdir(wd)
+		if err := uninstall(context.Background(), &bytes.Buffer{}, never, ".", bin, false); err == nil || !strings.Contains(err.Error(), "not removing it") {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("AIDE_HOME pointing at home", func(t *testing.T) {
+		never := func(string) (string, error) { t.Fatal("asked"); return "", nil }
+		data, _, _, bin := fakeInstall(t)
+		home, _ := os.UserHomeDir()
+		t.Setenv("AIDE_HOME", home)
+		if err := uninstall(context.Background(), &bytes.Buffer{}, never, data, bin, false); err == nil || !strings.Contains(err.Error(), "not removing it") {
+			t.Fatalf("got %v", err)
+		}
+	})
 }

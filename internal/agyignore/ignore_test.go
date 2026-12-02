@@ -205,3 +205,16 @@ func TestLoadFailOpenCacheAndMultiDirMerge(t *testing.T) {
 		t.Error("updated rule not loaded")
 	}
 }
+
+func TestIgnoredNormalizesDotDot(t *testing.T) {
+	r := Parse(".env\nsecrets/\n")
+	if !r.Ignored("sub/../.env", false) {
+		t.Error("expected sub/../.env to be ignored")
+	}
+	if !r.Ignored("a/b/../../secrets/key.pem", false) {
+		t.Error("expected a/b/../../secrets/key.pem to be ignored")
+	}
+	if r.Ignored("../.env", false) {
+		t.Error("escaping above workspace root should not match workspace ignore rules")
+	}
+}

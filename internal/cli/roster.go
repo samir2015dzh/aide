@@ -439,7 +439,12 @@ func sessionByName(to string, endpoints []endpointJSON) (endpointJSON, bool, err
 	case 0:
 		return endpointJSON{}, false, nil
 	case 1:
-		return found[0], true, nil
+		e := found[0]
+		if !e.Mailable && e.Kind == "claude_app_session" {
+			return endpointJSON{}, false, &exitError{code: exitUsage, kind: "invalid_state", err: fmt.Errorf("%s is a Claude app session that takes no messages yet", e.Name),
+				hint: "on its computer, run `aide message hook claude --install`: its next conversation start reports where it takes messages"}
+		}
+		return e, true, nil
 	}
 	var names []string
 	for _, e := range found {

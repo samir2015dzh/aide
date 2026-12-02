@@ -61,6 +61,17 @@ func firstLine(m string) string {
 	return ""
 }
 
+// fileURI builds a SQLite file: URI for path with query parameters, escaping
+// %, ?, and # so special characters in the filesystem path cannot split or
+// truncate the URI query string.
+func fileURI(path, query string) string {
+	p := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
+	if query == "" {
+		return "file:" + p
+	}
+	return "file:" + p + "?" + query
+}
+
 // Open opens (creating if needed) the database at path and applies
 // migrations whose index is above the stored user_version.
 //
@@ -71,7 +82,7 @@ func Open(path string, migrations []string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	dsn := fileURI(path, "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -110,7 +121,7 @@ func Open(path string, migrations []string) (*sql.DB, error) {
 // already created. In WAL mode they read concurrently with the single
 // writer connection instead of queueing behind its transactions.
 func OpenReader(path string) (*sql.DB, error) {
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)"
+	dsn := fileURI(path, "_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)")
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -151,7 +162,7 @@ func StartCheckpointer(path string, writer *sql.DB, interval time.Duration, obse
 	if _, err := writer.Exec(fmt.Sprintf("PRAGMA journal_size_limit=%d", walLimit)); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", fileURI(path, "_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return nil, err
 	}

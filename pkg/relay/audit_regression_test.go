@@ -3,9 +3,11 @@ package relay
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -143,5 +145,13 @@ func TestGrantExpiredCheck(t *testing.T) {
 	expired := &identity.Subject{Kind: identity.SubjectClient, Grant: &identityv1.Grant{ExpiresAt: timestamppb.New(now.Add(-time.Hour))}}
 	if !grantExpired(expired, now) {
 		t.Fatal("expired grant reported live")
+	}
+}
+
+func TestTruncateUTF8PreservesValidUTF8(t *testing.T) {
+	s := strings.Repeat("中", 30) // 90 bytes
+	got := truncateUTF8(s, 64)
+	if len(got) > 64 || !utf8.ValidString(got) || len(got) != 63 {
+		t.Fatalf("truncateUTF8(90B Chinese, 64) = %q (len=%d, valid=%v)", got, len(got), utf8.ValidString(got))
 	}
 }

@@ -51,3 +51,22 @@ func TestRecord(t *testing.T) {
 		t.Fatalf("kept %d, the oldest %q", len(r.Conversations), r.Address("k0"))
 	}
 }
+
+func TestRecordFutureTimestampsNoInfiniteLoop(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	full := Report{Agent: "c_clock", Conversations: map[string]time.Time{}}
+	for i := range most + 5 {
+		full.Conversations[fmt.Sprintf("f%d", i)] = now.Add(time.Duration(i+1) * time.Minute)
+	}
+	b, _ := json.Marshal(full)
+	if err := os.WriteFile(file(home), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(home, "c_clock", "current", now); err != nil {
+		t.Fatal(err)
+	}
+	if r := Load(home); len(r.Conversations) != most {
+		t.Fatalf("kept %d conversations, want %d", len(r.Conversations), most)
+	}
+}

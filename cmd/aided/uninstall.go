@@ -72,17 +72,35 @@ func uninstallCommand(dataDir *string) *cobra.Command {
 // and the programs, aided at bin and aide, her and her-console/
 // beside it. Her's data, where Her was on, goes with eraseHer, or when ask
 // is answered so; else it stays. ask, when not nil, asks first.
+func canonicalPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		return r, nil
+	}
+	return abs, nil
+}
+
 func uninstall(ctx context.Context, w io.Writer, ask func(string) (string, error), dataDir, bin string, eraseHer bool) error {
-	home, _ := os.UserHomeDir()
-	realHome := home
-	if r, err := filepath.EvalSymlinks(home); err == nil {
-		realHome = r
+	home, homeErr := os.UserHomeDir()
+	realHome := ""
+	if homeErr == nil && home != "" {
+		var err error
+		if realHome, err = canonicalPath(home); err != nil {
+			return err
+		}
 	}
-	realData := dataDir
-	if r, err := filepath.EvalSymlinks(dataDir); err == nil {
-		realData = r
+	realData, err := canonicalPath(dataDir)
+	if err != nil {
+		return err
 	}
-	if inside(realHome, realData) || inside(bin, realData) {
+	realBin, err := canonicalPath(bin)
+	if err != nil {
+		return err
+	}
+	if (realHome != "" && inside(realHome, realData)) || inside(realBin, realData) {
 		return fmt.Errorf("the data directory %s holds more than Aide's data; not removing it", dataDir)
 	}
 	keptBefore := filepath.Join(dataDir, "kept-worktrees")
@@ -117,6 +135,16 @@ func uninstall(ctx context.Context, w io.Writer, ask func(string) (string, error
 	eraseHer = eraseHer && herData
 	askHer := herData && !eraseHer && ask != nil
 	cliHome := paths.CLIHome()
+	realCLI := ""
+	if cliHome != "" {
+		var err error
+		if realCLI, err = canonicalPath(cliHome); err != nil {
+			return err
+		}
+		if (realHome != "" && inside(realHome, realCLI)) || inside(realBin, realCLI) {
+			return fmt.Errorf("the CLI directory %s holds more than Aide's data; not removing it", cliHome)
+		}
+	}
 	programs := []string{bin}
 	if p := filepath.Join(filepath.Dir(bin), "aide"); exists(p) {
 		programs = append([]string{p}, programs...)
@@ -210,8 +238,10 @@ func uninstall(ctx context.Context, w io.Writer, ask func(string) (string, error
 		}
 	}
 	keepData := false
+	realKeepDir, _ := canonicalPath(keepDir)
 	for _, wt := range kept {
-		if !inside(keepDir, wt) {
+		realWT, _ := canonicalPath(wt)
+		if !inside(realWT, realKeepDir) {
 			keepData = true // it couldn't be moved out
 		}
 	}
@@ -221,8 +251,11 @@ func uninstall(ctx context.Context, w io.Writer, ask func(string) (string, error
 		}
 		os.Remove(dataDir) // the link to it, if it was one
 	}
-	if err := os.RemoveAll(cliHome); err != nil {
-		return err
+	if cliHome != "" {
+		if err := os.RemoveAll(realCLI); err != nil {
+			return err
+		}
+		os.Remove(cliHome)
 	}
 	// A her left from before Aide dropped her: the browsers here would go on
 	// starting it for the Aide extension once it is gone. Never one

@@ -148,6 +148,8 @@ func Count(ctx context.Context, db Querier, withMachine bool, buckets []Bound, w
 	return sessions, turns, rows.Err()
 }
 
+const maxSpreadSpan = 31 * 24 * time.Hour
+
 // Spread is how the seconds of a turn from start to end fall into quarters:
 // for each quarter it was in progress in, the seconds inside it. A turn that
 // took no time is in the quarter it ended in, with 0; one that ended at a
@@ -155,6 +157,9 @@ func Count(ctx context.Context, db Querier, withMachine bool, buckets []Bound, w
 func Spread(start, end time.Time) map[int64]uint32 {
 	if start.After(end) {
 		start = end
+	}
+	if end.Sub(start) > maxSpreadSpan {
+		start = end.Add(-maxSpreadSpan)
 	}
 	last := Quarter(end)
 	if start.Before(end) && end.Unix()%QuarterSeconds == 0 {

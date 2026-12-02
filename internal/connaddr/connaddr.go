@@ -43,6 +43,9 @@ func Parse(s string) (relayURL, ownerID string, err error) {
 	if u.Scheme != "https" && u.Scheme != "http" {
 		return "", "", fmt.Errorf("unsupported scheme %q", u.Scheme)
 	}
+	if u.Host == "" {
+		return "", "", fmt.Errorf("connection address has no host: %q", s)
+	}
 	path := strings.Trim(u.Path, "/")
 	i := strings.LastIndex(path, "/")
 	owner := path[i+1:]

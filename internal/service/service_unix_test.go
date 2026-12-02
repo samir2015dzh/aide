@@ -111,3 +111,28 @@ func TestAtBootWithoutUSER(t *testing.T) {
 		t.Fatal("AtBoot is false for a service that is enabled, with lingering on")
 	}
 }
+
+func TestSystemdUnitQuoting(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	data := filepath.Join(home, "my data 100%")
+	text := unitText("/opt/my bin/aided", data, nil)
+	if !strings.Contains(text, `ExecStart="/opt/my bin/aided" run --data-dir "`+strings.ReplaceAll(data, "%", "%%")+`"`) {
+		t.Fatalf("unexpected ExecStart quoting:\n%s", text)
+	}
+	path := systemdUnit()
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !InstalledFor(data) {
+		t.Fatal("InstalledFor did not match quoted dataDir")
+	}
+	if err := Install("/bin/aided", "/tmp/bad\nExecStartPost=/bin/evil", "/tmp/logs"); err == nil {
+		t.Fatal("expected Install to reject newline in dataDir")
+	}
+}
