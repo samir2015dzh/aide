@@ -79,10 +79,15 @@ export struct SessionsView {
     SectionHeader({ text: text })
   }
 
+  private visibleCount(): number {
+    const g = world(this.tick).groups();
+    return g.needsYou.length + g.working.length + g.recent.length;
+  }
+
   build() {
     Column() {
       PageTitle({ text: t('Sessions', '会话') })
-      if (world(this.tick).sessions.size === 0) {
+      if (this.visibleCount() === 0) {
         Text(world(this.tick).watched ? t('No sessions yet. Start one from New.', '还没有会话。可以在「派活」里开一个。')
           : t('Loading…', '加载中…'))
           .fontSize(BODY).fontColor($r('app.color.text_2')).padding(PAD).width('100%')

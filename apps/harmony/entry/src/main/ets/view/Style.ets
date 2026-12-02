@@ -55,6 +55,6 @@ export struct Dot {
 export function openDetail(stack: NavPathStack, name: string): void {
   const names = stack.getAllPathName();
   if (names.length > 0 && names[names.length - 1] === name) return;
-  if (names.length > 0) stack.replacePathByName(name, null);
-  else stack.pushPathByName(name, null);
+  if (names.length > 0) stack.replacePathByName(name, '');
+  else stack.pushPathByName(name, '');
 }

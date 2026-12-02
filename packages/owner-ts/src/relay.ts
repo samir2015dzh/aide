@@ -2,7 +2,7 @@
 // HTTP (LogIn, SetUp), the WebSocket that becomes one byte stream, the admission handshake on it, and the yamux
 // session after. HTTP and WebSocket are the platform's (interfaces below): Node's in the tests, HarmonyOS's in the app.
 
-import { concat, equal, fromUtf8, truncateUtf16Safe, utf8 } from "./bytes";
+import { base64Decode, concat, equal, fromUtf8, ProtoReader, truncateUtf16Safe, utf8, WIRE_BYTES } from "./bytes";
 import type { Crypto, DeviceKey } from "./crypto";
 import { RootChain, Signed, Trust } from "./identity";
 import { Challenge, deviceCredentials, hello, HelloResult, Joiner, logInRequest, LogInResponse, ROLE_OWNER, setUpRequest, STREAM_CONTROL, streamHeader } from "./relaymsg";
@@ -37,16 +37,94 @@ export class ConnectError extends Error {
   code: string;
   /** Why, as a key the screens map to their words (the Go side's reason detail: "not_set_up", "no_host_online"…). */
   reason: string;
-  constructor(code: string, message: string, reason: string = "") {
+  /** Arguments accompanying reason (ErrorReason.args). */
+  args: Map<string, string>;
+  constructor(code: string, message: string, reason: string = "", args: Map<string, string> = new Map<string, string>()) {
     super(message);
     this.code = code;
     this.reason = reason;
+    this.args = args;
   }
 }
 
-class WireError {
+export class WireErrorDetail {
+  type: string = "";
+  value: string = "";
+}
+
+export class WireError {
   code: string = "";
   message: string = "";
+  details: WireErrorDetail[] | undefined = undefined;
+}
+
+class DecodedReason {
+  reason: string = "";
+  args: Map<string, string> = new Map<string, string>();
+}
+
+function decodeErrorReason(b: Uint8Array): DecodedReason {
+  const out = new DecodedReason();
+  const r = new ProtoReader(b);
+  while (r.next()) {
+    if (r.field === 1 && r.wire === WIRE_BYTES) {
+      out.reason = r.string();
+    } else if (r.field === 2 && r.wire === WIRE_BYTES) {
+      const er = new ProtoReader(r.bytes());
+      let k = "";
+      let v = "";
+      while (er.next()) {
+        if (er.field === 1 && er.wire === WIRE_BYTES) k = er.string();
+        else if (er.field === 2 && er.wire === WIRE_BYTES) v = er.string();
+        else er.skip();
+      }
+      if (k !== "") out.args.set(k, v);
+    } else {
+      r.skip();
+    }
+  }
+  return out;
+}
+
+/** Builds a ConnectError from a decoded Connect wire error object, extracting any ErrorReason detail. */
+export function connectErrorFromWire(w: WireError, fallbackCode: string, fallbackMessage: string): ConnectError {
+  let reason = "";
+  let args = new Map<string, string>();
+  const details = w.details;
+  if (details !== undefined && details !== null) {
+    for (let i = 0; i < details.length; i++) {
+      const d = details[i];
+      if (d === null || d === undefined || d.type === undefined || d.type === null) continue;
+      if (d.type === "aide.local.v1.ErrorReason" || d.type.endsWith("/aide.local.v1.ErrorReason")) {
+        if (d.value !== undefined && d.value !== "") {
+          try {
+            const parsed = decodeErrorReason(base64Decode(d.value));
+            if (parsed.reason !== "") {
+              reason = parsed.reason;
+              args = parsed.args;
+              break;
+            }
+          } catch (e) {
+            // ignore malformed error detail
+          }
+        }
+      }
+    }
+  }
+  return new ConnectError(w.code || fallbackCode, w.message || fallbackMessage, reason, args);
+}
+
+/** Parses a Connect HTTP error response body into a ConnectError with ErrorReason details if present. */
+export function parseConnectError(body: Uint8Array, status: number): ConnectError {
+  const fallbackCode = status === 404 ? "unimplemented" : "unknown";
+  const fallbackMessage = "HTTP " + status;
+  try {
+    const w = JSON.parse(fromUtf8(body)) as WireError;
+    if (w !== null && w !== undefined && w.code) return connectErrorFromWire(w, fallbackCode, fallbackMessage);
+  } catch (e) {
+    // not Connect's JSON: said by its HTTP status
+  }
+  return new ConnectError(fallbackCode, fallbackMessage);
 }
 
 /** A Connect unary call with protobuf bodies (application/proto). */
@@ -58,14 +136,7 @@ export async function connectUnary(http: Http, base: string, service: string, me
     throw new ConnectError("unavailable", e instanceof Error ? e.message : "unreachable");
   }
   if (r.status === 200) return r.body;
-  let w = new WireError();
-  try {
-    w = JSON.parse(fromUtf8(r.body)) as WireError;
-  } catch (e) {
-    w.code = "unknown";
-    w.message = "HTTP " + r.status;
-  }
-  throw new ConnectError(w.code || "unknown", w.message || "HTTP " + r.status);
+  throw parseConnectError(r.body, r.status);
 }
 
 /** What this device keeps once logged in (owner.go saveIdentity): who the owner is, the chain, its cert. */
@@ -146,11 +217,9 @@ export function connectUrl(relayUrl: string): string {
 /** A connection to the owner's relay: admitted, its yamux session up. */
 export class RelayConnection {
   readonly session: YamuxSession;
-  private sink: Sink;
 
-  constructor(session: YamuxSession, sink: Sink) {
+  constructor(session: YamuxSession, _sink: Sink) {
     this.session = session;
-    this.sink = sink;
   }
 
   /** A stream to the relay's control service (StreamHeader CONTROL, then HTTP/2 on it). */
@@ -162,8 +231,11 @@ export class RelayConnection {
 
   close(): void {
     this.session.close();
-    this.sink.close();
   }
+}
+
+function connectTimeoutError(): Error {
+  return new ConnectError("deadline_exceeded", "relay connect timed out");
 }
 
 /**
@@ -183,7 +255,7 @@ export function connect(key: DeviceKey, ws: WsDialer, id: Identity, timeoutMs: n
       fail(e);
     };
     const timer = setTimeout(() => {
-      const err = new ConnectError("deadline_exceeded", "relay connect timed out");
+      const err = connectTimeoutError();
       q.end(err);
       finishErr(err);
     }, timeoutMs);

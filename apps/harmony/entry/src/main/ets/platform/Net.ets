@@ -35,9 +35,11 @@ export class HarmonyHttp implements Http {
 
 class WsSink implements Sink {
   private ws: webSocket.WebSocket;
+  private onClose: () => void;
 
-  constructor(ws: webSocket.WebSocket) {
+  constructor(ws: webSocket.WebSocket, onClose: () => void) {
     this.ws = ws;
+    this.onClose = onClose;
   }
 
   async write(b: Uint8Array): Promise<void> {
@@ -46,6 +48,7 @@ class WsSink implements Sink {
   }
 
   close(): void {
+    this.onClose();
     this.ws.close().catch(() => {});
   }
 }
@@ -85,7 +88,10 @@ export class HarmonyWs implements WsDialer {
         }
         open = true;
         clearTimeout(timer);
-        resolve(new WsSink(ws));
+        resolve(new WsSink(ws, () => {
+          ended = true;
+          clearListeners();
+        }));
       });
       ws.on('message', (err: BusinessError, data: string | ArrayBuffer) => {
         if (!ended && data instanceof ArrayBuffer) h.data(new Uint8Array(data));

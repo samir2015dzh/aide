@@ -64,9 +64,11 @@ export struct SettingsView {
         .fontColor($r('app.color.error_text'))
         .border({ width: 1, color: $r('app.color.control_border') })
         .onClick(() => {
+          const isRemoved = world(this.tick).status.removed;
           this.stack.clear();
           this.selected = '';
-          void model.leave();
+          if (isRemoved) void model.leave();
+          else void model.signOut();
         })
     }
     .width('100%').height('100%')

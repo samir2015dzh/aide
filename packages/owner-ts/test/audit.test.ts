@@ -332,3 +332,199 @@ test("1.2 & 1.6 Owner.watch() never emits empty reset during cold start; leave()
   assert.equal(removes, 1);
   assert.equal(owner.getStatus().initialized, false);
 });
+
+test("Batch 4: parseConnectError decodes ErrorReason and args from Connect details", async () => {
+  const { ProtoWriter, utf8 } = await import("../src/bytes");
+  const { parseConnectError } = await import("../src/relay");
+  const argEntry = new ProtoWriter().string(1, "machine").string(2, "work-pc").finish();
+  const detailBytes = new ProtoWriter().string(1, "no_host_online").message(2, argEntry).finish();
+  const b64 = Buffer.from(detailBytes).toString("base64").replace(/=+$/, "");
+  const json = JSON.stringify({
+    code: "unavailable",
+    message: "no host online",
+    details: [{ type: "aide.local.v1.ErrorReason", value: b64 }],
+  });
+  const err = parseConnectError(utf8(json), 503);
+  assert.equal(err.code, "unavailable");
+  assert.equal(err.reason, "no_host_online");
+  assert.equal(err.args.get("machine"), "work-pc");
+});
+
+test("Batch 4: HPACK caps dynamic table size at 4096 and rejects truncated blocks", async () => {
+  const { HpackDecoder } = await import("../src/hpack");
+  const dec = new HpackDecoder();
+  // Table size update to 8192: 001_11111 (0x3f), then varint 8192-31=8161 (0xe1, 0x3f)
+  assert.throws(() => dec.decode(new Uint8Array([0x3f, 0xe1, 0x3f])), /exceeds limit/);
+  // Truncated literal header (0x40 = literal with incremental indexing, name index 0, missing name string)
+  assert.throws(() => dec.decode(new Uint8Array([0x40])), /unexpected end|truncated/);
+});
+
+test("Batch 4: H2Client rejects invalid SETTINGS MAX_FRAME_SIZE=0 and short PING", async () => {
+  const { H2Client } = await import("../src/h2");
+  const { ByteQueue } = await import("../src/stream");
+  const runBadFrame = async (frame: Uint8Array): Promise<Error> => {
+    const q = new ByteQueue();
+    let ended: Error | null = null;
+    const h2 = new H2Client(q, { write: async () => {}, close: () => {} });
+    h2.onEnd = (why: Error) => { ended = why; };
+    await h2.start();
+    q.push(frame);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(ended !== null, "expected H2Client to close on bad frame");
+    return ended;
+  };
+  // SETTINGS frame (type 4, stream 0, len 6) with key=5 (MAX_FRAME_SIZE), val=0
+  const badSettings = new Uint8Array([0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0]);
+  assert.match((await runBadFrame(badSettings)).message, /MAX_FRAME_SIZE/);
+  // PING frame (type 6, stream 0, len 4 != 8)
+  const badPing = new Uint8Array([0, 0, 4, 6, 0, 0, 0, 0, 0, 1, 2, 3, 4]);
+  assert.match((await runBadFrame(badPing)).message, /PING length/);
+  // WINDOW_UPDATE (type 8, stream 0, len 4, inc=0)
+  const zeroWin = new Uint8Array([0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.match((await runBadFrame(zeroWin)).message, /zero WINDOW_UPDATE/);
+});
+
+test("Batch 4: Yamux preserves half-closed stream for local writes after peer FIN", async () => {
+  const { YamuxSession } = await import("../src/yamux");
+  const { ByteQueue } = await import("../src/stream");
+  const q = new ByteQueue();
+  const written: Uint8Array[] = [];
+  const sess = new YamuxSession(q, { write: async (d: Uint8Array) => { written.push(d); }, close: () => {} });
+  const stream = await sess.open();
+  // Peer sends FIN on stream 1 (type=1 WINDOW, flags=4 FIN, id=1, len=0)
+  q.push(new Uint8Array([0, 1, 0, 4, 0, 0, 0, 1, 0, 0, 0, 0]));
+  await assert.rejects(stream.readSome(), /EOF/);
+  // Local write must still succeed on half-closed stream
+  await stream.write(new Uint8Array([1, 2, 3]));
+  assert.ok(written.some((w) => w.length === 15 && w[1] === 0 && w[12] === 1 && w[13] === 2 && w[14] === 3));
+  stream.close();
+  sess.close();
+});
+
+test("Batch 4: Replica hard-rejects forged grants and emits deletedSessionIds when a machine is removed", async () => {
+  const { Replica } = await import("../src/replica");
+  const { OwnerUpdate, ListMachinesResponse, ListClientsResponse, ClientEntry, MachineEntry } = await import("../src/gen/relay");
+  const { Signed: GenSigned } = await import("../src/gen/identity");
+  const { Session } = await import("../src/gen/session");
+  const { ProtoWriter } = await import("../src/bytes");
+  const { Trust, RootChain, TYPE_GRANT } = await import("../src/identity");
+
+  const trust = new Trust(nodeCrypto, fx.ownerId);
+  await trust.acceptRootChain(RootChain.decode(b(fx.chainV2)));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rep = new Replica(nodeCrypto, {} as any, trust, fx.ownerId, () => {});
+  const deleted: string[] = [];
+  rep.listen((ch) => { deleted.push(...ch.deleted); });
+
+  // Populate machine + cached session, then remove the machine.
+  const u1 = new OwnerUpdate();
+  const lm1 = new ListMachinesResponse();
+  const me = new MachineEntry();
+  me.name = "box1";
+  me.online = false;
+  me.machineCert = GenSigned.decode(b(fx.machineCert));
+  lm1.machines = [me];
+  u1.machines = lm1;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (rep as any).ownerUpdate(u1);
+  const mid = rep.machines[0].machineId;
+  const s = new Session();
+  s.sessionId = "s_" + mid.substring(2) + "_01";
+  s.machineId = mid;
+  rep.written(s);
+
+  const u2 = new OwnerUpdate();
+  u2.machines = new ListMachinesResponse(); // empty: machine removed
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (rep as any).ownerUpdate(u2);
+  assert.deepEqual(deleted, [s.sessionId]);
+
+  // Forged grant (bad signature, valid ownerId) must be hard-rejected (not stored as expired).
+  const fakeGrantBody = new ProtoWriter()
+    .string(1, "g_forged")
+    .string(2, fx.ownerId)
+    .string(3, "c_forged")
+    .bytes(4, nodeKey().spki())
+    .uint(12, 99)
+    .finish();
+  const fakeSigned = new GenSigned();
+  fakeSigned.type = TYPE_GRANT;
+  fakeSigned.body = fakeGrantBody;
+  fakeSigned.signerKeyId = "bad";
+  fakeSigned.alg = 1;
+  fakeSigned.signature = new Uint8Array(64);
+  const ce = new ClientEntry();
+  ce.grant = fakeSigned;
+  const lc = new ListClientsResponse();
+  lc.clients = [ce];
+  const u3 = new OwnerUpdate();
+  u3.clients = lc;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (rep as any).ownerUpdate(u3);
+  assert.equal(rep.clients.length, 0, "forged grant must never be added to rep.clients");
+});
+
+test("Batch 4: Owner.signOut keeps device key and Owner.signIn restores; linkRefused stops link on removal", async () => {
+  const { Owner } = await import("../src/owner");
+  const { GetInfoResponse } = await import("../src/gen/relay");
+  const { ProtoWriter } = await import("../src/bytes");
+
+  const store = new Map<string, Uint8Array>();
+  let removes = 0;
+  let infoOwnerId = fx.ownerId;
+  const key = nodeKey();
+  const owner = new Owner({
+    crypto: () => nodeCrypto,
+    http: () => ({
+      async post(_url: string, _ct: string, _body: Uint8Array) {
+        const res = new GetInfoResponse();
+        res.ownerId = infoOwnerId;
+        return { status: 200, body: res.encode() };
+      },
+    }),
+    ws: () => ({ async dial() { return new Promise<never>(() => {}); } }),
+    store: () => ({
+      async get(k: string) { return store.get(k) ?? null; },
+      async set(k: string, v: Uint8Array) { store.set(k, v); },
+      async remove(k: string) { store.delete(k); },
+    }),
+    keys: () => ({
+      async load() { return key; },
+      async create() { return key; },
+      async remove() { removes++; },
+    }),
+    label: () => "test",
+    platformName: () => "test",
+    version: () => "0.0.0",
+  });
+
+  const encodedId = new ProtoWriter()
+    .string(1, fx.ownerId)
+    .string(2, "http://127.0.0.1:9999")
+    .string(3, "alice")
+    .message(4, b(fx.chainV2))
+    .message(5, b(fx.deviceCert))
+    .finish();
+  store.set("identity", encodedId);
+  await owner.start();
+
+  // signOut keeps device key and sets signedOut=true.
+  await owner.signOut();
+  assert.equal(removes, 0, "signOut must keep device key");
+  assert.equal(owner.getStatus().initialized, true);
+  assert.equal(owner.getStatus().signedOut, true);
+
+  // signIn restores initialized & !signedOut when relay still knows owner.
+  await owner.signIn();
+  assert.equal(owner.getStatus().signedOut, false);
+  assert.equal(owner.getStatus().removed, false);
+
+  // linkRefused marks removed and stops link when relay no longer knows owner.
+  infoOwnerId = "";
+  await owner.linkRefused(new Error("the relay refused this device: this device was signed out"));
+  assert.equal(owner.getStatus().removed, true);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  assert.equal((owner as any).link.stopped, true, "removed device must stop reconnecting");
+  owner.close();
+});
+

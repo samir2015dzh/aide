@@ -371,9 +371,21 @@ export class Replica {
     this.feeds.forEach((_f: Feed, id: string) => {
       if (!present.has(id)) stale.push(id);
     });
+    const removedSessions: string[] = [];
     for (const id of stale) {
+      const f = this.feeds.get(id);
+      if (f !== undefined) {
+        f.sessions.forEach((_s: Session, sid: string) => {
+          removedSessions.push(sid);
+        });
+      }
       this.unfollow(id);
       this.feeds.delete(id);
+    }
+    if (removedSessions.length > 0) {
+      const ch = new Change();
+      ch.deleted = removedSessions;
+      this.emit(ch);
     }
     for (const m of out) {
       if (m.online && this.running) this.follow(m.machineId);
@@ -391,15 +403,14 @@ export class Replica {
       if (s.type !== signedType("aide.identity.v1.Grant")) continue;
       const g = Grant.decode(s.body);
       if (g.ownerId !== this.ownerId) continue;
-      let expired = false;
       try {
         await this.trust.verifyGrant(s);
-        if (g.clientId !== (await clientIdOf(this.c, g.clientPublicKey))) expired = true;
-        const skew = 5 * 60 * 1000;
-        if (g.expiresAt === null || now - skew > millis(g.expiresAt) || (g.notBefore !== null && now + skew < millis(g.notBefore))) expired = true;
+        if (g.clientId !== (await clientIdOf(this.c, g.clientPublicKey))) continue;
       } catch (e) {
-        expired = true;
+        continue; // cryptographically invalid grant: hard reject
       }
+      const skew = 5 * 60 * 1000;
+      const expired = g.expiresAt === null || now - skew > millis(g.expiresAt) || (g.notBefore !== null && now + skew < millis(g.notBefore));
       const a = new LocalClient();
       a.clientId = g.clientId;
       a.grantId = g.grantId;

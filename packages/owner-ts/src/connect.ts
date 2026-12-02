@@ -5,25 +5,14 @@ import { concat, fromUtf8 } from "./bytes";
 import { H2Client, H2Response } from "./h2";
 import { Header } from "./hpack";
 import { ByteQueue } from "./stream";
-import { ConnectError } from "./relay";
-
-class WireError {
-  code: string = "";
-  message: string = "";
-}
+import { ConnectError, connectErrorFromWire, parseConnectError, WireError } from "./relay";
 
 class EndStream {
   error: WireError | null = null;
 }
 
 function errorOf(body: Uint8Array, status: number): ConnectError {
-  try {
-    const w = JSON.parse(fromUtf8(body)) as WireError;
-    if (w.code) return new ConnectError(w.code, w.message || "");
-  } catch (e) {
-    // not Connect's JSON: said by its HTTP status
-  }
-  return new ConnectError(status === 404 ? "unimplemented" : "unknown", "HTTP " + status);
+  return parseConnectError(body, status);
 }
 
 /** All of a body, until its end. */
@@ -84,7 +73,9 @@ export class ServerStream {
     const body = await this.q.read(n);
     if ((head[0] & 2) !== 0) {
       const end = JSON.parse(fromUtf8(body)) as EndStream;
-      if (end.error !== null && end.error !== undefined && end.error.code) throw new ConnectError(end.error.code, end.error.message || "");
+      if (end.error !== null && end.error !== undefined && end.error.code) {
+        throw connectErrorFromWire(end.error, "unknown", "");
+      }
       return null;
     }
     return body;

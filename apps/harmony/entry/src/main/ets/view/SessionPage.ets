@@ -32,27 +32,80 @@ export struct SessionPage {
   private stream: Streaming | null = null;
   private disappeared: boolean = false;
   private scroller: Scroller = new Scroller();
+  private lastSnapPendingId: string = '';
+  private lastSnapSeq: number = -1;
+  private initialSeq: number = 0;
+  private markSeenInFlight: boolean = false;
+  private markSeenAgain: boolean = false;
+  private atBottom: boolean = true;
+  private initialScroll: boolean = true;
+  private reconnectTimer: number = -1;
 
   aboutToAppear(): void {
     this.disappeared = false;
+    const s = model.world.sessions.get(this.sessionId);
+    if (s !== undefined && s.progress !== null) {
+      this.initialSeq = s.progress.lastEventSeq;
+    }
     this.onWorldChange();
     void model.markSeen(this.sessionId);
-    this.follow();
+    if (!model.isPaused()) this.follow();
   }
 
   aboutToDisappear(): void {
     this.disappeared = true;
-    if (this.stream !== null) this.stream.cancel();
-    this.stream = null;
+    this.stopFollow();
     if (this.selected === this.sessionId) this.selected = '';
   }
 
+  private stopFollow(): void {
+    if (this.reconnectTimer >= 0) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = -1;
+    }
+    const s = this.stream;
+    this.stream = null;
+    if (s !== null) s.cancel();
+  }
+
+  private queueMarkSeen(): void {
+    if (this.markSeenInFlight) {
+      this.markSeenAgain = true;
+      return;
+    }
+    this.markSeenInFlight = true;
+    const run = async (): Promise<void> => {
+      try {
+        do {
+          this.markSeenAgain = false;
+          if (this.disappeared) return;
+          await model.markSeen(this.sessionId);
+        } while (this.markSeenAgain && !this.disappeared);
+      } finally {
+        this.markSeenInFlight = false;
+      }
+    };
+    void run();
+  }
+
   onWorldChange(): void {
+    if (model.isPaused()) {
+      this.stopFollow();
+      return;
+    }
+    if (!this.disappeared && this.stream === null && this.reconnectTimer < 0) {
+      this.follow();
+    }
     const s = model.world.sessions.get(this.sessionId);
     if (s === undefined || s.progress === null) return;
     const pending = s.progress.pendingQuestion;
-    const curId = this.question === null ? '' : this.question.questionId;
     const nextId = pending === null ? '' : pending.questionId;
+    const snapSeq = s.progress.lastEventSeq;
+    if (nextId === this.lastSnapPendingId && snapSeq === this.lastSnapSeq) return;
+    this.lastSnapPendingId = nextId;
+    this.lastSnapSeq = snapSeq;
+    if (snapSeq < this.timeline.lastSeq) return;
+    const curId = this.question === null ? '' : this.question.questionId;
     if (curId !== nextId) {
       this.timeline.syncPending(pending);
       this.syncQuestion();
@@ -69,19 +122,29 @@ export struct SessionPage {
     }
   }
 
+  private pendingQuestions(): Question[] {
+    return this.question !== null ? [this.question] : [];
+  }
+
   /** Follows the events, starting again from the last one seen when the stream ends. */
   private follow(): void {
-    if (this.disappeared) return;
+    if (this.disappeared || model.isPaused()) return;
+    this.stopFollow();
     const s = model.events(this.sessionId, this.timeline.lastSeq, (e: SessionEvent) => {
       if (this.disappeared) return;
+      this.failure = '';
       const beforeSeq = this.timeline.lastSeq;
       this.timeline.add(e);
       this.items = this.timeline.items.slice();
       this.syncQuestion();
-      if (this.timeline.lastSeq > beforeSeq && (e.turnCompleted !== null || e.agentMessage !== null || e.questionAsked !== null)) {
-        void model.markSeen(this.sessionId);
+      if (this.timeline.lastSeq > beforeSeq && this.timeline.lastSeq > this.initialSeq &&
+        (e.turnCompleted !== null || e.agentMessage !== null || e.questionAsked !== null)) {
+        this.queueMarkSeen();
       }
-      this.scroller.scrollEdge(Edge.Bottom);
+      if (this.initialScroll || this.atBottom) {
+        this.initialScroll = false;
+        this.scroller.scrollEdge(Edge.Bottom);
+      }
     });
     this.stream = s;
     if (s === null) return;
@@ -96,10 +159,14 @@ export struct SessionPage {
         if (err.code === 'not_found' || err.code === 'permission_denied') stopReconnect = true;
       }
     }).finally(() => {
-      if (!stopReconnect && !this.disappeared && this.stream === s) {
-        setTimeout(() => {
-          if (!this.disappeared && this.stream === s) this.follow();
+      if (!stopReconnect && !this.disappeared && !model.isPaused() && this.stream === s) {
+        this.stream = null;
+        this.reconnectTimer = setTimeout(() => {
+          this.reconnectTimer = -1;
+          if (!this.disappeared && !model.isPaused() && this.stream === null) this.follow();
         }, 2000);
+      } else if (this.stream === s) {
+        this.stream = null;
       }
     });
   }
@@ -221,7 +288,7 @@ export struct SessionPage {
             ForEach(this.items, (it: Item) => {
               this.bubble(it)
             }, (it: Item) => it.id)
-            ForEach(this.question !== null ? [this.question] : [], (q: Question) => {
+            ForEach(this.pendingQuestions(), (q: Question) => {
               Column({ space: 6 }) {
                 Text(t('Waiting for your answer', '在等你回答')).fontSize(TINY).fontWeight(FontWeight.Medium).fontColor($r('app.color.caution_text'))
                 ForEach(q.items, (item: QuestionItem, i: number) => {
@@ -271,6 +338,13 @@ export struct SessionPage {
           }.padding({ left: PAD, right: PAD, top: 12, bottom: 12 })
         }
         .layoutWeight(1).align(Alignment.Top).edgeEffect(EdgeEffect.Spring)
+        .onScrollEdge((side: Edge) => {
+          if (side === Edge.Bottom) this.atBottom = true;
+        })
+        .onDidScroll((_x: number, yOffset: number) => {
+          if (yOffset < 0) this.atBottom = false;
+          else if (this.scroller.isAtEnd()) this.atBottom = true;
+        })
         if (this.failure !== '') {
           Text(this.failure).fontSize(SMALL).fontColor($r('app.color.error_text')).width('100%').padding({ left: PAD, right: PAD })
         }

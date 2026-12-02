@@ -3,7 +3,7 @@
 // Go makes (testdata/identity.json).
 
 import { base32, concat, equal, ProtoReader, ProtoWriter, utf8, WIRE_BYTES, WIRE_VARINT } from "./bytes";
-import type { Crypto } from "./crypto";
+import type { Crypto, DeviceKey } from "./crypto";
 
 /** What a signer signs before the type (internal/legacy SignPrefix: the name from before the rename). */
 const SIGN_PREFIX = "hermesh-sig-v1\u0000";
@@ -19,6 +19,8 @@ export const TYPE_ROOT_CERT = signedType("aide.identity.v1.RootCert");
 export const TYPE_DEVICE_CERT = signedType("aide.identity.v1.OwnerDeviceCert");
 export const TYPE_MACHINE_CERT = signedType("aide.identity.v1.MachineCert");
 export const TYPE_GRANT = signedType("aide.identity.v1.Grant");
+export const TYPE_ERASE_ORDER = signedType("aide.identity.v1.EraseOrder");
+export const TYPE_ERASE_ACK = signedType("aide.identity.v1.EraseAck");
 
 /** The SPKI DER of a P-256 key with an uncompressed point is these 26 bytes and the 65 of the point. */
 const P256_SPKI_HEAD = new Uint8Array([
@@ -301,4 +303,62 @@ export class Trust {
     if (m.machineId !== (await machineIdOf(this.c, m.machinePublicKey))) throw new Error("machine cert: machine id does not match key");
     return m;
   }
+
+  async verifyEraseOrder(s: Signed): Promise<EraseOrder> {
+    const o = EraseOrder.decode(await this.byRoot(s, TYPE_ERASE_ORDER));
+    if (o.ownerId !== this.ownerId || o.eraseId === "") throw new Error("erase order: wrong owner");
+    return o;
+  }
+}
+
+/** aide.identity.v1.EraseOrder. */
+export class EraseOrder {
+  ownerId: string = "";
+  eraseId: string = "";
+  by: string = "";
+
+  static decode(b: Uint8Array): EraseOrder {
+    const o = new EraseOrder();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      if (r.field === 1 && r.wire === WIRE_BYTES) o.ownerId = r.string();
+      else if (r.field === 2 && r.wire === WIRE_BYTES) o.eraseId = r.string();
+      else if (r.field === 4 && r.wire === WIRE_BYTES) o.by = r.string();
+      else r.skip();
+    }
+    return o;
+  }
+}
+
+/** aide.identity.v1.EraseAck. */
+export class EraseAck {
+  eraseId: string = "";
+  publicKey: Uint8Array = new Uint8Array(0);
+  subject: string = "";
+  deviceCert: Signed | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    w.string(1, this.eraseId);
+    w.bytes(2, this.publicKey);
+    w.string(3, this.subject);
+    if (this.deviceCert !== null) w.message(4, this.deviceCert.encode());
+    return w.finish();
+  }
+}
+
+/** Signs an EraseAck with key so the relay can record that this device received and is executing the erase order. */
+export async function signEraseAck(c: Crypto, key: DeviceKey, eraseId: string, subject: string, deviceCert: Signed | null): Promise<Signed> {
+  const ack = new EraseAck();
+  ack.eraseId = eraseId;
+  ack.publicKey = key.spki();
+  ack.subject = subject;
+  ack.deviceCert = deviceCert;
+  const s = new Signed();
+  s.type = TYPE_ERASE_ACK;
+  s.body = ack.encode();
+  s.signerKeyId = await fingerprint(c, key.spki());
+  s.alg = ALG_P256;
+  s.signature = await key.sign(signingInput(s.type, s.body));
+  return s;
 }

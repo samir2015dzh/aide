@@ -5,10 +5,10 @@
 
 import type { DeviceKey, TlsCrypto } from "./crypto";
 import { H2Client } from "./h2";
-import { Trust } from "./identity";
+import { RootChain, Trust } from "./identity";
 import { connect, ConnectError, Identity, RelayConnection } from "./relay";
 import type { WsDialer } from "./relay";
-import { openTunnel } from "./tunnel";
+import { openTunnel, TunnelCancel } from "./tunnel";
 
 /** What the link tells its owner. */
 export interface LinkEvents {
@@ -18,6 +18,8 @@ export interface LinkEvents {
   disconnected(why: Error): void;
   /** The relay refused this device at admission (it may have been removed). */
   refused(e: Error): void;
+  /** A machine tunnel verified a longer root chain that should be persisted. */
+  chainChanged(chain: RootChain): void;
 }
 
 /** Rejects with an "unavailable" ConnectError once ms pass first. */
@@ -212,27 +214,28 @@ export class RelayLink {
     }
     const pinged = kept.session.ping(5000).then((): boolean => true, (): boolean => false);
     const dialed = connect(this.key, this.ws, this.id).then((c: RelayConnection): RelayConnection | null => c, (): RelayConnection | null => null);
-    let winner = "";
-    let wonConn: RelayConnection | null = null;
-    await new Promise<void>((done: () => void) => {
+    const outcome = await new Promise<ResumeOutcome>((done: (v: ResumeOutcome) => void) => {
+      let settled = false;
       let pending = 2;
       const checkDone = (): void => {
         pending--;
-        if (winner === "" && pending === 0) done();
+        if (!settled && pending === 0) {
+          settled = true;
+          done(new ResumeOutcome("", null));
+        }
       };
       pinged.then((ok: boolean) => {
-        if (ok && winner === "") {
-          winner = "kept";
-          done();
+        if (ok && !settled) {
+          settled = true;
+          done(new ResumeOutcome("kept", null));
         } else {
           checkDone();
         }
       }, () => { checkDone(); });
       dialed.then((c: RelayConnection | null) => {
-        if (c !== null && winner === "") {
-          winner = "dialed";
-          wonConn = c;
-          done();
+        if (c !== null && !settled) {
+          settled = true;
+          done(new ResumeOutcome("dialed", c));
         } else {
           if (c !== null) c.close();
           checkDone();
@@ -240,17 +243,17 @@ export class RelayLink {
       }, () => { checkDone(); });
     });
     if (this.stopped) {
-      if (wonConn !== null) wonConn.close();
+      if (outcome.conn !== null) outcome.conn.close();
       return;
     }
-    if (winner === "kept") {
+    if (outcome.kind === "kept") {
       dialed.then((c: RelayConnection | null) => {
         if (c !== null) c.close();
       }, () => {});
       return;
     }
-    if (winner === "dialed" && wonConn !== null) {
-      this.use(wonConn);
+    if (outcome.kind === "dialed" && outcome.conn !== null) {
+      this.use(outcome.conn);
       return;
     }
     kept.close();
@@ -338,10 +341,14 @@ export class RelayLink {
 
   private async openMachine(machineId: string): Promise<H2Client> {
     const c = await this.relay();
-    const opened = openTunnel(this.c, this.key, this.id, this.trust, c, machineId);
+    const cancel = new TunnelCancel();
+    const opened = openTunnel(this.c, this.key, this.id, this.trust, c, machineId, (chain: RootChain) => {
+      this.events.chainChanged(chain);
+    }, cancel);
     try {
       return await within(opened, TUNNEL_TIMEOUT, "the tunnel to " + machineId);
     } catch (e) {
+      cancel.cancel();
       opened.then((h: H2Client) => { h.close(); }, () => {});
       throw e instanceof Error ? e : new Error("tunnel failed");
     }
@@ -370,5 +377,15 @@ export class RelayLink {
     if (c !== null) c.close();
     const w = this.wake;
     if (w !== null) w();
+  }
+}
+
+class ResumeOutcome {
+  kind: string;
+  conn: RelayConnection | null;
+
+  constructor(kind: string, conn: RelayConnection | null) {
+    this.kind = kind;
+    this.conn = conn;
   }
 }

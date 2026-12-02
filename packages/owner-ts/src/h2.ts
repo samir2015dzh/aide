@@ -293,21 +293,31 @@ export class H2Client {
         }
         switch (type) {
           case SETTINGS:
-            if ((flags & ACK) === 0) {
+            if (id !== 0) throw new Error("h2: SETTINGS on non-zero stream");
+            if ((flags & ACK) !== 0) {
+              if (payload.length !== 0) throw new Error("h2: SETTINGS ACK with payload");
+            } else {
+              if (payload.length % 6 !== 0) throw new Error("h2: invalid SETTINGS length");
               for (let i = 0; i + 6 <= payload.length; i += 6) {
                 const key = (payload[i] << 8) | payload[i + 1];
                 const v = u32(payload, i + 2);
                 if (key === 4) {
+                  if (v > 0x7fffffff) throw new Error("h2: invalid INITIAL_WINDOW_SIZE");
                   const delta = v - this.peerInitial;
                   this.peerInitial = v;
                   this.calls.forEach((c: Call) => { c.sendWindow += delta; });
-                } else if (key === 5) this.peerMaxFrame = v;
+                } else if (key === 5) {
+                  if (v < 16384 || v > 16777215) throw new Error("h2: invalid MAX_FRAME_SIZE");
+                  this.peerMaxFrame = v;
+                }
               }
               void this.send(frameHeader(0, SETTINGS, ACK, 0)).catch(() => {});
               this.grantedConnection(0);
             }
             break;
           case PING:
+            if (id !== 0) throw new Error("h2: PING on non-zero stream");
+            if (payload.length !== 8) throw new Error("h2: invalid PING length");
             if ((flags & ACK) === 0) void this.send(concat([frameHeader(8, PING, ACK, 0), payload])).catch(() => {});
             else {
               const n = u32(payload, 4);
@@ -319,7 +329,9 @@ export class H2Client {
             }
             break;
           case WINDOW_UPDATE: {
+            if (payload.length !== 4) throw new Error("h2: invalid WINDOW_UPDATE length");
             const n = u32(payload, 0) & 0x7fffffff;
+            if (n === 0) throw new Error("h2: zero WINDOW_UPDATE");
             if (id === 0) this.grantedConnection(n);
             else {
               const c = this.calls.get(id);
@@ -331,9 +343,13 @@ export class H2Client {
             break;
           }
           case GOAWAY:
+            if (id !== 0) throw new Error("h2: GOAWAY on non-zero stream");
+            if (payload.length < 8) throw new Error("h2: invalid GOAWAY length");
             this.finish(new Error("h2: the server went away (error " + u32(payload, 4) + ")"));
             return;
           case RST_STREAM: {
+            if (id === 0) throw new Error("h2: RST_STREAM on stream 0");
+            if (payload.length !== 4) throw new Error("h2: invalid RST_STREAM length");
             const c = this.calls.get(id);
             if (c !== undefined) {
               this.calls.delete(id);
@@ -345,6 +361,7 @@ export class H2Client {
             throw new Error("h2: a push the client did not allow");
           case HEADERS:
           case CONTINUATION:
+            if (id === 0) throw new Error("h2: header frame on stream 0");
             if (type === HEADERS) {
               block = [payload];
               blockId = id;
@@ -364,6 +381,7 @@ export class H2Client {
             }
             break;
           case DATA: {
+            if (id === 0) throw new Error("h2: DATA on stream 0");
             const c = this.calls.get(id);
             if (length > 0) {
               // Read at once into the call's queue: the windows grow back at once.

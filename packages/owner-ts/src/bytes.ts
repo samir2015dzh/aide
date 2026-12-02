@@ -125,6 +125,31 @@ export function base32(b: Uint8Array): string {
   return out;
 }
 
+/** RFC 4648 base64 (standard or URL-safe, padded or unpadded) to bytes. */
+export function base64Decode(s: string): Uint8Array {
+  const clean = s.replace(/\s+/g, "").replace(/=+$/, "");
+  const out: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean.charCodeAt(i);
+    let v = -1;
+    if (ch >= 65 && ch <= 90) v = ch - 65; // A-Z
+    else if (ch >= 97 && ch <= 122) v = ch - 71; // a-z
+    else if (ch >= 48 && ch <= 57) v = ch + 4; // 0-9
+    else if (ch === 43 || ch === 45) v = 62; // + or -
+    else if (ch === 47 || ch === 95) v = 63; // / or _
+    else throw new Error("base64: invalid character");
+    value = (value << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 255);
+    }
+  }
+  return new Uint8Array(out);
+}
+
 export const WIRE_VARINT = 0;
 export const WIRE_FIXED64 = 1;
 export const WIRE_BYTES = 2;

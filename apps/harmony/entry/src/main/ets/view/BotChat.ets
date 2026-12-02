@@ -18,7 +18,7 @@ function deliveryKey(d: RoomDelivery): string {
 @Component
 export struct BotChat {
   clientId: string = '';
-  @StorageProp(WORLD_KEY) tick: number = 0;
+  @StorageProp(WORLD_KEY) @Watch('onWorldChange') tick: number = 0;
   @State room: Room | null = null;
   @State messages: RoomMessage[] = [];
   @State text: string = '';
@@ -27,6 +27,9 @@ export struct BotChat {
   @State failure: string = '';
   private timer: number = -1;
   private disappeared: boolean = false;
+  private opening: boolean = false;
+  private deleting: boolean = false;
+  private mutVer: number = 0;
   private atBottom: boolean = true;
   private initialScroll: boolean = true;
   private resendKeys: Map<string, string> = new Map<string, string>();
@@ -51,22 +54,52 @@ export struct BotChat {
 
   aboutToAppear(): void {
     this.disappeared = false;
-    void this.open();
+    if (!model.isPaused()) void this.open();
   }
 
   aboutToDisappear(): void {
     this.disappeared = true;
-    if (this.timer >= 0) clearTimeout(this.timer);
-    this.timer = -1;
+    this.clearTimer();
+  }
+
+  private clearTimer(): void {
+    if (this.timer >= 0) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
+  }
+
+  onWorldChange(): void {
+    if (this.disappeared) return;
+    if (model.isPaused()) {
+      this.clearTimer();
+      return;
+    }
+    if (this.room === null) {
+      if (!this.opening && this.timer < 0) void this.open();
+    } else if (this.timer < 0) {
+      void this.refresh();
+    }
   }
 
   private async open(): Promise<void> {
+    if (this.opening || this.disappeared || model.isPaused()) return;
+    this.opening = true;
+    this.clearTimer();
     const r = await model.openDirectRoom(this.clientId);
+    this.opening = false;
     if (this.disappeared) return;
     if (!r.ok()) {
       this.failure = r.error;
+      if (!model.isPaused()) {
+        this.timer = setTimeout(() => {
+          this.timer = -1;
+          void this.open();
+        }, 5000);
+      }
       return;
     }
+    this.failure = '';
     this.room = r.room;
     if (r.room !== null) this.light = r.room.mode === RoomMode.ROOM_MODE_LIGHT;
     await this.refresh();
@@ -74,20 +107,26 @@ export struct BotChat {
 
   /** The messages again, then every 3 s while the page is open (a reply shows within a few seconds). */
   private async refresh(): Promise<void> {
-    if (this.disappeared) return;
+    if (this.disappeared || model.isPaused()) return;
     const room = this.room;
     if (room === null) return;
+    this.clearTimer();
+    const ver = this.mutVer;
     const r = await model.roomMessages(room);
     if (this.disappeared) return;
-    if (r.ok()) {
+    if (r.ok() && this.mutVer === ver) {
       this.messages = r.messages;
       if (this.initialScroll || this.atBottom) {
         this.initialScroll = false;
         this.scroller.scrollEdge(Edge.Bottom);
       }
     }
-    if (!this.disappeared) {
-      this.timer = setTimeout(() => { void this.refresh(); }, 3000);
+    if (!this.disappeared && !model.isPaused()) {
+      this.clearTimer();
+      this.timer = setTimeout(() => {
+        this.timer = -1;
+        void this.refresh();
+      }, 3000);
     }
   }
 
@@ -95,6 +134,7 @@ export struct BotChat {
     const room = this.room;
     if (room === null || this.busy || this.disappeared) return;
     this.busy = true;
+    this.mutVer++;
     let key = '';
     if (resendOf !== '') {
       const existing = this.resendKeys.get(resendOf);
@@ -110,11 +150,13 @@ export struct BotChat {
     if (this.disappeared) return;
     this.failure = r.error;
     if (r.ok()) {
+      this.mutVer++;
       if (resendOf !== '') this.resendKeys.delete(resendOf);
       if (resendOf === '') this.text = '';
       this.atBottom = true;
+      const ver = this.mutVer;
       const m = await model.roomMessages(room);
-      if (!this.disappeared && m.ok()) {
+      if (!this.disappeared && m.ok() && this.mutVer === ver) {
         this.messages = m.messages;
         this.scroller.scrollEdge(Edge.Bottom);
       }
@@ -123,7 +165,8 @@ export struct BotChat {
 
   private async remove(m: RoomMessage): Promise<void> {
     const room = this.room;
-    if (room === null || this.busy) return;
+    if (room === null || this.busy || this.deleting) return;
+    this.deleting = true;
     let confirmed = false;
     try {
       const res = await promptAction.showDialog({
@@ -133,15 +176,24 @@ export struct BotChat {
       });
       confirmed = res.index === 1;
     } catch (e) {
+      this.deleting = false;
       return; // dialog dismissed
     }
-    if (!confirmed || this.disappeared) return;
+    if (!confirmed || this.disappeared) {
+      this.deleting = false;
+      return;
+    }
     this.busy = true;
+    this.mutVer++;
     const r = await model.deleteMessage(room, m.messageId);
     this.busy = false;
+    this.deleting = false;
     if (this.disappeared) return;
     this.failure = r.error;
-    if (r.ok()) this.messages = this.messages.filter((x: RoomMessage) => x.messageId !== m.messageId);
+    if (r.ok()) {
+      this.mutVer++;
+      this.messages = this.messages.filter((x: RoomMessage) => x.messageId !== m.messageId);
+    }
   }
 
   @Builder

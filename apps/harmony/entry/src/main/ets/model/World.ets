@@ -47,6 +47,13 @@ export class World {
     this.projects = this.projects.filter((p: Project) => !goneProjects.has(key(p)) && !freshProjects.has(key(p))).concat(r.projects);
     for (const s of r.sessions) this.sessions.set(s.sessionId, s);
     for (const id of r.deletedSessionIds) this.sessions.delete(id);
+    if (gone.size > 0) {
+      const drop: string[] = [];
+      this.sessions.forEach((s: Session, sid: string) => {
+        if (gone.has(s.machineId)) drop.push(sid);
+      });
+      for (const sid of drop) this.sessions.delete(sid);
+    }
   }
 
   machineName(id: string): string {

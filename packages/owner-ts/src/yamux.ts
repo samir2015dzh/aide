@@ -57,6 +57,7 @@ export class YamuxStream implements Sink, Source {
   private unacked: number = 0;
   private windowWaiters: Pending[] = [];
   private closed: boolean = false;
+  private remoteClosed: boolean = false;
   reset: boolean = false;
 
   constructor(session: YamuxSession, id: number) {
@@ -79,7 +80,7 @@ export class YamuxStream implements Sink, Source {
 
   private consumed(n: number): void {
     this.unacked += n;
-    if (this.unacked >= WINDOW / 2 && !this.reset) {
+    if (this.unacked >= WINDOW / 2 && !this.reset && !this.remoteClosed) {
       const delta = this.unacked;
       this.unacked = 0;
       void this.session.send(header(TYPE_WINDOW, 0, this.id, delta), new Uint8Array(0)).catch(() => {});
@@ -108,7 +109,12 @@ export class YamuxStream implements Sink, Source {
     const w = this.windowWaiters;
     this.windowWaiters = [];
     for (const p of w) p.done();
+    if (this.remoteClosed || this.reset) this.session.forgetStream(this.id);
     void this.session.send(header(TYPE_WINDOW, FIN, this.id, 0), new Uint8Array(0)).catch(() => {});
+  }
+
+  isLocalClosed(): boolean {
+    return this.closed;
   }
 
   grow(delta: number): void {
@@ -119,11 +125,14 @@ export class YamuxStream implements Sink, Source {
   }
 
   end(why: Error, reset: boolean): void {
+    this.remoteClosed = true;
     this.reset = this.reset || reset;
     this.incoming.end(why);
-    const w = this.windowWaiters;
-    this.windowWaiters = [];
-    for (const p of w) p.done();
+    if (reset) {
+      const w = this.windowWaiters;
+      this.windowWaiters = [];
+      for (const p of w) p.done();
+    }
   }
 }
 
@@ -161,6 +170,10 @@ export class YamuxSession {
     });
     this.writing = next.catch(() => {});
     return next;
+  }
+
+  forgetStream(id: number): void {
+    this.streams.delete(id);
   }
 
   /** A new stream (SYN sent; data may follow at once). */
@@ -265,8 +278,8 @@ export class YamuxSession {
           this.streams.delete(id);
           s.end(new Error("yamux: stream reset"), true);
         } else if ((flags & FIN) !== 0) {
-          this.streams.delete(id);
           s.end(new Error("EOF"), false);
+          if (s.isLocalClosed()) this.streams.delete(id);
         }
       }
     } catch (e) {

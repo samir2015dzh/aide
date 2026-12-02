@@ -34,6 +34,7 @@ export class Timeline {
   /** The question waiting for the owner (asked and not yet resolved). */
   question: Question | null = null;
   private questions: Question[] = [];
+  private resolvedIds: Set<string> = new Set<string>();
   private draft: number = -1;
   private tools: Map<string, number> = new Map<string, number>();
   private rev: number = 0;
@@ -53,6 +54,7 @@ export class Timeline {
       this.question = null;
       return;
     }
+    if (this.resolvedIds.has(pending.questionId)) return;
     const rest = this.questions.filter((q: Question) => q.questionId !== pending.questionId);
     this.questions = [pending].concat(rest);
     this.question = pending;
@@ -110,10 +112,12 @@ export class Timeline {
       this.items.push(item(NOTE, id, t(`From ${from}: `, `来自 ${from}：`) + m.text));
     } else if (e.questionAsked !== null && e.questionAsked.question !== null) {
       const q = e.questionAsked.question;
+      this.resolvedIds.delete(q.questionId);
       this.questions = this.questions.filter((x: Question) => x.questionId !== q.questionId).concat([q]);
       this.question = this.questions[0];
     } else if (e.questionResolved !== null) {
       const qid = e.questionResolved.questionId;
+      this.resolvedIds.add(qid);
       this.questions = this.questions.filter((x: Question) => x.questionId !== qid);
       this.question = this.questions.length > 0 ? this.questions[0] : null;
     } else if (e.turnCompleted !== null) {

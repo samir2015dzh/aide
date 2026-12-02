@@ -113,6 +113,7 @@ export class TlsConnection implements Source, Sink {
   private recv: Traffic | null = null;
   private writing: Promise<void> = Promise.resolve();
   private closed: boolean = false;
+  private handshakeDone: boolean = false;
   readonly peer: Peer = new Peer();
 
   constructor(c: TlsCrypto, input: Source, output: Sink) {
@@ -138,12 +139,21 @@ export class TlsConnection implements Source, Sink {
     return next;
   }
 
+  private sendRecord(type: number, body: Uint8Array): Promise<void> {
+    const next = this.writing.then(async () => {
+      if (this.closed) throw new Error("tls: connection closed");
+      await this.writeRecord(type, body);
+    });
+    this.writing = next.catch(() => {});
+    return next;
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
     const next = this.writing.then(async () => {
       try {
-        await this.writeRecord(ALERT, new Uint8Array([1, 0]));
+        if (this.handshakeDone) await this.writeRecord(ALERT, new Uint8Array([1, 0]));
       } catch (e) {
         // ignore alert write failure on close
       } finally {
@@ -197,7 +207,7 @@ export class TlsConnection implements Source, Sink {
     ]);
     const hello = message(1, concat([u16(0x0303), this.c.random(32), vec8(this.c.random(32)), vec16(u16(TLS_AES_128_GCM_SHA256)), vec8(new Uint8Array([0])), vec16(exts)]));
     const transcript: Uint8Array[] = [hello];
-    await this.writeRecord(HANDSHAKE, hello);
+    await this.sendRecord(HANDSHAKE, hello);
 
     // Handshake messages, across records as they come.
     let buf = new Uint8Array(0);
@@ -342,16 +352,17 @@ export class TlsConnection implements Source, Sink {
     if (certRequest !== null) {
       const cert = message(11, concat([vec8(certRequest), vec24(concat([vec24(certificate), u16(0)]))]));
       transcript.push(cert);
-      await this.writeRecord(HANDSHAKE, cert);
+      await this.sendRecord(HANDSHAKE, cert);
       const toSign = concat([SPACES, utf8("TLS 1.3, client CertificateVerify\u0000"), await this.c.sha256(concat(transcript))]);
       const cv = message(15, concat([u16(ECDSA_P256_SHA256), vec16(await key.sign(toSign))]));
       transcript.push(cv);
-      await this.writeRecord(HANDSHAKE, cv);
+      await this.sendRecord(HANDSHAKE, cv);
     }
     const fin = message(20, await this.c.hmacSha256(await k.expandLabel(cHs, "finished", new Uint8Array(0), 32), await this.c.sha256(concat(transcript))));
-    await this.writeRecord(HANDSHAKE, fin);
+    await this.sendRecord(HANDSHAKE, fin);
     this.send = await trafficOf(k, cAp);
     this.recv = await trafficOf(k, sAp);
+    this.handshakeDone = true;
     void this.readLoop();
   }
 

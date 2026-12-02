@@ -44,20 +44,48 @@ export async function verifyMachine(trust: Trust, machineId: string, cert: PeerC
   return creds.rootChain.certs.length > 0 ? creds.rootChain : null;
 }
 
+/** Cancellation handle to tear down an in-flight tunnel handshake (e.g. on timeout). */
+export class TunnelCancel {
+  cancelled: boolean = false;
+  private onCancel: (() => void) | null = null;
+
+  set(fn: () => void): void {
+    if (this.cancelled) {
+      fn();
+      return;
+    }
+    this.onCancel = fn;
+  }
+
+  cancel(): void {
+    if (this.cancelled) return;
+    this.cancelled = true;
+    const fn = this.onCancel;
+    this.onCancel = null;
+    if (fn !== null) fn();
+  }
+}
+
 /** TLS (this device's certificate, the machine checked) and HTTP/2 over a byte stream to the machine. */
-export async function openTunnelOver(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, machineId: string, input: Source, output: Sink): Promise<H2Client> {
+export async function openTunnelOver(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, machineId: string,
+  input: Source, output: Sink, onChain: ((chain: RootChain) => void) | null = null): Promise<H2Client> {
   const serial = c.random(8);
   serial[0] &= 0x3f;
   if (serial[0] === 0) serial[0] = 1;
   const cert = await tunnelCertificate(key, deviceCredentials(id.rootChain, id.deviceCert), serial, Date.now());
   const tls = new TlsConnection(c, input, output);
-  let pendingChain: RootChain | null = null;
+  const pendingChains: RootChain[] = [];
   try {
     await tls.handshake(key, cert, async (p: PeerCert) => {
-      pendingChain = await verifyMachine(trust.clone(), machineId, p);
+      const next = await verifyMachine(trust.clone(), machineId, p);
+      if (next !== null) pendingChains.push(next);
     });
     if (tls.peer.alpn !== "h2") throw new Error("the machine did not agree to HTTP/2");
-    if (pendingChain !== null) await trust.acceptRootChain(pendingChain);
+    if (pendingChains.length > 0) {
+      if (await trust.acceptRootChain(pendingChains[0]) && onChain !== null) {
+        onChain(trust.rootChain());
+      }
+    }
     const h2 = new H2Client(tls, tls);
     await h2.start();
     return h2;
@@ -68,11 +96,20 @@ export async function openTunnelOver(c: TlsCrypto, key: DeviceKey, id: Identity,
 }
 
 /** A tunnel to a machine through the relay (a yamux stream, StreamHeader TUNNEL). */
-export async function openTunnel(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, relay: RelayConnection, machineId: string): Promise<H2Client> {
+export async function openTunnel(c: TlsCrypto, key: DeviceKey, id: Identity, trust: Trust, relay: RelayConnection,
+  machineId: string, onChain: ((chain: RootChain) => void) | null = null, cancel: TunnelCancel | null = null): Promise<H2Client> {
+  if (cancel !== null && cancel.cancelled) throw new Error("tunnel cancelled");
   const s = await relay.session.open();
+  if (cancel !== null) {
+    cancel.set(() => { s.close(); });
+    if (cancel.cancelled) {
+      s.close();
+      throw new Error("tunnel cancelled");
+    }
+  }
   try {
     await s.write(frame(streamHeader(STREAM_TUNNEL, machineId)));
-    return await openTunnelOver(c, key, id, trust, machineId, s, s);
+    return await openTunnelOver(c, key, id, trust, machineId, s, s, onChain);
   } catch (e) {
     s.close();
     throw e instanceof Error ? e : new Error("tunnel failed");
