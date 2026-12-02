@@ -72,6 +72,9 @@ jobs:
       - name: installer terminal interaction
         if: needs.select.outputs.mode != 'docs'
         run: python3 scripts/test_install.py
+      - name: release relay image checks
+        if: needs.select.outputs.mode != 'docs'
+        run: python3 scripts/test_release_relay.py
       # The agents' CLI as this commit builds it, for a dispatcher to fetch
       # from the run before a release carries it (work order #15): the same
       # flags as scripts/release.sh, so no build names a server.

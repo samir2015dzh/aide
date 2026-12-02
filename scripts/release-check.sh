@@ -8,19 +8,28 @@
 # workflow runs it on the draft before publishing, and again on the
 # published files before promoting (docs/development.md, Releasing).
 #   scripts/release-check.sh <dir> <version, with or without v>
+#   scripts/release-check.sh --has <item>
 #   RELEASE_PUBKEY_FILE  the public key (default scripts/release-pubkey.pem)
-#   RELEASE_APPS         the apps this release has (default win32-x64, the
-#                        fork's one desktop app: no Windows on Arm; "android"
-#                        adds the Android app's APK and feed; "darwin-arm64",
-#                        "darwin-x64" the Mac app's DMG, zip and feed, 工单 #232;
-#                        "ios" the iPhone app's unsigned IPA, 工单 #232 P2)
+#   RELEASE_APPS         the deliverables this release has; single default for
+#                        both release.yml and promote.yml:
+#                        "win32-x64 darwin-arm64 darwin-x64 ios android relay-image"
+#                        (override only for older releases missing some items)
+#   RELEASE_IMAGE_REPO   GHCR owner/repo to verify when relay-image is included
+#                        (default samir2015dzh/aide-relay)
 set -eu
+DEFAULT_APPS="win32-x64 darwin-arm64 darwin-x64 ios android relay-image"
+APPS="${RELEASE_APPS:-$DEFAULT_APPS}"
+has() { case " $APPS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+if [ "${1:-}" = "--has" ]; then
+  has "${2:?usage: release-check.sh --has <item>}"
+  exit $?
+fi
+
 DIR="${1:?usage: release-check.sh <dir> <version>}"
 VERSION="${2:?usage: release-check.sh <dir> <version>}"
 VERSION="${VERSION#v}"
 PUB="${RELEASE_PUBKEY_FILE:-$(dirname "$0")/release-pubkey.pem}"
-APPS="${RELEASE_APPS:-win32-x64}"
-has() { case " $APPS " in *" $1 "*) return 0 ;; esac; return 1; }
 
 fail() { echo "release check: $*" >&2; exit 1; }
 need() { [ -s "$DIR/$1" ] || fail "$1 is missing"; }
@@ -95,5 +104,10 @@ if has android; then
   grep -q "/releases/download/v$VERSION/$apk\"" "$feed" || fail "RELEASES-android.json names another APK"
   grep -q "\"sha256\": \"$($sum "$DIR/$apk" | cut -d' ' -f1)\"" "$feed" || fail "$apk is not the APK RELEASES-android.json names"
   grep -q "\"size\": $(wc -c < "$DIR/$apk" | tr -d ' ')," "$feed" || fail "$apk is not the size RELEASES-android.json names"
+fi
+if has relay-image; then
+  IMAGE_REPO="${RELEASE_IMAGE_REPO:-samir2015dzh/aide-relay}"
+  "$(dirname "$0")/check-relay-image.sh" "$IMAGE_REPO" "v$VERSION" \
+    || fail "relay image ghcr.io/$IMAGE_REPO:v$VERSION is missing or incomplete (run relay-image.yml -f version=v$VERSION to backfill)"
 fi
 echo "✓ release v$VERSION is complete"

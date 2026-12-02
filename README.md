@@ -354,7 +354,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   ghcr.io/samir2015dzh/aide-relay
 ```
 
-> **版本对齐提示**：Aide 的服务端与客户端协议同步演进（升级版本时请将服务器、机器与应用一并更新）。由于容器镜像仅在按需触发时推送到 GHCR，若你刚升级到最新 Release，推荐用 `deploy/relay/Dockerfile` 基于对应版本标签本地构建镜像（见上方「快速开始」第 1 步），或采用下方方式 C 直接运行每次发版必带签名的 `aide-relay-linux-*` 静态二进制。
+> **版本对齐提示**：Aide 的服务端与客户端协议同步演进（升级版本时请将服务器、机器与应用一并更新）。每次正式发版都会自动构建并推送对应的多架构中继镜像 `ghcr.io/samir2015dzh/aide-relay:v<版本>` 并在转正时更新 `:latest`；你也可以用 `deploy/relay/Dockerfile` 基于对应版本标签本地构建，或采用下方方式 C 直接运行带签名的 `aide-relay-linux-*` 静态二进制。
 
 ### 方式 B：位于 Nginx / Caddy / Cloudflare Tunnel 反向代理之后
 

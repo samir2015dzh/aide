@@ -294,7 +294,7 @@ docker run -d --name aide-relay --restart unless-stopped \
   ghcr.io/samir2015dzh/aide-relay
 ```
 
-> **Version alignment**: update the server, machines, and apps together. Because container images are pushed to GHCR on demand, building `deploy/relay/Dockerfile` from the latest release tag (shown in Quick Start Step 1) or running the signed `aide-relay-linux-*` release binary guarantees exact protocol parity with the latest release.
+> **Version alignment**: update the server, machines, and apps together. Every release publishes its multi-arch container image `ghcr.io/samir2015dzh/aide-relay:v<version>` on GHCR and updates `:latest` on promotion; you can also build `deploy/relay/Dockerfile` from the release tag or run the signed `aide-relay-linux-*` release binary.
 
 ### Option B: Behind Nginx, Caddy, or Cloudflare Tunnel
 

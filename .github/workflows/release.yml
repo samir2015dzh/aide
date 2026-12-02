@@ -8,20 +8,14 @@ name: release
 # A failed run leaves a draft, and the latest release as it was.
 # This fork (Aide, developed in samir2015dzh/aide; its releases stay there,
 # where every installed version looks) releases what its owner uses: a tag builds
-# the programs (binaries), the Windows app for x64, the Android app and their
-# notes, signed with the fork's own release key (scripts/release-pubkey.pem).
-# It has no Mac app and no Windows app for arm64. The relay image is built only
-# when asked: run this workflow by hand on the tag ("Use workflow from" the
-# tag) with it on.
+# the programs (binaries), the relay image on ghcr.io, the Windows app for x64,
+# the Mac app for Apple silicon and Intel, the unsigned iPhone/iPad IPA, the
+# Android app and their notes, signed with the fork's own release key
+# (scripts/release-pubkey.pem).
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      relay_image:
-        description: also the relay image (ghcr.io and Docker Hub)
-        type: boolean
-        default: false
 permissions:
   contents: write
   packages: write
@@ -94,11 +88,10 @@ jobs:
           VERSION=${GITHUB_REF_NAME} RELEASE_SIGNING_KEY_FILE=/tmp/release.key ./scripts/release.sh
           rm -f /tmp/release.key
       - run: gh release upload "$TAG" dist/release/* --clobber
-  # This version's image, on ghcr.io; promoting the release copies it to
-  # Docker Hub, where the README sends people, and makes it latest.
+  # This version's relay image on ghcr.io (linux/amd64, linux/arm64);
+  # promoting the release tags this image as latest on ghcr.io.
   relay-image:
     needs: notes
-    if: inputs.relay_image
     uses: ./.github/workflows/relay-image.yml
     with:
       version: ${{ github.ref_name }}
@@ -281,17 +274,17 @@ jobs:
           rm -f "$RUNNER_TEMP/release.key"
           openssl dgst -sha256 -verify scripts/release-pubkey.pem -signature apps/android/build/RELEASES-android.json.sig apps/android/build/RELEASES-android.json
       - run: gh release upload "$TAG" apps/android/build/Aide-${TAG#v}.apk apps/android/build/RELEASES-android.json apps/android/build/RELEASES-android.json.sig --clobber
-  # Every file there and right, then a prerelease.
+  # Every file and the relay image are there and right, then a prerelease.
   publish:
     needs: [binaries, relay-image, windows-app, mac-app, ios-app, android]
-    # The jobs not asked for are skipped, not failed.
-    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: check the draft's files
+      - name: check the draft's files and relay image
         env:
-          RELEASE_APPS: win32-x64 darwin-arm64 darwin-x64 ios android
+          RELEASE_IMAGE_REPO: ${{ github.repository_owner }}/aide-relay
+          RELAY_IMAGE_TOKEN: ${{ github.token }}
+          RELAY_IMAGE_USER: ${{ github.actor }}
         run: |
           gh release download "$TAG" --dir "$RUNNER_TEMP/release"
           ./scripts/release-check.sh "$RUNNER_TEMP/release" "$TAG"

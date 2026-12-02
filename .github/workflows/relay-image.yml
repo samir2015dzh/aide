@@ -1,9 +1,12 @@
 name: relay-image
 # The relay image for linux/amd64 and linux/arm64, on ghcr.io as
-# <owner>/aide-relay. A release (release.yml) pushes its
+# <owner>/aide-relay. A release (release.yml) always pushes its
 # version; promoting it (promote.yml) makes that latest. Run by hand from
-# the Actions page, it pushes the branch it runs on as edge, to try the
-# image before a release. Not to Docker Hub: samir2015dzh there is upstream's.
+# the Actions page (or gh workflow run relay-image.yml):
+#   - without version: builds the selected branch and pushes :edge;
+#   - with version (e.g. v0.2.25): checks out that git tag and pushes :<version>
+#     as the official backfill path when a version tag needs to be rebuilt.
+# Not to Docker Hub: samir2015dzh there is upstream's.
 on:
   workflow_call:
     inputs:
@@ -11,6 +14,12 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      version:
+        description: existing release git tag to build and push, e.g. v0.2.25 (leave empty to push edge from this branch)
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
   packages: write
@@ -18,23 +27,36 @@ jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - id: tags
         env:
           VERSION: ${{ inputs.version }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          {
-            echo "list<<EOF"
-            if [ -n "$VERSION" ]; then
-              echo "ghcr.io/$OWNER/aide-relay:$VERSION"
-            else
-              echo "ghcr.io/$OWNER/aide-relay:edge"
+          repo="${OWNER,,}/aide-relay"
+          if [ -n "$VERSION" ]; then
+            if [[ ! "$VERSION" =~ ^v[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || [[ "$VERSION" == *".."* ]]; then
+              echo "::error::invalid version tag '$VERSION' (expected an existing v* release tag, e.g. v0.2.25)"
+              exit 1
             fi
+            tag="$VERSION"
+            checkout_ref="refs/tags/$VERSION"
+          else
+            tag="edge"
+            checkout_ref=""
+          fi
+          {
+            echo "repo=$repo"
+            echo "tag=$tag"
+            echo "checkout_ref=$checkout_ref"
+            echo "list<<EOF"
+            echo "ghcr.io/$repo:$tag"
             echo EOF
             # The layers, kept on GHCR beside the image (not in the Actions cache quota).
-            echo "cache=ghcr.io/${OWNER,,}/aide-relay:buildcache"
+            echo "cache=ghcr.io/$repo:buildcache"
           } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tags.outputs.checkout_ref }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -51,3 +73,49 @@ jobs:
           tags: ${{ steps.tags.outputs.list }}
           cache-from: type=registry,ref=${{ steps.tags.outputs.cache }}
           cache-to: type=registry,ref=${{ steps.tags.outputs.cache }},mode=max
+      # Read back the pushed manifest from GHCR (kept inline so backfilling
+      # historical tags before scripts/check-relay-image.sh existed also works).
+      - name: verify manifest on ghcr.io
+        env:
+          REPO: ${{ steps.tags.outputs.repo }}
+          TAG: ${{ steps.tags.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+        run: |
+          accept="application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+          token_url="https://ghcr.io/token?scope=repository:${REPO}:pull&service=ghcr.io"
+          tok="$(curl -fsSL --connect-timeout 10 --max-time 30 -u "${GH_ACTOR}:${GH_TOKEN}" "$token_url" 2>/dev/null | jq -r '.token // empty' || true)"
+          if [ -z "$tok" ]; then
+            tok="$(curl -fsSL --connect-timeout 10 --max-time 30 "$token_url" | jq -r '.token // empty')"
+          fi
+          if [ -z "$tok" ]; then
+            echo "::error::failed to obtain GHCR pull token for ${REPO}"
+            exit 1
+          fi
+          code="000"
+          for attempt in 1 2 3; do
+            code="$(curl -sS --connect-timeout 10 --max-time 30 \
+              -o "$RUNNER_TEMP/manifest.json" -w '%{http_code}' \
+              -H "Authorization: Bearer $tok" \
+              -H "Accept: $accept" \
+              "https://ghcr.io/v2/${REPO}/manifests/${TAG}" || true)"
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$code" != "200" ]; then
+            echo "::error::ghcr.io/${REPO}:${TAG} manifest returned HTTP $code (expected 200)"
+            exit 1
+          fi
+          for p in linux/amd64 linux/arm64; do
+            os="${p%/*}"
+            arch="${p#*/}"
+            if ! jq -e --arg os "$os" --arg arch "$arch" \
+              '.manifests[]? | select(.platform.os == $os and .platform.architecture == $arch and (.digest | type == "string" and length > 0))' \
+              "$RUNNER_TEMP/manifest.json" >/dev/null; then
+              echo "::error::ghcr.io/${REPO}:${TAG} manifest is missing platform $p"
+              exit 1
+            fi
+          done
+          echo "✓ ghcr.io/${REPO}:${TAG} manifest HTTP 200 (linux/amd64, linux/arm64)"
