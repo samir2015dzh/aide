@@ -144,6 +144,41 @@ func TestAuditDecisionCacheTOCTOUAndEmptyID(t *testing.T) {
 	if d := s.decide(emptyExec); d.Allow {
 		t.Fatalf("empty-id execute must not inherit cached allow, got %+v", d)
 	}
+
+	// Post-approval update adding a diff on the already-approved path keeps
+	// the recorded owner-allow decision; adding a new unapproved diff path
+	// invalidates the cached decision.
+	approvedPath := filepath.Join(ws, "created.txt")
+	editTC := toolCall{
+		ToolCallID: "tc-edit",
+		Kind:       "edit",
+		Title:      "Write created.txt",
+		RawInput:   json.RawMessage(`{"path":"` + filepath.ToSlash(approvedPath) + `"}`),
+	}
+	s.recordDecision(editTC, Classify(editTC), provider.Decision{Allow: true, Reason: "owner-allow"})
+	samePathUpdate := editTC
+	samePathUpdate.Title = "Wrote created.txt"
+	if err := json.Unmarshal([]byte(`[{"type":"diff","path":`+mustJSON(approvedPath)+`}]`), &samePathUpdate.Content); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := s.getDecision(samePathUpdate); !ok || d.Reason != "owner-allow" {
+		t.Fatalf("post-approval diff on same path lost owner-allow: ok=%v d=%+v", ok, d)
+	}
+	otherPathUpdate := editTC
+	if err := json.Unmarshal([]byte(`[{"type":"diff","path":"/etc/passwd"}]`), &otherPathUpdate.Content); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := s.getDecision(otherPathUpdate); ok {
+		t.Fatalf("post-approval diff on new unapproved path must invalidate cache, got %+v", d)
+	}
+}
+
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }
 
 func TestAuditAutoAllowOnceScope(t *testing.T) {

@@ -56,7 +56,11 @@ type bgTask struct {
 // followed, or the agent was at work by itself (woken, as when a task
 // ends) a moment ago (provider.Backgrounder).
 func (s *session) Background() bool {
-	return s.bgRunning.Load() || time.Since(time.Unix(0, s.woke.Load())) < bgLinger
+	linger := s.bgLingerDur
+	if linger == 0 {
+		linger = bgLinger
+	}
+	return s.bgRunning.Load() || time.Since(time.Unix(0, s.woke.Load())) < linger
 }
 
 // launched takes a completed call whose output says it goes on in the
@@ -118,7 +122,11 @@ func bgResult(t *bgTask, head, log string, isError bool) provider.Event {
 }
 
 func (s *session) pollBackground() {
-	tick := time.NewTicker(bgPoll)
+	poll := s.bgPollDur
+	if poll == 0 {
+		poll = bgPoll
+	}
+	tick := time.NewTicker(poll)
 	defer tick.Stop()
 	for {
 		select {

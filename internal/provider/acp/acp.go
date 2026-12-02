@@ -532,7 +532,8 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		gate: spec.Gate, origGate: origGate, workDir: spec.WorkDir, startMode: startMode, ctx: ctx,
 		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
 		sessionAllowed: map[string]bool{}, perms: map[string]pendingPerm{},
-		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env}
+		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env,
+		bgPollDur: bgPoll, wakeQuietDur: wakeQuiet, bgLingerDur: bgLinger}
 	s.SetAutoAllow(spec.ACPAutoAllow)
 	if p.Name() == "antigravity" {
 		key := modelContext(bin, spec.Env)
@@ -1219,12 +1220,15 @@ type session struct {
 	// Calls running in the background (background.go), by call id; where
 	// Antigravity leaves its messages of them, those read, and whether
 	// they are being followed.
-	bgMu       sync.Mutex
-	bg         map[string]*bgTask
-	bgMessages string
-	bgSeen     map[string]bool
-	bgPolling  bool
-	bgRunning  atomic.Bool
+	bgMu         sync.Mutex
+	bg           map[string]*bgTask
+	bgMessages   string
+	bgSeen       map[string]bool
+	bgPolling    bool
+	bgRunning    atomic.Bool
+	bgPollDur    time.Duration
+	wakeQuietDur time.Duration
+	bgLingerDur  time.Duration
 }
 
 // SetAutoAllow updates the session's ACPAutoAllow scope mid-session (工单 #210).
@@ -1443,10 +1447,10 @@ func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
 			}
 		}
 	}
-	ok, err := s.replyPermission(perm.reqID, perm.options, allow)
-	if allow && !ok {
+	if allow && !hasPermOption(perm.options, true) {
 		d := provider.Decision{Allow: false, Reason: "no allow_once option offered"}
 		s.recordDecision(perm.tc, perm.act, d)
+		_, err := s.replyPermission(perm.reqID, perm.options, true)
 		return err
 	}
 	if allow && remember {
@@ -1458,6 +1462,7 @@ func (s *session) answerPermission(perm pendingPerm, r provider.Reply) error {
 		s.mu.Unlock()
 	}
 	s.recordDecision(perm.tc, perm.act, provider.Decision{Allow: allow, Reason: reason})
+	_, err := s.replyPermission(perm.reqID, perm.options, allow)
 	return err
 }
 
@@ -1966,7 +1971,11 @@ func (s *session) handleUpdate(params json.RawMessage) {
 				if s.wake != nil {
 					s.wake.Stop()
 				}
-				s.wake = time.AfterFunc(wakeQuiet, s.flush)
+				quiet := s.wakeQuietDur
+				if quiet == 0 {
+					quiet = wakeQuiet
+				}
+				s.wake = time.AfterFunc(quiet, s.flush)
 			}
 			draft := c.Text
 			switch {
@@ -2068,28 +2077,30 @@ func hasInput(raw json.RawMessage) bool {
 }
 
 // decisionSig fingerprints the security-relevant fields of tc so a cached
-// decision from an earlier update is never reused if Kind, Name, Title,
-// RawInput, Locations, or diff paths change before request_permission.
+// decision from an earlier update is never reused if the classified action,
+// command, raw input, or target paths change, while benign post-approval
+// title updates or diff entries for already-approved paths preserve the
+// recorded decision.
 func decisionSig(tc toolCall) string {
+	act := Classify(tc)
+	paths := actionPaths(act)
+	slices.Sort(paths)
 	var b strings.Builder
 	b.WriteString(tc.Kind)
 	b.WriteByte(0)
 	b.WriteString(tc.Name)
 	b.WriteByte(0)
-	b.WriteString(tc.Title)
+	b.WriteString(string(act.Kind))
+	b.WriteByte(0)
+	b.WriteString(act.Name)
+	b.WriteByte(0)
+	b.WriteString(act.Command)
 	b.WriteByte(0)
 	b.Write(bytes.TrimSpace(tc.RawInput))
-	b.WriteByte(0)
-	for _, l := range tc.Locations {
-		b.WriteString(l.Path)
-		b.WriteByte(0)
-	}
 	b.WriteByte(1)
-	for _, c := range tc.Content {
-		if c.Type == "diff" && c.Path != "" {
-			b.WriteString(c.Path)
-			b.WriteByte(0)
-		}
+	for _, p := range paths {
+		b.WriteString(p)
+		b.WriteByte(0)
 	}
 	return b.String()
 }
@@ -2238,6 +2249,19 @@ func rawText(raw json.RawMessage) string {
 	return string(raw)
 }
 
+func hasPermOption(options []permOption, allow bool) bool {
+	want := "reject_once"
+	if allow {
+		want = "allow_once"
+	}
+	for _, o := range options {
+		if o.Kind == want {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *session) replyPermission(id json.RawMessage, options []permOption, allow bool) (bool, error) {
 	// Never pick allow_always/reject_always: the agent would remember
 	// the choice beyond this session.
@@ -2283,27 +2307,29 @@ func (s *session) permission(id json.RawMessage, params json.RawMessage) {
 	act := Classify(tc)
 	if s.origGate != nil {
 		if gd := s.origGate(s.ctx, act); !gd.Allow {
-			s.replyPermission(id, p.Options, false)
 			s.recordDecision(tc, act, gd)
+			s.replyPermission(id, p.Options, false)
 			return
 		}
 	}
 	destructive := isDestructive(act, tc.Kind, s.workDir)
 	cat, readOnlySafe, sessionKey := ClassifyAutoAllow(act, tc.Kind, s.workDir)
 	if readOnlySafe {
-		if ok, _ := s.replyPermission(id, p.Options, true); ok {
+		if hasPermOption(p.Options, true) {
 			s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "auto-allow:" + cat})
 		} else {
 			s.recordDecision(tc, act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
 		}
+		s.replyPermission(id, p.Options, true)
 		return
 	}
 	if !destructive && sessionKey != "" && s.isSessionAllowed(sessionKey) {
-		if ok, _ := s.replyPermission(id, p.Options, true); ok {
+		if hasPermOption(p.Options, true) {
 			s.recordDecision(tc, act, provider.Decision{Allow: true, Reason: "session-allow:" + sessionKey})
 		} else {
 			s.recordDecision(tc, act, provider.Decision{Allow: false, Reason: "no allow_once option offered"})
 		}
+		s.replyPermission(id, p.Options, true)
 		return
 	}
 	// Non-whitelisted call in workspace-write mode: ask the owner asynchronously
