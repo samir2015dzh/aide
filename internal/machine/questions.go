@@ -105,6 +105,22 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 		return false
 	}
 	w.resolved = true
+	// The wait does not count against the turn's time or liveness: the
+	// time any question waited, once however many waited together (工单
+	// #239 S-L11).
+	from := w.since
+	for _, x := range l.questions {
+		if x.since.Before(from) {
+			from = x.since
+		}
+	}
+	if from.Before(l.waitedTo) {
+		from = l.waitedTo
+	}
+	if now.After(from) {
+		l.turnStarted = l.turnStarted.Add(now.Sub(from))
+		l.waitedTo = now
+	}
 	for i, x := range l.questions {
 		if x == w {
 			l.questions = append(l.questions[:i], l.questions[i+1:]...)
@@ -115,8 +131,6 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 	if len(l.questions) > 0 {
 		l.row.Progress.PendingQuestion = l.questions[0].q
 	}
-	// The wait does not count against the turn's time or liveness.
-	l.turnStarted = l.turnStarted.Add(now.Sub(w.since))
 	l.lastProgress = now
 	var changed bool
 	if len(l.questions) == 0 && l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT {

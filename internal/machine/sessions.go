@@ -297,6 +297,9 @@ type live struct {
 	// ended: its terminal status went out to its subscribers, the last
 	// thing it sends; it takes no more (工单 #239 S-L07).
 	ended bool
+	// waitedTo: up to when the turn's time has been moved for waiting on
+	// questions (工单 #239 S-L11).
+	waitedTo time.Time
 	// questions the agent waits on, oldest first.
 	questions    []*question
 	questionSeq  int
