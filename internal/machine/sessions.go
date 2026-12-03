@@ -1102,6 +1102,11 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 		}
 		switch l.row.Status {
 		case sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT: // the answer to the agent's question
+			if l.finishing || len(l.questions) == 0 {
+				// The turn is being finished: its questions go with it, and
+				// m waits for the next turn (工单 #239 S-L02).
+				break
+			}
 			l.mu.Unlock()
 			if s.answerWithText(l, m.by, m.answerText(), m.clientIDs) {
 				return "answer", nil
