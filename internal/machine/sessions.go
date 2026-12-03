@@ -555,6 +555,14 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	owner := p.Kind == PrincipalOwner
 	g := p.Grant
 	if req.IdempotencyKey != "" {
+		// One start of a key at a time (工单 #239 S-03): a retry that comes
+		// while the first is being made waits, then finds its session (or,
+		// when it failed, tries itself).
+		release, err := s.holdSend(ctx, "start\x00"+p.ID()+"\x00"+req.IdempotencyKey)
+		if err != nil {
+			return nil, reason.New(connect.CodeUnavailable, "start_in_progress", "the same start is still under way; try again")
+		}
+		defer release()
 		if id, err := s.st.Idempotent(p.ID(), req.IdempotencyKey); err != nil {
 			return nil, err
 		} else if id != "" {
