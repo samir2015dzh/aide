@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/coder/websocket"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -213,4 +214,54 @@ func TestL04CloseDuringAdmission(t *testing.T) {
 			t.Fatal("Close waits on a connection admitted while it closed")
 		}
 	})
+}
+
+// #239 L-02: guesses in flight together are not all compared: the lock
+// after lockAfter wrong passwords holds for those that were waiting, for
+// LogIn and the same in IssueGrant and SetLogin.
+func TestL02ConcurrentGuessesLock(t *testing.T) {
+	const guesses = 18
+	for name, guess := range map[string]func(s *Server, set *relayv1.LogInResponse) error{
+		"LogIn": func(s *Server, _ *relayv1.LogInResponse) error {
+			_, j := joiner(relayv1.JoinKind_JOIN_KIND_AGENT)
+			_, err := (&publicService{s: s}).LogIn(context.Background(), &relayv1.LogInRequest{Account: "me", Password: "a guess", Joiner: j})
+			return err
+		},
+		"IssueGrant": func(s *Server, _ *relayv1.LogInResponse) error {
+			_, j := joiner(relayv1.JoinKind_JOIN_KIND_AGENT)
+			_, _, err := s.IssueGrant("me", "a guess", j.PublicKey, "agent", "mcp")
+			return err
+		},
+		"SetLogin": func(s *Server, set *relayv1.LogInResponse) error {
+			ten, _ := s.tenantFor(set.OwnerId)
+			ctx := context.WithValue(context.Background(), peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER})
+			_, err := (&ownerControl{s: s}).SetLogin(ctx, &relayv1.SetLoginRequest{CurrentPassword: "a guess", NewPassword: "a new password"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, _, set := setUpTestServer(t)
+			// All are in flight before the first is compared.
+			s.setupMu.Lock()
+			errs := make(chan error, guesses)
+			for range guesses {
+				go func() { errs <- guess(s, set) }()
+			}
+			waitBlocked(t, "sync.Mutex.Lock", "relay.(*Server).checkPassword", guesses)
+			s.setupMu.Unlock()
+			compared := 0
+			for range guesses {
+				switch err := <-errs; connect.CodeOf(err) {
+				case connect.CodePermissionDenied:
+					compared++
+				case connect.CodeResourceExhausted:
+				default:
+					t.Errorf("a guess: %v", err)
+				}
+			}
+			if compared > lockAfter {
+				t.Fatalf("%d of %d guesses were compared, not %d", compared, guesses, lockAfter)
+			}
+		})
+	}
 }
