@@ -98,3 +98,26 @@ func TestI03RecordConcurrent(t *testing.T) {
 		t.Fatalf("%d of %d conversations kept", n, hooks*rounds)
 	}
 }
+
+// The report is on disk, whole, before it is renamed into place: after a
+// power loss the rename may be there and the data not, and an empty
+// report gives no conversation its address (工单 #239, found with I-05).
+func TestRecordSyncedBeforeRename(t *testing.T) {
+	home := t.TempDir()
+	synced := map[string]int64{}
+	old := syncFile
+	syncFile = func(f *os.File) error {
+		if st, err := f.Stat(); err == nil {
+			synced[f.Name()] = st.Size()
+		}
+		return old(f)
+	}
+	t.Cleanup(func() { syncFile = old })
+	if err := Record(home, "c_desk", "conv-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(file(home))
+	if n, ok := synced[file(home)+".tmp"]; !ok || n != int64(len(b)) {
+		t.Errorf("conversations.json synced %v with %d bytes", ok, n)
+	}
+}

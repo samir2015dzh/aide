@@ -86,7 +86,7 @@ func Record(home, agent, key string, now time.Time) error {
 		return err
 	}
 	tmp := file(home) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeSynced(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, file(home))
@@ -102,4 +102,25 @@ func (r Report) Address(key string) string {
 		return ""
 	}
 	return r.Agent + "/" + key
+}
+
+// syncFile is (*os.File).Sync (a variable for tests).
+var syncFile = (*os.File).Sync
+
+// writeSynced is os.WriteFile, the data on disk when it returns: renamed
+// into place, the report is whole after a power loss too, not empty
+// (工单 #239, found with I-05).
+func writeSynced(path string, b []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = syncFile(f)
+	}
+	if err1 := f.Close(); err == nil {
+		err = err1
+	}
+	return err
 }
