@@ -7,9 +7,11 @@ import (
 	"slices"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	inboxv1 "github.com/samir2015dzh/aide/gen/go/aide/inbox/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
@@ -66,6 +68,9 @@ type roomQueued struct {
 type roomOut struct {
 	room, host string
 	at         time.Time
+	// msg: the reply, until the post office has it (工单 #239 R-04); sending: it is being handed it.
+	msg     *inboxv1.Message
+	sending bool
 }
 
 // busy is how many wakes of the rooms here wait for their member (b.mu held).
@@ -76,7 +81,8 @@ func (b *roomBook) busy() int {
 			for _, d := range m.Deliveries {
 				// One at the post office a day and not taken (工单 #160) is no bot at work: it holds no
 				// place, or letters to agents that can't be reached would keep every room here waiting (工单 #168).
-				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_SENT && !d.Untaken || d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_TAKEN {
+				// Nor one taken a day ago and still not answered (工单 #239 R-01).
+				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_SENT && !d.Untaken || d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_TAKEN && !b.overdue[d.CopyId] {
 					n++
 				}
 			}
@@ -216,10 +222,19 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 			}
 		}
 	}
-	for id := range b.outbox {
-		ids = append(ids, id)
+	// Replies not handed to the post office yet are tried again, not asked after (工单 #239 R-04).
+	var unsent []string
+	for id, o := range b.outbox {
+		if o.msg != nil {
+			unsent = append(unsent, id)
+		} else {
+			ids = append(ids, id)
+		}
 	}
 	b.mu.Unlock()
+	for _, id := range unsent {
+		n.sendRoomOut(id)
+	}
 
 	states := map[string]string{}
 	for len(ids) > 0 {
@@ -244,7 +259,7 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 	type told struct{ room, name, line string }
 	var tell []told
 	b.mu.Lock()
-	live := map[string]bool{}
+	live, overdue := map[string]bool{}, map[string]bool{}
 	for id, o := range b.outbox {
 		if s, ok := states[id]; (ok && s != "waiting") || now.Sub(o.at) > 7*24*time.Hour {
 			delete(b.outbox, id)
@@ -288,6 +303,11 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 					d.Untaken, d.Reminded, changed = true, true, true
 					notice(fmt.Sprintf("%s 已一天没来取信，这条消息可能送不到", mem.Name))
 				}
+				// Taken a day ago and not answered (an answer that didn't say which it answers, a turn cut
+				// short): it holds a place no more (工单 #239 R-01).
+				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_TAKEN && now.Sub(woke) >= roomUntaken {
+					overdue[d.CopyId] = true
+				}
 				if d.Reminded {
 					continue
 				}
@@ -306,6 +326,7 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 			delete(b.woken, id)
 		}
 	}
+	b.overdue = overdue
 	b.mu.Unlock()
 
 	// Sessions are read without the rooms' lock (a session's turn ending takes it).
@@ -338,8 +359,49 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 	for _, x := range tell {
 		go n.notify(&sessionv1.Notice{Kind: "room", At: timestamppb.New(now), Title: x.name, RoomId: x.room, RoomLine: x.line}, "room:"+x.room, func() {})
 	}
+	n.roomStaleWakes(now)
 	n.skipQuiet(ctx, now)
 	n.drainRooms(ctx)
+}
+
+// roomStaleWake: a room's session here with no turn under way for so long
+// has none coming for the wake it is said to be at work on.
+const roomStaleWake = time.Minute
+
+// roomStaleWakes: a session here said to be at work on a room's wake though
+// it has had no turn under way for roomStaleWake, or is gone (the turn's
+// end lost to a restart, or a wake left over from before 工单 #239 R-02),
+// lets that wake go, and a wake held behind it goes: none waits for good.
+func (n *Machine) roomStaleWakes(now time.Time) {
+	if n.sessions == nil {
+		return
+	}
+	b := n.roomBook()
+	b.mu.Lock()
+	var sids []string
+	for id, l := range b.links {
+		if l.Wake != "" {
+			sids = append(sids, id)
+		}
+	}
+	b.mu.Unlock()
+	// Sessions are read without the rooms' lock (a session's turn ending takes it).
+	for _, id := range sids {
+		s, err := n.sessions.Get(&Principal{Kind: PrincipalOwner}, id)
+		switch {
+		case err != nil && connect.CodeOf(err) != connect.CodeNotFound:
+			continue
+		case err == nil && (turnBusy(s.Status) || now.Sub(s.GetProgress().GetLastEventAt().AsTime()) < roomStaleWake):
+			continue
+		}
+		b.mu.Lock()
+		if l := b.links[id]; l != nil && l.Wake != "" {
+			l.Wake, l.Wakes = "", nil
+			n.saveRoomLinks(b)
+		}
+		b.mu.Unlock()
+		n.roomWakeNext(id)
+	}
 }
 
 // skipQuiet: at a round table under way, a member woken and silent for
