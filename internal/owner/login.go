@@ -267,6 +267,9 @@ func (o *Owner) signRoot(ctx context.Context, msgs ...proto.Message) ([]*identit
 		o.mu.Lock()
 		trust := o.trust
 		o.mu.Unlock()
+		if trust == nil {
+			return nil, errLeft // it left while the server signed (工单 #239)
+		}
 		if trust.VerifyRootSigned(sg, out) != nil {
 			// The server's key may be newer than the chain held.
 			o.latestChain(ctx)

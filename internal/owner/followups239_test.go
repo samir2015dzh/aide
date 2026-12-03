@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
@@ -187,4 +188,27 @@ func TestControlEndsWithItsContext(t *testing.T) {
 	if err == nil {
 		t.Fatal("the relay does not answer, and control said nothing")
 	}
+}
+
+// The server's signature answered as the device left its owner: no panic
+// on the trust Leave cleared (signRoot without the test hook).
+func TestSignRootAfterLeave(t *testing.T) {
+	o, _ := signedOwner(t)
+	o.signHook = nil // the server signs
+	o.mu.Lock()
+	ownerID := o.ownerID
+	o.mu.Unlock()
+	key, _ := identity.GenerateKey()
+	pub := identity.MarshalPublicKey(key.Public())
+	g := &identityv1.Grant{OwnerId: ownerID, GrantId: "g_left", Version: 1, ClientId: identity.ClientID(pub), ClientPublicKey: pub, ClientLabel: "cli",
+		MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"},
+		NotBefore: timestamppb.New(time.Now().Add(-time.Minute)), ExpiresAt: timestamppb.New(identity.NoExpiry)}
+	left(o)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	noPanic(t, "signing as the device left", func() {
+		if _, err := o.signRoot(ctx, g); err != errLeft {
+			t.Errorf("signed for an owner left: %v, want %v", err, errLeft)
+		}
+	})
 }
