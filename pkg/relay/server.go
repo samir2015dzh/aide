@@ -86,6 +86,10 @@ type Server struct {
 	// (unregistering one writes to the store) before closing the store.
 	serving sync.WaitGroup
 
+	// admitHook, for tests, runs once admit decided to admit a peer,
+	// before what it was admitted with is kept or it is registered.
+	admitHook func()
+
 	mu      sync.Mutex
 	tenants map[string]*tenant
 	// single is the owner of the server ("" until it is set up).
@@ -131,6 +135,8 @@ type peer struct {
 	heard func() time.Time
 	// expiryTimer closes a ROLE_CLIENT session when its grant expires.
 	expiryTimer *time.Timer
+	// save keeps what it was admitted with (register).
+	save func()
 }
 
 func New(cfg Config) (*Server, error) {
@@ -416,7 +422,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	go keepAlive(sess, heard.last, cfg.KeepAliveInterval, quiet)
 	p.sess, p.remote, p.heard = sess, r.RemoteAddr, heard.last
 	p.epoch, p.since, p.inProcess = identity.RandomCode(16), time.Now(), inProcess
-	s.register(p)
+	if err := s.register(p); err != nil {
+		s.log.Info("admitted peer revoked before it was registered", "owner", p.t.ownerID, "role", p.role, "subject", p.subject.ID, "err", err)
+		sess.Close()
+		return
+	}
 	defer s.unregister(p)
 	if p.role == relayv1.Role_ROLE_OWNER {
 		s.mu.Lock()
@@ -576,14 +586,23 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 			// owner's: internal/machine gone.)
 			return nil, errors.New("unknown or removed machine")
 		}
-		if !superseded {
+	}
+	if s.admitHook != nil {
+		s.admitHook()
+	}
+	p := &peer{t: t, role: h.Role, subject: sub, signer: h.Credentials.GetDeviceCert().GetSignerKeyId(), deviceCert: h.Credentials.GetDeviceCert()}
+	// What it was admitted with is kept once it is registered, not
+	// revoked meanwhile (工单 #239 L-01): a removed machine's cert is not
+	// written back after the removal deleted it.
+	p.save = func() {
+		if sub.Kind == identity.SubjectMachine && !superseded {
 			s.store.PutMachineCert(t.ownerID, sub.ID, h.Credentials.GetMachineCert())
 		}
+		if sub.Kind == identity.SubjectClient && !superseded {
+			s.store.PutGrant(t.ownerID, sub.Grant, h.Credentials.GetGrant())
+		}
 	}
-	if sub.Kind == identity.SubjectClient && !superseded {
-		s.store.PutGrant(t.ownerID, sub.Grant, h.Credentials.GetGrant())
-	}
-	return &peer{t: t, role: h.Role, subject: sub, signer: h.Credentials.GetDeviceCert().GetSignerKeyId(), deviceCert: h.Credentials.GetDeviceCert()}, nil
+	return p, nil
 }
 
 func (s *Server) supersedingCredential(t *tenant, h *relayv1.Hello) (*identity.Subject, error) {
@@ -662,9 +681,21 @@ func isRevoked(r *identityv1.RevocationList, sub *identity.Subject) error {
 	return nil
 }
 
-func (s *Server) register(p *peer) {
+// register adds an admitted peer to its tenant, unless it was revoked or
+// its device removed from the root chain since admit checked it: the
+// revocation's kicks, and the chain's, went over the peers before it was
+// one of them (工单 #239 L-01). Under revMu, so that what it was admitted
+// with is kept before a revocation running meanwhile deletes it, or not
+// at all.
+func (s *Server) register(p *peer) error {
 	t := p.t
+	t.revMu.Lock()
+	defer t.revMu.Unlock()
 	s.mu.Lock()
+	if err := stillAllowed(p); err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	t.peers[p] = struct{}{}
 	var old *peer
 	if p.role == relayv1.Role_ROLE_MACHINE {
@@ -688,11 +719,33 @@ func (s *Server) register(p *peer) {
 	t.lastSeen[p.subject.ID] = time.Now()
 	s.wakeOwnerLocked(t)
 	s.mu.Unlock()
+	if p.save != nil {
+		p.save()
+	}
 	if old != nil {
 		old.sess.Close()
 	}
 	s.store.LogConnection(t.ownerID, int(p.role), p.subject.ID, p.remote, "connect")
 	s.log.Info("peer connected", "owner", t.ownerID, "role", p.role, "subject", p.subject.ID, "remote", p.remote)
+	return nil
+}
+
+// stillAllowed is why p may no longer be registered, if it may not: it
+// was revoked, or it is an owner device whose signer left the root chain
+// (chainChanged). Under s.mu, as their kicks.
+func stillAllowed(p *peer) error {
+	if err := isRevoked(p.t.revocations, p.subject); err != nil {
+		return err
+	}
+	if p.role == relayv1.Role_ROLE_OWNER {
+		for _, rk := range p.t.trust.Root().GetRootKeys() {
+			if pub, err := identity.ParsePublicKey(rk.PublicKey); err == nil && identity.KeyID(pub) == p.signer {
+				return nil
+			}
+		}
+		return errors.New("this device was removed")
+	}
+	return nil
 }
 
 func (s *Server) unregister(p *peer) {
