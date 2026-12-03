@@ -440,6 +440,14 @@ func (w *Workspace) Restore(ctx context.Context, repo, sessionID string) error {
 	if err := os.MkdirAll(w.root, 0o700); err != nil {
 		return err
 	}
+	// One restore at a time in a repository, and none of a session restored
+	// meanwhile (two unarchives at once): the second would otherwise fail
+	// on the directory and remove what the first made (工单 #239 M-03).
+	unlock := w.lock("restore " + repo)
+	defer unlock()
+	if w.Exists(sessionID) {
+		return nil
+	}
 	branch := sessionBranch(ctx, repo, sessionID)
 	// A removed directory may still be registered with git. Prune its stale
 	// metadata before either checkout path tries to register it again.
