@@ -138,6 +138,10 @@ type Sessions struct {
 	// storing, when set (tests), runs as an RPC stores the row it changed
 	// of a session it found live (工单 #239 S-L06).
 	storing func()
+	// joining, when set (tests), runs as a message has joined a turn being
+	// restarted that waits to start (take's QUEUED branch), once it is
+	// recorded (工单 #239 7.1).
+	joining func()
 	// agentPaused: the owner paused the agent here (pausedagents.go), until
 	// a time when it resumes by itself.
 	agentPaused func(agent string) (bool, time.Time)
@@ -1097,8 +1101,23 @@ func (s *Sessions) holdSend(ctx context.Context, key string) (func(), error) {
 // its own (docs/agent-messages.md §7.2). It says what became of m: "turn",
 // "joined", "answer" or "queued".
 func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error) {
+	// ordered: l.emitMu is held as m joins a turn being restarted, so that
+	// m is recorded in that turn before an interrupt that comes right then
+	// ends it (工单 #239 7.1). It is taken before l.mu, as emit takes them.
+	ordered := false
 	for {
 		l.mu.Lock()
+		if joins := l.joinsRestart(m); joins != ordered {
+			if ordered {
+				l.emitMu.Unlock()
+				ordered = false
+			} else {
+				l.mu.Unlock()
+				l.emitMu.Lock()
+				ordered = true
+				continue
+			}
+		}
 		if l.warming && l.warmDone != nil || l.rollback != nil {
 			wait := l.warmDone
 			if l.rollback != nil { // its worktree is being reset (工单 #239 S-07)
@@ -1149,14 +1168,18 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			s.saveUnsent(l)
 			l.mu.Unlock()
 			if restarting { // a restarted turn records no prompt of its own
-				s.emitUser(l, m)
+				s.emitUserOrdered(l, m)
+				l.emitMu.Unlock()
+				if s.joining != nil {
+					s.joining()
+				}
 			}
 			return "joined", nil
 		case sessionv1.SessionStatus_SESSION_STATUS_RUNNING:
 			// Not once it is being finished: that ends the turn, and m waits
 			// for the next one (工单 #239 S-L01).
 			if l.retryTimer != nil && !l.finishing { // waiting to retry after a rate limit: now, with m
-				s.startRetry(l, m)
+				s.startRetry(l, m, true)
 				return "joined", nil
 			}
 			ps := l.sess
@@ -1186,6 +1209,22 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 		l.mu.Unlock()
 		return "joined", nil
 	}
+}
+
+// joinsRestart reports whether take gives m to the session's turn being
+// restarted (l.mu held): one waiting to retry after a rate limit, or one
+// queued to start again.
+func (l *live) joinsRestart(m message) bool {
+	if l.warming && l.warmDone != nil || l.rollback != nil || l.asker != m.by || l.askerConv != m.conv {
+		return false
+	}
+	switch l.row.Status {
+	case sessionv1.SessionStatus_SESSION_STATUS_QUEUED:
+		return l.restarting && !m.fyi
+	case sessionv1.SessionStatus_SESSION_STATUS_RUNNING:
+		return l.retryTimer != nil && !l.finishing
+	}
+	return false
 }
 
 // askedBy reports whether who asked for the session's current turn.
@@ -1253,6 +1292,13 @@ func turnBusy(st sessionv1.SessionStatus) bool {
 func (s *Sessions) emitUser(l *live, m message) {
 	for _, e := range m.userEvents() {
 		s.emit(l, e)
+	}
+}
+
+// emitUserOrdered is emitUser with l.emitMu held.
+func (s *Sessions) emitUserOrdered(l *live, m message) {
+	for _, e := range m.userEvents() {
+		s.emitHeld(l, e, "")
 	}
 }
 
@@ -3326,7 +3372,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 			l.mu.Unlock()
 			return
 		}
-		s.startRetry(l, message{})
+		s.startRetry(l, message{}, false)
 	})
 	l.retryTimer = t
 	l.mu.Unlock()
@@ -3346,8 +3392,9 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 }
 
 // startRetry resumes the turn waiting to retry, with m when a message came
-// meanwhile. It is called with l.mu held and releases it.
-func (s *Sessions) startRetry(l *live, m message) {
+// meanwhile. It is called with l.mu held, and l.emitMu before it when
+// ordered (take), and releases them.
+func (s *Sessions) startRetry(l *live, m message, ordered bool) {
 	l.retryTimer.Stop()
 	l.retryTimer = nil
 	// The note records no message of its own, even if a failed start keeps
@@ -3369,11 +3416,16 @@ func (s *Sessions) startRetry(l *live, m message) {
 	// turn, and the retry start over it (工单 #239 S-L03).
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
 	l.mu.Unlock()
+	if withM { // a restarted turn records no prompt of its own
+		// In order: an interrupt now records the turn's end after m (工单
+		// #239 7.1).
+		s.emitUserOrdered(l, m)
+	}
+	if ordered {
+		l.emitMu.Unlock()
+	}
 	if s.queued != nil {
 		s.queued()
-	}
-	if withM { // a restarted turn records no prompt of its own
-		s.emitUser(l, m)
 	}
 	if changed {
 		s.queuedChanged(l, why)
@@ -3884,6 +3936,11 @@ func (s *Sessions) emit(l *live, e *sessionv1.SessionEvent) { s.emitOutput(l, e,
 func (s *Sessions) emitOutput(l *live, e *sessionv1.SessionEvent, output string) {
 	l.emitMu.Lock()
 	defer l.emitMu.Unlock()
+	s.emitHeld(l, e, output)
+}
+
+// emitHeld is emitOutput with l.emitMu held.
+func (s *Sessions) emitHeld(l *live, e *sessionv1.SessionEvent, output string) {
 	l.mu.Lock()
 	l.seq++
 	e.Seq, e.Ts = l.seq, timestamppb.Now()
