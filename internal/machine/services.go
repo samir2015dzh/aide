@@ -337,7 +337,7 @@ func (s *adminService) StartAgentLogin(ctx context.Context, req *machinev1.Start
 	if principalFrom(ctx).Kind != PrincipalOwner {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
 	}
-	l, err := s.n.StartAgentLoginTo(req.Agent, req.Account, req.Cancel, req.Code)
+	l, err := s.n.StartAgentLoginTo(req.Agent, req.Account, req.Cancel, req.Code, req.Relogin)
 	if err != nil {
 		return nil, err
 	}
@@ -675,7 +675,8 @@ func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	if p == nil || p.Kind != PrincipalOwner {
 		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns = nil, nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
-			a.Login = nil // its address to open is the owner's alone (工单 #118)
+			a.Login = nil     // its address to open is the owner's alone (工单 #118)
+			a.SignedInAs = "" // the owner's account, theirs alone (工单 #238)
 			a.ModelCatalogs = slices.DeleteFunc(a.ModelCatalogs, func(c *machinev1.AgentModelCatalog) bool {
 				if p == nil || p.Grant == nil || !identity.Allows(p.Grant.Agents, a.Name) {
 					return true

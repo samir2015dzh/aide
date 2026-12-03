@@ -69,6 +69,11 @@
 //	                                  settings.json, written by
 //	                                  `authenticate`, signed in at start
 //	                                  while it names a method
+//	FAKE_ACP_LOGOUT=1                 advertise ACP's logout (agentCapabilities.
+//	                                  auth.logout) and take it: signed out, and
+//	                                  with FAKE_ACP_AUTH_HOME its method
+//	                                  emptied, as Antigravity's server does
+//	                                  (工单 #238)
 //	FAKE_ACP_MODELS=a,b               models session/set_model accepts
 //	FAKE_ACP_CONFIG=1                 offer the models as a "model" config
 //	                                  option (session/set_config_option),
@@ -430,6 +435,9 @@ func handle(m msg) {
 			protoVer = v
 		}
 		caps["sessionCapabilities"] = sessionCaps
+		if os.Getenv("FAKE_ACP_LOGOUT") == "1" {
+			caps["auth"] = map[string]any{"logout": map[string]any{}}
+		}
 		caps["promptCapabilities"] = map[string]any{"image": os.Getenv("FAKE_ACP_IMAGES") == "1", "audio": os.Getenv("FAKE_ACP_AUDIO") == "1"}
 		var auth []any
 		if authID != "" {
@@ -449,6 +457,16 @@ func handle(m msg) {
 		authed = true
 		if authHome() {
 			keepSignIn(p.MethodID)
+		}
+		reply(m.ID, map[string]any{})
+	case "logout":
+		if os.Getenv("FAKE_ACP_LOGOUT") != "1" {
+			replyErr(m.ID, -32601, "method not found")
+			return
+		}
+		authed = false
+		if authHome() {
+			keepSignIn("")
 		}
 		reply(m.ID, map[string]any{})
 	case "session/set_mode":

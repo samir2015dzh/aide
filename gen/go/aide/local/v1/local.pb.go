@@ -4624,7 +4624,9 @@ type StartMachineAgentLoginRequest struct {
 	// The code for the sign-in under way (StartAgentLoginRequest.code).
 	Code string `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
 	// The account to sign in to (StartAgentLoginRequest.account).
-	Account       string `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
+	Account string `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
+	// Sign out first, then in afresh (StartAgentLoginRequest.relogin).
+	Relogin       bool `protobuf:"varint,6,opt,name=relogin,proto3" json:"relogin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4692,6 +4694,13 @@ func (x *StartMachineAgentLoginRequest) GetAccount() string {
 		return x.Account
 	}
 	return ""
+}
+
+func (x *StartMachineAgentLoginRequest) GetRelogin() bool {
+	if x != nil {
+		return x.Relogin
+	}
+	return false
 }
 
 type ChangeMachineAgentAccountRequest struct {
@@ -13757,14 +13766,15 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
-	"\x06hidden\x18\x03 \x01(\bR\x06hidden\"\x9a\x01\n" +
+	"\x06hidden\x18\x03 \x01(\bR\x06hidden\"\xb4\x01\n" +
 	"\x1dStartMachineAgentLoginRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x16\n" +
 	"\x06cancel\x18\x03 \x01(\bR\x06cancel\x12\x12\n" +
 	"\x04code\x18\x04 \x01(\tR\x04code\x12\x18\n" +
-	"\aaccount\x18\x05 \x01(\tR\aaccount\"\x85\x01\n" +
+	"\aaccount\x18\x05 \x01(\tR\aaccount\x12\x18\n" +
+	"\arelogin\x18\x06 \x01(\bR\arelogin\"\x85\x01\n" +
 	" ChangeMachineAgentAccountRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12B\n" +

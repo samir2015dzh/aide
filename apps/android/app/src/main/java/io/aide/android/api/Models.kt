@@ -126,6 +126,8 @@ data class AgentStatus(
     val kickoffGuidance: String = "",
     /** Its automatic quota warm-up (工单 #222); null for an agent that has none. */
     val quotaWarmup: QuotaWarmup? = null,
+    /** The account it is signed in to, as the agent itself says it (工单 #238: Claude Code's email); "" when it names none. */
+    val signedInAs: String = "",
 )
 
 /** machine.v1.QuotaWarmup (工单 #222): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and what it sent. */
@@ -171,15 +173,22 @@ data class AgentCapabilities(
     val resume: Boolean = false,
     val images: Boolean = false,
     val audio: Boolean = false,
+    /** Aide signs it out and in afresh (工单 #238): Claude Code; Antigravity whose server offers ACP's logout. */
+    val relogin: Boolean = false,
 )
 /**
  * aide.machine.v1.AgentLogin; state is an AgentLoginState name. url: the address its sign-in printed, to open on any
- * device; codeSent: the code the page showed went to it (工单 #118).
+ * device; codeSent: the code the page showed went to it (工单 #118); noCode: it finishes in the browser on that machine
+ * (Antigravity's, 工单 #183). relogin: it signed the agent out first (工单 #238); modelGone: the machine's default model
+ * the new account no longer offers; modelsStale: its models could not be read again after it.
  */
 @Serializable
-data class AgentLogin(val state: String = "", val detail: String = "", val startedAt: String = "", val endedAt: String = "", val url: String = "", val codeSent: Boolean = false)
+data class AgentLogin(
+    val state: String = "", val detail: String = "", val startedAt: String = "", val endedAt: String = "", val url: String = "", val codeSent: Boolean = false,
+    val noCode: Boolean = false, val relogin: Boolean = false, val modelGone: String = "", val modelsStale: Boolean = false,
+)
 
-@Serializable data class StartAgentLoginRequest(val machineId: String, val agent: String, val cancel: Boolean = false, val code: String = "")
+@Serializable data class StartAgentLoginRequest(val machineId: String, val agent: String, val cancel: Boolean = false, val code: String = "", val relogin: Boolean = false)
 @Serializable data class StartAgentLoginResponse(val login: AgentLogin? = null)
 
 @Serializable

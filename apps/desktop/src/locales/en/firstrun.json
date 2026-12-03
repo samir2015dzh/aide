@@ -236,7 +236,8 @@
     "noProjectsYet": "No workspace yet: add one first",
     "setDefaultItem": "Set as Default Workspace",
     "unsetDefaultItem": "Default Workspace (Click to Unset)",
-    "defaultTag": "Default"
+    "defaultTag": "Default",
+    "accountUnsaid": "account not named"
   },
   "erased": {
     "done": "Aide erased everything",

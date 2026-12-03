@@ -416,7 +416,7 @@ fun SessionPage(
                                                 "Aide 派出的任务用 Claude Code 命令行跑，它在那台机器上没登录（Claude Desktop 的登录不会续给它）。点下面的登录按钮会给出登录地址，在任意设备上打开、登录并填回授权码，再发一条消息即可继续。"),
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        ClaudeLogin(model, m)
+                                        AgentSignIn(model, m)
                                     }
                                 }
                             }

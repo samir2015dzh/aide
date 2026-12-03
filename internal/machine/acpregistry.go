@@ -209,6 +209,7 @@ func capabilitiesProto(c provider.Capabilities) *machinev1.AgentCapabilities {
 		Resume:               c.Resume,
 		Images:               c.Images,
 		Audio:                c.Audio,
+		Relogin:              c.Relogin,
 	}
 }
 
@@ -246,6 +247,8 @@ func (n *Machine) truthfulCapabilities(name string, p provider.Provider, info pr
 	if name == "antigravity" {
 		caps.LoginInAide = true
 	}
+	// Signing out and in afresh is signing in from Aide first (工单 #238).
+	caps.Relogin = caps.Relogin && caps.LoginInAide
 	// Keep rollback capability strictly aligned with CanRollbackConversation (#113).
 	if rc, ok := p.(interface{ CanRollbackConversation() (bool, string) }); ok {
 		canRB, _ := rc.CanRollbackConversation()
@@ -263,6 +266,7 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			SelectEffort:         true,
 			SelectMode:           true, // the presets Aide's gate enforces (工单 #180 C)
 			LoginInAide:          true,
+			Relogin:              true, // `claude auth logout` (工单 #238)
 			Usage:                true,
 			Fork:                 false,
 			Rollback:             true,

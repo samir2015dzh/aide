@@ -792,6 +792,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			}
 			a.Update = n.updateOfLocked(name, i.Version)
 			a.SignInSeen = signInSeenProto(i.SignInSeen)
+			a.SignedInAs = i.SignedInAs // as the agent says it (工单 #238)
 			// What its state rests on when a check failed (工单 #201).
 			a.LastFailure = n.checkFailureLocked(name)
 			a.Usage = n.agentUsage[name] // asked at its check (工单 #143); Claude Code's below

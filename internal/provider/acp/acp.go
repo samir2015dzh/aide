@@ -750,6 +750,9 @@ type acpInitResult struct {
 			Fork   json.RawMessage `json:"fork"`
 			List   json.RawMessage `json:"list"`
 		} `json:"sessionCapabilities"`
+		Auth struct {
+			Logout json.RawMessage `json:"logout"`
+		} `json:"auth"`
 	} `json:"agentCapabilities"`
 	AuthMethods []struct {
 		ID string `json:"id"`
@@ -781,6 +784,7 @@ func (r acpInitResult) toCapabilities() provider.Capabilities {
 		Resume:               caps.LoadSession || hasCap(caps.SessionCapabilities.Resume),
 		Images:               caps.PromptCapabilities.Image,
 		Audio:                caps.PromptCapabilities.Audio,
+		Relogin:              hasCap(caps.Auth.Logout), // its sign-out, to sign in afresh (工单 #238)
 	}
 }
 

@@ -1004,5 +1004,29 @@
     "removeButton": "Remove the Account and Its Folder",
     "removed": "Removed the account “{{label}}”",
     "commandNote": "Aide doesn’t sign Codex in: run this command in a terminal on {{where}}, sign in as it asks, then come back and choose it:"
+  },
+  "relogin": {
+    "title": "Signed-in account",
+    "as": "{{agent}} is signed in as {{as}}",
+    "signedOut": "{{agent}} is not signed in.",
+    "unsaidClaude": "Claude Code doesn't say which account it is signed in to (it doesn't when signed in with an API key or a third-party provider).",
+    "unsaidAntigravity": "Antigravity doesn't say which Google account it is signed in to, and Aide doesn't read its credentials. After switching, check that its model list changed.",
+    "switch": "Switch account / sign in again…",
+    "switchNote": "Signs {{agent}} out of its account, then in to one (it can be the same).",
+    "confirm": "{{agent}} is signed out on {{where}} first, then signed in afresh. Until that's done it is signed out, and new tasks for it fail; tasks already running are not affected.",
+    "go": "Sign out and sign in again",
+    "back": "Not now",
+    "waiting": "Signed out of the old account. Open the sign-in address below, sign in with the account to switch to, then enter the code the page shows.",
+    "waitingBrowser": "Signed out of the old account. Finish signing in with the Google account to switch to in the browser on {{where}} (use the address below if none opened; if the old account is picked, choose \"Use another account\").",
+    "done": "Switched: {{agent}} is signed in, and its models were read again.",
+    "failed": "Not switched: {{why}}",
+    "noReason": "no reason given",
+    "timedOut": "Not switched: the sign-in wasn't finished within 15 minutes and was stopped.",
+    "cancelled": "Switching was cancelled.",
+    "modelsStale": "Its models couldn't be read again after switching: the ones shown may still be the old account's. Check the machine again in a moment.",
+    "modelGone": "The default model {{model}} isn't offered by the new account: new tasks that name no model will fail to start until it's changed.",
+    "clearModel": "Use the new account's own default",
+    "manualAntigravity": "The Antigravity ACP server on this machine has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server on the Connect page first, then come back; or send /logout in an Antigravity task on {{where}}, then sign in here.",
+    "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in."
   }
 }

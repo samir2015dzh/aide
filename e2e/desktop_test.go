@@ -236,6 +236,10 @@ esac
 			if name == "accounts" { // Antigravity here, keeping each account's sign-in in its folder (工单 #191)
 				more = append(more, accountsWorld(t)...)
 			}
+			if name == "relogin" { // Claude Code and Antigravity, each switched to another account (工单 #238)
+				env, _ := reloginWorld(t)
+				more = append(more, env...)
+			}
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
