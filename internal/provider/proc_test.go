@@ -253,3 +253,40 @@ func TestKeepOutput(t *testing.T) {
 		t.Errorf("long: %d bytes, cut=%v, ends %q", len(s), cut, s[len(s)-20:])
 	}
 }
+
+// Stop ends an agent that does not read stdin while a line too long for
+// the pipe is being written to it: the stuck write held the lock Stop took
+// first, so neither returned and the agent ran on (工单 #239 P-01).
+func TestP01StopEndsAgentWithWriteStuck(t *testing.T) {
+	procModes(t, func(t *testing.T) {
+		p := startSh(t, "exec /bin/sleep 1000")
+		wrote := make(chan error, 1)
+		go func() { wrote <- p.WriteLine(make([]byte, 4<<20)) }()
+		// The write holds writeMu until the pipe takes all of it, which it
+		// never does here.
+		for deadline := time.Now().Add(10 * time.Second); p.writeMu.TryLock(); {
+			p.writeMu.Unlock()
+			if time.Now().After(deadline) {
+				t.Fatal("the write did not start")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		stopped := make(chan struct{})
+		go func() { p.Stop(200 * time.Millisecond); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(10 * time.Second):
+			syscall.Kill(-p.Pgid(), syscall.SIGKILL)
+			t.Fatal("Stop did not return with a write stuck")
+		}
+		select {
+		case err := <-wrote:
+			if err == nil {
+				t.Fatal("the stuck write reported success")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the stuck write did not return")
+		}
+		waitDone(t, p, time.Second)
+	})
+}

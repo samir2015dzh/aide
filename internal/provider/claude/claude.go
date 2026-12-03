@@ -489,21 +489,26 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	}
 	// Read before writing: Claude may fill stdout before it reads stdin.
 	go s.read()
+	// The writes below block while Claude does not read stdin (a prompt
+	// larger than the pipe); ctx ends them by ending the process (工单 #239
+	// P-01).
+	stop := context.AfterFunc(ctx, func() { s.Close() })
 	init := map[string]any{"type": "control_request", "request_id": "aide-init",
 		"request": map[string]any{"subtype": "initialize",
 			"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": nil, "hookCallbackIds": []string{"gate"}}}}}}
-	if err := s.write(init); err != nil {
+	err = s.write(init)
+	if err == nil {
+		err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
+	}
+	if !stop() { // ctx ended: the process is being stopped
+		s.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
 		if isStdinClosed(err) {
 			// The process exited before reading stdin (e.g. auth failure); let
 			// s.read() drain stdout so structured errors like FAILURE_KIND_AUTH
 			// or stderr diagnostics are not swallowed as a raw broken pipe (#126).
-			return s, nil
-		}
-		s.Close()
-		return nil, err
-	}
-	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images}); err != nil {
-		if isStdinClosed(err) {
 			return s, nil
 		}
 		s.Close()

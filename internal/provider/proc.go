@@ -333,9 +333,10 @@ func clip(s string, n int) string {
 // Stop closes stdin, then terminates the process group: SIGTERM, wait,
 // SIGKILL, and a few extra sweeps for stragglers.
 func (p *Proc) Stop(grace time.Duration) {
-	p.writeMu.Lock()
-	p.stdin.Close()
-	p.writeMu.Unlock()
+	// Not under writeMu, and apart: a WriteLine to an agent that does not
+	// read stdin holds writeMu for good, and where Close waits for that
+	// write (Windows) only the kill below ends it (工单 #239 P-01).
+	go p.stdin.Close()
 	select {
 	case <-p.done:
 		return
