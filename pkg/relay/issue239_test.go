@@ -4,9 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"net/http/httptest"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
@@ -36,6 +39,25 @@ func setUpTestServer(t *testing.T) (*Server, relayv1connect.RelayPublicServiceCl
 		t.Fatal(err)
 	}
 	return s, pub, hs.URL, set
+}
+
+// waitBlocked waits until n goroutines with fn on their stack are blocked
+// for reason (as a goroutine's stack trace gives it: "sync.Mutex.Lock").
+func waitBlocked(t *testing.T, reason, fn string, n int) {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		buf := make([]byte, 4<<20)
+		buf = buf[:runtime.Stack(buf, true)]
+		waiting := 0
+		for _, g := range strings.Split(string(buf), "\n\n") {
+			if strings.Contains(g, "["+reason) && strings.Contains(g, fn) {
+				waiting++
+			}
+		}
+		if waiting >= n {
+			return
+		}
+	}
+	t.Errorf("no %d goroutines in %s blocked for %s", n, fn, reason)
 }
 
 // #239 L-01: a device or a machine revoked while it is being admitted
@@ -127,4 +149,68 @@ func TestL01RemovedFromChainWhileAdmitted(t *testing.T) {
 			t.Fatal("removed from the root chain while it was admitted, it stays connected")
 		}
 	}
+}
+
+// #239 L-04: Close does not wait on a connection that is still being
+// admitted: one that has not sent its Hello yet, or one admitted after
+// Close went over the peers.
+func TestL04CloseDuringAdmission(t *testing.T) {
+	// closes runs Close; if it waits on the connection, the connection is
+	// ended from its other side (end) so that the test can.
+	closes := func(s *Server, end func()) bool {
+		done := make(chan struct{})
+		go func() { s.Close(); close(done) }()
+		select {
+		case <-done:
+			return true
+		case <-time.After(5 * time.Second):
+			end()
+			<-done
+			return false
+		}
+	}
+	t.Run("before hello", func(t *testing.T) {
+		s, _, url, _ := setUpTestServer(t)
+		ctx := context.Background()
+		wsURL, _ := transport.WebSocketURL(url, "/v1/connect")
+		ws, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{Subprotocols: []string{"aide.v1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn := transport.NetConnFromWS(ws)
+		defer conn.Close()
+		var ch relayv1.Challenge
+		if err := transport.ReadFrame(conn, &ch); err != nil {
+			t.Fatal(err)
+		}
+		if !closes(s, func() { conn.Close() }) {
+			t.Fatal("Close waits on a connection that has not sent its Hello")
+		}
+	})
+	t.Run("admitted while closing", func(t *testing.T) {
+		s, pub, url, _ := setUpTestServer(t)
+		ctx := context.Background()
+		key, j := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+		res, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: j})
+		if err != nil {
+			t.Fatal(err)
+		}
+		creds := &identityv1.Credentials{RootChain: res.RootChain, Subject: &identityv1.Credentials_DeviceCert{DeviceCert: res.Credential}}
+		conns := make(chan *transport.RelayConn, 1)
+		closed := make(chan bool, 1)
+		s.admitHook = func() {
+			// Close goes over the peers before this one is registered.
+			go func() { closed <- closes(s, func() { (<-conns).Close() }) }()
+			waitBlocked(t, "sync.WaitGroup.Wait", "relay.(*Server).Close", 1)
+		}
+		d := &transport.Dialer{RelayURL: url, Role: relayv1.Role_ROLE_OWNER, Key: key, Credentials: func() *identityv1.Credentials { return creds }}
+		c, err := d.Dial(ctx)
+		if err == nil {
+			defer c.Close()
+		}
+		conns <- c
+		if !<-closed {
+			t.Fatal("Close waits on a connection admitted while it closed")
+		}
+	})
 }

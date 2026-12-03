@@ -368,13 +368,18 @@ func (s *Server) Mount(mux *http.ServeMux) {
 // Admission.
 
 func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
+	// Under s.mu, so that Close, which closes stop before it takes s.mu,
+	// waits for every connection counted (工单 #239 L-04).
+	s.mu.Lock()
 	select {
 	case <-s.stop:
+		s.mu.Unlock()
 		http.Error(w, "the relay is closing", http.StatusServiceUnavailable)
 		return
 	default:
 	}
 	s.serving.Add(1)
+	s.mu.Unlock()
 	defer s.serving.Done()
 	inProcess := r.Context().Value(inProcessKey{}) != nil
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"aide.v1"}})
@@ -383,6 +388,17 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	conn := transport.NetConnFromWS(ws)
 	defer conn.Close()
+	// Close ends a connection still being admitted too, and one registered
+	// after it went over the peers (工单 #239 L-04).
+	served := make(chan struct{})
+	defer close(served)
+	go func() {
+		select {
+		case <-s.stop:
+			conn.Close()
+		case <-served:
+		}
+	}()
 	conn.SetDeadline(time.Now().Add(20 * time.Second))
 	nonce := make([]byte, 32)
 	rand.Read(nonce)
