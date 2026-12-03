@@ -2753,6 +2753,16 @@ func (s *Sessions) prepare(l *live) {
 	s.saveUnsent(l) // what it did not take of these is the next turn's
 	l.mu.Unlock()
 	go s.pump(l, ps)
+	// An interrupt that came after the check above, while the session was
+	// still preparing, had nothing to cancel: it stops the turn now, and
+	// leaves nothing to stop the next start (工单 #239 S-05).
+	l.mu.Lock()
+	f := l.stop
+	l.stop = nil
+	l.mu.Unlock()
+	if f != nil {
+		s.stopTurn(l, ps, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	}
 }
 
 func (s *Sessions) pump(l *live, ps provider.Session) {
