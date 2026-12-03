@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -380,5 +381,37 @@ func TestP02SetModeWhileAgentReportsToolCall(t *testing.T) {
 	}
 	if m := s.(*session).currentMode(); m != "plan" {
 		t.Fatalf("mode after SetMode: %q", m)
+	}
+}
+
+// What the session keeps of each tool call (its input, its output, the
+// gate's decision) is let go once the call finished and the next turn
+// starts: kept for the whole session, a long one with many large outputs
+// grew without bound (工单 #239 P-05).
+func TestP05FinishedToolCallsForgottenNextTurn(t *testing.T) {
+	f := newFixture(t)
+	if err := os.WriteFile(filepath.Join(f.dir, "big.txt"), []byte(strings.Repeat("x", 1<<20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := f.start("read big.txt\nshell echo hi\nsay done", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s)
+	ss := s.(*session)
+	count := func() int {
+		ss.mu.Lock()
+		defer ss.mu.Unlock()
+		return len(ss.known) + len(ss.calls) + len(ss.callSigs) + len(ss.finished) + len(ss.asked) + len(ss.overran)
+	}
+	if n := count(); n == 0 {
+		t.Fatal("no tool call recorded in the first turn")
+	}
+	if err := s.Send(context.Background(), provider.Input{Text: "say again"}); err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s)
+	if n := count(); n != 0 {
+		t.Fatalf("%d entries kept of the earlier turn's finished tool calls", n)
 	}
 }

@@ -1711,6 +1711,18 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.msg.Reset()
 	s.last = ""
 	s.turnCalls, s.turnTool = 0, ""
+	// Calls that finished in earlier turns take no more updates: forget
+	// them, or a long session keeps every input and output (工单 #239 P-05).
+	for id, tc := range s.known {
+		if tc.Status == "completed" || tc.Status == "failed" {
+			delete(s.known, id)
+			delete(s.calls, id)
+			delete(s.callSigs, id)
+			delete(s.finished, id)
+			delete(s.asked, id)
+			delete(s.overran, id)
+		}
+	}
 	s.held = false
 	s.promptSentAt = time.Now()
 	s.firstOutputAt = time.Time{}
