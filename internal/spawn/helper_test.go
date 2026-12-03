@@ -3,7 +3,9 @@
 package spawn
 
 import (
+	"errors"
 	"io"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -153,4 +155,30 @@ func TestHelperLargeRequests(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// A spawn on a helper that died before its reader saw it go fails the
+// request's write: it is ErrHelperGone, so that the caller spawns
+// in-process, not a failed start (工单 #239 P-L05).
+func TestPL05WriteToDeadHelperIsHelperGone(t *testing.T) {
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syscall.Close(fds[1]) // the helper's end: it died
+	f := os.NewFile(uintptr(fds[0]), "helper")
+	fc, err := net.FileConn(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No reader: it has not seen the helper go yet.
+	h := &Helper{c: fc.(*net.UnixConn), dead: make(chan struct{}),
+		pending: map[uint64]chan spawned{}, waiters: map[int]chan syscall.WaitStatus{}, early: map[int]syscall.WaitStatus{}}
+	defer h.c.Close()
+	null, _ := os.Open(os.DevNull)
+	defer null.Close()
+	if _, _, err := h.Start("/usr/bin/true", []string{"true"}, nil, "", null, null, null); !errors.Is(err, ErrHelperGone) {
+		t.Fatalf("Start on a dead helper: %v, want ErrHelperGone", err)
+	}
 }
