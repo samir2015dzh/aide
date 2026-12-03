@@ -603,6 +603,9 @@ func (s *Store) DeleteSession(r *sessionRow) error {
 	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, unsentKey(r.ID)); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, askedKey(r.ID)); err != nil { // 工单 #239 S-L10
+		return err
+	}
 	return tx.Commit()
 }
 
