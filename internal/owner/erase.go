@@ -314,6 +314,8 @@ func (d *Device) eraseProfile(ctx context.Context, id string, o *Owner, eraseID 
 	if again {
 		return nil
 	}
+	d.life.Lock()
+	defer d.life.Unlock()
 	d.mu.Lock()
 	current := id == d.current
 	d.mu.Unlock()
