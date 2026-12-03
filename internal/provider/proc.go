@@ -39,8 +39,9 @@ type Proc struct {
 	errMu   sync.Mutex
 	err     error
 
-	// groupMu orders Stop's kill against releaseGroup: once released (the
-	// agent exited), its group id may be another process's (工单 #239 P-L02).
+	// groupMu orders the kills of Stop and Lines against releaseGroup: once
+	// released (the agent exited), its group id may be another process's
+	// (工单 #239 P-L02).
 	groupMu  sync.Mutex
 	released bool
 
@@ -265,7 +266,11 @@ func (p *Proc) Lines(fn func([]byte)) error {
 		p.scanMu.Lock()
 		p.scanErr = fmt.Errorf("the agent wrote an output line longer than %d MiB", MaxLine>>20)
 		p.scanMu.Unlock()
-		killGroup(p.pid)
+		p.groupMu.Lock() // as in Stop (工单 #239 P-L02)
+		if !p.released {
+			killGroup(p.pid)
+		}
+		p.groupMu.Unlock()
 	}
 	return err
 }
