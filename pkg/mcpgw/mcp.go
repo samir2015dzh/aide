@@ -433,8 +433,8 @@ func (g *Gateway) sweepLimits() {
 			delete(g.keys, id)
 		}
 	}
-	for id, l := range g.connLocks {
-		if !l.TryLock() {
+	for id, m := range g.connLocks {
+		if m.refs > 0 {
 			continue
 		}
 		_, hasKey := g.keys[id]
@@ -442,7 +442,6 @@ func (g *Gateway) sweepLimits() {
 		if !hasKey && !hasPeer {
 			delete(g.connLocks, id)
 		}
-		l.Unlock()
 	}
 	g.mu.Unlock()
 }

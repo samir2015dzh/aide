@@ -650,7 +650,8 @@ type Vault interface {
 | Owner disconnects in the hosted console ("Connected Apps"), approved or not | same as the first row |
 | Owner dismisses the approval sheet | the request expires; it is sent again the next time the app is used |
 | Owner renews or changes access in the app | `UpdateClient` re-signs at version+1; the gateway adopts it via `GetLatestGrant`; tokens keep working |
-| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection |
+| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection. An app that never asks again: the sweep ends the connection (工单 #239 G-01) |
+| No refresh token works any more (unused for 30 days, or revoked) | the sweep ends the connection, so that it no longer counts against the owner's 10 (工单 #239 G-01) |
 | Not approved, and unused for a day | `expired`, as in §5.7 |
 | Not approved, and 10 newer ones waiting | `revoked`, as in §5.7 |
 | Owner reset (`ForgetOwner`) | all of the owner's connections end |
@@ -735,6 +736,15 @@ itself; the gateway's side is settled by the code and that test.
   `state`, `iss`) and don't compare its base with the registered
   `redirect_uri`; the token request still sends the registered one, which
   is what the gateway checks.
+- Per-address limits (the 10 registrations an hour, and the client
+  metadata documents not seen before) count the peer's address. Behind a
+  proxy that is the proxy's, so every caller shares one count. Name the
+  proxy with `--trusted-proxy` (addresses or CIDR prefixes, comma-separated;
+  or `AIDE_RELAY_TRUSTED_PROXIES`), and from it they count the caller it
+  names in `X-Forwarded-For`: the last address there that is not a trusted
+  proxy, so what a caller wrote in the header itself counts for nothing
+  (工单 #239 G-L06). Off by default; name only a proxy that adds the
+  caller's address to the header, since a trusted peer's header is believed.
 
 ## 14. Testing
 
