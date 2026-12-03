@@ -288,6 +288,9 @@ type live struct {
 	// unsentSaved: the store keeps messages of pending or followUps
 	// (saveUnsent).
 	unsentSaved bool
+	// rollback, while a Rollback resets the worktree, is closed when it is
+	// done (工单 #239 S-07).
+	rollback chan struct{}
 	// questions the agent waits on, oldest first.
 	questions    []*question
 	questionSeq  int
@@ -1071,8 +1074,11 @@ func (s *Sessions) holdSend(ctx context.Context, key string) (func(), error) {
 func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error) {
 	for {
 		l.mu.Lock()
-		if l.warming && l.warmDone != nil {
+		if l.warming && l.warmDone != nil || l.rollback != nil {
 			wait := l.warmDone
+			if l.rollback != nil { // its worktree is being reset (工单 #239 S-07)
+				wait = l.rollback
+			}
 			l.mu.Unlock()
 			select {
 			case <-wait:
@@ -1216,7 +1222,7 @@ func (s *Sessions) emitUser(l *live, m message) {
 func (s *Sessions) startAsked(l *live) {
 	l.mu.Lock()
 	st := l.row.Status
-	if len(l.asked) == 0 || (st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED) {
+	if len(l.asked) == 0 || (st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED) || l.rollback != nil {
 		l.mu.Unlock()
 		return
 	}
@@ -1496,6 +1502,10 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s is warming its prompt cache; wait a moment", id))
 	}
+	if l.rollback != nil {
+		l.mu.Unlock()
+		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s is being rolled back; wait a moment", id))
+	}
 	if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s has a turn in progress (%s); interrupt it first", id, phaseOf(st)))
@@ -1708,8 +1718,11 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		return nil, err
 	}
 	kept := s.turnEnd(id, turn)
-	// Held throughout, so no turn starts while the worktree is reset.
 	l.mu.Lock()
+	if l.rollback != nil {
+		l.mu.Unlock()
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is being rolled back already", id)
+	}
 	if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s has a turn in progress (%s); interrupt it first", id, phaseOf(st)))
@@ -1726,26 +1739,41 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		}
 		return nil, cerr(connect.CodeInvalidArgument, "session %s has %d turns: roll back to a turn from 0 to %d", id, last, last-1)
 	}
-	commit, err := s.turnSnapshot(id, l.row.BaseCommit, turn)
-	if err != nil {
+	// No turn starts while the worktree is reset (take waits for it), and
+	// the session's lock is not held over git (工单 #239 S-07).
+	rolled := make(chan struct{})
+	l.rollback = rolled
+	base := l.row.BaseCommit
+	l.mu.Unlock()
+	defer close(rolled)
+	unmark := func() {
+		l.mu.Lock()
+		l.rollback = nil
 		l.mu.Unlock()
+	}
+	commit, err := s.turnSnapshot(id, base, turn)
+	if err != nil {
+		unmark()
 		return nil, err
 	}
 	if !s.ws.Exists(id) {
 		if err := s.ws.Restore(ctx, proj.Path, id); err != nil {
-			l.mu.Unlock()
+			unmark()
 			return nil, fmt.Errorf("restore the worktree: %w", err)
 		}
 	}
 	was, err := s.ws.Reset(ctx, proj.Path, id, commit)
 	if err != nil {
-		l.mu.Unlock()
+		unmark()
 		return nil, fmt.Errorf("roll back the worktree: %w", err)
 	}
 	if err := s.ws.DropCheckpointsAfter(ctx, proj.Path, id, turn); err != nil {
 		s.log.Warn("drop checkpoints after rollback failed", "session", id, "turn", turn, "err", err)
 	}
-	if st, err := diffStat(ctx, proj.Path, l.row.BaseCommit, commit); err == nil {
+	st, stErr := diffStat(ctx, proj.Path, base, commit)
+	l.mu.Lock()
+	l.rollback = nil
+	if stErr == nil {
 		l.row.Progress.DiffStat = st
 	}
 	ps := l.sess
