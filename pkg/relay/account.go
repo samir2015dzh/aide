@@ -360,6 +360,10 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	// Until the login is kept: a new password set meanwhile signs it out
+	// too (工单 #239 L-L02).
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	key, acct, err := s.checkPassword(t, req.Account, req.Password)
 	if err != nil {
 		if errors.Is(err, ErrWrongPassword) {
@@ -380,13 +384,12 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 // with them first (convertOld).
 //
 // It also keeps the account's lock: refused while locked, a wrong password
-// counted, a right one clearing the count. Under setupMu, so that guesses
-// in flight together, which all passed their caller's check of the lock,
-// are compared one by one and no more than lockAfter of them before it
-// locks (工单 #239 L-02).
+// counted, a right one clearing the count. The caller holds setupMu, so
+// that guesses in flight together, which all passed their caller's check
+// of the lock, are compared one by one and no more than lockAfter of them
+// before it locks (工单 #239 L-02); it keeps holding it until what it
+// signs with the key is kept (L-L02).
 func (s *Server) checkPassword(t *tenant, account, password string) (key *identity.SoftwareKey, acct *relayv1.Account, err error) {
-	s.setupMu.Lock()
-	defer s.setupMu.Unlock()
 	now := time.Now()
 	if d := s.logins.locked(now); d > 0 {
 		return nil, nil, errf(connect.CodeResourceExhausted, fmt.Sprintf("too many wrong passwords; try again in %d minutes", int(d.Minutes())+1))
@@ -612,6 +615,9 @@ func (s *Server) IssueGrant(account, password string, clientKey []byte, label, c
 	if err != nil {
 		return nil, nil, err
 	}
+	// Until the login is kept (LogIn).
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	key, acct, err := s.checkPassword(t, account, password)
 	if err != nil {
 		if errors.Is(err, ErrWrongPassword) {
@@ -820,14 +826,14 @@ func (o *ownerControl) SetLogin(ctx context.Context, req *relayv1.SetLoginReques
 		}
 		name = old.GetAccount()
 	}
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	if _, _, err := s.checkPassword(t, name, req.CurrentPassword); err != nil {
 		if errors.Is(err, ErrWrongPassword) {
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the current password is wrong"))
 		}
 		return nil, err
 	}
-	s.setupMu.Lock()
-	defer s.setupMu.Unlock()
 	acct, err := s.sqlite.Account()
 	if err != nil {
 		return nil, err

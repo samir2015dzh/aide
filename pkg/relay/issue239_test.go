@@ -87,8 +87,8 @@ func runAside(fn string, f func()) <-chan struct{} {
 }
 
 // midCall is the store with, once armed, mid run in the middle of its
-// next Grants or PushTargets call: after the read, before the caller has
-// what it read.
+// next Grants, PushTargets or PutGrant call: after the read or write,
+// before the caller has its result.
 type midCall struct {
 	*Store
 	armed atomic.Bool
@@ -105,6 +105,12 @@ func (m *midCall) Grants(ownerID string) ([]*identityv1.Signed, error) {
 	gs, err := m.Store.Grants(ownerID)
 	m.during()
 	return gs, err
+}
+
+func (m *midCall) PutGrant(ownerID string, g *identityv1.Grant, sg *identityv1.Signed) error {
+	err := m.Store.PutGrant(ownerID, g, sg)
+	m.during()
+	return err
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
@@ -282,6 +288,7 @@ func TestL04CloseDuringAdmission(t *testing.T) {
 // LogIn and the same in IssueGrant and SetLogin.
 func TestL02ConcurrentGuessesLock(t *testing.T) {
 	const guesses = 18
+	entry := map[string]string{"LogIn": "relay.(*publicService).LogIn", "IssueGrant": "relay.(*Server).IssueGrant", "SetLogin": "relay.(*ownerControl).SetLogin"}
 	for name, guess := range map[string]func(s *Server, set *relayv1.LogInResponse) error{
 		"LogIn": func(s *Server, _ *relayv1.LogInResponse) error {
 			_, j := joiner(relayv1.JoinKind_JOIN_KIND_AGENT)
@@ -308,7 +315,7 @@ func TestL02ConcurrentGuessesLock(t *testing.T) {
 			for range guesses {
 				go func() { errs <- guess(s, set) }()
 			}
-			waitBlocked(t, "sync.Mutex.Lock", "relay.(*Server).checkPassword", guesses)
+			waitBlocked(t, "sync.Mutex.Lock", entry[name], guesses)
 			s.setupMu.Unlock()
 			compared := 0
 			for range guesses {
@@ -469,5 +476,38 @@ func TestLL01PushTargetsNotPutOutOfOrder(t *testing.T) {
 	}
 	if len(last.GetTargets()) != 1 {
 		t.Fatalf("the machine is left with %d push targets, not the device that registered", len(last.GetTargets()))
+	}
+}
+
+// #239 L-L02: a login whose password was checked before a new password
+// was set, and kept after, is signed out by it too (an agent's, here; a
+// device's and IssueGrant's the same).
+func TestLL02LogInDuringNewPassword(t *testing.T) {
+	s, _, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var changed <-chan struct{}
+	// Once the agent's grant is kept, before its login is: a new password.
+	mc.mid = func() {
+		changed = runAside("relay.(*ownerControl).SetLogin", func() {
+			octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER})
+			if _, err := (&ownerControl{s: s}).SetLogin(octx, &relayv1.SetLoginRequest{CurrentPassword: "correct horse", NewPassword: "a new password"}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	_, aj := joiner(relayv1.JoinKind_JOIN_KIND_AGENT)
+	res, err := (&publicService{s: s}).LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: aj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-changed
+	g := &identityv1.Grant{}
+	identity.Unverified(res.Credential, g)
+	if rev, _ := s.store.Revocations(set.OwnerId); !setOf(rev.RevokedGrantIds)[g.GrantId] {
+		t.Fatal("an agent logged in with the old password is not signed out by the new one")
 	}
 }
