@@ -471,6 +471,26 @@ func (b *SQLBackend) RevokeTokens(ctx context.Context, connectionID, familyID st
 	return err
 }
 
+// tokenlessConnections lists the live connections made before madeBefore
+// that hold no refresh token working at now (工单 #239 G-01).
+func (b *SQLBackend) tokenlessConnections(ctx context.Context, madeBefore, now time.Time) ([]string, error) {
+	rows, err := b.DB.QueryContext(ctx, b.q(`SELECT id FROM mcp_connections c WHERE state=? AND created_at < ? AND NOT EXISTS (
+SELECT 1 FROM mcp_tokens t WHERE t.connection_id=c.id AND t.kind=? AND t.revoked_at=0 AND t.expires_at > ?)`), StateActive, ms(madeBefore), KindRefresh, ms(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (b *SQLBackend) Sweep(ctx context.Context, now time.Time) error {
 	n := ms(now)
 	for _, stmt := range []struct {
@@ -482,10 +502,14 @@ func (b *SQLBackend) Sweep(ctx context.Context, now time.Time) error {
 		{`DELETE FROM mcp_tokens WHERE expires_at < ?`, []any{n}},
 		// Ended connections are kept a while for the owner's list.
 		{`DELETE FROM mcp_connections WHERE ended_at > 0 AND ended_at < ?`, []any{n - int64(30*24*time.Hour/time.Millisecond)}},
-		// Registered clients never used for a connection.
-		{`DELETE FROM mcp_clients WHERE source='dcr' AND ((last_used=0 AND created_at < ?) OR (last_used > 0 AND last_used < ?))
+		// Registered clients and fetched metadata documents never used for a
+		// connection (工单 #239 G-06).
+		{`DELETE FROM mcp_clients WHERE source IN ('dcr', 'cimd') AND ((last_used=0 AND created_at < ?) OR (last_used > 0 AND last_used < ?))
 AND client_id NOT IN (SELECT client_id FROM mcp_connections)`,
 			[]any{n - int64(7*24*time.Hour/time.Millisecond), n - int64(90*24*time.Hour/time.Millisecond)}},
+		// Inboxes of connections that ended: an in-flight call may have made
+		// one again after the end deleted it (工单 #239 G-L03).
+		{`DELETE FROM mcp_inboxes WHERE connection_id NOT IN (SELECT id FROM mcp_connections WHERE state=?)`, []any{StateActive}},
 		{`DELETE FROM mcp_wake_problems WHERE code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at < ?)`, []any{n}},
 		{`DELETE FROM mcp_wake_requests WHERE code_hash IN (SELECT code_hash FROM mcp_wake_links WHERE expires_at < ?)`, []any{n}},
 		{`DELETE FROM mcp_wake_links WHERE expires_at < ?`, []any{n}},

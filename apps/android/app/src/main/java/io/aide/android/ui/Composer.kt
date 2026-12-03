@@ -98,6 +98,7 @@ import io.aide.android.model.SentPictures
 import io.aide.android.model.admitAttachments
 import io.aide.android.model.attachKind
 import io.aide.android.model.attachmentNote
+import io.aide.android.model.attachmentNotes
 import io.aide.android.model.kindWord
 import io.aide.android.model.longPasteIn
 import io.aide.android.model.pastedAsText
@@ -289,6 +290,8 @@ fun Composer(
     actions: (@Composable () -> Unit)? = null,
     telemetry: (@Composable () -> Unit)? = null,
     attach: Attachments? = null,
+    /** Whether the agent takes images (AgentCapabilities.images): one that does not gets each as a file, said under the box before it is sent (工单 #240). */
+    images: Boolean = true,
     commands: List<SlashCommand> = emptyList(),
     mentions: (@Composable () -> Unit)? = null,
 ) {
@@ -380,7 +383,7 @@ fun Composer(
                         val asText = d.pasted?.takeIf { pastedAsText(it) }?.let { words ->
                             { attach.remove(d); onChange(withPasted(value, words)); runCatching { focus.requestFocus() }; Unit }
                         }
-                        FileChip(d, asText) { attach.remove(d) }
+                        FileChip(d, asText, images) { attach.remove(d) }
                     }
                 }
             }
@@ -435,7 +438,9 @@ fun Composer(
         }
         // Under the box: what became of the last message on the left, live usage telemetry on the right.
         val refused = attach?.refused.orEmpty()
-        val hasStatus = refused.isNotEmpty() || hint.isNotEmpty() || state !is ComposerState.Idle
+        // How the agent will get what is attached, when that is not what the owner might think (工单 #240).
+        val notes = if (state is ComposerState.Idle) attachmentNotes(files.map { it.pending }, images) else emptyList()
+        val hasStatus = refused.isNotEmpty() || hint.isNotEmpty() || notes.isNotEmpty() || state !is ComposerState.Idle
         if (hasStatus || telemetry != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasStatus) {
@@ -443,6 +448,7 @@ fun Composer(
                         when {
                             refused.isNotEmpty() -> StateLine(refused.joinToString("\n"), Warning)
                             hint.isNotEmpty() -> StateLine(hint, aide.faint)
+                            notes.isNotEmpty() -> StateLine(notes.joinToString("\n"), aide.faint)
                             state == ComposerState.Sending -> StateLine(t("Sending…", "正在发送…"), aide.faint)
                             state is ComposerState.Done -> StateLine(state.text, Positive)
                             state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -474,7 +480,7 @@ private val MicIcon: ImageVector = ImageVector.Builder("Mic", 24.dp, 24.dp, 24f,
  * "Insert as text" when asText is given); × takes it off.
  */
 @Composable
-private fun FileChip(d: Draft, asText: (() -> Unit)?, remove: () -> Unit) {
+private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: () -> Unit) {
     Box(Modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
         if (d.thumb != null) Image(d.thumb, d.name, Modifier.size(52.dp), contentScale = ContentScale.Crop)
         else Column(Modifier.widthIn(max = 200.dp).padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)) {
@@ -493,7 +499,7 @@ private fun FileChip(d: Draft, asText: (() -> Unit)?, remove: () -> Unit) {
                 Text("${kindWord(d.kind)} · ${sizeText(d.bytes.size.toLong())}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
             }
         }
-        attachmentNote(d.pending).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
+        attachmentNote(d.pending, images).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
         Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)).pressable(remove), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
         }

@@ -30,6 +30,11 @@ import (
 type Device struct {
 	cfg Config
 
+	// life: one stop-and-start of the profile that runs at a time, so that
+	// one starting while another waits for the stop does not leave a Run
+	// nothing stops (工单 #239 O-05).
+	life sync.Mutex
+
 	mu       sync.Mutex
 	profiles map[string]*Owner
 	current  string
@@ -192,13 +197,17 @@ func (d *Device) owner() *Owner {
 // Run runs the current profile, and the one that becomes current after it,
 // until ctx ends.
 func (d *Device) Run(ctx context.Context) {
+	d.life.Lock()
 	d.stop()
 	d.mu.Lock()
 	d.runCtx = ctx
 	d.startLocked()
 	d.mu.Unlock()
+	d.life.Unlock()
 	d.PathChanged()
 	<-ctx.Done()
+	d.life.Lock()
+	defer d.life.Unlock()
 	d.mu.Lock()
 	same := d.runCtx == ctx
 	if same {
@@ -219,6 +228,9 @@ func (d *Device) startLocked() {
 	ctx, cancel := context.WithCancel(d.runCtx)
 	done := make(chan struct{})
 	o := d.profiles[d.current]
+	o.mu.Lock()
+	o.stopped = false // it connects again, from now (工单 #239 O-03)
+	o.mu.Unlock()
 	go func() {
 		defer close(done)
 		o.Run(ctx)
@@ -226,7 +238,8 @@ func (d *Device) startLocked() {
 	d.stopRun, d.runDone = cancel, done
 }
 
-// stop stops the profile that runs, and waits until it did.
+// stop stops the profile that runs, and waits until it did. Callers hold
+// d.life.
 func (d *Device) stop() {
 	d.mu.Lock()
 	cancel, done := d.stopRun, d.runDone
@@ -309,6 +322,8 @@ func localAddresses() string {
 
 // restart runs the current profile again, as it now is (signed in or out).
 func (d *Device) restart() {
+	d.life.Lock()
+	defer d.life.Unlock()
 	d.stop()
 	d.mu.Lock()
 	d.startLocked()
@@ -317,6 +332,8 @@ func (d *Device) restart() {
 
 // switchTo makes the profile id current.
 func (d *Device) switchTo(id string) error {
+	d.life.Lock()
+	defer d.life.Unlock()
 	d.mu.Lock()
 	same := id == d.current
 	d.mu.Unlock()
@@ -400,8 +417,14 @@ func (d *Device) Leave(ctx context.Context) error {
 	if !o.Initialized() {
 		return o.Leave(ctx)
 	}
+	d.life.Lock()
+	defer d.life.Unlock()
 	d.stop()
-	defer d.restart()
+	defer func() {
+		d.mu.Lock()
+		d.startLocked()
+		d.mu.Unlock()
+	}()
 	return o.Leave(ctx)
 }
 

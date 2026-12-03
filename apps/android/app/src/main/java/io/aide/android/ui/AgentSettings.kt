@@ -222,6 +222,11 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                 }
             }
         }
+        // The account it runs with, and switching it (工单 #238), as on its machine's list.
+        if (b.client == null && a.available && a.capabilities?.loginInAide == true) {
+            SectionHeader(t("Signed-in account", "登录账号"))
+            Column(Modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 11.dp)) { SignedInAccount(model, liveMachine, a) }
+        }
         AgentDefaultsCard(model, m.machineId, a, liveMachine.online)
         QuotaWarmupCard(model, m.machineId, a, liveMachine.online)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).aideCard()) {

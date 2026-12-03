@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/samir2015dzh/aide/internal/provider"
@@ -81,6 +82,17 @@ type UsageReader struct {
 	keyFn oscryptKeyFunc
 	// Log is where renew outcomes go (never a token); nil: slog default.
 	Log *slog.Logger
+
+	// unsaved is a renewed token its source did not take (withUnsaved).
+	unsavedMu sync.Mutex
+	unsaved   *unsavedToken
+}
+
+// unsavedToken is a renewed token whose write-back failed, and the refresh
+// token spent on it, which its source still holds.
+type unsavedToken struct {
+	tok   oauthToken
+	spent string
 }
 
 func (r *UsageReader) now() time.Time {
@@ -134,10 +146,16 @@ func (r *UsageReader) Read(ctx context.Context) Usage {
 	if reason != "" {
 		return Usage{Unavailable: reason, FetchedAt: now}
 	}
+	tok = r.withUnsaved(tok)
 	var renew, renewDetail string
 	if r.AutoRenew && r.needsRenew(tok) {
 		newTok, err := r.renew(ctx, tok)
-		if err != nil {
+		if err != nil && newTok.access != "" {
+			// Renewed, but its source did not take it: kept (withUnsaved).
+			tok, renew, renewDetail = newTok, "renewed", "renew: "+redactErr(err)
+			r.log().Warn("Claude usage: renewed the access token but could not save it; it is kept, and saved at a later reading",
+				"err", redactErr(err))
+		} else if err != nil {
 			renew, renewDetail = "renew_failed", "renew: "+redactErr(err)
 			r.log().Warn("Claude usage: could not renew the access token; the owner may need to sign in to Claude Desktop again",
 				"err", redactErr(err))
@@ -296,7 +314,10 @@ func (r *UsageReader) tokenURL() string {
 }
 
 // renew exchanges the refresh token for a new access token and writes the
-// new tokens back to their source, confirming the write.
+// new tokens back to their source, confirming the write. When the write
+// fails it returns the new token with the error, and keeps it
+// (withUnsaved): the token endpoint may have voided the refresh token it
+// spent, the one the source still holds (工单 #239 P-04).
 func (r *UsageReader) renew(ctx context.Context, t oauthToken) (oauthToken, error) {
 	reqBody, _ := json.Marshal(map[string]string{
 		"grant_type":    "refresh_token",
@@ -337,13 +358,47 @@ func (r *UsageReader) renew(ctx context.Context, t oauthToken) (oauthToken, erro
 	if tr.ExpiresIn > 0 {
 		expiresAt = r.now().Add(time.Duration(tr.ExpiresIn) * time.Second)
 	}
+	spent := t.refresh
+	t.access, t.refresh, t.expiresAt = tr.AccessToken, newRefresh, expiresAt
 	if t.src != nil {
-		if err := t.src.write(tr.AccessToken, newRefresh, expiresAt); err != nil {
-			return oauthToken{}, fmt.Errorf("write-back: %w", err)
+		if err := t.src.write(t.access, t.refresh, t.expiresAt); err != nil {
+			r.keepUnsaved(t, spent)
+			return t, fmt.Errorf("write-back: %w", err)
 		}
 	}
-	t.access, t.refresh, t.expiresAt = tr.AccessToken, newRefresh, expiresAt
 	return t, nil
+}
+
+// keepUnsaved keeps t, renewed with spent, whose write-back failed.
+func (r *UsageReader) keepUnsaved(t oauthToken, spent string) {
+	r.unsavedMu.Lock()
+	defer r.unsavedMu.Unlock()
+	if u := r.unsaved; u != nil && u.tok.refresh == spent {
+		spent = u.spent // t renewed one not saved either: the source holds the one before
+	}
+	r.unsaved = &unsavedToken{tok: t, spent: spent}
+}
+
+// withUnsaved is tok, or, while tok's source still holds the refresh token
+// spent on it, the renewed token kept by keepUnsaved, its write-back tried
+// again.
+func (r *UsageReader) withUnsaved(tok oauthToken) oauthToken {
+	r.unsavedMu.Lock()
+	defer r.unsavedMu.Unlock()
+	u := r.unsaved
+	if u == nil {
+		return tok
+	}
+	if tok.refresh != u.spent { // the source moved on (renewed elsewhere, signed in again)
+		r.unsaved = nil
+		return tok
+	}
+	held := u.tok
+	held.src = tok.src
+	if held.src == nil || held.src.write(held.access, held.refresh, held.expiresAt) == nil {
+		r.unsaved = nil
+	}
+	return held
 }
 
 // redactErr keeps a logged error from carrying anything but an error's

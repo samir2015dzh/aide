@@ -41,6 +41,9 @@
 .sheet .erase-spin{width:11px;height:11px;border-radius:50%;border:2px solid var(--fill2);border-top-color:var(--l1);animation:wk-spin .8s linear infinite}
 /* New Session (sheets/NewSession.tsx). */
 .sheet .ns-prompt{height:auto;min-height:96px;padding:7px 9px;line-height:1.5;resize:vertical}
+.sheet .ns-attach{display:flex;align-items:center;gap:10px;margin-top:8px}
+.sheet .ns-attach .btn{display:inline-flex;align-items:center;gap:6px}
+.sheet .composer-files{margin-top:8px;padding:0}
 .sheet .contacts{display:flex;flex-direction:column;gap:4px;margin:8px 0;max-height:320px;overflow:auto}
 .sheet .contact-group{display:flex;flex-direction:column;gap:2px}
 .sheet .contact-gh{display:flex;align-items:center;gap:6px;padding:6px 8px 2px;font-size:12px;color:var(--l2)}

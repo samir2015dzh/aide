@@ -532,6 +532,9 @@ func (a *app) printEvent(w io.Writer, e *sessionv1.SessionEvent) {
 	case *sessionv1.SessionEvent_MessageReceived:
 		m := k.MessageReceived
 		fmt.Fprintf(w, "✉ from %s (%s, %s): %s\n", firstNonEmpty(m.FromName, m.From), m.MessageId, deliveredText(m.Delivered), oneLine(m.Text, 200))
+		for _, f := range m.Attachments {
+			fmt.Fprintf(w, "  attached: %s (%s, %d bytes)\n", f.Name, f.MediaType, f.Size)
+		}
 	case *sessionv1.SessionEvent_MessageSent:
 		m := k.MessageSent
 		fmt.Fprintf(w, "✉ to %s (%s): %s\n", firstNonEmpty(m.ToName, m.To), m.MessageId, oneLine(m.Text, 200))

@@ -27,6 +27,17 @@ import (
 // this long. A variable for tests.
 var verifyWithin = 10 * time.Minute
 
+// A pending update's version notes in the state when it was last seen
+// running: as it starts, then every seenEvery while it waits to connect (a
+// variable for tests). A start more than offAfter after that, or before
+// it, followed a time the computer was off or a jump of its clock, which
+// does not count against the version: services restart a version that
+// fails within a minute (the Windows supervisor's longest wait), systemd
+// and launchd sooner (工单 #239 I-L03).
+var seenEvery = time.Minute
+
+const offAfter = 3 * time.Minute
+
 // Starting is for aided's service as it starts, before anything that could
 // fail: it notes the first start of a pending update's version, and when
 // that was verifyWithin ago, undoes the update and returns true. A version
@@ -34,13 +45,20 @@ var verifyWithin = 10 * time.Minute
 // after that.
 func Starting(dataDir, current string, log *slog.Logger) bool {
 	s := Load(dataDir)
+	now := time.Now().Round(0)
 	switch {
 	case s.Pending && s.To != current: // updated or installed since by other means
 		Edit(dataDir, func(s *State) { s.Pending = false })
 	case s.Pending && s.Started.IsZero():
-		Edit(dataDir, func(s *State) { s.Started = time.Now() })
-	case s.Pending && time.Since(s.Started) >= verifyWithin:
-		return rollBack(dataDir, s, log)
+		Edit(dataDir, func(s *State) { s.Started, s.Seen = now, now })
+	case s.Pending:
+		if gap := now.Sub(s.Seen); !s.Seen.IsZero() && (gap < 0 || gap > offAfter) {
+			s.Started = s.Started.Add(gap)
+		}
+		if now.Sub(s.Started) >= verifyWithin {
+			return rollBack(dataDir, s, log)
+		}
+		Edit(dataDir, func(st *State) { st.Started, st.Seen = s.Started, now })
 	}
 	if s.Failed != "" && !newer(s.Failed, current) {
 		Edit(dataDir, func(s *State) { s.Failed = "" })
@@ -59,8 +77,11 @@ func Confirm(ctx context.Context, dataDir, current string, connected func() bool
 	if s.Started.IsZero() {
 		s.Started = time.Now()
 	}
-	deadline := time.After(time.Until(s.Started.Add(verifyWithin)))
-	tick := time.NewTicker(min(time.Second, verifyWithin/20))
+	began := time.Now()
+	ran := began.Round(0).Sub(s.Started)
+	seen := began
+	deadline := time.After(verifyWithin - ran)
+	tick := time.NewTicker(min(time.Second, verifyWithin/20, seenEvery))
 	defer tick.Stop()
 	for !connected() {
 		select {
@@ -69,6 +90,16 @@ func Confirm(ctx context.Context, dataDir, current string, connected func() bool
 		case <-deadline:
 			return rollBack(dataDir, s, log)
 		case <-tick.C:
+		}
+		if now := time.Now(); now.Sub(seen) >= seenEvery {
+			seen = now
+			// Started as the monotonic clock has it, should the
+			// wall clock have jumped since.
+			Edit(dataDir, func(st *State) {
+				if st.Pending && st.To == current {
+					st.Started, st.Seen = now.Round(0).Add(-ran-now.Sub(began)), now.Round(0)
+				}
+			})
 		}
 	}
 	Edit(dataDir, func(s *State) { s.Pending = false })

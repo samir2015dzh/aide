@@ -1,6 +1,8 @@
 package owner
 
 import (
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,5 +91,37 @@ func TestLiveness(t *testing.T) {
 	dev2.owner().rep.liveness([]*localv1.Machine{m})
 	if len(m.LostSpans) != 2 || m.LostSpans[1].To != nil || !m.HeardAt.AsTime().Equal(t0) {
 		t.Fatalf("after a restart: both spans, the second open; heard as the relay last saw it: %v", m)
+	}
+}
+
+// #239 O-L07: a machine's heartbeat is timed by the wall clock, which goes
+// on while the computer sleeps, as the relay's last seen is: a time with
+// the monotonic reading (stopped during sleep on Linux and macOS) would
+// find a machine lost up to LostAfter late after a wake.
+func TestOL07HeartbeatIsWallClock(t *testing.T) {
+	dev, err := Open(Config{DataDir: t.TempDir(), Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(dev.Close)
+	r := dev.owner().rep
+	s := testSources(r)
+	defer s.cancel()
+	f := &feed{name: "this mac", local: true, online: true, ready: true}
+	r.mu.Lock()
+	s.feeds["m_1"] = f
+	r.mu.Unlock()
+	go r.keepLiveness(s)
+	var heard time.Time
+	if !eventually(5*time.Second, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		heard = f.heardAt
+		return !heard.IsZero()
+	}) {
+		t.Fatal("not heard from")
+	}
+	if strings.Contains(heard.String(), " m=") {
+		t.Fatalf("heard at %v: with the monotonic clock, which stops while the computer sleeps", heard)
 	}
 }

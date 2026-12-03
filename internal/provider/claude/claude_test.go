@@ -3,6 +3,7 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -712,5 +713,155 @@ func TestEphemeralArgs(t *testing.T) {
 	}
 	if args := strings.Join(Args(provider.StartSpec{}), " "); strings.Contains(args, "--no-session-persistence") || strings.Contains(args, "--strict-mcp-config") {
 		t.Fatal(args)
+	}
+}
+
+// Start ends with its context when Claude does not read stdin and the
+// first prompt is larger than the pipe holds: it wrote the prompt
+// regardless of ctx and blocked for good (工单 #239 P-01).
+func TestP01StartEndsWithContextWhileWriteStuck(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 1000\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	type result struct {
+		s   provider.Session
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := (&Provider{Binary: bin}).Start(ctx, provider.StartSpec{WorkDir: dir, Prompt: strings.Repeat("x", 1<<20), Env: os.Environ()})
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err == nil {
+			r.s.Close()
+			t.Fatal("Start succeeded with its context ended")
+		}
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("Start: %v, want the context's error", r.err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Start did not end with its context")
+	}
+}
+
+// A message steered into a turn whose first request then fails still runs
+// in that turn: Claude Code goes on to it after the error result (as
+// 2.1.335 does with an unknown model), so the turn ends with its result.
+// The error result used to end the turn as if the message were dropped,
+// and the message's own result came as a turn of its own after it, with
+// every later steered message let through (工单 #239 P-L01).
+func TestPL01SteeredMessageAfterErrorResult(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	replay := func(text string) string {
+		return `echo '{"type":"user","message":{"role":"user","content":"` + text + `"},"isReplay":true}'` + "\n"
+	}
+	script := "#!/bin/sh\nread init\nread prompt\n" + replay("hi") +
+		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"first"}]}}'` + "\n" +
+		"read steer\n" +
+		`echo '{"type":"result","subtype":"success","is_error":true,"result":"API Error: 500","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n" +
+		replay("more") +
+		`echo '{"type":"result","subtype":"success","result":"second","usage":{"input_tokens":3,"output_tokens":2}}'` + "\nsleep 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var turns []provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventAgentMessage && e.Text == "first" {
+			if err := s.Steer(context.Background(), provider.Input{Text: "more"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if e.Kind == provider.EventTurnCompleted {
+			turns = append(turns, e)
+		}
+	}
+	if len(turns) != 1 || turns[0].Text != "second" || turns[0].IsError || turns[0].Usage.InputTokens != 4 {
+		t.Fatalf("turns: %+v", turns)
+	}
+}
+
+// Events of an agent that ended while its events were not read yet all
+// reach the reader, the turn's result last: once the process ended, an
+// event that did not fit the channel was dropped (工单 #239 P-L03).
+func TestPL03EventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"user","message":{"role":"user","content":"hi"},"isReplay":true}'` + "\n" +
+		`i=0; while [ $i -lt 400 ]; do echo '{"type":"assistant","message":{"content":[{"type":"text","text":"line"}]}}'; i=$((i+1)); done` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"done","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the agent did not end")
+	}
+	var msgs int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventAgentMessage {
+			msgs++
+		}
+		last = e
+	}
+	if msgs != 400 || last.Kind != provider.EventTurnCompleted || last.Text != "done" {
+		t.Fatalf("%d messages, last event %+v", msgs, last)
+	}
+}
+
+// All of an ended agent's output reaches a reader that falls behind for
+// longer than the drain after the exit: what it wrote last was still in
+// the pipe, not read while the events channel was full, when the pipe was
+// closed (工单 #239, found with P-L03).
+func TestPL03OutputKeptWhileReaderBehindPastDrain(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	text := strings.Repeat("x", 1000)
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"user","message":{"role":"user","content":"hi"},"isReplay":true}'` + "\n" +
+		`i=0; while [ $i -lt 300 ]; do echo '{"type":"assistant","message":{"content":[{"type":"text","text":"` + text + `"}]}}'; i=$((i+1)); done` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"done","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	time.Sleep(4 * time.Second) // the reader is behind: the agent ends meanwhile, and more than the drain passes
+	var msgs int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventAgentMessage {
+			msgs++
+		}
+		last = e
+	}
+	if msgs != 300 || last.Kind != provider.EventTurnCompleted || last.Text != "done" {
+		t.Fatalf("%d messages, last event %v", msgs, last.Kind)
 	}
 }

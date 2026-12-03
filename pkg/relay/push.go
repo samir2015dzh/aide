@@ -148,6 +148,8 @@ func (s *Server) pushTargets(t *tenant) map[string]*relayv1.PushTarget {
 }
 
 func (s *Server) broadcastPushTargets(t *tenant) {
+	t.sendMu.Lock()
+	defer t.sendMu.Unlock()
 	list := &relayv1.PushTargets{}
 	for _, pt := range s.pushTargets(t) {
 		list.Targets = append(list.Targets, pt)

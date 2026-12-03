@@ -9,6 +9,7 @@ import io.aide.android.model.MAX_ATTACHMENTS
 import io.aide.android.model.PendingFile
 import io.aide.android.model.attachKind
 import io.aide.android.model.attachmentNote
+import io.aide.android.model.attachmentNotes
 import io.aide.android.model.sessionsByProject
 import io.aide.android.model.sizeText
 import io.aide.android.ui.Attachments
@@ -38,6 +39,11 @@ class BatchITest {
         assertEquals(AttachKind.FILE, attachKind(PendingFile("build.tar.gz", "application/gzip", 1)))
         assertTrue(attachmentNote(PendingFile("big.jpg", "image/jpeg", 4L shl 20)).contains("3.5 MB"))
         assertEquals("", attachmentNote(PendingFile("a.txt", "text/plain", 1)))
+        // 工单 #240: an agent that takes no images gets every picture as a file, said once, before it is sent.
+        val shot = PendingFile("shot.png", "image/png", 10)
+        assertTrue(attachmentNote(shot, images = false).contains("不能直接看图片"))
+        assertEquals(listOf(attachmentNote(shot, images = false)), attachmentNotes(listOf(shot, PendingFile("b.jpg", "image/jpeg", 10), PendingFile("a.txt", "text/plain", 1)), images = false))
+        assertEquals(emptyList<String>(), attachmentNotes(listOf(shot)))
         assertEquals(listOf("820 B", "12 KB", "3.4 MB"), listOf(sizeText(820), sizeText(12 * 1024), sizeText((3.4 * (1 shl 20)).toLong())))
     }
 

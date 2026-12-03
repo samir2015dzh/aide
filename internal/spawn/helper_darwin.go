@@ -338,7 +338,10 @@ func (h *Helper) Start(path string, argv, env []string, dir string, stdin, stdou
 		h.mu.Lock()
 		delete(h.pending, id)
 		h.mu.Unlock()
-		return 0, nil, fmt.Errorf("spawn helper: %w", err)
+		// The helper died before read() saw it go, or the connection is
+		// closed now: either way it is gone, and the spawn goes in-process
+		// (工单 #239 P-L05).
+		return 0, nil, fmt.Errorf("spawn helper: %w: %w", ErrHelperGone, err)
 	}
 	r := <-ch // read() answers every pending request, also when the helper dies
 	if r.Err == ErrHelperGone.Error() {

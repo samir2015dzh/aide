@@ -284,7 +284,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                             }
                             Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                             // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
-                            if (b.coding && b.state.login && m != null) ClaudeLogin(model, m)
+                            if (b.coding && b.state.login && m != null) AgentSignIn(model, m)
                             else if (b.coding && b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED) {
                                 Text(t("Fix it on the Machines tab ›", "去机器页处理 ›"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = openDevices).padding(vertical = 2.dp))
                             }
@@ -586,6 +586,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         why = why,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
+        images = a?.capabilities?.images ?: true,
         // The machine's work-order macros (!plan, !implement), and a new conversation (工单 #92).
         commands = listOf(
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },

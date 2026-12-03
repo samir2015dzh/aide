@@ -400,18 +400,14 @@ func eventView(e *sessionv1.SessionEvent) object {
 	case *sessionv1.SessionEvent_MessageReceived:
 		m := k.MessageReceived
 		return typed("message_received", field{"message_id", m.MessageId}, field{"from", m.From}, field{"from_name", m.FromName}, field{"text", m.Text},
-			field{"in_reply_to", m.InReplyTo}, field{"delivered", m.Delivered})
+			field{"in_reply_to", m.InReplyTo}, field{"delivered", m.Delivered}, field{"attachments", attachmentsView(m.Attachments)})
 	case *sessionv1.SessionEvent_MessageSent:
 		m := k.MessageSent
 		return typed("message_sent", field{"message_id", m.MessageId}, field{"to", m.To}, field{"to_name", m.ToName}, field{"text", m.Text}, field{"in_reply_to", m.InReplyTo})
 	case *sessionv1.SessionEvent_WorkspaceRequest:
 		return append(o, field{"type", "workspace_request"}, field{"workspace_request", workspaceRequestView(k.WorkspaceRequest)})
 	case *sessionv1.SessionEvent_UserMessage:
-		atts := []object{}
-		for _, f := range k.UserMessage.Attachments {
-			atts = append(atts, object{{"name", f.Name}, {"media_type", f.MediaType}, {"size", f.Size}, {"path", f.Path}, {"sha256", f.Sha256}, {"image", f.Image}})
-		}
-		return typed("user_message", field{"text", k.UserMessage.Text}, field{"attachments", atts}, field{"from", k.UserMessage.From}, field{"from_name", k.UserMessage.FromName})
+		return typed("user_message", field{"text", k.UserMessage.Text}, field{"attachments", attachmentsView(k.UserMessage.Attachments)}, field{"from", k.UserMessage.From}, field{"from_name", k.UserMessage.FromName})
 	case *sessionv1.SessionEvent_AgentMessage:
 		return typed("agent_message", field{"text", k.AgentMessage.Text})
 	case *sessionv1.SessionEvent_ToolCall:
@@ -484,4 +480,14 @@ func insightsView(in *sessionv1.SessionInsights) object {
 		{"rollbacks", in.Rollbacks}, {"discarded_turns", in.DiscardedTurns},
 		{"questions", questions}, {"tools", tools}, {"diff_stat", diffStatView(in.DiffStat)}, {"usage", usageView(in.Usage)},
 		{"findings", findings}, {"suggested_prompt", in.SuggestedPrompt}, {"markdown", in.Markdown}}
+}
+
+// attachmentsView lists a message's files: name, type and size, and where
+// the machine saved each.
+func attachmentsView(files []*sessionv1.AttachmentInfo) []object {
+	atts := []object{}
+	for _, f := range files {
+		atts = append(atts, object{{"name", f.Name}, {"media_type", f.MediaType}, {"size", f.Size}, {"path", f.Path}, {"sha256", f.Sha256}, {"image", f.Image}})
+	}
+	return atts
 }

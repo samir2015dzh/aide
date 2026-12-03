@@ -86,6 +86,9 @@ type Principal struct {
 	// and the root key id that signed its device cert (removing the root key ends it).
 	DeviceKey string
 	SignerKey string
+	// literal: what it sends is not a prompt of its own but a room's letter
+	// (工单 #239 R-03): no macro or #s_ reference in it is expanded.
+	literal bool
 }
 
 func (p *Principal) ID() string {

@@ -124,8 +124,10 @@ type feed struct {
 	// Where its Watch resumes, and the machine's clock then.
 	token  []byte
 	heldAt *timestamppb.Timestamp
-	// retry: how long after a failed follow it is tried again.
-	retry time.Duration
+	// retry: how long after a failed follow it is tried again; retrying:
+	// one waits to (工单 #239 O-01).
+	retry    time.Duration
+	retrying bool
 	// Liveness (liveness.go): whether it was heard from at the last look,
 	// when it last was, and since when it cannot be read (zero while it can).
 	heard              bool
@@ -291,7 +293,9 @@ func (r *replica) startLocked() *sources {
 func (s *sources) adopt(h *sources) {
 	s.warm = true
 	s.machines, s.clients, s.devices = h.machines, h.clients, h.devices
-	s.machines.err, s.clients.err, s.devices.err = nil, nil, nil // a poll the stop cut short
+	s.machines.err = nil
+	// The agents and devices the relay could not list stay so, not an
+	// empty list; a poll the stop cut short kept nothing (工单 #239 O-04).
 	for id, f := range h.feeds {
 		s.feeds[id] = &feed{name: f.name, online: f.online, local: f.local, status: f.status, projects: f.projects, sessions: f.sessions, more: f.more,
 			token: f.token, heldAt: f.heldAt, heard: f.heard, heardAt: f.heardAt, downSince: f.downSince, relaySeen: f.relaySeen}
@@ -385,6 +389,11 @@ func (r *replica) run(s *sources) {
 // watched again.
 func (r *replica) followOwner(s *sources) {
 	var answer chan struct{} // a refresh waiting for the next first message
+	defer func() {
+		if answer != nil {
+			close(answer) // the sources stopped: the refresh waits no more (工单 #239 O-07)
+		}
+	}()
 	for s.ctx.Err() == nil {
 		again, err := r.watchOwner(s, answer)
 		if answer = again; again != nil {
@@ -423,8 +432,9 @@ func (r *replica) watchOwner(s *sources, answer chan struct{}) (again chan struc
 		return nil, err
 	}
 	defer stream.Close()
-	asked := make(chan chan struct{}, 1)
+	asked, helped := make(chan chan struct{}, 1), make(chan struct{})
 	go func() {
+		defer close(helped)
 		select {
 		case <-ctx.Done():
 		case a := <-s.rewatch:
@@ -433,6 +443,10 @@ func (r *replica) watchOwner(s *sources, answer chan struct{}) (again chan struc
 		}
 	}()
 	defer func() {
+		// A refresh taken as the stream ended by itself is answered too
+		// (工单 #239 O-07).
+		cancel()
+		<-helped
 		select {
 		case again = <-asked:
 			err = nil
@@ -523,20 +537,32 @@ func (r *replica) poll(ctx context.Context, s *sources, machines, devices bool) 
 		wg.Go(func() {
 			list, err := r.o.listClients(ctx)
 			r.mu.Lock()
+			defer r.mu.Unlock()
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return // cut short: it tells nothing (工单 #239 O-04)
+			}
+			if err != nil && s.clients.list != nil {
+				list = s.clients.list // as last listed
+			}
 			if s.clients.set(n, list, err) {
 				r.kickLocked()
 			}
-			r.mu.Unlock()
 		})
 	}
 	if devices {
 		wg.Go(func() {
 			list, err := r.o.relayDevices(ctx)
 			r.mu.Lock()
+			defer r.mu.Unlock()
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return // cut short: it tells nothing (工单 #239 O-04)
+			}
+			if err != nil && s.devices.list != nil {
+				list = s.devices.list // as last listed
+			}
 			if s.devices.set(n, list, err) {
 				r.kickLocked()
 			}
-			r.mu.Unlock()
 		})
 	}
 	wg.Wait()
@@ -659,10 +685,14 @@ func (r *replica) follow(s *sources, id string, f *feed, started chan struct{}) 
 		f.err = "" // not the machine's doing: it is being connected to, as the relay is
 	}
 	f.retry = min(max(2*f.retry, retryFirst), retryMax)
-	retry := f.retry
+	retry, waiting := f.retry, f.retrying
+	f.retrying = true
 	r.machinesChangedLocked(s)
 	r.mu.Unlock()
 	done()
+	if waiting {
+		return // a retry waits already: one per feed, however often a listing started a follow meanwhile
+	}
 	// Again after a while, while the relay lists it online: a relay that
 	// pushes its lists (WatchOwner) says nothing while they stay the same.
 	select {
@@ -672,6 +702,7 @@ func (r *replica) follow(s *sources, id string, f *feed, started chan struct{}) 
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	f.retrying = false
 	if r.src == s && s.feeds[id] == f && f.online && !f.running {
 		f.running, f.started = true, make(chan struct{})
 		go r.follow(s, id, f, f.started)
@@ -681,12 +712,26 @@ func (r *replica) follow(s *sources, id string, f *feed, started chan struct{}) 
 // followLocal follows this device's own machine in process; its data is
 // read there, so only its changes are passed on.
 func (r *replica) followLocal(s *sources, id string, ready func()) error {
-	l := r.o.local()
-	if l == nil || l.MachineID() != id {
+	r.o.mu.Lock()
+	n, stopped := r.o.localMachine, r.o.localDone
+	r.o.mu.Unlock()
+	if n == nil || n.MachineID() != id {
 		return errors.New("not running")
 	}
+	l := n.Local()
+	// Followed until this instance stops: one started again after it is
+	// followed anew, as a retry finds it (工单 #239 O-02).
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-stopped:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	first := true
-	err := l.WatchSessions(s.ctx, func(m *sessionv1.WatchSessionsResponse) error {
+	err := l.WatchSessions(ctx, func(m *sessionv1.WatchSessionsResponse) error {
 		if first { // the watch is in place
 			first = false
 			ready()
@@ -716,12 +761,7 @@ func (r *replica) followRemote(s *sources, id string, f *feed, ready func()) err
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	timer := time.AfterFunc(followTimeout, cancel)
-	late := func(err error) error {
-		if s.ctx.Err() == nil && ctx.Err() != nil {
-			return errors.New("did not answer in time")
-		}
-		return err
-	}
+	late := func(err error) error { return followLate(s.ctx, ctx, err) }
 	n, err := c.Machine(ctx, id)
 	if err != nil {
 		return late(err)
@@ -730,6 +770,17 @@ func (r *replica) followRemote(s *sources, id string, f *feed, ready func()) err
 		return err
 	}
 	return r.followSessions(ctx, s, f, n, timer, late, ready)
+}
+
+// followLate is why a follow under ctx, of the sources running under
+// sourcesCtx, ended with err: it did not answer within followTimeout once
+// ctx ended while the sources run (err may be nil then: its timer fired as
+// it answered). Never nil, as follow reads it (工单 #239 O-06).
+func followLate(sourcesCtx, ctx context.Context, err error) error {
+	if sourcesCtx.Err() == nil && ctx.Err() != nil || err == nil {
+		return errors.New("did not answer in time")
+	}
+	return err
 }
 
 // followWatch follows a machine's MachineService.Watch: its first message

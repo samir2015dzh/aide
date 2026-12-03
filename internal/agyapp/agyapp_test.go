@@ -2,8 +2,10 @@ package agyapp
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +204,64 @@ func TestFilePath(t *testing.T) {
 		if got := filePath(in); got != want {
 			t.Errorf("filePath(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Listing many conversations neither keeps every one read whole nor reads
+// again those whose files are as they were: the owner's page lists them
+// every 15 s (工单 #239 I-04).
+func TestI04ListCacheBounded(t *testing.T) {
+	reply := strings.Repeat("x", 100<<10)
+	body := func(i int, ask string) string {
+		return fmt.Sprintf(`{"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>%s %04d</USER_REQUEST>","created_at":"2026-11-28T10:00:00Z"}`+"\n"+
+			`{"type":"PLANNER_RESPONSE","response":{"text":%q},"createdAt":{"seconds":1795860060}}`+"\n", ask, i, reply)
+	}
+	archive := func(n int) (string, []string) {
+		dir := Folder(t.TempDir())
+		logs := make([]string, n)
+		for i := range n {
+			id := fmt.Sprintf("0f3c2a1e-6b7d-4c8e-9a10-%012d", i)
+			logs[i] = filepath.Join(dir, "brain", id, ".system_generated", "logs", "transcript.jsonl")
+			write(t, logs[i], body(i, "ask"))
+		}
+		return dir, logs
+	}
+
+	// 400 conversations of 100 KiB: what is kept of them is bounded.
+	dir, _ := archive(400)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	if ss := List(dir); len(ss) != 400 {
+		t.Fatalf("listed %d", len(ss))
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if kept := int64(after.HeapAlloc) - int64(before.HeapAlloc); kept > 24<<20 {
+		t.Errorf("listing 400 conversations kept %d MiB", kept>>20)
+	}
+
+	// 600: listed again unchanged, none is read again. Each file is
+	// rewritten with its size and time: read again, it would say ASK.
+	dir, logs := archive(600)
+	if ss := List(dir); len(ss) != 600 {
+		t.Fatalf("listed %d", len(ss))
+	}
+	for i, p := range logs {
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, p, body(i, "ASK"))
+		os.Chtimes(p, st.ModTime(), st.ModTime())
+	}
+	again := 0
+	for _, s := range List(dir) {
+		if strings.HasPrefix(s.Title, "ASK") {
+			again++
+		}
+	}
+	if again > 0 {
+		t.Errorf("%d of 600 unchanged conversations read again", again)
 	}
 }

@@ -39,6 +39,12 @@ type Proc struct {
 	errMu   sync.Mutex
 	err     error
 
+	// groupMu orders the kills of Stop and Lines against releaseGroup: once
+	// released (the agent exited), its group id may be another process's
+	// (工单 #239 P-L02).
+	groupMu  sync.Mutex
+	released bool
+
 	tree      *tracked      // descendants, wherever they moved
 	linesDone chan struct{} // Lines reached the end of stdout
 	lastOut   atomic.Int64  // unix nanos of the last stdout line
@@ -203,7 +209,10 @@ func UseSpawnHelpers(hs ...*spawn.Helper) { spawnHelpers.Store(&hs) }
 func (p *Proc) afterExit(waitStderr func(), stdout io.Closer) {
 	killGroup(p.pid)
 	p.tree.stop() // descendants in groups of their own (agents' tools)
+	p.groupMu.Lock()
 	releaseGroup(p.pid)
+	p.released = true
+	p.groupMu.Unlock()
 	if waitStderr != nil {
 		waitStderr()
 	}
@@ -257,7 +266,11 @@ func (p *Proc) Lines(fn func([]byte)) error {
 		p.scanMu.Lock()
 		p.scanErr = fmt.Errorf("the agent wrote an output line longer than %d MiB", MaxLine>>20)
 		p.scanMu.Unlock()
-		killGroup(p.pid)
+		p.groupMu.Lock() // as in Stop (工单 #239 P-L02)
+		if !p.released {
+			killGroup(p.pid)
+		}
+		p.groupMu.Unlock()
 	}
 	return err
 }
@@ -333,15 +346,20 @@ func clip(s string, n int) string {
 // Stop closes stdin, then terminates the process group: SIGTERM, wait,
 // SIGKILL, and a few extra sweeps for stragglers.
 func (p *Proc) Stop(grace time.Duration) {
-	p.writeMu.Lock()
-	p.stdin.Close()
-	p.writeMu.Unlock()
+	// Not under writeMu, and apart: a WriteLine to an agent that does not
+	// read stdin holds writeMu for good, and where Close waits for that
+	// write (Windows) only the kill below ends it (工单 #239 P-01).
+	go p.stdin.Close()
 	select {
 	case <-p.done:
 		return
 	case <-time.After(grace):
 	}
-	KillGroup(p.Pgid())
+	p.groupMu.Lock()
+	if !p.released {
+		KillGroup(p.Pgid())
+	}
+	p.groupMu.Unlock()
 	<-p.done
 }
 

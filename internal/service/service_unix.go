@@ -62,7 +62,7 @@ func Install(bin, dataDir, logDir string, args ...string) error {
 		plist := plistText(bin, dataDir, logDir, args)
 		path := launchdPlist()
 		os.MkdirAll(filepath.Dir(path), 0o755)
-		if err := os.WriteFile(path, []byte(plist), 0o644); err != nil {
+		if err := writeSynced(path, []byte(plist), 0o644); err != nil {
 			return err
 		}
 		domain := fmt.Sprintf("gui/%d", os.Getuid())
@@ -89,12 +89,14 @@ func Install(bin, dataDir, logDir string, args ...string) error {
 		}
 		path := systemdUnit()
 		os.MkdirAll(filepath.Dir(path), 0o755)
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		if err := writeSynced(path, []byte(text), 0o644); err != nil {
 			return err
 		}
-		// enable and start, not enable --now: that needs systemd 220, and
-		// Synology DSM 7 has 219.
-		for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", unit()}, {"--user", "start", unit()}} {
+		// enable and restart, not enable --now: that needs systemd 220, and
+		// Synology DSM 7 has 219. Restart, as launchd's bootout and
+		// bootstrap do: start leaves a running service on the command
+		// line it had (工单 #239 I-L08).
+		for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", unit()}, {"--user", "restart", unit()}} {
 			if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
 				return fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), err, bytes.TrimSpace(out))
 			}
@@ -290,7 +292,7 @@ func ReloadOldJob(dataDir string) (bool, error) {
 	if !bytes.Contains(b, []byte(background)) {
 		return false, nil
 	}
-	if err := os.WriteFile(path, bytes.Replace(b, []byte(background), []byte(interactive), 1), 0o644); err != nil {
+	if err := writeSynced(path, bytes.Replace(b, []byte(background), []byte(interactive), 1), 0o644); err != nil {
 		return false, err
 	}
 	// In a session of its own, since launchd ends the job's process group.
@@ -382,4 +384,33 @@ func RunInBackground(bin, dataDir string) (int, error) {
 // Supervise is for Windows: launchd and systemd keep aided running.
 func Supervise(dataDir, exe string, args []string) error {
 	return errors.New("--supervise is for Windows; launchd and systemd keep aided running here")
+}
+
+// syncFile is (*os.File).Sync (a variable for tests).
+var syncFile = (*os.File).Sync
+
+// writeSynced puts b at path whole: written beside it and on disk before
+// it takes the place of the file there. Written in place, a power loss
+// soon after could leave the service's definition empty, and the service
+// would not start (工单 #239, found with I-05).
+func writeSynced(path string, b []byte, perm os.FileMode) error {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = syncFile(f)
+	}
+	if err1 := f.Close(); err == nil {
+		err = err1
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }

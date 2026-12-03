@@ -26,15 +26,16 @@ func checkMCPDescriptions(t *testing.T, session *mcp.ClientSession, tools []*mcp
 		"held=true", "real message from the Aide app")
 	want := map[string][]string{
 		"aide_status":       {"connection", "what the user should do next", "auth_status"},
+		"file_upload":       {"attach", "PUT", "curl -T", "20 files, 32 MiB"},
 		"auth_status":       {"grant", "relay", "aide_status"},
 		"agent_list":        {"models", "efforts", "default_model", "default_effort", "session_start", "offline"},
 		"project_list":      {"machine/project", "workspace", "base", "agents", "offline", "session_start"},
-		"session_start":     {"non-empty prompt", "without creating a session", "session.session_id", "in_place", "pass it as base", "own git worktree", ".worktreeinclude", "session_get", "session_events", "session_answer", "pass repo", "own git login"},
+		"session_start":     {"non-empty prompt", "without creating a session", "session.session_id", "in_place", "pass it as base", "own git worktree", ".worktreeinclude", "session_get", "session_events", "session_answer", "pass repo", "own git login", "file_upload", "attach"},
 		"session_get":       {"session_id", "wait_timeout", "session_answer"},
 		"session_wait":      {"session_get", "wait_timeout", "changes nothing", "returns at once", "never answers a question", "capped at 50s"},
 		"session_list":      {"own", "all", "other clients", "only sessions it started", "archived=true"},
 		"session_events":    {"after", "before", "page.last_seq", "has_more_after"},
-		"message_send":      {"non-empty message", "one way to tell a session", "joins that turn", "turn of its own", "inbox", "message.delivered", "message.delivery", "<machine>/<session name>"},
+		"message_send":      {"non-empty message", "one way to tell a session", "joins that turn", "turn of its own", "inbox", "message.delivered", "message.delivery", "<machine>/<session name>", "file_upload", "attach"},
 		"session_answer":    {"choose as an array", "item as an array", "decline=true"},
 		"session_interrupt": {"session started by this connection", "message_send"},
 		"session_archive":   {"session started by this connection", "read-only"},

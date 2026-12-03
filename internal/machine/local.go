@@ -86,8 +86,8 @@ func (l *Local) StartAgentLogin(agent string, cancel bool, code ...string) (*mac
 
 // StartAgentLoginTo signs a coding agent in to one of its accounts here
 // (Machine.StartAgentLoginTo, 工单 #191).
-func (l *Local) StartAgentLoginTo(agent, account string, cancel bool, code string) (*machinev1.AgentLogin, error) {
-	return l.n.StartAgentLoginTo(agent, account, cancel, code)
+func (l *Local) StartAgentLoginTo(agent, account string, cancel bool, code string, relogin bool) (*machinev1.AgentLogin, error) {
+	return l.n.StartAgentLoginTo(agent, account, cancel, code, relogin)
 }
 
 // ChangeAgentAccount adds, renames, selects or removes an account of a

@@ -360,16 +360,18 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 	if err != nil {
 		return nil, err
 	}
+	// Until the login is kept: a new password set meanwhile signs it out
+	// too (工单 #239 L-L02).
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	key, acct, err := s.checkPassword(t, req.Account, req.Password)
 	if err != nil {
 		if errors.Is(err, ErrWrongPassword) {
-			s.logins.failed(now)
 			s.log.Info("login refused", "remote", callerIP(ctx))
 			return nil, connect.NewError(connect.CodePermissionDenied, ErrWrongPassword)
 		}
 		return nil, err
 	}
-	s.logins.succeeded()
 	res, err := s.logIn(t, key, acct, req.Joiner)
 	if err == nil {
 		s.log.Info("logged in", "kind", req.Joiner.GetKind(), "remote", callerIP(ctx))
@@ -380,10 +382,26 @@ func (p *publicService) LogIn(ctx context.Context, req *relayv1.LogInRequest) (*
 // checkPassword returns the server's key and the account for the right
 // account and password, converting a password login from before accounts
 // with them first (convertOld).
-func (s *Server) checkPassword(t *tenant, account, password string) (*identity.SoftwareKey, *relayv1.Account, error) {
-	s.setupMu.Lock()
-	defer s.setupMu.Unlock()
-	acct, err := s.sqlite.Account()
+//
+// It also keeps the account's lock: refused while locked, a wrong password
+// counted, a right one clearing the count. The caller holds setupMu, so
+// that guesses in flight together, which all passed their caller's check
+// of the lock, are compared one by one and no more than lockAfter of them
+// before it locks (工单 #239 L-02); it keeps holding it until what it
+// signs with the key is kept (L-L02).
+func (s *Server) checkPassword(t *tenant, account, password string) (key *identity.SoftwareKey, acct *relayv1.Account, err error) {
+	now := time.Now()
+	if d := s.logins.locked(now); d > 0 {
+		return nil, nil, errf(connect.CodeResourceExhausted, fmt.Sprintf("too many wrong passwords; try again in %d minutes", int(d.Minutes())+1))
+	}
+	defer func() {
+		if errors.Is(err, ErrWrongPassword) {
+			s.logins.failed(now)
+		} else if err == nil {
+			s.logins.succeeded()
+		}
+	}()
+	acct, err = s.sqlite.Account()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -404,7 +422,7 @@ func (s *Server) checkPassword(t *tenant, account, password string) (*identity.S
 	} else if acct.Account != NormalizeAccount(account) || !passwordMatches(acct, password) {
 		return nil, nil, ErrWrongPassword
 	}
-	key, err := s.sqlite.ServerKey()
+	key, err = s.sqlite.ServerKey()
 	if err != nil || key == nil {
 		return nil, nil, fmt.Errorf("the server's key: %v", err)
 	}
@@ -597,15 +615,16 @@ func (s *Server) IssueGrant(account, password string, clientKey []byte, label, c
 	if err != nil {
 		return nil, nil, err
 	}
+	// Until the login is kept (LogIn).
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	key, acct, err := s.checkPassword(t, account, password)
 	if err != nil {
 		if errors.Is(err, ErrWrongPassword) {
-			s.logins.failed(now)
 			return nil, nil, connect.NewError(connect.CodePermissionDenied, ErrWrongPassword)
 		}
 		return nil, nil, err
 	}
-	s.logins.succeeded()
 	g := DefaultGrant(owner, clientKey, label, now)
 	g.Custodian = custodian
 	g.ReplacesClientIds = replaces
@@ -645,6 +664,8 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 	if err != nil || key == nil {
 		return nil, fmt.Errorf("the server's key: %v", err)
 	}
+	s.grantMu.Lock()
+	defer s.grantMu.Unlock()
 	grants, err := s.store.Grants(owner)
 	if err != nil {
 		return nil, err
@@ -668,7 +689,7 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 }
 
 // resignGrant signs g again as the next version of its grant, which
-// machines then hold it to.
+// machines then hold it to. The caller holds grantMu from reading g.
 func (s *Server) resignGrant(t *tenant, owner string, key *identity.SoftwareKey, g *identityv1.Grant) (*identityv1.Signed, error) {
 	g.Version++
 	sg, err := identity.Sign(g, key)
@@ -698,6 +719,8 @@ func (s *Server) SetGrantReplaces(grantID string, replaces []string) (*identityv
 	if err != nil || key == nil {
 		return nil, fmt.Errorf("the server's key: %v", err)
 	}
+	s.grantMu.Lock()
+	defer s.grantMu.Unlock()
 	grants, err := s.store.Grants(owner)
 	if err != nil {
 		return nil, err
@@ -807,16 +830,14 @@ func (o *ownerControl) SetLogin(ctx context.Context, req *relayv1.SetLoginReques
 		}
 		name = old.GetAccount()
 	}
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	if _, _, err := s.checkPassword(t, name, req.CurrentPassword); err != nil {
 		if errors.Is(err, ErrWrongPassword) {
-			s.logins.failed(now)
 			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the current password is wrong"))
 		}
 		return nil, err
 	}
-	s.logins.succeeded()
-	s.setupMu.Lock()
-	defer s.setupMu.Unlock()
 	acct, err := s.sqlite.Account()
 	if err != nil {
 		return nil, err
@@ -866,6 +887,7 @@ func (s *Server) signOutBefore(t *tenant, generation uint64, keep string) (int, 
 		return 0, err
 	}
 	r := &identityv1.RevocationList{}
+	var gone []string
 	for _, l := range logins {
 		if l.Generation >= generation {
 			continue
@@ -878,12 +900,20 @@ func (s *Server) signOutBefore(t *tenant, generation uint64, keep string) (int, 
 		default:
 			continue
 		}
-		s.sqlite.DeleteLogin(l.KeyID)
+		gone = append(gone, l.KeyID)
 	}
-	if n := len(r.RevokedDeviceKeys) + len(r.RevokedGrantIds); n > 0 {
-		return n, s.revokeDevices(t, r)
+	if len(gone) == 0 {
+		return 0, nil
 	}
-	return 0, nil
+	// Their logins go once they are revoked: if revoking fails, they are
+	// still listed, to be signed out again (工单 #239 L-L03).
+	if err := s.revokeDevices(t, r); err != nil {
+		return len(gone), err
+	}
+	for _, id := range gone {
+		s.sqlite.DeleteLogin(id)
+	}
+	return len(gone), nil
 }
 
 // revokeDevices applies r, and also removes the own machines of the

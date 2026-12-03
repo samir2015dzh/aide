@@ -40,7 +40,16 @@ func (g *Gateway) createConnection(ctx context.Context, a *Authorization, acct A
 	if err != nil {
 		return nil, err
 	}
-	if len(live) >= maxConnections {
+	// The app's own earlier connections don't count: this one takes their
+	// place (replaceOlder), so an app connecting again is never refused for
+	// them (工单 #239 G-01).
+	n := 0
+	for _, o := range live {
+		if o.ClientID != c.ID {
+			n++
+		}
+	}
+	if n >= maxConnections {
 		return nil, errTooMany
 	}
 	key, err := identity.GenerateKey()
@@ -71,10 +80,15 @@ func (g *Gateway) createConnection(ctx context.Context, a *Authorization, acct A
 		ClientName: name, State: StateActive, ConsentUA: clip(ua, 200), CreatedAt: now, ApprovedAt: now, GrantID: grant.GrantId}
 	conn.Grant, _ = proto.Marshal(signed)
 	conn.RootChain, _ = proto.Marshal(chain)
-	if conn.SealedKey, err = g.cfg.Vault.Seal(der, keyAAD(conn.ID)); err != nil {
-		return nil, err
+	if conn.SealedKey, err = g.cfg.Vault.Seal(der, keyAAD(conn.ID)); err == nil {
+		err = g.db.PutConnection(ctx, conn)
 	}
-	if err := g.db.PutConnection(ctx, conn); err != nil {
+	if err != nil {
+		// The grant names a key nobody keeps: revoked, no agent is left in
+		// the owner's list that nothing can act as (工单 #239 G-L05).
+		if rerr := g.cfg.Relay.ApplyRevocations(grant.OwnerId, &identityv1.RevocationList{RevokedGrantIds: []string{grant.GrantId}}); rerr != nil {
+			g.log.Warn("mcp: revoke the grant of a connection not made", "grant", grant.GrantId, "err", rerr)
+		}
 		return nil, err
 	}
 	g.mu.Lock()
@@ -243,23 +257,29 @@ func (g *Gateway) key(c *Connection) (*identity.SoftwareKey, error) {
 	return key, nil
 }
 
-// replaceOlder ends the account's other connections of the same app once
-// a new one is made: the app reconnected.
+// replaceOlder ends the account's earlier connections of the same app once
+// a new one is made: the app reconnected. Only earlier ones (made at the
+// same millisecond, those with a smaller id): two made at once ended each
+// other (工单 #239 G-L05).
 func (g *Gateway) replaceOlder(ctx context.Context, c *Connection) {
 	conns, err := g.db.ListConnections(ctx, ConnectionFilter{AccountID: c.AccountID, States: []string{StateActive}})
 	if err != nil {
 		return
 	}
 	for _, old := range conns {
-		if old.ID != c.ID && old.ClientID == c.ClientID {
+		earlier := ms(old.CreatedAt) < ms(c.CreatedAt) || ms(old.CreatedAt) == ms(c.CreatedAt) && old.ID < c.ID
+		if old.ID != c.ID && old.ClientID == c.ClientID && earlier {
 			g.endConnection(ctx, old.ID, StateRevoked, "replaced by a new connection")
 		}
 	}
 }
 
 // endConnection ends a connection: its tokens stop working, its key is
-// destroyed and its grant revoked.
+// destroyed and its grant revoked. Once begun, it runs to its end though
+// the request that asked for it goes away (工单 #239 G-03).
 func (g *Gateway) endConnection(ctx context.Context, id, state, reason string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connLockTTL)
+	defer cancel()
 	l := g.connLock(id)
 	l.Lock()
 	defer l.Unlock()
@@ -271,24 +291,28 @@ func (g *Gateway) endConnection(ctx context.Context, id, state, reason string) e
 	return err
 }
 
-// end is endConnection with the connection's lock held.
+// end is endConnection with the connection's lock held. The connection is
+// recorded ended first: what checks a token or a refresh then refuses it,
+// whatever of the rest a failure or a crash leaves undone. Undone the other
+// way round, it stayed live with its key, counted and never swept
+// (工单 #239 G-03).
 func (g *Gateway) end(ctx context.Context, c *Connection, state, reason string) (*Connection, error) {
 	if !c.Live() {
 		return c, nil
 	}
 	now := g.cfg.Now()
-	if err := g.db.RevokeTokens(ctx, c.ID, "", now); err != nil {
+	c.State, c.EndedAt, c.EndReason = state, now, reason
+	c.SealedKey = nil
+	if err := g.db.PutConnection(ctx, c); err != nil {
 		return nil, err
+	}
+	if err := g.db.RevokeTokens(ctx, c.ID, "", now); err != nil {
+		g.log.Warn("mcp: revoke the connection's tokens", "connection", c.ID, "err", err)
 	}
 	if c.GrantID != "" && c.OwnerID != "" {
 		if err := g.cfg.Relay.ApplyRevocations(c.OwnerID, &identityv1.RevocationList{RevokedGrantIds: []string{c.GrantID}}); err != nil {
 			g.log.Warn("mcp: revoke the grant", "connection", c.ID, "err", err)
 		}
-	}
-	c.State, c.EndedAt, c.EndReason = state, now, reason
-	c.SealedKey = nil
-	if err := g.db.PutConnection(ctx, c); err != nil {
-		return nil, err
 	}
 	g.mu.Lock()
 	delete(g.keys, c.ID)
@@ -299,10 +323,62 @@ func (g *Gateway) end(ctx context.Context, c *Connection, state, reason string) 
 		g.log.Warn("mcp: delete the inbox", "connection", c.ID, "err", err)
 	}
 	if inbox := aideClientID(c); inbox != "" {
-		g.Forget(ctx, c.OwnerID, inbox)
+		g.forgetDoorbells(ctx, c.OwnerID, inbox)
 	}
 	g.log.Info("mcp: connection ended", "connection", c.ID, "state", state, "reason", reason)
 	return c, nil
+}
+
+// endAgent ends the live connections that are the owner's agent inbox (its
+// grant's client id): the relay revoked its grant (Forget).
+func (g *Gateway) endAgent(ctx context.Context, ownerID, inbox string) {
+	conns, err := g.db.ListConnections(ctx, ConnectionFilter{OwnerID: ownerID, States: []string{StateActive}})
+	if err != nil {
+		g.log.Warn("mcp: ending a revoked agent's connection", "owner", ownerID, "agent", inbox, "err", err)
+		return
+	}
+	for _, c := range conns {
+		if aideClientID(c) == inbox {
+			g.endConnection(ctx, c.ID, StateRevoked, "revoked by the owner")
+		}
+	}
+}
+
+// tokenless is a Backend that finds the live connections no refresh token
+// works for any more (SQLBackend).
+type tokenless interface {
+	tokenlessConnections(ctx context.Context, madeBefore, now time.Time) ([]string, error)
+}
+
+// endLapsed ends the live connections no app can use any more: their grant
+// expired, or, made before a code had to be exchanged, they hold no refresh
+// token that still works (unused for refreshIdle, or revoked). An app taken
+// away never calls again to learn it, and they kept their places of
+// maxConnections for good (工单 #239 G-01). The sweep's.
+func (g *Gateway) endLapsed(ctx context.Context) {
+	now := g.cfg.Now()
+	conns, err := g.db.ListConnections(ctx, ConnectionFilter{States: []string{StateActive}})
+	if err != nil {
+		g.log.Warn("mcp: ending lapsed connections", "err", err)
+		return
+	}
+	for _, c := range conns {
+		if exp, ok := g.grantExpiry(c); ok && !exp.After(now) {
+			g.endConnection(ctx, c.ID, StateExpired, "grant expired")
+		}
+	}
+	tl, ok := g.db.(tokenless)
+	if !ok {
+		return
+	}
+	ids, err := tl.tokenlessConnections(ctx, now.Add(-codeTTL), now)
+	if err != nil {
+		g.log.Warn("mcp: ending lapsed connections", "err", err)
+		return
+	}
+	for _, id := range ids {
+		g.endConnection(ctx, id, StateExpired, "its tokens expired")
+	}
 }
 
 // grantExpiry is when a connection's grant expires.

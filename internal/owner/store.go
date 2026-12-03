@@ -48,6 +48,21 @@ func (s *store) set(key string, v []byte) error {
 	return err
 }
 
+// setAll sets the keys in one transaction: all of them, or none.
+func (s *store) setAll(kv map[string][]byte) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for k, v := range kv {
+		if _, err := tx.Exec(`INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, k, v); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *store) getSigned(key string) (*identityv1.Signed, error) {
 	b, err := s.get(key)
 	if err != nil || b == nil {

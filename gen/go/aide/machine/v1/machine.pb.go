@@ -2502,7 +2502,13 @@ type AgentStatus struct {
 	// Its automatic quota warm-up (工单 #222): what is set, how it stands and
 	// what it sent. Unset for an agent that has none (only Claude Code, Codex
 	// and Antigravity do).
-	QuotaWarmup   *QuotaWarmup `protobuf:"bytes,40,opt,name=quota_warmup,json=quotaWarmup,proto3" json:"quota_warmup,omitempty"`
+	QuotaWarmup *QuotaWarmup `protobuf:"bytes,40,opt,name=quota_warmup,json=quotaWarmup,proto3" json:"quota_warmup,omitempty"`
+	// The account it is signed in to, as the agent itself says it (工单
+	// #238): Claude Code's `claude auth status` (its email). "" when the
+	// agent does not say: Antigravity's ACP server names no account, and
+	// Claude Code names none signed in with an API key. Never read from a
+	// credential. The owner's devices only.
+	SignedInAs    string `protobuf:"bytes,41,opt,name=signed_in_as,json=signedInAs,proto3" json:"signed_in_as,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2808,6 +2814,13 @@ func (x *AgentStatus) GetQuotaWarmup() *QuotaWarmup {
 		return x.QuotaWarmup
 	}
 	return nil
+}
+
+func (x *AgentStatus) GetSignedInAs() string {
+	if x != nil {
+		return x.SignedInAs
+	}
+	return ""
 }
 
 // QuotaWarmup is a coding agent's automatic quota warm-up on a machine (工单
@@ -3517,8 +3530,13 @@ type AgentCapabilities struct {
 	Resume               bool                   `protobuf:"varint,10,opt,name=resume,proto3" json:"resume,omitempty"`
 	Images               bool                   `protobuf:"varint,11,opt,name=images,proto3" json:"images,omitempty"`
 	Audio                bool                   `protobuf:"varint,12,opt,name=audio,proto3" json:"audio,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Signing it out and in afresh from Aide (工单 #238, StartAgentLogin's
+	// relogin): Claude Code's `claude auth logout`; an ACP agent signed in
+	// from Aide whose server offers ACP's logout (its initialize's
+	// agentCapabilities.auth.logout).
+	Relogin       bool `protobuf:"varint,13,opt,name=relogin,proto3" json:"relogin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentCapabilities) Reset() {
@@ -3635,6 +3653,13 @@ func (x *AgentCapabilities) GetAudio() bool {
 	return false
 }
 
+func (x *AgentCapabilities) GetRelogin() bool {
+	if x != nil {
+		return x.Relogin
+	}
+	return false
+}
+
 // AgentLogin is a sign-in of a coding agent's command line that Aide
 // started on the machine (工单 #51).
 type AgentLogin struct {
@@ -3656,7 +3681,16 @@ type AgentLogin struct {
 	// opened in a browser on that machine, where the page comes back to it.
 	NoCode bool `protobuf:"varint,7,opt,name=no_code,json=noCode,proto3" json:"no_code,omitempty"`
 	// The account it signs in to (工单 #191): "" the system default.
-	Account       string `protobuf:"bytes,8,opt,name=account,proto3" json:"account,omitempty"`
+	Account string `protobuf:"bytes,8,opt,name=account,proto3" json:"account,omitempty"`
+	// It signed the agent out first (工单 #238, StartAgentLoginRequest.relogin).
+	Relogin bool `protobuf:"varint,9,opt,name=relogin,proto3" json:"relogin,omitempty"`
+	// A relogin that succeeded: the machine's default model for the agent
+	// (AgentDefaults.model), which the models read again after it no longer
+	// offer; "" when they still do, or there is none.
+	ModelGone string `protobuf:"bytes,10,opt,name=model_gone,json=modelGone,proto3" json:"model_gone,omitempty"`
+	// A relogin that succeeded, but its models could not be read again: those
+	// shown may still be the last account's.
+	ModelsStale   bool `protobuf:"varint,11,opt,name=models_stale,json=modelsStale,proto3" json:"models_stale,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3747,6 +3781,27 @@ func (x *AgentLogin) GetAccount() string {
 	return ""
 }
 
+func (x *AgentLogin) GetRelogin() bool {
+	if x != nil {
+		return x.Relogin
+	}
+	return false
+}
+
+func (x *AgentLogin) GetModelGone() string {
+	if x != nil {
+		return x.ModelGone
+	}
+	return ""
+}
+
+func (x *AgentLogin) GetModelsStale() bool {
+	if x != nil {
+		return x.ModelsStale
+	}
+	return false
+}
+
 type StartAgentLoginRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "claude" (the only one so far).
@@ -3757,7 +3812,11 @@ type StartAgentLoginRequest struct {
 	Code string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
 	// The account to sign in to (工单 #191, AgentAccount.id): "" the active
 	// one.
-	Account       string `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`
+	Account string `protobuf:"bytes,4,opt,name=account,proto3" json:"account,omitempty"`
+	// Sign the agent out of that account first, then in afresh (工单 #238):
+	// to switch the account it runs with. Its models are read again once it
+	// is signed in. Only for an agent whose capabilities say relogin.
+	Relogin       bool `protobuf:"varint,5,opt,name=relogin,proto3" json:"relogin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3818,6 +3877,13 @@ func (x *StartAgentLoginRequest) GetAccount() string {
 		return x.Account
 	}
 	return ""
+}
+
+func (x *StartAgentLoginRequest) GetRelogin() bool {
+	if x != nil {
+		return x.Relogin
+	}
+	return false
 }
 
 type StartAgentLoginResponse struct {
@@ -12507,7 +12573,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\aculprit\x18\x04 \x01(\tR\aculprit\x12#\n" +
 	"\rculprit_count\x18\x05 \x01(\rR\fculpritCount\x12\x16\n" +
 	"\x06detail\x18\x06 \x01(\tR\x06detail\x12\x18\n" +
-	"\aversion\x18\a \x01(\tR\aversion\"\x8d\x0e\n" +
+	"\aversion\x18\a \x01(\tR\aversion\"\xaf\x0e\n" +
 	"\vAgentStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\bR\tavailable\x12\x18\n" +
@@ -12553,7 +12619,9 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\flast_failure\x18% \x01(\v2\".aide.machine.v1.AgentCheckFailureR\vlastFailure\x12!\n" +
 	"\fkickoff_pack\x18& \x01(\bR\vkickoffPack\x12)\n" +
 	"\x10kickoff_guidance\x18' \x01(\tR\x0fkickoffGuidance\x12?\n" +
-	"\fquota_warmup\x18( \x01(\v2\x1c.aide.machine.v1.QuotaWarmupR\vquotaWarmupJ\x04\b\x05\x10\x06R\x11sandbox_available\"\x8f\x02\n" +
+	"\fquota_warmup\x18( \x01(\v2\x1c.aide.machine.v1.QuotaWarmupR\vquotaWarmup\x12 \n" +
+	"\fsigned_in_as\x18) \x01(\tR\n" +
+	"signedInAsJ\x04\b\x05\x10\x06R\x11sandbox_available\"\x8f\x02\n" +
 	"\vQuotaWarmup\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x19\n" +
 	"\bon_reset\x18\x02 \x01(\bR\aonReset\x12\x1f\n" +
@@ -12606,7 +12674,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x06latest\x18\x02 \x01(\tR\x06latest\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x129\n" +
 	"\n" +
-	"checked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\"\xf9\x02\n" +
+	"checked_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcheckedAt\"\x93\x03\n" +
 	"\x11AgentCapabilities\x12!\n" +
 	"\fselect_model\x18\x01 \x01(\bR\vselectModel\x125\n" +
 	"\x17switch_model_in_session\x18\x02 \x01(\bR\x14switchModelInSession\x12#\n" +
@@ -12621,7 +12689,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x06resume\x18\n" +
 	" \x01(\bR\x06resume\x12\x16\n" +
 	"\x06images\x18\v \x01(\bR\x06images\x12\x14\n" +
-	"\x05audio\x18\f \x01(\bR\x05audio\"\xb0\x02\n" +
+	"\x05audio\x18\f \x01(\bR\x05audio\x12\x18\n" +
+	"\arelogin\x18\r \x01(\bR\arelogin\"\x8c\x03\n" +
 	"\n" +
 	"AgentLogin\x126\n" +
 	"\x05state\x18\x01 \x01(\x0e2 .aide.machine.v1.AgentLoginStateR\x05state\x12\x16\n" +
@@ -12632,12 +12701,18 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1b\n" +
 	"\tcode_sent\x18\x06 \x01(\bR\bcodeSent\x12\x17\n" +
 	"\ano_code\x18\a \x01(\bR\x06noCode\x12\x18\n" +
-	"\aaccount\x18\b \x01(\tR\aaccount\"t\n" +
+	"\aaccount\x18\b \x01(\tR\aaccount\x12\x18\n" +
+	"\arelogin\x18\t \x01(\bR\arelogin\x12\x1d\n" +
+	"\n" +
+	"model_gone\x18\n" +
+	" \x01(\tR\tmodelGone\x12!\n" +
+	"\fmodels_stale\x18\v \x01(\bR\vmodelsStale\"\x8e\x01\n" +
 	"\x16StartAgentLoginRequest\x12\x14\n" +
 	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\x16\n" +
 	"\x06cancel\x18\x02 \x01(\bR\x06cancel\x12\x12\n" +
 	"\x04code\x18\x03 \x01(\tR\x04code\x12\x18\n" +
-	"\aaccount\x18\x04 \x01(\tR\aaccount\"L\n" +
+	"\aaccount\x18\x04 \x01(\tR\aaccount\x12\x18\n" +
+	"\arelogin\x18\x05 \x01(\bR\arelogin\"L\n" +
 	"\x17StartAgentLoginResponse\x121\n" +
 	"\x05login\x18\x01 \x01(\v2\x1b.aide.machine.v1.AgentLoginR\x05login\"J\n" +
 	"\rClaudeDesktop\x12\x1c\n" +

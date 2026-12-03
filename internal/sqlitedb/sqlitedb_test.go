@@ -133,3 +133,60 @@ func TestFileURISpecialCharsPreservesPragmas(t *testing.T) {
 		t.Fatalf("query_only = %d, err = %v", qo, err)
 	}
 }
+
+// A RESTART checkpoint holds the writer's lock while it waits for readers:
+// with a reader on an older snapshot, a write in the meantime waited as
+// long as the writer waits (busy_timeout) and failed with SQLITE_BUSY, or
+// barely made it. The checkpointer waits for readers briefly instead
+// (工单 #239 I-L09).
+func TestIL09RestartCheckpointLetsTheWriterIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(path, []string{"CREATE TABLE t (b BLOB)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.Exec("PRAGMA wal_autocheckpoint=0")
+	blob := make([]byte, 1<<20)
+	for range walLimit>>20 + 2 {
+		if _, err := db.Exec("INSERT INTO t VALUES (?)", blob); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rdb, err := OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rdb.Close()
+	tx, err := rdb.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var n int
+	tx.QueryRow("SELECT count(*) FROM t").Scan(&n) // a snapshot, held
+	db.Exec("INSERT INTO t VALUES (x'00')")        // newer than it
+	checkpoints := make(chan struct{}, 1)
+	ck, err := StartCheckpointer(path, db, 200*time.Millisecond, func(time.Duration) {
+		select {
+		case checkpoints <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ck.Close()
+	<-checkpoints // the first, PASSIVE or not, is done: the next, RESTART, waits for the reader
+	time.Sleep(300 * time.Millisecond)
+	// The reader holds its snapshot until this write is done (or 8 s).
+	time.AfterFunc(8*time.Second, func() { tx.Rollback() })
+	start := time.Now()
+	_, err = db.Exec("INSERT INTO t VALUES (x'01')")
+	waited := time.Since(start)
+	tx.Rollback()
+	// Up to the writer's 5 s, it fails or barely makes it.
+	if err != nil || waited > 3*time.Second {
+		t.Fatalf("write during the checkpoint: %v after %v", err, waited)
+	}
+}

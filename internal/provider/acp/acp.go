@@ -664,7 +664,15 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		p.refineCapabilities(cfg.option("thought_level") != nil, len(offers.Modes) > 0)
 	}
 	s.emit(provider.Event{Kind: provider.EventRef, Ref: s.sessionID, Model: cfg.model(), Effort: cfg.effort(), Offers: offers, ForkNative: forkNative})
-	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}); err != nil {
+	// The prompt's write waits for the agent to read it, which takes no
+	// ctx: an ended ctx stops the agent, which ends the write (工单 #239,
+	// P-01's kind).
+	stop := context.AfterFunc(ctx, func() { proc.Stop(time.Second) })
+	err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files})
+	if !stop() {
+		return fail(ctx.Err())
+	}
+	if err != nil {
 		return fail(err)
 	}
 	return s, nil
@@ -750,6 +758,9 @@ type acpInitResult struct {
 			Fork   json.RawMessage `json:"fork"`
 			List   json.RawMessage `json:"list"`
 		} `json:"sessionCapabilities"`
+		Auth struct {
+			Logout json.RawMessage `json:"logout"`
+		} `json:"auth"`
 	} `json:"agentCapabilities"`
 	AuthMethods []struct {
 		ID string `json:"id"`
@@ -781,6 +792,7 @@ func (r acpInitResult) toCapabilities() provider.Capabilities {
 		Resume:               caps.LoadSession || hasCap(caps.SessionCapabilities.Resume),
 		Images:               caps.PromptCapabilities.Image,
 		Audio:                caps.PromptCapabilities.Audio,
+		Relogin:              hasCap(caps.Auth.Logout), // its sign-out, to sign in afresh (工单 #238)
 	}
 }
 
@@ -827,6 +839,22 @@ type sessionConfig struct {
 			Name    string `json:"name"`
 		} `json:"availableModels"`
 	} `json:"models"`
+}
+
+// clone is c with what set changes in it copied, to change apart from
+// its readers.
+func (c *sessionConfig) clone() *sessionConfig {
+	n := *c
+	n.ConfigOptions = slices.Clone(c.ConfigOptions)
+	if c.Modes != nil {
+		m := *c.Modes
+		n.Modes = &m
+	}
+	if c.Models != nil {
+		m := *c.Models
+		n.Models = &m
+	}
+	return &n
 }
 
 type configOption struct {
@@ -1167,10 +1195,14 @@ type session struct {
 	interrupted bool
 	cfgMu       sync.Mutex
 	cfg         *sessionConfig
-	// closeMu orders emits from Start against the reader closing events;
-	// closeChMu guards closeCh so Close can unblock a full s.events send
-	// without waiting for emit's closeMu.RLock.
-	closeMu   sync.RWMutex
+	setMu       sync.Mutex // one SetMode at a time
+	// The events emitted and not handed to the reader of events yet
+	// (forward), whether read ended, and whether events is closed;
+	// closeChMu guards closeCh so Close can unblock a full s.events send.
+	qmu       sync.Mutex
+	queue     []provider.Event
+	qwake     chan struct{}
+	qended    bool
 	closed    bool
 	closeChMu sync.Mutex
 	closing   bool
@@ -1597,26 +1629,76 @@ func (s *session) Close() error {
 // closeWait bounds how long Close waits for session/close.
 const closeWait = 10 * time.Second
 
+// emit queues e for forward. Reading the agent's output never waits for
+// the reader of events: an agent that ended while its reader was behind
+// lost the end of its output, dropped once the process ended or left in
+// the pipe closed after the drain (工单 #239, P-L03's kind).
 func (s *session) emit(e provider.Event) {
-	stopCh := s.stopEventsCh()
-	s.closeMu.RLock()
-	defer s.closeMu.RUnlock()
+	s.qmu.Lock()
 	if s.closed {
+		s.qmu.Unlock()
 		return
 	}
-	var done <-chan struct{}
-	if s.proc != nil {
-		done = s.proc.Done()
-	}
+	s.queue = append(s.queue, e)
+	wake := s.wakeLocked()
+	s.qmu.Unlock()
 	select {
-	case s.events <- e:
-		return
+	case wake <- struct{}{}:
 	default:
 	}
+}
+
+func (s *session) wakeLocked() chan struct{} {
+	if s.qwake == nil {
+		s.qwake = make(chan struct{}, 1)
+	}
+	return s.qwake
+}
+
+// endQueue says read ended: forward closes events once it handed over
+// what is queued.
+func (s *session) endQueue() {
+	s.qmu.Lock()
+	s.qended = true
+	wake := s.wakeLocked()
+	s.qmu.Unlock()
 	select {
-	case s.events <- e:
-	case <-done:
-	case <-stopCh:
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// forward hands the queued events to the reader of events in order, also
+// once the process ended, and closes events once read ended and all were
+// handed over. After Close an event that does not fit is dropped: nobody
+// reads them.
+func (s *session) forward() {
+	stopCh := s.stopEventsCh()
+	for {
+		s.qmu.Lock()
+		q, ended, wake := s.queue, s.qended, s.wakeLocked()
+		s.queue = nil
+		if len(q) == 0 && ended {
+			s.closed = true
+			close(s.events)
+			s.qmu.Unlock()
+			return
+		}
+		s.qmu.Unlock()
+		for _, e := range q {
+			select {
+			case s.events <- e:
+				continue
+			default:
+			}
+			select {
+			case s.events <- e:
+			case <-stopCh:
+			}
+		}
+		if len(q) == 0 {
+			<-wake
+		}
 	}
 }
 
@@ -1694,6 +1776,18 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.msg.Reset()
 	s.last = ""
 	s.turnCalls, s.turnTool = 0, ""
+	// Calls that finished in earlier turns take no more updates: forget
+	// them, or a long session keeps every input and output (工单 #239 P-05).
+	for id, tc := range s.known {
+		if tc.Status == "completed" || tc.Status == "failed" {
+			delete(s.known, id)
+			delete(s.calls, id)
+			delete(s.callSigs, id)
+			delete(s.finished, id)
+			delete(s.asked, id)
+			delete(s.overran, id)
+		}
+	}
 	s.held = false
 	s.promptSentAt = time.Now()
 	s.firstOutputAt = time.Time{}
@@ -1902,28 +1996,10 @@ func (s *session) read() {
 		s.mu.Unlock()
 		// Nothing follows its background tasks now: said before events close
 		// (the reader keeps reading them).
-		stopCh := s.stopEventsCh()
-		var ctxDone <-chan struct{}
-		if s.ctx != nil {
-			ctxDone = s.ctx.Done()
-		}
-		s.endBackground(func(e provider.Event) {
-			select {
-			case s.events <- e:
-				return
-			default:
-			}
-			select {
-			case s.events <- e:
-			case <-stopCh:
-			case <-ctxDone:
-			}
-		})
-		s.closeMu.Lock()
-		s.closed = true
-		close(s.events)
-		s.closeMu.Unlock()
+		s.endBackground(s.emit)
+		s.endQueue()
 	}()
+	go s.forward()
 	s.proc.Lines(func(b []byte) {
 		var m message
 		if json.Unmarshal(b, &m) != nil {
@@ -2673,12 +2749,25 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	if s.fixedMode {
 		return provider.ErrModeFixed
 	}
+	s.setMu.Lock()
+	defer s.setMu.Unlock()
 	s.cfgMu.Lock()
-	defer s.cfgMu.Unlock()
 	if s.cfg == nil {
+		s.cfgMu.Unlock()
 		return errors.New("the session is not started yet")
 	}
-	return s.set(ctx, s.cfg, "mode", mode, "session/set_mode", "modeId")
+	c := s.cfg.clone()
+	s.cfgMu.Unlock()
+	// Changed apart, not under cfgMu: the reader takes it for a tool call
+	// or a permission request the agent sends before its answer, and only
+	// the reader delivers that answer (工单 #239 P-02).
+	if err := s.set(ctx, c, "mode", mode, "session/set_mode", "modeId"); err != nil {
+		return err
+	}
+	s.cfgMu.Lock()
+	s.cfg = c
+	s.cfgMu.Unlock()
+	return nil
 }
 
 // ModesFixed: DSH's preset is chosen as its process starts and stays, a

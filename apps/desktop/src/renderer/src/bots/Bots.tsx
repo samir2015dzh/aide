@@ -904,6 +904,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         chips={chips}
         telemetry={<ComposerTelemetry machineId={m.machineId} agent={a} modelId={params.model} session={fresh ? undefined : current} />}
         attach={attach}
+        images={a?.capabilities?.images ?? true}
         commands={[
           { id: "plan", name: "plan", label: t("composer.cmd.plan"), run: () => setText("!plan ") },
           { id: "implement", name: "implement", label: t("composer.cmd.implement"), run: () => setText("!implement ") },

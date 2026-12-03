@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -34,7 +35,7 @@ func main() {
 	root := &cobra.Command{Use: "aide-relay", Short: "Aide server: the owner's account, and where devices, machines and agents meet", SilenceUsage: true}
 	var dataDir, listen, domain, certFile, keyFile, debugAddr, publicURL string
 	var withMCP bool
-	var pushSpool string
+	var pushSpool, trustedProxies string
 	var setupCodeTTL time.Duration
 	serve := &cobra.Command{
 		Use:   "serve",
@@ -84,7 +85,11 @@ func main() {
 			defer stop()
 			handler := srv.Handler()
 			if withMCP {
-				gw, err := startMCP(srv, log, dataDir, mcpURL)
+				proxies, err := parsePrefixes(trustedProxies)
+				if err != nil {
+					return fmt.Errorf("--trusted-proxy: %w", err)
+				}
+				gw, err := startMCP(srv, log, dataDir, mcpURL, proxies)
 				if err != nil {
 					return err
 				}
@@ -155,6 +160,7 @@ func main() {
 	serve.Flags().StringVar(&debugAddr, "debug-addr", "", "serve /metrics and /debug/pprof on this loopback address")
 	serve.Flags().BoolVar(&withMCP, "mcp", envBool("RELAY_MCP"), "also serve MCP at <public URL>/mcp/<key> for remote agent products (Claude, ChatGPT, Codex, ...); this server then holds the keys of the MCP connections made with your account (or AIDE_RELAY_MCP=1)")
 	serve.Flags().StringVar(&publicURL, "public-url", brandenv.Get("RELAY_PUBLIC_URL"), "the URL people reach this relay at, behind a proxy that serves HTTPS (default: from --domain, else the listen address; or AIDE_RELAY_PUBLIC_URL)")
+	serve.Flags().StringVar(&trustedProxies, "trusted-proxy", brandenv.Get("RELAY_TRUSTED_PROXIES"), "addresses or CIDR prefixes, comma-separated, of the reverse proxies in front of this relay: the MCP gateway's per-address limits then count the caller they name in X-Forwarded-For (default none: the peer's address; or AIDE_RELAY_TRUSTED_PROXIES)")
 	serve.Flags().StringVar(&pushSpool, "push-spool", "", "write notifications to files in this directory instead of sending them (tests)")
 	serve.Flags().MarkHidden("push-spool")
 
@@ -278,7 +284,7 @@ func mcpAddress(dataDir, public string, renew bool) (string, error) {
 // startMCP starts the MCP gateway of a self-hosted relay at mcpURL: its
 // state in mcp.db and the key that seals the connections' keys in
 // mcp-vault.key.
-func startMCP(srv *relay.Server, log *slog.Logger, dataDir, mcpURL string) (*mcpgw.Gateway, error) {
+func startMCP(srv *relay.Server, log *slog.Logger, dataDir, mcpURL string, trustedProxies []netip.Prefix) (*mcpgw.Gateway, error) {
 	db, err := sqlitedb.Open(filepath.Join(dataDir, "mcp.db"), []string{mcpgw.Schema(false)})
 	if err != nil {
 		return nil, err
@@ -293,12 +299,33 @@ func startMCP(srv *relay.Server, log *slog.Logger, dataDir, mcpURL string) (*mcp
 		webhooks = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	gw, err := mcpgw.New(mcpgw.Config{Issuer: publicURL, ResourceURL: mcpURL, KeyedResource: true, Relay: srv, Backend: &mcpgw.SQLBackend{DB: db},
-		Vault: vault, Accounts: mcpgw.SingleOwner{Relay: srv}, Logger: log, WebhookClient: webhooks})
+		Vault: vault, Accounts: mcpgw.SingleOwner{Relay: srv}, Logger: log, WebhookClient: webhooks, TrustedProxies: trustedProxies})
 	if err != nil {
 		return nil, err
 	}
 	log.Info("mcp gateway", "url", publicURL+"/mcp/…", "address", "aide-relay mcp-url prints it")
 	return gw, nil
+}
+
+// parsePrefixes reads a comma-separated list of addresses and CIDR prefixes
+// (工单 #239 G-L06: --trusted-proxy).
+func parsePrefixes(list string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, f := range strings.Split(list, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(f)
+		if err != nil {
+			a, aerr := netip.ParseAddr(f)
+			if aerr != nil {
+				return nil, fmt.Errorf("%q is not an address or a CIDR prefix", f)
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 // defaultPublicURL is the relay's URL as its flags give it.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  admitAttachments, attachmentKind, attachmentNote, freshFiles, longPaste, maxAttachments, pasteAttaches, pastedAsText, pastedFileName, shownAsImage, sizeText, withPasted,
+  admitAttachments, attachmentKind, attachmentNote, attachmentNotes, freshFiles, longPaste, maxAttachments, pasteAttaches, pastedAsText, pastedFileName, shownAsImage, sizeText, withPasted,
 } from "./attachments";
 
 const f = (name: string, type: string, size = 10) => ({ name, type, size });
@@ -19,6 +19,13 @@ describe("attachments (工单 #91)", () => {
     expect(attachmentNote(f("a.png", "image/png", 4 << 20))).toMatch(/3\.5 MB/);
     expect(attachmentNote(f("a.heic", "image/heic"))).not.toBe("");
     expect(attachmentNote(f("a.txt", "text/plain"))).toBe("");
+  });
+
+  test("an agent that takes no images: every picture is said to go as a file, once, before it is sent (工单 #240)", () => {
+    expect(attachmentNote(f("a.png", "image/png"), false)).toMatch(/不能直接看图片/);
+    expect(attachmentNote(f("a.txt", "text/plain"), false)).toBe("");
+    expect(attachmentNotes([f("a.png", "image/png"), f("b.jpg", "image/jpeg"), f("c.txt", "text/plain")], false)).toEqual([attachmentNote(f("a.png", "image/png"), false)]);
+    expect(attachmentNotes([f("a.png", "image/png"), f("c.txt", "text/plain")])).toEqual([]);
   });
 
   test("what does not fit is refused by kind and name; the rest is taken", () => {

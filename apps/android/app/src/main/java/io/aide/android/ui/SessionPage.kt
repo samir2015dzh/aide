@@ -416,7 +416,7 @@ fun SessionPage(
                                                 "Aide 派出的任务用 Claude Code 命令行跑，它在那台机器上没登录（Claude Desktop 的登录不会续给它）。点下面的登录按钮会给出登录地址，在任意设备上打开、登录并填回授权码，再发一条消息即可继续。"),
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        ClaudeLogin(model, m)
+                                        AgentSignIn(model, m)
                                     }
                                 }
                             }
@@ -682,6 +682,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
         text, { text = it; if (state is ComposerState.Failed) state = ComposerState.Idle }, { send() },
         t("Message to ${agentTitle(s.agent)}", "发给 ${agentTitle(s.agent)} 的消息"), state,
         attach = attach,
+        images = a?.capabilities?.images ?: true,
         commands = listOfNotNull(
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
@@ -1061,10 +1062,14 @@ internal fun ItemView(
                 item.question.items.forEach { Text(it.text.ifEmpty { it.header }) }
             }
         }
-        is Item.Message -> Text(
-            (if (item.sent) "→ ${item.from}: " else "${item.from} →: ") + item.text, pad,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-        )
+        is Item.Message -> Column(pad) {
+            Text(
+                (if (item.sent) "→ ${item.from}: " else "${item.from} →: ") + item.text,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+            )
+            // The files that came with it (工单 #240), as the owner's own are shown.
+            if (item.files.isNotEmpty()) SentFiles(item.files)
+        }
         is Item.Workspace -> Column(pad) {
             val r = item.request
             val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 agent 提出") else r.fromName.ifEmpty { r.from }

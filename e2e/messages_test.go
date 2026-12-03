@@ -471,6 +471,59 @@ func TestMCPInbox(t *testing.T) {
 	}
 }
 
+// TestMCPRingOwedAcrossRestart (工单 #239 G-02): a ring the once-a-minute
+// limit held back still rings when the relay restarted in between: the
+// gateway takes up on start the rings its doorbells still owe.
+func TestMCPRingOwedAcrossRestart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	ctx := context.Background()
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
+	w.relay.stop()
+	w.relayArgs = append(w.relayArgs, "--mcp")
+	w.relayEnv = []string{"AIDE_MCP_LOCAL_WEBHOOKS=1"}
+	w.startRelay()
+
+	app := newOAuthApp(t, mcpAddress(t, w.app), "Assistant")
+	session := app.mcpSession(app.finish(app.connect(app.authorize())).Access)
+	slowly(t, 40*time.Second, "the assistant among the contacts, with an inbox", func() bool {
+		d := callTool(t, session, "message_contacts", nil)
+		return d.OK && strings.Contains(string(d.raw), `"kind":"mcp"`) && !strings.Contains(string(d.raw), `"has_inbox":false`)
+	})
+	self := selfAddress(t, session)
+	h := &hook{}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	if set, err := w.app.client.SetWake(ctx, &localv1.SetWakeRequest{ClientId: self, Url: srv.URL + "/wake"}); err != nil || !set.Check.Ok {
+		t.Fatalf("the owner's SetWake: %v %v", set, err)
+	}
+	h.reset()
+
+	// A message rings at once; a second, within the minute, waits for it.
+	if d, r := sendMessage(t, w, w.cliEnv, 30*time.Second, "--to", self, "--message", "first"); !d.OK {
+		t.Fatalf("the first message: %+v", r)
+	}
+	eventually(t, time.Minute, "the first ring", func() bool { return h.count() == 1 })
+	if d, r := sendMessage(t, w, w.cliEnv, 30*time.Second, "--to", self, "--message", "second"); !d.OK {
+		t.Fatalf("the second message: %+v", r)
+	}
+	// The relay restarts before the minute is up; the ring it held back
+	// still comes, once.
+	w.restartRelay()
+	eventually(t, 2*time.Minute, "the held-back ring, after the restart", func() bool { return h.count() == 2 })
+	h.mu.Lock()
+	body := string(h.rings[1].body)
+	h.mu.Unlock()
+	if !strings.Contains(body, `"type":"aide.message"`) || !strings.Contains(body, `"waiting":2`) {
+		t.Fatalf("the ring after the restart: %s", body)
+	}
+	time.Sleep(3 * time.Second)
+	if h.count() != 2 {
+		t.Fatalf("rang %d times", h.count())
+	}
+}
+
 // TestNames: two bots behind one agent, each with its own name
 // (docs/agent-names.md). News comes back to the name that asked, another
 // name's message waits for a turn of its own, and reading one name's

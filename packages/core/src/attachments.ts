@@ -36,10 +36,20 @@ export function sizeText(n: number): string {
   return `${n} B`;
 }
 
-/** How the agent gets it, when that is not what the owner might think (an image it is not shown as one). */
-export function attachmentNote(f: PendingFile): string {
-  if (attachmentKind(f) !== "image" || shownAsImage(f)) return "";
+/**
+ * How the agent gets it, when that is not what the owner might think (an image it is not shown as one). images: whether
+ * the agent takes images (AgentCapabilities.images; unknown counts as yes): one that does not gets each as a file, said
+ * before it is sent (工单 #240).
+ */
+export function attachmentNote(f: PendingFile, images = true): string {
+  if (attachmentKind(f) !== "image" || (images && shownAsImage(f))) return "";
+  if (!images) return t("attach.agentNoImages");
   return t(inlineImages.includes(f.type) ? "attach.imageTooBig" : "attach.imageFormat");
+}
+
+/** The notes of the files about to go, each once: shown under the box before sending (工单 #240). */
+export function attachmentNotes(files: readonly PendingFile[], images = true): string[] {
+  return [...new Set(files.map((f) => attachmentNote(f, images)).filter((n) => n !== ""))];
 }
 
 /** Which of the new files fit with those already there; why each other does not, in words naming its kind. */

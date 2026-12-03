@@ -480,7 +480,7 @@ sign-in on a 401.
    `Origin`.
 4. Limits per connection: 120 requests/min, 20 `start_session`/hour,
    8 concurrent tool calls; per owner: 10 MCP connections. Bodies at most
-   1 MiB (attachments are not accepted over MCP in the first version).
+   1 MiB: files to attach go by `file_upload` instead (§7).
 5. Tracing, off unless asked for: `AIDE_MCP_TRACE` lists connection,
    account or owner ids whose requests the gateway logs, to learn what an
    agent product sends besides the call (headers, `clientInfo`, `_meta`,
@@ -508,12 +508,25 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
 | `message_send`, `message_list`, `message_ack`, `message_status`, `message_contacts` | `aide message <verb>`, with the connection's inbox key ([agent-messages.md](agent-messages.md)); `message_send` is how a session is told anything more (`session_send` is gone) |
 | `machine_exec` | `aide machine exec`: a one-shot shell command on a machine, refused unless the owner turned on Run commands for this connection ([machine-ops.md](machine-ops.md)) |
 | `message_wake` | the gateway's own: a one-time link for the owner to set up the caller's doorbell, the webhook rung when messages arrive ([agent-names.md](agent-names.md) §7) |
+| `file_upload` | the gateway's own (工单 #240): an address (`PUT /mcp/upload/<id>`) the agent's shell uploads one file to, for `attach` of `session_start` and `message_send` |
 
 - Parameters are the command's flags (`--question-timeout` →
   `question_timeout`; durations as strings like `30s`) and its positional
   argument (`session_id`). Flags that read this computer's files or stdin
   (`--file`, `--prompt-file`, `--message-file`) are left out; the pairing
   commands and `version` are the local CLI's own.
+- Attachments (工单 #240): a tool call's arguments cannot carry a
+  picture's bytes, so `file_upload` (with the file's `name`) returns
+  `upload.url` and `upload.file`; the agent PUTs the bytes there
+  (`curl -T`), then names `upload.file` in `attach` of `session_start` or
+  `message_send`, which the gateway passes on as `--file`. The address is
+  the capability: one file, once, for 30 minutes, usable in `attach` only by
+  the connection that asked for it. Limits as the machine's: at most 20
+  files and 32 MiB in all per message; a connection's waiting uploads stay
+  within the same, and a PUT over them is refused at once (413) with the
+  limits. Uploads are kept in a temporary directory of the gateway process
+  and removed once a message carried them, when they expire, or when the
+  gateway stops.
 - Tool and parameter descriptions have MCP-specific overrides in
   `pkg/mcpgw/descriptions.go`; CLI help is unchanged. They use MCP names,
   describe the returned `session.session_id`, and do not advertise local
@@ -637,7 +650,8 @@ type Vault interface {
 | Owner disconnects in the hosted console ("Connected Apps"), approved or not | same as the first row |
 | Owner dismisses the approval sheet | the request expires; it is sent again the next time the app is used |
 | Owner renews or changes access in the app | `UpdateClient` re-signs at version+1; the gateway adopts it via `GetLatestGrant`; tokens keep working |
-| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection |
+| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection. An app that never asks again: the sweep ends the connection (工单 #239 G-01) |
+| No refresh token works any more (unused for 30 days, or revoked) | the sweep ends the connection, so that it no longer counts against the owner's 10 (工单 #239 G-01) |
 | Not approved, and unused for a day | `expired`, as in §5.7 |
 | Not approved, and 10 newer ones waiting | `revoked`, as in §5.7 |
 | Owner reset (`ForgetOwner`) | all of the owner's connections end |
@@ -722,6 +736,15 @@ itself; the gateway's side is settled by the code and that test.
   `state`, `iss`) and don't compare its base with the registered
   `redirect_uri`; the token request still sends the registered one, which
   is what the gateway checks.
+- Per-address limits (the 10 registrations an hour, and the client
+  metadata documents not seen before) count the peer's address. Behind a
+  proxy that is the proxy's, so every caller shares one count. Name the
+  proxy with `--trusted-proxy` (addresses or CIDR prefixes, comma-separated;
+  or `AIDE_RELAY_TRUSTED_PROXIES`), and from it they count the caller it
+  names in `X-Forwarded-For`: the last address there that is not a trusted
+  proxy, so what a caller wrote in the header itself counts for nothing
+  (工单 #239 G-L06). Off by default; name only a proxy that adds the
+  caller's address to the header, since a trusted peer's header is believed.
 
 ## 14. Testing
 
@@ -775,8 +798,6 @@ itself; the gateway's side is settled by the code and that test.
 
 ## 16. Open questions
 
-- Should the first version accept attachments (images for the agent)? They
-  need a size policy and push the body limit up.
 - Verified-client list governance: who adds hosts, and do we show logos for
   verified ones?
 

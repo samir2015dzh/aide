@@ -69,7 +69,13 @@ func (o *Owner) IssueLocalClient(ctx context.Context, pub []byte, label string) 
 	o.st.putGrant(signed[0], false)
 	go o.refreshCards()
 	o.log.Info("this computer's CLI logged in through the app", "client", g.ClientId, "grant", g.GrantId, "label", label)
-	return &localv1.IssueLocalClientGrantResponse{RelayUrl: relayURL, OwnerId: ownerID, Account: account, RootChain: o.trust.RootChain(), Grant: signed[0]}, nil
+	o.mu.Lock()
+	trust := o.trust // nil once it left meanwhile (工单 #239)
+	o.mu.Unlock()
+	if trust == nil {
+		return nil, errLeft
+	}
+	return &localv1.IssueLocalClientGrantResponse{RelayUrl: relayURL, OwnerId: ownerID, Account: account, RootChain: trust.RootChain(), Grant: signed[0]}, nil
 }
 
 // cliProgram is the `aide` CLI installed with this aided (beside it, as

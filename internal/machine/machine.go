@@ -153,6 +153,7 @@ type Machine struct {
 	pending      map[string]bool       // the agents the check under way has not finished yet
 	kept         map[string]keptModels // what a check on purpose found of each agent's models (passive.go)
 	defaults     map[string]*identityv1.AgentDefaults
+	defaultsMu   sync.Mutex // writes of defaults, here and kept, one at a time (工单 #239 R-L05)
 	tunnels      map[*tunnel]struct{}
 	connected    bool
 	refused      bool       // the relay refused admission when last connecting
@@ -792,6 +793,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 			}
 			a.Update = n.updateOfLocked(name, i.Version)
 			a.SignInSeen = signInSeenProto(i.SignInSeen)
+			a.SignedInAs = i.SignedInAs // as the agent says it (工单 #238)
 			// What its state rests on when a check failed (工单 #201).
 			a.LastFailure = n.checkFailureLocked(name)
 			a.Usage = n.agentUsage[name] // asked at its check (工单 #143); Claude Code's below
