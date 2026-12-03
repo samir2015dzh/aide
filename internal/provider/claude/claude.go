@@ -886,7 +886,10 @@ func (s *session) read() {
 			if s.held != nil {
 				e.Usage = addUsage(s.held.Usage, e.Usage)
 			}
-			if s.seen < s.sent && !e.IsError && !s.interrupted { // steered messages are next: the turn goes on
+			// Steered messages are next: the turn goes on, also after an
+			// error result, which Claude Code goes on from to the next
+			// message (工单 #239 P-L01).
+			if s.seen < s.sent && !s.interrupted {
 				s.held = &e
 				s.mu.Unlock()
 				return
