@@ -78,7 +78,11 @@ type Server struct {
 	// grantMu: one change to an agent's grant signed again by the server
 	// at a time, from reading it to keeping it, so that two are not signed
 	// as the same version and one dropped (工单 #239 L-L04). Before revMu.
-	grantMu     sync.Mutex
+	grantMu sync.Mutex
+	// personaMu: one change to the contacts at a time, from reading one to
+	// keeping it, so that a deletion or an edit meanwhile is not undone
+	// (工单 #239 L-L05).
+	personaMu   sync.Mutex
 	messageHook func(ownerID, inbox string, ring *string)
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)

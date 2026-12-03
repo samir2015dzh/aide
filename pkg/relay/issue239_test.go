@@ -88,8 +88,8 @@ func runAside(fn string, f func()) <-chan struct{} {
 }
 
 // midCall is the store with, once armed, mid run in the middle of its
-// next Grants, PushTargets or PutGrant call: after the read or write,
-// before the caller has its result.
+// next Grants, PushTargets, PutGrant or Persona call: after the read or
+// write, before the caller has its result.
 type midCall struct {
 	*Store
 	armed atomic.Bool
@@ -112,6 +112,12 @@ func (m *midCall) PutGrant(ownerID string, g *identityv1.Grant, sg *identityv1.S
 	err := m.Store.PutGrant(ownerID, g, sg)
 	m.during()
 	return err
+}
+
+func (m *midCall) Persona(ownerID, id string) (*identityv1.Persona, error) {
+	p, err := m.Store.Persona(ownerID, id)
+	m.during()
+	return p, err
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
@@ -585,5 +591,42 @@ func TestLL04ConcurrentGrantResigns(t *testing.T) {
 	identity.Unverified(stored, g)
 	if g.ClientLabel != "renamed" || len(g.ReplacesClientIds) != 1 {
 		t.Fatalf("the grant kept is named %q and replaces %v: a change was lost", g.ClientLabel, g.ReplacesClientIds)
+	}
+}
+
+// #239 L-L05: a contact deleted while a session is bound to it stays
+// deleted.
+func TestLL05PersonaDeletedWhileBound(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	_, dj := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+	dev, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: dj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER, deviceCert: dev.Credential})
+	o := &ownerControl{s: s}
+	saved, err := o.SavePersona(octx, &relayv1.SavePersonaRequest{Persona: &identityv1.Persona{Name: "Ann", MachineId: "m_1", ProjectId: "p_1", Agent: "claude"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := saved.Persona.PersonaId
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var deleted <-chan struct{}
+	// Once the binding read the contact: it is deleted.
+	mc.mid = func() {
+		deleted = runAside("relay.(*ownerControl).DeletePersona", func() {
+			if _, err := o.DeletePersona(octx, &relayv1.DeletePersonaRequest{PersonaId: id}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	o.BindPersonaSession(octx, &relayv1.BindPersonaSessionRequest{PersonaId: id, SessionId: "s_1"})
+	<-deleted
+	if p, err := s.sqlite.Persona(set.OwnerId, id); err != nil || p != nil {
+		t.Fatalf("the deleted contact is back: %v %v", p, err)
 	}
 }
