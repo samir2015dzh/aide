@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http/httptest"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -786,4 +787,81 @@ func TestLL08LongerRootChainKept(t *testing.T) {
 	if held := ten.trust.RootChain(); len(kept.Certs) != len(held.Certs) {
 		t.Fatalf("a root chain of %d certs is kept, %d held", len(kept.Certs), len(held.Certs))
 	}
+}
+
+// #239 L-L10: two processes asking for the setup code at once (aide-relay
+// serve and aide-relay setup-code, on the same relay.db) are given the
+// same one, the one kept.
+func TestLL10SetupCodeAtOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "relay.db")
+	var stores [2]*Store
+	for i := range stores {
+		st, err := OpenStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		stores[i] = st
+	}
+	// A third writer holds the database while both read that there is no
+	// code yet, and wait to write one.
+	other, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	conn, err := other.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		code string
+		err  error
+	}
+	answers := make(chan answer, 2)
+	for _, st := range stores {
+		go func() {
+			code, _, err := st.SetupCode(time.Now(), time.Hour)
+			answers <- answer{code, err}
+		}()
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if writing("relay.(*Store).SetupCode") == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the two did not get to writing")
+		}
+	}
+	conn.ExecContext(context.Background(), "ROLLBACK")
+	conn.Close()
+	a, b := <-answers, <-answers
+	if a.err != nil || b.err != nil {
+		t.Fatal(a.err, b.err)
+	}
+	kept, _, _, err := other.setupCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.code != kept || b.code != kept {
+		t.Fatalf("given %s and %s, kept %s", a.code, b.code, kept)
+	}
+}
+
+// writing is how many goroutines with fn on their stack are writing to a
+// database (in an Exec).
+func writing(fn string) int {
+	buf := make([]byte, 4<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	n := 0
+	for _, g := range strings.Split(string(buf), "\n\n") {
+		if strings.Contains(g, fn) && strings.Contains(g, "database/sql.(*DB).ExecContext") || strings.Contains(g, fn) && strings.Contains(g, "database/sql.(*Tx).ExecContext") {
+			n++
+		}
+	}
+	return n
 }

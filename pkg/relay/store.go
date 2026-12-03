@@ -184,12 +184,10 @@ func (s *Store) SetupCode(now time.Time, ttl time.Duration) (string, time.Time, 
 	if code != "" && timed && !setupCodeExpired(until, now) {
 		return code, until, nil
 	}
+	next := code
 	if code == "" || timed { // none, or expired
 		c := identity.RandomCode(16)
-		code = c[:4] + "-" + c[4:8] + "-" + c[8:12] + "-" + c[12:16]
-		if err := s.setMeta("claim_code", []byte(code)); err != nil {
-			return "", time.Time{}, err
-		}
+		next = c[:4] + "-" + c[4:8] + "-" + c[8:12] + "-" + c[12:16]
 	}
 	until = time.Time{}
 	if ttl > 0 {
@@ -199,7 +197,36 @@ func (s *Store) SetupCode(now time.Time, ttl time.Duration) (string, time.Time, 
 	if !until.IsZero() {
 		sec = until.Unix()
 	}
-	return code, until, s.setMeta("claim_code_until", []byte(strconv.FormatInt(sec, 10)))
+	// Kept, with its time, only in place of the code read: another process
+	// that made one meanwhile (aide-relay serve, aide-relay setup-code) has
+	// its own kept, and that one is the answer here too (工单 #239 L-L10).
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	defer tx.Rollback()
+	var res sql.Result
+	if code == "" {
+		res, err = tx.Exec(`INSERT INTO meta(key,value) VALUES('claim_code',?) ON CONFLICT(key) DO NOTHING`, []byte(next))
+	} else {
+		res, err = tx.Exec(`UPDATE meta SET value=? WHERE key='claim_code' AND value=?`, []byte(next), []byte(code))
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if n == 0 {
+		tx.Rollback() // the store's one connection, for setupCode
+		code, until, _, err := s.setupCode()
+		return code, until, err
+	}
+	if _, err := tx.Exec(`INSERT INTO meta(key,value) VALUES('claim_code_until',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, []byte(strconv.FormatInt(sec, 10))); err != nil {
+		return "", time.Time{}, err
+	}
+	return next, until, tx.Commit()
 }
 
 // setupCode is the setup code kept and when it expires (zero: never);
