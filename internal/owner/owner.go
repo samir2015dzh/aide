@@ -363,6 +363,9 @@ func (o *Owner) requireInit() error {
 
 var errSignedOut = reason.New(connect.CodeFailedPrecondition, "signed_out", "this account is signed out on this device; sign in again")
 
+// errLeft ends a call the device left its owner during (工单 #239).
+var errLeft = connect.NewError(connect.CodeFailedPrecondition, errors.New("this device left the owner"))
+
 // errStopped refuses connecting a profile that does not run (工单 #239 O-03).
 var errStopped = connect.NewError(connect.CodeUnavailable, errors.New("this account is not running on this device"))
 
@@ -710,7 +713,7 @@ func (o *Owner) control(ctx context.Context) (relayv1connect.OwnerControlService
 	if err != nil {
 		return nil, nil, err
 	}
-	hc, err := c.Control()
+	hc, err := c.ControlContext(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -975,11 +978,17 @@ func (o *Owner) installLocalMachine(ctx context.Context, cert *identityv1.Signed
 	if _, err := ctl.PublishMachineCert(ctx, &relayv1.PublishMachineCertRequest{MachineCert: cert}); err != nil {
 		return err
 	}
+	o.mu.Lock()
+	ownerID, relayURL, trust := o.ownerID, o.relayURL, o.trust // nil once it left meanwhile (工单 #239)
+	o.mu.Unlock()
+	if trust == nil {
+		return errLeft
+	}
 	n, err := o.openLocalMachine()
 	if err != nil {
 		return err
 	}
-	err = n.Install(o.ownerID, o.relayURL, o.trust.RootChain(), cert)
+	err = n.Install(ownerID, relayURL, trust.RootChain(), cert)
 	if err == nil && name != "" {
 		err = n.SetName(name)
 	}
@@ -2925,7 +2934,10 @@ func (o *Owner) keptClients() []*localv1.Client {
 // of (a revocation that reached the machines but not it), and such a one
 // showed beside the grant that replaced it, "Her on <machine>" twice.
 func (o *Owner) clientsFrom(res *relayv1.ListClientsResponse) []*localv1.Client {
-	return clientsFrom(res, o.ownerID, o.trust, o.revokedHere())
+	o.mu.Lock()
+	ownerID, trust := o.ownerID, o.trust // as one, as Leave changes them (工单 #239)
+	o.mu.Unlock()
+	return clientsFrom(res, ownerID, trust, o.revokedHere())
 }
 
 // revokedHere are the grants this device knows are revoked: those it
@@ -3111,7 +3123,10 @@ func (o *Owner) publishGrant(ctx context.Context, g *identityv1.Grant, cur uint6
 }
 
 func (o *Owner) RevokeClient(ctx context.Context, grantID string) ([]*localv1.MachineAck, error) {
-	acks, err := o.revoke(ctx, &identityv1.RevocationList{OwnerId: o.ownerID, RevokedGrantIds: []string{grantID}})
+	o.mu.Lock()
+	ownerID := o.ownerID // under o.mu, as Leave changes it (工单 #239)
+	o.mu.Unlock()
+	acks, err := o.revoke(ctx, &identityv1.RevocationList{OwnerId: ownerID, RevokedGrantIds: []string{grantID}})
 	if err == nil {
 		o.st.setRevoked(grantID)
 	}
@@ -3130,7 +3145,7 @@ func (o *Owner) revoke(ctx context.Context, r *identityv1.RevocationList) ([]*lo
 	trust := o.trust // nil once it left meanwhile (工单 #239 O-L05)
 	o.mu.Unlock()
 	if trust == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this device left the owner"))
+		return nil, errLeft
 	}
 	if _, err := ctl.Revoke(ctx, &relayv1.RevokeRequest{Revocations: r}); err != nil {
 		return nil, err

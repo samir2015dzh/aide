@@ -286,11 +286,17 @@ func (c *Client) relay(ctx context.Context) (*transport.RelayConn, error) {
 
 // Control returns an HTTP client for the relay control services.
 func (c *Client) Control() (*transport.H2Client, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return c.ControlContext(ctx)
+}
+
+// ControlContext is Control, dialing the relay again (when it must) only
+// while ctx lasts (工单 #239 O-L02).
+func (c *Client) ControlContext(ctx context.Context) (*transport.H2Client, error) {
 	if hc := c.controlByLink(); hc != nil {
 		return hc, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	conn, err := c.relay(ctx)
 	if err != nil {
 		return nil, err

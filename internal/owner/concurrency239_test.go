@@ -21,6 +21,8 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
+	"github.com/samir2015dzh/aide/internal/machine"
+	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/relay"
 	"github.com/samir2015dzh/aide/pkg/transport"
@@ -341,6 +343,21 @@ func TestO05OverlappingRestartsLeaveOneRun(t *testing.T) {
 // with the account and password the relay was set up with.
 func loggedInOwner(t *testing.T) (*Device, *Owner) {
 	t.Helper()
+	url, _ := ownerRelay(t, nil)
+	dev, o := emptyOwner(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if _, err := o.LogIn(ctx, &localv1.LogInRequest{RelayUrl: url, Account: "owner", Password: "correct horse battery", Label: "pc"}); err != nil {
+		t.Fatal(err)
+	}
+	return dev, o
+}
+
+// ownerRelay is a relay (in process) set up for an owner whose root key it
+// holds (returned), with the account "owner" and its password; wrap, when
+// set, stands between it and the network.
+func ownerRelay(t *testing.T, wrap func(http.Handler) http.Handler) (string, *identity.SoftwareKey) {
+	t.Helper()
 	root, _ := identity.GenerateKey()
 	rootPub := identity.MarshalPublicKey(root.Public())
 	ownerID := identity.OwnerID(rootPub)
@@ -361,24 +378,30 @@ func loggedInOwner(t *testing.T) (*Device, *Owner) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(rs.Handler())
+	h := rs.Handler()
+	if wrap != nil {
+		h = wrap(h)
+	}
+	srv := httptest.NewServer(h)
 	t.Cleanup(func() {
 		srv.CloseClientConnections()
 		srv.Close()
 		rs.Close()
 	})
-	dev, err := Open(Config{DataDir: t.TempDir(), Logger: slog.New(slog.DiscardHandler)})
+	return srv.URL, root
+}
+
+// emptyOwner is a device not set up, whose own machine, once it has one,
+// runs no coding agents.
+func emptyOwner(t *testing.T) (*Device, *Owner) {
+	t.Helper()
+	dev, err := Open(Config{DataDir: t.TempDir(), Logger: slog.New(slog.DiscardHandler),
+		MachineConfig: machine.Config{Providers: map[string]provider.Provider{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(dev.Close)
-	o := dev.owner()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if _, err := o.LogIn(ctx, &localv1.LogInRequest{RelayUrl: srv.URL, Account: "owner", Password: "correct horse battery", Label: "pc"}); err != nil {
-		t.Fatal(err)
-	}
-	return dev, o
+	return dev, dev.owner()
 }
 
 // #239 O-L04: a connection the relay admits and that drops at once (a
