@@ -233,3 +233,22 @@ func TestIL03ConfirmNotesItRuns(t *testing.T) {
 		t.Errorf("not seen running: %v, then %v", first, s.Seen)
 	}
 }
+
+// The update stops being pending while Confirm waits (the owner updated
+// by hand meanwhile): at verifyWithin it goes back from nothing, though
+// the programs before are still there to go back to (on Windows, the one
+// the service's supervisor runs stays, 工单 #239 I-L02, section 7.7).
+func TestConfirmReadsTheStateAtItsEnd239(t *testing.T) {
+	data, dir := updated(t)
+	Starting(data, "0.2.0", discard)
+	time.AfterFunc(verifyWithin/4, func() {
+		Edit(data, func(s *State) { s.From, s.To, s.Pending = "0.2.0", "0.3.0", false })
+	})
+	if Confirm(context.Background(), data, "0.2.0", func() bool { return false }, discard) {
+		t.Fatal("went back from an update no longer pending")
+	}
+	programsAre(t, dir, "0.2.0")
+	if s := Load(data); s.Pending || s.Failed != "" || s.To != "0.3.0" {
+		t.Errorf("state: %+v", s)
+	}
+}

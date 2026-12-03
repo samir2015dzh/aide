@@ -88,6 +88,11 @@ func Confirm(ctx context.Context, dataDir, current string, connected func() bool
 		case <-ctx.Done():
 			return false
 		case <-deadline:
+			// As it is now: settled meanwhile (the owner updated by hand),
+			// there is nothing to go back from (工单 #239 I-L02).
+			if s = Load(dataDir); !s.Pending || s.To != current {
+				return false
+			}
 			return rollBack(dataDir, s, log)
 		case <-tick.C:
 		}
