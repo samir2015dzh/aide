@@ -792,6 +792,11 @@ func (g *Gateway) recallRings(ctx context.Context) {
 			continue
 		}
 		key := bellKey(d.OwnerID, d.Inbox, d.Name)
+		// On a center of several nodes, one of those that restart takes
+		// them up; each would ring them (工单 #239, found with G-02).
+		if g.cfg.Shared != nil && !g.cfg.Shared.Claim("ring-recall:"+key, ringAgain[len(ringAgain)-1]) {
+			continue
+		}
 		r.mu.Lock()
 		if r.state == nil {
 			r.state = map[string]*ringState{}
@@ -1000,16 +1005,22 @@ func (g *Gateway) rang(ctx context.Context, d *Doorbell, name string, status int
 		d.Failing, d.FailStep, d.Failures = "", "", 0
 	}
 	g.updateDoorbellHealth(ctx, d, prevUpdated)
-	if cur, err := g.doorbells.GetDoorbell(ctx, d.OwnerID, d.Inbox, d.Name); err != nil || cur == nil || cur.URL != d.URL || ms(cur.UpdatedAt) != ms(now) {
-		// The doorbell was set again, or cleared, while it rang: the answer
-		// is an earlier webhook's, and neither stops the doorbell's ringing
-		// nor is listed among its rings (工单 #239 G-L02).
+	if !g.stillRinging(ctx, d, now) {
+		// The answer is an earlier webhook's: it neither stops the
+		// doorbell's ringing nor is listed among its rings (工单 #239 G-L02).
 		return
 	}
 	g.addRing(ctx, d, false, name, status, err)
 	if stopped {
 		g.quiet(bellKey(d.OwnerID, d.Inbox, d.Name))
 	}
+}
+
+// stillRinging reports whether d, which rang and was updated at now, is
+// still the doorbell: not set again, or cleared, while it rang.
+func (g *Gateway) stillRinging(ctx context.Context, d *Doorbell, now time.Time) bool {
+	cur, err := g.doorbells.GetDoorbell(ctx, d.OwnerID, d.Inbox, d.Name)
+	return err == nil && cur != nil && cur.URL == d.URL && ms(cur.UpdatedAt) == ms(now)
 }
 
 func stops(status int) bool {
@@ -1427,9 +1438,13 @@ func (g *Gateway) CheckWake(ctx context.Context, ownerID, inbox, name string) (*
 	if err := g.updateDoorbellHealth(ctx, d, prevUpdated); err != nil {
 		return nil, err
 	}
-	g.addRing(ctx, d, true, name, int(check.Status), nil)
-	if check.Ok {
-		g.tried(ctx, d)
+	// Set again, or cleared, while it was checked: the check is an earlier
+	// webhook's, listed nowhere (工单 #239, as G-L02).
+	if g.stillRinging(ctx, d, now) {
+		g.addRing(ctx, d, true, name, int(check.Status), nil)
+		if check.Ok {
+			g.tried(ctx, d)
+		}
 	}
 	return &relayv1.CheckWakeResponse{Wake: g.wakeProto(ctx, d), Check: check}, nil
 }
@@ -1452,7 +1467,7 @@ func (g *Gateway) ClearWake(ctx context.Context, ownerID, inbox, name string) er
 // connection ends apart.
 func (g *Gateway) Forget(ctx context.Context, ownerID, inbox string) {
 	g.forgetDoorbells(ctx, ownerID, inbox)
-	go g.endAgent(context.WithoutCancel(ctx), ownerID, inbox)
+	g.background(func() { g.endAgent(context.WithoutCancel(ctx), ownerID, inbox) })
 }
 
 // forgetDoorbells drops the doorbells of an agent that ended.

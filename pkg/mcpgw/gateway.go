@@ -161,6 +161,10 @@ type Gateway struct {
 	rings     ringer
 	stop      chan struct{}
 	done      chan struct{}
+	// closing and work: what background starts is done before Close
+	// returns, and nothing starts after.
+	closing bool // under mu
+	work    sync.WaitGroup
 }
 
 func New(cfg Config) (*Gateway, error) {
@@ -233,7 +237,22 @@ func (g *Gateway) Close() {
 		close(g.stop)
 	}
 	<-g.done
+	g.mu.Lock()
+	g.closing = true
+	g.mu.Unlock()
+	g.work.Wait()
 	g.closeIdlePeers(true)
+}
+
+// background runs f apart, within the gateway's life: Close waits for it,
+// and once it closes nothing runs (工单 #239, found with G-01).
+func (g *Gateway) background(f func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closing {
+		return
+	}
+	g.work.Go(f)
 }
 
 // Mount adds the gateway's endpoints to mux.

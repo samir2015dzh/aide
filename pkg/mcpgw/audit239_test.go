@@ -35,6 +35,17 @@ type hookedBackend struct {
 	putConnection      func(*Connection) error
 	afterPutConnection func(*Connection)
 	getDoorbell        func() error
+	listConnections    func(ConnectionFilter)
+}
+
+func (h *hookedBackend) ListConnections(ctx context.Context, f ConnectionFilter) ([]*Connection, error) {
+	h.mu.Lock()
+	hook := h.listConnections
+	h.mu.Unlock()
+	if hook != nil {
+		hook(f)
+	}
+	return h.SQLBackend.ListConnections(ctx, f)
 }
 
 func (h *hookedBackend) PutConnection(ctx context.Context, c *Connection) error {
