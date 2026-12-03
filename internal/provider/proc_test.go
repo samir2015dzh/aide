@@ -290,3 +290,49 @@ func TestP01StopEndsAgentWithWriteStuck(t *testing.T) {
 		waitDone(t, p, time.Second)
 	})
 }
+
+// RunCommand through the spawn helpers (macOS) ends at most drainGrace
+// after the command exited, when something it started holds its output
+// open, as runTo's WaitDelay has it end (工单 #239 P-03).
+func TestP03DrainSpawnedEndsWhileOutputHeldOpen(t *testing.T) {
+	outR, outW, err := spawn.Pipe(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errR, errW, err := spawn.Pipe(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", "echo out; echo err >&2; /bin/sleep 30 &")
+	cmd.Stdout, cmd.Stderr = outW, errW
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // the sleep
+	outW.Close()
+	errW.Close()
+	type result struct {
+		out, errb []byte
+		ws        syscall.WaitStatus
+		reaped    bool
+	}
+	done := make(chan result, 1)
+	start := time.Now()
+	go func() {
+		var r result
+		r.out, r.errb, r.ws = drainSpawned(outR, errR, waitPid(cmd.Process.Pid), func() { r.reaped = true })
+		done <- r
+	}()
+	select {
+	case r := <-done:
+		if string(r.out) != "out\n" || string(r.errb) != "err\n" || !r.reaped || r.ws.ExitStatus() != 0 {
+			t.Fatalf("out %q, err %q, reaped %v, status %v", r.out, r.errb, r.reaped, r.ws)
+		}
+		if took := time.Since(start); took > drainGrace+3*time.Second {
+			t.Fatalf("took %v", took)
+		}
+	case <-time.After(drainGrace + 10*time.Second):
+		t.Fatal("still reading the output of a command that exited")
+	}
+}
