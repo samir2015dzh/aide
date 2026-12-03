@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -71,5 +72,30 @@ func TestSL01MessageWhileFinishingStartsNoRetry(t *testing.T) {
 	h.wait(id, idle)
 	if n := h.count(id, turnCompleted); n != 1 || h.rec.count() != 1 || h.lastStatus(id) != idle {
 		t.Fatalf("%d turns completed, %d starts:\n%s", n, h.rec.count(), h.dump(id))
+	}
+}
+
+// A turn that went on by itself after a rate limit and whose agent then
+// fails to start again ends, failed, as a turn whose agent crashed does:
+// with its TurnCompleted, and no longer in progress (工单 #239 S-04, the
+// same gap in interruptStart).
+func TestS04RetryThatCannotStartEndsTheTurn(t *testing.T) {
+	p := &startTrouble{}
+	h := newHarnessWith(t, retryLimits(300*time.Millisecond), map[string]provider.Provider{"flaky": p})
+	id := h.startAgent("flaky", "fail-times 1 "+capacity)
+	h.waitRetry(id)
+	p.set(1, errors.New("the agent's binary is gone"), false)
+	sess := h.wait(id, crashed)
+	tc := h.lastTurn(id)
+	if tc.Turn != 1 || !tc.IsError || h.count(id, turnCompleted) != 1 {
+		t.Fatalf("turn: %v\n%s", tc, h.dump(id))
+	}
+	if sess.Progress.TurnStartedAt != nil || sess.Progress.TurnCount != 1 {
+		t.Fatalf("progress: %v", sess.Progress)
+	}
+	h.send(id, "say next")
+	h.wait(id, idle)
+	if tc := h.lastTurn(id); tc.IsError || tc.Turn != 2 || tc.Result != "next" {
+		t.Fatalf("next turn: %v\n%s", tc, h.dump(id))
 	}
 }

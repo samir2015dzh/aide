@@ -3071,6 +3071,19 @@ func (s *Sessions) stopTurn(l *live, ps provider.Session, f *provider.Failure, s
 func (s *Sessions) interruptStart(l *live, f *provider.Failure) {
 	pf := f.Proto()
 	l.mu.Lock()
+	if l.restarting {
+		// A restarted turn (after a rate limit, or in a fresh agent
+		// session) had started, its prompt recorded in it: it ends, failed,
+		// with its TurnCompleted, as when its agent crashes; what came
+		// meanwhile goes with it (工单 #239 S-04).
+		l.pending, l.resume, l.restarting, l.finishing = message{}, false, false, true
+		s.saveUnsent(l)
+		agent, account := l.row.Agent, l.row.Account
+		l.mu.Unlock()
+		s.sawSignIn(agent, account, pf)
+		s.finishTurn(l, provider.Event{Kind: provider.EventTurnCompleted, IsError: true, Text: f.Message, Failure: f}, sessionv1.SessionStatus_SESSION_STATUS_CRASHED)
+		return
+	}
 	l.row.Error = pf.Message
 	l.row.Progress.LastFailure = pf
 	// The agent never got the prompt, nor what came while it was starting:
