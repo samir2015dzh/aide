@@ -830,3 +830,38 @@ func TestPL03EventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
 		t.Fatalf("%d messages, last event %+v", msgs, last)
 	}
 }
+
+// All of an ended agent's output reaches a reader that falls behind for
+// longer than the drain after the exit: what it wrote last was still in
+// the pipe, not read while the events channel was full, when the pipe was
+// closed (工单 #239, found with P-L03).
+func TestPL03OutputKeptWhileReaderBehindPastDrain(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	text := strings.Repeat("x", 1000)
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"user","message":{"role":"user","content":"hi"},"isReplay":true}'` + "\n" +
+		`i=0; while [ $i -lt 300 ]; do echo '{"type":"assistant","message":{"content":[{"type":"text","text":"` + text + `"}]}}'; i=$((i+1)); done` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"done","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	time.Sleep(4 * time.Second) // the reader is behind: the agent ends meanwhile, and more than the drain passes
+	var msgs int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventAgentMessage {
+			msgs++
+		}
+		last = e
+	}
+	if msgs != 300 || last.Kind != provider.EventTurnCompleted || last.Text != "done" {
+		t.Fatalf("%d messages, last event %v", msgs, last.Kind)
+	}
+}
