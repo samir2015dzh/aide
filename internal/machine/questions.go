@@ -51,6 +51,12 @@ func (r *sessionRow) questionTimeout() time.Duration {
 func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 	now := time.Now()
 	l.mu.Lock()
+	if l.sess != ps || !turnActive(l.row.Status) || l.finishing {
+		// Of a process or turn that ended since its event was read: it
+		// pauses nothing (工单 #239 S-L05).
+		l.mu.Unlock()
+		return
+	}
 	l.questionSeq++
 	q := &sessionv1.Question{QuestionId: fmt.Sprintf("q_%d_%d", l.turn, l.questionSeq), Turn: l.turn, AskedAt: timestamppb.New(now)}
 	for _, it := range pq.Items {
@@ -79,7 +85,10 @@ func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 		return
 	}
 	l.mu.Lock()
-	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	changed := false
+	if !w.resolved { // not answered, nor gone with its turn, meanwhile (工单 #239 S-L05)
+		changed = s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	}
 	l.mu.Unlock()
 	if changed {
 		s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT, "waiting for an answer")
