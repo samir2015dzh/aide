@@ -132,6 +132,9 @@ type Sessions struct {
 	// agent process (nextTurn, a retry, a fresh restart), before it starts
 	// (工单 #239 S-L03).
 	queued func()
+	// storing, when set (tests), runs as an RPC stores the row it changed
+	// of a session it found live (工单 #239 S-L06).
+	storing func()
 	// agentPaused: the owner paused the agent here (pausedagents.go), until
 	// a time when it resumes by itself.
 	agentPaused func(agent string) (bool, time.Time)
@@ -2078,20 +2081,28 @@ func (s *Sessions) Rename(ctx context.Context, p *Principal, id, title string) (
 	var row *sessionRow
 	var ps provider.Session
 	if l != nil {
-		l.mu.Lock()
-		l.row.Title = title
-		c := *l.row
-		c.Progress = proto.Clone(l.row.Progress).(*sessionv1.SessionProgress)
-		row = &c
-		ps = l.sess
-		l.mu.Unlock()
-	} else {
+		var live bool
+		row, live, err = s.changeRow(l, true, func(r *sessionRow) bool {
+			r.Title, ps = title, l.sess
+			return true
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !live { // archived meanwhile: its stored row is renamed
+			if r, err = s.storedRow(id); err != nil {
+				return nil, err
+			}
+			l = nil
+		}
+	}
+	if l == nil {
 		r.Title = title
 		row = r
-	}
-	row.seenOnly = true
-	if err := s.w.sync(writeOp{row: row}); err != nil {
-		return nil, err
+		row.seenOnly = true
+		if err := s.w.sync(writeOp{row: row}); err != nil {
+			return nil, err
+		}
 	}
 	// A running agent takes the new name now; one started later, at its
 	// start.
@@ -2147,12 +2158,15 @@ func (s *Sessions) SetMode(ctx context.Context, p *Principal, id, mode string) (
 			return nil, cerr(connect.CodeFailedPrecondition, "%s did not take mode %q: %v", r.Agent, mode, err)
 		}
 	}
-	l.mu.Lock()
-	l.row.Mode = mode
-	row := snapshotRow(l.row)
-	l.mu.Unlock()
-	if err := s.w.sync(writeOp{row: row}); err != nil {
+	row, live, err := s.changeRow(l, false, func(r *sessionRow) bool {
+		r.Mode = mode
+		return true
+	})
+	if err != nil {
 		return nil, err
+	}
+	if !live {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
 	}
 	s.audit.Log(AuditRecord{Kind: "session.mode", Subject: p.ID(), Session: id, Decision: "allow", Detail: fmt.Sprintf("from=%s to=%s live=%v", cmp.Or(from, "default"), mode, ps != nil)})
 	return s.toProto(row), nil
@@ -2171,32 +2185,39 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 	if err != nil {
 		return nil, err
 	}
-	if l != nil {
-		l.mu.Lock()
-		r = l.row
-	}
-	seen, changed := seenNow(r, req)
-	changed = changed && r.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
-	if changed {
-		r.Seen = seen
-	}
-	row := cloneRow(r)
-	if changed {
-		row.seenOnly = true
-	}
-	if l != nil {
-		l.mu.Unlock()
-	}
 	if req.GetOpened() && s.burnAck != nil {
 		s.burnAck(req.SessionId)
 	}
-	if !changed {
+	if l != nil {
+		row, live, err := s.changeRow(l, true, func(r *sessionRow) bool {
+			seen, changed := seenNow(r, req)
+			changed = changed && r.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED
+			if changed {
+				r.Seen = seen
+			}
+			return changed
+		})
+		if err != nil {
+			return nil, err
+		}
+		if live {
+			return s.toProto(row), nil
+		}
+		// Archived meanwhile: nothing is written of it.
+		if r, err = s.storedRow(req.SessionId); err != nil {
+			return nil, err
+		}
+	}
+	if seen, changed := seenNow(r, req); changed && r.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+		r.Seen = seen
+		row := cloneRow(r)
+		row.seenOnly = true
+		if err := s.w.sync(writeOp{row: row}); err != nil {
+			return nil, err
+		}
 		return s.toProto(row), nil
 	}
-	if err := s.w.sync(writeOp{row: row}); err != nil {
-		return nil, err
-	}
-	return s.toProto(row), nil
+	return s.toProto(r), nil
 }
 
 // questionSeen is the question a session waits on ("" when none) and what
@@ -3663,6 +3684,55 @@ func (s *Sessions) storeRow(l *live, quiet bool) {
 	l.mu.Unlock()
 	row.seenOnly = quiet
 	s.w.put(writeOp{row: row})
+}
+
+// changeRow applies change to a live session's row and stores the row if
+// change reports a change, in order with its events (a row taken before an
+// archive is never stored after it), waiting until it is stored (工单
+// #239 S-L06). live is false when the session was retired meanwhile:
+// nothing is changed then. quiet: not activity (see storeQuietly).
+func (s *Sessions) changeRow(l *live, quiet bool, change func(r *sessionRow) bool) (row *sessionRow, live bool, err error) {
+	if s.storing != nil {
+		s.storing()
+	}
+	l.emitMu.Lock()
+	s.mu.Lock()
+	cur := s.live[l.id] == l
+	s.mu.Unlock()
+	if !cur {
+		l.emitMu.Unlock()
+		return nil, false, nil
+	}
+	l.mu.Lock()
+	store := change(l.row)
+	if store && !quiet {
+		row = snapshotRow(l.row)
+	} else {
+		row = cloneRow(l.row)
+	}
+	l.mu.Unlock()
+	if !store {
+		l.emitMu.Unlock()
+		return row, true, nil
+	}
+	row.seenOnly = quiet
+	done := make(chan error, 1)
+	s.w.put(writeOp{row: row, done: done})
+	l.emitMu.Unlock()
+	return row, true, <-done
+}
+
+// storedRow is the session's row as stored once what was queued before is
+// (a session retired meanwhile: its archived row).
+func (s *Sessions) storedRow(id string) (*sessionRow, error) {
+	if err := s.w.sync(writeOp{}); err != nil {
+		return nil, err
+	}
+	r, err := s.st.Session(id)
+	if err == nil && r == nil {
+		err = cerr(connect.CodeNotFound, "session %s not found", id)
+	}
+	return r, err
 }
 
 // stopped ends a start an interrupt stopped: a turn that never ran is
