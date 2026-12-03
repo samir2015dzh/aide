@@ -1,12 +1,12 @@
+//go:build unix
+
 package e2e
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -21,9 +21,6 @@ import (
 func TestP01InterruptAgentNotReadingInput(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
-	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake agent is a shell script")
 	}
 	dir := t.TempDir()
 	claude := filepath.Join(dir, "claude")
@@ -71,7 +68,7 @@ done
 		})
 		return pid
 	}
-	ended := func(pid int) bool { return syscall.Kill(pid, 0) != nil }
+	ended := func(pid int) bool { return !alive(pid) }
 	big := strings.Repeat("x", 100<<10) // more than a pipe holds, less than an argument may be
 
 	// Interrupted while starting: the first prompt does not fit the pipe.
