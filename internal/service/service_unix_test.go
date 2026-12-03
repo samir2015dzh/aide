@@ -173,3 +173,39 @@ esac
 		}
 	}
 }
+
+// The unit is on disk, whole, before it takes the place of the one before:
+// written in place, a power loss soon after could leave it empty, and the
+// service would not start at boot (工单 #239, found with I-05).
+func TestUnitSyncedBeforeRename(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd")
+	}
+	home, bin, run := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("USER", "root")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	os.MkdirAll(filepath.Join(run, "systemd"), 0o755)
+	os.WriteFile(filepath.Join(run, "systemd", "private"), nil, 0o644)
+	os.WriteFile(filepath.Join(bin, "loginctl"), []byte("#!/bin/sh\necho Linger=yes\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\n"), 0o755)
+	synced := map[string]int64{}
+	old := syncFile
+	syncFile = func(f *os.File) error {
+		if st, err := f.Stat(); err == nil {
+			synced[f.Name()] = st.Size()
+		}
+		return old(f)
+	}
+	t.Cleanup(func() { syncFile = old })
+	if err := Install("/bin/aided", filepath.Join(home, "aide"), filepath.Join(home, "logs")); err != nil {
+		t.Fatal(err)
+	}
+	unit := systemdUnit()
+	b, _ := os.ReadFile(unit)
+	if n, ok := synced[unit+".tmp"]; !ok || n != int64(len(b)) || len(b) == 0 {
+		t.Errorf("the unit synced %v with %d bytes, %d in place", ok, n, len(b))
+	}
+}
