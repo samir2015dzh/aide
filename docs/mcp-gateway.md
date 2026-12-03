@@ -637,7 +637,8 @@ type Vault interface {
 | Owner disconnects in the hosted console ("Connected Apps"), approved or not | same as the first row |
 | Owner dismisses the approval sheet | the request expires; it is sent again the next time the app is used |
 | Owner renews or changes access in the app | `UpdateClient` re-signs at version+1; the gateway adopts it via `GetLatestGrant`; tokens keep working |
-| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection |
+| Grant expires | refresh answers `invalid_grant`; the agent product sends the person through consent again, which makes a new connection. An app that never asks again: the sweep ends the connection (工单 #239 G-01) |
+| No refresh token works any more (unused for 30 days, or revoked) | the sweep ends the connection, so that it no longer counts against the owner's 10 (工单 #239 G-01) |
 | Not approved, and unused for a day | `expired`, as in §5.7 |
 | Not approved, and 10 newer ones waiting | `revoked`, as in §5.7 |
 | Owner reset (`ForgetOwner`) | all of the owner's connections end |

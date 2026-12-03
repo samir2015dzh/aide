@@ -37,7 +37,7 @@ import (
 //     the connection sees sessions others started but steers only its own;
 //   - refresh rotates tokens; a code used twice is refused;
 //   - the app disconnecting (RFC 7009) revokes its grant on the relay, and
-//     the owner revoking the first one ends it.
+//     the owner revoking the first one ends it, with no call of the app's.
 func TestMCPGateway(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -413,11 +413,13 @@ func TestMCPGateway(t *testing.T) {
 	if _, err := mac.client.RevokeClient(ctx, &localv1.RevokeClientRequest{GrantId: mcpClient.GrantId}); err != nil {
 		t.Fatal(err)
 	}
-	// The next call learns it, and the connection ends: its tokens go.
-	doc = callTool(t, session2, "project_list", nil)
-	if doc.OK || doc.Error.Kind != "revoked" || !strings.Contains(doc.Error.Hint, "connect the app to Aide again") {
-		t.Fatalf("a call after the owner revoked the connection: %s", doc.raw)
-	}
+	// The gateway sees its grant revoked and ends the connection, though the
+	// app calls no tool to learn it (工单 #239 G-01, docs/mcp-gateway.md
+	// §11): its tokens go, and it no longer counts against the owner's
+	// connections.
+	eventually(t, 30*time.Second, "the revoked connection's tokens refused", func() bool {
+		return mcpRequestStatus(t, address, fresh.Access) == http.StatusUnauthorized
+	})
 	if _, err := session2.CallTool(ctx, &mcp.CallToolParams{Name: "project_list"}); err == nil {
 		t.Fatal("the tokens of a revoked connection must stop working")
 	}
@@ -595,6 +597,22 @@ func toolDoc(t *testing.T, res *mcp.CallToolResult) cliDoc {
 		t.Fatalf("isError %v but ok %v: %s", res.IsError, d.OK, b)
 	}
 	return d
+}
+
+// mcpRequestStatus is the HTTP status of an MCP request that runs no tool
+// (tools/list), with token.
+func mcpRequestStatus(t *testing.T, resource, token string) int {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, resource, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
 }
 
 func callTool(t *testing.T, s *mcp.ClientSession, name string, args map[string]any) cliDoc {

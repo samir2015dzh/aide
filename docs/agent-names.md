@@ -210,7 +210,8 @@ one, and the first ring reads what waits.)
   Signed as Standard Webhooks, as before.
 - **When it rings**, for each address on its own: at most once a minute, and
   only for something new; again after 15 minutes and an hour while messages
-  still wait. 429 and 5xx are retried. 400 (the routine is off), 401, 403
+  still wait. A relay that restarts takes up the rings it still owed, from
+  each doorbell's last ring (工单 #239 G-02). 429 and 5xx are retried. 400 (the routine is off), 401, 403
   and 404 stop it, with the reason shown to the owner and in
   `aide_status`.
 - **No daily cap.** What bounds the rings is what bounds the messages: each

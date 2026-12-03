@@ -211,6 +211,23 @@ func (b *SQLBackend) health(ctx context.Context, d *Doorbell) error {
 	return err
 }
 
+func (b *SQLBackend) ringingDoorbells(ctx context.Context, since time.Time) ([]*Doorbell, error) {
+	rows, err := b.DB.QueryContext(ctx, b.q(`SELECT `+doorbellCols+` FROM mcp_doorbells WHERE broken='' AND last_ring_at > ?`), ms(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Doorbell
+	for rows.Next() {
+		d, err := scanDoorbell(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 func (b *SQLBackend) ListDoorbells(ctx context.Context, ownerID, inbox string) ([]*Doorbell, error) {
 	q, args := `SELECT `+doorbellCols+` FROM mcp_doorbells WHERE owner_id=?`, []any{ownerID}
 	if inbox != "" {
@@ -711,6 +728,61 @@ func (g *Gateway) ringAgainDue() {
 	r.mu.Unlock()
 	for _, key := range due {
 		g.ringSoon(key, false)
+	}
+}
+
+// ringingBackend is a DoorbellBackend that lists every owner's doorbells
+// that rang since a time and are not stopped (SQLBackend).
+type ringingBackend interface {
+	ringingDoorbells(ctx context.Context, since time.Time) ([]*Doorbell, error)
+}
+
+// recallRings takes up, on start, the rings the doorbells may still owe.
+// The ringer keeps them in memory: a relay restarted between a message and
+// its ring, or before a ring that failed was tried again, rang no more for
+// the messages waiting (工单 #239 G-02). A doorbell that rang within the
+// last of ringAgain, and whose messages still wait, rings again as it
+// would have from its last ring, the first time 15 minutes on; rung within
+// the minute, also once that minute is up, since a ring may have waited
+// for it.
+func (g *Gateway) recallRings(ctx context.Context) {
+	now := g.cfg.Now()
+	since := now.Add(-ringAgain[len(ringAgain)-1])
+	var bells []*Doorbell
+	var err error
+	if rb, ok := g.doorbells.(ringingBackend); ok {
+		bells, err = rb.ringingDoorbells(ctx, since)
+	} else if owner := g.cfg.Relay.SingleOwner(); owner != "" {
+		bells, err = g.doorbells.ListDoorbells(ctx, owner, "")
+	}
+	if err != nil {
+		g.log.Warn("mcp: recalling the doorbells' rings", "err", err)
+		return
+	}
+	r := &g.rings
+	for _, d := range bells {
+		if d.Broken != "" || !d.LastRingAt.After(since) {
+			continue
+		}
+		waiting := 0
+		for _, n := range g.covered(ctx, d) {
+			waiting += n
+		}
+		if waiting == 0 {
+			continue
+		}
+		key := bellKey(d.OwnerID, d.Inbox, d.Name)
+		r.mu.Lock()
+		if r.state == nil {
+			r.state = map[string]*ringState{}
+		}
+		if r.state[key] == nil {
+			r.state[key] = &ringState{last: d.LastRingAt}
+		}
+		r.mu.Unlock()
+		if now.Sub(d.LastRingAt) < time.Minute {
+			g.ringSoon(key, false)
+		}
 	}
 }
 
@@ -1341,7 +1413,20 @@ func (g *Gateway) ClearWake(ctx context.Context, ownerID, inbox, name string) er
 	return g.doorbells.DeleteDoorbell(ctx, ownerID, inbox, name)
 }
 
+// Forget drops the doorbells of an agent whose grant the relay revoked (the
+// owner revoked it in the app, or every machine it reached went), and ends
+// the connection that agent is, as docs/mcp-gateway.md §11 says: left
+// active, it kept a place of maxConnections until the app called again,
+// which an app taken away never does (工单 #239 G-01). The relay tells this
+// with its revocations locked, end with the connection's lock held: the
+// connection ends apart.
 func (g *Gateway) Forget(ctx context.Context, ownerID, inbox string) {
+	g.forgetDoorbells(ctx, ownerID, inbox)
+	go g.endAgent(context.WithoutCancel(ctx), ownerID, inbox)
+}
+
+// forgetDoorbells drops the doorbells of an agent that ended.
+func (g *Gateway) forgetDoorbells(ctx context.Context, ownerID, inbox string) {
 	bells, err := g.doorbells.ListDoorbells(ctx, ownerID, inbox)
 	if err != nil {
 		return

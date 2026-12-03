@@ -76,6 +76,21 @@ func (g *Gateway) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		g.errorPage(w, r, http.StatusBadRequest, "The app's request is missing client_id or redirect_uri.")
 		return
 	}
+	// A metadata document not seen before is fetched and kept for whoever
+	// asks: only for one who knows the address's key, where it has one, and
+	// counted as a registration (工单 #239 G-06).
+	if isCIMD(clientID) {
+		if known, err := g.db.GetClient(ctx, clientID); err == nil && known == nil {
+			if g.cfg.KeyedResource && !g.sameResource(q.Get("resource")) {
+				g.errorPage(w, r, http.StatusBadRequest, "The app could not be identified: "+g.resourceRequired())
+				return
+			}
+			if !g.allowRegistration(clientIP(r)) {
+				g.errorPage(w, r, http.StatusTooManyRequests, "Too many new apps from this address. Try again later.")
+				return
+			}
+		}
+	}
 	c, err := g.client(ctx, clientID)
 	if err != nil {
 		g.errorPage(w, r, http.StatusBadRequest, "The app could not be identified: "+err.Error())
@@ -162,7 +177,14 @@ func (g *Gateway) exchangeCode(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	f := r.PostForm
 	now := g.cfg.Now()
-	c, first, err := g.db.UseCode(ctx, hashSecret("code", f.Get("code")), now)
+	// The code's exchange and a replay of it take turns: a replay that came
+	// while the exchange had yet to store what it gives revoked nothing, and
+	// the tokens lived on (工单 #239 G-04).
+	hash := hashSecret("code", f.Get("code"))
+	cl := g.connLock("code:" + codeFamily(hash))
+	cl.Lock()
+	defer cl.Unlock()
+	c, first, err := g.db.UseCode(ctx, hash, now)
 	if err != nil {
 		g.log.Error("mcp: use code", "err", err)
 		oauthError(w, http.StatusInternalServerError, "server_error", "")

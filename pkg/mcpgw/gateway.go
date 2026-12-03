@@ -153,7 +153,7 @@ type Gateway struct {
 	mu        sync.Mutex
 	keys      map[string]cachedKey   // connection id → unsealed key
 	peers     map[string]*keptPeer   // connection id → what its calls connect with (peers.go)
-	connLocks map[string]*sync.Mutex // serialises a connection's state changes
+	connLocks map[string]*connMutex  // serialises a connection's state changes
 	dcr       map[string][]time.Time // DCR registrations per IP
 	inboxes   InboxBackend           // the connections' inboxes (inbox.go)
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
@@ -194,7 +194,7 @@ func New(cfg Config) (*Gateway, error) {
 		cfg.Now = time.Now
 	}
 	g := &Gateway{cfg: cfg, log: cfg.Logger, db: cfg.Backend, issuer: issuer, resource: resource, secret: make([]byte, 32),
-		tools: cli.Tools(), keys: map[string]cachedKey{}, peers: map[string]*keptPeer{}, connLocks: map[string]*sync.Mutex{}, dcr: map[string][]time.Time{},
+		tools: cli.Tools(), keys: map[string]cachedKey{}, peers: map[string]*keptPeer{}, connLocks: map[string]*connMutex{}, dcr: map[string][]time.Time{},
 		wakeBusy: map[string]struct{}{}, stop: make(chan struct{}), done: make(chan struct{})}
 	if len(cfg.CSRFKey) > 0 {
 		g.secret = cfg.CSRFKey
@@ -261,6 +261,7 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 func (g *Gateway) loop() {
 	defer close(g.done)
 	g.recallActivity(context.Background())
+	g.recallRings(context.Background())
 	if g.cfg.Relay.SingleOwner() != "" && g.lead() {
 		g.renameHosted(context.Background()) // once, on a self-hosted relay: its server signs the grants
 		g.linkReplaced(context.Background())
@@ -281,6 +282,7 @@ func (g *Gateway) loop() {
 			if !g.lead() {
 				continue
 			}
+			g.endLapsed(context.Background())
 			if err := g.db.Sweep(context.Background(), g.cfg.Now()); err != nil {
 				g.log.Warn("mcp sweep", "err", err)
 			}
@@ -353,24 +355,50 @@ func (g *Gateway) lead() bool {
 }
 
 // connLock serialises the state changes of one connection, on every node.
+// Each lock it returns is to be locked, then unlocked, once.
 func (g *Gateway) connLock(id string) sync.Locker {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	l := g.connLocks[id]
-	if l == nil {
-		l = &sync.Mutex{}
-		g.connLocks[id] = l
+	m := g.connLocks[id]
+	if m == nil {
+		m = &connMutex{}
+		g.connLocks[id] = m
 	}
+	m.refs++
+	l := &localLock{g: g, m: m}
 	if g.cfg.Shared == nil {
 		return l
 	}
 	return &sharedLock{local: l, shared: g.cfg.Shared, name: "mcpconn:" + id, log: g.log}
 }
 
+// connMutex is a connection's lock on this node. refs counts the locks
+// connLock handed out and not yet unlocked: sweepLimits lets go only of one
+// nobody holds or is about to take, which a TryLock can't tell; two callers
+// then held two mutexes for one connection (工单 #239 G-05).
+type connMutex struct {
+	sync.Mutex
+	refs int // under Gateway.mu
+}
+
+type localLock struct {
+	g *Gateway
+	m *connMutex
+}
+
+func (l *localLock) Lock() { l.m.Lock() }
+
+func (l *localLock) Unlock() {
+	l.m.Unlock()
+	l.g.mu.Lock()
+	l.m.refs--
+	l.g.mu.Unlock()
+}
+
 // sharedLock is a connection's lock on this node, then on every node. While
 // the nodes can't share it, each node holds its own.
 type sharedLock struct {
-	local  *sync.Mutex
+	local  sync.Locker
 	shared Shared
 	name   string
 	log    *slog.Logger
