@@ -286,7 +286,11 @@ func TestConcurrentSessionStartsAllAddressed(t *testing.T) {
 		t.Skip("e2e")
 	}
 	home, cliHome := t.TempDir(), t.TempDir()
-	w := newOwnerMac(t, []string{"HOME=" + home, "USERPROFILE=" + home, "AIDE_HOME=" + cliHome}, &localv1.GrantSpec{})
+	// No coding agent of this computer's is found and started in home,
+	// whose files it would write as the test ends.
+	shell := filepath.Join(t.TempDir(), "sh")
+	os.WriteFile(shell, []byte("#!/bin/sh\nprintf '__AIDE_PATH__/usr/bin:/bin'\n"), 0o755)
+	w := newOwnerMac(t, []string{"HOME=" + home, "USERPROFILE=" + home, "AIDE_HOME=" + cliHome, "PATH=/usr/bin:/bin", "SHELL=" + shell}, &localv1.GrantSpec{})
 	env := []string{"AIDE_HOME=" + cliHome}
 	w.loginAgent(env, "desk", &localv1.GrantSpec{})
 	const n = 8
