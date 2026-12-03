@@ -1388,7 +1388,9 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 	}
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnStarted{TurnStarted: &sessionv1.TurnStarted{Turn: turn, Asker: m.by}}})
 	s.emitUser(l, m)
-	if err := ps.Send(ctx, m.input()); err != nil {
+	// Not cut short with the caller's request: the turn is the session's
+	// now, and its agent may already run it (工单 #239 S-06).
+	if err := ps.Send(context.WithoutCancel(ctx), m.input()); err != nil {
 		s.interruptTurn(l, ps, &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: "could not send the message: " + err.Error()})
 		return err
 	}
