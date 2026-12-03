@@ -294,6 +294,8 @@ type live struct {
 	// restartJoined: the messages joined into a restarted turn's pending,
 	// taken and not given to its agent yet (工单 #239 S-02).
 	restartJoined []message
+	// notesSaved: the store keeps its startNotes (saveStartNotes).
+	notesSaved bool
 	// rollback, while a Rollback resets the worktree, is closed when it is
 	// done (工单 #239 S-07).
 	rollback chan struct{}
@@ -434,6 +436,9 @@ func (s *Sessions) Recover() error {
 		s.count(r.Status, 1)
 		l := &live{id: r.ID, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, idleSince: time.Now(),
 			lastUserAt: r.UpdatedAt, asked: s.loadAsked(r.ID), fyi: s.loadFYI(r.ID)}
+		if n := s.loadStartNotes(r.ID); n != (startNotes{}) {
+			l.forkRef, l.copyDirtyFrom, l.rollbackNotice, l.notesSaved = n.ForkRef, n.CopyDirtyFrom, n.Notice, true
+		}
 		s.mu.Lock()
 		s.live[r.ID] = l
 		s.mu.Unlock()
@@ -748,6 +753,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice,
 		forkRef: opts.forkRef, copyDirtyFrom: opts.copyDirtyFrom, lastUserAt: now}
 	s.saveUnsent(l) // before the session is stored: its prompt is never lost (工单 #239 S-02)
+	s.saveStartNotes(l)
 	s.mu.Lock()
 	s.live[id] = l
 	s.mu.Unlock()
@@ -1296,6 +1302,42 @@ func (s *Sessions) saveAsked(l *live) {
 func (s *Sessions) loadAsked(id string) []message { return s.loadMessages(askedKey(id)) }
 
 func fyiKey(id string) string { return "fyi/" + id }
+
+// startNotes is what a session's next agent start is given besides its
+// prompt (a fork's provider conversation or the notice it is told, the
+// files a rescue copies), as the store keeps it.
+type startNotes struct {
+	ForkRef       string `json:"fork_ref,omitempty"`
+	CopyDirtyFrom string `json:"copy_dirty_from,omitempty"`
+	Notice        string `json:"notice,omitempty"`
+}
+
+func startNotesKey(id string) string { return "startnotes/" + id }
+
+// saveStartNotes stores the session's startNotes, so that they outlast a
+// restart (工单 #239 S-02); it is called with l.mu held, after they
+// changed.
+func (s *Sessions) saveStartNotes(l *live) {
+	n := startNotes{ForkRef: l.forkRef, CopyDirtyFrom: l.copyDirtyFrom, Notice: l.rollbackNotice}
+	if n == (startNotes{}) && !l.notesSaved {
+		return
+	}
+	b, _ := json.Marshal(n)
+	if err := s.st.Set(startNotesKey(l.id), b); err != nil {
+		s.log.Warn("storing what the agent's next start is told", "session", l.id, "err", err)
+		return
+	}
+	l.notesSaved = n != (startNotes{})
+}
+
+// loadStartNotes is what saveStartNotes stored.
+func (s *Sessions) loadStartNotes(id string) startNotes {
+	var n startNotes
+	if b, err := s.st.Get(startNotesKey(id)); err == nil && b != nil {
+		json.Unmarshal(b, &n)
+	}
+	return n
+}
 
 // saveFYI stores the messages for information only that wait for the next
 // turn, so that they outlast a restart (工单 #239 S-02); it is called with
@@ -1857,6 +1899,7 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	l.row.meta.TurnEpoch++
 	rollbackMeta := l.row.meta
 	l.rollbackNotice = rollbackNotice(turn, last)
+	s.saveStartNotes(l)
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	l.mu.Unlock()
 	s.saveSessionMeta(id, rollbackMeta)
@@ -2643,6 +2686,7 @@ func (s *Sessions) prepare(l *live) {
 		l.mu.Lock()
 		copyFrom := l.copyDirtyFrom
 		l.copyDirtyFrom = ""
+		s.saveStartNotes(l)
 		l.row.BaseCommit, l.row.Branch, l.row.Worktree = base, branch, s.ws.Path(id)
 		l.mu.Unlock()
 		// Stored now: a start again after a restart (工单 #239 S-02) goes on
@@ -2690,6 +2734,7 @@ func (s *Sessions) prepare(l *live) {
 	} else if !resume && l.forkRef != "" {
 		spec.ForkRef = l.forkRef
 		l.forkRef = ""
+		s.saveStartNotes(l)
 	} else {
 		spec.NewRef = newUUID()
 		if l.turn > 0 || l.rollbackNotice != "" { // an existing session (or a fork's first turn) in a fresh provider session
@@ -2802,6 +2847,7 @@ func (s *Sessions) prepare(l *live) {
 	}
 	l.sess = ps
 	l.rollbackNotice = ""
+	s.saveStartNotes(l)
 	l.row.Pgid, l.row.PgidStart = ps.Pgid(), pgStart
 	l.procStarted = time.Now()
 	if !restarting {

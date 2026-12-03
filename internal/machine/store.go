@@ -609,6 +609,9 @@ func (s *Store) DeleteSession(r *sessionRow) error {
 	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, fyiKey(r.ID)); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, startNotesKey(r.ID)); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
