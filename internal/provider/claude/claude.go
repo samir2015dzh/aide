@@ -488,27 +488,33 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		}
 		return nil, err
 	}
-	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
+	s := &session{proc: proc, events: make(chan provider.Event, 256), closing: make(chan struct{}), qwake: make(chan struct{}, 1), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
 	if spec.NewRef != "" {
 		s.desktop = &desktopEntry{id: spec.NewRef, workDir: spec.WorkDir, title: desktopTitle(spec.Project, spec.Requester, spec.Title)}
 	}
 	// Read before writing: Claude may fill stdout before it reads stdin.
 	go s.read()
+	go s.forward()
+	// The writes below block while Claude does not read stdin (a prompt
+	// larger than the pipe); ctx ends them by ending the process (工单 #239
+	// P-01).
+	stop := context.AfterFunc(ctx, func() { s.Close() })
 	init := map[string]any{"type": "control_request", "request_id": "aide-init",
 		"request": map[string]any{"subtype": "initialize",
 			"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": nil, "hookCallbackIds": []string{"gate"}}}}}}
-	if err := s.write(init); err != nil {
+	err = s.write(init)
+	if err == nil {
+		err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
+	}
+	if !stop() { // ctx ended: the process is being stopped
+		s.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
 		if isStdinClosed(err) {
 			// The process exited before reading stdin (e.g. auth failure); let
 			// s.read() drain stdout so structured errors like FAILURE_KIND_AUTH
 			// or stderr diagnostics are not swallowed as a raw broken pipe (#126).
-			return s, nil
-		}
-		s.Close()
-		return nil, err
-	}
-	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images}); err != nil {
-		if isStdinClosed(err) {
 			return s, nil
 		}
 		s.Close()
@@ -576,6 +582,16 @@ type session struct {
 	// for, by request id (工单 #200); ref is its session id.
 	perms map[string]permRequest
 	ref   string
+
+	// closing is closed by Close: events are not read any more. The events
+	// read and not handed to the reader of events yet (forward), and
+	// whether read ended.
+	closing   chan struct{}
+	closeOnce sync.Once
+	qmu       sync.Mutex
+	queue     []provider.Event
+	qended    bool
+	qwake     chan struct{}
 }
 
 // SetMode changes its mode from its next tool call on (工单 #180 C): a
@@ -644,6 +660,7 @@ func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
 func (s *session) Close() error {
+	s.closeOnce.Do(func() { close(s.closing) })
 	s.proc.Stop(3 * time.Second)
 	if s.mcpConfigPath != "" {
 		os.Remove(s.mcpConfigPath)
@@ -758,15 +775,52 @@ type content struct {
 	IsError   bool            `json:"is_error"`
 }
 
+// emit queues e for forward. Reading the output never waits for the
+// reader of events: an agent that ended while its reader was behind kept
+// the end of its output in the pipe, lost when the pipe was closed after
+// the drain (工单 #239 P-L03).
 func (s *session) emit(e provider.Event) {
+	s.qmu.Lock()
+	s.queue = append(s.queue, e)
+	s.qmu.Unlock()
+	s.wakeForward()
+}
+
+func (s *session) wakeForward() {
 	select {
-	case s.events <- e:
-		return
+	case s.qwake <- struct{}{}:
 	default:
 	}
-	select {
-	case s.events <- e:
-	case <-s.proc.Done():
+}
+
+// forward hands the queued events to the reader of events in order, also
+// once the process ended: what it wrote last (the turn's result) is still
+// to be read. It closes events once read ended and all were handed over.
+// After Close an event that does not fit is dropped: nobody reads them.
+func (s *session) forward() {
+	defer close(s.events)
+	for {
+		s.qmu.Lock()
+		q, ended := s.queue, s.qended
+		s.queue = nil
+		s.qmu.Unlock()
+		for _, e := range q {
+			select {
+			case s.events <- e:
+				continue
+			default:
+			}
+			select {
+			case s.events <- e:
+			case <-s.closing:
+			}
+		}
+		if len(q) == 0 {
+			if ended {
+				return
+			}
+			<-s.qwake
+		}
 	}
 }
 
@@ -775,7 +829,10 @@ func (s *session) read() {
 		if s.mcpConfigPath != "" {
 			os.Remove(s.mcpConfigPath)
 		}
-		close(s.events)
+		s.qmu.Lock()
+		s.qended = true
+		s.qmu.Unlock()
+		s.wakeForward()
 	}()
 	defer func() {
 		// The process exited with a message it never took (a refused
@@ -785,10 +842,7 @@ func (s *session) read() {
 		s.held = nil
 		s.mu.Unlock()
 		if e != nil {
-			select {
-			case s.events <- *e:
-			default:
-			}
+			s.emit(*e)
 		}
 	}()
 	s.proc.Lines(func(b []byte) {
@@ -886,7 +940,10 @@ func (s *session) read() {
 			if s.held != nil {
 				e.Usage = addUsage(s.held.Usage, e.Usage)
 			}
-			if s.seen < s.sent && !e.IsError && !s.interrupted { // steered messages are next: the turn goes on
+			// Steered messages are next: the turn goes on, also after an
+			// error result, which Claude Code goes on from to the next
+			// message (工单 #239 P-L01).
+			if s.seen < s.sent && !s.interrupted {
 				s.held = &e
 				s.mu.Unlock()
 				return

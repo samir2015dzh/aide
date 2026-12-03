@@ -3,9 +3,11 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -48,3 +50,27 @@ func TestDesktopArchive(t *testing.T) {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// Sessions of one folder archived at the same time are all in its
+// archived-sessions.idx: each read it, added its own and wrote it whole, so
+// one could write over another's (工单 #239 P-L04).
+func TestPL04ConcurrentArchivesAllIndexed(t *testing.T) {
+	dir := t.TempDir()
+	const n = 32
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := setIndexArchived(dir, fmt.Sprintf("local_%d", i), true); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	var idx struct{ Archived []string }
+	b, _ := os.ReadFile(filepath.Join(dir, "archived-sessions.idx"))
+	if err := json.Unmarshal(b, &idx); err != nil || len(idx.Archived) != n {
+		t.Fatalf("%d of %d archived sessions indexed: %s %v", len(idx.Archived), n, b, err)
+	}
+}

@@ -3,9 +3,11 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -129,5 +131,47 @@ func TestReadDoesNotDeadlockOnDraftBurst(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("reader deadlocked on full s.events before delivering RPC response")
+	}
+}
+
+// TestP01CodexStartEndsWithContextWhileWriteStuck (工单 #239, P-01's kind):
+// a Codex that starts the thread and then reads no more is given a first
+// prompt larger than its input holds; Start still ends with its context.
+// The write of the prompt used to keep Start, and so the start of the
+// session, from ending.
+func TestP01CodexStartEndsWithContextWhileWriteStuck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the agent is a shell script")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "codex")
+	// initialize, initialized, thread/start.
+	script := "#!/bin/sh\nread l\n" + `echo '{"id":1,"result":{}}'` + "\nread l\nread l\n" +
+		`echo '{"id":2,"result":{"thread":{"id":"t1"}}}'` + "\nexec sleep 1000\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	type result struct {
+		s   provider.Session
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := (&Provider{Binary: bin}).Start(ctx, provider.StartSpec{WorkDir: dir, Prompt: strings.Repeat("x", 1<<20), Env: os.Environ()})
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err == nil {
+			r.s.Close()
+			t.Fatal("Start succeeded with its context ended")
+		}
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("Start: %v, want the context's error", r.err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Start did not end with its context")
 	}
 }

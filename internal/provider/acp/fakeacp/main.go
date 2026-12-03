@@ -86,6 +86,9 @@
 //	                                  a "mode" config option with
 //	                                  FAKE_ACP_CONFIG, else the older
 //	                                  modes (session/set_mode)
+//	FAKE_ACP_MODE_TOOL=1              report a tool call in progress before
+//	                                  answering session/set_mode, as an
+//	                                  agent in a turn may (工单 #239 P-02)
 //	FAKE_ACP_ALLOW_ALWAYS_ONLY=1      offer only allow_always/reject_once
 //	FAKE_ACP_IMAGES=1                 take image prompt blocks
 //	FAKE_ACP_AUDIO=1                  take audio prompt blocks
@@ -479,6 +482,13 @@ func handle(m msg) {
 			return
 		}
 		mode = params.ModeID
+		if os.Getenv("FAKE_ACP_MODE_TOOL") == "1" {
+			var sp struct {
+				SessionID string `json:"sessionId"`
+			}
+			json.Unmarshal(m.Params, &sp)
+			update(sp.SessionID, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "mode-tool", "title": "Read File", "kind": "read", "status": "in_progress", "rawInput": map[string]any{}})
+		}
 		reply(m.ID, map[string]any{})
 	case "session/options":
 		if os.Getenv("FAKE_ACP_OPTIONS") != "1" {
