@@ -1119,7 +1119,9 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			}
 			return "joined", nil
 		case sessionv1.SessionStatus_SESSION_STATUS_RUNNING:
-			if l.retryTimer != nil { // waiting to retry after a rate limit: now, with m
+			// Not once it is being finished: that ends the turn, and m waits
+			// for the next one (工单 #239 S-L01).
+			if l.retryTimer != nil && !l.finishing { // waiting to retry after a rate limit: now, with m
 				s.startRetry(l, m)
 				return "joined", nil
 			}
@@ -3166,7 +3168,8 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	var t *time.Timer
 	t = time.AfterFunc(wait, func() {
 		l.mu.Lock()
-		if l.retryTimer != t { // the turn ended, or a message started the retry
+		// Nor while it is being finished (工单 #239 S-L01).
+		if l.retryTimer != t || l.finishing { // the turn ended, or a message started the retry
 			l.mu.Unlock()
 			return
 		}

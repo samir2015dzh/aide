@@ -50,3 +50,26 @@ func TestS04InterruptedRetryEndsTheTurn(t *testing.T) {
 		})
 	}
 }
+
+// A message that comes while a turn waiting to retry is being finished
+// (stopped, its TurnCompleted not out yet) does not start the retry: the
+// turn ends once, and the retry never runs (工单 #239 S-L01).
+func TestSL01MessageWhileFinishingStartsNoRetry(t *testing.T) {
+	h := newHarness(t, retryLimits(time.Hour))
+	id := h.start("fail-times 1 " + capacity)
+	h.waitRetry(id)
+	h.s.mu.Lock()
+	l := h.s.live[id]
+	h.s.mu.Unlock()
+	// As stopTurn leaves it, before its finishTurn runs.
+	l.mu.Lock()
+	l.finishing = true
+	l.mu.Unlock()
+	h.send(id, "say late")
+	f := &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED, Message: "interrupted"}
+	h.s.finishTurn(l, provider.Event{Kind: provider.EventTurnCompleted, IsError: true, Text: f.Message, Failure: f}, idle)
+	h.wait(id, idle)
+	if n := h.count(id, turnCompleted); n != 1 || h.rec.count() != 1 || h.lastStatus(id) != idle {
+		t.Fatalf("%d turns completed, %d starts:\n%s", n, h.rec.count(), h.dump(id))
+	}
+}
