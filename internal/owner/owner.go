@@ -1461,9 +1461,9 @@ func (o *Owner) MachineFolders(ctx context.Context, machineID, path string, hidd
 // StartMachineAgentLogin signs a coding agent in on a machine (工单 #51), or
 // gives the sign-in under way there the code its address's page showed (工单
 // #118); this device's own machine in process.
-func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, account string, cancel bool, code string) (*machinev1.StartAgentLoginResponse, error) {
+func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, account string, cancel bool, code string, relogin bool) (*machinev1.StartAgentLoginResponse, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		st, err := l.StartAgentLoginTo(agent, account, cancel, code)
+		st, err := l.StartAgentLoginTo(agent, account, cancel, code, relogin)
 		if err != nil {
 			return nil, err
 		}
@@ -1473,7 +1473,7 @@ func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, ac
 	if err != nil {
 		return nil, err
 	}
-	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code, Account: account})
+	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code, Account: account, Relogin: relogin})
 }
 
 // ChangeMachineAgentAccount adds, renames, selects or removes an account of

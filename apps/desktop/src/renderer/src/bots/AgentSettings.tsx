@@ -7,7 +7,8 @@ import type { AgentStatus } from "@aide/proto/machine";
 import { AgentPage, PauseSection, usageText } from "../AgentList";
 import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
-import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
+import { ClaudeLogin, claudeLoginWaiting, SignedInAccount } from "../Connections";
+import { reloginWaiting } from "../relogin";
 import { Icon } from "../icons";
 import { Check, Picker } from "../Picker";
 import { GrantDetail } from "../settings/Grants";
@@ -74,8 +75,9 @@ function Connection({ b, m }: { b: Bot; m?: Machine }) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshErr, setRefreshErr] = useState("");
   const detail = stateDetail(b.state);
-  const login = !!m && b.state.fix === "claudeLogin";
   const a = m?.status?.agents.find((x) => x.name === b.agent);
+  // A relogin under way shows where it was asked (工单 #238: its account section below), not twice.
+  const login = !!m && b.state.fix === "claudeLogin" && !(a && reloginWaiting(a));
   const usage = a ? usageText(a, tf, now) : "";
   if (!detail && !login && !usage) return null;
   const refreshUsage = async () => {
@@ -147,6 +149,7 @@ function AgentSettings({ b, m }: { b: Bot; m: Machine }) {
       )}
       {!b.client && a && b.agent === "antigravity" && <ClientNameControl m={m} agent={b.agent} name={a.clientName} />}
       {!b.client && a && b.agent === "antigravity" && <KickoffPackControl m={m} agent={b.agent} enabled={a.kickoffPack} guidance={a.kickoffGuidance} />}
+      {!b.client && a && <SignedInAccount m={m} a={a} />}
       {!b.client && a && a.accounts.length > 0 && <AgentAccounts m={m} a={a} />}
       <Identity b={b} m={m} />
       {/* The home of its model, projects, pausing and hiding (工单 #193): the machine's page links here. */}

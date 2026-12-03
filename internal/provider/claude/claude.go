@@ -284,7 +284,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	}
 	info.Available = true
 	var told bool // the CLI said whether it is signed in
-	info.LoggedIn, told = authStatus(ctx, env, bin)
+	info.LoggedIn, told, info.SignedInAs = authStatus(ctx, env, bin)
 	// An API key in its environment is what its sessions run with (they
 	// inherit aided's environment), whatever its own sign-in.
 	if !info.LoggedIn && os.Getenv("ANTHROPIC_API_KEY") != "" {
@@ -315,17 +315,22 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 }
 
 // authStatus is what `claude auth status` says of its sign-in in env:
-// signed in, and whether it said.
-func authStatus(ctx context.Context, env []string, bin string) (in, told bool) {
+// signed in, whether it said, and the account's email when it says one
+// (工单 #238: a claude.ai sign-in's; none with an API key).
+func authStatus(ctx context.Context, env []string, bin string) (in, told bool, email string) {
 	if out, problem, _ := provider.Probe(ctx, env, bin, "auth", "status"); problem == provider.ProblemNone {
 		var st struct {
-			LoggedIn *bool `json:"loggedIn"`
+			LoggedIn *bool  `json:"loggedIn"`
+			Email    string `json:"email"`
 		}
 		if json.Unmarshal(out, &st) == nil && st.LoggedIn != nil {
-			return *st.LoggedIn, true
+			if *st.LoggedIn {
+				email = st.Email
+			}
+			return *st.LoggedIn, true, email
 		}
 	}
-	return false, false
+	return false, false, ""
 }
 
 // SignedIn is whether Claude Code is signed in to the account whose folder
@@ -338,7 +343,7 @@ func (p *Provider) SignedIn(ctx context.Context, home string) bool {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	in, _ := authStatus(ctx, append(provider.ProbeEnv(p.PathEnv), HomeVar+"="+home), bin)
+	in, _, _ := authStatus(ctx, append(provider.ProbeEnv(p.PathEnv), HomeVar+"="+home), bin)
 	return in
 }
 
@@ -1137,6 +1142,26 @@ func (p *Provider) LoginCommand(ctx context.Context, home string) *exec.Cmd {
 		cmd.Env = append(cmd.Env, HomeVar+"="+home)
 	}
 	return cmd
+}
+
+// Logout is Claude Code's own sign-out, `claude auth logout` (工单 #238),
+// of the account whose folder is home ("": the one in use), as Aide runs it
+// before signing it in afresh. Only why it failed is kept of what it prints.
+func (p *Provider) Logout(ctx context.Context, home string) error {
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return errors.New("Claude Code's command line is not installed on this machine")
+	}
+	env := p.WithHome(provider.ProbeEnv(p.PathEnv), HomeVar)
+	if home != "" {
+		env = append(env, HomeVar+"="+home)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if _, problem, detail := provider.Probe(ctx, env, bin, "auth", "logout"); problem != provider.ProblemNone {
+		return errors.New(cmp.Or(detail, "claude auth logout failed"))
+	}
+	return nil
 }
 
 // LatestRelease is Claude Code's newest release, as npm tags it latest:

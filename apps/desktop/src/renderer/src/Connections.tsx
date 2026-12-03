@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Picker } from "./Picker";
 import { useState } from "react";
 import type { Client, Machine } from "@aide/proto/local";
-import { AgentLoginState } from "@aide/proto/machine";
+import { AgentLoginState, type AgentStatus } from "@aide/proto/machine";
 import { agentName, AgentLogo } from "@aide/ui";
 import { agentEntry, agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
 import { Install } from "./dsh/DSHSessions";
@@ -10,6 +10,7 @@ import { local } from "./api";
 import { GrantAvatar } from "./components";
 import { Icon } from "./icons";
 import { presenceDot } from "./presence";
+import { accountKey, goneModel, reloginShown, reloginWaiting, signsInFromAide } from "./relogin";
 import { errorText, useNow, useStore } from "./store";
 import "./connections.css";
 
@@ -275,6 +276,89 @@ export function AgentLogin({ m, agent, waiting, account }: { m: Machine; agent: 
       {!waiting && <span className="muted">{browser ? t("conn.loginBrowserNote", { where, agent: codingAgentTitle(agent) }) : t("conn.loginNote", { where })}</span>}
       {error && <span className="err" role="alert">{error}</span>}
     </div>
+  );
+}
+
+/**
+ * The account an agent Aide signs in (Claude Code, Antigravity) is signed in to, and switching it, on its entry (工单
+ * #238): the account the agent names, or that it names none. "Switch account…" first says what it does, then signs the
+ * agent out on its machine and in afresh; its progress (the address to sign in at, cancelling) and what came of it
+ * show here, where it was asked, with the default model the new account no longer offers said at once. An agent whose
+ * sign-out Aide can't drive says why and what to do by hand, never a button that does nothing.
+ */
+export function SignedInAccount({ m, a }: { m: Machine; a: AgentStatus }) {
+  const { t } = useTranslation("common");
+  const now = useNow(30_000);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!signsInFromAide(a)) return null;
+  const agent = codingAgentTitle(a.name);
+  const where = m.local ? t("conn.thisComputer") : m.machineName;
+  const l = reloginShown(a, now);
+  const waiting = reloginWaiting(a);
+  const gone = goneModel(a);
+  const reachable = m.online || m.local;
+  const run = (p: Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    p.then(() => setAsking(false), (e) => setError(errorText(e))).finally(() => setBusy(false));
+  };
+  const relogin = () => run(local.startMachineAgentLogin({ machineId: m.machineId, agent: a.name, relogin: true }));
+  // Its sessions then run with the model the new account itself starts with.
+  const clearModel = () => run(local.setAgentDefaults({ machineId: m.machineId, defaults: { agent: a.name, speed: a.defaults?.speed, mode: a.defaults?.mode, project: a.defaults?.project } }));
+  const action = waiting ? (
+    <AgentLogin m={m} agent={a.name} waiting account={l?.account} />
+  ) : !a.capabilities?.relogin ? (
+    <span className="muted">{t(a.name === "antigravity" ? "relogin.manualAntigravity" : "relogin.manual", { agent, where })}</span>
+  ) : a.loggedIn || a.loginUnconfirmed ? (
+    asking ? (
+      <div className="conn-acts">
+        <span>{t("relogin.confirm", { agent, where })}</span>
+        <button className="btn sm primary" disabled={busy || !reachable} onClick={relogin}>{t("relogin.go")}</button>
+        <button className="btn sm" disabled={busy} onClick={() => setAsking(false)}>{t("relogin.back")}</button>
+      </div>
+    ) : (
+      <div className="conn-acts">
+        <button className="btn sm" disabled={!reachable} onClick={() => setAsking(true)}>{t("relogin.switch")}</button>
+        <span className="muted">{t("relogin.switchNote", { agent })}</span>
+      </div>
+    )
+  ) : a.name !== "claude" ? (
+    // Signed out (a relogin that did not finish leaves it so): signed in again here. Claude Code's sign-in is offered
+    // where its state is said, already.
+    <AgentLogin m={m} agent={a.name} waiting={false} />
+  ) : null;
+  const outcome =
+    l?.state === AgentLoginState.SUCCEEDED ? t("relogin.done", { agent })
+    : l?.state === AgentLoginState.FAILED ? t("relogin.failed", { why: l.detail || t("relogin.noReason") })
+    : l?.state === AgentLoginState.TIMED_OUT ? t("relogin.timedOut")
+    : l?.state === AgentLoginState.CANCELLED ? t("relogin.cancelled")
+    : "";
+  return (
+    <section aria-label={t("relogin.title")}>
+      <div className="bot-sec-h">{t("relogin.title")}</div>
+      <div className="fgroup">
+        <div className="frow col" role="status">
+          <span>{t(accountKey(a), { agent, as: a.signedInAs })}</span>
+          {waiting && <span className="muted">{t(l?.noCode ? "relogin.waitingBrowser" : "relogin.waiting", { agent, where })}</span>}
+          {outcome && <span className={l?.state === AgentLoginState.SUCCEEDED ? "ok" : "err"}>{outcome}</span>}
+          {l?.modelsStale && <span className="err">{t("relogin.modelsStale")}</span>}
+          {gone && (
+            <span className="err">
+              {t("relogin.modelGone", { model: gone })}{" "}
+              <button className="btn sm" disabled={busy || !reachable} onClick={clearModel}>{t("relogin.clearModel")}</button>
+            </span>
+          )}
+        </div>
+        {(action || error) && (
+          <div className="frow col">
+            {action}
+            {error && <span className="err" role="alert">{error}</span>}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 

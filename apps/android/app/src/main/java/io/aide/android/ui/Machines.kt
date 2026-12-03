@@ -148,7 +148,9 @@ internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSess
         }
         e.status?.let { a -> PauseLine(a) }
         e.status?.let { a -> if (a.available && a.update != null) AgentUpdateLine(model, m, a, a.update) }
-        if (e.login) ClaudeLogin(model, m)
+        // A relogin under way shows in its account's section below (工单 #238), not twice.
+        if (e.login && e.status?.login?.let { it.relogin && it.state == "AGENT_LOGIN_STATE_WAITING" } != true) AgentSignIn(model, m)
+        e.status?.let { a -> SignedInAccount(model, m, a) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(e.checkedAt?.let { t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测") } ?: "", style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.weight(1f))
             PlainButton(onClick = openSettings, contentPadding = PaddingValues(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Text(t("Settings", "设置")) }
@@ -193,16 +195,18 @@ internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: Age
 }
 
 /**
- * Signing Claude Code's command line in on m from Aide (工单 #51, the owner's choice A; 工单 #118): its own sign-in starts
- * there and gives an address, no browser on that computer counted on. The address opens on this phone (or is copied to
- * any device); the code the page shows goes back from here. While it waits, stopping it. The same entry on its machine's
- * list, its bot's page and a session that failed not signed in (工单 #108).
+ * Signing a coding agent in on m from Aide: Claude Code's command line (工单 #51, the owner's choice A; 工单 #118), whose
+ * own sign-in starts there and gives an address, no browser on that computer counted on — the address opens on this
+ * phone (or is copied to any device), and the code the page shows goes back from here; or Antigravity's ACP server (工单
+ * #183), which finishes in the browser on that computer and takes no code back. While it waits, stopping it. The same
+ * entry on its machine's list, its bot's page, a session that failed not signed in (工单 #108), and its account's
+ * section, where a relogin shows its progress (工单 #238).
  */
 @Composable
-internal fun ClaudeLogin(model: AppModel, m: Machine) {
+internal fun AgentSignIn(model: AppModel, m: Machine, agent: String = "claude") {
     if (!m.online || m.unreachable.isNotEmpty()) return
     val scope = rememberCoroutineScope()
-    val login = m.status?.agents?.firstOrNull { it.name == "claude" }?.login
+    val login = m.status?.agents?.firstOrNull { it.name == agent }?.login
     val waiting = login?.state == "AGENT_LOGIN_STATE_WAITING"
     val uri = LocalUriHandler.current
     val context = LocalContext.current
@@ -223,18 +227,99 @@ internal fun ClaudeLogin(model: AppModel, m: Machine) {
                 }) { Text(t("Open the sign-in address", "打开登录地址")) }
                 PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url)) }) { Text(t("Copy address", "复制地址")) }
             }
-            if (!login.codeSent) {
+            if (!login.codeSent && !login.noCode) {
                 IosField(code, { code = it }, Modifier.fillMaxWidth(), label = t("Code", "授权码"), placeholder = t("Paste the code the page shows", "粘贴页面给出的授权码"))
                 PlainButton(
                     contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp),
-                    onClick = { val c = code.trim(); if (c.isNotEmpty()) scope.launch { model.startAgentLogin(m.machineId, "claude", code = c); code = "" } },
+                    onClick = { val c = code.trim(); if (c.isNotEmpty()) scope.launch { model.startAgentLogin(m.machineId, agent, code = c); code = "" } },
                 ) { Text(t("Submit code", "提交授权码")) }
             }
         }
-        PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { scope.launch { model.startAgentLogin(m.machineId, "claude", cancel = true) } }) { Text(t("Cancel sign-in", "取消登录")) }
+        PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { scope.launch { model.startAgentLogin(m.machineId, agent, cancel = true) } }) { Text(t("Cancel sign-in", "取消登录")) }
     } else Column {
-        PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { scope.launch { model.startAgentLogin(m.machineId, "claude") } }) { Text(t("Sign in on ${m.machineName}", "在 ${m.machineName} 上登录")) }
-        Text(t("Claude Code's sign-in on ${m.machineName} gives an address you open on any device; Aide never handles the account or the token.", "在 ${m.machineName} 上启动 Claude Code 的登录，给出登录地址，你在任意设备上打开它登录；Aide 不经手账号和令牌。"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
+        PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { scope.launch { model.startAgentLogin(m.machineId, agent) } }) { Text(t("Sign in on ${m.machineName}", "在 ${m.machineName} 上登录")) }
+        Text(
+            if (agent == "claude") t("Claude Code's sign-in on ${m.machineName} gives an address you open on any device; Aide never handles the account or the token.", "在 ${m.machineName} 上启动 Claude Code 的登录，给出登录地址，你在任意设备上打开它登录；Aide 不经手账号和令牌。")
+            else t("${agentTitle(agent)}'s sign-in opens Google's sign-in page in the browser on ${m.machineName}; Aide never handles the account or the token.", "在 ${m.machineName} 上启动 ${agentTitle(agent)} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页；Aide 不经手账号和令牌。"),
+            style = MaterialTheme.typography.labelSmall, color = aide.faint,
+        )
+    }
+}
+
+/** What came of a relogin stays said on its entry this long once it ended (工单 #238). */
+private const val RELOGIN_OUTCOME_MINUTES = 30L
+
+/**
+ * The account an agent Aide signs in (Claude Code, Antigravity) is signed in to, and switching it (工单 #238), as the
+ * desktop has it: the account the agent names, or that it names none (Antigravity's server never does), never left
+ * blank; "Switch account…" says first what it does, then signs the agent out on its machine and in afresh, its progress
+ * and outcome said here, where it was asked, with the default model the new account no longer offers said at once and
+ * set aside with one press. An agent whose sign-out Aide can't drive says why and what to do by hand.
+ */
+@Composable
+internal fun SignedInAccount(model: AppModel, m: Machine, a: AgentStatus) {
+    if (!a.available || a.capabilities?.loginInAide != true) return
+    val scope = rememberCoroutineScope()
+    var asking by remember(a.name) { mutableStateOf(false) }
+    val title = agentTitle(a.name)
+    val reachable = m.online && m.unreachable.isEmpty()
+    val signedIn = a.loggedIn || a.loginUnconfirmed
+    val l = a.login?.takeIf { it.relogin }?.takeIf {
+        it.state == "AGENT_LOGIN_STATE_WAITING" || (instantOrNull(it.endedAt)?.let { e -> e.plusSeconds(RELOGIN_OUTCOME_MINUTES * 60).isAfter(Instant.now()) } ?: false)
+    }
+    val waiting = l?.state == "AGENT_LOGIN_STATE_WAITING"
+    val gone = a.login?.takeIf { it.relogin && it.state == "AGENT_LOGIN_STATE_SUCCEEDED" && it.modelGone.isNotEmpty() && a.defaults?.model == it.modelGone }?.modelGone
+    val small = MaterialTheme.typography.bodySmall
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            when {
+                a.signedInAs.isNotEmpty() -> t("$title is signed in as ${a.signedInAs}", "$title 现在登录的是 ${a.signedInAs}")
+                !signedIn -> t("$title is not signed in.", "$title 现在没有登录。")
+                a.name == "antigravity" -> t("Antigravity doesn't say which Google account it is signed in to, and Aide doesn't read its credentials. After switching, check that its model list changed.", "Antigravity 不报出登录的是哪个 Google 账号，Aide 也不去读它的凭据。换号后可看模型清单是否跟着变了来确认。")
+                else -> t("Claude Code doesn't say which account it is signed in to (it doesn't with an API key or a third-party provider).", "Claude Code 没有报出登录的是哪个账号（用 API 密钥或第三方服务登录时它不报）。")
+            },
+            style = small, color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (waiting) Text(
+            if (l?.noCode == true) t("Signed out of the old account. Finish signing in with the Google account to switch to in the browser on ${m.machineName} (if the old account is picked, choose \"Use another account\").", "已退出原来的账号。在 ${m.machineName} 的浏览器里用要换成的 Google 账号完成授权（若默认选中了原来的账号，在授权页上点「使用其他账号」）。")
+            else t("Signed out of the old account. Open the sign-in address below, sign in with the account to switch to, then enter the code the page shows.", "已退出原来的账号。打开下面的登录地址，用要换成的账号登录，再把页面给出的授权码填回来。"),
+            style = MaterialTheme.typography.labelSmall, color = aide.faint,
+        )
+        when (l?.state) {
+            "AGENT_LOGIN_STATE_SUCCEEDED" -> Text(t("Switched: $title is signed in, and its models were read again.", "换号完成，$title 已登录，模型清单已重新读取。"), style = small, color = aide.greenText)
+            "AGENT_LOGIN_STATE_FAILED" -> Text(t("Not switched: ${l?.detail.orEmpty().ifEmpty { "no reason given" }}", "这次没换成：${l?.detail.orEmpty().ifEmpty { "没有给出原因" }}"), style = small, color = aide.redText)
+            "AGENT_LOGIN_STATE_TIMED_OUT" -> Text(t("Not switched: the sign-in wasn't finished within 15 minutes and was stopped.", "这次没换成：15 分钟内没有完成登录，已停止。"), style = small, color = aide.redText)
+            "AGENT_LOGIN_STATE_CANCELLED" -> Text(t("Switching was cancelled.", "已取消换号。"), style = small, color = aide.redText)
+        }
+        if (l?.modelsStale == true) Text(t("Its models couldn't be read again after switching: the ones shown may still be the old account's. Check the machine again in a moment.", "换号后没能重新读到模型清单，现在显示的可能还是原账号的；稍后到机器页重新检查一次。"), style = small, color = aide.redText)
+        if (gone != null) {
+            Text(t("The default model $gone isn't offered by the new account: new tasks that name no model will fail to start until it's changed.", "之前设的默认模型 $gone 新账号不提供了：不改的话，没指定模型的新任务会启动失败。"), style = small, color = aide.redText)
+            if (reachable) PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+                // Its sessions then run with the model the new account itself starts with.
+                val d = a.defaults ?: io.aide.android.api.AgentDefaults()
+                scope.launch { model.setAgentDefaults(m.machineId, d.copy(agent = a.name, model = "", effort = "")) }
+            }) { Text(t("Use the new account's own default", "改用新账号自己的默认模型")) }
+        }
+        when {
+            waiting -> AgentSignIn(model, m, a.name)
+            a.capabilities?.relogin != true -> Text(
+                if (a.name == "antigravity") t("The Antigravity ACP server on ${m.machineName} has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server from Aide's Connect page on a computer first; or send /logout in an Antigravity task on ${m.machineName}, then sign in here.", "${m.machineName} 上的 Antigravity ACP 服务端不支持退出登录（ACP logout），Aide 没法替它换号。要换号：先在电脑上的 Aide「连接」页把 Antigravity ACP 服务端更新到新版；或在 ${m.machineName} 上的一个 Antigravity 任务里发送 /logout，再回到这里登录。")
+                else t("Aide can't sign $title out: sign it out of its account in a terminal on ${m.machineName}, then come back to sign it in.", "Aide 没法替 $title 退出登录：请在 ${m.machineName} 的终端里先退出它当前的账号，再回来登录。"),
+                style = MaterialTheme.typography.labelSmall, color = aide.faint,
+            )
+            !reachable -> Unit
+            signedIn && asking -> {
+                Text(t("$title is signed out on ${m.machineName} first, then signed in afresh. Until that's done it is signed out, and new tasks for it fail; tasks already running are not affected.", "会先在 ${m.machineName} 上退出 $title 现在的账号，再发起一次全新登录。登录完成前它是未登录的，这期间派给它的新任务会失败；正在跑的任务不受影响。"), style = small)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { asking = false; scope.launch { model.startAgentLogin(m.machineId, a.name, relogin = true) } }) { Text(t("Sign out and sign in again", "退出并重新登录")) }
+                    PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { asking = false }) { Text(t("Not now", "先不换")) }
+                }
+            }
+            signedIn -> PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { asking = true }) { Text(t("Switch account / sign in again…", "切换账号 / 重新登录…")) }
+            // Signed out (a relogin that did not finish leaves it so): signed in again here; Claude Code's sign-in is
+            // offered where its state is said, already.
+            a.name != "claude" -> AgentSignIn(model, m, a.name)
+        }
     }
 }
 

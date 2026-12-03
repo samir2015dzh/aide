@@ -983,5 +983,29 @@
     "removeButton": "删除账号和它的文件夹",
     "removed": "已删除账号「{{label}}」",
     "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它："
+  },
+  "relogin": {
+    "title": "登录账号",
+    "as": "{{agent}} 现在登录的是 {{as}}",
+    "signedOut": "{{agent}} 现在没有登录。",
+    "unsaidClaude": "Claude Code 没有报出登录的是哪个账号（用 API 密钥或第三方服务登录时它不报）。",
+    "unsaidAntigravity": "Antigravity 不报出登录的是哪个 Google 账号，Aide 也不去读它的凭据。换号后可看模型清单是否跟着变了来确认。",
+    "switch": "切换账号 / 重新登录…",
+    "switchNote": "退出 {{agent}} 当前的账号，再登录一个（可以是同一个）。",
+    "confirm": "会先在{{where}}上退出 {{agent}} 现在的账号，再发起一次全新登录。登录完成前它是未登录的，这期间派给它的新任务会失败；正在跑的任务不受影响。",
+    "go": "退出并重新登录",
+    "back": "先不换",
+    "waiting": "已退出原来的账号。打开下面的登录地址，用要换成的账号登录，再把页面给出的授权码填回来。",
+    "waitingBrowser": "已退出原来的账号。在{{where}}的浏览器里用要换成的 Google 账号完成授权（没自动打开就用下面的地址；若默认选中了原来的账号，在授权页上点「使用其他账号」）。",
+    "done": "换号完成，{{agent}} 已登录，模型清单已重新读取。",
+    "failed": "这次没换成：{{why}}",
+    "noReason": "没有给出原因",
+    "timedOut": "这次没换成：15 分钟内没有完成登录，已停止。",
+    "cancelled": "已取消换号。",
+    "modelsStale": "换号后没能重新读到模型清单，现在显示的可能还是原账号的；稍后到机器页重新检查一次。",
+    "modelGone": "之前设的默认模型 {{model}} 新账号不提供了：不改的话，没指定模型的新任务会启动失败。",
+    "clearModel": "改用新账号自己的默认模型",
+    "manualAntigravity": "这台机器上的 Antigravity ACP 服务端不支持退出登录（ACP logout），Aide 没法替它换号。要换号：先到「连接」页把 Antigravity ACP 服务端更新到新版再回来；或在{{where}}上的一个 Antigravity 任务里发送 /logout，再回到这里登录。",
+    "manual": "Aide 没法替 {{agent}} 退出登录：请在{{where}}的终端里先退出它当前的账号，再回来登录。"
   }
 }

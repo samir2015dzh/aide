@@ -16,11 +16,14 @@ import (
 )
 
 // fakeClaudeDir, set, makes this test binary a stand-in Claude Code (工单
-// #118): signed in while <dir>/signed-in is there; `auth login` does what
+// #118): signed in while <dir>/signed-in is there, as the account in
+// <dir>/email (工单 #238); `auth logout` signs it out (failing while
+// <dir>/logout-fails is there), noted in <dir>/log; `auth login` does what
 // <dir>/mode says — "url" prints its address as the real one does when no
 // browser opens, then reads the code and signs in only with "good-code";
 // "silent" prints nothing and waits, as one whose browser opened on a
-// desktop nobody sees.
+// desktop nobody sees; "ok" signs in at once, as the account in
+// <dir>/next-email.
 const fakeClaudeDir = "AIDE_TEST_FAKE_CLAUDE_DIR"
 
 // loginAddress is the address the stand-in prints (a placeholder host).
@@ -37,10 +40,22 @@ func init() {
 		fmt.Println("2.1.330 (Claude Code)")
 	case args == "auth status":
 		_, err := os.Stat(filepath.Join(dir, "signed-in"))
-		fmt.Printf(`{"loggedIn":%v}`+"\n", err == nil)
+		email, _ := os.ReadFile(filepath.Join(dir, "email"))
+		fmt.Printf(`{"loggedIn":%v,"authMethod":"claude.ai","email":%q}`+"\n", err == nil, strings.TrimSpace(string(email)))
+	case args == "auth logout":
+		if _, err := os.Stat(filepath.Join(dir, "logout-fails")); err == nil {
+			fmt.Fprintln(os.Stderr, "Couldn't log out: network unreachable")
+			os.Exit(1)
+		}
+		os.Remove(filepath.Join(dir, "signed-in"))
+		appendLine(filepath.Join(dir, "log"), args)
 	case args == "auth login":
+		appendLine(filepath.Join(dir, "log"), args)
 		mode, _ := os.ReadFile(filepath.Join(dir, "mode"))
 		switch strings.TrimSpace(string(mode)) {
+		case "ok":
+			os.Rename(filepath.Join(dir, "next-email"), filepath.Join(dir, "email"))
+			os.WriteFile(filepath.Join(dir, "signed-in"), nil, 0o600)
 		case "url":
 			fmt.Print("Opening browser to sign in…\nBrowser didn't open? Use the url below to sign in (c to copy)\n\n")
 			fmt.Print(loginAddress + "\n\nPaste code here if prompted > ")
@@ -56,6 +71,13 @@ func init() {
 		}
 	}
 	os.Exit(0)
+}
+
+func appendLine(path, line string) {
+	if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, line)
+		f.Close()
+	}
 }
 
 // TestClaudeLoginByAddress (工单 #118): a sign-in from Aide never claims a

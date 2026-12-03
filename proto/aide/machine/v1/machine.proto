@@ -435,6 +435,12 @@ message AgentStatus {
   // what it sent. Unset for an agent that has none (only Claude Code, Codex
   // and Antigravity do).
   QuotaWarmup quota_warmup = 40;
+  // The account it is signed in to, as the agent itself says it (工单
+  // #238): Claude Code's `claude auth status` (its email). "" when the
+  // agent does not say: Antigravity's ACP server names no account, and
+  // Claude Code names none signed in with an API key. Never read from a
+  // credential. The owner's devices only.
+  string signed_in_as = 41;
 }
 
 // QuotaWarmup is a coding agent's automatic quota warm-up on a machine (工单
@@ -581,7 +587,11 @@ message AgentCapabilities {
   bool resume = 10;
   bool images = 11;
   bool audio = 12;
-
+  // Signing it out and in afresh from Aide (工单 #238, StartAgentLogin's
+  // relogin): Claude Code's `claude auth logout`; an ACP agent signed in
+  // from Aide whose server offers ACP's logout (its initialize's
+  // agentCapabilities.auth.logout).
+  bool relogin = 13;
 }
 // AgentLogin is a sign-in of a coding agent's command line that Aide
 // started on the machine (工单 #51).
@@ -604,6 +614,15 @@ message AgentLogin {
   bool no_code = 7;
   // The account it signs in to (工单 #191): "" the system default.
   string account = 8;
+  // It signed the agent out first (工单 #238, StartAgentLoginRequest.relogin).
+  bool relogin = 9;
+  // A relogin that succeeded: the machine's default model for the agent
+  // (AgentDefaults.model), which the models read again after it no longer
+  // offer; "" when they still do, or there is none.
+  string model_gone = 10;
+  // A relogin that succeeded, but its models could not be read again: those
+  // shown may still be the last account's.
+  bool models_stale = 11;
 }
 
 enum AgentLoginState {
@@ -631,6 +650,10 @@ message StartAgentLoginRequest {
   // The account to sign in to (工单 #191, AgentAccount.id): "" the active
   // one.
   string account = 4;
+  // Sign the agent out of that account first, then in afresh (工单 #238):
+  // to switch the account it runs with. Its models are read again once it
+  // is signed in. Only for an agent whose capabilities say relogin.
+  bool relogin = 5;
 }
 
 message StartAgentLoginResponse {

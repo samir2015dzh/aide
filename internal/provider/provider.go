@@ -34,6 +34,10 @@ type Info struct {
 	// (LoggedIn): the CLI Aide runs keeps its own.
 	DesktopInstalled bool
 	DesktopSignedIn  bool
+	// SignedInAs is the account it is signed in to, as it says it itself
+	// (Claude Code's `claude auth status`: its email, 工单 #238); "" when it
+	// does not say. Never read from a credential.
+	SignedInAs string
 	// CheckedAt is when the check that found this ended (set by the
 	// machine that ran it).
 	CheckedAt time.Time
@@ -91,6 +95,8 @@ type Capabilities struct {
 	Resume               bool `json:"resume,omitempty"`
 	Images               bool `json:"images,omitempty"`
 	Audio                bool `json:"audio,omitempty"`
+	// Relogin: Aide can sign it out and in afresh (工单 #238).
+	Relogin bool `json:"relogin,omitempty"`
 }
 
 // CapabilitiesProvider optionally exposes live negotiated capabilities discovered

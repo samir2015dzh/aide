@@ -232,7 +232,7 @@ func TestSwitchingChecksAgain(t *testing.T) {
 		t.Fatalf("at first: %+v", a)
 	}
 	work := h.addAccount("antigravity", "工作号")
-	st, err := h.n.StartAgentLoginTo("antigravity", work.Id, false, "")
+	st, err := h.n.StartAgentLoginTo("antigravity", work.Id, false, "", false)
 	if err != nil || st.Account != work.Id {
 		t.Fatalf("sign-in: %+v %v", st, err)
 	}
@@ -313,7 +313,7 @@ func TestCodexAccountSignsInByCommand(t *testing.T) {
 	if loginCommand("claude", "/x", "linux") != "" || loginCommand("codex", "", "linux") != "" {
 		t.Fatal("only Codex's accounts")
 	}
-	if _, err := (&Machine{}).StartAgentLoginTo("codex", "", false, ""); connect.CodeOf(err) != connect.CodeUnimplemented {
+	if _, err := (&Machine{}).StartAgentLoginTo("codex", "", false, "", false); connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("Codex's sign-in from Aide: %v", err)
 	}
 }
