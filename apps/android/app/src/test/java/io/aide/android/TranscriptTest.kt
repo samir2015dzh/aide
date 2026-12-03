@@ -12,6 +12,7 @@ import io.aide.android.api.ToolCall
 import io.aide.android.api.ToolResult
 import io.aide.android.api.TurnCompleted
 import io.aide.android.api.Failure
+import io.aide.android.api.MessageReceived
 import io.aide.android.api.UserMessage
 import io.aide.android.api.WorkspaceRequest
 import io.aide.android.model.Item
@@ -28,6 +29,14 @@ class TranscriptTest {
         val items = t.items()
         assertEquals(listOf("pending", "approved"), items.map { (it as Item.Workspace).request.status })
         assertEquals("muse", (items[1] as Item.Workspace).request.fromName)
+    }
+
+    // 工单 #240: a message an agent sent the session lists the files that came with it.
+    @Test fun aMessageToTheSessionListsItsFiles() {
+        val t = Transcript()
+        val log = AttachmentInfo(name = "build.log", mediaType = "text/plain", size = 23)
+        t.add(SessionEvent(seq = 1, messageReceived = MessageReceived("msg_1", "c_muse", "Muse", "look at this", listOf(log))))
+        assertEquals(listOf(Item.Message("e1", "Muse", "look at this", sent = false, files = listOf(log))), t.items())
     }
 
     @Test fun aRollbackStaysInTheConversation() {

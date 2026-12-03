@@ -47,6 +47,9 @@ func toolDescription(t cli.Tool) string {
 	case "message_list":
 		desc += "\n\n" + messageWaitDescription
 	}
+	if attachTools[t.Name] {
+		desc += "\n\n" + attachDescription
+	}
 	return desc
 }
 

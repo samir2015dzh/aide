@@ -38,9 +38,9 @@ export type TranscriptItem =
   /**
    * A message between the session and one of the owner's agents
    * (docs/agent-messages.md): in, written to the session (delivered: what
-   * became of it), or out, written by its coding agent.
+   * became of it; attachments: the files that came with it, 工单 #240), or out, written by its coding agent.
    */
-  | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string }
+  | { kind: "message"; seq: bigint; direction: "in" | "out"; name: string; address: string; text: string; delivered: string; attachments?: AttachmentInfo[] }
   /**
    * A managed workspace's request to its coordinator, or a change to one
    * (docs/workspace-requests.md): shown, never acted on, here.
@@ -126,7 +126,7 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
         break;
       case "messageReceived": {
         const m = e.kind.value;
-        items.push({ kind: "message", seq, direction: "in", name: m.fromName, address: m.from, text: m.text, delivered: m.delivered });
+        items.push({ kind: "message", seq, direction: "in", name: m.fromName, address: m.from, text: m.text, delivered: m.delivered, attachments: m.attachments });
         break;
       }
       case "messageSent": {

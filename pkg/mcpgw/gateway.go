@@ -159,6 +159,7 @@ type Gateway struct {
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
 	wakeBusy  map[string]struct{}    // wake link code hashes currently being checked/redeemed
 	rings     ringer
+	files     uploads // files to attach (uploads.go)
 	stop      chan struct{}
 	done      chan struct{}
 }
@@ -234,6 +235,7 @@ func (g *Gateway) Close() {
 	}
 	<-g.done
 	g.closeIdlePeers(true)
+	g.files.close()
 }
 
 // Mount adds the gateway's endpoints to mux.
@@ -254,6 +256,7 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET "+prm+g.resource.Path, g.handlePRM)
 	mux.Handle(g.resource.Path, g.mcpHandler())
+	mux.HandleFunc("PUT /mcp/upload/{id}", g.handleUpload)
 }
 
 // loop rings the doorbells due again, closes the peers no longer used and

@@ -630,7 +630,7 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 @Serializable data class ErrorEvent(val message: String = "", val failure: Failure? = null)
 @Serializable data class QuestionAsked(val question: Question? = null)
 @Serializable data class QuestionResolved(val questionId: String = "", val resolution: String = "", val by: String = "", val answers: List<Answer> = emptyList(), val clientMessageIds: List<String> = emptyList())
-@Serializable data class MessageReceived(val messageId: String = "", val from: String = "", val fromName: String = "", val text: String = "")
+@Serializable data class MessageReceived(val messageId: String = "", val from: String = "", val fromName: String = "", val text: String = "", val attachments: List<AttachmentInfo> = emptyList())
 @Serializable data class RolledBack(val turn: Int = 0, val lastTurn: Int = 0, val by: String = "")
 @Serializable data class MessageSent(val messageId: String = "", val to: String = "", val toName: String = "", val text: String = "")
 /** A managed workspace's request as it stands after one change (docs/workspace-requests.md); from: "agent" or a client id. */

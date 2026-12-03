@@ -697,6 +697,7 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
             {it.delivered === "queued" && <span className="msg-note">{t("chat.messageQueued")}</span>}
           </div>
           <div className="msg-body sel-text"><Markdown text={it.text} /></div>
+          {!!it.attachments?.length && <SentFiles files={it.attachments} />}
         </div>
       );
     case "workspaceRequest": {
@@ -1558,6 +1559,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
         placeholder={t("composer.label", { agent })}
         state={state}
         attach={attach}
+        images={a?.capabilities?.images ?? true}
         commands={sessionCommands(st, s, setText)}
         why={
           permission.above
