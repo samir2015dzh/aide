@@ -74,7 +74,11 @@ type Server struct {
 	loginLimit *rateLimiter
 	logins     loginGuard
 	// setupMu: one setup, account change or conversion at a time.
-	setupMu     sync.Mutex
+	setupMu sync.Mutex
+	// grantMu: one change to an agent's grant signed again by the server
+	// at a time, from reading it to keeping it, so that two are not signed
+	// as the same version and one dropped (工单 #239 L-L04). Before revMu.
+	grantMu     sync.Mutex
 	messageHook func(ownerID, inbox string, ring *string)
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)

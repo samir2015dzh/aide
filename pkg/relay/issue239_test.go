@@ -549,3 +549,41 @@ func TestLL03SignOutFailureKeepsLogins(t *testing.T) {
 		t.Fatal("the device is neither signed out nor listed any more")
 	}
 }
+
+// #239 L-L04: two changes to an agent's grant at once (a rename, what it
+// replaces) both stay: the second is not signed as the same version as
+// the first and dropped.
+func TestLL04ConcurrentGrantResigns(t *testing.T) {
+	s, _, _, _ := setUpTestServer(t)
+	ck, _ := identity.GenerateKey()
+	sg, _, err := s.IssueGrant("me", "correct horse", identity.MarshalPublicKey(ck.Public()), "agent", "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &identityv1.Grant{}
+	identity.Unverified(sg, g)
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var replaced <-chan struct{}
+	// Once the rename read the grant: what it replaces is set.
+	mc.mid = func() {
+		replaced = runAside("relay.(*Server).SetGrantReplaces", func() {
+			if _, err := s.SetGrantReplaces(g.GrantId, []string{"c_old"}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	if _, err := s.RenameGrant(g.GrantId, "agent", "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	<-replaced
+	stored, err := s.store.GrantForClient(g.OwnerId, g.ClientId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity.Unverified(stored, g)
+	if g.ClientLabel != "renamed" || len(g.ReplacesClientIds) != 1 {
+		t.Fatalf("the grant kept is named %q and replaces %v: a change was lost", g.ClientLabel, g.ReplacesClientIds)
+	}
+}

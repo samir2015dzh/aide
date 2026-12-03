@@ -664,6 +664,8 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 	if err != nil || key == nil {
 		return nil, fmt.Errorf("the server's key: %v", err)
 	}
+	s.grantMu.Lock()
+	defer s.grantMu.Unlock()
 	grants, err := s.store.Grants(owner)
 	if err != nil {
 		return nil, err
@@ -687,7 +689,7 @@ func (s *Server) RenameGrant(grantID, from, to string) (*identityv1.Signed, erro
 }
 
 // resignGrant signs g again as the next version of its grant, which
-// machines then hold it to.
+// machines then hold it to. The caller holds grantMu from reading g.
 func (s *Server) resignGrant(t *tenant, owner string, key *identity.SoftwareKey, g *identityv1.Grant) (*identityv1.Signed, error) {
 	g.Version++
 	sg, err := identity.Sign(g, key)
@@ -717,6 +719,8 @@ func (s *Server) SetGrantReplaces(grantID string, replaces []string) (*identityv
 	if err != nil || key == nil {
 		return nil, fmt.Errorf("the server's key: %v", err)
 	}
+	s.grantMu.Lock()
+	defer s.grantMu.Unlock()
 	grants, err := s.store.Grants(owner)
 	if err != nil {
 		return nil, err
