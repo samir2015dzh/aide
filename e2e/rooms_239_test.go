@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,9 @@ import (
 // session) gets a turn of its own after it, and each answer in the room is
 // the answer to the word it answers; so does one that comes during the
 // owner's own turn in the session. A room's turn interrupted in the session
-// settles its word as not answered.
+// settles its word as not answered. A message the owner sends in the session
+// while a turn for the room is under way is not taken into it: the room gets
+// that turn's answer, and the owner's message a turn of its own after it.
 func TestRoomWakesE2E(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -174,4 +177,29 @@ func TestRoomWakesE2E(t *testing.T) {
 		}
 		return false
 	})
+
+	// The owner's own message in the session during a turn for the room (工单 #239, section 7.2).
+	said := func(match func(*sessionv1.SessionEvent) bool) bool {
+		res, err := w.app.client.ListSessionEvents(ctx, &localv1.ListSessionEventsRequest{SessionId: sid, View: sessionv1.EventView_EVENT_VIEW_FULL, Limit: 100})
+		return err == nil && slices.ContainsFunc(res.Events, match)
+	}
+	m6 := post("say 开始六\nsleep 3s\nsay 房间回答六")
+	eventually(t, 60*time.Second, "the room's turn under way", func() bool {
+		return said(func(e *sessionv1.SessionEvent) bool { return e.GetAgentMessage().GetText() == "开始六" })
+	})
+	if _, err := w.app.client.SendMessage(ctx, &localv1.SendMessageRequest{SessionId: sid, Text: "say 所有者六"}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if got := answer("房间回答六"); got.InReplyTo != m6.MessageId || strings.Contains(got.Text, "所有者") {
+		t.Fatalf("the room's answer: %v", got)
+	}
+	eventually(t, 60*time.Second, "the owner's message's own turn", func() bool {
+		return said(func(e *sessionv1.SessionEvent) bool { return e.GetTurnCompleted().GetResult() == "所有者六" })
+	})
+	answer("房间回答六")
+	for _, m := range msgs {
+		if strings.Contains(m.Text, "所有者六") {
+			t.Fatalf("the owner's message put in the room: %v", m)
+		}
+	}
 }

@@ -204,3 +204,75 @@ func TestRoomWakeWaitsForOwnersTurn239(t *testing.T) {
 		}
 	}
 }
+
+// 工单 #239 (R-02, section 7.2): a message the owner sends in a room's
+// session while a turn for the room is under way is not taken into that
+// turn: the room gets that turn's answer only, and the owner's message
+// gets a turn of its own after it, whose answer stays in the session. Both
+// for the turn that made the session and for one in it.
+func TestRoomTurnKeepsOwnersMessageOut239(t *testing.T) {
+	h := newHarness(t, Limits{})
+	n := h.n
+	ctx := context.Background()
+	r, key := codingRoom(t, n, "room_01ownermsg")
+	owner := &Principal{Kind: PrincipalOwner}
+	sid := ""
+	events := func() []*sessionv1.SessionEvent {
+		var out []*sessionv1.SessionEvent
+		n.sessions.Stream(ctx, owner, &sessionv1.StreamEventsRequest{SessionId: sid}, func(e *sessionv1.SessionEvent) error {
+			out = append(out, e)
+			return nil
+		})
+		return out
+	}
+	for i, word := range []string{"一", "二"} {
+		m, err := n.PostRoomMessage(ctx, &machinev1.PostRoomMessageRequest{RoomId: r.RoomId, Text: "say 开始" + word + "\nsleep 2s\nsay 房间回答" + word, Mentions: []string{key}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the room's turn under way", func() bool {
+			if sid == "" {
+				sid = roomSession(t, n, r.RoomId, key)
+			}
+			if sid == "" {
+				return false
+			}
+			for _, e := range events() {
+				if a := e.GetAgentMessage(); a != nil && a.Text == "开始"+word {
+					return true
+				}
+			}
+			return false
+		})
+		if _, err := n.sessions.Send(ctx, owner, sid, "say 所有者"+word, nil); err != nil {
+			t.Fatal(err)
+		}
+		// Its answer (the room's earlier words come with the letter, and the fake agent runs them too).
+		var got *machinev1.RoomMessage
+		waitFor(t, "the room's answer", func() bool {
+			for _, x := range roomMsgs(t, n, r.RoomId) {
+				if x.From == key && x.InReplyTo == m.MessageId {
+					got = x
+				}
+			}
+			return got != nil
+		})
+		if !strings.Contains(got.Text, "房间回答") || strings.Contains(got.Text, "所有者") {
+			t.Fatalf("round %d: the room's answer: %v", i, got)
+		}
+		waitFor(t, "the owner's own turn", func() bool {
+			for _, e := range events() {
+				if tc := e.GetTurnCompleted(); tc != nil && tc.Result == "所有者"+word {
+					return true
+				}
+			}
+			return false
+		})
+		waitStatus(t, n, sid, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+	}
+	for _, x := range roomMsgs(t, n, r.RoomId) {
+		if strings.Contains(x.Text, "所有者") {
+			t.Fatalf("the owner's message put in the room: %v", x)
+		}
+	}
+}

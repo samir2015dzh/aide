@@ -87,9 +87,16 @@ type Principal struct {
 	DeviceKey string
 	SignerKey string
 	// literal: what it sends is not a prompt of its own but a room's letter
-	// (工单 #239 R-03): no macro or #s_ reference in it is expanded.
+	// (工单 #239 R-03): no macro or #s_ reference in it is expanded. Its turn
+	// is the room's (roomConv).
 	literal bool
 }
+
+// roomConv is the conversation a room's letters are of (Principal.literal):
+// the owner's own messages in the session, of none, are then another
+// asker's, and wait for a turn of their own instead of going into the turn
+// whose answer goes to the room (工单 #239 R-02).
+const roomConv = "room"
 
 func (p *Principal) ID() string {
 	if p.Kind == PrincipalOwner {
@@ -760,8 +767,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	}
 	s.count(r.Status, 1)
 	prompt.by, prompt.conv, prompt.byName = p.ID(), req.Conversation, p.Name()
+	if p.literal {
+		prompt.conv = roomConv
+	}
 	l := &live{id: id, row: r, subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, pending: prompt, lastEvent: now, queuedAt: now,
-		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice,
+		asker: p.ID(), askerConv: prompt.conv, resume: ext != nil, rollbackNotice: opts.notice,
 		forkRef: opts.forkRef, copyDirtyFrom: opts.copyDirtyFrom, lastUserAt: now}
 	s.saveUnsent(l) // before the session is stored: its prompt is never lost (工单 #239 S-02)
 	s.saveStartNotes(l)
@@ -1038,6 +1048,9 @@ func (s *Sessions) SendWithID(ctx context.Context, p *Principal, id, text string
 		return nil, fmt.Errorf("saving attachments: %w", err)
 	}
 	m.by, m.byName = p.ID(), p.Name()
+	if p.literal {
+		m.conv = roomConv
+	}
 	if clientMsgID != "" {
 		m.clientIDs = []string{clientMsgID}
 	}
