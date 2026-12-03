@@ -421,3 +421,101 @@ func TestPickInferenceEntry(t *testing.T) {
 		t.Fatalf("pick (empty) = %d, want -1", i)
 	}
 }
+
+// A renewed token whose write-back fails is used, and kept for the next
+// readings, its write-back tried again: the token endpoint had rotated the
+// refresh token, so dropping the new pair left only a spent one, signed
+// out (工单 #239 P-04).
+func TestP04RenewKeepsRotatedTokenWhenWriteBackFails(t *testing.T) {
+	oldAccess := "sk-ant-oat-OLD-dddddddddddddddd"
+	newAccess := "sk-ant-oat-NEW-eeeeeeeeeeeeeeee"
+	home, appData := desktopLayout(t, oldAccess, "refresh-1", time.Now().Add(-time.Minute))
+	refreshes := 0
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		json.NewDecoder(r.Body).Decode(&body)
+		refreshes++
+		if body["refresh_token"] != "refresh-1" || refreshes > 1 { // rotated: refresh-1 is spent
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"access_token": newAccess, "refresh_token": "refresh-2", "expires_in": 3600})
+	}))
+	defer tokenSrv.Close()
+	usageSrv := usageServer(t, newAccess, usageBody)
+	defer usageSrv.Close()
+	// The key opens the cache to read it, then fails the write-back once.
+	calls := 0
+	keyFn := func(dir string) ([]byte, error) {
+		if calls++; calls == 2 {
+			return nil, errors.New("key store unavailable")
+		}
+		return testKey, nil
+	}
+	r := &UsageReader{Home: home, AppData: appData, LocalAppData: t.TempDir(), AutoRenew: true,
+		UsageURL: usageSrv.URL, TokenURL: tokenSrv.URL, keyFn: keyFn}
+	if u := r.Read(context.Background()); u.Unavailable != "" || len(u.Windows) != 3 || u.Renew != "renewed" {
+		t.Fatalf("read with the write-back failing: %+v", u)
+	}
+	if tok, _ := desktopToken(desktopUserData(home, appData, ""), testKeyFn(testKey)); tok.access != oldAccess {
+		t.Fatalf("the cache took the token although its write-back failed: %q", tok.access)
+	}
+	if u := r.Read(context.Background()); u.Unavailable != "" || len(u.Windows) != 3 {
+		t.Fatalf("next read: %+v", u)
+	}
+	if tok, _ := desktopToken(desktopUserData(home, appData, ""), testKeyFn(testKey)); tok.access != newAccess || tok.refresh != "refresh-2" {
+		t.Fatalf("the cache after the write-back tried again: %q/%q", tok.access, tok.refresh)
+	}
+	if refreshes != 1 {
+		t.Fatalf("refreshed %d times", refreshes)
+	}
+}
+
+// The credentials write-back starts from the file as it is then, not as it
+// was read: what the CLI changed meanwhile is kept, and tokens it renewed
+// meanwhile are not overwritten (工单 #239 P-04).
+func TestP04CredentialsWriteBackKeepsChangesMeanwhile(t *testing.T) {
+	home := credentialsLayout(t, "access-1", "refresh-1", time.Now().Add(time.Minute))
+	path := credentialsPath(home)
+	edit := func(f func(m map[string]any)) {
+		t.Helper()
+		b, _ := os.ReadFile(path)
+		var m map[string]any
+		json.Unmarshal(b, &m)
+		f(m)
+		b, _ = json.Marshal(m)
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() map[string]any {
+		t.Helper()
+		b, _ := os.ReadFile(path)
+		var m map[string]any
+		json.Unmarshal(b, &m)
+		return m
+	}
+	tok, ok, err := credentialsToken(home)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	edit(func(m map[string]any) { m["cliSetting"] = "set meanwhile" })
+	if err := tok.src.write("access-2", "refresh-2", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); m["cliSetting"] != "set meanwhile" || m["claudeAiOauth"].(map[string]any)["refreshToken"] != "refresh-2" {
+		t.Fatalf("after the write-back: %v", m)
+	}
+
+	tok, _, _ = credentialsToken(home)
+	edit(func(m map[string]any) {
+		o := m["claudeAiOauth"].(map[string]any)
+		o["accessToken"], o["refreshToken"] = "cli-access", "cli-refresh"
+	})
+	if err := tok.src.write("access-3", "refresh-3", time.Now().Add(time.Hour)); err == nil {
+		t.Fatal("wrote over tokens renewed meanwhile")
+	}
+	if o := read()["claudeAiOauth"].(map[string]any); o["accessToken"] != "cli-access" || o["refreshToken"] != "cli-refresh" {
+		t.Fatalf("the CLI's tokens: %v", o)
+	}
+}
