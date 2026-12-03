@@ -304,6 +304,10 @@ func (m *messageService) Send(ctx context.Context, req *relayv1.SendSealedReques
 	if !s.messageLimit.Allow(t.ownerID+"/"+p.subject.ID) || !s.pairLimit.Allow(t.ownerID+"/"+p.subject.ID+"/"+sm.Inbox) {
 		return nil, errf(connect.CodeResourceExhausted, "too many messages: wait a while, or put them in one")
 	}
+	// From counting what waits to keeping this one: messages sent at once
+	// are each counted against the others (工单 #239 L-L07).
+	s.inboxMu.Lock()
+	defer s.inboxMu.Unlock()
 	waiting, err := ms.WaitingMessages(t.ownerID, sm.Inbox)
 	if err != nil {
 		return nil, err

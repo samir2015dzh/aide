@@ -89,47 +89,55 @@ func runAside(fn string, f func()) <-chan struct{} {
 }
 
 // midCall is the store with, once armed, mid run in the middle of its
-// next Grants, PushTargets, PutGrant, Persona or Boundary call: after the
-// read or write, before the caller has its result.
+// next call of the method named on (Grants, PushTargets, PutGrant,
+// Persona, Boundary or WaitingMessages): after the read or write, before
+// the caller has its result.
 type midCall struct {
 	*Store
+	on    string
 	armed atomic.Bool
 	mid   func()
 }
 
-func (m *midCall) during() {
-	if m.armed.CompareAndSwap(true, false) {
+func (m *midCall) during(method string) {
+	if method == m.on && m.armed.CompareAndSwap(true, false) {
 		m.mid()
 	}
 }
 
 func (m *midCall) Grants(ownerID string) ([]*identityv1.Signed, error) {
 	gs, err := m.Store.Grants(ownerID)
-	m.during()
+	m.during("Grants")
 	return gs, err
 }
 
 func (m *midCall) PutGrant(ownerID string, g *identityv1.Grant, sg *identityv1.Signed) error {
 	err := m.Store.PutGrant(ownerID, g, sg)
-	m.during()
+	m.during("PutGrant")
 	return err
 }
 
 func (m *midCall) Persona(ownerID, id string) (*identityv1.Persona, error) {
 	p, err := m.Store.Persona(ownerID, id)
-	m.during()
+	m.during("Persona")
 	return p, err
 }
 
 func (m *midCall) Boundary(ownerID string) (StoredCard, bool, error) {
 	b, ok, err := m.Store.Boundary(ownerID)
-	m.during()
+	m.during("Boundary")
 	return b, ok, err
+}
+
+func (m *midCall) WaitingMessages(ownerID, inbox string) ([]Message, error) {
+	ms, err := m.Store.WaitingMessages(ownerID, inbox)
+	m.during("WaitingMessages")
+	return ms, err
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
 	pts, err := m.Store.PushTargets(ownerID)
-	m.during()
+	m.during("PushTargets")
 	return pts, err
 }
 
@@ -423,7 +431,7 @@ func TestL06GrantsNotPutOutOfOrder(t *testing.T) {
 	ck, _ := identity.GenerateKey()
 	g := DefaultGrant(set.OwnerId, identity.MarshalPublicKey(ck.Public()), "agent", time.Now())
 	sg, _ := identity.Sign(g, key)
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "Grants"}
 	s.store = mc
 	var published <-chan struct{}
 	// Once the first lists the grants, another is published, and pushed.
@@ -468,7 +476,7 @@ func TestLL01PushTargetsNotPutOutOfOrder(t *testing.T) {
 	}
 	octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER, deviceCert: dev.Credential,
 		subject: &identity.Subject{Kind: identity.SubjectOwnerDevice, PublicKey: devKey.Public()}})
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "PushTargets"}
 	s.store = mc
 	var registered <-chan struct{}
 	// Once the first lists the push targets, a device registers.
@@ -500,7 +508,7 @@ func TestLL02LogInDuringNewPassword(t *testing.T) {
 	s, _, _, set := setUpTestServer(t)
 	ctx := context.Background()
 	ten, _ := s.tenantFor(set.OwnerId)
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "PutGrant"}
 	s.store = mc
 	var changed <-chan struct{}
 	// Once the agent's grant is kept, before its login is: a new password.
@@ -575,7 +583,7 @@ func TestLL04ConcurrentGrantResigns(t *testing.T) {
 	}
 	g := &identityv1.Grant{}
 	identity.Unverified(sg, g)
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "Grants"}
 	s.store = mc
 	var replaced <-chan struct{}
 	// Once the rename read the grant: what it replaces is set.
@@ -619,7 +627,7 @@ func TestLL05PersonaDeletedWhileBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := saved.Persona.PersonaId
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "Persona"}
 	s.store = mc
 	var deleted <-chan struct{}
 	// Once the binding read the contact: it is deleted.
@@ -660,7 +668,7 @@ func TestLL06OlderBoundaryNotKept(t *testing.T) {
 	}
 	now := time.Now()
 	older, newer := boundary(now.Add(-time.Hour)), boundary(now)
-	mc := &midCall{Store: s.sqlite}
+	mc := &midCall{Store: s.sqlite, on: "Boundary"}
 	s.store = mc
 	var published <-chan struct{}
 	// Once the older one's publishing read what is kept: the newer one is
@@ -681,5 +689,50 @@ func TestLL06OlderBoundaryNotKept(t *testing.T) {
 	}
 	if !proto.Equal(kept.Card, newer.Boundary.Policy) {
 		t.Fatal("the older information boundary replaced the newer one")
+	}
+}
+
+// #239 L-L07: messages sent to an inbox at the same time do not take it
+// past its quota: each is checked against what the others put.
+func TestLL07InboxQuotaHeldAtOnce(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	_, mj := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	if _, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: mj}); err != nil {
+		t.Fatal(err)
+	}
+	inbox := identity.MachineID(mj.PublicKey)
+	// Nearly full: room for one more small message.
+	now := time.Now()
+	if err := s.sqlite.PutMessage(set.OwnerId, Message{ID: "msg_" + strings.Repeat("0", 26), Inbox: inbox, Sealed: make([]byte, maxInboxBytes-100),
+		ReceivedAt: now, ExpiresAt: now.Add(MessageRetention), Sender: "c_other"}); err != nil {
+		t.Fatal(err)
+	}
+	send := func(from, id string) error {
+		pctx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_MACHINE, subject: &identity.Subject{Kind: identity.SubjectMachine, ID: from}})
+		_, err := (&messageService{s: s}).Send(pctx, &relayv1.SendSealedRequest{Message: &relayv1.SealedMessage{MessageId: "msg_" + strings.Repeat(id, 26), Inbox: inbox, Sealed: make([]byte, 64)}})
+		return err
+	}
+	mc := &midCall{Store: s.sqlite, on: "WaitingMessages"}
+	s.store = mc
+	var sent <-chan struct{}
+	// Once the first send read what waits: another is sent.
+	mc.mid = func() {
+		sent = runAside("relay.(*messageService).Send", func() { send("m_b", "b") })
+	}
+	mc.armed.Store(true)
+	send("m_a", "a")
+	<-sent
+	waiting, err := s.sqlite.WaitingMessages(set.OwnerId, inbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := 0
+	for _, w := range waiting {
+		size += len(w.Sealed)
+	}
+	if size > maxInboxBytes {
+		t.Fatalf("%d bytes wait in an inbox that takes %d", size, maxInboxBytes)
 	}
 }

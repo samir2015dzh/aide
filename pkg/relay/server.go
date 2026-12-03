@@ -84,7 +84,11 @@ type Server struct {
 	// (工单 #239 L-L05).
 	personaMu sync.Mutex
 	// boundaryMu: one information boundary published at a time.
-	boundaryMu  sync.Mutex
+	boundaryMu sync.Mutex
+	// inboxMu: one message taken into an inbox at a time, against its
+	// quota. (The store has one connection: its calls are one at a time
+	// anyway.)
+	inboxMu     sync.Mutex
 	messageHook func(ownerID, inbox string, ring *string)
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)
