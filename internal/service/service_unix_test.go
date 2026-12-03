@@ -84,7 +84,7 @@ echo "$@" >> `+calls+"\n"), 0o755)
 		t.Errorf("took %v waiting for a user D-Bus", d)
 	}
 	b, _ := os.ReadFile(calls)
-	if want := "--user daemon-reload\n--user enable aided.service\n--user start aided.service\n"; string(b) != want {
+	if want := "--user daemon-reload\n--user enable aided.service\n--user restart aided.service\n"; string(b) != want {
 		t.Errorf("systemctl calls:\n%s\nwant:\n%s", b, want)
 	}
 }
@@ -134,5 +134,78 @@ func TestSystemdUnitQuoting(t *testing.T) {
 	}
 	if err := Install("/bin/aided", "/tmp/bad\nExecStartPost=/bin/evil", "/tmp/logs"); err == nil {
 		t.Fatal("expected Install to reject newline in dataDir")
+	}
+}
+
+// Installed again over the running service, with another program or data
+// directory, the service runs the new command line: systemctl start leaves
+// a running unit as it is (工单 #239 I-L08).
+func TestIL08InstallOverRunningService(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd")
+	}
+	home, bin, run := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("USER", "root")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	os.MkdirAll(filepath.Join(run, "systemd"), 0o755)
+	os.WriteFile(filepath.Join(run, "systemd", "private"), nil, 0o644)
+	os.WriteFile(filepath.Join(bin, "loginctl"), []byte("#!/bin/sh\necho Linger=yes\n"), 0o755)
+	// A user manager that runs the unit's ExecStart (into running) as
+	// systemd does: start leaves a running unit as it is.
+	running := filepath.Join(home, "running")
+	unit := filepath.Join(home, ".config", "systemd", "user", "aided.service")
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte(`#!/bin/sh
+case "$2" in
+start) [ -f `+running+` ] || grep ExecStart= `+unit+` > `+running+` ;;
+restart) grep ExecStart= `+unit+` > `+running+` ;;
+esac
+`), 0o755)
+
+	for _, data := range []string{"one", "two"} {
+		if err := Install("/bin/aided", filepath.Join(home, data), filepath.Join(home, "logs")); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(running); !strings.Contains(string(b), filepath.Join(home, data)) {
+			t.Errorf("installed for %s, runs %s", data, b)
+		}
+	}
+}
+
+// The unit is on disk, whole, before it takes the place of the one before:
+// written in place, a power loss soon after could leave it empty, and the
+// service would not start at boot (工单 #239, found with I-05).
+func TestUnitSyncedBeforeRename(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd")
+	}
+	home, bin, run := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("USER", "root")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	os.MkdirAll(filepath.Join(run, "systemd"), 0o755)
+	os.WriteFile(filepath.Join(run, "systemd", "private"), nil, 0o644)
+	os.WriteFile(filepath.Join(bin, "loginctl"), []byte("#!/bin/sh\necho Linger=yes\n"), 0o755)
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\n"), 0o755)
+	synced := map[string]int64{}
+	old := syncFile
+	syncFile = func(f *os.File) error {
+		if st, err := f.Stat(); err == nil {
+			synced[f.Name()] = st.Size()
+		}
+		return old(f)
+	}
+	t.Cleanup(func() { syncFile = old })
+	if err := Install("/bin/aided", filepath.Join(home, "aide"), filepath.Join(home, "logs")); err != nil {
+		t.Fatal(err)
+	}
+	unit := systemdUnit()
+	b, _ := os.ReadFile(unit)
+	if n, ok := synced[unit+".tmp"]; !ok || n != int64(len(b)) || len(b) == 0 {
+		t.Errorf("the unit synced %v with %d bytes, %d in place", ok, n, len(b))
 	}
 }

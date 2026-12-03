@@ -13,7 +13,12 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
+
+// waitDelay is how long, once the login shell exited or was killed, its
+// output may take to arrive.
+const waitDelay = 2 * time.Second
 
 // tempVars name the temp folder in a child's environment.
 var tempVars = []string{"TMPDIR"}
@@ -42,9 +47,21 @@ func resolve() (string, []string, string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, sh, "-lic", `printf '__AIDE_PATH__%s__AIDE_ENV__' "$PATH"; env -0; printf '__AIDE_END__'`)
+	// The shell leads a session of its own, without a terminal: an
+	// interactive shell in the background of aided's terminal (nohup
+	// aided run &) would stop aided's whole group with SIGTTIN. On the
+	// timeout the session's group is killed, and Output stops waiting
+	// for whatever the rc files left holding the pipes waitDelay after
+	// the shell is gone (工单 #239 I-01, I-02).
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the shell exited; a helper it started holds the pipes
+	}
 	var parts, env []string
 	problem, short := "", false
 	if _, p, ok := strings.Cut(string(out), "__AIDE_PATH__"); err == nil && ok {

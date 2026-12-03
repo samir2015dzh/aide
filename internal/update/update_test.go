@@ -414,3 +414,109 @@ func TestInstallOverAnInstallationFromBeforeTheRename(t *testing.T) {
 		t.Errorf("aided's old name: %q", legacyOf("aided"+exe))
 	}
 }
+
+// A new program and the state are on disk, whole, before they are renamed
+// into place: after a power loss the rename may be there and the data not
+// (工单 #239 I-05).
+func TestI05SyncedBeforeRename(t *testing.T) {
+	var mu sync.Mutex
+	synced := map[string]int64{}
+	old := syncFile
+	syncFile = func(f *os.File) error {
+		st, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		synced[f.Name()] = st.Size()
+		mu.Unlock()
+		return old(f)
+	}
+	t.Cleanup(func() { syncFile = old })
+
+	r := newRelease(t)
+	r.publish("0.2.0")
+	rel, _ := Latest(context.Background())
+	dir := programsAt(t, "0.1.0")
+	if _, err := Install(context.Background(), t.TempDir(), dir, rel); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range Programs {
+		if n, ok := synced[newPath(dir, name)]; !ok || n != int64(len(r.files[asset(name)])) {
+			t.Errorf("%s synced %v with %d bytes", newPath(dir, name), ok, n)
+		}
+	}
+	data := t.TempDir()
+	if err := Edit(data, func(s *State) { s.Off = true }); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(statePath(data))
+	if n, ok := synced[statePath(data)+".tmp"]; !ok || n != int64(len(b)) {
+		t.Errorf("update.json synced %v with %d bytes", ok, n)
+	}
+}
+
+// The service's check and `aided update auto off` editing the state at
+// once each keep their change (工单 #239 I-L01).
+func TestIL01EditConcurrent(t *testing.T) {
+	data := t.TempDir()
+	at := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	var wg sync.WaitGroup
+	errs := make(chan error, 400)
+	for i := range 200 {
+		wg.Go(func() {
+			if err := Edit(data, func(s *State) { s.Off = true }); err != nil {
+				errs <- err
+			}
+		})
+		wg.Go(func() {
+			if err := Edit(data, func(s *State) {
+				if t := at.Add(time.Duration(i) * time.Second); t.After(s.Checked) {
+					s.Checked = t
+				}
+			}); err != nil {
+				errs <- err
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if s := Load(data); !s.Off || !s.Checked.Equal(at.Add(199*time.Second)) {
+		t.Errorf("lost an edit: %+v", s)
+	}
+}
+
+// On Windows the programs' old names are copies, written in place: on disk,
+// whole, once the update is done, or a power loss could leave the service
+// of an installation from before the rename an empty program
+// (工单 #239, found with I-05). Elsewhere they are links.
+func TestLegacyCopySynced(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("old names are links here")
+	}
+	synced := map[string]bool{}
+	old := syncFile
+	syncFile = func(f *os.File) error { synced[f.Name()] = true; return old(f) }
+	t.Cleanup(func() { syncFile = old })
+	r := newRelease(t)
+	r.publish("0.2.0")
+	rel, _ := Latest(context.Background())
+	dir := t.TempDir()
+	for _, name := range Programs {
+		os.WriteFile(filepath.Join(dir, name), fakeProgram(t, "0.1.0"), 0o755)
+		if l := legacyOf(name); l != "" {
+			os.WriteFile(filepath.Join(dir, l), fakeProgram(t, "0.1.0"), 0o755)
+		}
+	}
+	if _, err := Install(context.Background(), t.TempDir(), dir, rel); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range Programs {
+		if l := legacyOf(name); l != "" && !synced[filepath.Join(dir, l)] {
+			t.Errorf("%s not synced", l)
+		}
+	}
+}

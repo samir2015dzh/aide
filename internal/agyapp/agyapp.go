@@ -42,6 +42,7 @@ import (
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
@@ -346,7 +347,7 @@ func find(folder string) map[string]*files {
 func List(folder string) []*machinev1.AntigravitySession {
 	var out []*machinev1.AntigravitySession
 	for id, f := range find(folder) {
-		out = append(out, describe(read(id, f)))
+		out = append(out, summary(id, f))
 	}
 	sortSessions(out)
 	return out
@@ -380,7 +381,7 @@ func ListFolders(folders []string) []*machinev1.AntigravitySession {
 	}
 	var out []*machinev1.AntigravitySession
 	for id, f := range byID {
-		out = append(out, describe(read(id, f)))
+		out = append(out, summary(id, f))
 	}
 	sortSessions(out)
 	return out
@@ -555,30 +556,97 @@ func describe(c *conv) *machinev1.AntigravitySession {
 	return s
 }
 
-// cache keeps what was read of each conversation while its files stay as
-// they were (the owner's page lists them every 15 s).
-var cache = struct {
-	sync.Mutex
-	m map[string]cached
-}{m: map[string]cached{}}
+// convs keeps what was read of conversations while their files stay as
+// they were, up to about 8 MiB of their files; summaries keeps what List
+// says of each (the owner's page lists them every 15 s), a few hundred
+// bytes apiece. Bounded by count alone, the whole conversations of a
+// middling archive pinned the heap near the daemon's limit, and over 512
+// of them were all read again on each listing (工单 #239 I-04).
+var (
+	convs     = lru[*conv]{max: 8 << 20}
+	summaries = lru[*machinev1.AntigravitySession]{max: 8192}
+)
 
-type cached struct {
-	stamp string
-	c     *conv
+// lru keeps values by id while their stamp stays the same, those used
+// least recently going first once their weights add up to more than max
+// (the one put last is kept whatever its weight).
+type lru[V any] struct {
+	sync.Mutex
+	m           map[string]*lruEntry[V]
+	weight, max int64
+	tick        uint64
 }
 
-// stamp is what changes when any of a conversation's files does.
-func stamp(f *files) string {
+type lruEntry[V any] struct {
+	stamp  string
+	v      V
+	weight int64
+	used   uint64
+}
+
+func (c *lru[V]) get(id, stamp string) (V, bool) {
+	c.Lock()
+	defer c.Unlock()
+	e, ok := c.m[id]
+	if !ok || e.stamp != stamp {
+		var zero V
+		return zero, false
+	}
+	c.tick++
+	e.used = c.tick
+	return e.v, true
+}
+
+func (c *lru[V]) put(id, stamp string, v V, weight int64) {
+	c.Lock()
+	defer c.Unlock()
+	if c.m == nil {
+		c.m = map[string]*lruEntry[V]{}
+	}
+	if old, ok := c.m[id]; ok {
+		c.weight -= old.weight
+	}
+	c.tick++
+	c.m[id] = &lruEntry[V]{stamp: stamp, v: v, weight: weight, used: c.tick}
+	c.weight += weight
+	for c.weight > c.max && len(c.m) > 1 {
+		var oldest string
+		for k, e := range c.m {
+			if k != id && (oldest == "" || e.used < c.m[oldest].used) {
+				oldest = k
+			}
+		}
+		c.weight -= c.m[oldest].weight
+		delete(c.m, oldest)
+	}
+}
+
+// stamp is what changes when any of a conversation's files does, and how
+// many bytes they hold.
+func stamp(f *files) (string, int64) {
 	var b strings.Builder
+	var size int64
 	for _, p := range []string{f.db, f.db + "-wal", f.pb, f.transcript, f.annotation} {
 		if p == "" {
 			continue
 		}
 		if st, err := os.Stat(p); err == nil {
 			fmt.Fprintf(&b, "%s:%d:%d;", p, st.Size(), st.ModTime().UnixNano())
+			size += st.Size()
 		}
 	}
-	return b.String()
+	return b.String(), size
+}
+
+// summary is describe(read(id, f)), kept apart from the conversation.
+func summary(id string, f *files) *machinev1.AntigravitySession {
+	key, _ := stamp(f)
+	if s, ok := summaries.get(id, key); ok {
+		return proto.Clone(s).(*machinev1.AntigravitySession)
+	}
+	s := describe(read(id, f))
+	summaries.put(id, key, proto.Clone(s).(*machinev1.AntigravitySession), 1)
+	return s
 }
 
 // modified is when its files last changed.
@@ -596,13 +664,10 @@ func modified(f *files) time.Time {
 }
 
 func read(id string, f *files) *conv {
-	key := stamp(f)
-	cache.Lock()
-	if c, ok := cache.m[id]; ok && c.stamp == key {
-		cache.Unlock()
-		return c.c
+	key, size := stamp(f)
+	if c, ok := convs.get(id, key); ok {
+		return c
 	}
-	cache.Unlock()
 
 	c := &conv{id: id, modified: modified(f)}
 	var why []string
@@ -711,12 +776,7 @@ func read(id string, f *files) *conv {
 		}
 	}
 
-	cache.Lock()
-	if len(cache.m) >= 512 {
-		clear(cache.m)
-	}
-	cache.m[id] = cached{stamp: key, c: c}
-	cache.Unlock()
+	convs.put(id, key, c, size)
 	return c
 }
 
