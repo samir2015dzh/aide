@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -99,6 +100,9 @@ type Config struct {
 	// Shared is what this gateway shares with the other nodes of a center
 	// on several; nil: this process alone.
 	Shared Shared
+	// TrustedProxies are the reverse proxies in front of the gateway whose
+	// X-Forwarded-For its per-address limits believe; none by default.
+	TrustedProxies []netip.Prefix
 }
 
 // Shared is what the gateways of a center on several nodes share: locks,
@@ -462,6 +466,44 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return h
+}
+
+// callerIP is the address a request's per-address limits count: its
+// peer's, or, from a trusted proxy (Config.TrustedProxies), the nearest
+// address in X-Forwarded-For that is not one: behind a proxy, every caller
+// shared the proxy's (工单 #239 G-L06). What a caller wrote there itself,
+// before what the proxies added, counts for nothing.
+func (g *Gateway) callerIP(r *http.Request) string {
+	ip := clientIP(r)
+	if !g.trustedProxy(ip) {
+		return ip
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		ip = a.Unmap().String()
+		if !g.trustedProxy(ip) {
+			break
+		}
+	}
+	return ip
+}
+
+func (g *Gateway) trustedProxy(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range g.cfg.TrustedProxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // inProcessClient is an HTTP client whose connections reach h directly,

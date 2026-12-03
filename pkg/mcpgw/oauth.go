@@ -85,7 +85,7 @@ func (g *Gateway) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 				g.errorPage(w, r, http.StatusBadRequest, "The app could not be identified: "+g.resourceRequired())
 				return
 			}
-			if !g.allowRegistration(clientIP(r)) {
+			if !g.allowRegistration(g.callerIP(r)) {
 				g.errorPage(w, r, http.StatusTooManyRequests, "Too many new apps from this address. Try again later.")
 				return
 			}

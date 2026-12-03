@@ -723,6 +723,15 @@ itself; the gateway's side is settled by the code and that test.
   `state`, `iss`) and don't compare its base with the registered
   `redirect_uri`; the token request still sends the registered one, which
   is what the gateway checks.
+- Per-address limits (the 10 registrations an hour, and the client
+  metadata documents not seen before) count the peer's address. Behind a
+  proxy that is the proxy's, so every caller shares one count. Name the
+  proxy with `--trusted-proxy` (addresses or CIDR prefixes, comma-separated;
+  or `AIDE_RELAY_TRUSTED_PROXIES`), and from it they count the caller it
+  names in `X-Forwarded-For`: the last address there that is not a trusted
+  proxy, so what a caller wrote in the header itself counts for nothing
+  (工单 #239 G-L06). Off by default; name only a proxy that adds the
+  caller's address to the header, since a trusted peer's header is believed.
 
 ## 14. Testing
 

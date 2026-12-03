@@ -508,6 +508,50 @@ func TestMCPStrangers(t *testing.T) {
 	}
 }
 
+// TestMCPTrustedProxy (工单 #239 G-L06): behind a reverse proxy named with
+// --trusted-proxy, the gateway's per-address registration limit counts each
+// caller the proxy names in X-Forwarded-For; without it (the default), the
+// header is not believed and every request counts against the peer.
+func TestMCPTrustedProxy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	bin := binaries(t)
+	relayAt := func(args ...string) string {
+		port := freePort(t)
+		relay := start(t, "relay", nil, filepath.Join(bin, "aide-relay"), append([]string{"serve", "--mcp", "--data-dir", filepath.Join(t.TempDir(), "relay"),
+			"--listen", fmt.Sprintf("127.0.0.1:%d", port)}, args...)...)
+		eventually(t, 20*time.Second, "relay up", func() bool { return strings.Contains(relay.output(), "relay listening") })
+		return fmt.Sprintf("http://127.0.0.1:%d", port)
+	}
+	register := func(base, forwarded string) int {
+		req, _ := http.NewRequest(http.MethodPost, base+"/oauth/register", strings.NewReader(`{"client_name":"T","redirect_uris":["http://127.0.0.1/cb"]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", forwarded)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	proxied := relayAt("--trusted-proxy", "127.0.0.1, ::1")
+	for i := range 12 {
+		if s := register(proxied, fmt.Sprintf("203.0.113.%d", i)); s != http.StatusCreated {
+			t.Fatalf("caller %d behind the trusted proxy: %d", i, s)
+		}
+	}
+	plain := relayAt()
+	for i := range 10 {
+		if s := register(plain, fmt.Sprintf("203.0.113.%d", i)); s != http.StatusCreated {
+			t.Fatalf("registration %d: %d", i, s)
+		}
+	}
+	if s := register(plain, "203.0.113.200"); s != http.StatusTooManyRequests {
+		t.Fatalf("X-Forwarded-For believed without --trusted-proxy: %d", s)
+	}
+}
+
 // mcpAddress is the relay's MCP address as the owner's apps show it,
 // once the owner's aided has asked the relay for it.
 // TestMCPChatGPTClient connects the way ChatGPT does: its real client_id, so
