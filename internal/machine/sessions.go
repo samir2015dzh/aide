@@ -430,7 +430,7 @@ func (s *Sessions) Recover() error {
 		seq, _ := s.st.MaxSeq(r.ID)
 		s.count(r.Status, 1)
 		l := &live{id: r.ID, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, idleSince: time.Now(),
-			lastUserAt: r.UpdatedAt, asked: s.loadAsked(r.ID)}
+			lastUserAt: r.UpdatedAt, asked: s.loadAsked(r.ID), fyi: s.loadFYI(r.ID)}
 		s.mu.Lock()
 		s.live[r.ID] = l
 		s.mu.Unlock()
@@ -1100,6 +1100,7 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			// For information only: it starts no turn and answers no
 			// question; the next turn takes it (nextTurn).
 			l.fyi = append(l.fyi, m)
+			s.saveFYI(l)
 			l.mu.Unlock()
 			return "queued", nil
 		}
@@ -1288,6 +1289,26 @@ func (s *Sessions) saveAsked(l *live) {
 // loadAsked is what saveAsked stored.
 func (s *Sessions) loadAsked(id string) []message { return s.loadMessages(askedKey(id)) }
 
+func fyiKey(id string) string { return "fyi/" + id }
+
+// saveFYI stores the messages for information only that wait for the next
+// turn, so that they outlast a restart (工单 #239 S-02); it is called with
+// l.mu held.
+func (s *Sessions) saveFYI(l *live) {
+	if err := s.saveMessages(fyiKey(l.id), l.fyi); err != nil {
+		s.log.Warn("storing the messages for information", "session", l.id, "err", err)
+	}
+}
+
+// loadFYI is what saveFYI stored.
+func (s *Sessions) loadFYI(id string) []message {
+	ms := s.loadMessages(fyiKey(id))
+	for i := range ms {
+		ms[i].fyi = true
+	}
+	return ms
+}
+
 // saveMessages stores ms under key, as loadMessages reads them.
 func (s *Sessions) saveMessages(key string, ms []message) error {
 	out := []askedJSON{}
@@ -1368,6 +1389,7 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 		j := f.join(m)
 		j.by, j.conv, j.byName = m.by, m.conv, m.byName // m's turn
 		m, l.fyi = j, nil
+		s.saveFYI(l)
 	}
 	ps := l.sess
 	alive := ps != nil
