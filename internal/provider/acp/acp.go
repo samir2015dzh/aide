@@ -829,6 +829,22 @@ type sessionConfig struct {
 	} `json:"models"`
 }
 
+// clone is c with what set changes in it copied, to change apart from
+// its readers.
+func (c *sessionConfig) clone() *sessionConfig {
+	n := *c
+	n.ConfigOptions = slices.Clone(c.ConfigOptions)
+	if c.Modes != nil {
+		m := *c.Modes
+		n.Modes = &m
+	}
+	if c.Models != nil {
+		m := *c.Models
+		n.Models = &m
+	}
+	return &n
+}
+
 type configOption struct {
 	ID           string          `json:"id"`
 	Category     string          `json:"category"`
@@ -1167,6 +1183,7 @@ type session struct {
 	interrupted bool
 	cfgMu       sync.Mutex
 	cfg         *sessionConfig
+	setMu       sync.Mutex // one SetMode at a time
 	// closeMu orders emits from Start against the reader closing events;
 	// closeChMu guards closeCh so Close can unblock a full s.events send
 	// without waiting for emit's closeMu.RLock.
@@ -2673,12 +2690,25 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	if s.fixedMode {
 		return provider.ErrModeFixed
 	}
+	s.setMu.Lock()
+	defer s.setMu.Unlock()
 	s.cfgMu.Lock()
-	defer s.cfgMu.Unlock()
 	if s.cfg == nil {
+		s.cfgMu.Unlock()
 		return errors.New("the session is not started yet")
 	}
-	return s.set(ctx, s.cfg, "mode", mode, "session/set_mode", "modeId")
+	c := s.cfg.clone()
+	s.cfgMu.Unlock()
+	// Changed apart, not under cfgMu: the reader takes it for a tool call
+	// or a permission request the agent sends before its answer, and only
+	// the reader delivers that answer (工单 #239 P-02).
+	if err := s.set(ctx, c, "mode", mode, "session/set_mode", "modeId"); err != nil {
+		return err
+	}
+	s.cfgMu.Lock()
+	s.cfg = c
+	s.cfgMu.Unlock()
+	return nil
 }
 
 // ModesFixed: DSH's preset is chosen as its process starts and stays, a

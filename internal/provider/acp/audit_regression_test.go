@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
@@ -356,5 +357,28 @@ func TestAuditModelNameAndAsarBounds(t *testing.T) {
 	}
 	if _, err := asarFile(badAsar, "package.json"); err == nil {
 		t.Fatal("expected error for truncated huge-header asar")
+	}
+}
+
+// SetMode does not hold the session's config while it waits for the agent:
+// an agent that reports a tool call before it answers set_mode had its
+// update wait for that config in the reader, the only one to deliver the
+// answer, and the session froze until SetMode timed out (工单 #239 P-02).
+func TestP02SetModeWhileAgentReportsToolCall(t *testing.T) {
+	f := newFixture(t, "FAKE_ACP_MODES=default,plan", "FAKE_ACP_MODE_TOOL=1")
+	s, err := f.p.Start(context.Background(), provider.StartSpec{WorkDir: f.dir, TempDir: t.TempDir(), Prompt: "say hi",
+		Mode: "default", ACPAutoAllow: "once", Env: f.env, Gate: f.gate.gate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	collect(t, s)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.(*session).SetMode(ctx, "plan"); err != nil {
+		t.Fatalf("SetMode: %v", err)
+	}
+	if m := s.(*session).currentMode(); m != "plan" {
+		t.Fatalf("mode after SetMode: %q", m)
 	}
 }
