@@ -63,6 +63,7 @@ type Client struct {
 	machines map[string]*Machine
 	warming  map[string]chan struct{} // closed when the attempt ends
 	gen      int                      // counts Resets
+	dialing  *relayDial               // the relay dial under way, if any
 
 	// linked: the relay and machines are reached through Dialer.Link, with
 	// no connection of this client's own (conn is nil until it fails).
@@ -237,51 +238,80 @@ func (c *Client) Refused() error {
 // relay returns the relay connection, dialing it again when it was lost
 // (a relay restart or a network change): long waits and follows must
 // outlive the connection they started on. Tunnels belong to the old one.
+//
+// The dial runs without c.mu, so that Close, Machine and the Forget calls
+// do not wait for it; calls that find a dial under way wait for its result
+// instead of dialing again (工单 #239 O-L02).
 func (c *Client) relay(ctx context.Context) (*transport.RelayConn, error) {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil, net.ErrClosed
-	}
-	old := c.conn.Load()
-	if old != nil && !old.IsClosed() {
-		c.mu.Unlock()
-		return old, nil
-	}
-	if err := c.Refused(); err != nil {
-		c.mu.Unlock()
-		return nil, err // refused: dialing again would be too
-	}
-	td := &transport.Dialer{RelayURL: c.d.RelayURL, Role: c.d.Role, Key: c.d.Key, Credentials: c.d.Credentials, HTTPClient: c.d.HTTPClient}
-	if old == nil {
-		// The first connection of a client whose link failed: as Connect
-		// makes it. The machines it reached through the link stay.
-		td.Pipeline = c.d.Pipeline
-	} else {
-		for _, n := range c.machines {
-			n.h2.Close()
+	for {
+		c.mu.Lock()
+		if c.closed {
+			c.mu.Unlock()
+			return nil, net.ErrClosed
 		}
-		c.machines = map[string]*Machine{}
+		old := c.conn.Load()
+		if old != nil && !old.IsClosed() {
+			c.mu.Unlock()
+			return old, nil
+		}
+		if d := c.dialing; d != nil {
+			c.mu.Unlock()
+			select {
+			case <-d.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			if d.err != nil && (d.err == net.ErrClosed || !isContextErr(d.err) || ctx.Err() != nil) {
+				return nil, d.err
+			}
+			continue // dialed, or ended only by its caller's ctx: look again
+		}
+		if err := c.Refused(); err != nil {
+			c.mu.Unlock()
+			return nil, err // refused: dialing again would be too
+		}
+		td := &transport.Dialer{RelayURL: c.d.RelayURL, Role: c.d.Role, Key: c.d.Key, Credentials: c.d.Credentials, HTTPClient: c.d.HTTPClient}
+		if old == nil {
+			// The first connection of a client whose link failed: as Connect
+			// makes it. The machines it reached through the link stay.
+			td.Pipeline = c.d.Pipeline
+		} else {
+			for _, n := range c.machines {
+				n.h2.Close()
+			}
+			c.machines = map[string]*Machine{}
+		}
+		d := &relayDial{done: make(chan struct{})}
+		c.dialing = d
+		c.mu.Unlock()
+
+		conn, err := td.Dial(ctx)
+
+		c.mu.Lock()
+		c.dialing = nil
+		switch {
+		case err != nil:
+		case c.closed:
+			conn.Close()
+			conn, err = nil, net.ErrClosed
+		default:
+			c.conn.Store(conn)
+		}
+		d.err = err
+		close(d.done)
+		c.mu.Unlock()
+		return conn, err
 	}
-	// Dialed without c.mu, so that Close, Machine and the Forget calls do
-	// not wait for it (工单 #239 O-L02).
-	c.mu.Unlock()
-	conn, err := td.Dial(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed {
-		conn.Close()
-		return nil, net.ErrClosed
-	}
-	if cur := c.conn.Load(); cur != old && !cur.IsClosed() {
-		conn.Close() // another dial got there first
-		return cur, nil
-	}
-	c.conn.Store(conn)
-	return conn, nil
+}
+
+// relayDial is a relay dial under way; err is set before done is closed.
+type relayDial struct {
+	done chan struct{}
+	err  error
+}
+
+func isContextErr(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // Control returns an HTTP client for the relay control services.
