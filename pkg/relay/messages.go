@@ -71,6 +71,9 @@ type MessageStore interface {
 	PutMessage(ownerID string, m Message) error
 	// WaitingMessages are an inbox's unacknowledged messages, oldest first.
 	WaitingMessages(ownerID, inbox string) ([]Message, error)
+	// WaitingSize is how many messages WaitingMessages has and the bytes
+	// of their bodies, without reading them.
+	WaitingSize(ownerID, inbox string) (count, bytes int, err error)
 	// SetMessageStates records what became of messages of an inbox:
 	// "taken" keeps a message waiting, any other state drops its body; a
 	// "handed" one may still be acknowledged handled, held or refused, and a
@@ -308,15 +311,13 @@ func (m *messageService) Send(ctx context.Context, req *relayv1.SendSealedReques
 	// are each counted against the others (工单 #239 L-L07).
 	s.inboxMu.Lock()
 	defer s.inboxMu.Unlock()
-	waiting, err := ms.WaitingMessages(t.ownerID, sm.Inbox)
+	// By size, without reading the bodies (工单 #239 L-L07).
+	waiting, size, err := ms.WaitingSize(t.ownerID, sm.Inbox)
 	if err != nil {
 		return nil, err
 	}
-	size := len(sm.Sealed)
-	for _, w := range waiting {
-		size += len(w.Sealed)
-	}
-	if len(waiting) >= maxInboxMessages || size > maxInboxBytes {
+	size += len(sm.Sealed)
+	if waiting >= maxInboxMessages || size > maxInboxBytes {
 		return nil, connect.NewError(connect.CodeResourceExhausted, errInboxFull)
 	}
 	now := time.Now()
@@ -669,6 +670,17 @@ func (m *memoryMessages) WaitingMessages(ownerID, inbox string) ([]Message, erro
 		return compareStrings(a.ID, b.ID)
 	})
 	return out, nil
+}
+
+func (m *memoryMessages) WaitingSize(ownerID, inbox string) (count, bytes int, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, msg := range m.msgs[ownerID] {
+		if msg.Inbox == inbox && msg.Sealed != nil {
+			count, bytes = count+1, bytes+len(msg.Sealed)
+		}
+	}
+	return count, bytes, nil
 }
 
 func compareStrings(a, b string) int {

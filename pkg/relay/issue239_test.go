@@ -92,8 +92,8 @@ func runAside(fn string, f func()) <-chan struct{} {
 
 // midCall is the store with, once armed, mid run in the middle of its
 // next call of the method named on (Grants, PushTargets, PutGrant,
-// Persona, Boundary or WaitingMessages): after the read or write, before
-// the caller has its result; SetRootChain: before the write.
+// Persona, Boundary, WaitingMessages or WaitingSize): after the read or
+// write, before the caller has its result; SetRootChain: before the write.
 type midCall struct {
 	*Store
 	on    string
@@ -140,6 +140,12 @@ func (m *midCall) WaitingMessages(ownerID, inbox string) ([]Message, error) {
 func (m *midCall) SetRootChain(ownerID string, c *identityv1.RootChain) error {
 	m.during("SetRootChain")
 	return m.Store.SetRootChain(ownerID, c)
+}
+
+func (m *midCall) WaitingSize(ownerID, inbox string) (int, int, error) {
+	n, size, err := m.Store.WaitingSize(ownerID, inbox)
+	m.during("WaitingSize")
+	return n, size, err
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
@@ -721,7 +727,7 @@ func TestLL07InboxQuotaHeldAtOnce(t *testing.T) {
 		_, err := (&messageService{s: s}).Send(pctx, &relayv1.SendSealedRequest{Message: &relayv1.SealedMessage{MessageId: "msg_" + strings.Repeat(id, 26), Inbox: inbox, Sealed: make([]byte, 64)}})
 		return err
 	}
-	mc := &midCall{Store: s.sqlite, on: "WaitingMessages"}
+	mc := &midCall{Store: s.sqlite, on: "WaitingSize"}
 	s.store = mc
 	var sent <-chan struct{}
 	// Once the first send read what waits: another is sent.
@@ -888,5 +894,30 @@ func TestL05ReportAfterRemovalNameFree(t *testing.T) {
 	again.Label = "laptop"
 	if res, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: again}); err != nil || res.MachineName != "laptop" {
 		t.Fatalf("logged in again, it is named %q (%v), not laptop", res.GetMachineName(), err)
+	}
+}
+
+// #239 L-L07, its other half: sending a message counts what waits in the
+// inbox by size, without reading every body waiting (up to 16 MB) each time.
+func TestLL07SendDoesNotReadWaitingBodies(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	_, mj := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	if _, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: mj}); err != nil {
+		t.Fatal(err)
+	}
+	inbox := identity.MachineID(mj.PublicKey)
+	mc := &midCall{Store: s.sqlite, on: "WaitingMessages"}
+	s.store = mc
+	read := false
+	mc.mid = func() { read = true }
+	mc.armed.Store(true)
+	pctx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_MACHINE, subject: &identity.Subject{Kind: identity.SubjectMachine, ID: "m_a"}})
+	if _, err := (&messageService{s: s}).Send(pctx, &relayv1.SendSealedRequest{Message: &relayv1.SealedMessage{MessageId: "msg_" + strings.Repeat("a", 26), Inbox: inbox, Sealed: make([]byte, 64)}}); err != nil {
+		t.Fatal(err)
+	}
+	if read {
+		t.Fatal("sending read the bodies waiting in the inbox")
 	}
 }

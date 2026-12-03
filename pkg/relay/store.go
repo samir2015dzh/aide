@@ -494,6 +494,11 @@ func (s *Store) WaitingMessages(_, inbox string) ([]Message, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) WaitingSize(_, inbox string) (count, bytes int, err error) {
+	err = s.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(length(sealed)), 0) FROM messages WHERE inbox = ? AND sealed IS NOT NULL`, inbox).Scan(&count, &bytes)
+	return count, bytes, err
+}
+
 func (s *Store) SetMessageStates(_, inbox string, ids []string, state string, at time.Time) error {
 	tx, err := s.db.Begin()
 	if err != nil {
