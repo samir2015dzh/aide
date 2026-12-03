@@ -377,6 +377,8 @@ type State struct {
 	Pending bool      `json:"pending,omitempty"`
 	Started time.Time `json:"started,omitzero"`
 	Failed  string    `json:"failed,omitempty"`
+	// Seen: when To was last seen running while pending (verify.go).
+	Seen time.Time `json:"seen,omitzero"`
 }
 
 func statePath(dataDir string) string { return filepath.Join(dataDir, "update", "update.json") }
