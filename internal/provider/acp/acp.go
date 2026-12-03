@@ -1184,10 +1184,13 @@ type session struct {
 	cfgMu       sync.Mutex
 	cfg         *sessionConfig
 	setMu       sync.Mutex // one SetMode at a time
-	// closeMu orders emits from Start against the reader closing events;
-	// closeChMu guards closeCh so Close can unblock a full s.events send
-	// without waiting for emit's closeMu.RLock.
-	closeMu   sync.RWMutex
+	// The events emitted and not handed to the reader of events yet
+	// (forward), whether read ended, and whether events is closed;
+	// closeChMu guards closeCh so Close can unblock a full s.events send.
+	qmu       sync.Mutex
+	queue     []provider.Event
+	qwake     chan struct{}
+	qended    bool
 	closed    bool
 	closeChMu sync.Mutex
 	closing   bool
@@ -1614,26 +1617,76 @@ func (s *session) Close() error {
 // closeWait bounds how long Close waits for session/close.
 const closeWait = 10 * time.Second
 
+// emit queues e for forward. Reading the agent's output never waits for
+// the reader of events: an agent that ended while its reader was behind
+// lost the end of its output, dropped once the process ended or left in
+// the pipe closed after the drain (工单 #239, P-L03's kind).
 func (s *session) emit(e provider.Event) {
-	stopCh := s.stopEventsCh()
-	s.closeMu.RLock()
-	defer s.closeMu.RUnlock()
+	s.qmu.Lock()
 	if s.closed {
+		s.qmu.Unlock()
 		return
 	}
-	var done <-chan struct{}
-	if s.proc != nil {
-		done = s.proc.Done()
-	}
+	s.queue = append(s.queue, e)
+	wake := s.wakeLocked()
+	s.qmu.Unlock()
 	select {
-	case s.events <- e:
-		return
+	case wake <- struct{}{}:
 	default:
 	}
+}
+
+func (s *session) wakeLocked() chan struct{} {
+	if s.qwake == nil {
+		s.qwake = make(chan struct{}, 1)
+	}
+	return s.qwake
+}
+
+// endQueue says read ended: forward closes events once it handed over
+// what is queued.
+func (s *session) endQueue() {
+	s.qmu.Lock()
+	s.qended = true
+	wake := s.wakeLocked()
+	s.qmu.Unlock()
 	select {
-	case s.events <- e:
-	case <-done:
-	case <-stopCh:
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// forward hands the queued events to the reader of events in order, also
+// once the process ended, and closes events once read ended and all were
+// handed over. After Close an event that does not fit is dropped: nobody
+// reads them.
+func (s *session) forward() {
+	stopCh := s.stopEventsCh()
+	for {
+		s.qmu.Lock()
+		q, ended, wake := s.queue, s.qended, s.wakeLocked()
+		s.queue = nil
+		if len(q) == 0 && ended {
+			s.closed = true
+			close(s.events)
+			s.qmu.Unlock()
+			return
+		}
+		s.qmu.Unlock()
+		for _, e := range q {
+			select {
+			case s.events <- e:
+				continue
+			default:
+			}
+			select {
+			case s.events <- e:
+			case <-stopCh:
+			}
+		}
+		if len(q) == 0 {
+			<-wake
+		}
 	}
 }
 
@@ -1931,28 +1984,10 @@ func (s *session) read() {
 		s.mu.Unlock()
 		// Nothing follows its background tasks now: said before events close
 		// (the reader keeps reading them).
-		stopCh := s.stopEventsCh()
-		var ctxDone <-chan struct{}
-		if s.ctx != nil {
-			ctxDone = s.ctx.Done()
-		}
-		s.endBackground(func(e provider.Event) {
-			select {
-			case s.events <- e:
-				return
-			default:
-			}
-			select {
-			case s.events <- e:
-			case <-stopCh:
-			case <-ctxDone:
-			}
-		})
-		s.closeMu.Lock()
-		s.closed = true
-		close(s.events)
-		s.closeMu.Unlock()
+		s.endBackground(s.emit)
+		s.endQueue()
 	}()
+	go s.forward()
 	s.proc.Lines(func(b []byte) {
 		var m message
 		if json.Unmarshal(b, &m) != nil {

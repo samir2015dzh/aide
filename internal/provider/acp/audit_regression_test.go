@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -413,5 +414,39 @@ func TestP05FinishedToolCallsForgottenNextTurn(t *testing.T) {
 	collect(t, s)
 	if n := count(); n != 0 {
 		t.Fatalf("%d entries kept of the earlier turn's finished tool calls", n)
+	}
+}
+
+// Events of an agent that ended while they were not read yet all reach
+// the reader: once the process ended, an event that did not fit the
+// channel was dropped, and the output not read yet was left in the pipe,
+// closed after the drain (工单 #239, P-L03's kind, found in ACP).
+func TestPL03ACPEventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
+	f := newFixture(t)
+	var prompt strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&prompt, "read f%d.txt\n", i)
+	}
+	prompt.WriteString("crash")
+	s, err := f.start(prompt.String(), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(30 * time.Second):
+		t.Fatal("the agent did not end")
+	}
+	time.Sleep(3 * time.Second) // the output drained meanwhile
+	var calls int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventToolCall {
+			calls++
+		}
+		last = e
+	}
+	if calls != 200 || last.Kind != provider.EventToolResult || last.CallID != "call-200" {
+		t.Fatalf("%d tool calls, last event %v %s", calls, last.Kind, last.CallID)
 	}
 }
