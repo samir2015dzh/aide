@@ -1027,6 +1027,10 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 	s.dropInboxes(t, gone, in.RevokedMachineIds)
 	s.mu.Lock()
 	t.revocations = cur
+	// Their names go with their certs, free for others (工单 #239 L-05).
+	for _, id := range in.RevokedMachineIds {
+		delete(t.reported, id)
+	}
 	var kick []*peer
 	for p := range t.peers {
 		if err := isRevoked(cur, p.subject); err != nil {

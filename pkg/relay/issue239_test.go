@@ -302,3 +302,30 @@ func TestL03PasswordCommandRevocationsKept(t *testing.T) {
 		t.Fatal("the running server admits the device the password command signed out")
 	}
 }
+
+// #239 L-05: a removed machine's name is free again: the same computer,
+// erased and logged in again under a new key, keeps its name.
+func TestL05RemovedMachineNameFree(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	_, mj := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	mj.Label = "laptop"
+	res, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: mj})
+	if err != nil || res.MachineName != "laptop" {
+		t.Fatalf("log in: %v %v", res.GetMachineName(), err)
+	}
+	id := identity.MachineID(mj.PublicKey)
+	mctx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_MACHINE, subject: &identity.Subject{Kind: identity.SubjectMachine, ID: id}})
+	if _, err := (&machineControl{s: s}).ReportStatus(mctx, &relayv1.ReportStatusRequest{Name: "laptop", Version: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ApplyRevocations(set.OwnerId, &identityv1.RevocationList{RevokedMachineIds: []string{id}}); err != nil {
+		t.Fatal(err)
+	}
+	_, again := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	again.Label = "laptop"
+	if res, err = pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: again}); err != nil || res.MachineName != "laptop" {
+		t.Fatalf("logged in again, it is named %q (%v), not laptop", res.GetMachineName(), err)
+	}
+}
