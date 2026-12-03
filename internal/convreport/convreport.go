@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/samir2015dzh/aide/internal/flock"
 )
 
 // keep: how long a conversation stays recorded after its last start;
@@ -50,18 +52,11 @@ func Record(home, agent, key string, now time.Time) error {
 	// under a lock on a file beside the report, or two hooks starting
 	// at once would each write back what they read and one key would be
 	// lost (工单 #239 I-03).
-	if err := os.MkdirAll(home, 0o700); err != nil {
-		return err
-	}
-	lf, err := os.OpenFile(file(home)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := flock.Wait(file(home) + ".lock")
 	if err != nil {
 		return err
 	}
-	defer lf.Close()
-	if err := lockFile(lf); err != nil {
-		return err
-	}
-	defer unlockFile(lf)
+	defer lock.Release()
 	r := Load(home)
 	if r.Agent != agent {
 		r = Report{Agent: agent, Conversations: map[string]time.Time{}}
