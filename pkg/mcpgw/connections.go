@@ -80,10 +80,15 @@ func (g *Gateway) createConnection(ctx context.Context, a *Authorization, acct A
 		ClientName: name, State: StateActive, ConsentUA: clip(ua, 200), CreatedAt: now, ApprovedAt: now, GrantID: grant.GrantId}
 	conn.Grant, _ = proto.Marshal(signed)
 	conn.RootChain, _ = proto.Marshal(chain)
-	if conn.SealedKey, err = g.cfg.Vault.Seal(der, keyAAD(conn.ID)); err != nil {
-		return nil, err
+	if conn.SealedKey, err = g.cfg.Vault.Seal(der, keyAAD(conn.ID)); err == nil {
+		err = g.db.PutConnection(ctx, conn)
 	}
-	if err := g.db.PutConnection(ctx, conn); err != nil {
+	if err != nil {
+		// The grant names a key nobody keeps: revoked, no agent is left in
+		// the owner's list that nothing can act as (工单 #239 G-L05).
+		if rerr := g.cfg.Relay.ApplyRevocations(grant.OwnerId, &identityv1.RevocationList{RevokedGrantIds: []string{grant.GrantId}}); rerr != nil {
+			g.log.Warn("mcp: revoke the grant of a connection not made", "grant", grant.GrantId, "err", rerr)
+		}
 		return nil, err
 	}
 	g.mu.Lock()
@@ -252,15 +257,18 @@ func (g *Gateway) key(c *Connection) (*identity.SoftwareKey, error) {
 	return key, nil
 }
 
-// replaceOlder ends the account's other connections of the same app once
-// a new one is made: the app reconnected.
+// replaceOlder ends the account's earlier connections of the same app once
+// a new one is made: the app reconnected. Only earlier ones (made at the
+// same millisecond, those with a smaller id): two made at once ended each
+// other (工单 #239 G-L05).
 func (g *Gateway) replaceOlder(ctx context.Context, c *Connection) {
 	conns, err := g.db.ListConnections(ctx, ConnectionFilter{AccountID: c.AccountID, States: []string{StateActive}})
 	if err != nil {
 		return
 	}
 	for _, old := range conns {
-		if old.ID != c.ID && old.ClientID == c.ClientID {
+		earlier := ms(old.CreatedAt) < ms(c.CreatedAt) || ms(old.CreatedAt) == ms(c.CreatedAt) && old.ID < c.ID
+		if old.ID != c.ID && old.ClientID == c.ClientID && earlier {
 			g.endConnection(ctx, old.ID, StateRevoked, "replaced by a new connection")
 		}
 	}

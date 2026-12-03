@@ -640,15 +640,27 @@ func (g *Gateway) onMessage(ownerID, inbox string, ring *string) {
 			want = n
 		}
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		d, err := g.doorbellFor(ctx, ownerID, inbox, want)
-		if err != nil || d == nil || d.Broken != "" {
-			return
+	go g.ringFor(ownerID, inbox, want, 0)
+}
+
+// ringFor rings the doorbell a message to name rings. A lookup that failed
+// (the store erred, or took too long) is tried again a few times, on the
+// loop's beat: else the message rang nothing (工单 #239 G-L07).
+func (g *Gateway) ringFor(ownerID, inbox, name string, tries int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	d, err := g.doorbellFor(ctx, ownerID, inbox, name)
+	if err != nil {
+		g.log.Warn("mcp: looking up a doorbell to ring", "owner", ownerID, "inbox", inbox, "err", err)
+		if tries < 3 {
+			time.AfterFunc(loopEvery, func() { g.ringFor(ownerID, inbox, name, tries+1) })
 		}
-		g.ringSoon(bellKey(d.OwnerID, d.Inbox, d.Name), true)
-	}()
+		return
+	}
+	if d == nil || d.Broken != "" {
+		return
+	}
+	g.ringSoon(bellKey(d.OwnerID, d.Inbox, d.Name), true)
 }
 
 // ringSoon rings a doorbell now, or once a minute has passed since its
@@ -678,6 +690,14 @@ func (g *Gateway) ringSoon(key string, fresh bool) {
 		wait = 0
 	}
 	time.AfterFunc(wait, func() {
+		r.mu.Lock()
+		quieted := r.state[key] != st
+		r.mu.Unlock()
+		if quieted {
+			// Forgotten while it waited (the doorbell was cleared): what
+			// rings now, if anything, is newer ringing's (工单 #239 G-L01).
+			return
+		}
 		if !g.claimRing(key) {
 			// Another node rang it within the minute: look again later.
 			r.mu.Lock()
@@ -964,12 +984,12 @@ func (g *Gateway) rang(ctx context.Context, d *Doorbell, name string, status int
 	prevUpdated := d.UpdatedAt
 	now := g.cfg.Now()
 	d.LastRingAt, d.LastStatus, d.UpdatedAt = now, status, now
-	g.addRing(ctx, d, false, name, status, err)
 	step, _, why := ringFailure(d.URL, status, err)
+	stopped := false
 	switch {
 	case err == nil && stops(status):
 		d.Broken, d.Failing, d.FailStep, d.Failures = why, "", step, 0
-		g.quiet(bellKey(d.OwnerID, d.Inbox, d.Name))
+		stopped = true
 		g.log.Info("mcp: a doorbell stopped", "owner", d.OwnerID, "inbox", d.Inbox, "name", d.Name, "status", status)
 	case step != "":
 		// It still rings, but its owner sees that it isn't getting through
@@ -980,6 +1000,16 @@ func (g *Gateway) rang(ctx context.Context, d *Doorbell, name string, status int
 		d.Failing, d.FailStep, d.Failures = "", "", 0
 	}
 	g.updateDoorbellHealth(ctx, d, prevUpdated)
+	if cur, err := g.doorbells.GetDoorbell(ctx, d.OwnerID, d.Inbox, d.Name); err != nil || cur == nil || cur.URL != d.URL || ms(cur.UpdatedAt) != ms(now) {
+		// The doorbell was set again, or cleared, while it rang: the answer
+		// is an earlier webhook's, and neither stops the doorbell's ringing
+		// nor is listed among its rings (工单 #239 G-L02).
+		return
+	}
+	g.addRing(ctx, d, false, name, status, err)
+	if stopped {
+		g.quiet(bellKey(d.OwnerID, d.Inbox, d.Name))
+	}
 }
 
 func stops(status int) bool {

@@ -29,6 +29,40 @@ type hookedBackend struct {
 	mu             sync.Mutex
 	afterRevoke    func()
 	beforePutToken func()
+	// putConnection, when set, is told of each connection to store and may
+	// fail it, afterPutConnection of each stored; getDoorbell may fail a
+	// doorbell's lookup.
+	putConnection      func(*Connection) error
+	afterPutConnection func(*Connection)
+	getDoorbell        func() error
+}
+
+func (h *hookedBackend) PutConnection(ctx context.Context, c *Connection) error {
+	h.mu.Lock()
+	before, after := h.putConnection, h.afterPutConnection
+	h.mu.Unlock()
+	if before != nil {
+		if err := before(c); err != nil {
+			return err
+		}
+	}
+	err := h.SQLBackend.PutConnection(ctx, c)
+	if after != nil && err == nil {
+		after(c)
+	}
+	return err
+}
+
+func (h *hookedBackend) GetDoorbell(ctx context.Context, ownerID, inbox, name string) (*Doorbell, error) {
+	h.mu.Lock()
+	f := h.getDoorbell
+	h.mu.Unlock()
+	if f != nil {
+		if err := f(); err != nil {
+			return nil, err
+		}
+	}
+	return h.SQLBackend.GetDoorbell(ctx, ownerID, inbox, name)
 }
 
 func (h *hookedBackend) hooks() (afterRevoke, beforePutToken func()) {
