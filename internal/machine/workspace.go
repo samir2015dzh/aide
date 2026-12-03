@@ -120,7 +120,11 @@ func runGit(ctx context.Context, dir string, env []string, args []string) (out, 
 	full := append([]string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)
 	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
 	waitStart := time.Now()
-	gitSem <- struct{}{}
+	select { // a wait its caller gave up on ends (工单 #239 R-L02)
+	case gitSem <- struct{}{}:
+	case <-ctx.Done():
+		return "", "", ctx.Err()
+	}
 	mGitWait.Since(waitStart)
 	start := time.Now()
 	o, e, err := provider.RunCommand(ctx, gitBin(), full, dir, env)
