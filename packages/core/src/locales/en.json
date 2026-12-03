@@ -297,7 +297,8 @@
     "tooMany": "{{kind}} “{{name}}” was not added: a message takes at most {{max}} attachments",
     "tooBig": "{{kind}} “{{name}}” was not added: a message’s attachments add up to {{max}} at most",
     "imageTooBig": "Over 3.5 MB: it gets the file, not the picture to look at",
-    "imageFormat": "In this format it gets the file, not the picture to look at"
+    "imageFormat": "In this format it gets the file, not the picture to look at",
+    "agentNoImages": "This agent can’t look at pictures: it gets each as a file (read by its path), not the picture"
   },
   "dshPreset": {
     "read-only": "Read only",
