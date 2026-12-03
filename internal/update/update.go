@@ -344,7 +344,7 @@ func download(ctx context.Context, dir, name string, r *Release) error {
 		return fmt.Errorf("%s does not match its checksum", file)
 	}
 	tmp := newPath(dir, name)
-	if err := os.WriteFile(tmp, body, 0o755); err != nil {
+	if err := writeSynced(tmp, body, 0o755); err != nil {
 		return fmt.Errorf("cannot write %s: %w", dir, err)
 	}
 	if v, err := versionOf(ctx, tmp); err != nil || v != r.Version {
@@ -390,16 +390,43 @@ func Load(dataDir string) State {
 	return s
 }
 
-// Edit changes the state.
+// Edit changes the state. aided's updater and `aided update` are apart:
+// each edit is under a lock, or one would write back what it read over the
+// other's change (工单 #239 I-L01).
 func Edit(dataDir string, f func(*State)) error {
+	path := statePath(dataDir)
+	lock, err := flock.Wait(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
 	s := Load(dataDir)
 	f(&s)
 	b, _ := json.MarshalIndent(s, "", "  ")
-	path := statePath(dataDir)
-	os.MkdirAll(filepath.Dir(path), 0o700)
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeSynced(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// syncFile is (*os.File).Sync (a variable for tests).
+var syncFile = (*os.File).Sync
+
+// writeSynced is os.WriteFile, the data on disk when it returns: a file
+// renamed into place is whole after a power loss too, not empty, which
+// would leave no aided that starts, or the zero State (工单 #239 I-05).
+func writeSynced(path string, b []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = syncFile(f)
+	}
+	if err1 := f.Close(); err == nil {
+		err = err1
+	}
+	return err
 }
