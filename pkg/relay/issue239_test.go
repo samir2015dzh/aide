@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -91,7 +92,7 @@ func runAside(fn string, f func()) <-chan struct{} {
 // midCall is the store with, once armed, mid run in the middle of its
 // next call of the method named on (Grants, PushTargets, PutGrant,
 // Persona, Boundary or WaitingMessages): after the read or write, before
-// the caller has its result.
+// the caller has its result; SetRootChain: before the write.
 type midCall struct {
 	*Store
 	on    string
@@ -133,6 +134,11 @@ func (m *midCall) WaitingMessages(ownerID, inbox string) ([]Message, error) {
 	ms, err := m.Store.WaitingMessages(ownerID, inbox)
 	m.during("WaitingMessages")
 	return ms, err
+}
+
+func (m *midCall) SetRootChain(ownerID string, c *identityv1.RootChain) error {
+	m.during("SetRootChain")
+	return m.Store.SetRootChain(ownerID, c)
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
@@ -734,5 +740,50 @@ func TestLL07InboxQuotaHeldAtOnce(t *testing.T) {
 	}
 	if size > maxInboxBytes {
 		t.Fatalf("%d bytes wait in an inbox that takes %d", size, maxInboxBytes)
+	}
+}
+
+// #239 L-L08: of two root chains accepted at once, the longer is the one
+// kept, as it is the one held.
+func TestLL08LongerRootChainKept(t *testing.T) {
+	s, _, _, set := setUpTestServer(t)
+	ten, _ := s.tenantFor(set.OwnerId)
+	serverKey, err := s.sqlite.ServerKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := ten.trust.Root()
+	other, _ := identity.GenerateKey()
+	next := func(c *identityv1.RootChain, keys []*identityv1.RootKey) *identityv1.RootChain {
+		rc, err := identity.Sign(&identityv1.RootCert{OwnerId: set.OwnerId, Version: uint64(len(c.Certs)) + 1, IssuedAt: timestamppb.Now(), RootKeys: keys}, serverKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &identityv1.RootChain{Certs: append(slices.Clone(c.Certs), rc)}
+	}
+	withOther := next(ten.trust.RootChain(), append(slices.Clone(root.RootKeys), &identityv1.RootKey{PublicKey: identity.MarshalPublicKey(other.Public()), Label: "phone", Platform: "ios"}))
+	without := next(withOther, root.RootKeys)
+	mc := &midCall{Store: s.sqlite, on: "SetRootChain"}
+	s.store = mc
+	var longer <-chan struct{}
+	// Once the shorter one is accepted, before it is kept: the longer one.
+	mc.mid = func() {
+		longer = runAside("relay.(*Server).acceptRootChain", func() {
+			if err := s.acceptRootChain(ten, without); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	if err := s.acceptRootChain(ten, withOther); err != nil {
+		t.Fatal(err)
+	}
+	<-longer
+	kept, err := s.sqlite.RootChain(set.OwnerId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held := ten.trust.RootChain(); len(kept.Certs) != len(held.Certs) {
+		t.Fatalf("a root chain of %d certs is kept, %d held", len(kept.Certs), len(held.Certs))
 	}
 }

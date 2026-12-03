@@ -122,6 +122,8 @@ type tenant struct {
 	watchers    map[string]map[*updates]struct{} // each machine's WatchUpdates streams
 	revMu       sync.Mutex                       // serializes applyRevocations read-modify-write
 	revocations *identityv1.RevocationList
+	// chainMu serializes accepting a root chain and keeping it.
+	chainMu sync.Mutex
 	// sendMu serializes building the grants and the push targets for the
 	// machines' streams and putting them there: an older list is not put
 	// after a newer one (工单 #239 L-06). After revMu, before s.mu.
@@ -317,11 +319,15 @@ func (s *Server) tenantFor(ownerID string) (*tenant, error) {
 // acceptRootChain installs a longer root chain for t and tells its machines.
 func (s *Server) acceptRootChain(t *tenant, c *identityv1.RootChain) error {
 	defer s.wakeOwner(t)
+	// From accepting it to keeping it: a shorter one accepted at the same
+	// time is not kept after it (工单 #239 L-L08).
+	t.chainMu.Lock()
 	changed, err := t.trust.AcceptRootChain(c)
-	if err != nil || !changed {
-		return err
+	if err == nil && changed {
+		err = s.store.SetRootChain(t.ownerID, t.trust.RootChain())
 	}
-	if err := s.store.SetRootChain(t.ownerID, t.trust.RootChain()); err != nil {
+	t.chainMu.Unlock()
+	if err != nil || !changed {
 		return err
 	}
 	s.chainChanged(t)
