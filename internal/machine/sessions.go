@@ -285,6 +285,9 @@ type live struct {
 	// (starting, finishing, or an agent without mid-turn input); they
 	// become the next turn when this one succeeds.
 	followUps []message
+	// unsentSaved: the store keeps messages of pending or followUps
+	// (saveUnsent).
+	unsentSaved bool
 	// questions the agent waits on, oldest first.
 	questions    []*question
 	questionSeq  int
@@ -397,12 +400,13 @@ func newUUID() string {
 
 // Recover loads the sessions that are not archived after a restart. Running
 // processes from the previous daemon are killed and those sessions marked
-// crashed.
+// crashed. A turn whose agent never got its prompt starts again.
 func (s *Sessions) Recover() error {
 	rows, err := s.st.Sessions(`status != ?`, int(sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED))
 	if err != nil {
 		return err
 	}
+	requeued := false
 	for _, r := range rows {
 		hadProc := r.Pgid > 0
 		if hadProc { // the previous daemon's agent and everything it started, if still that agent (工单 #239 S-01)
@@ -421,16 +425,39 @@ func (s *Sessions) Recover() error {
 		if hadProc { // stored forgotten, or the next start would kill by the number again
 			s.storeQuietly(l)
 		}
-		if r.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+		// What it took and its agent was not given (工单 #239 S-02).
+		unsent := s.loadMessages(unsentKey(r.ID))
+		switch {
+		case len(unsent) > 0 && !turnActive(r.Status):
+			// A turn that never started (queued, preparing, or its start
+			// failed): it starts again, as a retry of the start or a resend
+			// of a message would expect.
+			m := unsent[0]
+			for _, o := range unsent[1:] {
+				m = m.join(o)
+			}
+			l.pending, l.resume, l.queuedAt, l.unsentSaved = m, r.ProviderRef != "", time.Now(), true
+			s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "aided restarted before the turn started: it starts again")
+			requeued = true
+		case r.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED:
 			r.Progress.PendingQuestion = nil // it went with the agent process
 			if turnActive(r.Status) || r.Status == sessionv1.SessionStatus_SESSION_STATUS_PREPARING {
 				r.Progress.LastFailure = (&provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: "aided restarted during the turn"}).Proto()
 			}
 			s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_CRASHED, "aided restarted")
+			if len(unsent) > 0 { // sent during the turn, which failed: as finishTurn drops them, a resend is taken again
+				s.st.Set(unsentKey(r.ID), []byte("[]"))
+				s.dropQueuedMessages(r.ID, unsent...)
+				msg := fmt.Sprintf("%d message(s) sent during the turn were not delivered because aided restarted; send them again", len(unsent))
+				s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg}}})
+			}
 		}
 		if len(l.asked) > 0 { // messages that waited for a turn of their own
 			go s.startAsked(l)
 		}
+	}
+	if requeued {
+		s.dispatch()
 	}
 	return nil
 }
@@ -697,6 +724,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	l := &live{id: id, row: r, subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, pending: prompt, lastEvent: now, queuedAt: now,
 		asker: p.ID(), askerConv: req.Conversation, resume: ext != nil, rollbackNotice: opts.notice,
 		forkRef: opts.forkRef, copyDirtyFrom: opts.copyDirtyFrom, lastUserAt: now}
+	s.saveUnsent(l) // before the session is stored: its prompt is never lost (工单 #239 S-02)
 	s.mu.Lock()
 	s.live[id] = l
 	s.mu.Unlock()
@@ -1070,6 +1098,7 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 		case sessionv1.SessionStatus_SESSION_STATUS_QUEUED: // not started: one prompt
 			l.pending = l.pending.join(m)
 			restarting := l.restarting
+			s.saveUnsent(l)
 			l.mu.Unlock()
 			if restarting { // a restarted turn records no prompt of its own
 				s.emitUser(l, m)
@@ -1103,6 +1132,7 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			return "", reason.New(connect.CodeFailedPrecondition, "session_archived", fmt.Sprintf("session %s is archived (read-only); unarchive it to send messages", l.id))
 		}
 		l.followUps = append(l.followUps, m)
+		s.saveUnsent(l)
 		l.mu.Unlock()
 		return "joined", nil
 	}
@@ -1208,6 +1238,8 @@ type askedJSON struct {
 	Quiet     bool     `json:"quiet,omitempty"`
 	Answer    string   `json:"answer,omitempty"`
 	ClientIDs []string `json:"client_ids,omitempty"`
+	// Events: what a joined message's turn records (message.events).
+	Events [][]byte `json:"events,omitempty"`
 }
 
 func askedKey(id string) string { return "asked/" + id }
@@ -1215,24 +1247,35 @@ func askedKey(id string) string { return "asked/" + id }
 // saveAsked stores the messages waiting for a turn of their own, so that
 // they outlast a restart; it is called with l.mu held.
 func (s *Sessions) saveAsked(l *live) {
-	out := []askedJSON{}
-	for _, m := range l.asked {
-		a := askedJSON{Text: m.text, By: m.by, ByName: m.byName, Conv: m.conv, Quiet: m.quiet, Answer: m.answer, ClientIDs: m.clientIDs}
-		for _, f := range m.files {
-			b, _ := proto.Marshal(f)
-			a.Files = append(a.Files, b)
-		}
-		out = append(out, a)
-	}
-	b, _ := json.Marshal(out)
-	if err := s.st.Set(askedKey(l.id), b); err != nil {
+	if err := s.saveMessages(askedKey(l.id), l.asked); err != nil {
 		s.log.Warn("storing the messages waiting for a turn", "session", l.id, "err", err)
 	}
 }
 
 // loadAsked is what saveAsked stored.
-func (s *Sessions) loadAsked(id string) []message {
-	b, err := s.st.Get(askedKey(id))
+func (s *Sessions) loadAsked(id string) []message { return s.loadMessages(askedKey(id)) }
+
+// saveMessages stores ms under key, as loadMessages reads them.
+func (s *Sessions) saveMessages(key string, ms []message) error {
+	out := []askedJSON{}
+	for _, m := range ms {
+		a := askedJSON{Text: m.text, By: m.by, ByName: m.byName, Conv: m.conv, Quiet: m.quiet, Answer: m.answer, ClientIDs: m.clientIDs}
+		for _, f := range m.files {
+			b, _ := proto.Marshal(f)
+			a.Files = append(a.Files, b)
+		}
+		for _, e := range m.events {
+			b, _ := proto.Marshal(e)
+			a.Events = append(a.Events, b)
+		}
+		out = append(out, a)
+	}
+	b, _ := json.Marshal(out)
+	return s.st.Set(key, b)
+}
+
+func (s *Sessions) loadMessages(key string) []message {
+	b, err := s.st.Get(key)
 	if err != nil || b == nil {
 		return nil
 	}
@@ -1247,9 +1290,38 @@ func (s *Sessions) loadAsked(id string) []message {
 				m.files = append(m.files, info)
 			}
 		}
+		for _, b := range a.Events {
+			e := &sessionv1.SessionEvent{}
+			if proto.Unmarshal(b, e) == nil {
+				m.events = append(m.events, e)
+			}
+		}
 		out = append(out, m)
 	}
 	return out
+}
+
+func unsentKey(id string) string { return "unsent/" + id }
+
+// saveUnsent stores what the session took that its agent was not given
+// yet, the prompt of the turn to start (not a restarted turn's, which its
+// agent had) and the messages that came while it could not take them, so
+// that they outlast a restart (工单 #239 S-02); it is called with l.mu
+// held, after they changed.
+func (s *Sessions) saveUnsent(l *live) {
+	var ms []message
+	if !l.restarting && (l.pending.text != "" || len(l.pending.files) > 0) {
+		ms = append(ms, l.pending)
+	}
+	ms = append(ms, l.followUps...)
+	if len(ms) == 0 && !l.unsentSaved {
+		return
+	}
+	if err := s.saveMessages(unsentKey(l.id), ms); err != nil {
+		s.log.Warn("storing the messages not yet given to the agent", "session", l.id, "err", err)
+		return
+	}
+	l.unsentSaved = len(ms) > 0
 }
 
 // nextTurn starts a turn with m, in the running agent process or a new
@@ -1287,6 +1359,7 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 	if !alive {
 		// pending: what a failed start never delivered (interruptStart).
 		l.pending, l.resume, l.queuedAt = l.pending.join(m), l.row.ProviderRef != "", time.Now()
+		s.saveUnsent(l)
 		l.mu.Unlock()
 		s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "")
 		s.dispatch()
@@ -1361,6 +1434,7 @@ func (s *Sessions) interrupt(l *live, by string) {
 		}
 		dropped = append(dropped, l.followUps...)
 		l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
+		s.saveUnsent(l)
 		l.mu.Unlock()
 		s.dropQueuedMessages(l.id, dropped...)
 		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
@@ -1425,6 +1499,7 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	}
 	dropped = append(dropped, l.followUps...)
 	l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
+	s.saveUnsent(l)
 	ps := l.sess
 	l.sess, l.row.Pgid = nil, 0
 	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
@@ -2377,6 +2452,7 @@ func (s *Sessions) prepare(l *live) {
 			}
 			dropped = append(dropped, l.followUps...)
 			l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
+			s.saveUnsent(l)
 		}
 		l.mu.Unlock()
 		if stop != nil {
@@ -2462,6 +2538,9 @@ func (s *Sessions) prepare(l *live) {
 		l.copyDirtyFrom = ""
 		l.row.BaseCommit, l.row.Branch, l.row.Worktree = base, branch, s.ws.Path(id)
 		l.mu.Unlock()
+		// Stored now: a start again after a restart (工单 #239 S-02) goes on
+		// in this worktree instead of failing to make it again.
+		s.storeQuietly(l)
 		if copyFrom != "" {
 			if err := copyWorkingTreeChanges(ctx, copyFrom, s.ws.Path(id)); err != nil {
 				s.log.Warn("copying dirty workspace files", "session", id, "err", err)
@@ -2600,6 +2679,7 @@ func (s *Sessions) prepare(l *live) {
 		}
 		dropped = append(dropped, l.followUps...)
 		l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
+		s.saveUnsent(l)
 		l.mu.Unlock()
 		ps.Close()
 		s.dropQueuedMessages(id, dropped...)
@@ -2631,6 +2711,7 @@ func (s *Sessions) prepare(l *live) {
 	}
 	mProcs.Add(1)
 	l.pending, l.resume = message{}, false
+	s.saveUnsent(l)
 	turn, took := l.turn, time.Since(l.prepStarted).Round(time.Millisecond)
 	l.mu.Unlock()
 	s.log.Info("agent started", "session", id, "agent", agent, "pid", ps.Pgid(), "resumed", spec.ResumeRef != "", "took", took)
@@ -2657,6 +2738,9 @@ func (s *Sessions) prepare(l *live) {
 		l.followUps = append(l.followUps, m)
 		l.mu.Unlock()
 	}
+	l.mu.Lock()
+	s.saveUnsent(l) // what it did not take of these is the next turn's
+	l.mu.Unlock()
 	go s.pump(l, ps)
 }
 
@@ -2908,6 +2992,7 @@ func (s *Sessions) interruptStart(l *live, f *provider.Failure) {
 		l.pending = l.pending.join(m)
 	}
 	l.followUps, l.resume, l.restarting = nil, false, false
+	s.saveUnsent(l)
 	l.idleSince = time.Now()
 	agent, account := l.row.Agent, l.row.Account
 	l.mu.Unlock()
@@ -3277,6 +3362,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	next := l.followUps
 	var droppedMsgs []message
 	l.followUps = nil
+	s.saveUnsent(l) // next is the next turn's prompt, or dropped
 	if isTerminal(l.row.Status) {
 		droppedMsgs, next = next, nil
 	} else if status != sessionv1.SessionStatus_SESSION_STATUS_IDLE || tc.IsError {

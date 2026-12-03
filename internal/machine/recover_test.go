@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/fake"
@@ -51,29 +50,6 @@ func bystander(t *testing.T) (pid int, exited chan struct{}) {
 	exited = make(chan struct{})
 	go func() { c.Wait(); close(exited) }()
 	return c.Process.Pid, exited
-}
-
-// openAt opens the machine kept in dir, as aided starts.
-func openAt(t *testing.T, dir string, lim Limits, prov provider.Provider) *Machine {
-	t.Helper()
-	n, err := Open(Config{DataDir: dir, Providers: map[string]provider.Provider{"fake": prov}, Limits: lim})
-	if err != nil {
-		t.Fatal(err)
-	}
-	n.Discover(context.Background())
-	return n
-}
-
-var testClient = &Principal{Kind: PrincipalClient, ClientID: "c_test", Grant: &identityv1.Grant{GrantId: "g_test",
-	MachineIds: []string{"*"}, ProjectIds: []string{"*"}, Agents: []string{"*"}}}
-
-func statusOf(t *testing.T, n *Machine, id string) sessionv1.SessionStatus {
-	t.Helper()
-	sess, err := n.sessions.Get(testClient, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return sess.Status
 }
 
 // An agent process that ended (let go while idle, or stopped as aided
