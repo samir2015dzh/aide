@@ -239,15 +239,17 @@ func (c *Client) Refused() error {
 // outlive the connection they started on. Tunnels belong to the old one.
 func (c *Client) relay(ctx context.Context) (*transport.RelayConn, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed {
+		c.mu.Unlock()
 		return nil, net.ErrClosed
 	}
 	old := c.conn.Load()
 	if old != nil && !old.IsClosed() {
+		c.mu.Unlock()
 		return old, nil
 	}
 	if err := c.Refused(); err != nil {
+		c.mu.Unlock()
 		return nil, err // refused: dialing again would be too
 	}
 	td := &transport.Dialer{RelayURL: c.d.RelayURL, Role: c.d.Role, Key: c.d.Key, Credentials: c.d.Credentials, HTTPClient: c.d.HTTPClient}
@@ -261,9 +263,22 @@ func (c *Client) relay(ctx context.Context) (*transport.RelayConn, error) {
 		}
 		c.machines = map[string]*Machine{}
 	}
+	// Dialed without c.mu, so that Close, Machine and the Forget calls do
+	// not wait for it (工单 #239 O-L02).
+	c.mu.Unlock()
 	conn, err := td.Dial(ctx)
 	if err != nil {
 		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		conn.Close()
+		return nil, net.ErrClosed
+	}
+	if cur := c.conn.Load(); cur != old && !cur.IsClosed() {
+		conn.Close() // another dial got there first
+		return cur, nil
 	}
 	c.conn.Store(conn)
 	return conn, nil
