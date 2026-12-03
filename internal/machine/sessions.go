@@ -294,6 +294,9 @@ type live struct {
 	// rollback, while a Rollback resets the worktree, is closed when it is
 	// done (工单 #239 S-07).
 	rollback chan struct{}
+	// ended: its terminal status went out to its subscribers, the last
+	// thing it sends; it takes no more (工单 #239 S-L07).
+	ended bool
 	// questions the agent waits on, oldest first.
 	questions    []*question
 	questionSeq  int
@@ -2202,18 +2205,22 @@ func (s *Sessions) Stream(ctx context.Context, p *Principal, req *sessionv1.Stre
 	var upTo uint64
 	var draft string
 	if req.Follow && l != nil {
-		ch = make(chan *sessionv1.SessionEvent, 256)
 		l.mu.Lock()
-		l.subs[ch] = req.Partial
-		if l.followers == nil {
-			l.followers = map[chan *sessionv1.SessionEvent]string{}
-		}
-		l.followers[ch] = p.ID()
-		upTo = l.persistedSeq
-		if req.Partial {
-			draft = l.draftShown
+		if !l.ended { // else retired since it was found: what is stored is all (工单 #239 S-L07)
+			ch = make(chan *sessionv1.SessionEvent, 256)
+			l.subs[ch] = req.Partial
+			if l.followers == nil {
+				l.followers = map[chan *sessionv1.SessionEvent]string{}
+			}
+			l.followers[ch] = p.ID()
+			upTo = l.persistedSeq
+			if req.Partial {
+				draft = l.draftShown
+			}
 		}
 		l.mu.Unlock()
+	}
+	if ch != nil {
 		defer func() {
 			l.mu.Lock()
 			delete(l.subs, ch)
@@ -3648,6 +3655,7 @@ func (s *Sessions) deliver(l *live, e *sessionv1.SessionEvent) {
 			close(ch)
 			delete(l.subs, ch)
 		}
+		l.ended = true
 	}
 	l.mu.Unlock()
 	if terminal {
