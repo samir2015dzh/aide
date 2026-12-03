@@ -994,6 +994,13 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 	s.mu.Lock()
 	cur := proto.Clone(t.revocations).(*identityv1.RevocationList)
 	s.mu.Unlock()
+	// With what another process wrote to the store meanwhile (aide-relay
+	// password, on the same relay.db), not over it (工单 #239 L-03).
+	stored, err := s.store.Revocations(t.ownerID)
+	if err != nil {
+		return err
+	}
+	MergeRevocations(cur, stored)
 	merge(cur)
 	if err := s.store.SetRevocations(t.ownerID, cur); err != nil {
 		return err

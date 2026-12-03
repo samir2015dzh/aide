@@ -265,3 +265,40 @@ func TestL02ConcurrentGuessesLock(t *testing.T) {
 		})
 	}
 }
+
+// #239 L-03: what aide-relay password writes to relay.db while the server
+// runs (another process, another Server on the same data) is not written
+// over by the server's next revocation: the devices it signed out stay
+// signed out.
+func TestL03PasswordCommandRevocationsKept(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	devKey, dj := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+	if _, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: dj}); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := New(Config{DataDir: s.cfg.DataDir, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := cli.SetPassword("me", "a new password")
+	cli.Close()
+	if err != nil || n == 0 {
+		t.Fatalf("SetPassword: %d %v", n, err)
+	}
+	// The running server revokes something else (a machine leaves, say).
+	if err := s.ApplyRevocations(set.OwnerId, &identityv1.RevocationList{RevokedMachineIds: []string{"m_gone"}}); err != nil {
+		t.Fatal(err)
+	}
+	rev, err := s.store.Revocations(set.OwnerId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !setOf(rev.RevokedDeviceKeys)[identity.KeyID(devKey.Public())] {
+		t.Fatalf("the device the password command signed out is admitted again: %v", rev.RevokedDeviceKeys)
+	}
+	ten, _ := s.tenantFor(set.OwnerId)
+	if s.checkNotRevoked(ten, &identity.Subject{Kind: identity.SubjectOwnerDevice, PublicKey: devKey.Public()}) == nil {
+		t.Fatal("the running server admits the device the password command signed out")
+	}
+}
