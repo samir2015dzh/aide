@@ -82,7 +82,9 @@ type Server struct {
 	// personaMu: one change to the contacts at a time, from reading one to
 	// keeping it, so that a deletion or an edit meanwhile is not undone
 	// (工单 #239 L-L05).
-	personaMu   sync.Mutex
+	personaMu sync.Mutex
+	// boundaryMu: one information boundary published at a time.
+	boundaryMu  sync.Mutex
 	messageHook func(ownerID, inbox string, ring *string)
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)

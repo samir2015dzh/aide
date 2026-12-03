@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
@@ -88,8 +89,8 @@ func runAside(fn string, f func()) <-chan struct{} {
 }
 
 // midCall is the store with, once armed, mid run in the middle of its
-// next Grants, PushTargets, PutGrant or Persona call: after the read or
-// write, before the caller has its result.
+// next Grants, PushTargets, PutGrant, Persona or Boundary call: after the
+// read or write, before the caller has its result.
 type midCall struct {
 	*Store
 	armed atomic.Bool
@@ -118,6 +119,12 @@ func (m *midCall) Persona(ownerID, id string) (*identityv1.Persona, error) {
 	p, err := m.Store.Persona(ownerID, id)
 	m.during()
 	return p, err
+}
+
+func (m *midCall) Boundary(ownerID string) (StoredCard, bool, error) {
+	b, ok, err := m.Store.Boundary(ownerID)
+	m.during()
+	return b, ok, err
 }
 
 func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
@@ -628,5 +635,51 @@ func TestLL05PersonaDeletedWhileBound(t *testing.T) {
 	<-deleted
 	if p, err := s.sqlite.Persona(set.OwnerId, id); err != nil || p != nil {
 		t.Fatalf("the deleted contact is back: %v %v", p, err)
+	}
+}
+
+// #239 L-L06: an older information boundary published at the same time as
+// a newer one does not replace it.
+func TestLL06OlderBoundaryNotKept(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	devKey, dj := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+	dev, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: dj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER, deviceCert: dev.Credential})
+	o := &ownerControl{s: s}
+	boundary := func(at time.Time) *relayv1.PublishBoundaryPolicyRequest {
+		sp, err := identity.Sign(&identityv1.BoundaryPolicy{OwnerId: set.OwnerId, IssuedAt: timestamppb.New(at)}, devKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &relayv1.PublishBoundaryPolicyRequest{Boundary: &relayv1.Boundary{Policy: sp, DeviceCert: dev.Credential}}
+	}
+	now := time.Now()
+	older, newer := boundary(now.Add(-time.Hour)), boundary(now)
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var published <-chan struct{}
+	// Once the older one's publishing read what is kept: the newer one is
+	// published.
+	mc.mid = func() {
+		published = runAside("relay.(*ownerControl).PublishBoundaryPolicy", func() {
+			if _, err := o.PublishBoundaryPolicy(octx, newer); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	o.PublishBoundaryPolicy(octx, older)
+	<-published
+	kept, _, err := s.sqlite.Boundary(set.OwnerId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(kept.Card, newer.Boundary.Policy) {
+		t.Fatal("the older information boundary replaced the newer one")
 	}
 }

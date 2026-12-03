@@ -565,6 +565,10 @@ func (o *ownerControl) PublishBoundaryPolicy(ctx context.Context, req *relayv1.P
 		return nil, errf(connect.CodeInvalidArgument, err.Error())
 	}
 	ms := o.s.messageStore()
+	// From reading the one kept to keeping this one: an older one published
+	// meanwhile is not kept after a newer one (工单 #239 L-L06).
+	o.s.boundaryMu.Lock()
+	defer o.s.boundaryMu.Unlock()
 	if cur, ok, err := ms.Boundary(t.ownerID); err != nil {
 		return nil, err
 	} else if ok {
