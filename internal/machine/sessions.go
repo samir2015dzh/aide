@@ -1203,6 +1203,9 @@ func (s *Sessions) Deliver(ctx context.Context, p *Principal, id, conv, text str
 	m.by, m.conv, m.byName, m.quiet, m.answer, m.fyi = p.ID(), conv, p.Name(), true, rec.Text, fyi
 	delivered, err := s.take(ctx, l, m)
 	if err != nil {
+		if delivered == "" { // not taken: nothing of it stays, as with Send (工单 #239 S-L08)
+			m.dropFiles()
+		}
 		return nil, "", err
 	}
 	rec.Delivered, rec.Attachments = delivered, m.files
