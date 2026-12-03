@@ -128,6 +128,9 @@ type Sessions struct {
 	// janitorEvery is how often the Janitor checks (default 10s).
 	janitorEvery time.Duration
 	paused       func() bool
+	// queued, when set (tests), runs as nextTurn has queued a turn for a
+	// new agent process, before it starts (工单 #239 S-L03).
+	queued func()
 	// agentPaused: the owner paused the agent here (pausedagents.go), until
 	// a time when it resumes by itself.
 	agentPaused func(agent string) (bool, time.Time)
@@ -1381,8 +1384,17 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 		// pending: what a failed start never delivered (interruptStart).
 		l.pending, l.resume, l.queuedAt = l.pending.join(m), l.row.ProviderRef != "", time.Now()
 		s.saveUnsent(l)
+		// Queued with m, under the lock: an Archive or interrupt in between
+		// would find the session idle, or its last turn ending, and m
+		// taken but lost (工单 #239 S-L03).
+		changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
 		l.mu.Unlock()
-		s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "")
+		if s.queued != nil {
+			s.queued()
+		}
+		if changed {
+			s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "")
+		}
 		s.dispatch()
 		return nil
 	}
