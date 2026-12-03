@@ -1437,7 +1437,8 @@ func (s *Sessions) interrupt(l *live, by string) {
 		s.stopTurn(l, nil, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	case sessionv1.SessionStatus_SESSION_STATUS_QUEUED: // not started: it never runs
 		var dropped []message
-		if !l.restarting {
+		restarted := l.restarting
+		if !restarted {
 			dropped = append(dropped, l.pending)
 		}
 		dropped = append(dropped, l.followUps...)
@@ -1445,7 +1446,7 @@ func (s *Sessions) interrupt(l *live, by string) {
 		s.saveUnsent(l)
 		l.mu.Unlock()
 		s.dropQueuedMessages(l.id, dropped...)
-		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+		s.stopped(l, f, restarted)
 	case sessionv1.SessionStatus_SESSION_STATUS_PREPARING: // prepare stops it
 		l.stop = f
 		if l.prepCancel != nil {
@@ -2454,8 +2455,9 @@ func (s *Sessions) prepare(l *live) {
 		stop := l.stop
 		l.stop = nil
 		var dropped []message
+		restarted := l.restarting
 		if stop != nil { // interrupted: what it was to run never runs
-			if !l.restarting {
+			if !restarted {
 				dropped = append(dropped, l.pending)
 			}
 			dropped = append(dropped, l.followUps...)
@@ -2465,7 +2467,7 @@ func (s *Sessions) prepare(l *live) {
 		l.mu.Unlock()
 		if stop != nil {
 			s.dropQueuedMessages(id, dropped...)
-			s.settle(l, stop, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+			s.stopped(l, stop, restarted)
 			return
 		}
 		s.interruptStart(l, f)
@@ -2682,7 +2684,8 @@ func (s *Sessions) prepare(l *live) {
 	if f := l.stop; f != nil { // interrupted while preparing
 		l.stop = nil
 		var dropped []message
-		if !l.restarting {
+		restarted := l.restarting
+		if !restarted {
 			dropped = append(dropped, l.pending)
 		}
 		dropped = append(dropped, l.followUps...)
@@ -2691,7 +2694,7 @@ func (s *Sessions) prepare(l *live) {
 		l.mu.Unlock()
 		ps.Close()
 		s.dropQueuedMessages(id, dropped...)
-		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+		s.stopped(l, f, restarted)
 		return
 	}
 	if ctx.Err() != nil { // the watchdog stopped it as it came up
@@ -3471,6 +3474,21 @@ func (s *Sessions) storeQuietly(l *live) {
 	l.mu.Unlock()
 	row.seenOnly = true
 	s.w.put(writeOp{row: row})
+}
+
+// stopped ends a start an interrupt stopped: a turn that never ran is
+// settled; a restarted one (after a rate limit, or in a fresh agent
+// session), which had started, ends as an interrupted turn does, with its
+// TurnCompleted (工单 #239 S-04).
+func (s *Sessions) stopped(l *live, f *provider.Failure, restarted bool) {
+	if !restarted {
+		s.settle(l, f, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
+		return
+	}
+	l.mu.Lock()
+	l.finishing = true
+	l.mu.Unlock()
+	s.finishTurn(l, provider.Event{Kind: provider.EventTurnCompleted, IsError: true, Text: f.Message, Failure: f}, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 }
 
 // settle records f for a turn that never ran and moves the session to
