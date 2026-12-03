@@ -488,3 +488,35 @@ func TestIL01EditConcurrent(t *testing.T) {
 		t.Errorf("lost an edit: %+v", s)
 	}
 }
+
+// On Windows the programs' old names are copies, written in place: on disk,
+// whole, once the update is done, or a power loss could leave the service
+// of an installation from before the rename an empty program
+// (工单 #239, found with I-05). Elsewhere they are links.
+func TestLegacyCopySynced(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("old names are links here")
+	}
+	synced := map[string]bool{}
+	old := syncFile
+	syncFile = func(f *os.File) error { synced[f.Name()] = true; return old(f) }
+	t.Cleanup(func() { syncFile = old })
+	r := newRelease(t)
+	r.publish("0.2.0")
+	rel, _ := Latest(context.Background())
+	dir := t.TempDir()
+	for _, name := range Programs {
+		os.WriteFile(filepath.Join(dir, name), fakeProgram(t, "0.1.0"), 0o755)
+		if l := legacyOf(name); l != "" {
+			os.WriteFile(filepath.Join(dir, l), fakeProgram(t, "0.1.0"), 0o755)
+		}
+	}
+	if _, err := Install(context.Background(), t.TempDir(), dir, rel); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range Programs {
+		if l := legacyOf(name); l != "" && !synced[filepath.Join(dir, l)] {
+			t.Errorf("%s not synced", l)
+		}
+	}
+}

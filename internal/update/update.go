@@ -118,7 +118,7 @@ func placeLegacy(dir string, names []string) error {
 		if err := os.Rename(path, fmt.Sprintf("%s.%d", prev, time.Now().UnixNano())); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, body, 0o755); err != nil {
+		if err := writeSynced(path, body, 0o755); err != nil { // (工单 #239, found with I-05)
 			return err
 		}
 	}
