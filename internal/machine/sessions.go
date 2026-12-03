@@ -2915,9 +2915,9 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 			m := l.row.meta
 			forkMeta = &m
 		}
-		row := snapshotRow(l.row)
+		row := cloneRow(l.row)
 		l.mu.Unlock()
-		s.w.put(writeOp{row: row})
+		s.storeRow(l, false)
 		if forkMeta != nil {
 			s.saveSessionMeta(row.ID, *forkMeta)
 			s.changed(row.ID)
@@ -3086,9 +3086,8 @@ func (s *Sessions) dropContext(l *live, ps provider.Session, f *provider.Failure
 	if ps != nil && l.sess == ps {
 		l.sess, l.row.Pgid = nil, 0
 	}
-	row := snapshotRow(l.row)
 	l.mu.Unlock()
-	s.w.put(writeOp{row: row})
+	s.storeRow(l, false)
 	if ps != nil {
 		go ps.Close()
 	}
@@ -3472,9 +3471,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		// The cumulative stat of a one-turn session is the turn's stat.
 		l.mu.Lock()
 		l.row.Progress.DiffStat = tc.DiffStat
-		row := snapshotRow(l.row)
 		l.mu.Unlock()
-		s.w.put(writeOp{row: row})
+		s.storeRow(l, false)
 	default:
 		s.refreshDiffStat(l)
 	}
@@ -3502,18 +3500,12 @@ func (s *Sessions) refreshDiffStat(l *live) {
 			if err == nil && head == l.lastCommit { // a rollback meanwhile set its own
 				l.row.Progress.DiffStat = st
 			}
-			row := snapshotRow(l.row)
 			again := l.statPending
 			if !again {
 				l.statRunning = false
 			}
 			l.mu.Unlock()
-			s.mu.Lock()
-			stillLive := s.live[l.id] == l
-			s.mu.Unlock()
-			if stillLive {
-				s.w.put(writeOp{row: row})
-			}
+			s.storeRow(l, false)
 			if !again {
 				return
 			}
@@ -3524,7 +3516,13 @@ func (s *Sessions) refreshDiffStat(l *live) {
 // storeQuietly stores the session's row as it is now, in order with its
 // events, as no activity (updated_at stays, and lists keep their order);
 // not once the session is retired.
-func (s *Sessions) storeQuietly(l *live) {
+func (s *Sessions) storeQuietly(l *live) { s.storeRow(l, true) }
+
+// storeRow stores the session's row as it is now, in order with its
+// events: a copy taken before an event changed the row is never stored
+// after it, nor one of a session retired (archived, then perhaps deleted)
+// meanwhile (工单 #239 S-L06). quiet: not activity (see storeQuietly).
+func (s *Sessions) storeRow(l *live, quiet bool) {
 	l.emitMu.Lock()
 	defer l.emitMu.Unlock()
 	s.mu.Lock()
@@ -3535,8 +3533,11 @@ func (s *Sessions) storeQuietly(l *live) {
 	}
 	l.mu.Lock()
 	row := cloneRow(l.row)
+	if !quiet {
+		row = snapshotRow(l.row)
+	}
 	l.mu.Unlock()
-	row.seenOnly = true
+	row.seenOnly = quiet
 	s.w.put(writeOp{row: row})
 }
 
