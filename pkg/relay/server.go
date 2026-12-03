@@ -108,6 +108,10 @@ type tenant struct {
 	watchers    map[string]map[*updates]struct{} // each machine's WatchUpdates streams
 	revMu       sync.Mutex                       // serializes applyRevocations read-modify-write
 	revocations *identityv1.RevocationList
+	// sendMu serializes building the grants and the push targets for the
+	// machines' streams and putting them there: an older list is not put
+	// after a newer one (工单 #239 L-06). After revMu, before s.mu.
+	sendMu sync.Mutex
 	// ownerWatchers are woken when what WatchOwner sends may have changed.
 	ownerWatchers map[chan struct{}]struct{}
 	// inboxWatchers are woken when a message arrives for their inbox.
@@ -1238,6 +1242,8 @@ func (s *Server) machineGrants(t *tenant, machineID string) *relayv1.MachineGran
 // pushGrants sends each of the owner's connected machines the grants that
 // cover it, after one was published or revoked.
 func (s *Server) pushGrants(t *tenant) {
+	t.sendMu.Lock()
+	defer t.sendMu.Unlock()
 	s.mu.Lock()
 	var ids []string
 	for id, set := range t.watchers {

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,23 +43,83 @@ func setUpTestServer(t *testing.T) (*Server, relayv1connect.RelayPublicServiceCl
 	return s, pub, hs.URL, set
 }
 
+// blocked is how many goroutines with fn on their stack are blocked for
+// reason (as a goroutine's stack trace gives it: "sync.Mutex.Lock").
+func blocked(reason, fn string) int {
+	buf := make([]byte, 4<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	n := 0
+	for _, g := range strings.Split(string(buf), "\n\n") {
+		if strings.Contains(g, "["+reason) && strings.Contains(g, fn) {
+			n++
+		}
+	}
+	return n
+}
+
 // waitBlocked waits until n goroutines with fn on their stack are blocked
-// for reason (as a goroutine's stack trace gives it: "sync.Mutex.Lock").
+// for reason.
 func waitBlocked(t *testing.T, reason, fn string, n int) {
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		buf := make([]byte, 4<<20)
-		buf = buf[:runtime.Stack(buf, true)]
-		waiting := 0
-		for _, g := range strings.Split(string(buf), "\n\n") {
-			if strings.Contains(g, "["+reason) && strings.Contains(g, fn) {
-				waiting++
-			}
-		}
-		if waiting >= n {
+		if blocked(reason, fn) >= n {
 			return
 		}
 	}
 	t.Errorf("no %d goroutines in %s blocked for %s", n, fn, reason)
+}
+
+// runAside runs f in another goroutine, and returns once it is done or
+// blocked on a mutex in fn (waiting for the caller), with a channel closed
+// when it is done.
+func runAside(fn string, f func()) <-chan struct{} {
+	done := make(chan struct{})
+	go func() { f(); close(done) }()
+	for {
+		select {
+		case <-done:
+			return done
+		case <-time.After(time.Millisecond):
+			if blocked("sync.Mutex.Lock", fn) > 0 {
+				return done
+			}
+		}
+	}
+}
+
+// midCall is the store with, once armed, mid run in the middle of its
+// next Grants or PushTargets call: after the read, before the caller has
+// what it read.
+type midCall struct {
+	*Store
+	armed atomic.Bool
+	mid   func()
+}
+
+func (m *midCall) during() {
+	if m.armed.CompareAndSwap(true, false) {
+		m.mid()
+	}
+}
+
+func (m *midCall) Grants(ownerID string) ([]*identityv1.Signed, error) {
+	gs, err := m.Store.Grants(ownerID)
+	m.during()
+	return gs, err
+}
+
+func (m *midCall) PushTargets(ownerID string) (map[string]*relayv1.PushTarget, error) {
+	pts, err := m.Store.PushTargets(ownerID)
+	m.during()
+	return pts, err
+}
+
+// watchMachine is a WatchUpdates stream of machineID's, as the relay keeps it.
+func watchMachine(s *Server, ten *tenant, machineID string) *updates {
+	q := newUpdates()
+	s.mu.Lock()
+	ten.watchers[machineID] = map[*updates]struct{}{q: {}}
+	s.mu.Unlock()
+	return q
 }
 
 // #239 L-01: a device or a machine revoked while it is being admitted
@@ -327,5 +388,86 @@ func TestL05RemovedMachineNameFree(t *testing.T) {
 	again.Label = "laptop"
 	if res, err = pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: again}); err != nil || res.MachineName != "laptop" {
 		t.Fatalf("logged in again, it is named %q (%v), not laptop", res.GetMachineName(), err)
+	}
+}
+
+// #239 L-06: a machine's stream is left with the newest of its grants, not
+// an older list built before a grant was published and put after the
+// newer one.
+func TestL06GrantsNotPutOutOfOrder(t *testing.T) {
+	s, _, _, set := setUpTestServer(t)
+	ten, _ := s.tenantFor(set.OwnerId)
+	q := watchMachine(s, ten, "m_1")
+	key, _ := s.sqlite.ServerKey()
+	ck, _ := identity.GenerateKey()
+	g := DefaultGrant(set.OwnerId, identity.MarshalPublicKey(ck.Public()), "agent", time.Now())
+	sg, _ := identity.Sign(g, key)
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var published <-chan struct{}
+	// Once the first lists the grants, another is published, and pushed.
+	mc.mid = func() {
+		published = runAside("relay.(*Server).pushGrants", func() {
+			if err := s.store.PutGrant(set.OwnerId, g, sg); err != nil {
+				t.Error(err)
+			}
+			s.pushGrants(ten)
+		})
+	}
+	mc.armed.Store(true)
+	s.pushGrants(ten)
+	<-published
+	var last *relayv1.MachineGrants
+	for _, u := range q.take() {
+		if gs := u.GetGrants(); gs != nil {
+			last = gs
+		}
+	}
+	if len(last.GetGrants()) != 1 {
+		t.Fatalf("the machine is left with %d grants, not the one published", len(last.GetGrants()))
+	}
+}
+
+// #239 L-L01: as L-06, for the push targets: a machine is not left without
+// a device that registered for notifications meanwhile.
+func TestLL01PushTargetsNotPutOutOfOrder(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	q := watchMachine(s, ten, "m_1")
+	devKey, dj := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+	dev, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: dj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := identity.Sign(&identityv1.PushRegistration{OwnerId: set.OwnerId, DevicePublicKey: dj.PublicKey, Token: "apns-token",
+		Environment: "production", NoticePublicKey: make([]byte, 32)}, devKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER, deviceCert: dev.Credential,
+		subject: &identity.Subject{Kind: identity.SubjectOwnerDevice, PublicKey: devKey.Public()}})
+	mc := &midCall{Store: s.sqlite}
+	s.store = mc
+	var registered <-chan struct{}
+	// Once the first lists the push targets, a device registers.
+	mc.mid = func() {
+		registered = runAside("relay.(*Server).broadcastPushTargets", func() {
+			if _, err := (&ownerControl{s: s}).RegisterPush(octx, &relayv1.RegisterPushRequest{Registration: reg}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	mc.armed.Store(true)
+	s.broadcastPushTargets(ten)
+	<-registered
+	var last *relayv1.PushTargets
+	for _, u := range q.take() {
+		if pts := u.GetPushTargets(); pts != nil {
+			last = pts
+		}
+	}
+	if len(last.GetTargets()) != 1 {
+		t.Fatalf("the machine is left with %d push targets, not the device that registered", len(last.GetTargets()))
 	}
 }
