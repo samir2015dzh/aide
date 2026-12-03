@@ -3,7 +3,9 @@ package machine
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
@@ -138,6 +140,68 @@ func TestS02MessageDuringTurnResendableAfterRestart(t *testing.T) {
 	n.Close()
 
 	n = openAt(t, dir, DefaultLimits(), noSteer{})
+	defer n.Close()
+	if err := n.sessions.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.sessions.SendWithID(ctx, testClient, id, "say two", nil, "m2", 1); err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	notice := false
+	waitFor(t, "the resent message's turn", func() bool {
+		said, notice = nil, false
+		n.sessions.Stream(ctx, testClient, &sessionv1.StreamEventsRequest{SessionId: id}, func(e *sessionv1.SessionEvent) error {
+			if m := e.GetAgentMessage(); m != nil {
+				said = append(said, m.Text)
+			}
+			if strings.Contains(e.GetError().GetMessage(), "not delivered because aided restarted") {
+				notice = true
+			}
+			return nil
+		})
+		return statusOf(t, n, id) == idle && len(said) > 0
+	})
+	if strings.Join(said, ",") != "two" || !notice {
+		t.Fatalf("said %q, notice %v", said, notice)
+	}
+}
+
+// A message that started a turn's retry after a rate limit, taken while
+// the retry waited to start, is not lost when aided restarts before the
+// retry ran: the session says so, and a resend of it is taken (工单 #239
+// S-02, the same gap for a restarted turn).
+func TestS02MessageJoiningARetryResendableAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	lim := retryLimits(time.Hour)
+	n := openAt(t, dir, lim, &recorder{})
+	var low atomic.Bool
+	n.sessions.memoryLow = func() (bool, string) { return low.Load(), "test" }
+	if err := n.st.PutProject(Project{ID: "demo", Path: testRepo(t), DefaultBaseRef: "HEAD"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sess, err := n.sessions.Start(ctx, testClient, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "fake", Prompt: "fail-times 1 " + capacity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sess.SessionId
+	n.sessions.mu.Lock()
+	l := n.sessions.live[id]
+	n.sessions.mu.Unlock()
+	waitFor(t, "a turn waiting to retry", func() bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.retryTimer != nil
+	})
+	low.Store(true) // the retry waits queued
+	if _, err := n.sessions.SendWithID(ctx, testClient, id, "say two", nil, "m2", 1); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the retry queued", func() bool { return statusOf(t, n, id) == sessionv1.SessionStatus_SESSION_STATUS_QUEUED })
+	n.Close()
+
+	n = openAt(t, dir, lim, &recorder{})
 	defer n.Close()
 	if err := n.sessions.Recover(); err != nil {
 		t.Fatal(err)

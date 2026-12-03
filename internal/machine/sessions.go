@@ -291,6 +291,9 @@ type live struct {
 	// unsentSaved: the store keeps messages of pending or followUps
 	// (saveUnsent).
 	unsentSaved bool
+	// restartJoined: the messages joined into a restarted turn's pending,
+	// taken and not given to its agent yet (工单 #239 S-02).
+	restartJoined []message
 	// rollback, while a Rollback resets the worktree, is closed when it is
 	// done (工单 #239 S-07).
 	rollback chan struct{}
@@ -440,7 +443,7 @@ func (s *Sessions) Recover() error {
 		// What it took and its agent was not given (工单 #239 S-02).
 		unsent := s.loadMessages(unsentKey(r.ID))
 		switch {
-		case len(unsent) > 0 && !turnActive(r.Status):
+		case len(unsent) > 0 && !turnActive(r.Status) && r.Progress.GetTurnStartedAt() == nil:
 			// A turn that never started (queued, preparing, or its start
 			// failed): it starts again, as a retry of the start or a resend
 			// of a message would expect.
@@ -1127,6 +1130,9 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 		case sessionv1.SessionStatus_SESSION_STATUS_QUEUED: // not started: one prompt
 			l.pending = l.pending.join(m)
 			restarting := l.restarting
+			if restarting {
+				l.restartJoined = append(l.restartJoined, m)
+			}
 			s.saveUnsent(l)
 			l.mu.Unlock()
 			if restarting { // a restarted turn records no prompt of its own
@@ -1366,6 +1372,9 @@ func (s *Sessions) saveUnsent(l *live) {
 	var ms []message
 	if !l.restarting && (l.pending.text != "" || len(l.pending.files) > 0) {
 		ms = append(ms, l.pending)
+	}
+	if l.restarting {
+		ms = append(ms, l.restartJoined...)
 	}
 	ms = append(ms, l.followUps...)
 	if len(ms) == 0 && !l.unsentSaved {
@@ -3151,6 +3160,7 @@ func (s *Sessions) restartFresh(l *live, ps provider.Session, f *provider.Failur
 	l.mu.Lock()
 	l.clearDraft()
 	l.pending, l.resume, l.restarting, l.queuedAt = l.turnMsg, false, true, time.Now()
+	l.restartJoined = nil
 	l.mu.Unlock()
 	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "restarting in a fresh agent session")
 	s.dispatch()
@@ -3269,10 +3279,13 @@ func (s *Sessions) startRetry(l *live, m message) {
 	}
 	p := message{text: note, quiet: true}
 	withM := m.text != "" || len(m.files) > 0
+	l.restartJoined = nil
 	if withM {
 		p = p.join(m)
+		l.restartJoined = []message{m}
 	}
 	l.pending, l.resume, l.restarting, l.queuedAt = p, true, true, time.Now()
+	s.saveUnsent(l)
 	l.mu.Unlock()
 	if withM { // a restarted turn records no prompt of its own
 		s.emitUser(l, m)
