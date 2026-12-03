@@ -883,6 +883,7 @@ func (s *Server) signOutBefore(t *tenant, generation uint64, keep string) (int, 
 		return 0, err
 	}
 	r := &identityv1.RevocationList{}
+	var gone []string
 	for _, l := range logins {
 		if l.Generation >= generation {
 			continue
@@ -895,12 +896,20 @@ func (s *Server) signOutBefore(t *tenant, generation uint64, keep string) (int, 
 		default:
 			continue
 		}
-		s.sqlite.DeleteLogin(l.KeyID)
+		gone = append(gone, l.KeyID)
 	}
-	if n := len(r.RevokedDeviceKeys) + len(r.RevokedGrantIds); n > 0 {
-		return n, s.revokeDevices(t, r)
+	if len(gone) == 0 {
+		return 0, nil
 	}
-	return 0, nil
+	// Their logins go once they are revoked: if revoking fails, they are
+	// still listed, to be signed out again (工单 #239 L-L03).
+	if err := s.revokeDevices(t, r); err != nil {
+		return len(gone), err
+	}
+	for _, id := range gone {
+		s.sqlite.DeleteLogin(id)
+	}
+	return len(gone), nil
 }
 
 // revokeDevices applies r, and also removes the own machines of the

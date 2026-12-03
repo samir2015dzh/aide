@@ -2,6 +2,7 @@ package relay
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http/httptest"
 	"runtime"
@@ -509,5 +510,42 @@ func TestLL02LogInDuringNewPassword(t *testing.T) {
 	identity.Unverified(res.Credential, g)
 	if rev, _ := s.store.Revocations(set.OwnerId); !setOf(rev.RevokedGrantIds)[g.GrantId] {
 		t.Fatal("an agent logged in with the old password is not signed out by the new one")
+	}
+}
+
+// failingGrants is the store, unable to list the grants.
+type failingGrants struct{ *Store }
+
+func (failingGrants) Grants(string) ([]*identityv1.Signed, error) {
+	return nil, errors.New("the disk is full")
+}
+
+// #239 L-L03: a new password whose signing out fails leaves the logins it
+// would have signed out listed, so that they can be signed out still.
+func TestLL03SignOutFailureKeepsLogins(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	devKey, dj := joiner(relayv1.JoinKind_JOIN_KIND_DEVICE)
+	if _, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: dj}); err != nil {
+		t.Fatal(err)
+	}
+	s.store = failingGrants{s.sqlite}
+	octx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_OWNER})
+	if _, err := (&ownerControl{s: s}).SetLogin(octx, &relayv1.SetLoginRequest{CurrentPassword: "correct horse", NewPassword: "a new password"}); err == nil {
+		t.Fatal("signing out did not fail")
+	}
+	s.store = s.sqlite
+	devices, err := s.devices(ten)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range devices.Devices {
+		if d.KeyId == identity.KeyID(devKey.Public()) {
+			return
+		}
+	}
+	if s.checkNotRevoked(ten, &identity.Subject{Kind: identity.SubjectOwnerDevice, PublicKey: devKey.Public()}) == nil {
+		t.Fatal("the device is neither signed out nor listed any more")
 	}
 }
