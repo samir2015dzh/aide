@@ -1723,6 +1723,10 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		l.mu.Unlock()
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is being rolled back already", id)
 	}
+	if l.warming { // its agent process runs a warmup in the worktree (工单 #239 S-L12)
+		l.mu.Unlock()
+		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s is warming its prompt cache; wait a moment", id))
+	}
 	if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s has a turn in progress (%s); interrupt it first", id, phaseOf(st)))

@@ -71,3 +71,29 @@ func TestS07SlowRollbackDoesNotStallSessions(t *testing.T) {
 		t.Fatalf("next turn: %v", tc)
 	}
 }
+
+// A rollback waits for no prompt-cache warmup: it is refused while one
+// runs, as an archive is, instead of resetting the worktree and closing
+// the agent process under it (工单 #239 S-L12).
+func TestSL12RollbackRefusedWhileWarming(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	id := h.start("write a.txt one\nsay 1")
+	h.wait(id, idle)
+	h.send(id, "write a.txt two\nsay 2")
+	h.wait(id, idle)
+	h.s.mu.Lock()
+	l := h.s.live[id]
+	h.s.mu.Unlock()
+	l.mu.Lock()
+	l.warming, l.warmDone = true, make(chan struct{}) // as execWarmCache marks it
+	l.mu.Unlock()
+	if _, err := h.rollback(id, 1); err == nil {
+		t.Fatal("rolled back during a warmup")
+	}
+	l.mu.Lock()
+	l.warming, l.warmDone = false, nil
+	l.mu.Unlock()
+	if _, err := h.rollback(id, 1); err != nil {
+		t.Fatal(err)
+	}
+}
