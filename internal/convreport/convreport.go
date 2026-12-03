@@ -46,6 +46,22 @@ func Load(home string) Report {
 // those not seen for 90 days (and the oldest beyond 5000), and those of
 // another agent (the home logged in again as another).
 func Record(home, agent, key string, now time.Time) error {
+	// Each hook is a process of its own: the read, change and write are
+	// under a lock on a file beside the report, or two hooks starting
+	// at once would each write back what they read and one key would be
+	// lost (工单 #239 I-03).
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	lf, err := os.OpenFile(file(home)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lf.Close()
+	if err := lockFile(lf); err != nil {
+		return err
+	}
+	defer unlockFile(lf)
 	r := Load(home)
 	if r.Agent != agent {
 		r = Report{Agent: agent, Conversations: map[string]time.Time{}}
@@ -72,9 +88,6 @@ func Record(home, agent, key string, now time.Time) error {
 	}
 	b, err := json.Marshal(r)
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
 	tmp := file(home) + ".tmp"
