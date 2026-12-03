@@ -681,12 +681,13 @@ func (s *Sessions) releaseAccount(agent, account string) (busy bool) {
 		l.mu.Lock()
 		ps := l.sess
 		if ps != nil && (l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE || l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_CRASHED) {
-			l.sess = nil
+			l.sess, l.row.Pgid = nil, 0
 		} else {
 			ps = nil
 		}
 		l.mu.Unlock()
 		if ps != nil {
+			s.storeQuietly(l) // its group forgotten (工单 #239 S-01)
 			ps.Close()
 		}
 	}

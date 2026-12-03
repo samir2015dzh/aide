@@ -324,7 +324,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 		select {
 		case <-ps.Done():
 			ps = nil
-			l.sess = nil
+			l.sess, l.row.Pgid = nil, 0
 		default:
 		}
 	}
@@ -550,9 +550,10 @@ func (s *Sessions) startWarmupProcess(
 	if err != nil {
 		return nil, err
 	}
+	pgStart := provider.ProcStart(ps.Pgid())
 	l.mu.Lock()
 	l.sess = ps
-	l.row.Pgid = ps.Pgid()
+	l.row.Pgid, l.row.PgidStart = ps.Pgid(), pgStart
 	l.procStarted = time.Now()
 	l.idleSince = time.Now()
 	mProcs.Add(1)

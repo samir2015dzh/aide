@@ -404,9 +404,10 @@ func (s *Sessions) Recover() error {
 		return err
 	}
 	for _, r := range rows {
-		if r.Pgid > 0 { // the previous daemon's agent and everything it started
-			provider.KillTree(r.Pgid)
-			r.Pgid = 0
+		hadProc := r.Pgid > 0
+		if hadProc { // the previous daemon's agent and everything it started, if still that agent (工单 #239 S-01)
+			provider.KillTree(r.Pgid, r.PgidStart)
+			r.Pgid, r.PgidStart = 0, 0
 		}
 		r.meta = s.loadSessionMeta(r.ID)
 		r.metaLoaded = true
@@ -417,6 +418,9 @@ func (s *Sessions) Recover() error {
 		s.mu.Lock()
 		s.live[r.ID] = l
 		s.mu.Unlock()
+		if hadProc { // stored forgotten, or the next start would kill by the number again
+			s.storeQuietly(l)
+		}
 		if r.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 			r.Progress.PendingQuestion = nil // it went with the agent process
 			if turnActive(r.Status) || r.Status == sessionv1.SessionStatus_SESSION_STATUS_PREPARING {
@@ -1273,7 +1277,7 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 		// The provider conversation was dropped (refused resume, context
 		// overflow): continue in a fresh process.
 		alive = false
-		l.sess = nil
+		l.sess, l.row.Pgid = nil, 0
 		go ps.Close()
 	}
 	l.asker, l.askerConv = m.by, m.conv
@@ -1422,7 +1426,7 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	dropped = append(dropped, l.followUps...)
 	l.pending, l.followUps, l.resume, l.restarting = message{}, nil, false, false
 	ps := l.sess
-	l.sess = nil
+	l.sess, l.row.Pgid = nil, 0
 	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED)
 	row := snapshotRow(l.row)
@@ -1571,6 +1575,7 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 	seq, _ := s.st.MaxSeq(id)
 	r.Status = sessionv1.SessionStatus_SESSION_STATUS_IDLE
 	r.Progress.Phase = phaseOf(r.Status)
+	r.Pgid = 0 // an archived row may keep the group of an agent long gone (工单 #239 S-01)
 	l = &live{id: id, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{},
 		tools: map[string]string{}, idleSince: time.Now(), lastUserAt: time.Now()}
 	s.mu.Lock()
@@ -1658,7 +1663,7 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		l.row.Progress.DiffStat = st
 	}
 	ps := l.sess
-	l.sess = nil
+	l.sess, l.row.Pgid = nil, 0
 	l.turn, l.lastCommit, l.repo = turn, commit, proj.Path
 	l.row.Progress.TurnCount = turn
 	if l.row.Seen != nil && l.row.Seen.Turns > turn { // turn+1 on are new again, unseen once they finish
@@ -2584,6 +2589,7 @@ func (s *Sessions) prepare(l *live) {
 		fail(err)
 		return
 	}
+	pgStart := provider.ProcStart(ps.Pgid())
 	l.mu.Lock()
 	l.prepCancel = nil
 	if f := l.stop; f != nil { // interrupted while preparing
@@ -2608,7 +2614,7 @@ func (s *Sessions) prepare(l *live) {
 	}
 	l.sess = ps
 	l.rollbackNotice = ""
-	l.row.Pgid = ps.Pgid()
+	l.row.Pgid, l.row.PgidStart = ps.Pgid(), pgStart
 	l.procStarted = time.Now()
 	if !restarting {
 		l.turn++
@@ -2691,6 +2697,7 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 		// ("agent started" resumed=true), said here so the log tells why
 		// (工单 #201).
 		s.log.Info("agent process ended while idle", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
+		s.storeQuietly(l) // its group forgotten (工单 #239 S-01)
 	}
 	s.dispatch()
 }
@@ -2876,7 +2883,7 @@ func (s *Sessions) stopTurn(l *live, ps provider.Session, f *provider.Failure, s
 		ps = l.sess
 	}
 	if l.sess == ps {
-		l.sess = nil
+		l.sess, l.row.Pgid = nil, 0
 	}
 	l.mu.Unlock()
 	go func() {
@@ -2918,7 +2925,7 @@ func (s *Sessions) dropContext(l *live, ps provider.Session, f *provider.Failure
 	l.row.ProviderRef = ""
 	l.lostContext = f.Message
 	if ps != nil && l.sess == ps {
-		l.sess = nil
+		l.sess, l.row.Pgid = nil, 0
 	}
 	row := snapshotRow(l.row)
 	l.mu.Unlock()
@@ -3353,6 +3360,25 @@ func (s *Sessions) refreshDiffStat(l *live) {
 	}()
 }
 
+// storeQuietly stores the session's row as it is now, in order with its
+// events, as no activity (updated_at stays, and lists keep their order);
+// not once the session is retired.
+func (s *Sessions) storeQuietly(l *live) {
+	l.emitMu.Lock()
+	defer l.emitMu.Unlock()
+	s.mu.Lock()
+	cur := s.live[l.id] == l
+	s.mu.Unlock()
+	if !cur {
+		return
+	}
+	l.mu.Lock()
+	row := cloneRow(l.row)
+	l.mu.Unlock()
+	row.seenOnly = true
+	s.w.put(writeOp{row: row})
+}
+
 // settle records f for a turn that never ran and moves the session to
 // status.
 func (s *Sessions) settle(l *live, f *provider.Failure, status sessionv1.SessionStatus) {
@@ -3691,11 +3717,12 @@ func (s *Sessions) Janitor(ctx context.Context) {
 					l.mu.Lock()
 					reap := !l.warming && l.sess == ps
 					if reap {
-						l.sess = nil
+						l.sess, l.row.Pgid = nil, 0
 					}
 					l.mu.Unlock()
 					if reap {
 						s.log.Info("idle agent process let go", "session", l.id, "pid", ps.Pgid(), "idle", now.Sub(idleSince).Round(time.Second))
+						s.storeQuietly(l) // its group forgotten (工单 #239 S-01)
 						go ps.Close()
 					}
 				}
@@ -3718,11 +3745,16 @@ func (s *Sessions) closeProcesses() {
 	}
 	s.mu.Unlock()
 	var wg sync.WaitGroup
+	var stopped []*live
 	for _, l := range ls {
 		l.mu.Lock()
 		stopStart := l.prepCancel
 		ps := l.sess
 		l.sess = nil
+		if l.row.Pgid != 0 {
+			l.row.Pgid = 0
+			stopped = append(stopped, l)
+		}
 		if l.retryTimer != nil {
 			l.retryTimer.Stop()
 			l.retryTimer = nil
@@ -3740,6 +3772,11 @@ func (s *Sessions) closeProcesses() {
 		}
 	}
 	wg.Wait()
+	// Stored forgotten before the store closes: the next start kills
+	// nothing by the numbers of these ended agents (工单 #239 S-01).
+	for _, l := range stopped {
+		s.storeQuietly(l)
+	}
 }
 
 // stalled decides whether a running turn has stopped making progress.

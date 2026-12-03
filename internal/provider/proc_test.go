@@ -233,7 +233,7 @@ func TestKillTree(t *testing.T) {
 	var line [32]byte
 	n, _ := out.Read(line[:])
 	tool, _ := strconv.Atoi(strings.TrimSpace(string(line[:n])))
-	KillTree(c.Process.Pid)
+	KillTree(c.Process.Pid, ProcStart(c.Process.Pid))
 	time.Sleep(200 * time.Millisecond)
 	if alive(tool) || alive(c.Process.Pid) {
 		syscall.Kill(tool, syscall.SIGKILL)
