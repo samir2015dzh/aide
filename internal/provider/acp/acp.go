@@ -664,7 +664,15 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		p.refineCapabilities(cfg.option("thought_level") != nil, len(offers.Modes) > 0)
 	}
 	s.emit(provider.Event{Kind: provider.EventRef, Ref: s.sessionID, Model: cfg.model(), Effort: cfg.effort(), Offers: offers, ForkNative: forkNative})
-	if err := s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}); err != nil {
+	// The prompt's write waits for the agent to read it, which takes no
+	// ctx: an ended ctx stops the agent, which ends the write (工单 #239,
+	// P-01's kind).
+	stop := context.AfterFunc(ctx, func() { proc.Stop(time.Second) })
+	err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files})
+	if !stop() {
+		return fail(ctx.Err())
+	}
+	if err != nil {
 		return fail(err)
 	}
 	return s, nil

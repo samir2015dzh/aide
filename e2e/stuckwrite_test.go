@@ -113,3 +113,84 @@ done
 		t.Fatalf("after the interrupts: %+v\n%s", s, r.stdout+r.stderr)
 	}
 }
+
+// TestP01InterruptStartOfACPAndCodexAgentNotReadingInput (工单 #239,
+// P-01's kind): an ACP agent, and Codex, that answer the start's handshake
+// and then read nothing while a first prompt larger than the pipe holds is
+// written to them can still be interrupted: the agent is ended and the
+// session is idle again, and goes on with the next message. The write used
+// to keep the start from ending for good.
+func TestP01InterruptStartOfACPAndCodexAgentNotReadingInput(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	dir := t.TempDir()
+	bin := binaries(t)
+	// stuck-<agent>: it answers the handshake, then reads nothing. Otherwise
+	// it is the fake agent.
+	idOf := `$(printf '%s' "$l" | sed 's/.*"id":\([0-9]*\).*/\1/')`
+	acp := `#!/bin/sh
+D=` + dir + `
+if [ -e $D/stuck-acp ] && [ "$1" != --version ]; then
+	read l; echo '{"jsonrpc":"2.0","id":'` + idOf + `',"result":{"protocolVersion":1,"agentCapabilities":{}}}'
+	read l || exit 0
+	case "$l" in *'"session/new"'*) ;; *) exit 1;; esac
+	rm $D/stuck-acp
+	echo '{"jsonrpc":"2.0","id":'` + idOf + `',"result":{"sessionId":"stuck"}}'
+	echo $$ > $D/pid.tmp; mv $D/pid.tmp $D/pid-acp; exec sleep 600
+fi
+exec ` + filepath.Join(bin, "fakeacp") + ` "$@"
+`
+	codex := `#!/bin/sh
+case "$1" in
+--version) echo "codex-cli 0.164.0"; exit 0;;
+login) echo "Logged in using ChatGPT"; exit 0;;
+esac
+D=` + dir + `
+if [ -e $D/stuck-codex ]; then
+	read l; echo '{"id":'` + idOf + `',"result":{}}'
+	read l; read l || exit 0
+	case "$l" in *'"thread/start"'*) ;; *) exit 1;; esac
+	rm $D/stuck-codex
+	echo '{"id":'` + idOf + `',"result":{"thread":{"id":"stuck"}}}'
+	echo $$ > $D/pid.tmp; mv $D/pid.tmp $D/pid-codex; exec sleep 600
+fi
+exec ` + filepath.Join(bin, "fakecodex") + ` "$@"
+`
+	for name, script := range map[string]string{"gemini-acp": acp, "codex": codex} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newOwnerMac(t, []string{"AIDE_GEMINI_BIN=" + filepath.Join(dir, "gemini-acp"), "FAKE_ACP_STATE=" + t.TempDir(),
+		"AIDE_CODEX_BIN=" + filepath.Join(dir, "codex")}, &localv1.GrantSpec{Agents: []string{"gemini", "codex"}})
+	big := strings.Repeat("x", 100<<10) // more than a pipe holds, less than an argument may be
+	for _, c := range []struct{ agent, stuck, again string }{
+		{"gemini", "acp", "say again"},
+		{"codex", "codex", "again"},
+	} {
+		t.Run(c.agent, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "stuck-"+c.stuck), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s, r := w.startSession(time.Minute, "--agent", c.agent, "--prompt", big)
+			if r.code != 0 {
+				t.Fatalf("start: %+v", r)
+			}
+			var pid int
+			eventually(t, 30*time.Second, "the agent started", func() bool {
+				b, err := os.ReadFile(filepath.Join(dir, "pid-"+c.stuck))
+				pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+				return err == nil && pid > 0
+			})
+			if r := w.cli(time.Minute, "session", "interrupt", s.SessionID); r.code != 0 {
+				t.Fatalf("interrupt while starting: %+v", r)
+			}
+			eventually(t, 30*time.Second, "the starting agent ended", func() bool { return !alive(pid) })
+			eventually(t, 30*time.Second, "idle after the interrupt", func() bool { return w.get(s.SessionID).Status == "idle" })
+			if s2, r := w.send(time.Minute, s.SessionID, c.again); r.code != 0 || s2.Status != "idle" || !strings.HasSuffix(s2.Result, "again") {
+				t.Fatalf("after the interrupt: %+v\n%s", s2, r.stdout+r.stderr)
+			}
+		})
+	}
+}

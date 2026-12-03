@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -448,5 +450,48 @@ func TestPL03ACPEventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
 	}
 	if calls != 200 || last.Kind != provider.EventToolResult || last.CallID != "call-200" {
 		t.Fatalf("%d tool calls, last event %v %s", calls, last.Kind, last.CallID)
+	}
+}
+
+// TestP01ACPStartEndsWithContextWhileWriteStuck (工单 #239, P-01's kind):
+// an agent that answers the handshake and then reads no more is given a
+// first prompt larger than its input holds; Start still ends with its
+// context. The write of the prompt used to keep Start, and so the start of
+// the session, from ending.
+func TestP01ACPStartEndsWithContextWhileWriteStuck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the agent is a shell script")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "agent")
+	script := "#!/bin/sh\nread l\n" +
+		`echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{}}}'` + "\nread l\n" +
+		`echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}'` + "\nexec sleep 1000\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	type result struct {
+		s   provider.Session
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		p := &Provider{Agent: Agent{Name: "fake", Command: "fake"}, Binary: bin}
+		s, err := p.Start(ctx, provider.StartSpec{WorkDir: dir, TempDir: t.TempDir(), Prompt: strings.Repeat("x", 1<<20), Env: os.Environ()})
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err == nil {
+			r.s.Close()
+			t.Fatal("Start succeeded with its context ended")
+		}
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("Start: %v, want the context's error", r.err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Start did not end with its context")
 	}
 }
