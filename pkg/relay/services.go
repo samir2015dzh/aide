@@ -85,6 +85,12 @@ type machineControl struct{ s *Server }
 func (n *machineControl) ReportStatus(ctx context.Context, req *relayv1.ReportStatusRequest) (*relayv1.ReportStatusResponse, error) {
 	p := peerFrom(ctx)
 	n.s.mu.Lock()
+	// A removed machine's report, taken before its connection is closed,
+	// does not take back the name its removal freed (工单 #239, as L-05).
+	if err := isRevoked(p.t.revocations, p.subject); err != nil {
+		n.s.mu.Unlock()
+		return nil, errf(connect.CodePermissionDenied, err.Error())
+	}
 	renamed := p.t.reported[p.subject.ID].GetName() != req.Name
 	p.t.reported[p.subject.ID] = &relayv1.ReportStatusRequest{Name: req.Name, Version: req.Version}
 	n.s.wakeOwnerLocked(p.t)

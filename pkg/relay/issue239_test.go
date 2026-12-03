@@ -865,3 +865,28 @@ func writing(fn string) int {
 	}
 	return n
 }
+
+// #239, as L-05: a status report a removed machine had on its way, taken
+// after the removal and before its connection is closed, does not take
+// its name back.
+func TestL05ReportAfterRemovalNameFree(t *testing.T) {
+	s, pub, _, set := setUpTestServer(t)
+	ctx := context.Background()
+	ten, _ := s.tenantFor(set.OwnerId)
+	_, mj := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	mj.Label = "laptop"
+	if _, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: mj}); err != nil {
+		t.Fatal(err)
+	}
+	id := identity.MachineID(mj.PublicKey)
+	if err := s.ApplyRevocations(set.OwnerId, &identityv1.RevocationList{RevokedMachineIds: []string{id}}); err != nil {
+		t.Fatal(err)
+	}
+	mctx := context.WithValue(ctx, peerKey{}, &peer{t: ten, role: relayv1.Role_ROLE_MACHINE, subject: &identity.Subject{Kind: identity.SubjectMachine, ID: id}})
+	(&machineControl{s: s}).ReportStatus(mctx, &relayv1.ReportStatusRequest{Name: "laptop", Version: "1"})
+	_, again := joiner(relayv1.JoinKind_JOIN_KIND_MACHINE)
+	again.Label = "laptop"
+	if res, err := pub.LogIn(ctx, &relayv1.LogInRequest{Account: "me", Password: "correct horse", Joiner: again}); err != nil || res.MachineName != "laptop" {
+		t.Fatalf("logged in again, it is named %q (%v), not laptop", res.GetMachineName(), err)
+	}
+}
