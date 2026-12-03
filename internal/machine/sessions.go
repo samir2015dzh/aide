@@ -128,8 +128,9 @@ type Sessions struct {
 	// janitorEvery is how often the Janitor checks (default 10s).
 	janitorEvery time.Duration
 	paused       func() bool
-	// queued, when set (tests), runs as nextTurn has queued a turn for a
-	// new agent process, before it starts (工单 #239 S-L03).
+	// queued, when set (tests), runs as a turn has been queued to start an
+	// agent process (nextTurn, a retry, a fresh restart), before it starts
+	// (工单 #239 S-L03).
 	queued func()
 	// agentPaused: the owner paused the agent here (pausedagents.go), until
 	// a time when it resumes by itself.
@@ -1475,7 +1476,7 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 			s.queued()
 		}
 		if changed {
-			s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "")
+			s.queuedChanged(l, "")
 		}
 		s.dispatch()
 		return nil
@@ -3207,8 +3208,16 @@ func (s *Sessions) restartFresh(l *live, ps provider.Session, f *provider.Failur
 	l.clearDraft()
 	l.pending, l.resume, l.restarting, l.queuedAt = l.turnMsg, false, true, time.Now()
 	l.restartJoined = nil
+	// Queued under the same lock: an interrupt in between would stop the
+	// turn, and the re-run start over it (工单 #239 S-L03).
+	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
 	l.mu.Unlock()
-	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, "restarting in a fresh agent session")
+	if s.queued != nil {
+		s.queued()
+	}
+	if changed {
+		s.queuedChanged(l, "restarting in a fresh agent session")
+	}
 	s.dispatch()
 }
 
@@ -3332,11 +3341,19 @@ func (s *Sessions) startRetry(l *live, m message) {
 	}
 	l.pending, l.resume, l.restarting, l.queuedAt = p, true, true, time.Now()
 	s.saveUnsent(l)
+	// Queued under the same lock: an interrupt in between would stop the
+	// turn, and the retry start over it (工单 #239 S-L03).
+	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED)
 	l.mu.Unlock()
+	if s.queued != nil {
+		s.queued()
+	}
 	if withM { // a restarted turn records no prompt of its own
 		s.emitUser(l, m)
 	}
-	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, why)
+	if changed {
+		s.queuedChanged(l, why)
+	}
 	s.dispatch()
 }
 
@@ -3673,6 +3690,19 @@ func (s *Sessions) settle(l *live, f *provider.Failure, status sessionv1.Session
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: pf.Message, Failure: pf}}})
 	s.setStatus(l, status, pf.Message)
 	s.dispatch()
+}
+
+// queuedChanged reports the QUEUED status a caller set under the session's
+// lock, after letting it go, unless the session moved on meanwhile (an
+// interrupt stopped the turn, or dispatch started it): those reported
+// their own status, which a late QUEUED would contradict (工单 #239 S-L03).
+func (s *Sessions) queuedChanged(l *live, reason string) {
+	l.mu.Lock()
+	still := l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_QUEUED
+	l.mu.Unlock()
+	if still {
+		s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_QUEUED, reason)
+	}
 }
 
 func (s *Sessions) setStatus(l *live, st sessionv1.SessionStatus, reason string) {
