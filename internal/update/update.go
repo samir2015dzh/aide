@@ -4,6 +4,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
@@ -26,6 +27,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/samir2015dzh/aide/internal/flock"
+	"github.com/samir2015dzh/aide/internal/provider"
 )
 
 // Build-time constants: test builds set them with -ldflags -X.
@@ -359,8 +361,20 @@ func versionOf(ctx context.Context, path string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "version")
 	hideWindow(cmd)
-	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	// In a group of its own, as the login shell is: on the time limit the
+	// group is killed, and waiting stops soon after it is gone though a
+	// process it left holds the output (工单 #239, I-02's kind).
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	wait, err := provider.StartInGroup(cmd)
+	if err != nil {
+		return "", err
+	}
+	err = wait()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it said its version and exited; what it left holds the output
+	}
+	return strings.TrimSpace(out.String()), err
 }
 
 // State is what the updater keeps in <data dir>/update/update.json.
