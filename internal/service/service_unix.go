@@ -92,9 +92,11 @@ func Install(bin, dataDir, logDir string, args ...string) error {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return err
 		}
-		// enable and start, not enable --now: that needs systemd 220, and
-		// Synology DSM 7 has 219.
-		for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", unit()}, {"--user", "start", unit()}} {
+		// enable and restart, not enable --now: that needs systemd 220, and
+		// Synology DSM 7 has 219. Restart, as launchd's bootout and
+		// bootstrap do: start leaves a running service on the command
+		// line it had (工单 #239 I-L08).
+		for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", unit()}, {"--user", "restart", unit()}} {
 			if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
 				return fmt.Errorf("systemctl %s: %v: %s", strings.Join(args, " "), err, bytes.TrimSpace(out))
 			}
