@@ -39,6 +39,11 @@ type Proc struct {
 	errMu   sync.Mutex
 	err     error
 
+	// groupMu orders Stop's kill against releaseGroup: once released (the
+	// agent exited), its group id may be another process's (工单 #239 P-L02).
+	groupMu  sync.Mutex
+	released bool
+
 	tree      *tracked      // descendants, wherever they moved
 	linesDone chan struct{} // Lines reached the end of stdout
 	lastOut   atomic.Int64  // unix nanos of the last stdout line
@@ -203,7 +208,10 @@ func UseSpawnHelpers(hs ...*spawn.Helper) { spawnHelpers.Store(&hs) }
 func (p *Proc) afterExit(waitStderr func(), stdout io.Closer) {
 	killGroup(p.pid)
 	p.tree.stop() // descendants in groups of their own (agents' tools)
+	p.groupMu.Lock()
 	releaseGroup(p.pid)
+	p.released = true
+	p.groupMu.Unlock()
 	if waitStderr != nil {
 		waitStderr()
 	}
@@ -342,7 +350,11 @@ func (p *Proc) Stop(grace time.Duration) {
 		return
 	case <-time.After(grace):
 	}
-	KillGroup(p.Pgid())
+	p.groupMu.Lock()
+	if !p.released {
+		KillGroup(p.Pgid())
+	}
+	p.groupMu.Unlock()
 	<-p.done
 }
 
