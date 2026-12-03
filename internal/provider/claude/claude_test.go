@@ -793,3 +793,40 @@ func TestPL01SteeredMessageAfterErrorResult(t *testing.T) {
 		t.Fatalf("turns: %+v", turns)
 	}
 }
+
+// Events of an agent that ended while its events were not read yet all
+// reach the reader, the turn's result last: once the process ended, an
+// event that did not fit the channel was dropped (工单 #239 P-L03).
+func TestPL03EventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"user","message":{"role":"user","content":"hi"},"isReplay":true}'` + "\n" +
+		`i=0; while [ $i -lt 400 ]; do echo '{"type":"assistant","message":{"content":[{"type":"text","text":"line"}]}}'; i=$((i+1)); done` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"done","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	select {
+	case <-s.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the agent did not end")
+	}
+	var msgs int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventAgentMessage {
+			msgs++
+		}
+		last = e
+	}
+	if msgs != 400 || last.Kind != provider.EventTurnCompleted || last.Text != "done" {
+		t.Fatalf("%d messages, last event %+v", msgs, last)
+	}
+}

@@ -483,7 +483,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		}
 		return nil, err
 	}
-	s := &session{proc: proc, events: make(chan provider.Event, 256), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
+	s := &session{proc: proc, events: make(chan provider.Event, 256), closing: make(chan struct{}), gate: gate, mode: mode, cliMode: cliMode(mode.Load().(string)), ctx: ctx, log: cmp.Or(p.Log, slog.Default()), mcpConfigPath: mcpPath}
 	if spec.NewRef != "" {
 		s.desktop = &desktopEntry{id: spec.NewRef, workDir: spec.WorkDir, title: desktopTitle(spec.Project, spec.Requester, spec.Title)}
 	}
@@ -542,6 +542,8 @@ type permRequest struct {
 type session struct {
 	proc          *provider.Proc
 	events        chan provider.Event
+	closing       chan struct{} // closed by Close: events are not read any more
+	closeOnce     sync.Once
 	gate          provider.Gate
 	mode          *atomic.Value // string: its mode now, a preset its gate enforces or one of Claude Code's own
 	ctx           context.Context
@@ -644,6 +646,7 @@ func (s *session) Pgid() int                     { return s.proc.Pgid() }
 func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
 func (s *session) Close() error {
+	s.closeOnce.Do(func() { close(s.closing) })
 	s.proc.Stop(3 * time.Second)
 	if s.mcpConfigPath != "" {
 		os.Remove(s.mcpConfigPath)
@@ -758,15 +761,13 @@ type content struct {
 	IsError   bool            `json:"is_error"`
 }
 
+// emit waits for the reader of events while the session is open, also
+// once the process ended: what it wrote last (the turn's result) is still
+// to be read (工单 #239 P-L03).
 func (s *session) emit(e provider.Event) {
 	select {
 	case s.events <- e:
-		return
-	default:
-	}
-	select {
-	case s.events <- e:
-	case <-s.proc.Done():
+	case <-s.closing:
 	}
 }
 
