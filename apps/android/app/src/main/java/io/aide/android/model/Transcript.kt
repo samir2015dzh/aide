@@ -21,7 +21,8 @@ sealed interface Item {
     /** A run of tool calls, one line until opened. */
     data class Tools(override val key: String, val calls: List<Tool>) : Item
     data class Asked(override val key: String, val question: Question, val resolution: String?) : Item
-    data class Message(override val key: String, val from: String, val text: String, val sent: Boolean) : Item
+    /** files: what came with a message to the session (工单 #240). */
+    data class Message(override val key: String, val from: String, val text: String, val sent: Boolean, val files: List<AttachmentInfo> = emptyList()) : Item
     /** A managed workspace's request after one change: shown only, answered by the coordinator through Aide's messages. */
     data class Workspace(override val key: String, val request: WorkspaceRequest) : Item
     /**
@@ -105,7 +106,7 @@ class Transcript {
                 val i = items.indexOfLast { it is Item.Asked && it.question.questionId == e.questionResolved.questionId }
                 if (i >= 0) items[i] = (items[i] as Item.Asked).copy(resolution = e.questionResolved.resolution.ifEmpty { "QUESTION_RESOLUTION_ANSWERED" })
             }
-            e.messageReceived != null -> items += Item.Message(key, e.messageReceived.fromName.ifEmpty { e.messageReceived.from }, e.messageReceived.text, sent = false)
+            e.messageReceived != null -> items += Item.Message(key, e.messageReceived.fromName.ifEmpty { e.messageReceived.from }, e.messageReceived.text, sent = false, files = e.messageReceived.attachments)
             e.messageSent != null -> items += Item.Message(key, e.messageSent.toName.ifEmpty { e.messageSent.to }, e.messageSent.text, sent = true)
             e.workspaceRequest != null -> items += Item.Workspace(key, e.workspaceRequest)
             e.rolledBack != null -> {

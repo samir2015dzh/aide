@@ -586,6 +586,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         why = why,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
+        images = a?.capabilities?.images ?: true,
         // The machine's work-order macros (!plan, !implement), and a new conversation (工单 #92).
         commands = listOf(
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },

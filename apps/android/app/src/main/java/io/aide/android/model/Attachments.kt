@@ -49,12 +49,21 @@ fun sizeText(n: Long): String = when {
     else -> "$n B"
 }
 
-/** How the agent gets it, when that is not what the owner might think (an image it is not shown as one). */
-fun attachmentNote(f: PendingFile): String = when {
-    attachKind(f) != AttachKind.IMAGE || (f.type in inlineImages && f.size <= MAX_INLINE_IMAGE) -> ""
+/**
+ * How the agent gets it, when that is not what the owner might think (an image it is not shown as one). images: whether
+ * the agent takes images (AgentCapabilities.images; unknown counts as yes): one that does not gets each as a file, said
+ * before it is sent (工单 #240, as the desktop's).
+ */
+fun attachmentNote(f: PendingFile, images: Boolean = true): String = when {
+    attachKind(f) != AttachKind.IMAGE || (images && f.type in inlineImages && f.size <= MAX_INLINE_IMAGE) -> ""
+    !images -> t("This agent can’t look at pictures: it gets each as a file (read by its path), not the picture", "这个 agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面")
     f.type in inlineImages -> t("Over 3.5 MB: it gets the file, not the picture to look at", "超过 3.5 MB：它会收到这个文件，但不会直接当图片看")
     else -> t("In this format it gets the file, not the picture to look at", "这种格式的图片：它会收到这个文件，但不会直接当图片看")
 }
+
+/** The notes of the files about to go, each once: shown under the box before sending (工单 #240). */
+fun attachmentNotes(files: List<PendingFile>, images: Boolean = true): List<String> =
+    files.map { attachmentNote(it, images) }.filter { it.isNotEmpty() }.distinct()
 
 /** Which of the new files fit with those already there; why each other does not, in words naming its kind. */
 fun <T> admitAttachments(have: List<T>, add: List<T>, of: (T) -> PendingFile): Pair<List<T>, List<String>> {
