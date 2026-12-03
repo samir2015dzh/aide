@@ -80,6 +80,8 @@ func (o *ownerControl) SavePersona(ctx context.Context, req *relayv1.SavePersona
 		return nil, errf(connect.CodeInvalidArgument, "bad icon or colour")
 	}
 	p.SessionId = ""
+	o.s.personaMu.Lock()
+	defer o.s.personaMu.Unlock()
 	if p.PersonaId == "" {
 		p.PersonaId = "p_" + strings.ToLower(identity.RandomCode(16))
 	} else {
@@ -106,6 +108,8 @@ func (o *ownerControl) DeletePersona(ctx context.Context, req *relayv1.DeletePer
 	if err != nil {
 		return nil, err
 	}
+	o.s.personaMu.Lock()
+	defer o.s.personaMu.Unlock()
 	return &relayv1.DeletePersonaResponse{}, ps.DeletePersona(owner, req.PersonaId)
 }
 
@@ -114,6 +118,8 @@ func (o *ownerControl) BindPersonaSession(ctx context.Context, req *relayv1.Bind
 	if err != nil {
 		return nil, err
 	}
+	o.s.personaMu.Lock()
+	defer o.s.personaMu.Unlock()
 	p, err := ps.Persona(owner, req.PersonaId)
 	if err != nil {
 		return nil, err
