@@ -223,6 +223,7 @@ func TestMCPGateway(t *testing.T) {
 	if doc = callTool(t, session, "session_events", map[string]any{"session_id": id, "limit": 5}); !doc.OK || !strings.Contains(string(doc.raw), `"page"`) {
 		t.Fatalf("session_events: %s", doc.raw)
 	}
+	checkMCPAttach(t, session, tmp)
 	// A timed-out wait does not cancel the turn or require resending input.
 	doc = callTool(t, session, "message_send", map[string]any{"to": id, "message": "sleep 3s\nsay finished after timeout", "wait": true, "timeout": "1s"})
 	if doc.OK || doc.Error.Kind != "wait_timeout" || json.Unmarshal(doc.raw, &started) != nil || started.Session.SessionID != id {

@@ -109,8 +109,14 @@ func (g *Gateway) newServer() *mcp.Server {
 			"signing_secret": map[string]any{"type": "string", "description": "the Standard Webhooks signing secret (whsec_…) your endpoint checks rings with, if it refuses unsigned ones; best given with `aide message wake --signing-secret-file`"},
 		}},
 		Annotations: wakeAnnotations(), Meta: securityMeta()}, g.wakeTool)
+	s.AddTool(&mcp.Tool{Name: "file_upload", Title: "Upload a file to attach",
+		Description: "Get an address to upload one file to, for attach of session_start or message_send (工单 #240). " + attachDescription + " The address takes one file and lasts 30 minutes.",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"name"}, "properties": map[string]any{
+			"name": map[string]any{"type": "string", "description": "the file's name, with its extension (screenshot.png, build.log): the agent sees it by this name"},
+		}},
+		Annotations: wakeAnnotations(), Meta: securityMeta()}, g.uploadTool)
 	for _, t := range g.tools {
-		s.AddTool(&mcp.Tool{Name: t.Name, Description: toolDescription(t), InputSchema: inputSchema(t), Annotations: annotations(t), Meta: securityMeta()},
+		s.AddTool(&mcp.Tool{Name: t.Name, Description: toolDescription(t), InputSchema: withAttach(t, inputSchema(t)), Annotations: annotations(t), Meta: securityMeta()},
 			g.toolHandler(t))
 	}
 	return s
@@ -212,16 +218,22 @@ func (g *Gateway) toolHandler(t cli.Tool) mcp.ToolHandler {
 			}
 		}
 		capWait(t, values)
+		files, fileArgs, err := g.attachArgs(c.ID, t, values)
+		if err != nil {
+			return docResult(failure(2, "usage", err.Error(), "", false)), nil
+		}
 		args, err := t.Args(values)
 		if err != nil {
 			return docResult(failure(2, "usage", err.Error(), "", false)), nil
 		}
+		args = slices.Insert(args, len(t.Path), fileArgs...)
 		id, err := g.identity(c)
 		if err != nil {
 			return docResult(failure(1, "internal", err.Error(), "", true)), nil
 		}
 		doc, code := cli.Exec(ctx, cli.ExecOptions{Identity: id, HTTPClient: g.relay, Peer: g.peer(c.ID), Adopted: g.adopted(c.ID),
 			InboxRegistered: g.inboxRegistered(c.ID)}, args)
+		g.sent(files, code)
 		if code == 0 && (t.Name == "session_start" || t.Name == "session_answer") {
 			doc = withSummary(doc)
 		}

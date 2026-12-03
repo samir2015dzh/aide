@@ -480,7 +480,7 @@ sign-in on a 401.
    `Origin`.
 4. Limits per connection: 120 requests/min, 20 `start_session`/hour,
    8 concurrent tool calls; per owner: 10 MCP connections. Bodies at most
-   1 MiB (attachments are not accepted over MCP in the first version).
+   1 MiB: files to attach go by `file_upload` instead (§7).
 5. Tracing, off unless asked for: `AIDE_MCP_TRACE` lists connection,
    account or owner ids whose requests the gateway logs, to learn what an
    agent product sends besides the call (headers, `clientInfo`, `_meta`,
@@ -508,12 +508,25 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
 | `message_send`, `message_list`, `message_ack`, `message_status`, `message_contacts` | `aide message <verb>`, with the connection's inbox key ([agent-messages.md](agent-messages.md)); `message_send` is how a session is told anything more (`session_send` is gone) |
 | `machine_exec` | `aide machine exec`: a one-shot shell command on a machine, refused unless the owner turned on Run commands for this connection ([machine-ops.md](machine-ops.md)) |
 | `message_wake` | the gateway's own: a one-time link for the owner to set up the caller's doorbell, the webhook rung when messages arrive ([agent-names.md](agent-names.md) §7) |
+| `file_upload` | the gateway's own (工单 #240): an address (`PUT /mcp/upload/<id>`) the agent's shell uploads one file to, for `attach` of `session_start` and `message_send` |
 
 - Parameters are the command's flags (`--question-timeout` →
   `question_timeout`; durations as strings like `30s`) and its positional
   argument (`session_id`). Flags that read this computer's files or stdin
   (`--file`, `--prompt-file`, `--message-file`) are left out; the pairing
   commands and `version` are the local CLI's own.
+- Attachments (工单 #240): a tool call's arguments cannot carry a
+  picture's bytes, so `file_upload` (with the file's `name`) returns
+  `upload.url` and `upload.file`; the agent PUTs the bytes there
+  (`curl -T`), then names `upload.file` in `attach` of `session_start` or
+  `message_send`, which the gateway passes on as `--file`. The address is
+  the capability: one file, once, for 30 minutes, usable in `attach` only by
+  the connection that asked for it. Limits as the machine's: at most 20
+  files and 32 MiB in all per message; a connection's waiting uploads stay
+  within the same, and a PUT over them is refused at once (413) with the
+  limits. Uploads are kept in a temporary directory of the gateway process
+  and removed once a message carried them, when they expire, or when the
+  gateway stops.
 - Tool and parameter descriptions have MCP-specific overrides in
   `pkg/mcpgw/descriptions.go`; CLI help is unchanged. They use MCP names,
   describe the returned `session.session_id`, and do not advertise local
@@ -775,8 +788,6 @@ itself; the gateway's side is settled by the code and that test.
 
 ## 16. Open questions
 
-- Should the first version accept attachments (images for the agent)? They
-  need a size policy and push the body limit up.
 - Verified-client list governance: who adds hosts, and do we show logos for
   verified ones?
 
