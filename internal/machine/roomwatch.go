@@ -260,10 +260,15 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 	var tell []told
 	b.mu.Lock()
 	live, overdue := map[string]bool{}, map[string]bool{}
+	gone := false
 	for id, o := range b.outbox {
 		if s, ok := states[id]; (ok && s != "waiting") || now.Sub(o.at) > 7*24*time.Hour {
 			delete(b.outbox, id)
+			gone = true
 		}
+	}
+	if gone {
+		n.saveOutbox(b)
 	}
 	for _, st := range b.rooms {
 		changed := false
@@ -368,9 +373,10 @@ func (n *Machine) roomTick(ctx context.Context, now time.Time) {
 // has none coming for the wake it is said to be at work on.
 const roomStaleWake = time.Minute
 
-// roomStaleWakes: a session here said to be at work on a room's wake though
-// it has had no turn under way for roomStaleWake, or is gone (the turn's
-// end lost to a restart, or a wake left over from before 工单 #239 R-02),
+// roomStaleWakes: a session here said to be at work on a room's wake, or
+// holding wakes, though it has had no turn under way for roomStaleWake, or
+// is gone (the turn's end lost to a restart, a wake left over from before
+// 工单 #239 R-02, the owner's turn it waited for ending as it was held),
 // lets that wake go, and a wake held behind it goes: none waits for good.
 func (n *Machine) roomStaleWakes(now time.Time) {
 	if n.sessions == nil {
@@ -379,9 +385,11 @@ func (n *Machine) roomStaleWakes(now time.Time) {
 	b := n.roomBook()
 	b.mu.Lock()
 	var sids []string
+	inFlight := map[string]bool{}
 	for id, l := range b.links {
-		if l.Wake != "" {
+		if l.Wake != "" || len(l.Held) > 0 {
 			sids = append(sids, id)
+			inFlight[id] = l.Wake != ""
 		}
 	}
 	b.mu.Unlock()
@@ -391,7 +399,9 @@ func (n *Machine) roomStaleWakes(now time.Time) {
 		switch {
 		case err != nil && connect.CodeOf(err) != connect.CodeNotFound:
 			continue
-		case err == nil && (turnBusy(s.Status) || now.Sub(s.GetProgress().GetLastEventAt().AsTime()) < roomStaleWake):
+		// Held only, for a turn that was under way as it came (the owner's own, or one ending as it was
+		// held): it goes once there is none, its end long told.
+		case err == nil && (turnBusy(s.Status) || inFlight[id] && now.Sub(s.GetProgress().GetLastEventAt().AsTime()) < roomStaleWake):
 			continue
 		}
 		b.mu.Lock()

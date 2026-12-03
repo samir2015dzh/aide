@@ -215,6 +215,53 @@ func (b *roomBook) load(n *Machine) {
 	if raw, err := os.ReadFile(filepath.Join(b.dir, "links.json")); err == nil {
 		json.Unmarshal(raw, &b.links)
 	}
+	// Replies for rooms' hosts: one not handed to the post office yet goes after a restart too (工单 #239 R-04).
+	if raw, err := os.ReadFile(filepath.Join(b.dir, "outbox.json")); err == nil {
+		var kept map[string]roomOutDisk
+		json.Unmarshal(raw, &kept)
+		for id, o := range kept {
+			x := &roomOut{room: o.Room, host: o.Host, at: o.At}
+			if len(o.Msg) > 0 {
+				x.msg = &inboxv1.Message{}
+				if protojson.Unmarshal(o.Msg, x.msg) != nil {
+					continue
+				}
+			}
+			b.outbox[id] = x
+		}
+	}
+}
+
+// roomOutDisk is a reply for a room's host as outbox.json keeps it: the
+// reply itself until the post office has it.
+type roomOutDisk struct {
+	Room string          `json:"room"`
+	Host string          `json:"host"`
+	At   time.Time       `json:"at"`
+	Msg  json.RawMessage `json:"msg,omitempty"`
+}
+
+// saveOutbox writes the replies for rooms' hosts (b.mu held), saying so when it can't.
+func (n *Machine) saveOutbox(b *roomBook) {
+	kept := map[string]roomOutDisk{}
+	for id, o := range b.outbox {
+		d := roomOutDisk{Room: o.room, Host: o.host, At: o.at}
+		if o.msg != nil {
+			raw, err := protojson.Marshal(o.msg)
+			if err != nil {
+				continue
+			}
+			d.Msg = raw
+		}
+		kept[id] = d
+	}
+	raw, err := json.Marshal(kept)
+	if err == nil {
+		err = writeFile(filepath.Join(b.dir, "outbox.json"), raw)
+	}
+	if err != nil {
+		n.log.Warn("rooms' replies for their hosts not kept", "err", err)
+	}
 }
 
 func writeFile(path string, raw []byte) error {
@@ -576,17 +623,25 @@ func (n *Machine) DeleteRoom(id string) error {
 	b := n.roomBook()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, err := b.get(id); err != nil {
+	st, err := b.get(id)
+	if err != nil {
 		return err
 	}
 	delete(b.rooms, id)
-	// Its sessions here talk for it no more (工单 #239 R-L04).
+	// Its sessions here talk for it no more (工单 #239 R-L04), nor those on its members' machines: each is told.
 	for sid, l := range b.links {
 		if l.Room == id {
 			delete(b.links, sid)
 		}
 	}
 	n.saveRoomLinks(b)
+	room := cloneRoom(st.room)
+	for _, mem := range room.Members {
+		if mem.MachineId != "" && mem.MachineId != n.machineID {
+			go b.send(&inboxv1.Message{MessageId: newID("msg_"), From: &inboxv1.Address{Inbox: n.machineID, Session: id}, To: &inboxv1.Address{Inbox: mem.MachineId, Session: id},
+				SentAt: timestamppb.Now(), Text: roomDeleted, RoomWake: &inboxv1.RoomWake{Charter: room.Charter, CharterDeviceCert: room.CharterDeviceCert, Agent: mem.Agent, ProjectId: mem.ProjectId, Stop: true}})
+		}
+	}
 	n.audit.Log(AuditRecord{Kind: "room.delete", Subject: "owner", Session: id, Decision: "allow"})
 	return os.Remove(filepath.Join(b.dir, id+".json"))
 }
@@ -1084,7 +1139,18 @@ func (n *Machine) roomWakeHere(ctx context.Context, room *machinev1.Room, mem *m
 			break // b.mu held: make one below
 		}
 		l := b.links[sid]
-		if l.Wake != "" {
+		// Nor into a turn of the owner's own in the session (工单 #239): its end would answer this wake.
+		busy := false
+		if l.Wake == "" && len(l.Held) == 0 {
+			b.mu.Unlock()
+			busy = n.roomSessionBusy(sid)
+			b.mu.Lock()
+			if l = b.links[sid]; l == nil {
+				b.mu.Unlock()
+				continue
+			}
+		}
+		if l.Wake != "" || len(l.Held) > 0 || busy {
 			l.Held = append(l.Held, roomHeld{Wake: wakeID, Text: text, Project: mem.ProjectId, Name: room.Name})
 			n.saveRoomLinks(b)
 			b.mu.Unlock()
@@ -1149,6 +1215,13 @@ func (n *Machine) roomWakeHere(ctx context.Context, room *machinev1.Room, mem *m
 		}
 	}
 	return err
+}
+
+// roomSessionBusy: a turn of the session is under way or waits to start, a
+// room's or the owner's own. Called without b.mu.
+func (n *Machine) roomSessionBusy(sid string) bool {
+	s, err := n.sessions.Get(&Principal{Kind: PrincipalOwner}, sid)
+	return err == nil && turnBusy(s.Status)
 }
 
 // saveRoomLinks writes the sessions' links, saying so when it can't (b.mu held).
@@ -1248,7 +1321,11 @@ func (n *Machine) takeRoomWake(ctx context.Context, m *inboxv1.Message, info *id
 	room := &machinev1.Room{RoomId: c.RoomId, Name: w.RoomName}
 	mem := &machinev1.RoomMember{BotKey: "m:" + n.machineID + "/" + w.Agent, Agent: w.Agent, ProjectId: w.ProjectId, MachineId: n.machineID}
 	if w.Stop {
-		n.stopRoomSessions(ctx, c.RoomId)
+		if m.Text == roomDeleted {
+			n.forgetRoomSessions(ctx, c.RoomId)
+		} else {
+			n.stopRoomSessions(ctx, c.RoomId)
+		}
 		return "handled"
 	}
 	// The owner's boundary again, here, before the agent reads it.
@@ -1266,6 +1343,31 @@ func (n *Machine) takeRoomWake(ctx context.Context, m *inboxv1.Message, info *id
 	}
 	n.audit.Log(AuditRecord{Kind: "room.wake", Subject: info.Inbox, Session: c.RoomId, Decision: "allow", Detail: "agent=" + w.Agent})
 	return "handed"
+}
+
+// roomDeleted is the text of the stop a room's host sends its members'
+// machines when the owner deletes the room (工单 #239): a machine from before
+// only stops its sessions for it.
+const roomDeleted = "deleted"
+
+// forgetRoomSessions: a room its host deleted; this machine's sessions for it
+// talk for it no more, their links and the wakes held for them dropped, and
+// a turn under way for it is stopped.
+func (n *Machine) forgetRoomSessions(ctx context.Context, roomID string) {
+	b := n.roomBook()
+	b.mu.Lock()
+	var ids []string
+	for id, l := range b.links {
+		if l.Room == roomID {
+			ids = append(ids, id)
+			delete(b.links, id)
+		}
+	}
+	n.saveRoomLinks(b)
+	b.mu.Unlock()
+	for _, id := range ids {
+		n.sessions.Interrupt(ctx, &Principal{Kind: PrincipalOwner}, id)
+	}
 }
 
 func (n *Machine) stopRoomSessions(ctx context.Context, roomID string) {
@@ -1290,13 +1392,13 @@ func (n *Machine) stopRoomSessions(ctx context.Context, roomID string) {
 // ends with the session crashed and no turn of its own: that ends the wake
 // it was for too (工单 #239 R-02). Then a wake held for it goes.
 func (n *Machine) roomTurn(s noticeSession, e *sessionv1.SessionEvent) {
-	text, failure, interrupted := "", "", false
+	text, failure := "", ""
 	switch k := e.Kind.(type) {
 	case *sessionv1.SessionEvent_TurnCompleted:
 		text = k.TurnCompleted.Result
 		if f := k.TurnCompleted.Failure; f != nil {
-			interrupted = f.Kind == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED
-			// In words for the room (工单 #235): the agent's own text stays in its session.
+			// In words for the room (工单 #235): the agent's own text stays in its session. One
+			// interrupted is said too: its copy is settled, not left taken (工单 #239).
 			failure = turnFailureWords(f)
 		}
 	case *sessionv1.SessionEvent_Status:
@@ -1322,7 +1424,7 @@ func (n *Machine) roomTurn(s noticeSession, e *sessionv1.SessionEvent) {
 		return
 	}
 	defer n.roomWakeNext(s.id)
-	if wakeID == "" || interrupted {
+	if wakeID == "" {
 		return
 	}
 	if link.Host == n.machineID {
@@ -1340,6 +1442,7 @@ func (n *Machine) roomReply(host, roomID, sessionID, agent, wakeID, text, failur
 	b := n.roomBook()
 	b.mu.Lock()
 	b.outbox[m.MessageId] = &roomOut{room: roomID, host: host, at: time.Now(), msg: m}
+	n.saveOutbox(b)
 	b.mu.Unlock()
 	// Not sent now (the relay away): it is tried again with the rooms' next look, until it goes (工单 #239 R-04).
 	go n.sendRoomOut(m.MessageId)
@@ -1366,9 +1469,11 @@ func (n *Machine) sendRoomOut(id string) {
 	switch {
 	case err == nil:
 		o.msg = nil
+		n.saveOutbox(b)
 	case errors.As(err, &be): // never going: the owner's boundary keeps it back
 		n.log.Warn("a room's reply kept back by the owner's boundary", "room", o.room, "category", be.category)
 		delete(b.outbox, id)
+		n.saveOutbox(b)
 	default:
 		n.log.Debug("a room's reply not sent yet", "room", o.room, "err", err)
 	}

@@ -17,7 +17,9 @@ import (
 // nothing and throws its session away. A second word while its turn is under
 // way (here: waiting on its question, which the owner answers in the
 // session) gets a turn of its own after it, and each answer in the room is
-// the answer to the word it answers.
+// the answer to the word it answers; so does one that comes during the
+// owner's own turn in the session. A room's turn interrupted in the session
+// settles its word as not answered.
 func TestRoomWakesE2E(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -110,4 +112,66 @@ func TestRoomWakesE2E(t *testing.T) {
 			t.Fatalf("%q: %v", m.Text, m.Deliveries[0])
 		}
 	}
+
+	// The owner's own turn in the session (its question): the room's word waits for it, and is answered on its own.
+	if _, err := w.app.client.SendMessage(ctx, &localv1.SendMessageRequest{SessionId: sid, Text: "ask 再确认|还继续吗|是,否"}); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	firstQ := qID
+	eventually(t, 60*time.Second, "the owner's turn's question", func() bool {
+		res, err := w.app.client.ListSessionEvents(ctx, &localv1.ListSessionEventsRequest{SessionId: sid, View: sessionv1.EventView_EVENT_VIEW_FULL, Limit: 100})
+		if err != nil {
+			return false
+		}
+		for _, e := range res.Events {
+			if q := e.GetQuestionAsked().GetQuestion(); q.GetQuestionId() != "" && q.QuestionId != firstQ && len(q.GetItems()) > 0 {
+				qID, itemID = q.QuestionId, q.Items[0].Id
+			}
+		}
+		return qID != firstQ
+	})
+	m4 := post("say 四")
+	if _, err := w.app.client.AnswerQuestion(ctx, &localv1.AnswerQuestionRequest{SessionId: sid, QuestionId: qID, Answers: []*sessionv1.Answer{{ItemId: itemID, Selected: []string{"是"}}}}); err != nil {
+		t.Fatalf("AnswerQuestion: %v", err)
+	}
+	if got := answer("四"); got.InReplyTo != m4.MessageId {
+		t.Fatalf("the fourth word's answer answers %s, not %s", got.InReplyTo, m4.MessageId)
+	}
+	answers := 0
+	for _, m := range msgs {
+		if m.From == key && strings.Contains(m.Text, "answer:") {
+			answers++
+		}
+	}
+	if answers != 1 {
+		t.Fatalf("the owner's own turn put in the room: %v", msgs)
+	}
+
+	// A turn for the room stopped in the session: its word is settled, not left taken.
+	m5 := post("sleep 60s")
+	eventually(t, 60*time.Second, "its turn under way", func() bool {
+		res, err := w.app.client.ListSessions(ctx, &localv1.ListSessionsRequest{})
+		for _, s := range res.GetSessions() {
+			if err == nil && s.SessionId == sid {
+				return s.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING
+			}
+		}
+		return false
+	})
+	if _, err := w.app.client.InterruptSession(ctx, &localv1.InterruptSessionRequest{SessionId: sid}); err != nil {
+		t.Fatalf("InterruptSession: %v", err)
+	}
+	eventually(t, 60*time.Second, "the interrupted word settled", func() bool {
+		l, err := w.app.client.ListRoomMessages(ctx, &localv1.ListRoomMessagesRequest{MachineId: r.HostMachineId, RoomId: r.RoomId})
+		if err != nil {
+			return false
+		}
+		for _, m := range l.Messages {
+			if m.MessageId == m5.MessageId {
+				d := m.Deliveries[0]
+				return d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_FAILED && strings.Contains(d.Reason, "打断")
+			}
+		}
+		return false
+	})
 }
