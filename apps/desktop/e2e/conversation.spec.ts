@@ -254,11 +254,28 @@ test("a growing conversation follows its end; scrolled up it stays put until the
     expect(await below()).toBeGreaterThan(240);
     expect(Math.abs((await scrollTop()) - away), "what the person read moved").toBeLessThan(80);
     await expect(page.locator(".tobottom.on")).toBeVisible();
-    await page.locator(".tobottom").click();
+    // What comes in meanwhile is counted on the way back, and does not take the view from what is read (工单 #241).
+    const unread = () => page.locator(".tobottom.on").getAttribute("data-unread").then(Number);
+    await expect.poll(unread, { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect(page.locator(".tobottom.on .tobottom-count")).toBeVisible();
+    expect(await page.locator(".tobottom.on").getAttribute("aria-label")).toMatch(/new message|新消息/);
+    expect(Math.abs((await scrollTop()) - away), "a message that came in moved what the person read").toBeLessThan(80);
+    // One click glides back down (not a jump): the positions on the way, until the end.
+    await page.evaluate((sel) => {
+      const el = document.querySelector(sel)!;
+      const w = window as unknown as { __way: number[][] };
+      w.__way = [];
+      el.addEventListener("scroll", () => w.__way.push([el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight]));
+    }, scroller);
+    await page.locator(".tobottom.on").click();
     await expect.poll(below).toBeLessThan(80);
+    const way = await page.evaluate(() => (window as unknown as { __way: number[][] }).__way);
+    const arrived = way.findIndex(([, b]) => b < 80);
+    expect(new Set(way.slice(0, arrived < 0 ? way.length : arrived).map(([t]) => t)).size, "it glided down").toBeGreaterThan(2);
     await page.waitForTimeout(2000);
     expect(await below(), "back at the end, it follows again").toBeLessThan(80);
     await expect(page.locator(".tobottom.on")).toHaveCount(0);
+    await expect(page.locator(".tobottom-count")).toHaveCount(0);
   } finally {
     daemon.live(false);
   }

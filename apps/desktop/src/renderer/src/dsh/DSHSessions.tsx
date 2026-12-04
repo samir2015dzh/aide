@@ -3,6 +3,8 @@ import { Picker } from "../Picker";
 import { Icon } from "../icons";
 import { ToolRow } from "./ToolRow";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
+import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
+import { followRows } from "../session/followEndLogic";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { MachineTag, WritesTo } from "../MachineTag";
 import { useTranslation } from "react-i18next";
@@ -117,7 +119,6 @@ export function DSHTranscript({
   const [more, setMore] = useState(false);
   const [error, setError] = useState(s.error);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const atEnd = useRef(true);
   const prependSnap = useRef<{ height: number; top: number } | null>(null);
   const read = useCallback(
     (beforeSeq: bigint) =>
@@ -137,6 +138,10 @@ export function DSHTranscript({
   useEffect(() => {
     read(0n);
   }, [read, s.lastActivityAt?.seconds]);
+  const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
+  const items = transcript(events, running);
+  // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
+  const follow = useFollowEnd(scrollRef, followRows(items));
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -145,30 +150,23 @@ export function DSHTranscript({
       prependSnap.current = null;
       return;
     }
-    if (atEnd.current) el.scrollTop = el.scrollHeight;
+    follow.stick();
   }, [events]);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      if (atEnd.current) el.scrollTop = el.scrollHeight;
-    });
+    const ro = new ResizeObserver(() => follow.stick());
     ro.observe(el);
+    // What is written can grow after it came (fonts, formulas, diagrams): the end stays in view while at it.
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, []);
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  };
   const loadEarlier = () => {
     if (!events.length) return;
     const el = scrollRef.current;
     if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
     void read(events[0].seq);
   };
-  const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
-  const items = transcript(events, running);
   const [takeover, setTakeover] = useState(s.takeover);
   const [asking, setAsking] = useState(false);
   const [switchError, setSwitchError] = useState("");
@@ -199,7 +197,7 @@ export function DSHTranscript({
         <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
         <MachineTag machineId={entry.machineId} />
       </div>
-      <div className="dsh-scroll" ref={scrollRef} onScroll={onScroll}>
+      <div className="dsh-scroll" ref={scrollRef}>
         <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
           {error && <p className="dsh-msg end err">{error}</p>}
           {more && (
@@ -272,6 +270,7 @@ export function DSHTranscript({
           })}
           {items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
         </div>
+        <ToBottomStick follow={follow} />
       </div>
       {/* Always there (the owner's ruling, 2026-11-21): read only until taken over, the switch in it, beside sending. */}
       <DSHComposer
@@ -283,7 +282,7 @@ export function DSHTranscript({
         ask={(on) => (on ? setAsking(true) : (setAsking(false), setOn(false)))}
         confirm={() => setOn(true)}
         cancel={() => setAsking(false)}
-        sent={() => ((atEnd.current = true), changed(), setTimeout(() => read(0n), 1500))}
+        sent={() => (follow.toEnd(), changed(), setTimeout(() => read(0n), 1500))}
         failed={changed}
       />
     </>

@@ -6,6 +6,8 @@ import { Icon } from "../icons";
 import { MachineTag } from "../MachineTag";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { AgentText, TimeLine, UserBubble } from "../session/Chat";
+import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
+import { followRows } from "../session/followEndLogic";
 import { useTranslation } from "react-i18next";
 import { agoText, dateOf, lostLine, projectIdFromFolder, transcript } from "@aide/core";
 import type { ClaudeSessionEntry } from "@aide/proto/local";
@@ -56,7 +58,6 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   const [error, setError] = useState(s.error);
   const [read, setRead] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const atEnd = useRef(true);
   const prependSnap = useRef<{ height: number; top: number } | null>(null);
   const page = useCallback(
     (beforeSeq: bigint) =>
@@ -78,6 +79,10 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   useEffect(() => {
     if (!entry.lost) page(0n);
   }, [page, entry.lost, s.lastActivityAt?.seconds]);
+  const items = transcript(events, false);
+  // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
+  const follow = useFollowEnd(scrollRef, followRows(items));
+  const atEnd = follow.atEnd;
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -86,29 +91,23 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
       prependSnap.current = null;
       return;
     }
-    if (atEnd.current) el.scrollTop = el.scrollHeight;
+    follow.stick();
   }, [events]);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      if (atEnd.current) el.scrollTop = el.scrollHeight;
-    });
+    const ro = new ResizeObserver(() => follow.stick());
+    // What is written can grow after it came (fonts, formulas, diagrams): the end stays in view while at it.
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const onScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  };
   const loadEarlier = () => {
     if (!events.length) return;
     const el = scrollRef.current;
     if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
     void page(events[0].seq);
   };
-  const items = transcript(events, false);
   const fullMeta = [line, s.model, s.cwd].filter(Boolean).join(" · ");
   const shortMeta = [line, s.model].filter(Boolean).join(" · ");
   return (
@@ -128,7 +127,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
         <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
         <MachineTag machineId={entry.machineId} />
       </div>
-      <div className="dsh-scroll" ref={scrollRef} onScroll={onScroll}>
+      <div className="dsh-scroll" ref={scrollRef}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}
           <div className={`own-meta-note ${s.address ? "mono sel-text" : ""}`}>
@@ -187,6 +186,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
             </>
           )}
         </div>
+        <ToBottomStick follow={follow} />
       </div>
       {!entry.lost && !s.error && !s.continuedIn && <ContinueInAide entry={entry} />}
     </>

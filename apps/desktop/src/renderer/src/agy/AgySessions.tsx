@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   agoText,
@@ -20,6 +20,8 @@ import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
 import { MachineTag } from "../MachineTag";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
+import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
+import { followRows } from "../session/followEndLogic";
 import { errorText, useNow, useStore } from "../store";
 import { consumeSessionJump, setPendingSessionJump, subscribeSessionJump } from "./searchJump";
 import "../dsh/dsh.css";
@@ -83,6 +85,20 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
   }, [page, s.source, s.lastActivityAt?.seconds]);
 
   const items = transcript(events, false);
+  // Opens at its end and follows what comes in while there; read above, it stays, and the way back counts what came
+  // (工单 #241).
+  const follow = useFollowEnd(containerRef, followRows(items));
+  useLayoutEffect(() => {
+    follow.stick();
+  }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => follow.stick());
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Jump to search hit when opened from AgySearchBox (#208).
   const [jumpTick, setJumpTick] = useState(0);
@@ -104,6 +120,8 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
     if (node) {
       const seqAttr = node.getAttribute("data-event-seq") ?? "";
       setHighlightedSeq(seqAttr);
+      // Taken to the hit: no longer following the end.
+      follow.atEnd.current = false;
       node.scrollIntoView({ block: "center" });
       const timer = setTimeout(() => setHighlightedSeq(""), 2400);
       return () => clearTimeout(timer);
@@ -233,6 +251,7 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
             </>
           )}
         </div>
+        <ToBottomStick follow={follow} />
       </div>
     </>
   );
