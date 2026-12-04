@@ -1,4 +1,15 @@
 {
+  "0.2.26": {
+      "improvements": [
+          "Change the account a coding agent runs under without leaving Aide: start the switch in the app, sign in with the new account when the prompt appears, and the agent carries on under the new account.",
+          "Attach images and files when you start a session and in the messages after it, on desktop and on Android. An agent that cannot take images is told plainly how it will receive the files instead, and the files in an agent's messages are listed in the conversation.",
+          "Conversation pages have a back-to-bottom button with an unread count: reading history is never interrupted by arriving messages or streaming output, and sending a message of your own takes you back to the bottom."
+      ],
+      "fixes": [
+          "A full concurrency and reliability pass over the relay, the machine daemon, the gateway and the agent providers: messages, follow-ups and waiting questions now survive restarts, simultaneous starts and stops settle instead of racing, revoked and signed-out logins are ended properly, and updates write their files whole before they take effect — dozens of fixes, each with regression tests.",
+          "Every release now always ships its relay image on ghcr.io, checked before the release can be promoted, so the image an install pulls always matches the release it belongs to."
+      ]
+  },
   "0.2.25": {
       "improvements": [
           "Aide is now on the Mac: the desktop app ships for Apple silicon and Intel (macOS 13 or later), with the same machines, sessions and coding agents as on Windows. Until an Apple developer account is in place it is signed ad hoc, and it updates itself from these releases just like the Windows app.",
