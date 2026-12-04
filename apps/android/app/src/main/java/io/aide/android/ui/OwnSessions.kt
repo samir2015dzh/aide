@@ -406,17 +406,18 @@ fun AntigravitySessionPage(
     val unreadable = error != null || (session.source.isEmpty() && events.isEmpty())
     val hasNote = session.cwd.isNotEmpty()
     val headerCount = (if (hasNote) 1 else 0) + (if (unreadable) 1 else 0) + (if (more) 1 else 0)
+    // Opened at its end, or at a search hit (工单 #241: the end then followed only once the owner is back at it).
+    val jumping = initialTurn > 0 || initialSeq > 0
+    val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
     LaunchedEffect(items.lastOrNull()?.key, initialTurn, initialSeq) {
-        if (items.isEmpty()) return@LaunchedEffect
-        if (initialTurn > 0 || initialSeq > 0) {
-            val idx = findJumpIndex(items, initialTurn, initialSeq)
-            if (idx >= 0) list.scrollToItem(headerCount + idx)
-            return@LaunchedEffect
+        if (items.isEmpty() || !jumping) return@LaunchedEffect
+        val idx = findJumpIndex(items, initialTurn, initialSeq)
+        if (idx >= 0) {
+            follow.hold()
+            list.scrollToItem(headerCount + idx)
+        } else {
+            follow.toEnd()
         }
-        val info = list.layoutInfo
-        val total = info.totalItemsCount
-        val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-        if (total > 0 && last < 0) list.scrollToItem(total - 1)
     }
 
     if (showStats) {
@@ -494,7 +495,7 @@ fun AntigravitySessionPage(
                     if (more) {
                         item(key = "earlier") {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
+                                PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
                                     Text(t("Earlier", "更早"))
                                 }
                             }
@@ -513,6 +514,7 @@ fun AntigravitySessionPage(
                         }
                     }
                 }
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
         }
     }
@@ -649,13 +651,8 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
     }
     LaunchedEffect(entry) { if (entry.lost) loading = false else read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
-    LaunchedEffect(items.lastOrNull()?.key) {
-        if (items.isEmpty()) return@LaunchedEffect
-        val info = list.layoutInfo
-        val total = info.totalItemsCount
-        val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-        if (total > 0 && last < 0) list.scrollToItem(total - 1)
-    }
+    // Opened at its end (工单 #241: followed while the owner is there; the button back to it once they scroll up).
+    val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) })
     val subLine = listOf(
         claudeStatusText(session),
         session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
@@ -697,7 +694,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) item(key = "earlier") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) { Text(t("Earlier", "更早")) }
+                            PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) { Text(t("Earlier", "更早")) }
                         }
                     }
                     items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("claude")) }
@@ -722,6 +719,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                         )
                     }
                 }
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
         }
     }

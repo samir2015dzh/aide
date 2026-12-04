@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +73,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,8 +81,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -196,20 +192,22 @@ fun SessionPage(
     LaunchedEffect(id, news, front) {
         if (front && news.isNotEmpty()) world.sessions[id]?.let { model.markSeen(it) }
     }
-    LaunchedEffect(items.size, items.lastOrNull(), initialTurn, initialSeq) {
-        if (!jumped && items.isNotEmpty() && (initialTurn > 0 || initialSeq > 0)) {
-            val idx = findJumpIndex(items, initialTurn, initialSeq)
-            if (idx >= 0) {
-                jumped = true
-                list.scrollToItem(idx)
-                return@LaunchedEffect
-            }
+    // The end followed while the owner is there, and only then (工单 #241); opened at a search hit, it stays there.
+    val jumping = initialTurn > 0 || initialSeq > 0
+    val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
+    var fellBack by remember(id, initialTurn, initialSeq) { mutableStateOf(false) }
+    LaunchedEffect(items.size, initialTurn, initialSeq) {
+        if (jumped || !jumping || items.isEmpty()) return@LaunchedEffect
+        val idx = findJumpIndex(items, initialTurn, initialSeq)
+        if (idx >= 0) {
+            jumped = true
+            follow.hold()
+            list.scrollToItem(idx)
+        } else if (!fellBack) {
+            // Not (yet) there: to the end meanwhile, as a page opened plainly.
+            fellBack = true
+            follow.toEnd()
         }
-        // Follow the end while it is in view (or on first load).
-        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        // The first time, straight to the end; after, a message arriving while the owner is at the end eases into view.
-        if (items.isNotEmpty() && last < 0) list.scrollToItem(items.size - 1)
-        else if (items.isNotEmpty() && last >= items.size - 3) list.animateScrollToItem(items.size - 1)
     }
     val checklist = remember(items) { extractStageChecklist(items) }
     val userTurnOrdinal = remember(items) {
@@ -294,12 +292,6 @@ fun SessionPage(
         if (s != null && switching) SwitchSheet(model, s, open) { switching = false }
         if (s != null && settings) SettingsSheet(model, s, onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null) { settings = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
-        val away by remember(list, items.size) {
-            derivedStateOf {
-                val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                items.size > 4 && last in 0 until (items.size - 3)
-            }
-        }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null && s.forkedFromSessionId.isNotEmpty()) {
                 val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
@@ -433,39 +425,8 @@ fun SessionPage(
                         }
                     }
                 }
-                val liveStreaming = s != null && isLive(s)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = away,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                    enter = fadeIn(tween(Motion.Short)),
-                    exit = fadeOut(tween(Motion.Short)),
-                ) {
-                    Row(
-                        Modifier
-                            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
-                            .clip(CircleShape)
-                            .background(aide.menu)
-                            .border(1.dp, aide.cardEdge, CircleShape)
-                            .pressable { scope.launch { if (items.isNotEmpty()) list.animateScrollToItem(items.size - 1) } }
-                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (liveStreaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
-                        Text(
-                            if (liveStreaming) t("Streaming · Latest", "正在输出 · 回到底部") else t("Jump to latest", "回到底部"),
-                            style = IosType.Caption,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            null,
-                            Modifier.size(16.dp),
-                            tint = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                // Over the list's foot, above the composer (the bottom bar): never over it (工单 #241).
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
             }
         }
     }
