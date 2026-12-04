@@ -280,3 +280,31 @@ test("a growing conversation follows its end; scrolled up it stays put until the
     daemon.live(false);
   }
 });
+
+test("the person's own message, sent while reading above, takes the view back down (所有者裁定 2026-12-04, 工单 #241)", async () => {
+  test.setTimeout(90_000);
+  // The live conversation becomes one the person started, so its page takes their messages.
+  daemon.world.sessions.get(ids.bigLive)!.createdBy = "owner";
+  daemon.live(true);
+  try {
+    await open(titles.bigLive);
+    const box = page.locator(".cscroll ~ * textarea, textarea").last();
+    await expect(box).toBeVisible({ timeout: 15_000 });
+    await settle();
+    await wheel(-240, 8);
+    await settle();
+    await expect(page.locator(".tobottom.on")).toBeVisible();
+    expect(await below()).toBeGreaterThan(240);
+    const before = daemon.sent.length;
+    await box.fill("看一下最新的输出");
+    await box.press("Enter");
+    await expect.poll(below, { timeout: 15_000 }).toBeLessThan(80);
+    await expect(page.locator(".tobottom.on")).toHaveCount(0);
+    await expect.poll(() => daemon.sent.length).toBeGreaterThan(before);
+    // Back at the end, it follows again.
+    await page.waitForTimeout(1500);
+    expect(await below()).toBeLessThan(80);
+  } finally {
+    daemon.live(false);
+  }
+});

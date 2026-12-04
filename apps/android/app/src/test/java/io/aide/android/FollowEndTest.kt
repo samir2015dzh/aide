@@ -46,6 +46,20 @@ class FollowEndTest {
         assertEquals(2, f.unread)
     }
 
+    // 所有者裁定 2026-12-04: the owner sending a message while up there goes back to the end with it; their own message
+    // is not a new one to them.
+    @Test fun theOwnersOwnMessageTakesThemBackDown() {
+        val f = EndFollow()
+        f.content(listOf("e1", "e2"))
+        f.scrolled(byOwner = true, atEnd = false)
+        f.content(listOf("e1", "e2", "e3"))
+        assertEquals(1, f.unread)
+        f.toEnd() // the page, on sending
+        f.content(listOf("e1", "e2", "e3", "mine"))
+        assertTrue(f.following)
+        assertEquals(0, f.unread)
+    }
+
     @Test fun theOwnerScrollingNearTheEndStaysFollowing() {
         val f = EndFollow()
         f.content(listOf("e1"))

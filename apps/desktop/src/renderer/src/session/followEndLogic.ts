@@ -52,3 +52,12 @@ export function glideStart(top: number, height: number, view: number): number {
 export function followRows(items: readonly { readonly seq: bigint | number; readonly kind: string }[]): FollowRow[] {
   return items.map((it) => ({ key: String(it.seq), kind: it.kind }));
 }
+
+/**
+ * Whether the person sent a message from here since `was` (the ids of what this device queued to send, as last seen):
+ * an id that was not there. Nothing seen yet (the page just opened, or another conversation) is no sending.
+ * The person's own message takes them back to the end, however far up they were (所有者裁定 2026-12-04, 工单 #241).
+ */
+export function sentAnew(was: ReadonlySet<string> | null, now: readonly string[]): boolean {
+  return was !== null && now.some((id) => !was.has(id));
+}

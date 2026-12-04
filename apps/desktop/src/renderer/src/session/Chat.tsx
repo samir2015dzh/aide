@@ -43,7 +43,7 @@ import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
-import { AT_END, AWAY } from "./followEndLogic";
+import { AT_END, AWAY, sentAnew } from "./followEndLogic";
 import { rememberSent, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { freshModels } from "../agents";
@@ -157,6 +157,16 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   };
 
   const outbox = useSessionOutbox(s.sessionId);
+  // The person's own message, sent from here: back to the end with it, however far up they were (所有者裁定
+  // 2026-12-04, 工单 #241). Only one new since this conversation opened; another conversation's are not.
+  const queued = useRef<{ id: string; ids: ReadonlySet<string> } | null>(null);
+  const [sent, setSent] = useState(0);
+  useEffect(() => {
+    const ids = outbox.map((it) => it.id);
+    const was = queued.current?.id === s.sessionId ? queued.current.ids : null;
+    queued.current = { id: s.sessionId, ids: new Set(ids) };
+    if (sentAnew(was, ids)) setSent((n) => n + 1);
+  }, [s.sessionId, outbox]);
   const machineConnected = Boolean(st.machines.find((m) => m.machineId === s.machineId)?.online);
   useEffect(() => {
     desktopOutbox().reconcile(s.sessionId, events);
@@ -209,6 +219,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         initial={rowHeights}
         label={t("chat.log")}
         follow={s.status}
+        sent={sent}
         top={checklist ? <StageChecklistBar key={s.sessionId} checklist={checklist} /> : undefined}
         jump={jumpTarget}
         unread={unread ? <Unread s={s} /> : undefined}
@@ -279,7 +290,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
  * counting the messages that came in meanwhile (工单 #241).
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, sent = 0, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -293,6 +304,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   mergeJump?: boolean;
   dock?: (onHeight: (h: number) => void) => ReactNode;
   follow?: unknown;
+  /** Bumped when the person sends a message from here: back to the end, following again. */
+  sent?: number;
   jump?: { key: string; nonce: number };
 }) {
   const live = control !== undefined;
@@ -448,6 +461,10 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     glideToEnd(el);
     lastTop.current = el.scrollTop;
   };
+
+  useEffect(() => {
+    if (sent > 0) toEnd();
+  }, [sent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving a conversation read far back: what it held goes back once the next page settles (memory.ts).
   const held = useRef(0);

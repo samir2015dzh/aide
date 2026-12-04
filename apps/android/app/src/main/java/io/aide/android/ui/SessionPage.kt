@@ -337,6 +337,15 @@ fun SessionPage(
                 val memoryOnly by model.outboxMemoryOnly.collectAsState()
                 val sid = s?.sessionId.orEmpty()
                 val queued = remember(outboxAll, sid) { if (sid.isEmpty()) emptyList() else OutboxCodec.forSession(outboxAll, sid) }
+                // The owner's own message, sent from here: back to the end with it, however far up they were
+                // (所有者裁定 2026-12-04, 工单 #241). Only a message new since the page opened; what was queued before is not.
+                var queuedSeen by remember(sid) { mutableStateOf<Set<String>?>(null) }
+                LaunchedEffect(queued) {
+                    val ids = queued.mapTo(HashSet()) { it.id }
+                    val was = queuedSeen
+                    queuedSeen = ids
+                    if (was != null && ids.any { it !in was }) follow.toEnd(smooth = true)
+                }
                 val machineOnline = s != null && world.machines.firstOrNull { it.machineId == s.machineId }?.let { it.online || it.local } == true
                 val caughtUp = s != null && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
                 val idleAndEmpty = machineOnline && caughtUp &&

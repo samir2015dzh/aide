@@ -353,7 +353,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                     modifier = Modifier.fillMaxWidth().background(aide.inset).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
-                RoomCompose(model, r, enabled = !away) { m -> mutVersion.incrementAndGet(); msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
+                RoomCompose(model, r, enabled = !away) { m -> follow.toEnd(smooth = true); mutVersion.incrementAndGet(); msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
             }
         }
     }

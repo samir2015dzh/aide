@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { glideStart, isMessage, unreadAfter, unreadBadge, type FollowRow } from "./followEndLogic.ts";
+import { glideStart, isMessage, sentAnew, unreadAfter, unreadBadge, type FollowRow } from "./followEndLogic.ts";
 
 const row = (key: string, kind = "agent"): FollowRow => ({ key, kind });
 const seenOf = (rows: FollowRow[]) => new Set(rows.map((r) => r.key));
@@ -64,4 +64,12 @@ test("glideStart: near, from where it is; far, from two screens above the end", 
   assert.equal(glideStart(0, 10_000, 500), 8500);
   // Content shorter than the view.
   assert.equal(glideStart(0, 300, 500), 0);
+});
+
+test("sentAnew: a message queued since, not what was there when the page opened", () => {
+  assert.equal(sentAnew(null, ["a"]), false);
+  assert.equal(sentAnew(new Set(["a"]), ["a"]), false);
+  assert.equal(sentAnew(new Set(["a"]), []), false);
+  assert.equal(sentAnew(new Set(["a"]), ["a", "b"]), true);
+  assert.equal(sentAnew(new Set(), ["b"]), true);
 });
