@@ -106,20 +106,36 @@ func (n *Machine) stopResumeLocked(name string) {
 // end, unless the owner paused it again since.
 func (n *Machine) resumeByItself(name string, at time.Time) {
 	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.resumeLocked(name, at)
+}
+
+// resumeLocked is resumeByItself with n.mu held.
+func (n *Machine) resumeLocked(name string, at time.Time) {
 	p, ok := n.pausedAgents[name]
 	if !ok || !p.ResumeAt.Equal(at) {
-		n.mu.Unlock()
 		return
 	}
 	delete(n.pausedAgents, name)
-	delete(n.resumeTimers, name)
+	n.stopResumeLocked(name)
 	n.resumed[name] = time.Now().UTC()
-	err := n.savePausedAgentsLocked()
-	n.mu.Unlock()
-	if err != nil {
+	if err := n.savePausedAgentsLocked(); err != nil {
 		n.log.Warn("keeping the paused coding agents", "err", err)
 	}
 	n.log.Info("coding agent resumed by itself", "agent", name, "paused_until", at)
+}
+
+// pausedLocked is an agent's pause, ended first when its time has come by
+// the wall clock: its timer runs on the monotonic clock, which stands still
+// while the computer sleeps, and fires late by that long (工单 #239 M-01);
+// n.mu is held.
+func (n *Machine) pausedLocked(name string) (pausedAgent, bool) {
+	p, ok := n.pausedAgents[name]
+	if ok && !p.ResumeAt.IsZero() && !time.Now().Before(p.ResumeAt) {
+		n.resumeLocked(name, p.ResumeAt)
+		return pausedAgent{}, false
+	}
+	return p, ok
 }
 
 // stopResumeTimers stops the resumes by themselves: the machine closes.
@@ -134,11 +150,11 @@ func (n *Machine) stopResumeTimers() {
 // pauseOfLocked is an agent's pause as its status says it, and when it last
 // resumed by itself; n.mu is held.
 func (n *Machine) pauseOfLocked(name string) (*machinev1.AgentPause, *timestamppb.Timestamp) {
+	p, ok := n.pausedLocked(name) // first: it may resume now
 	var resumed *timestamppb.Timestamp
 	if t, ok := n.resumed[name]; ok {
 		resumed = timestamppb.New(t)
 	}
-	p, ok := n.pausedAgents[name]
 	if !ok {
 		return nil, resumed
 	}
@@ -154,6 +170,6 @@ func (n *Machine) pauseOfLocked(name string) (*machinev1.AgentPause, *timestampp
 func (n *Machine) agentPaused(name string) (bool, time.Time) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	p, ok := n.pausedAgents[name]
+	p, ok := n.pausedLocked(name)
 	return ok, p.ResumeAt
 }

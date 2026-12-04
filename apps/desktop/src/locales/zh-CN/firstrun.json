@@ -235,7 +235,8 @@
     "noProjectsYet": "还没有工作区：先添加一个",
     "setDefaultItem": "设为默认工作区",
     "unsetDefaultItem": "默认工作区（点按取消）",
-    "defaultTag": "默认"
+    "defaultTag": "默认",
+    "accountUnsaid": "未报出账号"
   },
   "erased": {
     "done": "Aide 已全部清空",

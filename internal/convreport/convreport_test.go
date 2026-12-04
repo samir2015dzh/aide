@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 	"time"
 )
@@ -68,5 +69,55 @@ func TestRecordFutureTimestampsNoInfiniteLoop(t *testing.T) {
 	}
 	if r := Load(home); len(r.Conversations) != most {
 		t.Fatalf("kept %d conversations, want %d", len(r.Conversations), most)
+	}
+}
+
+// Hooks of conversations starting at once each keep theirs: Record's read,
+// change and write do not interleave with another's (工单 #239 I-03).
+func TestI03RecordConcurrent(t *testing.T) {
+	home := t.TempDir()
+	now := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
+	const hooks, rounds = 8, 50
+	var wg sync.WaitGroup
+	errs := make(chan error, hooks*rounds)
+	for h := range hooks {
+		wg.Go(func() {
+			for i := range rounds {
+				if err := Record(home, "c_desk", fmt.Sprintf("h%d-%d", h, i), now); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if n := len(Load(home).Conversations); n != hooks*rounds {
+		t.Fatalf("%d of %d conversations kept", n, hooks*rounds)
+	}
+}
+
+// The report is on disk, whole, before it is renamed into place: after a
+// power loss the rename may be there and the data not, and an empty
+// report gives no conversation its address (工单 #239, found with I-05).
+func TestRecordSyncedBeforeRename(t *testing.T) {
+	home := t.TempDir()
+	synced := map[string]int64{}
+	old := syncFile
+	syncFile = func(f *os.File) error {
+		if st, err := f.Stat(); err == nil {
+			synced[f.Name()] = st.Size()
+		}
+		return old(f)
+	}
+	t.Cleanup(func() { syncFile = old })
+	if err := Record(home, "c_desk", "conv-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(file(home))
+	if n, ok := synced[file(home)+".tmp"]; !ok || n != int64(len(b)) {
+		t.Errorf("conversations.json synced %v with %d bytes", ok, n)
 	}
 }

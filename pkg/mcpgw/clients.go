@@ -243,7 +243,7 @@ func (c *Client) loopbackOnly() bool {
 // handleRegister is Dynamic Client Registration (RFC 7591), public clients
 // only.
 func (g *Gateway) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if !g.allowRegistration(clientIP(r)) {
+	if !g.allowRegistration(g.callerIP(r)) {
 		oauthError(w, http.StatusTooManyRequests, "invalid_request", "too many registrations; try again later")
 		return
 	}

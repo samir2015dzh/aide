@@ -258,7 +258,7 @@ func (s *Sessions) maybeAutoWarmLocked(l *live, now time.Time) bool {
 	if l.row.Agent != "antigravity" || l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_IDLE {
 		return false
 	}
-	if l.warming || l.row.ProviderRef == "" {
+	if l.warming || l.rollback != nil || l.row.ProviderRef == "" {
 		return false
 	}
 	if !l.row.metaLoaded {
@@ -315,6 +315,10 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 		l.mu.Unlock()
 		return nil, reason.New(connect.CodeFailedPrecondition, "warmup_in_progress", "a prompt cache warmup is already running")
 	}
+	if l.rollback != nil {
+		l.mu.Unlock()
+		return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s is being rolled back", l.id))
+	}
 	if l.row.ProviderRef == "" {
 		l.mu.Unlock()
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s has no provider conversation to warm yet", l.id)
@@ -324,7 +328,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 		select {
 		case <-ps.Done():
 			ps = nil
-			l.sess = nil
+			l.sess, l.row.Pgid = nil, 0
 		default:
 		}
 	}
@@ -550,9 +554,10 @@ func (s *Sessions) startWarmupProcess(
 	if err != nil {
 		return nil, err
 	}
+	pgStart := provider.ProcStart(ps.Pgid())
 	l.mu.Lock()
 	l.sess = ps
-	l.row.Pgid = ps.Pgid()
+	l.row.Pgid, l.row.PgidStart = ps.Pgid(), pgStart
 	l.procStarted = time.Now()
 	l.idleSince = time.Now()
 	mProcs.Add(1)

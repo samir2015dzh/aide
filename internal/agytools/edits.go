@@ -841,7 +841,7 @@ func runVerifyCommand(ctx context.Context, workRoot, command string, timeout tim
 	defer cancel()
 
 	start := time.Now()
-	var buf bytes.Buffer
+	var buf headTail
 	env := append(sanitizedChildEnv(), "PAGER=cat", "CI=1")
 	err := runVerifyShell(runCtx, workRoot, command, env, &buf)
 	elapsedMs := time.Since(start).Milliseconds()
@@ -862,6 +862,36 @@ func runVerifyCommand(ctx context.Context, workRoot, command string, timeout tim
 		return fmt.Sprintf("Verify [FAIL (exit %d) in %dms] `%s`:", exitCode, elapsedMs, command), rawText, true
 	}
 	return fmt.Sprintf("Verify [PASS in %dms] `%s`:", elapsedMs, command), rawText, false
+}
+
+// headTail keeps the first and the last verifyKeep bytes written to it: a
+// verify command may print for its whole timeout, and only that much of
+// its output is shown or spilled (工单 #239 I-L10).
+type headTail struct {
+	head, tail []byte
+	dropped    int
+}
+
+const verifyKeep = MaxSpillBytes / 2
+
+func (h *headTail) Write(p []byte) (int, error) {
+	n := len(p)
+	k := min(verifyKeep-len(h.head), len(p))
+	h.head = append(h.head, p[:k]...)
+	h.tail = append(h.tail, p[k:]...)
+	if len(h.tail) > 2*verifyKeep {
+		cut := len(h.tail) - verifyKeep
+		h.dropped += cut
+		h.tail = append(h.tail[:0], h.tail[cut:]...)
+	}
+	return n, nil
+}
+
+func (h *headTail) String() string {
+	if h.dropped == 0 {
+		return string(h.head) + string(h.tail)
+	}
+	return fmt.Sprintf("%s\n... [%d bytes of output omitted] ...\n%s", h.head, h.dropped, h.tail)
 }
 
 func formatValidationFailure(errs []string) error {

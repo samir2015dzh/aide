@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +73,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,8 +81,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -196,20 +192,22 @@ fun SessionPage(
     LaunchedEffect(id, news, front) {
         if (front && news.isNotEmpty()) world.sessions[id]?.let { model.markSeen(it) }
     }
-    LaunchedEffect(items.size, items.lastOrNull(), initialTurn, initialSeq) {
-        if (!jumped && items.isNotEmpty() && (initialTurn > 0 || initialSeq > 0)) {
-            val idx = findJumpIndex(items, initialTurn, initialSeq)
-            if (idx >= 0) {
-                jumped = true
-                list.scrollToItem(idx)
-                return@LaunchedEffect
-            }
+    // The end followed while the owner is there, and only then (工单 #241); opened at a search hit, it stays there.
+    val jumping = initialTurn > 0 || initialSeq > 0
+    val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
+    var fellBack by remember(id, initialTurn, initialSeq) { mutableStateOf(false) }
+    LaunchedEffect(items.size, initialTurn, initialSeq) {
+        if (jumped || !jumping || items.isEmpty()) return@LaunchedEffect
+        val idx = findJumpIndex(items, initialTurn, initialSeq)
+        if (idx >= 0) {
+            jumped = true
+            follow.hold()
+            list.scrollToItem(idx)
+        } else if (!fellBack) {
+            // Not (yet) there: to the end meanwhile, as a page opened plainly.
+            fellBack = true
+            follow.toEnd()
         }
-        // Follow the end while it is in view (or on first load).
-        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        // The first time, straight to the end; after, a message arriving while the owner is at the end eases into view.
-        if (items.isNotEmpty() && last < 0) list.scrollToItem(items.size - 1)
-        else if (items.isNotEmpty() && last >= items.size - 3) list.animateScrollToItem(items.size - 1)
     }
     val checklist = remember(items) { extractStageChecklist(items) }
     val userTurnOrdinal = remember(items) {
@@ -294,12 +292,6 @@ fun SessionPage(
         if (s != null && switching) SwitchSheet(model, s, open) { switching = false }
         if (s != null && settings) SettingsSheet(model, s, onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null) { settings = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
-        val away by remember(list, items.size) {
-            derivedStateOf {
-                val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                items.size > 4 && last in 0 until (items.size - 3)
-            }
-        }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null && s.forkedFromSessionId.isNotEmpty()) {
                 val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
@@ -345,6 +337,15 @@ fun SessionPage(
                 val memoryOnly by model.outboxMemoryOnly.collectAsState()
                 val sid = s?.sessionId.orEmpty()
                 val queued = remember(outboxAll, sid) { if (sid.isEmpty()) emptyList() else OutboxCodec.forSession(outboxAll, sid) }
+                // The owner's own message, sent from here: back to the end with it, however far up they were
+                // (所有者裁定 2026-12-04, 工单 #241). Only a message new since the page opened; what was queued before is not.
+                var queuedSeen by remember(sid) { mutableStateOf<Set<String>?>(null) }
+                LaunchedEffect(queued) {
+                    val ids = queued.mapTo(HashSet()) { it.id }
+                    val was = queuedSeen
+                    queuedSeen = ids
+                    if (was != null && ids.any { it !in was }) follow.toEnd(smooth = true)
+                }
                 val machineOnline = s != null && world.machines.firstOrNull { it.machineId == s.machineId }?.let { it.online || it.local } == true
                 val caughtUp = s != null && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
                 val idleAndEmpty = machineOnline && caughtUp &&
@@ -416,7 +417,7 @@ fun SessionPage(
                                                 "Aide 派出的任务用 Claude Code 命令行跑，它在那台机器上没登录（Claude Desktop 的登录不会续给它）。点下面的登录按钮会给出登录地址，在任意设备上打开、登录并填回授权码，再发一条消息即可继续。"),
                                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        ClaudeLogin(model, m)
+                                        AgentSignIn(model, m)
                                     }
                                 }
                             }
@@ -433,39 +434,8 @@ fun SessionPage(
                         }
                     }
                 }
-                val liveStreaming = s != null && isLive(s)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = away,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                    enter = fadeIn(tween(Motion.Short)),
-                    exit = fadeOut(tween(Motion.Short)),
-                ) {
-                    Row(
-                        Modifier
-                            .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
-                            .clip(CircleShape)
-                            .background(aide.menu)
-                            .border(1.dp, aide.cardEdge, CircleShape)
-                            .pressable { scope.launch { if (items.isNotEmpty()) list.animateScrollToItem(items.size - 1) } }
-                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (liveStreaming) Box(Modifier.size(7.dp).background(aide.accent, CircleShape))
-                        Text(
-                            if (liveStreaming) t("Streaming · Latest", "正在输出 · 回到底部") else t("Jump to latest", "回到底部"),
-                            style = IosType.Caption,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            null,
-                            Modifier.size(16.dp),
-                            tint = if (liveStreaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                // Over the list's foot, above the composer (the bottom bar): never over it (工单 #241).
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
             }
         }
     }
@@ -682,6 +652,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
         text, { text = it; if (state is ComposerState.Failed) state = ComposerState.Idle }, { send() },
         t("Message to ${agentTitle(s.agent)}", "发给 ${agentTitle(s.agent)} 的消息"), state,
         attach = attach,
+        images = a?.capabilities?.images ?: true,
         commands = listOfNotNull(
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
@@ -1061,10 +1032,14 @@ internal fun ItemView(
                 item.question.items.forEach { Text(it.text.ifEmpty { it.header }) }
             }
         }
-        is Item.Message -> Text(
-            (if (item.sent) "→ ${item.from}: " else "${item.from} →: ") + item.text, pad,
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-        )
+        is Item.Message -> Column(pad) {
+            Text(
+                (if (item.sent) "→ ${item.from}: " else "${item.from} →: ") + item.text,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+            )
+            // The files that came with it (工单 #240), as the owner's own are shown.
+            if (item.files.isNotEmpty()) SentFiles(item.files)
+        }
         is Item.Workspace -> Column(pad) {
             val r = item.request
             val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 agent 提出") else r.fromName.ifEmpty { r.from }

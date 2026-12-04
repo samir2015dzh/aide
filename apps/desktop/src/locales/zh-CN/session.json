@@ -70,6 +70,8 @@
     },
     "toBottom": "回到底部",
     "toBottomLive": "正在输出 · 回到底部",
+    "toBottomUnread_other": "回到底部，有 {{count}} 条新消息",
+    "toBottomNew_other": "{{n}} 条新消息",
     "copied": "已拷贝",
     "you": "你",
     "turnDoneYou": "这一轮已完成。在下面再发一条消息即可在这个任务里继续。",

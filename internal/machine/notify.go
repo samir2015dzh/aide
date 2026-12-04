@@ -59,6 +59,8 @@ type notices struct {
 	// (dropWaitingNotice): one of that kind from before then that comes back
 	// unsent, its call failing after the answer, is not kept (keepNotice).
 	dropped map[string]droppedNotice
+	// hand hands the relay a notice (n.handNotice; a test's own).
+	hand func(*transport.RelayConn, waitingNotice) error
 }
 
 // droppedNotice is when a thread's notice of kind stopped being news.
@@ -346,13 +348,24 @@ func (n *Machine) sendWaitingNotices(conn *transport.RelayConn) {
 	waiting := n.notices.waiting
 	n.notices.waiting = nil
 	n.notices.mu.Unlock()
+	hand := n.notices.hand
+	if hand == nil {
+		hand = n.handNotice
+	}
 	threads := slices.SortedFunc(maps.Keys(waiting), func(a, b string) int { return waiting[a].at.Compare(waiting[b].at) })
 	for i, t := range threads {
 		w := waiting[t]
 		if time.Since(w.at) > noticeKept {
 			continue
 		}
-		if err := n.handNotice(conn, w); err != nil {
+		// Dropped while the ones before it went: a question answered meanwhile (工单 #239 R-L01).
+		n.notices.mu.Lock()
+		d, dropped := n.notices.dropped[t]
+		n.notices.mu.Unlock()
+		if dropped && d.kind == w.kind && !d.at.Before(w.at) {
+			continue
+		}
+		if err := hand(conn, w); err != nil {
 			n.log.Debug("notices kept for later", "count", len(threads)-i, "err", err)
 			for _, t := range threads[i:] {
 				n.keepNotice(t, waiting[t])

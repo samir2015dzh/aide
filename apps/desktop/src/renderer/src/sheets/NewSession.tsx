@@ -1,22 +1,25 @@
 import { ConnectLink } from "../components";
 import { modelOptions } from "../modelOptions";
 import { Choice, Picker } from "../Picker";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import { useTranslation } from "react-i18next";
-import { codingAgentTitle, displayTitle, hasPermissionPresets, modeChoice, modeLabel, modelEfforts, projectTitle, withCatalogModels } from "@aide/core";
+import { attachmentNotes, codingAgentTitle, displayTitle, hasPermissionPresets, maxAttachments, maxAttachmentBytes, modeChoice, modeLabel, modelEfforts, pasteAttaches, projectTitle, sizeText, withCatalogModels } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 import { freshModels } from "../agents";
+import { AttachedFiles, attachmentsOf, useAttachments } from "../bots/Composer";
+import { rememberSent } from "../session/sentFiles";
 
 /**
  * New Session (docs/technical-design.md §3.4): the owner starts a coding agent on one of the owner's machines, in
  * one of its projects for that agent or in a GitHub repository, with the model, effort and mode the agent offers
- * there (unset: the machine's defaults, else the agent's own), and the first message. The machine checks it all;
- * what it refuses stays here as it said it. Started, the session opens once the list has it.
+ * there (unset: the machine's defaults, else the agent's own), and the first message, with any images and files
+ * (工单 #240: what does not fit, and how an agent that takes no images gets them, said here before it starts). The
+ * machine checks it all; what it refuses stays here as it said it. Started, the session opens once the list has it.
  */
 export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: string; agent?: string }) {
   const { t } = useTranslation("sheets");
@@ -45,6 +48,10 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
   const [prompt, setPrompt] = useState("");
+  const attach = useAttachments();
+  const pick = useRef<HTMLInputElement>(null);
+  const images = a?.capabilities?.images ?? true;
+  const notes = attachmentNotes(attach.files.map((d) => ({ name: d.file.name, type: d.file.type, size: d.file.size })), images);
   // One key for this sheet: a second click, or a retry after the answer was lost, starts no second session.
   const [key] = useState(() => crypto.randomUUID());
   const [started, setStarted] = useState<string>();
@@ -68,13 +75,15 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
     return () => clearTimeout(late);
   }, [started, has, set]);
 
-  const ready = !!mid && !!agent && prompt.trim() !== "" && (fromRepo ? repo.trim() !== "" : project !== "");
+  const ready = !!mid && !!agent && (prompt.trim() !== "" || attach.files.length > 0) && (fromRepo ? repo.trim() !== "" : project !== "");
   // DSH's permission next to the project's (工单 #89): its default named, a choice above it said.
   const permission = modeChoice(agent, mode, fromRepo ? undefined : projects.find((p) => p.projectId === project), a?.modes ?? []);
   const start = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || act.busy) return;
     await act.go(async () => {
+      const attachments = await attachmentsOf(attach.files);
+      await rememberSent(attachments);
       const res = await local.startSession({
         machineId: mid,
         session: {
@@ -85,6 +94,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
           model,
           effort,
           mode,
+          attachments,
         },
       });
       const s = res.session!;
@@ -233,7 +243,26 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
             onChange={(e) => setPrompt(e.target.value)}
             // ⌘↩ starts it, as Send would; ↩ alone breaks the line.
             onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && start(e)}
+            // A screenshot, a picture or files copied go with it, as in the message box (工单 #143).
+            onPaste={(e) => {
+              const fs = [...e.clipboardData.files];
+              if (pasteAttaches(e.clipboardData.getData("text/plain"), fs.length, fs.map((f) => window.aide?.pathForFile(f) ?? ""))) {
+                e.preventDefault();
+                attach.add(fs);
+              }
+            }}
           />
+          {attach.files.length > 0 && <AttachedFiles attach={attach} images={images} />}
+          <div className="ns-attach">
+            <button type="button" className="btn" onClick={() => pick.current?.click()} disabled={busy}>
+              <Icon name="plus" />
+              {t("newSession.attach")}
+            </button>
+            <input ref={pick} type="file" multiple hidden data-attach="file" onChange={(e) => (attach.add([...(e.target.files ?? [])]), (e.target.value = ""))} />
+            <span className="sub">{t("newSession.attachLimits", { max: maxAttachments, size: sizeText(maxAttachmentBytes) })}</span>
+          </div>
+          {attach.refused.length > 0 && <p className="sheet-err" role="alert">{attach.refused.join(" ")}</p>}
+          {notes.length > 0 && <p className="sheet-note muted" role="note">{notes.join(" ")}</p>}
         </>
       )}
       <ErrorLine text={act.error} />

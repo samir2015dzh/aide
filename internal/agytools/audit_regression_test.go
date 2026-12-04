@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAuditReadonlyGitValidation(t *testing.T) {
@@ -117,5 +118,21 @@ func TestAuditApplyEditsDynamicModeAndSanitizedEnv(t *testing.T) {
 	}
 	if !strings.Contains(out, "Verify [PASS") || !strings.Contains(out, "\ntok= sock=") {
 		t.Fatalf("unexpected verify output: %s", out)
+	}
+}
+
+// A verify command's output is kept in memory up to its first and last
+// MiB, not whole: one that prints for its 300 s grew without bound in the
+// message-mcp process (工单 #239 I-L10).
+func TestIL10VerifyOutputBounded(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh")
+	}
+	header, out, failed := runVerifyCommand(context.Background(), t.TempDir(), `echo BEGIN; head -c 50000000 /dev/zero | tr '\0' x; echo; echo END`, time.Minute)
+	if failed {
+		t.Fatalf("%s %.200s", header, out)
+	}
+	if len(out) > 4<<20 || !strings.HasPrefix(out, "BEGIN") || !strings.HasSuffix(out, "END") || !strings.Contains(out, "omitted") {
+		t.Errorf("kept %d bytes: %.40q … %.40q", len(out), out, out[max(0, len(out)-40):])
 	}
 }

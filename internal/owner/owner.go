@@ -92,6 +92,9 @@ type Owner struct {
 	removed        bool   // the relay no longer counts this device as the owner's
 	signedOut      bool   // SignOut: set up, but it neither connects nor signs
 	account        string // the account, as the center named it (display)
+	// stopped: its Run ended (another profile is current, or the app
+	// paused), until it runs again: it does not connect (工单 #239 O-03).
+	stopped bool
 
 	localMachine *machine.Machine
 	// lastMachines: the machines as the relay last listed them, shown
@@ -278,6 +281,7 @@ func (o *Owner) Run(ctx context.Context) {
 	go o.namePending(ctx)
 	o.stayConnected(ctx)
 	o.mu.Lock()
+	o.stopped = true
 	if o.client != nil && o.client != o.kept {
 		o.client.Close()
 		o.client = nil
@@ -311,6 +315,7 @@ func (o *Owner) stayConnected(ctx context.Context) {
 			}
 		}
 		if done != nil {
+			up := time.Now()
 			select {
 			case <-ctx.Done():
 				continue
@@ -319,11 +324,15 @@ func (o *Owner) stayConnected(ctx context.Context) {
 			o.log.Info("owner: relay disconnected")
 			o.kickScreens()
 			err := c.Refused()
-			if err == nil {
+			if err == nil && time.Since(up) >= backoff {
 				backoff = time.Second
 				continue
 			}
-			go o.checkRemoved(err) // refused after admission was pipelined: wait as for a failed dial
+			if err != nil {
+				go o.checkRemoved(err) // refused after admission was pipelined: wait as for a failed dial
+			}
+			// Else it dropped as soon as it was up (a middlebox that cuts it
+			// after the upgrade): wait as for a failed dial too (工单 #239 O-L04).
 		}
 		select {
 		case <-ctx.Done():
@@ -353,6 +362,12 @@ func (o *Owner) requireInit() error {
 }
 
 var errSignedOut = reason.New(connect.CodeFailedPrecondition, "signed_out", "this account is signed out on this device; sign in again")
+
+// errLeft ends a call the device left its owner during (工单 #239).
+var errLeft = connect.NewError(connect.CodeFailedPrecondition, errors.New("this device left the owner"))
+
+// errStopped refuses connecting a profile that does not run (工单 #239 O-03).
+var errStopped = connect.NewError(connect.CodeUnavailable, errors.New("this account is not running on this device"))
 
 func (o *Owner) isSignedOut() bool {
 	o.mu.Lock()
@@ -388,11 +403,16 @@ func (o *Owner) relay(ctx context.Context) (*peer.Client, error) {
 	}
 	for {
 		o.mu.Lock()
+		if o.stopped {
+			o.mu.Unlock()
+			return nil, errStopped
+		}
 		var kept *peer.Client
 		if c := o.client; c != nil {
 			select {
 			case <-c.Done():
 				o.client = nil
+				c.Close() // so that whoever still holds it does not dial again in it (工单 #239 O-L01)
 			default:
 				if c != o.kept {
 					o.mu.Unlock()
@@ -435,6 +455,17 @@ func (o *Owner) relay(ctx context.Context) (*peer.Client, error) {
 		}
 		o.mu.Lock()
 		o.dialing = nil
+		if err == nil && (o.stopped || o.signedOut || o.ownerID == "") {
+			// It stopped, signed out or left while this dialed: nothing would
+			// close the connection (工单 #239 O-03, O-L03).
+			o.mu.Unlock()
+			if c != kept {
+				c.Close()
+			}
+			w.err = errStopped
+			close(w.done)
+			return nil, w.err
+		}
 		if err == nil {
 			o.client = c
 		}
@@ -682,7 +713,7 @@ func (o *Owner) control(ctx context.Context) (relayv1connect.OwnerControlService
 	if err != nil {
 		return nil, nil, err
 	}
-	hc, err := c.Control()
+	hc, err := c.ControlContext(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -766,12 +797,12 @@ func (o *Owner) saveIdentity(ownerID, relayURL string, rootPub []byte, chain *id
 		return err
 	}
 	b, _ := proto.Marshal(chain)
-	for k, v := range map[string][]byte{kOwnerID: []byte(ownerID), kRelayURL: []byte(relayURL), kRootPub: rootPub, kRootChain: b, kAccount: []byte(account), kSignedOut: {}} {
-		if err := o.st.set(k, v); err != nil {
-			return err
-		}
+	dc, _ := proto.Marshal(deviceCert)
+	// In one commit: a crash or a failed write part way would leave a
+	// profile load refuses, or one set up without its cert (工单 #239 O-08).
+	if err := o.st.setAll(map[string][]byte{kOwnerID: []byte(ownerID), kRelayURL: []byte(relayURL), kRootPub: rootPub, kRootChain: b, kAccount: []byte(account), kSignedOut: {}, kDeviceCert: dc}); err != nil {
+		return err
 	}
-	o.st.setSigned(kDeviceCert, deviceCert)
 	pub, _ := identity.ParsePublicKey(rootPub)
 	o.mu.Lock()
 	if o.client != nil {
@@ -947,11 +978,17 @@ func (o *Owner) installLocalMachine(ctx context.Context, cert *identityv1.Signed
 	if _, err := ctl.PublishMachineCert(ctx, &relayv1.PublishMachineCertRequest{MachineCert: cert}); err != nil {
 		return err
 	}
+	o.mu.Lock()
+	ownerID, relayURL, trust := o.ownerID, o.relayURL, o.trust // nil once it left meanwhile (工单 #239)
+	o.mu.Unlock()
+	if trust == nil {
+		return errLeft
+	}
 	n, err := o.openLocalMachine()
 	if err != nil {
 		return err
 	}
-	err = n.Install(o.ownerID, o.relayURL, o.trust.RootChain(), cert)
+	err = n.Install(ownerID, relayURL, trust.RootChain(), cert)
 	if err == nil && name != "" {
 		err = n.SetName(name)
 	}
@@ -1169,6 +1206,12 @@ func (o *Owner) ListMachines(ctx context.Context) ([]*localv1.Machine, error) {
 // machinesFrom is the machines the relay listed (ListMachines, or
 // WatchOwner) that are trustworthy, as this device shows them.
 func (o *Owner) machinesFrom(res *relayv1.ListMachinesResponse) []*localv1.Machine {
+	o.mu.Lock()
+	trust := o.trust // nil once it left, as a list under way comes (工单 #239 O-L05)
+	o.mu.Unlock()
+	if trust == nil {
+		return nil
+	}
 	o.adoptChain(res.RootChain) // another device may have joined or left
 	local := o.Status().LocalMachineId
 	// What the relay last gave: a relay just started knows a machine's name
@@ -1184,7 +1227,7 @@ func (o *Owner) machinesFrom(res *relayv1.ListMachinesResponse) []*localv1.Machi
 	wasOnline := o.seenOnline()
 	var out []*localv1.Machine
 	for _, e := range res.Machines {
-		nc, _, err := o.trust.VerifyMachineCert(e.MachineCert)
+		nc, _, err := trust.VerifyMachineCert(e.MachineCert)
 		if err != nil {
 			continue // not trustworthy; never shown
 		}
@@ -1461,9 +1504,9 @@ func (o *Owner) MachineFolders(ctx context.Context, machineID, path string, hidd
 // StartMachineAgentLogin signs a coding agent in on a machine (工单 #51), or
 // gives the sign-in under way there the code its address's page showed (工单
 // #118); this device's own machine in process.
-func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, account string, cancel bool, code string) (*machinev1.StartAgentLoginResponse, error) {
+func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, account string, cancel bool, code string, relogin bool) (*machinev1.StartAgentLoginResponse, error) {
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		st, err := l.StartAgentLoginTo(agent, account, cancel, code)
+		st, err := l.StartAgentLoginTo(agent, account, cancel, code, relogin)
 		if err != nil {
 			return nil, err
 		}
@@ -1473,7 +1516,7 @@ func (o *Owner) StartMachineAgentLogin(ctx context.Context, machineID, agent, ac
 	if err != nil {
 		return nil, err
 	}
-	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code, Account: account})
+	return n.Admin.StartAgentLogin(ctx, &machinev1.StartAgentLoginRequest{Agent: agent, Cancel: cancel, Code: code, Account: account, Relogin: relogin})
 }
 
 // ChangeMachineAgentAccount adds, renames, selects or removes an account of
@@ -2891,7 +2934,10 @@ func (o *Owner) keptClients() []*localv1.Client {
 // of (a revocation that reached the machines but not it), and such a one
 // showed beside the grant that replaced it, "Her on <machine>" twice.
 func (o *Owner) clientsFrom(res *relayv1.ListClientsResponse) []*localv1.Client {
-	return clientsFrom(res, o.ownerID, o.trust, o.revokedHere())
+	o.mu.Lock()
+	ownerID, trust := o.ownerID, o.trust // as one, as Leave changes them (工单 #239)
+	o.mu.Unlock()
+	return clientsFrom(res, ownerID, trust, o.revokedHere())
 }
 
 // revokedHere are the grants this device knows are revoked: those it
@@ -3077,7 +3123,10 @@ func (o *Owner) publishGrant(ctx context.Context, g *identityv1.Grant, cur uint6
 }
 
 func (o *Owner) RevokeClient(ctx context.Context, grantID string) ([]*localv1.MachineAck, error) {
-	acks, err := o.revoke(ctx, &identityv1.RevocationList{OwnerId: o.ownerID, RevokedGrantIds: []string{grantID}})
+	o.mu.Lock()
+	ownerID := o.ownerID // under o.mu, as Leave changes it (工单 #239)
+	o.mu.Unlock()
+	acks, err := o.revoke(ctx, &identityv1.RevocationList{OwnerId: ownerID, RevokedGrantIds: []string{grantID}})
 	if err == nil {
 		o.st.setRevoked(grantID)
 	}
@@ -3091,6 +3140,12 @@ func (o *Owner) revoke(ctx context.Context, r *identityv1.RevocationList) ([]*lo
 	ctl, _, err := o.control(ctx)
 	if err != nil {
 		return nil, err
+	}
+	o.mu.Lock()
+	trust := o.trust // nil once it left meanwhile (工单 #239 O-L05)
+	o.mu.Unlock()
+	if trust == nil {
+		return nil, errLeft
 	}
 	if _, err := ctl.Revoke(ctx, &relayv1.RevokeRequest{Revocations: r}); err != nil {
 		return nil, err
@@ -3115,11 +3170,11 @@ func (o *Owner) revoke(ctx context.Context, r *identityv1.RevocationList) ([]*lo
 		mu.Unlock()
 	}
 	bad, err := o.fanOut(ctx, on, func(l *machine.Local, meta *localv1.Machine) error {
-		l.PushRevocations(r, o.trust.RootChain())
+		l.PushRevocations(r, trust.RootChain())
 		applied(meta)
 		return nil
 	}, func(ctx context.Context, n *peer.Machine, meta *localv1.Machine) error {
-		_, err := n.Admin.PushRevocations(ctx, &machinev1.PushRevocationsRequest{Revocations: r, RootChain: o.trust.RootChain()})
+		_, err := n.Admin.PushRevocations(ctx, &machinev1.PushRevocationsRequest{Revocations: r, RootChain: trust.RootChain()})
 		if err == nil {
 			applied(meta)
 		}

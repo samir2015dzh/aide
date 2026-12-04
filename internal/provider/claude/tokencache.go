@@ -114,25 +114,38 @@ func credentialsToken(home string) (oauthToken, bool, error) {
 		expiresAt: msTime(o.ExpiresAt),
 		clientID:  o.ClientID,
 		scopes:    o.Scopes,
-		src:       &credentialsWriteback{path: path, raw: b},
+		src:       &credentialsWriteback{path: path, refresh: o.RefreshToken},
 	}, true, nil
 }
 
 // credentialsWriteback rewrites claudeAiOauth's tokens in place, keeping
-// every other key of the JSON.
+// every other key of the JSON. refresh is the refresh token it was read
+// with.
 type credentialsWriteback struct {
-	path string
-	raw  []byte
+	path    string
+	refresh string
 }
 
 func (w *credentialsWriteback) write(access, refresh string, expiresAt time.Time) error {
+	// The file as it is now, not as it was read: the CLI may have changed
+	// it meanwhile, and tokens it renewed meanwhile are its own to keep
+	// (工单 #239 P-04).
+	raw, err := os.ReadFile(w.path)
+	if err != nil {
+		return err
+	}
 	var top map[string]json.RawMessage
-	if err := json.Unmarshal(w.raw, &top); err != nil {
+	if err := json.Unmarshal(raw, &top); err != nil {
 		return err
 	}
 	var oauth map[string]json.RawMessage
 	if err := json.Unmarshal(top["claudeAiOauth"], &oauth); err != nil {
 		return err
+	}
+	var now string
+	json.Unmarshal(oauth["refreshToken"], &now)
+	if now != w.refresh {
+		return errors.New("the credentials were renewed or signed in again meanwhile; kept as they are")
 	}
 	set := func(k string, v any) {
 		b, _ := json.Marshal(v)

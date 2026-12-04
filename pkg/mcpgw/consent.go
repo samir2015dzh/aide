@@ -334,6 +334,7 @@ var zhErrors = map[string]string{
 	"The app is not registered here. Remove the connection in the app and add it again.":          "这个应用没有在此注册。请在应用里移除这个连接后重新添加。",
 	"The app asked to return to an address it did not register.":                                  "应用要求返回到一个它没有登记的地址。",
 	"Something went wrong. Try connecting again.":                                                 "出了点问题，请重新连接。",
+	"Too many new apps from this address. Try again later.":                                       "这个地址来的新应用太多，请稍后再试。",
 }
 
 var funcs = template.FuncMap{

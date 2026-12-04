@@ -30,8 +30,8 @@ import (
 const releaseEvery = 6 * time.Hour
 
 // updateTimeout bounds an updater: one that downloads a new version over a
-// slow line still ends in time.
-const updateTimeout = 10 * time.Minute
+// slow line still ends in time (a variable for tests).
+var updateTimeout = 10 * time.Minute
 
 // updateOutputMax is how much of an updater's output is kept: its end.
 const updateOutputMax = 64 << 10
@@ -122,13 +122,14 @@ func (n *Machine) UpdateAgent(ctx context.Context, name string) (*machinev1.Upda
 	}()
 
 	line := strings.Join(append([]string{bin}, args...), " ")
-	run, cancel := context.WithTimeout(ctx, updateTimeout)
+	// Its own time, not the caller's: one that goes away does not stop an
+	// install half way (工单 #239 M-02).
+	run, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateTimeout)
 	defer cancel()
-	cmd := provider.Command(run, bin, args...)
-	cmd.Env = provider.ProbeEnv("")
 	var out bytes.Buffer // one writer for both: it keeps the order they were printed in
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	// In a group of its own, stopped whole once its time is up: an
+	// installer it started holds the output, and the wait, open otherwise.
+	err := provider.RunCommandTo(run, bin, args, "", provider.ProbeEnv(""), &out, &out)
 	res := &machinev1.UpdateAgentResponse{Command: line, Output: tail(out.String(), updateOutputMax)}
 	var exit *exec.ExitError
 	switch {

@@ -81,6 +81,9 @@ func (o *Owner) ListDevices(ctx context.Context) ([]*localv1.Device, error) {
 	o.rep.mu.Lock()
 	entries, err := listed(&s.devices)
 	o.rep.mu.Unlock()
+	if err != nil && held(ctx) && len(entries) > 0 {
+		err = nil // a screen shows them as last listed while the relay is away (工单 #239 O-04)
+	}
 	if err != nil {
 		return nil, err
 	}

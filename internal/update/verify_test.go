@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -170,5 +171,84 @@ func TestBackgroundSkipsAFailedVersion(t *testing.T) {
 	Starting(data, "0.3.0", discard)
 	if s := Load(data); s.Failed != "" {
 		t.Errorf("still skips %s on 0.3.0", s.Failed)
+	}
+}
+
+// shiftState moves the state's times back by d, as if it had been written
+// d ago: its Started, and when it was last seen running.
+func shiftState(t *testing.T, data string, d time.Duration) {
+	t.Helper()
+	b, err := os.ReadFile(statePath(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	for _, k := range []string{"started", "seen"} {
+		if v, ok := m[k].(string); ok {
+			at, _ := time.Parse(time.RFC3339Nano, v)
+			m[k] = at.Add(-d)
+		}
+	}
+	b, _ = json.Marshal(m)
+	os.WriteFile(statePath(data), b, 0o600)
+}
+
+// The new version started, and the computer went off (or its clock jumped
+// ahead) before it connected: the time it was not running does not count
+// against it, and at its next start it is not gone back from
+// (工单 #239 I-L03).
+func TestIL03StartingAfterTimeOff(t *testing.T) {
+	data, dir := updated(t)
+	Starting(data, "0.2.0", discard)
+	shiftState(t, data, 2*time.Hour)
+	if Starting(data, "0.2.0", discard) {
+		t.Fatal("went back after the computer was off")
+	}
+	programsAre(t, dir, "0.2.0")
+	if s := Load(data); !s.Pending || time.Since(s.Started) > time.Minute {
+		t.Errorf("state: %+v", s)
+	}
+	// Seen running since, it still has verifyWithin to connect.
+	time.Sleep(verifyWithin)
+	if !Starting(data, "0.2.0", discard) {
+		t.Fatal("did not go back")
+	}
+	programsAre(t, dir, "0.1.0")
+}
+
+// While it waits to connect, the new version notes it was seen running,
+// so a crash after minutes is no time off (工单 #239 I-L03).
+func TestIL03ConfirmNotesItRuns(t *testing.T) {
+	data, _ := updated(t)
+	old := seenEvery
+	seenEvery = 10 * time.Millisecond
+	t.Cleanup(func() { seenEvery = old })
+	Starting(data, "0.2.0", discard)
+	first := Load(data).Seen
+	var on atomic.Bool
+	time.AfterFunc(100*time.Millisecond, func() { on.Store(true) })
+	Confirm(context.Background(), data, "0.2.0", on.Load, discard)
+	if s := Load(data); !s.Seen.After(first) {
+		t.Errorf("not seen running: %v, then %v", first, s.Seen)
+	}
+}
+
+// The update stops being pending while Confirm waits (the owner updated
+// by hand meanwhile): at verifyWithin it goes back from nothing, though
+// the programs before are still there to go back to (on Windows, the one
+// the service's supervisor runs stays, 工单 #239 I-L02, section 7.7).
+func TestConfirmReadsTheStateAtItsEnd239(t *testing.T) {
+	data, dir := updated(t)
+	Starting(data, "0.2.0", discard)
+	time.AfterFunc(verifyWithin/4, func() {
+		Edit(data, func(s *State) { s.From, s.To, s.Pending = "0.2.0", "0.3.0", false })
+	})
+	if Confirm(context.Background(), data, "0.2.0", func() bool { return false }, discard) {
+		t.Fatal("went back from an update no longer pending")
+	}
+	programsAre(t, dir, "0.2.0")
+	if s := Load(data); s.Pending || s.Failed != "" || s.To != "0.3.0" {
+		t.Errorf("state: %+v", s)
 	}
 }

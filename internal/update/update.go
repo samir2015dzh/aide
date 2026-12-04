@@ -4,6 +4,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
@@ -26,6 +27,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/samir2015dzh/aide/internal/flock"
+	"github.com/samir2015dzh/aide/internal/provider"
 )
 
 // Build-time constants: test builds set them with -ldflags -X.
@@ -118,7 +120,7 @@ func placeLegacy(dir string, names []string) error {
 		if err := os.Rename(path, fmt.Sprintf("%s.%d", prev, time.Now().UnixNano())); err != nil {
 			return err
 		}
-		if err := os.WriteFile(path, body, 0o755); err != nil {
+		if err := writeSynced(path, body, 0o755); err != nil { // (工单 #239, found with I-05)
 			return err
 		}
 	}
@@ -344,7 +346,7 @@ func download(ctx context.Context, dir, name string, r *Release) error {
 		return fmt.Errorf("%s does not match its checksum", file)
 	}
 	tmp := newPath(dir, name)
-	if err := os.WriteFile(tmp, body, 0o755); err != nil {
+	if err := writeSynced(tmp, body, 0o755); err != nil {
 		return fmt.Errorf("cannot write %s: %w", dir, err)
 	}
 	if v, err := versionOf(ctx, tmp); err != nil || v != r.Version {
@@ -359,8 +361,20 @@ func versionOf(ctx context.Context, path string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "version")
 	hideWindow(cmd)
-	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	// In a group of its own, as the login shell is: on the time limit the
+	// group is killed, and waiting stops soon after it is gone though a
+	// process it left holds the output (工单 #239, I-02's kind).
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	wait, err := provider.StartInGroup(cmd)
+	if err != nil {
+		return "", err
+	}
+	err = wait()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it said its version and exited; what it left holds the output
+	}
+	return strings.TrimSpace(out.String()), err
 }
 
 // State is what the updater keeps in <data dir>/update/update.json.
@@ -377,6 +391,8 @@ type State struct {
 	Pending bool      `json:"pending,omitempty"`
 	Started time.Time `json:"started,omitzero"`
 	Failed  string    `json:"failed,omitempty"`
+	// Seen: when To was last seen running while pending (verify.go).
+	Seen time.Time `json:"seen,omitzero"`
 }
 
 func statePath(dataDir string) string { return filepath.Join(dataDir, "update", "update.json") }
@@ -390,16 +406,43 @@ func Load(dataDir string) State {
 	return s
 }
 
-// Edit changes the state.
+// Edit changes the state. aided's updater and `aided update` are apart:
+// each edit is under a lock, or one would write back what it read over the
+// other's change (工单 #239 I-L01).
 func Edit(dataDir string, f func(*State)) error {
+	path := statePath(dataDir)
+	lock, err := flock.Wait(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
 	s := Load(dataDir)
 	f(&s)
 	b, _ := json.MarshalIndent(s, "", "  ")
-	path := statePath(dataDir)
-	os.MkdirAll(filepath.Dir(path), 0o700)
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeSynced(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// syncFile is (*os.File).Sync (a variable for tests).
+var syncFile = (*os.File).Sync
+
+// writeSynced is os.WriteFile, the data on disk when it returns: a file
+// renamed into place is whole after a power loss too, not empty, which
+// would leave no aided that starts, or the zero State (工单 #239 I-05).
+func writeSynced(path string, b []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = syncFile(f)
+	}
+	if err1 := f.Close(); err == nil {
+		err = err1
+	}
+	return err
 }

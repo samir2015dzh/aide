@@ -198,23 +198,44 @@ func runSpawned(ctx context.Context, hs []*spawn.Helper, bin string, args []stri
 		}
 	})
 	defer stop()
-	var errBuf []byte
-	done := make(chan struct{})
-	go func() { errBuf, _ = io.ReadAll(errR); close(done) }()
-	outBuf, _ := io.ReadAll(outR)
-	<-done
-	outR.Close()
-	errR.Close()
-	ws := <-exited
-	killMu.Lock()
-	reaped = true
-	killMu.Unlock()
-	stop()
+	outBuf, errBuf, ws := drainSpawned(outR, errR, exited, func() {
+		killMu.Lock()
+		reaped = true
+		killMu.Unlock()
+		stop()
+	})
 	err = spawn.ExitErr(ws)
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	return outBuf, errBuf, err
+}
+
+// drainSpawned reads a spawned process's stdout and stderr to the end and
+// waits for its exit (reaped is called then). The output may take
+// drainGrace after the exit to reach the end, as runTo's WaitDelay has it:
+// a descendant that left the group, out of reach of the group kill, can
+// hold the pipes open for good (工单 #239 P-03).
+func drainSpawned(outR, errR *os.File, exited <-chan syscall.WaitStatus, reaped func()) (stdout, stderr []byte, ws syscall.WaitStatus) {
+	var outBuf, errBuf []byte
+	outDone, errDone := make(chan struct{}), make(chan struct{})
+	go func() { outBuf, _ = io.ReadAll(outR); close(outDone) }()
+	go func() { errBuf, _ = io.ReadAll(errR); close(errDone) }()
+	ws = <-exited
+	reaped()
+	grace := time.After(drainGrace)
+	for _, done := range []chan struct{}{outDone, errDone} {
+		select {
+		case <-done:
+		case <-grace:
+			outR.Close() // ends the reads
+			errR.Close()
+			<-done
+		}
+	}
+	outR.Close()
+	errR.Close()
+	return outBuf, errBuf, ws
 }
 
 // waitPid reaps a child of this process.

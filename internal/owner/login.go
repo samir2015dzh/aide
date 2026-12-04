@@ -171,20 +171,29 @@ func (o *Owner) loggedIn(ctx context.Context, relayURL string, res *relayv1.LogI
 	if res.MachineCert == nil {
 		return nil
 	}
+	// Logged in from here on, whatever becomes of its own machine: one that
+	// does not start is logged, the status shows none, and SetLocalMachine
+	// tries again (工单 #239).
+	var err error
 	if wasMachine {
 		// It was a machine only: its machine, now the device's own.
 		o.st.set(kMachineOnly, nil)
-		return o.rebindLocalMachine(ctx, res.RootChain, res.MachineCert)
+		err = o.rebindLocalMachine(ctx, res.RootChain, res.MachineCert)
+	} else {
+		if n != nil {
+			// Closed before the machine is installed, which opens it again.
+			n.Close()
+			n = nil
+		}
+		if res.MachineName != "" {
+			localMachine = res.MachineName
+		}
+		err = o.installLocalMachine(ctx, res.MachineCert, localMachine)
 	}
-	if n != nil {
-		// Closed before the machine is installed, which opens it again.
-		n.Close()
-		n = nil
+	if err != nil {
+		o.log.Warn("logged in, but this device's own machine did not start", "err", err)
 	}
-	if res.MachineName != "" {
-		localMachine = res.MachineName
-	}
-	return o.installLocalMachine(ctx, res.MachineCert, localMachine)
+	return nil
 }
 
 // logInAsMachine makes this computer a machine of the owner's only: it
@@ -258,6 +267,9 @@ func (o *Owner) signRoot(ctx context.Context, msgs ...proto.Message) ([]*identit
 		o.mu.Lock()
 		trust := o.trust
 		o.mu.Unlock()
+		if trust == nil {
+			return nil, errLeft // it left while the server signed (工单 #239)
+		}
 		if trust.VerifyRootSigned(sg, out) != nil {
 			// The server's key may be newer than the chain held.
 			o.latestChain(ctx)

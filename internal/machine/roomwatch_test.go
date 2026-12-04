@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +33,13 @@ func TestRoomWatch(t *testing.T) {
 	n.mu.Unlock()
 	b := n.roomBook()
 	var sent []*inboxv1.Message
-	b.send = func(m *inboxv1.Message) error { sent = append(sent, m); return nil }
+	var sendMu sync.Mutex // a reply for a host goes on its own, and the rooms' look tries it again (工单 #239 R-04)
+	b.send = func(m *inboxv1.Message) error {
+		sendMu.Lock()
+		defer sendMu.Unlock()
+		sent = append(sent, m)
+		return nil
+	}
 	post := map[string]string{}
 	b.states = func(_ context.Context, ids []string) (map[string]string, error) {
 		out := map[string]string{}

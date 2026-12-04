@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -99,6 +100,9 @@ type Config struct {
 	// Shared is what this gateway shares with the other nodes of a center
 	// on several; nil: this process alone.
 	Shared Shared
+	// TrustedProxies are the reverse proxies in front of the gateway whose
+	// X-Forwarded-For its per-address limits believe; none by default.
+	TrustedProxies []netip.Prefix
 }
 
 // Shared is what the gateways of a center on several nodes share: locks,
@@ -153,14 +157,19 @@ type Gateway struct {
 	mu        sync.Mutex
 	keys      map[string]cachedKey   // connection id → unsealed key
 	peers     map[string]*keptPeer   // connection id → what its calls connect with (peers.go)
-	connLocks map[string]*sync.Mutex // serialises a connection's state changes
+	connLocks map[string]*connMutex  // serialises a connection's state changes
 	dcr       map[string][]time.Time // DCR registrations per IP
 	inboxes   InboxBackend           // the connections' inboxes (inbox.go)
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
 	wakeBusy  map[string]struct{}    // wake link code hashes currently being checked/redeemed
 	rings     ringer
+	files     uploads // files to attach (uploads.go)
 	stop      chan struct{}
 	done      chan struct{}
+	// closing and work: what background starts is done before Close
+	// returns, and nothing starts after.
+	closing bool // under mu
+	work    sync.WaitGroup
 }
 
 func New(cfg Config) (*Gateway, error) {
@@ -194,7 +203,7 @@ func New(cfg Config) (*Gateway, error) {
 		cfg.Now = time.Now
 	}
 	g := &Gateway{cfg: cfg, log: cfg.Logger, db: cfg.Backend, issuer: issuer, resource: resource, secret: make([]byte, 32),
-		tools: cli.Tools(), keys: map[string]cachedKey{}, peers: map[string]*keptPeer{}, connLocks: map[string]*sync.Mutex{}, dcr: map[string][]time.Time{},
+		tools: cli.Tools(), keys: map[string]cachedKey{}, peers: map[string]*keptPeer{}, connLocks: map[string]*connMutex{}, dcr: map[string][]time.Time{},
 		wakeBusy: map[string]struct{}{}, stop: make(chan struct{}), done: make(chan struct{})}
 	if len(cfg.CSRFKey) > 0 {
 		g.secret = cfg.CSRFKey
@@ -233,7 +242,23 @@ func (g *Gateway) Close() {
 		close(g.stop)
 	}
 	<-g.done
+	g.mu.Lock()
+	g.closing = true
+	g.mu.Unlock()
+	g.work.Wait()
 	g.closeIdlePeers(true)
+	g.files.close()
+}
+
+// background runs f apart, within the gateway's life: Close waits for it,
+// and once it closes nothing runs (工单 #239, found with G-01).
+func (g *Gateway) background(f func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closing {
+		return
+	}
+	g.work.Go(f)
 }
 
 // Mount adds the gateway's endpoints to mux.
@@ -254,6 +279,7 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET "+prm+g.resource.Path, g.handlePRM)
 	mux.Handle(g.resource.Path, g.mcpHandler())
+	mux.HandleFunc("PUT /mcp/upload/{id}", g.handleUpload)
 }
 
 // loop rings the doorbells due again, closes the peers no longer used and
@@ -261,6 +287,7 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 func (g *Gateway) loop() {
 	defer close(g.done)
 	g.recallActivity(context.Background())
+	g.recallRings(context.Background())
 	if g.cfg.Relay.SingleOwner() != "" && g.lead() {
 		g.renameHosted(context.Background()) // once, on a self-hosted relay: its server signs the grants
 		g.linkReplaced(context.Background())
@@ -281,6 +308,7 @@ func (g *Gateway) loop() {
 			if !g.lead() {
 				continue
 			}
+			g.endLapsed(context.Background())
 			if err := g.db.Sweep(context.Background(), g.cfg.Now()); err != nil {
 				g.log.Warn("mcp sweep", "err", err)
 			}
@@ -353,24 +381,50 @@ func (g *Gateway) lead() bool {
 }
 
 // connLock serialises the state changes of one connection, on every node.
+// Each lock it returns is to be locked, then unlocked, once.
 func (g *Gateway) connLock(id string) sync.Locker {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	l := g.connLocks[id]
-	if l == nil {
-		l = &sync.Mutex{}
-		g.connLocks[id] = l
+	m := g.connLocks[id]
+	if m == nil {
+		m = &connMutex{}
+		g.connLocks[id] = m
 	}
+	m.refs++
+	l := &localLock{g: g, m: m}
 	if g.cfg.Shared == nil {
 		return l
 	}
 	return &sharedLock{local: l, shared: g.cfg.Shared, name: "mcpconn:" + id, log: g.log}
 }
 
+// connMutex is a connection's lock on this node. refs counts the locks
+// connLock handed out and not yet unlocked: sweepLimits lets go only of one
+// nobody holds or is about to take, which a TryLock can't tell; two callers
+// then held two mutexes for one connection (工单 #239 G-05).
+type connMutex struct {
+	sync.Mutex
+	refs int // under Gateway.mu
+}
+
+type localLock struct {
+	g *Gateway
+	m *connMutex
+}
+
+func (l *localLock) Lock() { l.m.Lock() }
+
+func (l *localLock) Unlock() {
+	l.m.Unlock()
+	l.g.mu.Lock()
+	l.m.refs--
+	l.g.mu.Unlock()
+}
+
 // sharedLock is a connection's lock on this node, then on every node. While
 // the nodes can't share it, each node holds its own.
 type sharedLock struct {
-	local  *sync.Mutex
+	local  sync.Locker
 	shared Shared
 	name   string
 	log    *slog.Logger
@@ -415,6 +469,44 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return h
+}
+
+// callerIP is the address a request's per-address limits count: its
+// peer's, or, from a trusted proxy (Config.TrustedProxies), the nearest
+// address in X-Forwarded-For that is not one: behind a proxy, every caller
+// shared the proxy's (工单 #239 G-L06). What a caller wrote there itself,
+// before what the proxies added, counts for nothing.
+func (g *Gateway) callerIP(r *http.Request) string {
+	ip := clientIP(r)
+	if !g.trustedProxy(ip) {
+		return ip
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		ip = a.Unmap().String()
+		if !g.trustedProxy(ip) {
+			break
+		}
+	}
+	return ip
+}
+
+func (g *Gateway) trustedProxy(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range g.cfg.TrustedProxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // inProcessClient is an HTTP client whose connections reach h directly,

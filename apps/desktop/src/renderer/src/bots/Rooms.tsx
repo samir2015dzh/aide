@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { agoText, allBots, dateOf, displayTitle, listTime, projectTitle, type Bot } from "@aide/core";
@@ -9,6 +9,8 @@ import { forgetNotes } from "../diffNotes";
 import { StateText } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
+import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
+import type { FollowRow } from "../session/followEndLogic";
 import { Markdown } from "../session/Markdown";
 import { Check, Picker } from "../Picker";
 import { reachProblem, unreachableKey } from "../roomReach";
@@ -238,10 +240,35 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
   const nameOf = (key: string) => room.members.find((x) => x.botKey === key)?.name ?? key;
   const byId = useMemo(() => new Map(msgs.map((x) => [x.messageId, x])), [msgs]);
   const end = useRef<HTMLDivElement>(null);
-  // A block, not an expression: Chromium's scrollIntoView now returns a promise, which React would take for a cleanup.
+  // The room's own scroller (the timeline is laid in it): at the end it follows what comes in; read above, it stays,
+  // and the way back counts the members' messages that came (工单 #241). One the owner sends goes back down with it.
+  const scroller = useRef<HTMLElement | null>(null);
+  const rows = useMemo(() => msgs.map((m): FollowRow => ({ key: m.messageId, kind: m.system ? "sys" : !room.shadow && m.from === "owner" ? "mine" : "msg" })), [msgs, room.shadow]);
+  const follow = useFollowEnd(scroller, rows, (r) => r.kind === "msg");
+  useLayoutEffect(() => {
+    scroller.current = end.current?.closest<HTMLElement>(".bot-stream") ?? null;
+  }, []);
+  // Another room opens at its end.
+  useLayoutEffect(() => {
+    follow.atEnd.current = true;
+  }, [room.roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastKey = useRef("");
+  useLayoutEffect(() => {
+    const last = rows.at(-1);
+    const fresh = !!last && last.key !== lastKey.current && lastKey.current !== "";
+    lastKey.current = last?.key ?? "";
+    if (fresh && last.kind === "mine" && !follow.atEnd.current) follow.toEnd();
+    else follow.stick();
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [msgs.length]);
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => follow.stick());
+    ro.observe(el);
+    // The timeline itself: a message can grow after it came (fonts, formulas, diagrams).
+    if (end.current?.parentElement) ro.observe(end.current.parentElement);
+    return () => ro.disconnect();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   let prevAt: Date | undefined;
   return (
     <div className="chat-col">
@@ -335,6 +362,7 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
         );
       })}
       <div ref={end} />
+      <ToBottomStick follow={follow} />
     </div>
   );
 }

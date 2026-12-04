@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -227,105 +228,112 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
             model.updateRoom(machineId, p)?.let { room = it }
         }
         var busyMsgs by remember(machineId, roomId) { mutableStateOf<Set<String>>(emptySet()) }
+        // Opened at its head, as before; its end followed once the owner is there, and only then (工单 #241).
+        val list = rememberLazyListState()
+        val follow = rememberFollowEnd(list, remember(msgs) { msgs.map { "m-${it.messageId}" } }, startAtEnd = false)
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                item(key = "head") {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
-                            Spacer(Modifier.weight(1f))
-                            if (!r.shadow && r.run == "ROOM_RUN_RUNNING") TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            r.members.forEach { m ->
-                                val b = bots.firstOrNull { it.key == m.botKey }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (b != null) BotFace(b, 22, dot = true) else Box(Modifier.size(22.dp).clip(CircleShape).background(aide.inset))
-                                    HSpace(5)
-                                    Text(m.name, style = MaterialTheme.typography.bodySmall)
-                                    if (b != null) { HSpace(4); Text(b.state.word, style = MaterialTheme.typography.labelSmall, color = aide.faint) }
+            Box(Modifier.weight(1f)) {
+                LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                    item(key = "head") {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
+                                Spacer(Modifier.weight(1f))
+                                if (!r.shadow && r.run == "ROOM_RUN_RUNNING") TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                r.members.forEach { m ->
+                                    val b = bots.firstOrNull { it.key == m.botKey }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (b != null) BotFace(b, 22, dot = true) else Box(Modifier.size(22.dp).clip(CircleShape).background(aide.inset))
+                                        HSpace(5)
+                                        Text(m.name, style = MaterialTheme.typography.bodySmall)
+                                        if (b != null) { HSpace(4); Text(b.state.word, style = MaterialTheme.typography.labelSmall, color = aide.faint) }
+                                    }
                                 }
                             }
-                        }
-                        if (!r.shadow) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Segmented(listOf(MANUAL to t("Manual @", "手动 @"), ROUNDTABLE to t("Round table", "自主圆桌"), LIGHT to t("Light chat", "轻聊")), mode, Modifier.fillMaxWidth()) { update(RoomPatch(roomId, mode = it)) }
-                                if (table) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(t("Round limit: up to ${r.maxRounds}", "轮次上限：最多 ${r.maxRounds} 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                        IosStepper(r.maxRounds > 1, r.maxRounds < 20, { update(RoomPatch(roomId, maxRounds = r.maxRounds - 1)) }, { update(RoomPatch(roomId, maxRounds = r.maxRounds + 1)) })
+                            if (!r.shadow) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Segmented(listOf(MANUAL to t("Manual @", "手动 @"), ROUNDTABLE to t("Round table", "自主圆桌"), LIGHT to t("Light chat", "轻聊")), mode, Modifier.fillMaxWidth()) { update(RoomPatch(roomId, mode = it)) }
+                                    if (table) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(t("Round limit: up to ${r.maxRounds}", "轮次上限：最多 ${r.maxRounds} 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                            IosStepper(r.maxRounds > 1, r.maxRounds < 20, { update(RoomPatch(roomId, maxRounds = r.maxRounds - 1)) }, { update(RoomPatch(roomId, maxRounds = r.maxRounds + 1)) })
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                if (away) item(key = "away") {
-                    Text(
-                        t("${host?.machineName ?: "The machine"} keeping this room is offline.", "负责这个房间的 ${host?.machineName ?: "机器"} 不在线。") +
-                            if (waiting > 0) t(" $waiting replies wait at the post office to come in once it is back.", " 有 $waiting 条回复在邮局等它上线后入房。") else "",
-                        style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.fillMaxWidth().aideInset().padding(12.dp),
-                    )
-                }
-                item(key = "timeline-h") { SectionHeader(t("Timeline", "时间线")) }
-                if (msgs.isEmpty()) item(key = "none") {
-                    Text(when {
-                        r.shadow -> t("No agent messages recorded yet.", "暂时还没有记录到 agent 之间的消息。")
-                        mode == LIGHT -> t("Light chat: the bots you name answer; name none and every member answers briefly.", "轻聊：@ 谁谁回；没 @ 时每个成员都简短回一句。")
-                        table -> t("Say something: the ones you name (else the first member) act, and the bots hand on.", "说点什么：被 @ 的（没 @ 时第一个成员）先动，bot 之间会接力。")
-                        else -> t("Say something: the bots you name act.", "说点什么：@ 谁，谁就会动。")
-                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                }
-                val byId = msgs.associateBy { it.messageId }
-                // A time line before the first message and after a pause (工单 #132 P28), as the session page's.
-                val lines = timeLines(msgs, Instant.now())
-                // One of the owner's that did not reach someone, sent again in its place (工单 #233; #139 P02 posted a copy and
-                // left it failed): the same message back, at the end, as it went this time.
-                val resend: (RoomMessage) -> Unit = { m ->
-                    if (m.messageId !in busyMsgs) {
-                        busyMsgs = busyMsgs + m.messageId
-                        mutVersion.incrementAndGet()
-                        scope.launch {
-                            try {
-                                model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again ->
-                                    mutVersion.incrementAndGet()
-                                    msgs = msgs.filter { it.messageId != again.messageId } + again
+                    if (away) item(key = "away") {
+                        Text(
+                            t("${host?.machineName ?: "The machine"} keeping this room is offline.", "负责这个房间的 ${host?.machineName ?: "机器"} 不在线。") +
+                                if (waiting > 0) t(" $waiting replies wait at the post office to come in once it is back.", " 有 $waiting 条回复在邮局等它上线后入房。") else "",
+                            style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.fillMaxWidth().aideInset().padding(12.dp),
+                        )
+                    }
+                    item(key = "timeline-h") { SectionHeader(t("Timeline", "时间线")) }
+                    if (msgs.isEmpty()) item(key = "none") {
+                        Text(when {
+                            r.shadow -> t("No agent messages recorded yet.", "暂时还没有记录到 agent 之间的消息。")
+                            mode == LIGHT -> t("Light chat: the bots you name answer; name none and every member answers briefly.", "轻聊：@ 谁谁回；没 @ 时每个成员都简短回一句。")
+                            table -> t("Say something: the ones you name (else the first member) act, and the bots hand on.", "说点什么：被 @ 的（没 @ 时第一个成员）先动，bot 之间会接力。")
+                            else -> t("Say something: the bots you name act.", "说点什么：@ 谁，谁就会动。")
+                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
+                    val byId = msgs.associateBy { it.messageId }
+                    // A time line before the first message and after a pause (工单 #132 P28), as the session page's.
+                    val lines = timeLines(msgs, Instant.now())
+                    // One of the owner's that did not reach someone, sent again in its place (工单 #233; #139 P02 posted a copy and
+                    // left it failed): the same message back, at the end, as it went this time.
+                    val resend: (RoomMessage) -> Unit = { m ->
+                        if (m.messageId !in busyMsgs) {
+                            busyMsgs = busyMsgs + m.messageId
+                            mutVersion.incrementAndGet()
+                            scope.launch {
+                                try {
+                                    model.resendRoomMessageOr(r, m) { model.say(it) }?.let { again ->
+                                        mutVersion.incrementAndGet()
+                                        msgs = msgs.filter { it.messageId != again.messageId } + again
+                                    }
+                                    read()
+                                } finally {
+                                    busyMsgs = busyMsgs - m.messageId
                                 }
-                                read()
-                            } finally {
-                                busyMsgs = busyMsgs - m.messageId
                             }
                         }
                     }
-                }
-                // One that reached nobody, taken back (工单 #233): it no longer hangs in the room with nothing to do with it.
-                val delete: (RoomMessage) -> Unit = { m ->
-                    if (m.messageId !in busyMsgs) {
-                        busyMsgs = busyMsgs + m.messageId
-                        mutVersion.incrementAndGet()
-                        scope.launch {
-                            try {
-                                val why = model.deleteRoomMessage(r, m.messageId)
-                                if (why == null) {
-                                    mutVersion.incrementAndGet()
-                                    msgs = msgs.filter { it.messageId != m.messageId }
-                                } else {
-                                    model.say(why)
+                    // One that reached nobody, taken back (工单 #233): it no longer hangs in the room with nothing to do with it.
+                    val delete: (RoomMessage) -> Unit = { m ->
+                        if (m.messageId !in busyMsgs) {
+                            busyMsgs = busyMsgs + m.messageId
+                            mutVersion.incrementAndGet()
+                            scope.launch {
+                                try {
+                                    val why = model.deleteRoomMessage(r, m.messageId)
+                                    if (why == null) {
+                                        mutVersion.incrementAndGet()
+                                        msgs = msgs.filter { it.messageId != m.messageId }
+                                    } else {
+                                        model.say(why)
+                                    }
+                                    read()
+                                } finally {
+                                    busyMsgs = busyMsgs - m.messageId
                                 }
-                                read()
-                            } finally {
-                                busyMsgs = busyMsgs - m.messageId
                             }
                         }
                     }
+                    msgs.forEach { m ->
+                        lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
+                        item(key = "m-${m.messageId}", contentType = "chat") { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend, delete) }
+                    }
+                    if (waiting > 0) item(key = "waiting") {
+                        Text(t("$waiting replies are on their way: they come in as soon as the machine keeping the room is back", "还有 $waiting 条回复在路上：负责房间的机器一上线就进房间"), style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    }
                 }
-                msgs.forEach { m ->
-                    lines[m.messageId]?.let { line -> item(key = "tl-${m.messageId}", contentType = "time-line") { TimeLineRow(line) } }
-                    item(key = "m-${m.messageId}", contentType = "chat") { RoomMessageView(model, r, m, byId[m.inReplyTo], ::nameOf, openSession, resend, delete) }
-                }
-                if (waiting > 0) item(key = "waiting") {
-                    Text(t("$waiting replies are on their way: they come in as soon as the machine keeping the room is back", "还有 $waiting 条回复在路上：负责房间的机器一上线就进房间"), style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                }
+                // Over the list's foot, above the notes and the composer below it.
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
             if (r.shadow && unreached.isNotEmpty()) {
                 // 工单 #164: each machine keeps its own copy; one away may hold what the others missed.
@@ -345,7 +353,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                     modifier = Modifier.fillMaxWidth().background(aide.inset).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             } else {
-                RoomCompose(model, r, enabled = !away) { m -> mutVersion.incrementAndGet(); msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
+                RoomCompose(model, r, enabled = !away) { m -> follow.toEnd(smooth = true); mutVersion.incrementAndGet(); msgs = msgs.filter { it.messageId != m.messageId } + m; scope.launch { read() } }
             }
         }
     }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  admitAttachments, attachmentKind, attachmentNote, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
+  admitAttachments, attachmentKind, attachmentNote, attachmentNotes, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
 } from "@aide/core";
 import { Icon } from "../icons";
 import "./composer.css";
@@ -91,7 +91,7 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, commands, actions,
+  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -116,6 +116,8 @@ export function Composer({
   sendLabel?: string;
   /** Files can go with the message: + offers images, files and audio; they can be pasted and dropped too. */
   attach?: Attachments;
+  /** Whether the agent takes images (AgentCapabilities.images): one that does not gets each as a file, said under the box before it is sent (工单 #240). */
+  images?: boolean;
   /** What typing / offers. */
   commands?: SlashCommand[];
   /** Extra action buttons placed beside the send button (e.g. Interrupt in a taken-over DSH session). */
@@ -131,6 +133,8 @@ export function Composer({
   const busy = state.kind === "sending";
   const files = attach?.files ?? [];
   const can = canSend && !disabled && !busy && (value.trim() !== "" || files.length > 0);
+  // How the agent will get what is attached, when that is not what the owner might think (工单 #240).
+  const notes = state.kind === "idle" ? attachmentNotes(files.map((d) => ({ name: d.file.name, type: d.file.type, size: d.file.size })), images) : [];
   // The commands what is typed so far names (/ and the start of one, nothing after it).
   const slash = /^\/(\S*)$/.exec(value);
   const shown = useMemo(
@@ -248,39 +252,7 @@ export function Composer({
           </div>
         )}
         {mentions && <div className="composer-chips">{mentions}</div>}
-        {files.length > 0 && (
-          <ul className="composer-files" aria-label={t("composer.attached")}>
-            {files.map((d) => {
-              const note = attachmentNote({ name: d.file.name, type: d.file.type, size: d.file.size });
-              return (
-                <li key={d.id} className={`composer-file ${d.url ? "img" : ""}`} title={[d.file.name, note].filter(Boolean).join("\n")}>
-                  {d.url ? <img src={d.url} alt={d.file.name} /> : <Icon name={d.kind === "audio" ? "audio" : "doc"} />}
-                  {!d.url && (
-                    <span className="composer-file-t">
-                      <b>{d.file.name}</b>
-                      {d.pasted !== undefined ? (
-                        <span>
-                          {t("composer.pasted", { n: d.pasted.length })}
-                          {pastedAsText(d.pasted) && (
-                            <>
-                              {" · "}
-                              <button type="button" className="link composer-file-as" onClick={() => asText(d)}>{t("composer.asText")}</button>
-                            </>
-                          )}
-                        </span>
-                      ) : (
-                        <span>{t(`composer.attach.${d.kind}`)} · {sizeText(d.file.size)}</span>
-                      )}
-                    </span>
-                  )}
-                  <button type="button" className="composer-file-x" aria-label={t("composer.removeFile", { name: d.file.name })} title={t("composer.removeFile", { name: d.file.name })} onClick={() => attach?.remove(d.id)}>
-                    <Icon name="x" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {files.length > 0 && <AttachedFiles attach={attach!} images={images} asText={asText} />}
         <textarea
           ref={area}
           className="composer-in"
@@ -363,7 +335,7 @@ export function Composer({
         </div>
       </div>
       <div className="composer-foot">
-        {/* What became of the last message, here (工单 #61); what was not added and why (工单 #91); how to dictate. */}
+        {/* What became of the last message, here (工单 #61); what was not added and why (工单 #91); how to dictate; how the agent gets what is attached (工单 #240). */}
         <div className={`composer-state ${attach?.refused.length ? "error" : hint ? "idle" : state.kind}`} role={attach?.refused.length || (!hint && state.kind === "error") ? "alert" : "status"} aria-live="polite">
           {attach?.refused.length ? (
             <>
@@ -372,6 +344,11 @@ export function Composer({
             </>
           ) : hint ? (
             <span>{hint}</span>
+          ) : notes.length > 0 ? (
+            <>
+              <Icon name="info" className="sm" />
+              {notes.map((n) => <span key={n}>{n}</span>)}
+            </>
           ) : (
             <>
               {state.kind === "sending" && t("composer.sending")}
@@ -396,5 +373,47 @@ export function Composer({
         {telemetry}
       </div>
     </form>
+  );
+}
+
+/**
+ * The files about to go with a message (工单 #91, #143), each with × to take it off: a picture as its thumbnail, any
+ * other by name, kind and size (a long paste: how many characters, and "Insert as text" when asText is given). Also
+ * New Session's (工单 #240).
+ */
+export function AttachedFiles({ attach, images = true, asText }: { attach: Attachments; images?: boolean; asText?: (d: Draft) => void }) {
+  const { t } = useTranslation("common");
+  return (
+    <ul className="composer-files" aria-label={t("composer.attached")}>
+      {attach.files.map((d) => {
+        const note = attachmentNote({ name: d.file.name, type: d.file.type, size: d.file.size }, images);
+        return (
+          <li key={d.id} className={`composer-file ${d.url ? "img" : ""}`} title={[d.file.name, note].filter(Boolean).join("\n")}>
+            {d.url ? <img src={d.url} alt={d.file.name} /> : <Icon name={d.kind === "audio" ? "audio" : "doc"} />}
+            {!d.url && (
+              <span className="composer-file-t">
+                <b>{d.file.name}</b>
+                {d.pasted !== undefined ? (
+                  <span>
+                    {t("composer.pasted", { n: d.pasted.length })}
+                    {asText && pastedAsText(d.pasted) && (
+                      <>
+                        {" · "}
+                        <button type="button" className="link composer-file-as" onClick={() => asText(d)}>{t("composer.asText")}</button>
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  <span>{t(`composer.attach.${d.kind}`)} · {sizeText(d.file.size)}</span>
+                )}
+              </span>
+            )}
+            <button type="button" className="composer-file-x" aria-label={t("composer.removeFile", { name: d.file.name })} title={t("composer.removeFile", { name: d.file.name })} onClick={() => attach.remove(d.id)}>
+              <Icon name="x" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

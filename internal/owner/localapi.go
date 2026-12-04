@@ -483,7 +483,7 @@ func (l *localService) ListMachineFolders(ctx context.Context, req *localv1.List
 }
 
 func (l *localService) StartMachineAgentLogin(ctx context.Context, req *localv1.StartMachineAgentLoginRequest) (*machinev1.StartAgentLoginResponse, error) {
-	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Account, req.Cancel, req.Code)
+	return l.o().StartMachineAgentLogin(ctx, req.MachineId, req.Agent, req.Account, req.Cancel, req.Code, req.Relogin)
 }
 
 // ChangeMachineAgentAccount: an account of a coding agent on a machine

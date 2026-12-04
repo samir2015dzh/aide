@@ -14,8 +14,9 @@ import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
 import { autoResumedAt, pauseOf, usageResetAt } from "./agentPause";
 import { local } from "./api";
-import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView } from "./Connections";
+import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView, SignedInAccount } from "./Connections";
 import { presenceDot } from "./presence";
+import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
 import { errorText, useNow, useStore } from "./store";
 import "./agentlist.css";
@@ -194,6 +195,8 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
                       </span>
                     )}
                     <PausedTag a={a} />
+                    {/* The account it is signed in to, or that it names none (工单 #238). */}
+                    {signsInFromAide(a) && (a.loggedIn || a.loginUnconfirmed) && <span className={a.signedInAs ? "mono" : "muted"}>{a.signedInAs || t("prepare.accountUnsaid")}</span>}
                     <span>{projectsFor(projects, a.name).length > 0 ? t("prepare.projects", { count: projectsFor(projects, a.name).length }) : t("prepare.noProjects")}</span>
                     {set && <span>{set}</span>}
                     {/* Claude Code's reading (#86), and Codex's once a check asked it (#143): whichever the machine sends. */}
@@ -537,6 +540,8 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
           )}
         </div>
       )}
+      {/* The account it is signed in to, and switching it (工单 #238); on its bot's settings, beside its accounts. */}
+      {a && !bare && <SignedInAccount m={m} a={a} />}
       {home && (
         <div className="fgroup">
           <button className="frow act" onClick={home.open}>

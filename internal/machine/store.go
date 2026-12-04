@@ -213,6 +213,9 @@ CREATE TABLE IF NOT EXISTS sent_messages (
   PRIMARY KEY (client_id, session_id, client_message_id)
 );
 `,
+	// 工单 #239 S-01: when the agent's process group leader started, so that
+	// recovery tells it from a process that got its number since.
+	sqlitedb.AddColumn("sessions", "pgid_start", "INTEGER NOT NULL DEFAULT 0"),
 }
 
 // Store uses one writer connection (db) and a pool of readers (rdb), so
@@ -429,6 +432,10 @@ type sessionRow struct {
 	Pgid            int
 	Progress        *sessionv1.SessionProgress
 	Error           string
+	// PgidStart is when the leader of Pgid, the agent's process group, started
+	// (provider.ProcStart; 0: unknown), so that recovery kills only that
+	// agent (工单 #239 S-01).
+	PgidStart int64
 	// Result is the agent's full reply in the last turn that finished.
 	Result string
 	// Title is the first line of the starting prompt, for lists.
@@ -465,7 +472,7 @@ type sessionRow struct {
 	seenOnly bool
 }
 
-const sessionCols = `session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present, account`
+const sessionCols = `session_id, project_id, agent, status, created_by, grant_id, model, provider_ref, base_commit, branch, worktree, workspace, question_timeout, pgid, progress, error, result, title, created_at, updated_at, effort, speed, conversation, agent_model, agent_effort, repo, repo_url, repo_branch, mode, seen_turns, seen_question, seen_present, account, pgid_start`
 
 type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
@@ -476,16 +483,16 @@ func putSession(db execer, r *sessionRow) error {
 	if !r.seenOnly {
 		r.UpdatedAt = time.Now()
 	}
-	_, err := db.Exec(`INSERT INTO sessions(`+sessionCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := db.Exec(`INSERT INTO sessions(`+sessionCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET status=excluded.status, model=excluded.model, provider_ref=excluded.provider_ref,
-		base_commit=excluded.base_commit, branch=excluded.branch, worktree=excluded.worktree, pgid=excluded.pgid,
+		base_commit=excluded.base_commit, branch=excluded.branch, worktree=excluded.worktree, pgid=excluded.pgid, pgid_start=excluded.pgid_start,
 		progress=excluded.progress, error=excluded.error, result=excluded.result, title=excluded.title, updated_at=excluded.updated_at,
 		effort=excluded.effort, speed=excluded.speed, mode=excluded.mode, account=excluded.account,
 		agent_model=excluded.agent_model, agent_effort=excluded.agent_effort,
 		seen_turns=excluded.seen_turns, seen_question=excluded.seen_question, seen_present=excluded.seen_present`,
 		r.ID, r.ProjectID, r.Agent, int(r.Status), r.CreatedBy, r.GrantID, r.Model, r.ProviderRef,
 		r.BaseCommit, r.Branch, r.Worktree, int(r.Workspace), r.QuestionTimeout, r.Pgid, prog, r.Error, r.Result, r.Title, r.CreatedAt.Unix(), r.UpdatedAt.Unix(), r.Effort, int(r.Speed), r.Conversation, r.AgentModel, r.AgentEffort, r.Repo, r.RepoURL, r.RepoBranch, r.Mode,
-		int64(r.Seen.GetTurns()), r.Seen.GetQuestionId(), r.Seen.GetQuestionPresent(), r.Account)
+		int64(r.Seen.GetTurns()), r.Seen.GetQuestionId(), r.Seen.GetQuestionPresent(), r.Account, r.PgidStart)
 	return err
 }
 
@@ -496,7 +503,7 @@ func scanSession(sc interface{ Scan(...any) error }) (*sessionRow, error) {
 	var c, u, seenTurns int64
 	seen := &sessionv1.SessionSeen{}
 	if err := sc.Scan(&r.ID, &r.ProjectID, &r.Agent, &status, &r.CreatedBy, &r.GrantID, &r.Model, &r.ProviderRef,
-		&r.BaseCommit, &r.Branch, &r.Worktree, &workspace, &r.QuestionTimeout, &r.Pgid, &prog, &r.Error, &r.Result, &r.Title, &c, &u, &r.Effort, &speed, &r.Conversation, &r.AgentModel, &r.AgentEffort, &r.Repo, &r.RepoURL, &r.RepoBranch, &r.Mode, &seenTurns, &seen.QuestionId, &seen.QuestionPresent, &r.Account); err != nil {
+		&r.BaseCommit, &r.Branch, &r.Worktree, &workspace, &r.QuestionTimeout, &r.Pgid, &prog, &r.Error, &r.Result, &r.Title, &c, &u, &r.Effort, &speed, &r.Conversation, &r.AgentModel, &r.AgentEffort, &r.Repo, &r.RepoURL, &r.RepoBranch, &r.Mode, &seenTurns, &seen.QuestionId, &seen.QuestionPresent, &r.Account, &r.PgidStart); err != nil {
 		return nil, err
 	}
 	r.Status, r.Workspace, r.Speed = sessionv1.SessionStatus(status), identityv1.Workspace(workspace), identityv1.AgentSpeed(speed)
@@ -591,6 +598,18 @@ func (s *Store) DeleteSession(r *sessionRow) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, sessionMetaKey(r.ID)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, unsentKey(r.ID)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, askedKey(r.ID)); err != nil { // 工单 #239 S-L10
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, fyiKey(r.ID)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kv WHERE key=?`, startNotesKey(r.ID)); err != nil {
 		return err
 	}
 	return tx.Commit()

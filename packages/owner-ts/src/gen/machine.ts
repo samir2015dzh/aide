@@ -756,6 +756,7 @@ export class AgentStatus {
   kickoffPack: boolean = false;
   kickoffGuidance: string = "";
   quotaWarmup: QuotaWarmup | null = null;
+  signedInAs: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -812,6 +813,7 @@ export class AgentStatus {
     if (!(this.kickoffGuidance === "")) w.bytes(39, utf8(this.kickoffGuidance), true);
     const f40 = this.quotaWarmup;
     if (f40 !== null) w.message(40, f40.encode());
+    if (!(this.signedInAs === "")) w.bytes(41, utf8(this.signedInAs), true);
     return w.finish();
   }
 
@@ -1009,6 +1011,11 @@ export class AgentStatus {
         case 40:
           if (r.wire === WIRE_BYTES) {
             m.quotaWarmup = QuotaWarmup.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 41:
+          if (r.wire === WIRE_BYTES) {
+            m.signedInAs = r.string();
           } else r.skip();
           break;
         default:
@@ -1352,6 +1359,7 @@ export class AgentCapabilities {
   resume: boolean = false;
   images: boolean = false;
   audio: boolean = false;
+  relogin: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1367,6 +1375,7 @@ export class AgentCapabilities {
     if (!(!this.resume)) w.tagged(10, WIRE_VARINT).varint(this.resume ? 1 : 0);
     if (!(!this.images)) w.tagged(11, WIRE_VARINT).varint(this.images ? 1 : 0);
     if (!(!this.audio)) w.tagged(12, WIRE_VARINT).varint(this.audio ? 1 : 0);
+    if (!(!this.relogin)) w.tagged(13, WIRE_VARINT).varint(this.relogin ? 1 : 0);
     return w.finish();
   }
 
@@ -1435,6 +1444,11 @@ export class AgentCapabilities {
             m.audio = r.varint() !== 0;
           } else r.skip();
           break;
+        case 13:
+          if (r.wire === WIRE_VARINT) {
+            m.relogin = r.varint() !== 0;
+          } else r.skip();
+          break;
         default:
           r.skip();
       }
@@ -1452,6 +1466,9 @@ export class AgentLogin {
   codeSent: boolean = false;
   noCode: boolean = false;
   account: string = "";
+  relogin: boolean = false;
+  modelGone: string = "";
+  modelsStale: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1465,6 +1482,9 @@ export class AgentLogin {
     if (!(!this.codeSent)) w.tagged(6, WIRE_VARINT).varint(this.codeSent ? 1 : 0);
     if (!(!this.noCode)) w.tagged(7, WIRE_VARINT).varint(this.noCode ? 1 : 0);
     if (!(this.account === "")) w.bytes(8, utf8(this.account), true);
+    if (!(!this.relogin)) w.tagged(9, WIRE_VARINT).varint(this.relogin ? 1 : 0);
+    if (!(this.modelGone === "")) w.bytes(10, utf8(this.modelGone), true);
+    if (!(!this.modelsStale)) w.tagged(11, WIRE_VARINT).varint(this.modelsStale ? 1 : 0);
     return w.finish();
   }
 
@@ -1511,6 +1531,21 @@ export class AgentLogin {
         case 8:
           if (r.wire === WIRE_BYTES) {
             m.account = r.string();
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_VARINT) {
+            m.relogin = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 10:
+          if (r.wire === WIRE_BYTES) {
+            m.modelGone = r.string();
+          } else r.skip();
+          break;
+        case 11:
+          if (r.wire === WIRE_VARINT) {
+            m.modelsStale = r.varint() !== 0;
           } else r.skip();
           break;
         default:

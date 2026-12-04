@@ -210,6 +210,9 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
     }
     LaunchedEffect(entry) { if (entry.lost) loading = false else read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
+    val list = rememberLazyListState()
+    // Its end followed while the owner is there, and only then (工单 #241); a message the owner sends goes back down with it.
+    val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) })
     var takeover by remember(entry) { mutableStateOf(entry.session.takeover) }
     var asking by remember(entry) { mutableStateOf(false) }
     var switchError by remember(entry) { mutableStateOf<String?>(null) }
@@ -291,7 +294,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                 takeover = takeover,
                 switchError = switchError,
                 setTakeover = { on -> if (on) asking = true else scope.launch { setOn(false) } },
-                sent = { scope.launch { delay(1500); read(0) } },
+                sent = { follow.toEnd(smooth = true); scope.launch { delay(1500); read(0) } },
                 failed = { scope.launch { readBridge() } },
             )
         }
@@ -300,16 +303,6 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
             if (loading) {
                 ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
             } else {
-                val list = rememberLazyListState()
-                val lastKey = items.lastOrNull()?.key
-                LaunchedEffect(lastKey) {
-                    if (items.isEmpty()) return@LaunchedEffect
-                    val info = list.layoutInfo
-                    val total = info.totalItemsCount
-                    val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    if (total > 0 && last < 0) list.scrollToItem(total - 1)
-                    else if (total > 0 && last >= total - 3) list.animateScrollToItem(total - 1)
-                }
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = list,
@@ -323,7 +316,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     if (more) {
                         item(key = "earlier") {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PlainButton(onClick = { scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
+                                PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
                                     Text(t("Earlier", "更早"))
                                 }
                             }
@@ -357,6 +350,8 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                         }
                     }
                 }
+                // Over the list's foot, above the composer (the bottom bar).
+                ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
         }
     }

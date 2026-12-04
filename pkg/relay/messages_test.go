@@ -50,10 +50,16 @@ func TestMessageStores(t *testing.T) {
 			if w, _ := ms.WaitingMessages(owner, "c_1"); len(w) != 2 {
 				t.Fatalf("a taken message must keep waiting: %+v", w)
 			}
+			if n, size, err := ms.WaitingSize(owner, "c_1"); n != 2 || size != len("msg_a")+len("msg_b") || err != nil {
+				t.Fatalf("waiting size: %d %d %v", n, size, err) // 工单 #239 L-L07
+			}
 			ms.SetMessageStates(owner, "c_2", []string{"msg_a"}, "handled", t0) // not c_2's
 			ms.SetMessageStates(owner, "c_1", []string{"msg_a"}, "handled", t0)
 			if w, _ := ms.WaitingMessages(owner, "c_1"); len(w) != 1 || w[0].ID != "msg_b" {
 				t.Fatalf("after handling: %+v", w)
+			}
+			if n, size, err := ms.WaitingSize(owner, "c_1"); n != 1 || size != len("msg_b") || err != nil {
+				t.Fatalf("waiting size after handling: %d %d %v", n, size, err)
 			}
 			states, _ := ms.MessageStates(owner, []string{"msg_a", "msg_b", "msg_z"})
 			if states["msg_a"].State != "handled" || states["msg_b"].State != "waiting" || states["msg_z"].State != "" {

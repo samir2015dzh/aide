@@ -1,13 +1,16 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -271,5 +274,48 @@ func TestRosterListsClaudeAppSessions(t *testing.T) {
 	own := w.addAgent("own", &localv1.GrantSpec{})
 	if got := roster(own); len(got) != 0 {
 		t.Fatalf("an agent that sees only its own sessions: %+v", got)
+	}
+}
+
+// TestConcurrentSessionStartsAllAddressed (工单 #239 I-03): Claude Code
+// conversations starting at once, each SessionStart its own `aide message
+// hook claude` process, are each reported: every one of them has its
+// address, none lost to another hook's write.
+func TestConcurrentSessionStartsAllAddressed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	home, cliHome := t.TempDir(), t.TempDir()
+	// No coding agent of this computer's is found and started in home,
+	// whose files it would write as the test ends.
+	shell := filepath.Join(t.TempDir(), "sh")
+	os.WriteFile(shell, []byte("#!/bin/sh\nprintf '__AIDE_PATH__/usr/bin:/bin'\n"), 0o755)
+	w := newOwnerMac(t, []string{"HOME=" + home, "USERPROFILE=" + home, "AIDE_HOME=" + cliHome, "PATH=/usr/bin:/bin", "SHELL=" + shell}, &localv1.GrantSpec{})
+	env := []string{"AIDE_HOME=" + cliHome}
+	w.loginAgent(env, "desk", &localv1.GrantSpec{})
+	const n = 8
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			b, _ := json.Marshal(map[string]any{"session_id": fmt.Sprintf("conv-%d", i), "hook_event_name": "SessionStart", "source": "startup"})
+			cmd := exec.Command(filepath.Join(w.bin, "aide"), "message", "hook", "claude")
+			cmd.Env = append(append(append(os.Environ(), "CLAUDE_CODE_MESSAGING_SOCKET="), w.cliEnv...), env...)
+			cmd.Stdin = bytes.NewReader(b)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("hook conv-%d: %v %s", i, err, out)
+			}
+		})
+	}
+	wg.Wait()
+	b, err := os.ReadFile(filepath.Join(cliHome, "conversations.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct{ Conversations map[string]time.Time }
+	json.Unmarshal(b, &r)
+	for i := range n {
+		if _, ok := r.Conversations[fmt.Sprintf("conv-%d", i)]; !ok {
+			t.Errorf("conv-%d not reported: %s", i, b)
+		}
 	}
 }

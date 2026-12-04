@@ -193,7 +193,7 @@ func (r *replica) keepLiveness(s *sources) {
 	for {
 		up := r.o.relayUp()
 		r.mu.Lock()
-		r.livenessLocked(s, up, time.Now())
+		r.livenessLocked(s, up, time.Now().Round(0)) // by the wall clock, which goes on while the computer sleeps (工单 #239 O-L07)
 		r.mu.Unlock()
 		looking, arrived := windowLooking()
 		if looking {

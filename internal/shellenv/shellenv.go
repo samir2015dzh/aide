@@ -12,14 +12,18 @@ import (
 	"time"
 )
 
-// timeout bounds the login shell; retryAfter is how long a failed read is
-// kept before the next call reads again.
-const (
-	timeout    = 10 * time.Second
-	retryAfter = time.Minute
-)
+// retryAfter is how long a failed read is kept before the next call reads
+// again.
+const retryAfter = time.Minute
+
+// timeout bounds the login shell (a variable for tests).
+var timeout = 10 * time.Second
 
 var (
+	// reading is held while the login shell runs, mu only while the
+	// state below is read or set: LastProblem, and the login variables
+	// Environ adds, do not wait for the shell (工单 #239 I-02).
+	reading sync.Mutex
 	mu      sync.Mutex
 	path    string
 	login   []string // the login shell's variables but PATH
@@ -35,21 +39,33 @@ var (
 // start for want of processes is no fault of the shell's: it is tried
 // again on the next call.
 func Path() string {
-	mu.Lock()
-	defer mu.Unlock()
-	fresh := refreshAfter == 0 || time.Since(readAt) < refreshAfter
-	if path != "" && fresh && (problem == "" || time.Since(readAt) < retryAfter) {
-		return path
+	if p, ok := kept(); ok {
+		return p
+	}
+	reading.Lock()
+	defer reading.Unlock()
+	if p, ok := kept(); ok {
+		return p // read while this call waited
 	}
 	p, env, why, short := resolve()
 	if short {
 		return p
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	path, problem, readAt = p, why, time.Now()
 	if why == "" {
 		login = env
 	}
 	return path
+}
+
+// kept is the PATH read before, while it may still be used.
+func kept() (string, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	fresh := refreshAfter == 0 || time.Since(readAt) < refreshAfter
+	return path, path != "" && fresh && (problem == "" || time.Since(readAt) < retryAfter)
 }
 
 // LastProblem says why the login shell's PATH could not be read the last

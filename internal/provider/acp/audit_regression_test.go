@@ -4,10 +4,15 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/samir2015dzh/aide/internal/provider"
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
@@ -356,5 +361,137 @@ func TestAuditModelNameAndAsarBounds(t *testing.T) {
 	}
 	if _, err := asarFile(badAsar, "package.json"); err == nil {
 		t.Fatal("expected error for truncated huge-header asar")
+	}
+}
+
+// SetMode does not hold the session's config while it waits for the agent:
+// an agent that reports a tool call before it answers set_mode had its
+// update wait for that config in the reader, the only one to deliver the
+// answer, and the session froze until SetMode timed out (工单 #239 P-02).
+func TestP02SetModeWhileAgentReportsToolCall(t *testing.T) {
+	f := newFixture(t, "FAKE_ACP_MODES=default,plan", "FAKE_ACP_MODE_TOOL=1")
+	s, err := f.p.Start(context.Background(), provider.StartSpec{WorkDir: f.dir, TempDir: t.TempDir(), Prompt: "say hi",
+		Mode: "default", ACPAutoAllow: "once", Env: f.env, Gate: f.gate.gate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	collect(t, s)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.(*session).SetMode(ctx, "plan"); err != nil {
+		t.Fatalf("SetMode: %v", err)
+	}
+	if m := s.(*session).currentMode(); m != "plan" {
+		t.Fatalf("mode after SetMode: %q", m)
+	}
+}
+
+// What the session keeps of each tool call (its input, its output, the
+// gate's decision) is let go once the call finished and the next turn
+// starts: kept for the whole session, a long one with many large outputs
+// grew without bound (工单 #239 P-05).
+func TestP05FinishedToolCallsForgottenNextTurn(t *testing.T) {
+	f := newFixture(t)
+	if err := os.WriteFile(filepath.Join(f.dir, "big.txt"), []byte(strings.Repeat("x", 1<<20)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := f.start("read big.txt\nshell echo hi\nsay done", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s)
+	ss := s.(*session)
+	count := func() int {
+		ss.mu.Lock()
+		defer ss.mu.Unlock()
+		return len(ss.known) + len(ss.calls) + len(ss.callSigs) + len(ss.finished) + len(ss.asked) + len(ss.overran)
+	}
+	if n := count(); n == 0 {
+		t.Fatal("no tool call recorded in the first turn")
+	}
+	if err := s.Send(context.Background(), provider.Input{Text: "say again"}); err != nil {
+		t.Fatal(err)
+	}
+	collect(t, s)
+	if n := count(); n != 0 {
+		t.Fatalf("%d entries kept of the earlier turn's finished tool calls", n)
+	}
+}
+
+// Events of an agent that ended while they were not read yet all reach
+// the reader: once the process ended, an event that did not fit the
+// channel was dropped, and the output not read yet was left in the pipe,
+// closed after the drain (工单 #239, P-L03's kind, found in ACP).
+func TestPL03ACPEventsKeptWhenAgentExitsBeforeRead(t *testing.T) {
+	f := newFixture(t)
+	var prompt strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&prompt, "read f%d.txt\n", i)
+	}
+	prompt.WriteString("crash")
+	s, err := f.start(prompt.String(), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.Done():
+	case <-time.After(30 * time.Second):
+		t.Fatal("the agent did not end")
+	}
+	time.Sleep(3 * time.Second) // the output drained meanwhile
+	var calls int
+	var last provider.Event
+	for e := range s.Events() {
+		if e.Kind == provider.EventToolCall {
+			calls++
+		}
+		last = e
+	}
+	if calls != 200 || last.Kind != provider.EventToolResult || last.CallID != "call-200" {
+		t.Fatalf("%d tool calls, last event %v %s", calls, last.Kind, last.CallID)
+	}
+}
+
+// TestP01ACPStartEndsWithContextWhileWriteStuck (工单 #239, P-01's kind):
+// an agent that answers the handshake and then reads no more is given a
+// first prompt larger than its input holds; Start still ends with its
+// context. The write of the prompt used to keep Start, and so the start of
+// the session, from ending.
+func TestP01ACPStartEndsWithContextWhileWriteStuck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the agent is a shell script")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "agent")
+	script := "#!/bin/sh\nread l\n" +
+		`echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{}}}'` + "\nread l\n" +
+		`echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}'` + "\nexec sleep 1000\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	type result struct {
+		s   provider.Session
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		p := &Provider{Agent: Agent{Name: "fake", Command: "fake"}, Binary: bin}
+		s, err := p.Start(ctx, provider.StartSpec{WorkDir: dir, TempDir: t.TempDir(), Prompt: strings.Repeat("x", 1<<20), Env: os.Environ()})
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err == nil {
+			r.s.Close()
+			t.Fatal("Start succeeded with its context ended")
+		}
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("Start: %v, want the context's error", r.err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Start did not end with its context")
 	}
 }

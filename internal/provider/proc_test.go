@@ -233,7 +233,7 @@ func TestKillTree(t *testing.T) {
 	var line [32]byte
 	n, _ := out.Read(line[:])
 	tool, _ := strconv.Atoi(strings.TrimSpace(string(line[:n])))
-	KillTree(c.Process.Pid)
+	KillTree(c.Process.Pid, ProcStart(c.Process.Pid))
 	time.Sleep(200 * time.Millisecond)
 	if alive(tool) || alive(c.Process.Pid) {
 		syscall.Kill(tool, syscall.SIGKILL)
@@ -251,5 +251,88 @@ func TestKeepOutput(t *testing.T) {
 	s, cut := KeepOutput(big)
 	if !cut || !strings.HasSuffix(s, "ERROR at the end\n") || !strings.HasPrefix(s, "aaa") || !strings.Contains(s, "bytes left out") || len(s) > KeptOutput+64 {
 		t.Errorf("long: %d bytes, cut=%v, ends %q", len(s), cut, s[len(s)-20:])
+	}
+}
+
+// Stop ends an agent that does not read stdin while a line too long for
+// the pipe is being written to it: the stuck write held the lock Stop took
+// first, so neither returned and the agent ran on (工单 #239 P-01).
+func TestP01StopEndsAgentWithWriteStuck(t *testing.T) {
+	procModes(t, func(t *testing.T) {
+		p := startSh(t, "exec /bin/sleep 1000")
+		wrote := make(chan error, 1)
+		go func() { wrote <- p.WriteLine(make([]byte, 4<<20)) }()
+		// The write holds writeMu until the pipe takes all of it, which it
+		// never does here.
+		for deadline := time.Now().Add(10 * time.Second); p.writeMu.TryLock(); {
+			p.writeMu.Unlock()
+			if time.Now().After(deadline) {
+				t.Fatal("the write did not start")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		stopped := make(chan struct{})
+		go func() { p.Stop(200 * time.Millisecond); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(10 * time.Second):
+			syscall.Kill(-p.Pgid(), syscall.SIGKILL)
+			t.Fatal("Stop did not return with a write stuck")
+		}
+		select {
+		case err := <-wrote:
+			if err == nil {
+				t.Fatal("the stuck write reported success")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the stuck write did not return")
+		}
+		waitDone(t, p, time.Second)
+	})
+}
+
+// RunCommand through the spawn helpers (macOS) ends at most drainGrace
+// after the command exited, when something it started holds its output
+// open, as runTo's WaitDelay has it end (工单 #239 P-03).
+func TestP03DrainSpawnedEndsWhileOutputHeldOpen(t *testing.T) {
+	outR, outW, err := spawn.Pipe(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errR, errW, err := spawn.Pipe(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", "echo out; echo err >&2; /bin/sleep 30 &")
+	cmd.Stdout, cmd.Stderr = outW, errW
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // the sleep
+	outW.Close()
+	errW.Close()
+	type result struct {
+		out, errb []byte
+		ws        syscall.WaitStatus
+		reaped    bool
+	}
+	done := make(chan result, 1)
+	start := time.Now()
+	go func() {
+		var r result
+		r.out, r.errb, r.ws = drainSpawned(outR, errR, waitPid(cmd.Process.Pid), func() { r.reaped = true })
+		done <- r
+	}()
+	select {
+	case r := <-done:
+		if string(r.out) != "out\n" || string(r.errb) != "err\n" || !r.reaped || r.ws.ExitStatus() != 0 {
+			t.Fatalf("out %q, err %q, reaped %v, status %v", r.out, r.errb, r.reaped, r.ws)
+		}
+		if took := time.Since(start); took > drainGrace+3*time.Second {
+			t.Fatalf("took %v", took)
+		}
+	case <-time.After(drainGrace + 10*time.Second):
+		t.Fatal("still reading the output of a command that exited")
 	}
 }

@@ -33,6 +33,26 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   await expect(opened).toContainText("没法在 Aide 里直接接着聊");
   await snap(page, "184-open");
 
+  // 工单 #241: it opens at its end; read above, the way back shows, and one click takes it back down. A short window
+  // makes this short conversation longer than what is in sight.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  const scroll = opened.locator(".dsh-scroll");
+  const below = () => scroll.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+  await expect.poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(300);
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect.poll(below).toBeLessThan(80);
+  await expect(opened.locator(".tobottom.on")).toHaveCount(0);
+  const box = (await scroll.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 20);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -200);
+  await expect(opened.locator(".tobottom.on")).toBeVisible();
+  await expect(opened.locator(".tobottom.on")).toHaveText(/回到底部/);
+  await snap(page, "241-agy-away");
+  await opened.locator(".tobottom.on").click();
+  await expect.poll(below).toBeLessThan(80);
+  await expect(opened.locator(".tobottom.on")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // 工单 #186: going on with it in Antigravity's own Remote Control — its dashboard first; the machine's address
   // pasted once, then straight into this conversation. Aide only opens the browser.
   await app.evaluate(({ shell }) => {

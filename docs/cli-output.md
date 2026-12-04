@@ -169,7 +169,7 @@ Common fields: `seq` (number), `ts`, `turn` (number, 0 when not part of a turn),
 |---|---|
 | `status` | `status`, `reason` |
 | `turn_started` | `asker` (the client id whose session start or message began the turn) |
-| `message_received` | `message_id`, `from`, `from_name`, `text`, `in_reply_to`, `delivered` (`turn`, `joined`, `answer`, `queued`) |
+| `message_received` | `message_id`, `from`, `from_name`, `text`, `in_reply_to`, `delivered` (`turn`, `joined`, `answer`, `queued`), `attachments` (as `user_message`'s) |
 | `message_sent` | `message_id`, `to`, `to_name`, `text`, `in_reply_to` (the session's coding agent wrote it) |
 | `workspace_request` | `workspace_request`: a managed workspace's request as it stands after one change ([workspace-requests.md](workspace-requests.md)): `request_id`, `kind`, `status`, `from`, `from_name`, `item`, `version`, `source`, `repo`, `purpose`, `scope`, `rollback`, `note`, `coordinator`, `provisioner`, `message_id` |
 | `user_message` | `text`, `attachments` (each `name`, `media_type`, `size`, `path`, `sha256`, `image`), `from` (`owner`, or an agent's client id; empty when not known), `from_name` (the agent's name; empty for the owner) |

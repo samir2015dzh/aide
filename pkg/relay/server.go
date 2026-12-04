@@ -74,7 +74,21 @@ type Server struct {
 	loginLimit *rateLimiter
 	logins     loginGuard
 	// setupMu: one setup, account change or conversion at a time.
-	setupMu     sync.Mutex
+	setupMu sync.Mutex
+	// grantMu: one change to an agent's grant signed again by the server
+	// at a time, from reading it to keeping it, so that two are not signed
+	// as the same version and one dropped (工单 #239 L-L04). Before revMu.
+	grantMu sync.Mutex
+	// personaMu: one change to the contacts at a time, from reading one to
+	// keeping it, so that a deletion or an edit meanwhile is not undone
+	// (工单 #239 L-L05).
+	personaMu sync.Mutex
+	// boundaryMu: one information boundary published at a time.
+	boundaryMu sync.Mutex
+	// inboxMu: one message taken into an inbox at a time, against its
+	// quota. (The store has one connection: its calls are one at a time
+	// anyway.)
+	inboxMu     sync.Mutex
 	messageHook func(ownerID, inbox string, ring *string)
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)
@@ -85,6 +99,10 @@ type Server struct {
 	// The connections being served: Close ends them, and waits for them
 	// (unregistering one writes to the store) before closing the store.
 	serving sync.WaitGroup
+
+	// admitHook, for tests, runs once admit decided to admit a peer,
+	// before what it was admitted with is kept or it is registered.
+	admitHook func()
 
 	mu      sync.Mutex
 	tenants map[string]*tenant
@@ -104,6 +122,12 @@ type tenant struct {
 	watchers    map[string]map[*updates]struct{} // each machine's WatchUpdates streams
 	revMu       sync.Mutex                       // serializes applyRevocations read-modify-write
 	revocations *identityv1.RevocationList
+	// chainMu serializes accepting a root chain and keeping it.
+	chainMu sync.Mutex
+	// sendMu serializes building the grants and the push targets for the
+	// machines' streams and putting them there: an older list is not put
+	// after a newer one (工单 #239 L-06). After revMu, before s.mu.
+	sendMu sync.Mutex
 	// ownerWatchers are woken when what WatchOwner sends may have changed.
 	ownerWatchers map[chan struct{}]struct{}
 	// inboxWatchers are woken when a message arrives for their inbox.
@@ -131,6 +155,8 @@ type peer struct {
 	heard func() time.Time
 	// expiryTimer closes a ROLE_CLIENT session when its grant expires.
 	expiryTimer *time.Timer
+	// save keeps what it was admitted with (register).
+	save func()
 }
 
 func New(cfg Config) (*Server, error) {
@@ -293,11 +319,15 @@ func (s *Server) tenantFor(ownerID string) (*tenant, error) {
 // acceptRootChain installs a longer root chain for t and tells its machines.
 func (s *Server) acceptRootChain(t *tenant, c *identityv1.RootChain) error {
 	defer s.wakeOwner(t)
+	// From accepting it to keeping it: a shorter one accepted at the same
+	// time is not kept after it (工单 #239 L-L08).
+	t.chainMu.Lock()
 	changed, err := t.trust.AcceptRootChain(c)
-	if err != nil || !changed {
-		return err
+	if err == nil && changed {
+		err = s.store.SetRootChain(t.ownerID, t.trust.RootChain())
 	}
-	if err := s.store.SetRootChain(t.ownerID, t.trust.RootChain()); err != nil {
+	t.chainMu.Unlock()
+	if err != nil || !changed {
 		return err
 	}
 	s.chainChanged(t)
@@ -362,13 +392,18 @@ func (s *Server) Mount(mux *http.ServeMux) {
 // Admission.
 
 func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
+	// Under s.mu, so that Close, which closes stop before it takes s.mu,
+	// waits for every connection counted (工单 #239 L-04).
+	s.mu.Lock()
 	select {
 	case <-s.stop:
+		s.mu.Unlock()
 		http.Error(w, "the relay is closing", http.StatusServiceUnavailable)
 		return
 	default:
 	}
 	s.serving.Add(1)
+	s.mu.Unlock()
 	defer s.serving.Done()
 	inProcess := r.Context().Value(inProcessKey{}) != nil
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"aide.v1"}})
@@ -377,6 +412,17 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	conn := transport.NetConnFromWS(ws)
 	defer conn.Close()
+	// Close ends a connection still being admitted too, and one registered
+	// after it went over the peers (工单 #239 L-04).
+	served := make(chan struct{})
+	defer close(served)
+	go func() {
+		select {
+		case <-s.stop:
+			conn.Close()
+		case <-served:
+		}
+	}()
 	conn.SetDeadline(time.Now().Add(20 * time.Second))
 	nonce := make([]byte, 32)
 	rand.Read(nonce)
@@ -416,7 +462,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	go keepAlive(sess, heard.last, cfg.KeepAliveInterval, quiet)
 	p.sess, p.remote, p.heard = sess, r.RemoteAddr, heard.last
 	p.epoch, p.since, p.inProcess = identity.RandomCode(16), time.Now(), inProcess
-	s.register(p)
+	if err := s.register(p); err != nil {
+		s.log.Info("admitted peer revoked before it was registered", "owner", p.t.ownerID, "role", p.role, "subject", p.subject.ID, "err", err)
+		sess.Close()
+		return
+	}
 	defer s.unregister(p)
 	if p.role == relayv1.Role_ROLE_OWNER {
 		s.mu.Lock()
@@ -576,14 +626,23 @@ func (s *Server) admit(h *relayv1.Hello, nonce []byte) (*peer, error) {
 			// owner's: internal/machine gone.)
 			return nil, errors.New("unknown or removed machine")
 		}
-		if !superseded {
+	}
+	if s.admitHook != nil {
+		s.admitHook()
+	}
+	p := &peer{t: t, role: h.Role, subject: sub, signer: h.Credentials.GetDeviceCert().GetSignerKeyId(), deviceCert: h.Credentials.GetDeviceCert()}
+	// What it was admitted with is kept once it is registered, not
+	// revoked meanwhile (工单 #239 L-01): a removed machine's cert is not
+	// written back after the removal deleted it.
+	p.save = func() {
+		if sub.Kind == identity.SubjectMachine && !superseded {
 			s.store.PutMachineCert(t.ownerID, sub.ID, h.Credentials.GetMachineCert())
 		}
+		if sub.Kind == identity.SubjectClient && !superseded {
+			s.store.PutGrant(t.ownerID, sub.Grant, h.Credentials.GetGrant())
+		}
 	}
-	if sub.Kind == identity.SubjectClient && !superseded {
-		s.store.PutGrant(t.ownerID, sub.Grant, h.Credentials.GetGrant())
-	}
-	return &peer{t: t, role: h.Role, subject: sub, signer: h.Credentials.GetDeviceCert().GetSignerKeyId(), deviceCert: h.Credentials.GetDeviceCert()}, nil
+	return p, nil
 }
 
 func (s *Server) supersedingCredential(t *tenant, h *relayv1.Hello) (*identity.Subject, error) {
@@ -662,9 +721,21 @@ func isRevoked(r *identityv1.RevocationList, sub *identity.Subject) error {
 	return nil
 }
 
-func (s *Server) register(p *peer) {
+// register adds an admitted peer to its tenant, unless it was revoked or
+// its device removed from the root chain since admit checked it: the
+// revocation's kicks, and the chain's, went over the peers before it was
+// one of them (工单 #239 L-01). Under revMu, so that what it was admitted
+// with is kept before a revocation running meanwhile deletes it, or not
+// at all.
+func (s *Server) register(p *peer) error {
 	t := p.t
+	t.revMu.Lock()
+	defer t.revMu.Unlock()
 	s.mu.Lock()
+	if err := stillAllowed(p); err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	t.peers[p] = struct{}{}
 	var old *peer
 	if p.role == relayv1.Role_ROLE_MACHINE {
@@ -688,11 +759,33 @@ func (s *Server) register(p *peer) {
 	t.lastSeen[p.subject.ID] = time.Now()
 	s.wakeOwnerLocked(t)
 	s.mu.Unlock()
+	if p.save != nil {
+		p.save()
+	}
 	if old != nil {
 		old.sess.Close()
 	}
 	s.store.LogConnection(t.ownerID, int(p.role), p.subject.ID, p.remote, "connect")
 	s.log.Info("peer connected", "owner", t.ownerID, "role", p.role, "subject", p.subject.ID, "remote", p.remote)
+	return nil
+}
+
+// stillAllowed is why p may no longer be registered, if it may not: it
+// was revoked, or it is an owner device whose signer left the root chain
+// (chainChanged). Under s.mu, as their kicks.
+func stillAllowed(p *peer) error {
+	if err := isRevoked(p.t.revocations, p.subject); err != nil {
+		return err
+	}
+	if p.role == relayv1.Role_ROLE_OWNER {
+		for _, rk := range p.t.trust.Root().GetRootKeys() {
+			if pub, err := identity.ParsePublicKey(rk.PublicKey); err == nil && identity.KeyID(pub) == p.signer {
+				return nil
+			}
+		}
+		return errors.New("this device was removed")
+	}
+	return nil
 }
 
 func (s *Server) unregister(p *peer) {
@@ -925,6 +1018,13 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 	s.mu.Lock()
 	cur := proto.Clone(t.revocations).(*identityv1.RevocationList)
 	s.mu.Unlock()
+	// With what another process wrote to the store meanwhile (aide-relay
+	// password, on the same relay.db), not over it (工单 #239 L-03).
+	stored, err := s.store.Revocations(t.ownerID)
+	if err != nil {
+		return err
+	}
+	MergeRevocations(cur, stored)
 	merge(cur)
 	if err := s.store.SetRevocations(t.ownerID, cur); err != nil {
 		return err
@@ -951,6 +1051,10 @@ func (s *Server) applyRevocations(t *tenant, in *identityv1.RevocationList) erro
 	s.dropInboxes(t, gone, in.RevokedMachineIds)
 	s.mu.Lock()
 	t.revocations = cur
+	// Their names go with their certs, free for others (工单 #239 L-05).
+	for _, id := range in.RevokedMachineIds {
+		delete(t.reported, id)
+	}
 	var kick []*peer
 	for p := range t.peers {
 		if err := isRevoked(cur, p.subject); err != nil {
@@ -1158,6 +1262,8 @@ func (s *Server) machineGrants(t *tenant, machineID string) *relayv1.MachineGran
 // pushGrants sends each of the owner's connected machines the grants that
 // cover it, after one was published or revoked.
 func (s *Server) pushGrants(t *tenant) {
+	t.sendMu.Lock()
+	defer t.sendMu.Unlock()
 	s.mu.Lock()
 	var ids []string
 	for id, set := range t.watchers {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/samir2015dzh/aide/internal/localipc"
@@ -26,8 +27,26 @@ func (n *Machine) serveLocal(ctx context.Context) {
 	if path == "" {
 		return
 	}
+	// The door before at path, in this process (the owner's machine
+	// stopped and started), removes its socket as it closes, after Run
+	// returned: this one opens once that is done, or its socket would go
+	// (工单 #239 I-L11).
+	closed := make(chan struct{})
+	for {
+		before, open := localDoors.LoadOrStore(path, closed)
+		if !open {
+			break
+		}
+		select {
+		case <-before.(chan struct{}):
+		case <-ctx.Done():
+			return
+		}
+	}
 	ln, err := localipc.Listen(path)
 	if err != nil {
+		localDoors.CompareAndDelete(path, closed)
+		close(closed)
 		n.log.Warn("local endpoint", "err", err)
 		return
 	}
@@ -35,6 +54,8 @@ func (n *Machine) serveLocal(ctx context.Context) {
 		<-ctx.Done()
 		ln.Close()
 		os.Remove(path)
+		localDoors.CompareAndDelete(path, closed)
+		close(closed)
 	}()
 	for {
 		conn, err := ln.Accept()
@@ -44,6 +65,10 @@ func (n *Machine) serveLocal(ctx context.Context) {
 		go n.serveTunnel(ctx, conn, "from this computer, not through the relay", false)
 	}
 }
+
+// localDoors are the local doors of this process by path, each until its
+// socket is removed: a channel closed then.
+var localDoors sync.Map
 
 // serveDirect listens for direct E2E TCP connections from the owner's devices
 // (LAN IPv4 / public IPv6) so owner signaling bypasses the relay when

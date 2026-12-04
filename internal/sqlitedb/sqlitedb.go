@@ -162,7 +162,10 @@ func StartCheckpointer(path string, writer *sql.DB, interval time.Duration, obse
 	if _, err := writer.Exec(fmt.Sprintf("PRAGMA journal_size_limit=%d", walLimit)); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", fileURI(path, "_pragma=busy_timeout(5000)"))
+	// RESTART holds the writer's lock while it waits for readers, for as
+	// long as its busy_timeout, twice: well within the writer's own 5 s,
+	// or a write meanwhile fails with SQLITE_BUSY (工单 #239 I-L09).
+	db, err := sql.Open("sqlite", fileURI(path, "_pragma=busy_timeout(1000)"))
 	if err != nil {
 		return nil, err
 	}

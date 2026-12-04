@@ -203,6 +203,9 @@ func (n *Machine) setAgentDefaults(d *identityv1.AgentDefaults) error {
 		}
 	}
 	d = &identityv1.AgentDefaults{Agent: d.Agent, Model: d.Model, Effort: d.Effort, Speed: d.Speed, Mode: d.Mode, Project: d.Project}
+	// Kept and held in one go: another write between the two would leave one kept that is not held (工单 #239 R-L05).
+	n.defaultsMu.Lock()
+	defer n.defaultsMu.Unlock()
 	if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
 		return err
 	}
@@ -227,6 +230,8 @@ func (n *Machine) adoptDefaultProject(project string, agents []string) {
 	if len(agents) == 0 {
 		agents = slices.Collect(maps.Keys(n.providers()))
 	}
+	n.defaultsMu.Lock() // with setAgentDefaults (工单 #239 R-L05)
+	defer n.defaultsMu.Unlock()
 	n.mu.Lock()
 	var changed []*identityv1.AgentDefaults
 	for _, a := range agents {
@@ -253,6 +258,8 @@ func (n *Machine) adoptDefaultProject(project string, agents []string) {
 // forgetDefaultProject clears project as every agent's default workspace,
 // once it is removed.
 func (n *Machine) forgetDefaultProject(project string) {
+	n.defaultsMu.Lock() // with setAgentDefaults (工单 #239 R-L05)
+	defer n.defaultsMu.Unlock()
 	n.mu.Lock()
 	var changed []*identityv1.AgentDefaults
 	for a, d := range n.defaults {
@@ -277,6 +284,8 @@ func (n *Machine) pruneDefaultProject(project string, agents []string) {
 	if len(agents) == 0 {
 		return
 	}
+	n.defaultsMu.Lock() // with setAgentDefaults (工单 #239 R-L05)
+	defer n.defaultsMu.Unlock()
 	n.mu.Lock()
 	var changed []*identityv1.AgentDefaults
 	for a, d := range n.defaults {

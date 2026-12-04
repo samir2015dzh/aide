@@ -83,13 +83,31 @@ func openLogFile(dataDir string) {
 	dir := filepath.Join(dataDir, "logs")
 	os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, "aided.log")
-	if st, err := os.Stat(path); err == nil && st.Size() > 20<<20 {
-		os.Rename(path, path+".1")
+	// launchd's job (service.Install) has stdout and stderr in this file
+	// already: a line goes to it once, not twice, and once it is rotated
+	// they move to the new file rather than grow the one moved aside
+	// (工单 #239 I-06).
+	var std []*os.File
+	st, err := os.Stat(path)
+	if err == nil {
+		for _, s := range []*os.File{os.Stderr, os.Stdout} {
+			if sst, err := s.Stat(); err == nil && os.SameFile(st, sst) {
+				std = append(std, s)
+			}
+		}
+		if st.Size() > 20<<20 {
+			os.Rename(path, path+".1")
+		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err == nil {
-		logOut = io.MultiWriter(os.Stderr, f)
+	if err != nil {
+		return
 	}
+	if slices.Contains(std, os.Stderr) && redirect(f, std) == nil {
+		f.Close()
+		return
+	}
+	logOut = io.MultiWriter(os.Stderr, f)
 }
 
 // logHint is how to read the log in this system's terminal: following it,

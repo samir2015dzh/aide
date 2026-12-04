@@ -878,6 +878,8 @@ message StartMachineAgentLoginRequest {
   string code = 4;
   // The account to sign in to (StartAgentLoginRequest.account).
   string account = 5;
+  // Sign out first, then in afresh (StartAgentLoginRequest.relogin).
+  bool relogin = 6;
 }
 
 message ChangeMachineAgentAccountRequest {

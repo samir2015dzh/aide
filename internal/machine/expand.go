@@ -43,6 +43,9 @@ var (
 // expandPrompt expands text for p: the macro it starts with, and the
 // sessions it references, which p must be able to read.
 func (s *Sessions) expandPrompt(p *Principal, text string) (string, error) {
+	if p.literal {
+		return text, nil
+	}
 	trimmed := strings.TrimLeft(text, " \t\r\n")
 	if m := macroRE.FindStringSubmatch(trimmed); m != nil {
 		body, ok := macros[m[1]]

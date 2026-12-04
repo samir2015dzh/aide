@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Archiving in the Claude desktop app (工单 #67): a session Aide runs is
@@ -77,8 +78,14 @@ func setRecordArchived(path string, archived bool) error {
 	return writeWhole(path, r)
 }
 
+// indexMu orders the changes of archived-sessions.idx files: each reads the
+// file and writes it whole (工单 #239 P-L04).
+var indexMu sync.Mutex
+
 // setIndexArchived puts id in the folder's archived-sessions.idx, or takes it out.
 func setIndexArchived(dir, id string, archived bool) error {
+	indexMu.Lock()
+	defer indexMu.Unlock()
 	path := filepath.Join(dir, "archived-sessions.idx")
 	idx := map[string]any{"v": 1, "archived": []any{}}
 	if b, err := os.ReadFile(path); err == nil {

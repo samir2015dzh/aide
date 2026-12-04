@@ -1,6 +1,10 @@
 package flock
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+	"time"
+)
 
 // One data directory, one daemon: a second lock fails until the first is
 // released.
@@ -19,4 +23,28 @@ func TestAcquire(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Release()
+}
+
+// Wait waits for the lock's holder (工单 #239 I-03).
+func TestWait(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "x.lock")
+	l, err := Wait(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan *Lock)
+	go func() {
+		l, err := Wait(path)
+		if err != nil {
+			t.Error(err)
+		}
+		got <- l
+	}()
+	select {
+	case <-got:
+		t.Fatal("locked twice")
+	case <-time.After(100 * time.Millisecond):
+	}
+	l.Release()
+	(<-got).Release()
 }

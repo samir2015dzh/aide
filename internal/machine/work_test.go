@@ -244,6 +244,11 @@ func TestRebuildWork(t *testing.T) {
 	}
 	today := time.Now().UTC().Format(time.DateOnly)
 	live := countWork(t, h.n.st, "UTC", today, 1, true)
+	// rebuildWork runs as the store opens, before anything writes: so here
+	// too, with the Janitor stopped and the writer done (it raced the
+	// writer's own count otherwise).
+	h.stop()
+	h.s.w.sync(writeOp{})
 	store := h.n.st.workStore
 	if err := h.n.st.rebuildWork(); err != nil {
 		t.Fatal(err)

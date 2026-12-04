@@ -51,6 +51,12 @@ func (r *sessionRow) questionTimeout() time.Duration {
 func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 	now := time.Now()
 	l.mu.Lock()
+	if l.sess != ps || !turnActive(l.row.Status) || l.finishing {
+		// Of a process or turn that ended since its event was read: it
+		// pauses nothing (工单 #239 S-L05).
+		l.mu.Unlock()
+		return
+	}
 	l.questionSeq++
 	q := &sessionv1.Question{QuestionId: fmt.Sprintf("q_%d_%d", l.turn, l.questionSeq), Turn: l.turn, AskedAt: timestamppb.New(now)}
 	for _, it := range pq.Items {
@@ -79,7 +85,10 @@ func (s *Sessions) ask(l *live, ps provider.Session, pq *provider.Question) {
 		return
 	}
 	l.mu.Lock()
-	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	changed := false
+	if !w.resolved { // not answered, nor gone with its turn, meanwhile (工单 #239 S-L05)
+		changed = s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT)
+	}
 	l.mu.Unlock()
 	if changed {
 		s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT, "waiting for an answer")
@@ -96,6 +105,22 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 		return false
 	}
 	w.resolved = true
+	// The wait does not count against the turn's time or liveness: the
+	// time any question waited, once however many waited together (工单
+	// #239 S-L11).
+	from := w.since
+	for _, x := range l.questions {
+		if x.since.Before(from) {
+			from = x.since
+		}
+	}
+	if from.Before(l.waitedTo) {
+		from = l.waitedTo
+	}
+	if now.After(from) {
+		l.turnStarted = l.turnStarted.Add(now.Sub(from))
+		l.waitedTo = now
+	}
 	for i, x := range l.questions {
 		if x == w {
 			l.questions = append(l.questions[:i], l.questions[i+1:]...)
@@ -106,8 +131,6 @@ func (s *Sessions) reply(l *live, w *question, r provider.Reply, res sessionv1.Q
 	if len(l.questions) > 0 {
 		l.row.Progress.PendingQuestion = l.questions[0].q
 	}
-	// The wait does not count against the turn's time or liveness.
-	l.turnStarted = l.turnStarted.Add(now.Sub(w.since))
 	l.lastProgress = now
 	var changed bool
 	if len(l.questions) == 0 && l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT {

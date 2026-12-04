@@ -167,19 +167,45 @@ func (t *tracked) stop() int {
 	return killed
 }
 
+// ProcStart is when pid started, as the process table says (its clock:
+// compare it only with another ProcStart); 0 when it cannot be told (no
+// such process of this user, or a system without a table here). Stored
+// with an agent's process group, it lets KillTree tell that agent from a
+// process that has its number since (工单 #239 S-01).
+func ProcStart(pid int) int64 {
+	if pid <= 1 {
+		return 0
+	}
+	for _, p := range listProcs() {
+		if p.pid == pid {
+			return p.start
+		}
+	}
+	return 0
+}
+
 // KillTree kills a process group left by a previous daemon and every
 // descendant of its leader, wherever they moved (used at recovery, when
-// the old agent may still be running).
-func KillTree(pgid int) {
+// the old agent may still be running). start is the leader's ProcStart
+// when it was started: a leader alive now that started at another time
+// (or cannot be told) is another process that got the number since, and
+// nothing is killed (工单 #239 S-01). With the leader gone, what is left
+// of its group is killed: a number cannot be given to a new process while
+// a group of that number lives.
+func KillTree(pgid int, start int64) {
 	if pgid <= 1 {
 		return
 	}
 	t := &tracked{root: procInfo{pid: pgid}, known: map[int]int64{}}
 	procs := listProcs()
+	leader := false
 	for _, p := range procs {
 		if p.pid == pgid {
-			t.root = p
+			t.root, leader = p, true
 		}
+	}
+	if leader && (start == 0 || t.root.start != start) || !leader && syscall.Kill(pgid, 0) != syscall.ESRCH {
+		return
 	}
 	t.update(procs)
 	KillGroup(pgid)

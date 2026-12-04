@@ -42,6 +42,8 @@ import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
+import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
+import { AT_END, AWAY, sentAnew } from "./followEndLogic";
 import { rememberSent, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { freshModels } from "../agents";
@@ -155,6 +157,16 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   };
 
   const outbox = useSessionOutbox(s.sessionId);
+  // The person's own message, sent from here: back to the end with it, however far up they were (所有者裁定
+  // 2026-12-04, 工单 #241). Only one new since this conversation opened; another conversation's are not.
+  const queued = useRef<{ id: string; ids: ReadonlySet<string> } | null>(null);
+  const [sent, setSent] = useState(0);
+  useEffect(() => {
+    const ids = outbox.map((it) => it.id);
+    const was = queued.current?.id === s.sessionId ? queued.current.ids : null;
+    queued.current = { id: s.sessionId, ids: new Set(ids) };
+    if (sentAnew(was, ids)) setSent((n) => n + 1);
+  }, [s.sessionId, outbox]);
   const machineConnected = Boolean(st.machines.find((m) => m.machineId === s.machineId)?.online);
   useEffect(() => {
     desktopOutbox().reconcile(s.sessionId, events);
@@ -207,6 +219,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         initial={rowHeights}
         label={t("chat.log")}
         follow={s.status}
+        sent={sent}
         top={checklist ? <StageChecklistBar key={s.sessionId} checklist={checklist} /> : undefined}
         jump={jumpTarget}
         unread={unread ? <Unread s={s} /> : undefined}
@@ -273,10 +286,11 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
  * A conversation's frame, as a session's page has it: its rows, newest
  * at the bottom, only those near what is in sight drawn (useVirtualRows, docs/desktop-performance.md §7), between
  * `head` and `foot`; `unread` in their place while there is nothing to show. It opens at its end and stays there as
- * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down.
+ * it grows (or `follow` changes) unless the person scrolled up; scrolled well up, a button takes them back down,
+ * counting the messages that came in meanwhile (工单 #241).
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, sent = 0, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -285,14 +299,15 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   head?: ReactNode;
   foot?: ReactNode;
   unread?: ReactNode;
-  control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; toEnd: () => void }) => ReactNode;
+  control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; unread: number; toEnd: () => void }) => ReactNode;
   /** When true, the live jump-to-bottom button merges into the live control dock instead of stacking a second pill. */
   mergeJump?: boolean;
   dock?: (onHeight: (h: number) => void) => ReactNode;
   follow?: unknown;
+  /** Bumped when the person sends a message from here: back to the end, following again. */
+  sent?: number;
   jump?: { key: string; nonce: number };
 }) {
-  const { t } = useTranslation("session");
   const live = control !== undefined;
   const scroll = useRef<HTMLDivElement>(null);
   // The scroller and the list as elements too, for the window (useVirtualRows): set once, by refs that do not change.
@@ -309,23 +324,34 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   const virtual = useVirtualRows({ scroller, list, rows, initial });
 
   // Follow the conversation: open at its end, and stay there as it grows unless the person scrolled up;
-  // scrolled well up, a button takes them back down.
+  // scrolled well up, a button takes them back down, counting what came in meanwhile (工单 #241).
   const atEnd = useRef(true);
   const lastTop = useRef(0);
+  // On the way back down (the button): still following, and the glide is not cut short by following the end.
+  const gliding = useRef(false);
   // When the person last acted on the conversation itself. A held pointer (the scrollbar) counts until it lets go.
   const touched = useRef(-Infinity);
   const touch = () => {
     touched.current = performance.now();
+    gliding.current = false;
   };
   const hold = () => {
     touched.current = Infinity;
+    gliding.current = false;
     window.addEventListener("pointerup", touch, { once: true });
     window.addEventListener("pointercancel", touch, { once: true });
   };
   const [away, setAway] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const unreadCount = useUnread(rows, following);
+  /** To the end, as the conversation grows while the person is at it: at once, or mid-glide, on to the new end. */
+  const stick = (el: HTMLElement) => {
+    if (gliding.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    else el.scrollTop = el.scrollHeight;
+  };
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+    if (el && atEnd.current) stick(el);
     if (el) lastTop.current = el.scrollTop;
   }, [rows, bottom, follow]);
 
@@ -378,7 +404,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     const observer = new ResizeObserver(() => {
       // Following the end needs no frame of its own: this runs before the frame it resized is painted.
       if (atEnd.current) {
-        el.scrollTop = el.scrollHeight;
+        stick(el);
         lastTop.current = el.scrollTop;
         return;
       }
@@ -393,8 +419,16 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       });
     });
     observer.observe(body);
+    // A glide cut short (the conversation grew under it) ends where it was meant to.
+    const ended = () => {
+      if (!gliding.current) return;
+      gliding.current = false;
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    };
+    el.addEventListener("scrollend", ended);
     return () => {
       observer.disconnect();
+      el.removeEventListener("scrollend", ended);
       cancelAnimationFrame(frame);
     };
   }, [empty]);
@@ -404,19 +438,33 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
     // Only the person going up leaves the end. Rows settle their heights after the scroll that followed them,
     // which moves the position with no one touching anything: that goes back to the end.
-    if (below < 80) atEnd.current = true;
-    else if (el.scrollTop < lastTop.current && performance.now() - touched.current < 1000) atEnd.current = false;
+    // On the way back down (the button), it is following already: the glide goes on.
+    if (below < AT_END) {
+      atEnd.current = true;
+      gliding.current = false;
+    } else if (gliding.current) {
+      // Gliding down.
+    } else if (el.scrollTop < lastTop.current && performance.now() - touched.current < 1000) atEnd.current = false;
     else if (atEnd.current) el.scrollTop = el.scrollHeight;
     lastTop.current = el.scrollTop;
-    setAway(!atEnd.current && below > 240);
+    setFollowing(atEnd.current);
+    setAway(!atEnd.current && el.scrollHeight - el.scrollTop - el.clientHeight > AWAY);
     rememberAnchor();
   };
   const toEnd = () => {
     const el = scroll.current;
     if (!el) return;
     atEnd.current = true;
-    el.scrollTo({ top: el.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    gliding.current = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setFollowing(true);
+    setAway(false);
+    glideToEnd(el);
+    lastTop.current = el.scrollTop;
   };
+
+  useEffect(() => {
+    if (sent > 0) toEnd();
+  }, [sent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving a conversation read far back: what it held goes back once the next page settles (memory.ts).
   const held = useRef(0);
@@ -444,22 +492,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
           {foot}
         </div>}
       </div>
-      {!mergeJump && (
-        <button
-          className={`tobottom ${away ? "on" : ""} ${live ? "live" : ""}`}
-          style={{ "--dock": `${bottom}px` } as CSSProperties}
-          aria-label={t("chat.toBottom")}
-          title={t("chat.toBottom")}
-          tabIndex={away ? 0 : -1}
-          aria-hidden={!away}
-          onClick={toEnd}
-        >
-          {live && <i className="tobottom-dot" aria-hidden="true" />}
-          <span>{t(live ? "chat.toBottomLive" : "chat.toBottom")}</span>
-          <Icon name="arrowDown" className="sm" />
-        </button>
-      )}
-      {control?.(setCtlHeight, dock ? dockHeight : 0, { away, toEnd })}
+      {!mergeJump && <ToBottomButton on={away} unread={unreadCount} live={live} onClick={toEnd} style={{ "--dock": `${bottom}px` } as CSSProperties} />}
+      {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
     </>
   );
@@ -697,6 +731,7 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
             {it.delivered === "queued" && <span className="msg-note">{t("chat.messageQueued")}</span>}
           </div>
           <div className="msg-body sel-text"><Markdown text={it.text} /></div>
+          {!!it.attachments?.length && <SentFiles files={it.attachments} />}
         </div>
       );
     case "workspaceRequest": {
@@ -1348,7 +1383,7 @@ function ControlArea({
   events: SessionEvent[];
   onHeight: (h: number) => void;
   lift: number;
-  jumpToEnd?: { away: boolean; toEnd: () => void };
+  jumpToEnd?: { away: boolean; unread: number; toEnd: () => void };
 }) {
   const { t } = useTranslation("session");
   const st = useStore();
@@ -1360,17 +1395,7 @@ function ControlArea({
       {showMergedJump && (
         <>
           <span className="ctl-sep" />
-          <button
-            type="button"
-            className="tobottom on live in-dock"
-            aria-label={t("chat.toBottom")}
-            title={t("chat.toBottom")}
-            onClick={jumpToEnd!.toEnd}
-          >
-            <i className="tobottom-dot" aria-hidden="true" />
-            <span>{t("chat.toBottomLive")}</span>
-            <Icon name="arrowDown" className="sm" />
-          </button>
+          <ToBottomButton on live inDock unread={jumpToEnd!.unread} onClick={jumpToEnd!.toEnd} />
         </>
       )}
       <span className="ctl-sep" />
@@ -1558,6 +1583,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
         placeholder={t("composer.label", { agent })}
         state={state}
         attach={attach}
+        images={a?.capabilities?.images ?? true}
         commands={sessionCommands(st, s, setText)}
         why={
           permission.above
