@@ -448,6 +448,9 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 	} else if auto {
 		l.row.meta.ColdMissTripped = true
 	}
+	if auto { // asked for by nobody: the agent at work between turns (工单 #243)
+		l.noteOffTurnLocked(now, provider.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CostUSD: costUSD})
+	}
 	l.idleSince = now
 	meta := l.row.meta
 	row := snapshotRow(l.row)

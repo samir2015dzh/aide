@@ -135,9 +135,6 @@
   "silentBurn": {
     "title": "后台静默消耗预警 · {{title}}",
     "safetyTitle": "安全守护升级预警 · {{title}}",
-    "detail": "{{agent}} · 已跑 {{turns}} 轮 · {{tokens}} token · 自 {{since}} 起无人值守",
-    "detailPlain": "{{agent}} · 已跑 {{turns}} 轮 · {{tokens}} token",
-    "cost": " · ~${{cost}}",
     "stopNow": "立即停止",
     "stopped": "已停止「{{title}}」"
   }

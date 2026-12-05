@@ -10,6 +10,7 @@ import {
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
+import { BulkActions } from "./BulkActions";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { Icon } from "./icons";
@@ -142,6 +143,10 @@ export function TaskColumn() {
           <Icon name="plus" />
         </button>
         <ListViewMenu />
+      </div>
+      {/* 工单 #242: what finished, of every session listed (archived ones are not). */}
+      <div className="side-bulk">
+        <BulkActions sessions={st.sessions} />
       </div>
       <Sessions now={now} />
     </aside>

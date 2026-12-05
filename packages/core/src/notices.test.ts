@@ -3,8 +3,9 @@ import { MachineSchema } from "@aide/proto/local";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { DiffStatSchema, FailureKind, FailureSchema, SessionSchema, SessionSeenSchema, SessionStatus } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { filterNotices, noticeDiff, noticeSnapshot, noticeSnapshots, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, silentBurnsOf, type NoticeItem } from "./notices";
+import { filterNotices, noticeDiff, noticeSnapshot, noticeSnapshots, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, silentBurnsOf, silentBurnText, type NoticeItem } from "./notices";
 import { RoomSchema } from "@aide/proto/machine";
+import { i18n } from "./i18n";
 import { ask, at, progressOf, session } from "./testing";
 
 const grant = () => "Grok Bot";
@@ -175,5 +176,46 @@ describe("rooms and quiet bots (工单 #69, #70)", () => {
     expect(first[0].title).toContain("Antigravity");
     expect(first[0].body).toContain("Refactor parser");
     expect(silentBurnNotices([m], new Set([first[0].key]))).toEqual([]);
+  });
+
+  test("a silent burn says what uses quota, its evidence, and the finished turns' use apart (#243)", async () => {
+    await i18n.changeLanguage("zh-CN");
+    try {
+      const now = new Date("2026-12-05T12:00:00Z");
+      const bg = create(MachineSchema, {
+        machineId: "m1",
+        status: {
+          silentBurns: [
+            {
+              sessionId: "s_bg",
+              title: "润色",
+              agent: "antigravity",
+              kind: "background_activity",
+              lastActivityAt: { seconds: BigInt(Math.trunc(now.getTime() / 1000) - 180), nanos: 0 },
+              wakes: 2,
+              burnedInputTokens: 2_000n,
+              turnInputTokens: 60_000n,
+              turnOutputTokens: 9_000n,
+              turnCostUsd: 0.21,
+              agentProcess: true,
+              detail: "agent went on by itself between turns 2 time(s)",
+            },
+          ],
+        },
+      });
+      const said = silentBurnText(silentBurnsOf([bg])[0].alert, now);
+      expect(said.what).toContain("2 次");
+      expect(said.evidence).toContain("最近一次活动 3 分钟前");
+      expect(said.evidence).toContain("回合外增量 2K token");
+      expect(said.turnUse).toContain("已完成回合用量 69K token");
+      expect(said.turnUse).toContain("不是后台消耗");
+      expect(said.process).not.toBe("");
+      expect(`${said.what}${said.evidence}`).not.toContain("consuming quota");
+      const body = silentBurnNotices([bg], new Set())[0].body;
+      expect(body).toContain("「润色」");
+      expect(body).not.toContain("69K");
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });

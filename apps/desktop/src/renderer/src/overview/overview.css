@@ -28,6 +28,7 @@
 .ov-warn .ic{flex:none}
 .arow .at code{font-size:12px}
 .arow .ai.r{background:var(--red-bg);color:var(--red-t)}
+.arow .ai.g{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 .arow .at span.wrap{white-space:normal;line-height:1.5}
 
 /* 链路拓扑（浅色：Fluent 琉璃星枢舞台 · 深色：暗曜精密遥测视窗；保留 G3 副官星原貌与对比度令牌） */
@@ -307,4 +308,6 @@
 .u-burn-row{flex-wrap:wrap}
 .u-burn-t{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}
 .u-burn-t span{color:var(--l2);font-size:12px}
+.u-burn-t .u-burn-turns{color:var(--l3)}
+.u-burn-row.stopped{border-left-color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--win2));color:var(--l1)}
 

@@ -378,6 +378,17 @@ type live struct {
 	unattendedInTokens  uint64
 	unattendedOutTokens uint64
 	unattendedCostUSD   float64
+	// What the agent did by itself between turns (工单 #243): woke up and
+	// went on, or was warmed automatically. offTurnAt is the last of it,
+	// offTurnSince the first since it was last acknowledged (or the
+	// last episode went quiet), offTurnWakes how many times, and the
+	// usage what is known of it (a warm-up's; a wake reports none).
+	offTurnAt    time.Time
+	offTurnSince time.Time
+	offTurnWakes uint32
+	offTurnIn    uint64
+	offTurnOut   uint64
+	offTurnCost  float64
 }
 
 // continuityNotice tells an agent starting a fresh provider session in an
@@ -1581,13 +1592,54 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived", id)
 	}
 	s.interrupt(l, "interrupted by "+p.ID())
+	detail := ""
+	if s.releaseIdle(l) {
+		detail = "idle agent process let go"
+	}
 	if s.burnAck != nil {
 		s.burnAck(id)
 	}
-	s.audit.Log(AuditRecord{Kind: "session.interrupt", Subject: p.ID(), Session: id, Decision: "allow"})
+	s.audit.Log(AuditRecord{Kind: "session.interrupt", Subject: p.ID(), Session: id, Decision: "allow", Detail: detail})
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// releaseIdle stops what an idle session's agent does by itself (工单 #243's
+// 立即停止): its process is let go, as the janitor lets an idle one go,
+// with any background task of its; a warm-up in progress is interrupted,
+// and no more are made before the next turn. The next message resumes the
+// conversation. true: a process was let go.
+func (s *Sessions) releaseIdle(l *live) bool {
+	l.mu.Lock()
+	st := l.row.Status
+	if st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+		l.mu.Unlock()
+		return false
+	}
+	if !l.row.metaLoaded {
+		l.row.meta = s.loadSessionMeta(l.id)
+		l.row.metaLoaded = true
+	}
+	l.row.meta.AutoWarmupsThisTurn = maxAutoWarmupsPerTurn
+	ps := l.sess
+	if l.warming {
+		l.mu.Unlock()
+		if ps != nil {
+			_ = ps.Interrupt(context.Background())
+		}
+		return false
+	}
+	if ps == nil {
+		l.mu.Unlock()
+		return false
+	}
+	l.sess, l.row.Pgid = nil, 0
+	l.mu.Unlock()
+	s.log.Info("idle agent process let go on request", "session", l.id, "pid", ps.Pgid())
+	s.storeQuietly(l)
+	go ps.Close()
+	return true
 }
 
 func (s *Sessions) dropQueuedMessages(id string, msgs ...message) {
@@ -2318,6 +2370,9 @@ func seenNow(r *sessionRow, req *sessionv1.MarkSessionSeenRequest) (*sessionv1.S
 		if q != "" {
 			seen.QuestionId, seen.QuestionPresent = q, true
 		}
+	} else if req.Read && r.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && r.Progress.GetLastFailure() == nil {
+		// Read from a list (工单 #242): what finished well, and that alone.
+		seen.Turns = max(seen.Turns, r.Progress.GetTurnCount())
 	}
 	if q != "" && req.QuestionId == q {
 		if seen.QuestionId != q {
@@ -3051,6 +3106,13 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	// a process the session has let go (its end, as that process went).
 	if stale && !(e.Kind == provider.EventToolResult && e.Background) {
 		return
+	}
+	if wc == nil && offTurnOutput(e) {
+		l.mu.Lock()
+		if !turnActive(l.row.Status) && l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_QUEUED && l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_PREPARING {
+			l.noteOffTurnLocked(time.Now(), provider.Usage{})
+		}
+		l.mu.Unlock()
 	}
 	if wc != nil && e.Kind != provider.EventRef {
 		var fmsg string

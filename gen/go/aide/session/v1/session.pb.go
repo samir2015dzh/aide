@@ -5661,7 +5661,12 @@ type MarkSessionSeenRequest struct {
 	// notification); ignored unless it is the pending one.
 	QuestionId string `protobuf:"bytes,3,opt,name=question_id,json=questionId,proto3" json:"question_id,omitempty"`
 	// The owner was at the caller while question_id waited.
-	Present       bool `protobuf:"varint,4,opt,name=present,proto3" json:"present,omitempty"`
+	Present bool `protobuf:"varint,4,opt,name=present,proto3" json:"present,omitempty"`
+	// Marked read from a list, not opened (工单 #242's 全部标为已读): the
+	// finished turns of an idle session that finished well are seen; a
+	// pending question, a failure and a background-use alert are not
+	// touched. Ignored for any other session.
+	Read          bool `protobuf:"varint,5,opt,name=read,proto3" json:"read,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5720,6 +5725,13 @@ func (x *MarkSessionSeenRequest) GetQuestionId() string {
 func (x *MarkSessionSeenRequest) GetPresent() bool {
 	if x != nil {
 		return x.Present
+	}
+	return false
+}
+
+func (x *MarkSessionSeenRequest) GetRead() bool {
+	if x != nil {
+		return x.Read
 	}
 	return false
 }
@@ -8783,14 +8795,15 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12'\n" +
-	"\x0fshare_workspace\x18\x06 \x01(\bR\x0eshareWorkspace\"\x8a\x01\n" +
+	"\x0fshare_workspace\x18\x06 \x01(\bR\x0eshareWorkspace\"\x9e\x01\n" +
 	"\x16MarkSessionSeenRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
 	"\x06opened\x18\x02 \x01(\bR\x06opened\x12\x1f\n" +
 	"\vquestion_id\x18\x03 \x01(\tR\n" +
 	"questionId\x12\x18\n" +
-	"\apresent\x18\x04 \x01(\bR\apresent\"W\n" +
+	"\apresent\x18\x04 \x01(\bR\apresent\x12\x12\n" +
+	"\x04read\x18\x05 \x01(\bR\x04read\"W\n" +
 	"\x13PushSessionResponse\x12\x16\n" +
 	"\x06branch\x18\x01 \x01(\tR\x06branch\x12(\n" +
 	"\x10pull_request_url\x18\x02 \x01(\tR\x0epullRequestUrl\":\n" +

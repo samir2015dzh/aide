@@ -327,7 +327,7 @@ class EnhancementsBatchTest {
             watched = true,
         )
         show { SessionsTab(model) {} }
-        assertTrue(rule.onAllNodesWithText("后台空耗告警 · 循环重试任务").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("后台静默消耗预警 · 循环重试任务").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("立即停止").performClick()
         rule.waitUntil(5_000) { synchronized(asked) { asked["InterruptSession"] != null } }
         val stopBody = Json.parseToJsonElement(synchronized(asked) { asked.getValue("InterruptSession").single() }).jsonObject

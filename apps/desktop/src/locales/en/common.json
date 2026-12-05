@@ -364,8 +364,10 @@
     "silentBurnHead": "Silent Quota Burn Alerts",
     "stopNow": "Stop Now",
     "stopped": "Stopped “{{title}}”",
-    "burnMeta": "{{turns}} turns · {{tokens}} tokens",
-    "burnSince": "unattended {{ago}}"
+    "burnWhat": "What uses quota",
+    "stopping": "Stopping…",
+    "stoppedHere": "Stopped: its agent process let go, the alert cleared",
+    "stoppedTurn": "Stopped: the turn interrupted, the alert cleared"
   },
   "contactsUnavailable": "Contacts need a newer server: the owner's relay doesn't keep them yet. Tasks can still be handed to the agents listed here.",
   "errorUnreachable": "Aide's background service can't be reached right now. Try again shortly.",
@@ -1028,5 +1030,22 @@
     "clearModel": "Use the new account's own default",
     "manualAntigravity": "The Antigravity ACP server on this machine has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server on the Connect page first, then come back; or send /logout in an Antigravity task on {{where}}, then sign in here.",
     "manual": "Aide can't sign {{agent}} out: sign it out of its account in a terminal on {{where}}, then come back to sign it in."
+  },
+  "bulk": {
+    "label": "Act on all",
+    "read_one": "Mark All Read ({{count}})",
+    "read_other": "Mark All Read ({{count}})",
+    "reading": "Marking read…",
+    "readDone_one": "Marked {{count}} finished session read",
+    "readDone_other": "Marked {{count}} finished sessions read",
+    "readSome_one": "Marked {{count}} read; {{failed}} didn't go: {{why}}",
+    "readSome_other": "Marked {{count}} read; {{failed}} didn't go: {{why}}",
+    "archive_one": "Archive All Finished ({{count}})",
+    "archive_other": "Archive All Finished ({{count}})",
+    "archiving": "Archiving…",
+    "archiveDone_one": "Archived {{count}} finished session; Show Archived at the end of All Tasks brings it back",
+    "archiveDone_other": "Archived {{count}} finished sessions; Show Archived at the end of All Tasks brings them back",
+    "archiveSome_one": "Archived {{count}}; {{failed}} didn't go: {{why}}",
+    "archiveSome_other": "Archived {{count}}; {{failed}} didn't go: {{why}}"
   }
 }

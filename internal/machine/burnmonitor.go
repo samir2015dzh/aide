@@ -14,17 +14,15 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
-	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
 )
 
 const (
-	unattendedRunningThreshold  = 10 * time.Minute
-	unattendedFollowerThreshold = 5 * time.Minute
-	safetyWindowDuration        = 5 * time.Minute
-	safetyAlertRetention        = 10 * time.Minute
-	safetyScanCooldown          = 5 * time.Second
-	maxLogTailSeedBytes         = 256 << 10
+	unattendedRunningThreshold = 10 * time.Minute
+	safetyWindowDuration       = 5 * time.Minute
+	safetyAlertRetention       = 10 * time.Minute
+	safetyScanCooldown         = 5 * time.Second
+	maxLogTailSeedBytes        = 256 << 10
 )
 
 type logOffset struct {
@@ -42,8 +40,60 @@ type burnMonitor struct {
 	acknowledgedAt time.Time
 }
 
-// silentBurns gathers active unattended Antigravity session burn alerts and
-// Safety Monitor escalation alerts without ever auto-killing sessions (工单 #215).
+// offTurnWindow is how long after the agent last went on by itself, between
+// turns, that is still reported (工单 #243); a quiet spell that long ends an
+// episode, the next one counting afresh. offTurnWakeGap separates two wakes:
+// output closer together than this is one.
+const (
+	offTurnWindow  = 10 * time.Minute
+	offTurnWakeGap = 30 * time.Second
+)
+
+// offTurnOutput reports whether e is the agent at work, as opposed to Aide
+// following a background task's log (a shell command, which uses no quota)
+// or the session's own bookkeeping.
+func offTurnOutput(e provider.Event) bool {
+	switch e.Kind {
+	case provider.EventAgentMessage, provider.EventAgentDraft, provider.EventToolCall:
+		return true
+	case provider.EventToolResult:
+		return !e.Background
+	}
+	return false
+}
+
+// noteOffTurnLocked records the agent at work between turns, by itself (a
+// wake) or warmed automatically (u: what the warm-up used). Caller holds
+// l.mu.
+func (l *live) noteOffTurnLocked(now time.Time, u provider.Usage) {
+	if l.offTurnAt.IsZero() || now.Sub(l.offTurnAt) > offTurnWindow {
+		l.offTurnSince = now
+		l.offTurnWakes, l.offTurnIn, l.offTurnOut, l.offTurnCost = 0, 0, 0, 0
+	}
+	if l.offTurnWakes == 0 || now.Sub(l.offTurnAt) >= offTurnWakeGap {
+		l.offTurnWakes++
+	}
+	l.offTurnAt = now
+	l.offTurnIn += u.InputTokens
+	l.offTurnOut += u.OutputTokens
+	l.offTurnCost += u.CostUSD
+}
+
+// clearOffTurnLocked forgets what the agent did by itself between turns:
+// the owner has seen it, or stopped it. Caller holds l.mu.
+func (l *live) clearOffTurnLocked() {
+	l.offTurnAt, l.offTurnSince = time.Time{}, time.Time{}
+	l.offTurnWakes, l.offTurnIn, l.offTurnOut, l.offTurnCost = 0, 0, 0, 0
+}
+
+// silentBurns gathers Antigravity sessions using quota while nobody watches,
+// and Safety Monitor escalations, without ever stopping a session itself
+// (工单 #215). Only what is happening is reported (工单 #243): a turn running
+// with no owner input for 10 minutes, or the agent going on by itself
+// between turns lately. A session that finished its turns and sits idle is
+// not: its agent process is let go after Limits.IdleProcessTTL and uses
+// nothing; what its finished turns used is said apart (turn_*), never as
+// background use.
 func (n *Machine) silentBurns(now time.Time) []*machinev1.SilentBurnAlert {
 	if n == nil || n.sessions == nil {
 		return nil
@@ -71,13 +121,9 @@ func (n *Machine) silentBurns(now time.Time) []*machinev1.SilentBurnAlert {
 		}
 		st := l.row.Status
 		title := l.row.Title
-		ps := l.sess
-		bgRunning := false
-		if bg, ok := ps.(provider.Backgrounder); ok && bg.Background() {
-			bgRunning = true
-		}
-		runningOrBg := turnActive(st) || bgRunning
-		if runningOrBg && activeAgyID == "" {
+		alive := l.sess != nil
+		running := turnActive(st)
+		if running && activeAgyID == "" {
 			activeAgyID, activeAgyTitle = l.id, title
 		}
 
@@ -93,71 +139,81 @@ func (n *Machine) silentBurns(now time.Time) []*machinev1.SilentBurnAlert {
 		if lastUser.IsZero() {
 			lastUser = l.row.CreatedAt
 		}
-		unattendedSince := l.unattendedSince
 		burnedTurns := l.unattendedTurns
 		burnedIn := l.unattendedInTokens
 		burnedOut := l.unattendedOutTokens
 		burnedCost := l.unattendedCostUSD
-		var progIn, progOut uint64
-		var progCost float64
+		var turnIn, turnOut uint64
+		var turnCost float64
 		if pu := l.row.Progress.GetUsage(); pu != nil {
-			progIn = pu.GetInputTokens()
-			progOut = pu.GetOutputTokens()
-			progCost = pu.GetCostUsd()
+			turnIn = pu.GetInputTokens()
+			turnOut = pu.GetOutputTokens()
+			turnCost = pu.GetCostUsd()
 		}
-		turnCount := l.row.Progress.GetTurnCount()
+		lastEvent := l.lastEvent
+		offAt, offSince := l.offTurnAt, l.offTurnSince
+		offWakes, offIn, offOut, offCost := l.offTurnWakes, l.offTurnIn, l.offTurnOut, l.offTurnCost
 		l.mu.Unlock()
 
-		// 1a. Running or executing background work >= 10m since last UserMessage.
-		if runningOrBg && !lastUser.IsZero() && now.Sub(lastUser) >= unattendedRunningThreshold {
-			turns := burnedTurns
-			if turns == 0 {
-				turns = max(1, turnCount)
-			}
-			inTok, outTok, cost := burnedIn, burnedOut, burnedCost
-			if inTok == 0 && outTok == 0 {
-				inTok, outTok, cost = progIn, progOut, progCost
-			}
+		// 1. A turn running with no owner input for 10 minutes or more.
+		if running && !lastUser.IsZero() && now.Sub(lastUser) >= unattendedRunningThreshold {
 			alerts = append(alerts, &machinev1.SilentBurnAlert{
 				SessionId:          l.id,
 				Title:              title,
 				Agent:              "antigravity",
 				Kind:               "unattended_session",
 				UnattendedSince:    timestamppb.New(lastUser),
-				BurnedInputTokens:  inTok,
-				BurnedOutputTokens: outTok,
-				BurnedTurns:        turns,
-				CostUsd:            cost,
+				BurnedInputTokens:  burnedIn,
+				BurnedOutputTokens: burnedOut,
+				BurnedTurns:        burnedTurns,
+				CostUsd:            burnedCost,
 				Detail:             "running without owner input for >= 10m",
+				LastActivityAt:     tsOrNil(lastEvent),
+				TurnInputTokens:    turnIn,
+				TurnOutputTokens:   turnOut,
+				TurnCostUsd:        turnCost,
+				AgentProcess:       alive,
 			})
 			continue
 		}
 
-		// 1b. Consuming turns/tokens while !following(id, "owner") for >= 5m.
-		if !ownerFollowing && !unattendedSince.IsZero() && now.Sub(unattendedSince) >= unattendedFollowerThreshold &&
-			(burnedTurns > 0 || burnedIn+burnedOut > 0) &&
-			(runningOrBg || st == sessionv1.SessionStatus_SESSION_STATUS_QUEUED || st == sessionv1.SessionStatus_SESSION_STATUS_PREPARING || now.Sub(lastUser) >= unattendedFollowerThreshold) {
+		// 2. Between turns, the agent went on by itself lately while the
+		// owner was not looking: what it did, when, and what is known it
+		// used.
+		if !running && !ownerFollowing && !offAt.IsZero() && now.Sub(offAt) <= offTurnWindow {
 			alerts = append(alerts, &machinev1.SilentBurnAlert{
 				SessionId:          l.id,
 				Title:              title,
 				Agent:              "antigravity",
-				Kind:               "unattended_session",
-				UnattendedSince:    timestamppb.New(unattendedSince),
-				BurnedInputTokens:  burnedIn,
-				BurnedOutputTokens: burnedOut,
-				BurnedTurns:        max(1, burnedTurns),
-				CostUsd:            burnedCost,
-				Detail:             "consuming quota in background while session is not open",
+				Kind:               "background_activity",
+				UnattendedSince:    timestamppb.New(offSince),
+				BurnedInputTokens:  offIn,
+				BurnedOutputTokens: offOut,
+				CostUsd:            offCost,
+				Detail:             fmt.Sprintf("agent went on by itself between turns %d time(s), last at %s", offWakes, offAt.UTC().Format(time.RFC3339)),
+				LastActivityAt:     timestamppb.New(offAt),
+				Wakes:              offWakes,
+				TurnInputTokens:    turnIn,
+				TurnOutputTokens:   turnOut,
+				TurnCostUsd:        turnCost,
+				AgentProcess:       alive,
 			})
 		}
 	}
 
-	// 2. Read-only incremental scan of Antigravity CLI logs for Safety Monitor escalations.
+	// 3. Read-only incremental scan of Antigravity CLI logs for Safety Monitor escalations.
 	if sm := n.scanSafetyMonitor(now, activeAgyID, activeAgyTitle, false); sm != nil {
 		alerts = append(alerts, sm)
 	}
 
 	return alerts
+}
+
+func tsOrNil(t time.Time) *timestamppb.Timestamp {
+	if t.IsZero() {
+		return nil
+	}
+	return timestamppb.New(t)
 }
 
 func (n *Machine) acknowledgeBurnForSession(sessionID string) {
@@ -183,6 +239,7 @@ func (n *Machine) acknowledgeBurnForSession(sessionID string) {
 			l.unattendedInTokens = 0
 			l.unattendedOutTokens = 0
 			l.unattendedCostUSD = 0
+			l.clearOffTurnLocked()
 			l.mu.Unlock()
 		}
 	}
