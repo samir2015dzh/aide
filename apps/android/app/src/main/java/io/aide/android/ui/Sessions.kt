@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import io.aide.android.model.onMachine
 import io.aide.android.model.Buckets
 import io.aide.android.model.isArchivable
+import io.aide.android.model.finished
+import io.aide.android.model.readable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -97,6 +99,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val all = world.buckets
     val on = { l: List<Session> -> onMachine(l, { it.machineId }, picked, ids) }
     val b = Buckets(on(all.needsYou), on(all.unseen), on(all.inProgress), on(all.recent))
+    // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
+    val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
+    var showArchived by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
@@ -140,11 +145,22 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 }
                 SilentBurnAlerts(model, machineFilter = picked, openSession = open)
                 if (picked == null) DoorbellAlerts(model)
+                BulkBar(model, b.unseen + b.recent)
             } }
             section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
             section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
             section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
             section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
+            if (archived.isNotEmpty()) {
+                item(key = "archived-toggle") {
+                    Text(
+                        if (showArchived) t("Hide archived", "收起已归档") else t("Archived (${archived.size})", "已归档（${archived.size}）"),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.dimPress { showArchived = !showArchived }.padding(vertical = 10.dp, horizontal = 16.dp),
+                    )
+                }
+                if (showArchived) section(t("Archived", "已归档"), archived, world, open, Tone.Quiet, model::unarchiveFromList)
+            }
             // A year of tokens by coding agent or by machine, last as on the desktop's overview (工单 #142).
             item(key = "usage") { UsageCard(model, openSession = open, showSilentBurns = false) }
             val shownEmpty = b.needsYou.isEmpty() && b.unseen.isEmpty() && b.inProgress.isEmpty() && b.recent.isEmpty()
@@ -197,6 +213,26 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
     }
 }
 
+/**
+ * 全部标为已读 and 归档全部已完成 (工单 #242), under the overview: what finished well is marked read in one tap, its
+ * count going to nothing there and then; what finished goes to the archive (at the list's end), said with an undo. A
+ * turn at work, a question waiting or a failure is never taken (model/Bulk.kt).
+ */
+@Composable
+internal fun BulkBar(model: AppModel, sessions: List<Session>) {
+    val toRead = sessions.filter(::readable)
+    val toArchive = sessions.filter(::finished)
+    if (toRead.isEmpty() && toArchive.isEmpty()) return
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TintedButton(onClick = { model.markAllRead(toRead) }, enabled = toRead.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
+            Text(t("Mark All Read (${toRead.size})", "全部标为已读（${toRead.size}）"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        TintedButton(onClick = { model.archiveAllDone(toArchive) }, enabled = toArchive.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
+            Text(t("Archive All Finished (${toArchive.size})", "归档全部已完成（${toArchive.size}）"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /** A question of one item, a single non-secret choice with up to 3 compact options, answered in one tap on the list
  *  card. One with more items, optional ones too, is answered on its page, where each shows. */
 internal fun quickChoiceItem(q: Question): QuestionItem? {
@@ -233,10 +269,11 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val press = if (archive == null) Modifier.rowPress(onClick)
-    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Archive", "归档"), onLongClick = { menu = true }, onClick = onClick)
+    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { menu = true }, onClick = onClick)
     Box(Modifier.fillMaxWidth()) {
         if (archive != null) IosMenu(menu, { menu = false }, listOf(
-            MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
+            if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
+            else MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
         ))
         Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.Top) {
             Box {

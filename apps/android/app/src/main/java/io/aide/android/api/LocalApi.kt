@@ -127,6 +127,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun markSeen(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, opened = true)).session
 
+    /** Marked read from a list, not opened (工单 #242's 全部标为已读): what finished well is seen, nothing else. */
+    suspend fun markRead(sessionId: String): Session? =
+        call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, read = true)).session
+
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
 

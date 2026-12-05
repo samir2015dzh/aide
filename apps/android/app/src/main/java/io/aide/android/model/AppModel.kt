@@ -18,6 +18,7 @@ import io.aide.android.api.QueryWorkRequest
 import io.aide.android.api.QueryWorkResponse
 import io.aide.android.api.ReadAttachmentResponse
 import io.aide.android.api.Session
+import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.SetLoginRequest
 import io.aide.android.api.UpdateAgentResponse
@@ -40,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.delay
@@ -991,6 +994,74 @@ class AppModel(private val context: Context) {
                 say(Notice(t("Archived “${displayTitle(s)}”", "已归档「${displayTitle(s)}」"), t("Undo", "撤销")) { archive(s, false)?.let(::say) })
             }
         }
+    }
+
+    /**
+     * 全部标为已读 (工单 #242): what finished well and is not read yet is read at once here (its count goes to nothing
+     * there and then), then on its machine; one its machine would not mark comes back, and how many is said. A machine
+     * older than #242 takes no read: the session is opened then.
+     */
+    fun markAllRead(list: List<Session>) {
+        val targets = list.filter(::readable)
+        if (targets.isEmpty()) return
+        targets.forEach { replace(it.copy(seen = (it.seen ?: SessionSeen()).copy(turns = it.progress?.turnCount ?: 0))) }
+        scope.launch {
+            val api = api ?: return@launch
+            var failed = 0
+            var why: String? = null
+            targets.chunked(6).forEach { chunk ->
+                chunk.map { s ->
+                    async {
+                        try {
+                            var got = api.markRead(s.sessionId)
+                            if (got != null && unseen(got)) got = api.markSeen(s.sessionId)
+                            got?.let(::replace)
+                        } catch (e: Exception) {
+                            failed++
+                            why = why ?: humanError(e)
+                            replace(s)
+                        }
+                    }
+                }.awaitAll()
+            }
+            val ok = targets.size - failed
+            say(if (failed == 0) t("Marked $ok finished sessions read", "已将 $ok 个完成未看的会话标为已读")
+                else t("Marked $ok read; $failed didn't go: $why", "已标为已读 $ok 个，$failed 个没成：$why"))
+        }
+    }
+
+    /**
+     * 归档全部已完成 (工单 #242): what finished (well, or stopped on purpose) leaves the list at once, archived on its
+     * machine; the line says how many and where they are found again, and undoes it for a few seconds. A turn at work,
+     * a question waiting or a failure is never taken.
+     */
+    fun archiveAllDone(list: List<Session>) {
+        val targets = list.filter(::finished)
+        if (targets.isEmpty()) return
+        targets.forEach { replace(it.copy(status = SessionStatus.ARCHIVED)) }
+        scope.launch {
+            val done = mutableListOf<Session>()
+            var why: String? = null
+            targets.chunked(6).forEach { chunk ->
+                chunk.map { s -> async { s to archive(s, true) } }.awaitAll().forEach { (s, err) ->
+                    if (err == null) done += s else { replace(s); why = why ?: err }
+                }
+            }
+            val failed = targets.size - done.size
+            val text = if (failed == 0) t("Archived ${done.size} finished sessions; Archived at the end of Home brings them back", "已归档 ${done.size} 个已完成的会话；首页底部「已归档」可找回")
+                else t("Archived ${done.size}; $failed didn't go: $why", "已归档 ${done.size} 个，$failed 个没成：$why")
+            say(if (done.isEmpty()) Notice(text) else Notice(text, t("Undo", "撤销")) { unarchiveAll(done) })
+        }
+    }
+
+    private suspend fun unarchiveAll(list: List<Session>) = coroutineScope {
+        list.chunked(6).forEach { chunk -> chunk.map { s -> async { archive(s, false) } }.awaitAll().filterNotNull().firstOrNull()?.let(::say) }
+    }
+
+    /** Brings an archived conversation back from a list (工单 #242: the archive is where 归档全部已完成 puts them). */
+    fun unarchiveFromList(s: Session) {
+        if (s.status != SessionStatus.ARCHIVED) return
+        scope.launch { archive(s, false)?.let(::say) }
     }
 
     /** Archives a conversation on its machine, or unarchives it; null when it worked, else why. */

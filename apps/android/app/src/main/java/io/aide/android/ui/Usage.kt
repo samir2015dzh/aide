@@ -44,7 +44,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.rememberCoroutineScope
 import io.aide.android.api.SilentBurnAlert
-import java.util.Locale
+import io.aide.android.model.BurnText
+import io.aide.android.model.burnText
+import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The grouping's name on its control, as the desktop's (按编码 Agent | 按机器). */
@@ -70,20 +73,31 @@ fun SilentBurnAlerts(
     val world by model.world.collectAsState()
     val scope = rememberCoroutineScope()
     var stopping by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var stopped by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Stopped here (工单 #243: feedback in place): the card stays a moment saying what became of it, though its
+    // machine has dropped the alert.
+    var stopped by remember { mutableStateOf<Map<String, Triple<String, SilentBurnAlert, String>>>(emptyMap()) }
+    LaunchedEffect(stopped) {
+        if (stopped.isNotEmpty()) {
+            delay(8_000)
+            stopped = emptyMap()
+        }
+    }
     val alerts = remember(world.machines, machineFilter, stopped) {
         world.machines
             .filter { machineFilter == null || it.machineId == machineFilter }
-            .flatMap { m -> m.status?.silentBurns.orEmpty().map { m to it } }
+            .flatMap { m -> m.status?.silentBurns.orEmpty().map { m.machineName to it } }
             .filter { (_, a) -> a.sessionId !in stopped }
     }
-    if (alerts.isEmpty()) return
+    if (alerts.isEmpty() && stopped.isEmpty()) return
+    val now = Instant.now()
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        alerts.forEach { (m, alert) ->
+        alerts.forEach { (machineName, alert) ->
             SilentBurnCard(
-                machineName = m.machineName,
+                machineName = machineName,
                 alert = alert,
+                text = burnText(alert, now),
                 busy = alert.sessionId in stopping,
+                stoppedNote = null,
                 onOpen = { if (alert.sessionId.isNotEmpty()) openSession(alert.sessionId) },
                 onStop = {
                     val sid = alert.sessionId
@@ -93,12 +107,16 @@ fun SilentBurnAlerts(
                         val ok = model.interruptSessionId(sid)
                         stopping = stopping - sid
                         if (ok) {
-                            stopped = stopped + sid
-                            model.say(t("Stopped background session", "已停止后台空耗会话"))
+                            val note = if (alert.kind == "unattended_session") t("Stopped: the turn interrupted, the alert cleared", "已停止：回合已中断，预警解除")
+                                else t("Stopped: its agent process let go, the alert cleared", "已停止：agent 进程已释放，预警解除")
+                            stopped = stopped + (sid to Triple(machineName, alert, note))
                         }
                     }
                 },
             )
+        }
+        stopped.values.forEach { (machineName, alert, note) ->
+            SilentBurnCard(machineName, alert, burnText(alert, now), busy = false, stoppedNote = note, onOpen = { openSession(alert.sessionId) }, onStop = {})
         }
     }
 }
@@ -107,46 +125,50 @@ fun SilentBurnAlerts(
 private fun SilentBurnCard(
     machineName: String,
     alert: SilentBurnAlert,
+    text: BurnText,
     busy: Boolean,
+    stoppedNote: String?,
     onOpen: () -> Unit,
     onStop: () -> Unit,
 ) {
     val shape = RoundedCornerShape(Radius.Lg)
+    val edge = if (stoppedNote != null) aide.green else aide.red
     Row(
-        Modifier.fillMaxWidth().aideCard(shape).border(1.dp, aide.red.copy(alpha = 0.35f), shape).rowPress(onClick = onOpen),
+        Modifier.fillMaxWidth().aideCard(shape).border(1.dp, edge.copy(alpha = 0.35f), shape).rowPress(onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(3.dp).heightIn(min = 64.dp).background(aide.red))
+        Box(Modifier.width(3.dp).heightIn(min = 64.dp).background(edge))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val title = alert.title.ifEmpty { alert.sessionId.take(12) }
             Text(
-                t("Silent Quota Burn · ${alert.title.ifEmpty { alert.sessionId.take(12) }}", "后台空耗告警 · ${alert.title.ifEmpty { alert.sessionId.take(12) }}"),
+                if (alert.kind == "safety_monitor") t("Safety Monitor · $title", "安全守护升级预警 · $title") else t("Background use · $title", "后台静默消耗预警 · $title"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = aide.redText,
+                color = if (stoppedNote != null) MaterialTheme.colorScheme.onSurface else aide.redText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val totalTok = alert.burnedInputTokens + alert.burnedOutputTokens
-            val costPart = if (alert.costUsd > 0) String.format(Locale.US, " · $%.3f", alert.costUsd) else ""
-            val meta = listOf(
-                if (alert.agent.isNotEmpty()) agentTitle(alert.agent) else "",
-                machineName,
-                if (totalTok > 0) t("burned ${tokensText(totalTok)} tokens", "已耗 ${tokensText(totalTok)} tokens") else "",
-                if (alert.burnedTurns > 0) t("${alert.burnedTurns} turns", "${alert.burnedTurns} 轮") else "",
-            ).filter { it.isNotEmpty() }.joinToString(" · ") + costPart
-            Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (alert.detail.isNotEmpty()) {
-                Text(alert.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(if (alert.agent.isNotEmpty()) agentTitle(alert.agent) else "", machineName).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (stoppedNote != null) {
+                Text(stoppedNote, style = MaterialTheme.typography.bodySmall, color = aide.green)
+            } else {
+                Text(text.what, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (text.evidence.isNotEmpty()) Text(text.evidence, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                val turns = listOf(text.turnUse, text.process).filter { it.isNotEmpty() }.joinToString(" · ")
+                if (turns.isNotEmpty()) Text(turns, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        TintedButton(
-            onClick = onStop,
-            enabled = !busy,
-            destructive = true,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.padding(end = 12.dp),
-        ) {
-            Text(if (busy) t("Stopping…", "停止中…") else t("Stop Now", "立即停止"))
+        if (stoppedNote == null) {
+            TintedButton(
+                onClick = onStop,
+                enabled = !busy,
+                destructive = true,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Text(if (busy) t("Stopping…", "停止中…") else t("Stop Now", "立即停止"))
+            }
         }
     }
 }

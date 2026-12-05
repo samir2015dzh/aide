@@ -293,6 +293,14 @@ data class SilentBurnAlert(
     val burnedTurns: Int = 0,
     val costUsd: Double = 0.0,
     val detail: String = "",
+    /** 工单 #243: the last activity seen, how often the agent went on by itself, the finished turns' own use (no
+     *  background use), and whether its agent process still runs. */
+    val lastActivityAt: String = "",
+    val wakes: Int = 0,
+    @Serializable(with = Int64::class) val turnInputTokens: Long = 0,
+    @Serializable(with = Int64::class) val turnOutputTokens: Long = 0,
+    val turnCostUsd: Double = 0.0,
+    val agentProcess: Boolean = false,
 )
 
 @Serializable
@@ -719,7 +727,7 @@ data class SessionEvent(
     @EncodeDefault val partial: Boolean = true,
 )
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
-@Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false)
+@Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)
 
