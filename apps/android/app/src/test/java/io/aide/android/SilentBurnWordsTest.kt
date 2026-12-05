@@ -91,7 +91,7 @@ class SilentBurnWordsTest {
         val world = AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(model) as MutableStateFlow<World>
         world.value = World(
             status = GetStatusResponse(initialized = true, relayConnected = true, version = "0.2.26", account = "owner"),
-            machines = listOf(Machine(machineId = "m1", machineName = "alexwork", online = true, status = MachineStatus(platform = "windows/amd64", silentBurns = listOf(wake)))),
+            machines = listOf(Machine(machineId = "m1", machineName = "devbox", online = true, status = MachineStatus(platform = "windows/amd64", silentBurns = listOf(wake)))),
             watched = true,
         )
         rule.setContent {
