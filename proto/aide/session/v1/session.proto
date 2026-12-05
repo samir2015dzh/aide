@@ -1086,6 +1086,11 @@ message MarkSessionSeenRequest {
   string question_id = 3;
   // The owner was at the caller while question_id waited.
   bool present = 4;
+  // Marked read from a list, not opened (工单 #242's 全部标为已读): the
+  // finished turns of an idle session that finished well are seen; a
+  // pending question, a failure and a background-use alert are not
+  // touched. Ignored for any other session.
+  bool read = 5;
 }
 
 message PushSessionResponse {

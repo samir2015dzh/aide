@@ -2244,14 +2244,35 @@ message SilentBurnAlert {
   string session_id = 1;
   string title = 2;
   string agent = 3;
-  // "unattended_session" or "safety_monitor".
+  // "unattended_session" (a turn running with no owner input for 10
+  // minutes or more), "background_activity" (between turns, the agent
+  // went on by itself: woke up, or an automatic prompt-cache warm-up, in
+  // the last 10 minutes; 工单 #243) or "safety_monitor".
   string kind = 4;
   google.protobuf.Timestamp unattended_since = 5;
+  // What was used while nobody watched: for "unattended_session", the
+  // turns finished meanwhile; for "background_activity", only what the
+  // agent used between turns (a turn the owner or an agent asked for is
+  // never counted here: see turn_*).
   uint64 burned_input_tokens = 6;
   uint64 burned_output_tokens = 7;
   uint32 burned_turns = 8;
   double cost_usd = 9;
+  // English, for logs and older clients; clients say it by kind.
   string detail = 10;
+  // The last activity seen (工单 #243): the running turn's last event, or
+  // the agent's last output or warm-up between turns.
+  google.protobuf.Timestamp last_activity_at = 11;
+  // "background_activity": how many times the agent went on by itself
+  // (woke up, or was warmed) since it was last acknowledged.
+  uint32 wakes = 12;
+  // The session's finished turns' own use, all of it, shown apart from
+  // what is used in the background (it is not).
+  uint64 turn_input_tokens = 13;
+  uint64 turn_output_tokens = 14;
+  double turn_cost_usd = 15;
+  // Its agent process is still running on the machine.
+  bool agent_process = 16;
 }
 
 message SearchAntigravitySessionsRequest {

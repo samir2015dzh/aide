@@ -3015,6 +3015,12 @@ export class SilentBurnAlert {
   burnedTurns: number = 0;
   costUsd: number = 0;
   detail: string = "";
+  lastActivityAt: Timestamp | null = null;
+  wakes: number = 0;
+  turnInputTokens: number = 0;
+  turnOutputTokens: number = 0;
+  turnCostUsd: number = 0;
+  agentProcess: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -3029,6 +3035,13 @@ export class SilentBurnAlert {
     if (!(this.burnedTurns === 0)) w.tagged(8, WIRE_VARINT).varint(this.burnedTurns);
     if (!(this.costUsd === 0 && 1 / this.costUsd > 0)) w.tagged(9, WIRE_FIXED64).double(this.costUsd);
     if (!(this.detail === "")) w.bytes(10, utf8(this.detail), true);
+    const f11 = this.lastActivityAt;
+    if (f11 !== null) w.message(11, f11.encode());
+    if (!(this.wakes === 0)) w.tagged(12, WIRE_VARINT).varint(this.wakes);
+    if (!(this.turnInputTokens === 0)) w.tagged(13, WIRE_VARINT).varint(this.turnInputTokens);
+    if (!(this.turnOutputTokens === 0)) w.tagged(14, WIRE_VARINT).varint(this.turnOutputTokens);
+    if (!(this.turnCostUsd === 0 && 1 / this.turnCostUsd > 0)) w.tagged(15, WIRE_FIXED64).double(this.turnCostUsd);
+    if (!(!this.agentProcess)) w.tagged(16, WIRE_VARINT).varint(this.agentProcess ? 1 : 0);
     return w.finish();
   }
 
@@ -3085,6 +3098,36 @@ export class SilentBurnAlert {
         case 10:
           if (r.wire === WIRE_BYTES) {
             m.detail = r.string();
+          } else r.skip();
+          break;
+        case 11:
+          if (r.wire === WIRE_BYTES) {
+            m.lastActivityAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 12:
+          if (r.wire === WIRE_VARINT) {
+            m.wakes = r.uint32();
+          } else r.skip();
+          break;
+        case 13:
+          if (r.wire === WIRE_VARINT) {
+            m.turnInputTokens = r.varint();
+          } else r.skip();
+          break;
+        case 14:
+          if (r.wire === WIRE_VARINT) {
+            m.turnOutputTokens = r.varint();
+          } else r.skip();
+          break;
+        case 15:
+          if (r.wire === WIRE_FIXED64) {
+            m.turnCostUsd = r.double();
+          } else r.skip();
+          break;
+        case 16:
+          if (r.wire === WIRE_VARINT) {
+            m.agentProcess = r.varint() !== 0;
           } else r.skip();
           break;
         default:

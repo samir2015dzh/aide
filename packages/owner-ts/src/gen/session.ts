@@ -2759,6 +2759,7 @@ export class MarkSessionSeenRequest {
   opened: boolean = false;
   questionId: string = "";
   present: boolean = false;
+  read: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2766,6 +2767,7 @@ export class MarkSessionSeenRequest {
     if (!(!this.opened)) w.tagged(2, WIRE_VARINT).varint(this.opened ? 1 : 0);
     if (!(this.questionId === "")) w.bytes(3, utf8(this.questionId), true);
     if (!(!this.present)) w.tagged(4, WIRE_VARINT).varint(this.present ? 1 : 0);
+    if (!(!this.read)) w.tagged(5, WIRE_VARINT).varint(this.read ? 1 : 0);
     return w.finish();
   }
 
@@ -2792,6 +2794,11 @@ export class MarkSessionSeenRequest {
         case 4:
           if (r.wire === WIRE_VARINT) {
             m.present = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_VARINT) {
+            m.read = r.varint() !== 0;
           } else r.skip();
           break;
         default:
