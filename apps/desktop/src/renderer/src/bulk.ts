@@ -1,0 +1,59 @@
+import type { Session } from "@aide/proto/session";
+
+// 工单 #242: 全部标为已读 and 归档全部已完成, on the task feed and the list of
+// every session. What each takes is worked out here, apart from the screen,
+// so it can be checked: what finished well and nothing else — never a turn
+// at work, a question waiting for an answer or a failure to look at.
+//
+// Plain numbers for the enums: this file is tested under node --test, which
+// takes no TypeScript enums (session.proto's values).
+const STATUS_IDLE = 4;
+const FAILURE_INTERRUPTED = 17;
+
+/** Finished well, its result not opened yet: what 全部标为已读 takes. */
+export function readable(s: Session): boolean {
+  return (
+    (s.status as number) === STATUS_IDLE &&
+    s.progress?.lastFailure === undefined &&
+    s.progress?.pendingQuestion === undefined &&
+    s.seen !== undefined &&
+    (s.progress?.turnCount ?? 0) > s.seen.turns
+  );
+}
+
+/** Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. */
+export function finished(s: Session): boolean {
+  const f = s.progress?.lastFailure;
+  return (
+    (s.status as number) === STATUS_IDLE &&
+    s.progress?.pendingQuestion === undefined &&
+    (f === undefined || (f.kind as number) === FAILURE_INTERRUPTED)
+  );
+}
+
+/** Still not read, as a machine answered (an older one takes no read: it is opened then). */
+export function stillUnread(s: Session | undefined): boolean {
+  return s !== undefined && s.seen !== undefined && (s.progress?.turnCount ?? 0) > s.seen.turns;
+}
+
+/** Runs each, a few at a time; how many went, and the first reason one didn't. */
+export async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<unknown>, width = 6): Promise<{ ok: T[]; failed: number; why?: unknown }> {
+  const ok: T[] = [];
+  let failed = 0;
+  let why: unknown;
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      try {
+        await run(item);
+        ok.push(item);
+      } catch (e) {
+        failed++;
+        why ??= e;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
+  return { ok, failed, why };
+}

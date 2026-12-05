@@ -5,7 +5,7 @@ import { FailureSchema, SessionStatus, type Session } from "@aide/proto/session"
 import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
 import { dateOf, displayTitle, isFailed, pendingQuestion } from "./sessions";
-import { failureAdvice, failureTitle, tokensText } from "./text";
+import { agoText, failureAdvice, failureTitle, tokensText } from "./text";
 import { isInterruption } from "./transcript";
 
 // What a session's change reaches the owner as: a new session, a question,
@@ -249,6 +249,65 @@ export function silentBurnsOf(machines: readonly Machine[]): SilentBurnEntry[] {
   return out;
 }
 
+/**
+ * What a silent burn alert says, in words (工单 #243): what is using quota, the evidence (when it was last at it,
+ * what it used meanwhile) and, apart, what the session's finished turns used, which is no background use. The
+ * machine's own detail is English for logs; this is what screens show.
+ */
+export interface SilentBurnText {
+  /** What is happening. */
+  what: string;
+  /** The evidence: when it was last active, and what it used in the background (or that it reports none). */
+  evidence: string;
+  /** The session's finished turns' own use, said as such; "" when none. */
+  turnUse: string;
+  /** Its agent process, when known to be running still. */
+  process: string;
+}
+
+function usdText(n: number): string {
+  return `~$${n.toFixed(n < 0.01 ? 4 : 2)}`;
+}
+
+export function silentBurnText(alert: SilentBurnAlert, now: Date): SilentBurnText {
+  const since = dateOf(alert.unattendedSince);
+  const last = dateOf(alert.lastActivityAt);
+  const lastText = last ? t("silentBurn.lastActivity", { ago: agoText(last, now) }) : "";
+  const used = alert.burnedInputTokens + alert.burnedOutputTokens;
+  const cost = alert.costUsd > 0 ? ` · ${usdText(alert.costUsd)}` : "";
+  const turnTokens = alert.turnInputTokens + alert.turnOutputTokens;
+  const turnUse =
+    turnTokens > 0n ? t("silentBurn.turnUse", { tokens: tokensText(turnTokens) }) + (alert.turnCostUsd > 0 ? ` · ${usdText(alert.turnCostUsd)}` : "") : "";
+  const process = alert.agentProcess ? t("silentBurn.processAlive") : "";
+  switch (alert.kind) {
+    case "background_activity":
+      return {
+        what: t("silentBurn.backgroundWhat", { count: Math.max(1, alert.wakes) }),
+        evidence: [lastText, used > 0n ? t("silentBurn.backgroundUsed", { tokens: tokensText(used) }) + cost : t("silentBurn.backgroundUnreported")]
+          .filter(Boolean)
+          .join(" · "),
+        turnUse,
+        process,
+      };
+    case "safety_monitor":
+      return {
+        what: t("silentBurn.safetyWhat", { count: alert.burnedTurns }),
+        evidence: [since ? t("silentBurn.safetySince", { ago: agoText(since, now) }) : "", alert.detail].filter(Boolean).join(" · "),
+        turnUse: "",
+        process,
+      };
+    default:
+      return {
+        what: since ? t("silentBurn.runningWhat", { ago: agoText(since, now) }) : t("silentBurn.runningWhatPlain"),
+        evidence: [lastText, alert.burnedTurns > 0 ? t("silentBurn.runningUsed", { count: alert.burnedTurns, tokens: tokensText(used) }) + cost : ""]
+          .filter(Boolean)
+          .join(" · "),
+        turnUse,
+        process,
+      };
+  }
+}
+
 export interface SilentBurnNotice {
   key: string;
   sessionId: string;
@@ -261,12 +320,12 @@ export function silentBurnNotices(machines: readonly Machine[], told: ReadonlySe
   for (const entry of silentBurnsOf(machines)) {
     if (told.has(entry.key)) continue;
     const { alert } = entry;
-    const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
+    const said = silentBurnText(alert, new Date());
     out.push({
       key: entry.key,
       sessionId: alert.sessionId,
       title: t("notice.silentBurnTitle", { agent: codingAgentTitle(alert.agent || "antigravity") }),
-      body: t("notice.silentBurnBody", { title: alert.title || alert.sessionId, turns: alert.burnedTurns, tokens }),
+      body: t("notice.silentBurnBody", { title: alert.title || alert.sessionId, what: said.what, evidence: said.evidence }),
     });
   }
   return out;

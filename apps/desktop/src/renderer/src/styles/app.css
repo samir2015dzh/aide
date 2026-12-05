@@ -776,6 +776,9 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .mainwrap.listed>.tasks-col{grid-column:2;grid-row:2}
 .mainwrap.listed>.content{grid-column:3;grid-row:2}
 .tasks-col>.side-h{height:44px}
+.side-bulk:empty{display:none}
+.side-bulk{padding:2px 12px 8px 18px}
+.side-bulk .bulk-acts .btn{font-size:11.5px}
 /* 断连横幅（#87 / #120）：对比度达标 */
 .link-banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:var(--radius-pill);font-size:12.5px;font-weight:600;color:var(--orange-t);background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:inset 0 0 0 1px var(--color-caution),var(--shadow-flyout)}
 .link-banner i{width:8px;height:8px;border-radius:50%;background:var(--orange)}

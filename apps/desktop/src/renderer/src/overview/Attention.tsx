@@ -2,10 +2,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
-  agoText, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState, tokensText,
+  agoText, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
 } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
+import { useBurns } from "./burns";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
 import { archive, senderLine } from "../Sidebar";
@@ -61,7 +62,8 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { burns, sick, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const { sick, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
     const c = st.clients.find((x) => x.clientId === clientId);
     return c ? agentName(c.label) : clientId;
@@ -80,48 +82,32 @@ export function Attention({ now }: { now: Date }) {
       setBusy(new Set(inflight.current));
     });
   };
-  if (count === 0) return null;
+  if (count === 0 && burnRows.length === 0) return null;
   return (
     <section id="ov-attention" aria-label={t("attention.title")}>
       <div className="sec-h">{t("attention.title")}<span className="n">{count}</span></div>
       <div className="card attn" role="list">
-        {burns.map(({ key, alert }) => {
+        {burnRows.map((row) => {
+          const { key, alert, text } = row;
           const sessionTitle = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
-          const sinceDate = dateOf(alert.unattendedSince);
-          const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
           const agent = codingAgentTitle(alert.agent || "antigravity");
-          const baseDetail = sinceDate
-            ? t("silentBurn.detail", { agent, turns: alert.burnedTurns, tokens, since: agoText(sinceDate, now) })
-            : t("silentBurn.detailPlain", { agent, turns: alert.burnedTurns, tokens });
-          const costPart = alert.costUsd > 0 ? t("silentBurn.cost", { cost: alert.costUsd.toFixed(4) }) : "";
-          const fullDetail = [baseDetail + costPart, alert.detail].filter(Boolean).join(" · ");
-          const actionId = `burn:${key}`;
-          const pending = busy.has(actionId);
+          const detail =
+            row.state === "stopped"
+              ? row.note
+              : [`${agent} · ${text.what}`, text.evidence, text.turnUse, text.process].filter(Boolean).join(" · ");
           return (
             <Row
               key={key}
-              icon="warn"
-              tint="r"
+              icon={row.state === "stopped" ? "check" : "warn"}
+              tint={row.state === "stopped" ? "g" : "r"}
               title={t(alert.kind === "safety_monitor" ? "silentBurn.safetyTitle" : "silentBurn.title", { title: sessionTitle })}
-              detail={fullDetail}
+              detail={detail}
               wrap
             >
-              {alert.sessionId !== "" && (
-                <button
-                  className="btn soft-accent"
-                  data-testid="silent-burn-stop"
-                  disabled={pending}
-                  onClick={() =>
-                    once(actionId, () =>
-                      st.run(
-                        () => local.interruptSession({ sessionId: alert.sessionId }),
-                        t("silentBurn.stopped", { title: sessionTitle }),
-                      ),
-                    )
-                  }
-                >
+              {alert.sessionId !== "" && row.state !== "stopped" && (
+                <button className="btn soft-accent" data-testid="silent-burn-stop" disabled={row.state === "stopping"} onClick={() => stopBurn(row)}>
                   <Icon name="stop" className="sm" />
-                  {t("silentBurn.stopNow")}
+                  {row.state === "stopping" ? i18n.t("common:tasks.stopping") : t("silentBurn.stopNow")}
                 </button>
               )}
               {alert.sessionId !== "" && (

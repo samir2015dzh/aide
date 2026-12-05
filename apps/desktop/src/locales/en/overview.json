@@ -149,9 +149,6 @@
   "silentBurn": {
     "title": "Silent Burn · {{title}}",
     "safetyTitle": "Safety Monitor · {{title}}",
-    "detail": "{{agent}} · {{turns}} turns · {{tokens}} tokens · unattended since {{since}}",
-    "detailPlain": "{{agent}} · {{turns}} turns · {{tokens}} tokens",
-    "cost": " · ~${{cost}}",
     "stopNow": "Stop Now",
     "stopped": "Stopped “{{title}}”"
   }

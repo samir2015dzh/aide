@@ -111,7 +111,7 @@
     "quietTitle": "{{agent}} 两分钟没动静",
     "quietBody": "「{{title}}」派出去两分钟了，它还没有任何动静。",
     "silentBurnTitle": "{{agent}} 正在后台持续消耗额度",
-    "silentBurnBody": "「{{title}}」无人值守已跑 {{turns}} 轮（{{tokens}} token）。"
+    "silentBurnBody": "「{{title}}」：{{what}}。{{evidence}}"
   },
   "resolution": {
     "answeredByYou": "你回答：{{answers}}",
@@ -308,5 +308,18 @@
     "projectDefault": "项目默认：{{preset}}",
     "above": "比项目「{{project}}」定的 DSH 权限「{{preset}}」高：这次会按你选的「{{mode}}」来",
     "aboveCeiling": "项目「{{project}}」给 Claude Code 定的权限上限是「{{preset}}」，「{{mode}}」越过了它：这样开不了会话。请改选上限以内的模式，或在项目里放宽权限"
+  },
+  "silentBurn": {
+    "lastActivity": "最近一次活动 {{ago}}",
+    "turnUse": "已完成回合用量 {{tokens}} token（不是后台消耗）",
+    "processAlive": "agent 进程仍在运行",
+    "backgroundWhat_other": "回合之外 agent 自己又干了 {{count}} 次活（自行唤醒或自动保温缓存）",
+    "backgroundUsed": "回合外增量 {{tokens}} token",
+    "backgroundUnreported": "回合外增量：agent 未上报用量",
+    "safetyWhat_other": "Antigravity 安全守护升级调用 {{count}} 次",
+    "safetySince": "自 {{ago}} 起",
+    "runningWhat": "回合一直在跑，{{ago}}起没有人输入",
+    "runningWhatPlain": "回合一直在跑，长时间没有人输入",
+    "runningUsed_other": "无人值守期间已完成 {{count}} 轮 · {{tokens}} token"
   }
 }

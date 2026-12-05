@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  agoText, codingAgentShort, codingAgentTitle, dateOf, livenessOf, sessionStateOf, silentBurnsOf, stateLine, tokensText, type SilentBurnEntry,
+  agoText, codingAgentShort, codingAgentTitle, livenessOf, sessionStateOf, silentBurnsOf, stateLine, type SilentBurnEntry,
 } from "@aide/core";
 import { AgentLogo, Mark } from "@aide/ui";
-import { local } from "./api";
+import { BulkActions } from "./BulkActions";
 import { Icon } from "./icons";
+import { useBurns, type BurnRow } from "./overview/burns";
 import { useNow, useStore } from "./store";
 import { dispatchers, taskRows, type TaskRow } from "./tasks";
 import "./dsh/dsh.css";
@@ -44,7 +45,7 @@ export function TasksPage() {
   const now = useNow(5_000);
   const [only, setOnly] = useState("");
   const rows = useTaskRows();
-  const burns = useMemo(() => silentBurnsOf(st.machines), [st.machines]);
+  const { rows: burns, stop: stopBurn } = useBurns(now);
   const who = dispatchers(rows);
   const shown = only ? rows.filter((r) => r.dispatcherId === only) : rows;
   const counts = [0, 1, 2, 3].map((k) => shown.filter((r) => r.rank === k).length);
@@ -55,25 +56,29 @@ export function TasksPage() {
           <p className="dsh-note">{t("tasks.note")}</p>
           {burns.length > 0 && (
             <section className="tasks-burns" data-testid="tasks-silent-burns" aria-label={t("tasks.silentBurnHead")}>
-              <div className="sec-h">{t("tasks.silentBurnHead")}<span className="n">{burns.length}</span></div>
+              <div className="sec-h">{t("tasks.silentBurnHead")}<span className="n">{burns.filter((b) => b.state !== "stopped").length}</span></div>
               <ul className="held-list">
-                {burns.map((entry) => (
-                  <SilentBurnTaskRow key={entry.key} entry={entry} now={now} />
+                {burns.map((row) => (
+                  <SilentBurnTaskRow key={row.key} row={row} stop={stopBurn} />
                 ))}
               </ul>
             </section>
           )}
           {rows.length > 0 && (
-            <p className="dsh-note" aria-label={t("tasks.summary")}>
-              {[
-                counts[0] ? t("tasks.needLook", { count: counts[0] }) : "",
-                counts[1] ? t("tasks.atWork", { count: counts[1] }) : "",
-                counts[2] ? t("tasks.doneUnseen", { count: counts[2] }) : "",
-                counts[3] ? t("tasks.done", { count: counts[3] }) : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+            <div className="tasks-sum">
+              <p className="dsh-note" aria-label={t("tasks.summary")} data-testid="tasks-summary">
+                {[
+                  counts[0] ? t("tasks.needLook", { count: counts[0] }) : "",
+                  counts[1] ? t("tasks.atWork", { count: counts[1] }) : "",
+                  counts[2] ? t("tasks.doneUnseen", { count: counts[2] }) : "",
+                  counts[3] ? t("tasks.done", { count: counts[3] }) : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {/* 工单 #242: only what finished, as shown (one agent's when picked); a look-needing row is rank 0, never here. */}
+              <BulkActions sessions={shown.filter((r) => r.rank >= 2).map((r) => r.session)} />
+            </div>
           )}
           {who.length > 1 && (
             <div className="tasks-who" role="group" aria-label={t("tasks.dispatchers")}>
@@ -105,45 +110,37 @@ export function TasksPage() {
   );
 }
 
-function SilentBurnTaskRow({ entry, now }: { entry: SilentBurnEntry; now: Date }) {
+/**
+ * A silent burn on the task feed (工单 #215, #243): what uses quota and its evidence in words, the finished turns' own
+ * use apart, and 立即停止, which says in place what became of it.
+ */
+function SilentBurnTaskRow({ row, stop }: { row: BurnRow; stop: (entry: SilentBurnEntry) => void }) {
   const { t } = useTranslation("common");
   const st = useStore();
-  const [busy, setBusy] = useState(false);
-  const { alert, machineName } = entry;
+  const { alert, machineName, text } = row;
   const title = alert.title || st.sessions.find((s) => s.sessionId === alert.sessionId)?.title || alert.sessionId.slice(0, 8);
-  const since = dateOf(alert.unattendedSince);
-  const tokens = tokensText(alert.burnedInputTokens + alert.burnedOutputTokens);
-  const meta = [
-    codingAgentTitle(alert.agent || "antigravity"),
-    machineName,
-    t("tasks.burnMeta", { turns: alert.burnedTurns, tokens }),
-    alert.costUsd > 0 ? `~$${alert.costUsd.toFixed(4)}` : "",
-    since ? t("tasks.burnSince", { ago: agoText(since, now) }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  const stopNow = () => {
-    if (!alert.sessionId || busy) return;
-    setBusy(true);
-    void st
-      .run(() => local.interruptSession({ sessionId: alert.sessionId }), t("tasks.stopped", { title }))
-      .finally(() => setBusy(false));
-  };
-
+  const stopped = row.state === "stopped";
   return (
-    <li className="dsh-row held-row task-burn-row" aria-label={title}>
+    <li className={`dsh-row held-row task-burn-row ${stopped ? "stopped" : ""}`} aria-label={title} data-testid="task-burn-row">
       <AgentLogo agent={alert.agent || "antigravity"} size={20} />
       <div className="t">
         <b>{title}</b>
-        <span>{meta}</span>
-        {alert.detail && <span className="dsh-msg">{alert.detail}</span>}
+        <span>{[codingAgentTitle(alert.agent || "antigravity"), machineName].filter(Boolean).join(" · ")}</span>
+        {stopped ? (
+          <span className="dsh-msg" role="status" data-testid="task-burn-stopped">{row.note}</span>
+        ) : (
+          <>
+            <span className="dsh-msg" data-testid="task-burn-what">{text.what}</span>
+            <span className="task-burn-evidence" data-testid="task-burn-evidence">{text.evidence}</span>
+            {(text.turnUse || text.process) && <span className="task-burn-turns">{[text.turnUse, text.process].filter(Boolean).join(" · ")}</span>}
+          </>
+        )}
       </div>
       <div className="held-actions">
-        {alert.sessionId !== "" && (
-          <button type="button" className="btn sm primary" data-testid="task-burn-stop" disabled={busy} onClick={stopNow}>
+        {alert.sessionId !== "" && !stopped && (
+          <button type="button" className="btn sm primary" data-testid="task-burn-stop" disabled={row.state === "stopping"} onClick={() => stop(row)}>
             <Icon name="stop" className="sm" />
-            {t("tasks.stopNow")}
+            {row.state === "stopping" ? t("tasks.stopping") : t("tasks.stopNow")}
           </button>
         )}
         {alert.sessionId !== "" && (

@@ -112,7 +112,7 @@
     "quietTitle": "{{agent}} has been quiet for two minutes",
     "quietBody": "“{{title}}” was handed out two minutes ago and nothing has come from it yet.",
     "silentBurnTitle": "{{agent}} is burning tokens unattended",
-    "silentBurnBody": "“{{title}}” has run {{turns}} turns ({{tokens}} tokens) while unattended."
+    "silentBurnBody": "“{{title}}”: {{what}}. {{evidence}}"
   },
   "resolution": {
     "answeredByYou": "You answered: {{answers}}",
@@ -317,5 +317,21 @@
     "projectDefault": "Project's default: {{preset}}",
     "above": "Above the DSH permission project “{{project}}” sets (“{{preset}}”): this task runs with “{{mode}}”, as you chose",
     "aboveCeiling": "Project “{{project}}” holds Claude Code to “{{preset}}”, and “{{mode}}” goes past it: the session won’t start so. Choose a mode within it, or raise the project’s permission"
+  },
+  "silentBurn": {
+    "lastActivity": "last active {{ago}}",
+    "turnUse": "finished turns used {{tokens}} tokens (not background use)",
+    "processAlive": "agent process still running",
+    "backgroundWhat_one": "Between turns the agent went on by itself once (woke up, or an automatic cache warm-up)",
+    "backgroundWhat_other": "Between turns the agent went on by itself {{count}} times (woke up, or automatic cache warm-ups)",
+    "backgroundUsed": "{{tokens}} tokens used between turns",
+    "backgroundUnreported": "use between turns: not reported by the agent",
+    "safetyWhat_one": "Antigravity Safety Monitor escalated once",
+    "safetyWhat_other": "Antigravity Safety Monitor escalated {{count}} times",
+    "safetySince": "since {{ago}}",
+    "runningWhat": "A turn has been running with no input since {{ago}}",
+    "runningWhatPlain": "A turn has been running a long time with no input",
+    "runningUsed_one": "{{count}} turn finished unattended · {{tokens}} tokens",
+    "runningUsed_other": "{{count}} turns finished unattended · {{tokens}} tokens"
   }
 }
