@@ -374,7 +374,7 @@ func (p *Provider) discoverModels(ctx context.Context, bin string, pre, env []st
 		return
 	}
 	defer os.RemoveAll(dir)
-	proc, err := provider.StartProc(ctx, bin, append(slices.Clone(pre), p.Args...), dir, env)
+	proc, err := provider.StartProc(ctx, bin, p.args(bin, pre), dir, env)
 	if err != nil {
 		return
 	}

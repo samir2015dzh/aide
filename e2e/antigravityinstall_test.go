@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,7 +34,24 @@ func TestInstallAntigravityFromAide(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
 	}
-	url, sha := fakeAntigravityRegistry(t)
+	installAntigravityFromAide(t, false)
+}
+
+// TestInstallAntigravityCLIFromAide (工单 #246, registry #834): the same,
+// with the registry's antigravity-acp an Antigravity CLI release — a
+// .tar.gz with ./antigravity (on Windows the .exe itself), run as `acp
+// --process-per-session` — as the registry will name once Google's feed
+// links one: the built-in agent finds it where Aide put it and runs it with
+// those arguments.
+func TestInstallAntigravityCLIFromAide(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	installAntigravityFromAide(t, true)
+}
+
+func installAntigravityFromAide(t *testing.T, cli bool) {
+	url, sha := fakeAntigravityRegistry(t, cli)
 	home := t.TempDir()
 	gemini := t.TempDir() // its sign-in, which only the owner gives: given here
 	os.Mkdir(filepath.Join(gemini, "antigravity-acp"), 0o700)
@@ -69,12 +88,22 @@ func TestInstallAntigravityFromAide(t *testing.T) {
 	if s, r := w.startSession(2*time.Minute, "--agent", "antigravity", "--wait", "--prompt", "say done"); r.code != 0 || s.Status != "idle" {
 		t.Fatalf("a task on the installed server: %+v %+v", s, r)
 	}
+	want := "args: " // the older server: no arguments but Linux's --uid=
+	if cli {
+		want = "args: acp --process-per-session"
+	} else if runtime.GOOS == "linux" {
+		want = "args: --uid="
+	}
+	if s, r := w.startSession(2*time.Minute, "--agent", "antigravity", "--wait", "--prompt", "args"); r.code != 0 || s.Result != want {
+		t.Fatalf("runs as %q, want %q: %+v", s.Result, want, r)
+	}
 }
 
 // fakeAntigravityRegistry serves an ACP registry whose antigravity-acp is
-// the stand-in ACP agent, as Google's archive has its server: its index's
+// the stand-in ACP agent, as Google's archive has its server (cli: as an
+// Antigravity CLI release has its CLI, registry #834): its index's
 // address, and the archive's SHA-256.
-func fakeAntigravityRegistry(t *testing.T) (url, sha string) {
+func fakeAntigravityRegistry(t *testing.T, cli bool) (url, sha string) {
 	t.Helper()
 	payload, err := os.ReadFile(filepath.Join(binaries(t), "fakeacp"+exe))
 	if err != nil {
@@ -84,11 +113,30 @@ func fakeAntigravityRegistry(t *testing.T) (url, sha string) {
 	if runtime.GOOS == "windows" {
 		cmd = "agy_acp_server.exe"
 	}
+	var args []string
+	file := "/agy.zip"
 	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	f, _ := zw.Create(cmd)
-	f.Write(payload)
-	zw.Close()
+	switch {
+	case cli && runtime.GOOS == "windows": // the download is the program
+		cmd, args, file = "cli_windows_x64.exe", []string{"acp", "--process-per-session"}, "/cli_windows_x64.exe"
+		if runtime.GOARCH == "arm64" {
+			cmd, file = "cli_windows_arm64.exe", "/cli_windows_arm64.exe"
+		}
+		buf.Write(payload)
+	case cli:
+		cmd, args, file = "antigravity", []string{"acp", "--process-per-session"}, "/cli.tar.gz"
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		tw.WriteHeader(&tar.Header{Name: cmd, Mode: 0o755, Size: int64(len(payload)), Typeflag: tar.TypeReg})
+		tw.Write(payload)
+		tw.Close()
+		gz.Close()
+	default:
+		zw := zip.NewWriter(&buf)
+		f, _ := zw.Create(cmd)
+		f.Write(payload)
+		zw.Close()
+	}
 	archive := buf.Bytes()
 	sum := sha256.Sum256(archive)
 	sha = hex.EncodeToString(sum[:])
@@ -98,8 +146,8 @@ func fakeAntigravityRegistry(t *testing.T) (url, sha string) {
 		case "/registry.json":
 			json.NewEncoder(w).Encode(acpregistry.Index{Version: "1.0.0", Agents: []acpregistry.Entry{{ID: "antigravity-acp", Name: "Google Antigravity", Version: "1.5.2",
 				Distribution: acpregistry.Distribution{Binary: map[string]acpregistry.BinaryTarget{
-					acpregistry.CurrentPlatform(): {Archive: srvURL + "/agy.zip", Cmd: "./" + cmd, SHA256: sha}}}}}})
-		case "/agy.zip":
+					acpregistry.CurrentPlatform(): {Archive: srvURL + file, Cmd: "./" + cmd, Args: args, SHA256: sha}}}}}})
+		case file:
 			w.Write(archive)
 		default:
 			http.NotFound(w, r)

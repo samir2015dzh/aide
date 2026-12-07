@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -42,6 +43,9 @@ type Agent struct {
 	Args    []string // arguments that serve ACP on stdio
 	// Paths are extra install locations; relative ones are under $HOME.
 	Paths []string
+	// Layouts are other forms of its program, looked for before Paths: one
+	// found runs with its own Args in place of the agent's.
+	Layouts []Layout
 	// Names begin the names its Windows installers list it by, for finding
 	// Command where Windows says it is installed (provider.WindowsProgram),
 	// beside a name that contains Command, which every agent has.
@@ -72,6 +76,13 @@ type Agent struct {
 	// it is given over ACP either way.
 	Env []string
 	Dir string
+}
+
+// Layout is a program file (relative: under $HOME) and the arguments that
+// make it serve ACP on stdio.
+type Layout struct {
+	Path string
+	Args []string
 }
 
 // App is a desktop app (Electron, macOS or Windows) that keeps the agent's
@@ -179,6 +190,9 @@ func (p *Provider) binary() string {
 	}
 	home, _ := os.UserHomeDir()
 	extra := []string{"/opt/homebrew/bin/" + p.Command, "/usr/local/bin/" + p.Command, filepath.Join(home, ".local/bin", p.Command)}
+	for _, l := range p.Layouts {
+		extra = append(extra, filepath.Join(home, filepath.FromSlash(l.Path)))
+	}
 	for _, x := range p.Paths {
 		if !filepath.IsAbs(x) {
 			x = filepath.Join(home, x)
@@ -189,6 +203,17 @@ func (p *Provider) binary() string {
 		return bin
 	}
 	return provider.WindowsProgram(p.Command, p.Names...)
+}
+
+// args are what bin runs with after pre: its layout's arguments when bin is
+// one of the agent's Layouts (by its file name), else the agent's Args.
+func (p *Provider) args(bin string, pre []string) []string {
+	for _, l := range p.Layouts {
+		if strings.EqualFold(filepath.Base(bin), path.Base(l.Path)) {
+			return append(slices.Clip(pre), l.Args...)
+		}
+	}
+	return append(slices.Clip(pre), p.Args...)
 }
 
 // command is how to start the CLI: its binary, the arguments ahead of the
@@ -427,7 +452,7 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		}
 	}
 	if p.DSHPresets { // known before any session
-		dump, err := dumpDSH(ctx, env, append([]string{bin}, append(pre, p.Args...)...))
+		dump, err := dumpDSH(ctx, env, append([]string{bin}, p.args(bin, pre)...))
 		if err == nil {
 			if ps, _ := parseDSHPresets(dump, env); ps != nil {
 				info.Modes, info.Own.Mode = ps.modes, ps.own
@@ -464,7 +489,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		}
 		spec.Env = append(append(slices.Clip(spec.Env), env...), p.Env...)
 	}
-	args := append(slices.Clip(pre), p.Args...)
+	args := p.args(bin, pre)
 	// DSH's configuration, as dsh composes it: read when its presets or the
 	// desktop profile's providers need it.
 	var dump []byte
