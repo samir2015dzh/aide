@@ -132,6 +132,32 @@ func (l *Local) UpdateMachine(ctx context.Context, now bool) (*machinev1.UpdateM
 	return l.n.UpdateMachine(ctx, now)
 }
 
+// Continue On (工单 #250), on this device's own machine: as
+// MachineAdminService's, in process.
+func (l *Local) PrepareContinue(ctx context.Context, req *machinev1.PrepareContinueRequest) (*machinev1.PrepareContinueResponse, error) {
+	return l.n.PrepareContinue(ctx, l.p, req)
+}
+
+func (l *Local) CheckContinue(ctx context.Context, req *machinev1.CheckContinueRequest) (*machinev1.CheckContinueResponse, error) {
+	return l.n.CheckContinue(ctx, req)
+}
+
+func (l *Local) ReadContinue(ctx context.Context, req *machinev1.ReadContinueBundleRequest, send func(*machinev1.ContinueChunk) error) error {
+	return l.n.ReadContinue(ctx, req, send)
+}
+
+func (l *Local) ReceiveContinue(ctx context.Context, next func() (*machinev1.ContinueChunk, error)) (*machinev1.ReceiveContinueResponse, error) {
+	return l.n.ReceiveContinue(ctx, l.p, next)
+}
+
+func (l *Local) FinishContinue(ctx context.Context, req *machinev1.FinishContinueRequest) (*machinev1.FinishContinueResponse, error) {
+	return l.n.FinishContinue(ctx, l.p, req)
+}
+
+func (l *Local) AbortContinue(ctx context.Context, req *machinev1.AbortContinueRequest) (*machinev1.AbortContinueResponse, error) {
+	return l.n.AbortContinue(ctx, req.ContinueId)
+}
+
 // FindRepos lists the repositories for Add a Project, within the workspace roots.
 func (l *Local) FindRepos(ctx context.Context) []*machinev1.Repo {
 	return FindRepos(ctx, l.n.WorkspaceRoots())

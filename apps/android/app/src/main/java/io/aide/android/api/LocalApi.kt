@@ -81,8 +81,8 @@ class LocalApi(port: Long, token: String) {
     /** The Claude desktop app's Claude Code sessions on the owner's machines (docs/claude-sessions.md). */
     suspend fun listClaudeSessions(): ListClaudeSessionsResponse = call("ListClaudeSessions", Empty(), timeoutSeconds = 60)
 
-    suspend fun readClaudeSession(machineId: String, sessionId: String, beforeSeq: Long = 0): ReadClaudeSessionResponse =
-        call("ReadClaudeSession", ReadClaudeSessionRequest(machineId, sessionId, beforeSeq), timeoutSeconds = 60)
+    suspend fun readClaudeSession(machineId: String, sessionId: String, beforeSeq: Long = 0, afterSeq: Long = 0): ReadClaudeSessionResponse =
+        call("ReadClaudeSession", ReadClaudeSessionRequest(machineId, sessionId, beforeSeq, afterSeq), timeoutSeconds = 60)
 
     suspend fun readAttachment(sessionId: String, sha256: String, path: String): ReadAttachmentResponse =
         call("ReadAttachment", ReadAttachmentRequest(sessionId, sha256, path), timeoutSeconds = 60)
@@ -190,6 +190,14 @@ class LocalApi(port: Long, token: String) {
     /** Its mode changed while it runs (工单 #170): from its next tool call, or its agent's next step; DSH says mode_fixed. */
     suspend fun setSessionMode(sessionId: String, mode: String): Session? =
         call<SetSessionModeRequest, SessionResponse>("SetSessionMode", SetSessionModeRequest(sessionId, mode)).session
+
+    /** The machines a session can go on on (工单 #250), each checked through the relay. */
+    suspend fun listContinueTargets(sessionId: String): ListContinueTargetsResponse =
+        call("ListContinueTargets", ListContinueTargetsRequest(sessionId), timeoutSeconds = 60)
+
+    /** Moves it there: its stages as they come, the last done with the new session; cancelled before then, both undo. */
+    fun continueSessionOn(sessionId: String, machineId: String, interrupt: Boolean = false): Flow<ContinueSessionOnProgress> =
+        stream("ContinueSessionOn", ContinueSessionOnRequest(sessionId, machineId, interrupt))
 
     suspend fun forkSession(
         sessionId: String,

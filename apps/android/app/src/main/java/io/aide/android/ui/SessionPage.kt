@@ -178,6 +178,7 @@ fun SessionPage(
     val list = rememberLazyListState()
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var continuing by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var statsData by remember(id) { mutableStateOf<AntigravitySessionStats?>(null) }
     var statsLoading by remember(id) { mutableStateOf(false) }
@@ -242,6 +243,7 @@ fun SessionPage(
                     if (s != null) {
                         BarButton(onClick = { switching = true }) { Icon(Icons.AutoMirrored.Filled.List, t("Sessions", "会话列表")) }
                         BarButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, t("Session settings", "会话设置")) }
+                        if (continuable(world, s)) SessionMoreMenu { continuing = true }
                     }
                 },
             ) {
@@ -285,7 +287,7 @@ fun SessionPage(
                             }
                         }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
-                        s.status == SessionStatus.ARCHIVED && s.workspaceKept -> Column(Modifier.background(aide.bar)) {
+                        s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
                             Hairline()
                             Text(
                                 t("Archived: read-only. Its worktree is kept: it had uncommitted changes, not in the last turn's snapshot. Unarchiving goes on with them.",
@@ -307,7 +309,9 @@ fun SessionPage(
         if (s != null && switching) SwitchSheet(model, s, open) { switching = false }
         if (s != null && settings) SettingsSheet(model, s, onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null) { settings = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
+        if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
+            if (s != null) ContinueStrip(model, s, world, open)
             if (s != null && s.forkedFromSessionId.isNotEmpty()) {
                 val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
                 val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""

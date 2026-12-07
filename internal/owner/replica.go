@@ -858,11 +858,8 @@ func (r *replica) machineChanged(s *sources, f *feed, machineID string, m *machi
 	for _, id := range m.RemovedProjectIds {
 		f.projects = slices.DeleteFunc(f.projects, func(x *localv1.Project) bool { return x.ProjectId == id })
 	}
-	var directAddrs []string
-	var haveStatus bool
 	if m.Status != nil {
 		f.status = m.Status
-		directAddrs, haveStatus = m.Status.DirectAddrs, true
 	}
 	r.workSeenLocked(s, f, machineID, m.WorkSeq)
 	if len(sessions) > 0 || len(deleted) > 0 {
@@ -870,9 +867,6 @@ func (r *replica) machineChanged(s *sources, f *feed, machineID string, m *machi
 	}
 	r.kickLocked()
 	r.mu.Unlock()
-	if haveStatus {
-		r.o.saveDirectAddrs(machineID, directAddrs)
-	}
 }
 
 // goneFrom is the sessions held that a machine's first page (now, up to
@@ -970,9 +964,6 @@ func (r *replica) readInfo(ctx context.Context, s *sources, f *feed, n *peer.Mac
 		r.kickLocked()
 	}
 	r.mu.Unlock()
-	if kept && info.Status != nil {
-		r.o.saveDirectAddrs(n.MachineID, info.Status.DirectAddrs)
-	}
 	return nil
 }
 

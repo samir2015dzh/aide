@@ -3,6 +3,7 @@
   "thisMac_win": "This PC",
   "waiting": "Waiting for you",
   "page": {
+    "continueOn": "Continue on another machine…",
     "showInfo": "Show Sessions {{keys}}",
     "hideInfo": "Hide Sessions {{keys}}",
     "info": "Sessions",

@@ -537,6 +537,18 @@ func (l *localService) UpdateMachine(ctx context.Context, req *localv1.UpdateMac
 	return l.o().UpdateMachine(ctx, req.MachineId, req.Now)
 }
 
+func (l *localService) ListContinueTargets(ctx context.Context, req *localv1.ListContinueTargetsRequest) (*localv1.ListContinueTargetsResponse, error) {
+	return l.o().ListContinueTargets(ctx, req.SessionId)
+}
+
+func (l *localService) ContinueSessionOn(ctx context.Context, req *localv1.ContinueSessionOnRequest, stream *connect.ServerStream[localv1.ContinueSessionOnProgress]) error {
+	s, err := l.o().ContinueSessionOn(ctx, req.SessionId, req.MachineId, req.Interrupt, func(p *localv1.ContinueSessionOnProgress) { stream.Send(p) })
+	if err != nil {
+		return err
+	}
+	return stream.Send(&localv1.ContinueSessionOnProgress{Stage: "done", Session: s})
+}
+
 func (l *localService) ListExecLog(ctx context.Context, req *localv1.ListExecLogRequest) (*localv1.ListExecLogResponse, error) {
 	return l.o().ListExecLog(ctx, req.MachineId)
 }

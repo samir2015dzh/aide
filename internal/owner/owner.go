@@ -126,10 +126,6 @@ type Owner struct {
 	// signHook, when set, is how tests have something signed (signRoot).
 	signHook func(ctx context.Context, msgs []proto.Message) ([]*identityv1.Signed, error)
 
-	directMu   sync.Mutex
-	direct     map[string][]string // machineID -> normalized direct_addrs, persisted under kDirectAddrs
-	lastDirect map[string]string   // machineID -> last winning direct address, tried first on reconnect
-
 	// dshSeen: each machine's DSH sessions as ListDSHSessions last read
 	// them, listed as lost while it can't be reached (in memory only).
 	dshMu   sync.Mutex
@@ -167,8 +163,9 @@ const (
 	// kMachineDir: where this profile's machine is, when not in its own
 	// directory (a device's machine from before profiles, profiles.go).
 	kMachineDir = "machine_dir"
-	// kDirectAddrs caches each machine's direct LAN/IPv6 E2E tunnel endpoints
-	// across app restarts so direct racing can start before relay connects.
+	// kDirectAddrs: the machines' LAN/IPv6 addresses versions before 工单
+	// #252 kept, to dial them besides the relay. Nothing dials them now;
+	// load clears them.
 	kDirectAddrs = "direct_addrs"
 )
 
@@ -212,10 +209,7 @@ func (o *Owner) load() error {
 		}
 	}
 	if b, _ := o.st.get(kDirectAddrs); len(b) > 0 {
-		var direct map[string][]string
-		if json.Unmarshal(b, &direct) == nil {
-			o.direct = direct
-		}
+		_ = o.st.set(kDirectAddrs, []byte{})
 	}
 	if b, _ := o.st.get(kErased); len(b) > 0 {
 		var e localv1.Erased
@@ -279,6 +273,7 @@ func (o *Owner) Run(ctx context.Context) {
 		}
 	}
 	go o.namePending(ctx)
+	go o.settleContinues(ctx)
 	o.stayConnected(ctx)
 	o.mu.Lock()
 	o.stopped = true
@@ -441,18 +436,7 @@ func (o *Owner) relay(ctx context.Context) (*peer.Client, error) {
 		w := &relayDial{done: make(chan struct{})}
 		o.dialing = w
 		o.mu.Unlock()
-		var adoptPrewarm func(*peer.Client)
-		if kept == nil {
-			adoptPrewarm = prewarmDirect(ctx, d, o.seenOnline())
-		}
 		c, err := connectOrKeep(ctx, d, kept)
-		if adoptPrewarm != nil {
-			if err == nil {
-				adoptPrewarm(c)
-			} else {
-				adoptPrewarm(nil)
-			}
-		}
 		o.mu.Lock()
 		o.dialing = nil
 		if err == nil && (o.stopped || o.signedOut || o.ownerID == "") {
@@ -555,63 +539,6 @@ func connectOrKeep(ctx context.Context, d *peer.Dialer, kept *peer.Client) (*pee
 	return nil, err
 }
 
-type prewarmHit struct {
-	id string
-	n  *peer.Machine
-}
-
-// prewarmDirect races direct E2E dials for seen online machines while a cold
-// relay connection is being established, and returns an adopt function that
-// cancels remaining attempts and installs any completed tunnels onto c.
-func prewarmDirect(ctx context.Context, d *peer.Dialer, ids []string) func(*peer.Client) {
-	if d == nil || d.Direct == nil || len(ids) == 0 {
-		return nil
-	}
-	targets := make(map[string][]string, len(ids))
-	for _, id := range ids {
-		if addrs := d.Direct(id); len(addrs) > 0 {
-			targets[id] = addrs
-		}
-	}
-	if len(targets) == 0 {
-		return nil
-	}
-	preCtx, cancel := context.WithCancel(ctx)
-	hits := make(chan prewarmHit, len(targets))
-	var wg sync.WaitGroup
-	for id, addrs := range targets {
-		wg.Add(1)
-		go func(id string, addrs []string) {
-			defer wg.Done()
-			if n, err := d.DialDirect(preCtx, id, addrs); err == nil {
-				hits <- prewarmHit{id: id, n: n}
-			}
-		}(id, addrs)
-	}
-	return func(c *peer.Client) {
-		cancel()
-		for {
-			select {
-			case h := <-hits:
-				if c == nil {
-					h.n.Close()
-				} else {
-					c.AdoptDirect(h.id, h.n)
-				}
-			default:
-				go func() {
-					wg.Wait()
-					close(hits)
-					for h := range hits {
-						h.n.Close()
-					}
-				}()
-				return
-			}
-		}
-	}
-}
-
 // keepRelay keeps the relay connection over a pause, to be tried again
 // before it is dialed again (connectOrKeep).
 func (o *Owner) keepRelay() {
@@ -657,7 +584,6 @@ func (o *Owner) reconnect() {
 		err := c.Ping(pctx)
 		cancel()
 		if err == nil {
-			c.ForgetDirect()
 			return
 		}
 		o.mu.Lock()
@@ -820,15 +746,13 @@ func (o *Owner) dialerLocked() *peer.Dialer {
 		return nil
 	}
 	return &peer.Dialer{
-		RelayURL:        o.relayURL,
-		Role:            relayv1.Role_ROLE_OWNER,
-		Key:             o.device,
-		Trust:           o.trust,
-		HTTPClient:      o.cfg.HTTPClient,
-		Pipeline:        true,
-		Credentials:     o.credentials,
-		Direct:          o.directAddrs,
-		OnDirectSuccess: o.noteDirectSuccess,
+		RelayURL:    o.relayURL,
+		Role:        relayv1.Role_ROLE_OWNER,
+		Key:         o.device,
+		Trust:       o.trust,
+		HTTPClient:  o.cfg.HTTPClient,
+		Pipeline:    true,
+		Credentials: o.credentials,
 	}
 }
 
@@ -836,55 +760,6 @@ func (o *Owner) dialer() *peer.Dialer {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.dialerLocked()
-}
-
-func (o *Owner) directAddrs(machineID string) []string {
-	o.directMu.Lock()
-	defer o.directMu.Unlock()
-	out := slices.Clone(o.direct[machineID])
-	if last := o.lastDirect[machineID]; last != "" {
-		if idx := slices.Index(out, last); idx > 0 {
-			out[0], out[idx] = out[idx], out[0]
-		}
-	}
-	return out
-}
-
-func (o *Owner) noteDirectSuccess(machineID, addr string) {
-	if addr == "" {
-		return
-	}
-	o.directMu.Lock()
-	if o.lastDirect == nil {
-		o.lastDirect = map[string]string{}
-	}
-	o.lastDirect[machineID] = addr
-	o.directMu.Unlock()
-}
-
-func (o *Owner) saveDirectAddrs(machineID string, addrs []string) {
-	var clean []string
-	for _, a := range addrs {
-		if a = strings.TrimSpace(a); a != "" {
-			clean = append(clean, a)
-		}
-	}
-	o.directMu.Lock()
-	defer o.directMu.Unlock()
-	if slices.Equal(o.direct[machineID], clean) {
-		return
-	}
-	if o.direct == nil {
-		o.direct = map[string][]string{}
-	}
-	if len(clean) == 0 {
-		delete(o.direct, machineID)
-	} else {
-		o.direct[machineID] = clean
-	}
-	if b, err := json.Marshal(o.direct); err == nil && o.st != nil {
-		_ = o.st.set(kDirectAddrs, b)
-	}
 }
 
 func normalizeRelayURL(s string) string {

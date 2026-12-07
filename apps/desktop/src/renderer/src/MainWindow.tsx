@@ -12,6 +12,7 @@ import { RoomPage } from "./bots/Rooms";
 import { SearchPalette } from "./Search";
 import { SessionPage } from "./SessionPage";
 import { SheetHost } from "./Sheets";
+import { ContinuePicker } from "./ContinueOn";
 import { Sidebar, TaskColumn } from "./Sidebar";
 import { useCommands } from "./commands";
 import { useLeaving } from "./components";
@@ -152,6 +153,7 @@ export function MainWindow() {
       </section>
       {search.shown !== null && <SearchPalette key={search.shown} leaving={search.leaving} />}
       <SheetHost />
+      <ContinuePicker />
       <ToastView />
     </div>
   );

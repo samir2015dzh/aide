@@ -38,6 +38,11 @@ type sessionMeta struct {
 	AutoWarmupsThisTurn  uint32    `json:"auto_warmups_this_turn,omitempty"`
 	ColdMissTripped      bool      `json:"cold_miss_tripped,omitempty"`
 	TurnEpoch            uint32    `json:"turn_epoch,omitempty"`
+	// Continue On (工单 #250): where it came from, where it went on.
+	ContinuedFromSessionID string `json:"continued_from_session_id,omitempty"`
+	ContinuedFromMachineID string `json:"continued_from_machine_id,omitempty"`
+	ContinuedToSessionID   string `json:"continued_to_session_id,omitempty"`
+	ContinuedToMachineID   string `json:"continued_to_machine_id,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {

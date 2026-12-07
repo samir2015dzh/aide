@@ -340,6 +340,19 @@ func buildForkHistoryNotice(fromID string, upToTurn uint32, evs []*sessionv1.Ses
 	if upToTurn == 0 {
 		return fmt.Sprintf("[Aide] This session branches from session %s before turn 1, sharing its current workspace files (native session/fork is not used; no prior turns are carried over). Proceed with the request below.\n\n", fromID)
 	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "[Aide] This session branches from session %s at turn %d, sharing the current workspace files (structured turn summary; native session/fork was not available for this branch):\n", fromID, upToTurn)
+	b.WriteString(turnSummaryLines(upToTurn, evs))
+	body := b.String()
+	if len(body) > maxForkHistoryBytes-4 {
+		body = truncateLinesUTF8(body, maxForkHistoryBytes-4) + "\n"
+	}
+	return body + "\n"
+}
+
+// turnSummaryLines summarizes turns 1..upToTurn of evs, a line per user
+// message, tools and reply of each, secrets redacted, each line cut short.
+func turnSummaryLines(upToTurn uint32, evs []*sessionv1.SessionEvent) string {
 	type turnSummary struct {
 		num   uint32
 		user  string
@@ -439,7 +452,6 @@ func buildForkHistoryNotice(fromID string, upToTurn uint32, evs []*sessionv1.Ses
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "[Aide] This session branches from session %s at turn %d, sharing the current workspace files (structured turn summary; native session/fork was not available for this branch):\n", fromID, upToTurn)
 	for _, ts := range turns {
 		if ts.num > upToTurn {
 			continue
@@ -454,11 +466,7 @@ func buildForkHistoryNotice(fromID string, upToTurn uint32, evs []*sessionv1.Ses
 			fmt.Fprintf(&b, "- Turn %d assistant: %s\n", ts.num, ts.reply)
 		}
 	}
-	body := b.String()
-	if len(body) > maxForkHistoryBytes-4 {
-		body = truncateLinesUTF8(body, maxForkHistoryBytes-4) + "\n"
-	}
-	return body + "\n"
+	return b.String()
 }
 
 func oneLineExcerpt(s string, maxBytes int) string {

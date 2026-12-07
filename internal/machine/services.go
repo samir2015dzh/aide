@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -417,6 +418,59 @@ func (s *adminService) UpdateMachine(ctx context.Context, req *machinev1.UpdateM
 	return s.n.UpdateMachine(ctx, req.GetNow())
 }
 
+func (s *adminService) PrepareContinue(ctx context.Context, req *machinev1.PrepareContinueRequest) (*machinev1.PrepareContinueResponse, error) {
+	p := principalFrom(ctx)
+	if p.Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.PrepareContinue(ctx, p, req)
+}
+
+func (s *adminService) CheckContinue(ctx context.Context, req *machinev1.CheckContinueRequest) (*machinev1.CheckContinueResponse, error) {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.CheckContinue(ctx, req)
+}
+
+func (s *adminService) ReadContinueBundle(ctx context.Context, req *machinev1.ReadContinueBundleRequest, stream *connect.ServerStream[machinev1.ContinueChunk]) error {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.ReadContinue(ctx, req, stream.Send)
+}
+
+func (s *adminService) ReceiveContinue(ctx context.Context, stream *connect.ClientStream[machinev1.ContinueChunk]) (*machinev1.ReceiveContinueResponse, error) {
+	p := principalFrom(ctx)
+	if p.Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.ReceiveContinue(ctx, p, func() (*machinev1.ContinueChunk, error) {
+		if stream.Receive() {
+			return stream.Msg(), nil
+		}
+		if err := stream.Err(); err != nil {
+			return nil, err
+		}
+		return nil, io.EOF
+	})
+}
+
+func (s *adminService) FinishContinue(ctx context.Context, req *machinev1.FinishContinueRequest) (*machinev1.FinishContinueResponse, error) {
+	p := principalFrom(ctx)
+	if p.Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.FinishContinue(ctx, p, req)
+}
+
+func (s *adminService) AbortContinue(ctx context.Context, req *machinev1.AbortContinueRequest) (*machinev1.AbortContinueResponse, error) {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.AbortContinue(ctx, req.ContinueId)
+}
+
 // ApplyAdminCommand verifies a root-signed command and executes it.
 func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Signed) (string, error) {
 	cmd, err := n.trust.VerifyAdminCommand(signed, n.machineID, time.Now())
@@ -675,12 +729,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("unknown admin command"))
 
 // statusFor is the machine's status as p may see it: the screen's carries
-// the name of a device, and direct_addrs internal/public endpoints, for the
-// owner's devices only.
+// the name of a device, for the owner's devices only.
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns, st.SelfUpdate = nil, nil, nil, nil, nil, nil, nil
+		st.Her, st.Screen, st.Rooms, st.RoomOutbox, st.SilentBurns, st.SelfUpdate = nil, nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
 			a.Login = nil     // its address to open is the owner's alone (工单 #118)
 			a.SignedInAs = "" // the owner's account, theirs alone (工单 #238)

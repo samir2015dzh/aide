@@ -330,6 +330,10 @@ service LocalService {
   // MachineAdminService.UpdateMachine); this device's own machine in
   // process.
   rpc UpdateMachine(UpdateMachineRequest) returns (aide.machine.v1.UpdateMachineResponse);
+  // Continue On (工单 #250): the machines a session could go on on, and
+  // why not where it can't; moving it there, its progress as it goes.
+  rpc ListContinueTargets(ListContinueTargetsRequest) returns (ListContinueTargetsResponse);
+  rpc ContinueSessionOn(ContinueSessionOnRequest) returns (stream ContinueSessionOnProgress);
 }
 
 message WatchRequest {}
@@ -1863,4 +1867,47 @@ message SearchAntigravitySessionsResponse {
 message UpdateMachineRequest {
   string machine_id = 1;
   bool now = 2;
+}
+
+message ListContinueTargetsRequest {
+  string session_id = 1;
+}
+
+message ListContinueTargetsResponse {
+  repeated ContinueTarget targets = 1;
+  // A turn is in progress: moving waits for it, or interrupts it.
+  bool busy = 2;
+  // Why the session can't move at all ("" when it can), and its reason key
+  // (localv1.ErrorReason's), for the apps to say in their words.
+  string refused = 3;
+  string refused_code = 4;
+}
+
+message ContinueTarget {
+  string machine_id = 1;
+  string machine_name = 2;
+  bool available = 3;
+  // Why not, when not: a sentence for the menu, and its key ("offline",
+  // "machine_older", or the machine's reason key, such as
+  // "continue_no_project" or "continue_no_agent").
+  string reason = 4;
+  string code = 5;
+}
+
+message ContinueSessionOnRequest {
+  string session_id = 1;
+  string machine_id = 2;
+  // A turn in progress: interrupt it instead of waiting for it to end.
+  bool interrupt = 3;
+}
+
+message ContinueSessionOnProgress {
+  // "waiting" (for the turn to end), "preparing", "sending", "restoring",
+  // "finishing", "done".
+  string stage = 1;
+  // Of the snapshot, while sending.
+  uint64 sent = 2;
+  uint64 total = 3;
+  // Done: the session it goes on as.
+  aide.session.v1.Session session = 4;
 }

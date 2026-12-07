@@ -482,6 +482,13 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 				s.exit(errors.New("exit status 1"))
 				return "", true
 			}
+		case "handoff": // what a session moved from another machine was told (工单 #250), on one line
+			last = "handoff: no"
+			if i := strings.Index(prompt, "[Aide] This session moved here"); i >= 0 {
+				told, _, _ := strings.Cut(prompt[i:], "\nhandoff")
+				last = "handoff: " + strings.Join(strings.Fields(told), " ")
+			}
+			s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: last})
 		case "notice":
 			last = "notice: no"
 			if strings.Contains(prompt, "[Aide] The earlier conversation") {
