@@ -305,17 +305,21 @@ func TestAntigravityCLILayout(t *testing.T) {
 		if bin := p.binary(); bin != "" {
 			t.Fatalf("%s: found %s with nothing installed", c.goos, bin)
 		}
+		// Found only where this computer runs it as that system does: a
+		// Unix program without .exe is no program on Windows, nor an .exe
+		// on Unix one that can run.
+		here := c.goos == runtime.GOOS || c.goos != "windows" && runtime.GOOS != "windows"
 		legacy := filepath.Join(home, filepath.FromSlash(a.Paths[len(a.Paths)-1]))
 		os.MkdirAll(dir, 0o700)
 		os.WriteFile(legacy, []byte("#!/bin/sh\n"), 0o755)
-		if bin := p.binary(); bin != legacy || !slices.Equal(p.args(bin, nil), a.Args) {
-			t.Fatalf("%s: the older server: %s %q", c.goos, bin, p.args(bin, nil))
+		if bin := p.binary(); here && bin != legacy || !slices.Equal(p.args(legacy, nil), a.Args) {
+			t.Fatalf("%s: the older server: %s %q", c.goos, bin, p.args(legacy, nil))
 		}
 		os.Remove(legacy) // an install replaces what was there
 		cli := filepath.Join(dir, c.file)
 		os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o755)
 		bin := p.binary()
-		if c.goos == runtime.GOOS || c.goos != "windows" && runtime.GOOS != "windows" {
+		if here {
 			if bin != cli {
 				t.Fatalf("%s: the CLI release not found: %q", c.goos, bin)
 			}

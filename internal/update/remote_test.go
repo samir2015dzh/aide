@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -120,12 +121,25 @@ func TestRemoteUpdateRefuses(t *testing.T) {
 		t.Error("updated by hand's aided")
 	}
 
-	app := filepath.Join(t.TempDir(), "Aide.app", "Contents", "Resources")
+	// The app's aided: inside the Mac app, or beside the Windows app's
+	// updater (Dir).
+	app, updater := filepath.Join(t.TempDir(), "Aide.app", "Contents", "Resources"), ""
+	if runtime.GOOS == "windows" {
+		local := t.TempDir()
+		t.Setenv("LOCALAPPDATA", local)
+		updater = filepath.Join(local, "AideApp", "Update.exe")
+		os.MkdirAll(filepath.Dir(updater), 0o755)
+		os.WriteFile(updater, nil, 0o755)
+		app = t.TempDir()
+	}
 	os.MkdirAll(app, 0o755)
 	os.WriteFile(filepath.Join(app, "aided"), nil, 0o755)
 	executable = func() (string, error) { return filepath.Join(app, "aided"), nil }
 	if st := NewRemote(t.TempDir(), "0.1.0", true, func() {}, slog.Default()).Status(); st.Unsupported != "app" {
 		t.Errorf("the app's: %v", st)
+	}
+	if updater != "" {
+		os.Remove(updater) // not the app's again
 	}
 
 	r, dir, _, restarts = remoteAt(t, true)
