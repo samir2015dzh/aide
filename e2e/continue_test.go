@@ -177,8 +177,10 @@ func TestContinueOn(t *testing.T) {
 	if nwt == "" {
 		t.Fatal("no worktree on vps-1")
 	}
+	// The files go as git holds them and come out as git checks them out on
+	// vps-1: Git for Windows writes text with CRLF (core.autocrlf).
 	for f, want := range map[string]string{"one.txt": "first\n", "two.txt": "second\n", "staged.txt": "staged\n", "README.md": "# changed, not staged\n", "new.txt": "untracked\n"} {
-		if b, _ := os.ReadFile(filepath.Join(nwt, f)); string(b) != want {
+		if b, _ := os.ReadFile(filepath.Join(nwt, f)); strings.ReplaceAll(string(b), "\r", "") != want {
 			t.Errorf("%s on vps-1: %q", f, b)
 		}
 	}
