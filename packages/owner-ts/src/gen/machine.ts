@@ -327,6 +327,7 @@ export class MachineStatus {
   roomOutbox: RoomOutbox[] = [];
   modelCatalog: ModelCatalogSync | null = null;
   silentBurns: SilentBurnAlert[] = [];
+  selfUpdate: SelfUpdate | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -356,6 +357,8 @@ export class MachineStatus {
     const f19 = this.modelCatalog;
     if (f19 !== null) w.message(19, f19.encode());
     for (const x of this.silentBurns) w.message(20, x.encode());
+    const f21 = this.selfUpdate;
+    if (f21 !== null) w.message(21, f21.encode());
     return w.finish();
   }
 
@@ -450,6 +453,59 @@ export class MachineStatus {
         case 20:
           if (r.wire === WIRE_BYTES) m.silentBurns.push(SilentBurnAlert.decode(r.bytes()));
           else r.skip();
+          break;
+        case 21:
+          if (r.wire === WIRE_BYTES) {
+            m.selfUpdate = SelfUpdate.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SelfUpdate {
+  unsupported: string = "";
+  available: string = "";
+  waiting: string = "";
+  error: string = "";
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.unsupported === "")) w.bytes(1, utf8(this.unsupported), true);
+    if (!(this.available === "")) w.bytes(2, utf8(this.available), true);
+    if (!(this.waiting === "")) w.bytes(3, utf8(this.waiting), true);
+    if (!(this.error === "")) w.bytes(4, utf8(this.error), true);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SelfUpdate {
+    const m = new SelfUpdate();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.unsupported = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.available = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.waiting = r.string();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.error = r.string();
+          } else r.skip();
           break;
         default:
           r.skip();

@@ -1634,6 +1634,25 @@ func (o *Owner) UpdateMachineAgent(ctx context.Context, machineID, name string) 
 	return n.Admin.UpdateAgent(ctx, &machinev1.UpdateAgentRequest{Name: name})
 }
 
+// UpdateMachine has a machine update Aide to the latest release (工单
+// #250), over this device's connection to it through the relay; this
+// device's own machine in process. Its version is read back from its status
+// once it is back.
+func (o *Owner) UpdateMachine(ctx context.Context, machineID string, now bool) (*machinev1.UpdateMachineResponse, error) {
+	if l := o.local(); l != nil && l.MachineID() == machineID {
+		return l.UpdateMachine(ctx, now)
+	}
+	n, err := o.machineClient(ctx, machineID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := n.Admin.UpdateMachine(ctx, &machinev1.UpdateMachineRequest{Now: now})
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		return nil, reason.New(connect.CodeUnimplemented, "machine_older", "Aide on this machine is older and can't be updated from a device: update it there once, then try again")
+	}
+	return res, err
+}
+
 // ListExecLog gathers the machines' ops logs (docs/machine-ops.md): the
 // commands agents ran, or were refused, on each, newest first.
 func (o *Owner) ListExecLog(ctx context.Context, machineID string) (*localv1.ListExecLogResponse, error) {

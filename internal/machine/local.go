@@ -127,6 +127,11 @@ func (l *Local) UpdateAgent(ctx context.Context, name string) (*machinev1.Update
 	return l.n.UpdateAgent(ctx, name)
 }
 
+// UpdateMachine updates Aide on this device's own machine (工单 #250).
+func (l *Local) UpdateMachine(ctx context.Context, now bool) (*machinev1.UpdateMachineResponse, error) {
+	return l.n.UpdateMachine(ctx, now)
+}
+
 // FindRepos lists the repositories for Add a Project, within the workspace roots.
 func (l *Local) FindRepos(ctx context.Context) []*machinev1.Repo {
 	return FindRepos(ctx, l.n.WorkspaceRoots())
