@@ -1913,8 +1913,13 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 // later turns are forgotten (their events stay, followed by a RolledBack
 // event), and the next turn starts a fresh agent conversation that is
 // told what happened, as the agent's own conversation still holds the
-// discarded turns.
-func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn uint32) (*sessionv1.Session, error) {
+// discarded turns. messageSeq, when set, names the turn by the message
+// that began it instead (its event's seq, which no rollback renumbers, 工单
+// #248): the session keeps the turns before that one.
+func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
+	if messageSeq != 0 && turn != 0 {
+		return nil, cerr(connect.CodeInvalidArgument, "give a turn or a message to roll back to, not both")
+	}
 	l, r, err := s.find(p, id, p.Kind != PrincipalOwner)
 	if err != nil {
 		return nil, err
@@ -1955,6 +1960,15 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is starting the turn another agent's message waits for; interrupt it first", id)
 	}
 	last := l.turn
+	if messageSeq != 0 {
+		// Read while the session is idle and no other rollback runs: its turns stay as they are.
+		begun, err := s.turnBegunBy(id, messageSeq)
+		if err != nil {
+			l.mu.Unlock()
+			return nil, err
+		}
+		turn = begun - 1
+	}
 	if turn >= last {
 		l.mu.Unlock()
 		if last == 0 {
@@ -2037,6 +2051,49 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// turnBegunBy is the turn the message at seq began, while that turn still
+// stands: a message that began none (one that joined a turn already running,
+// or no message at all), or whose turn a rollback discarded, is no target.
+func (s *Sessions) turnBegunBy(id string, seq uint64) (uint32, error) {
+	missing := func(why string) error {
+		return reason.New(connect.CodeFailedPrecondition, "target_missing", fmt.Sprintf("event %d of session %s %s", seq, id, why))
+	}
+	evs, _, _, err := s.st.EventPage(id, 0, seq+1, 500)
+	if err != nil {
+		return 0, err
+	}
+	if len(evs) == 0 || evs[len(evs)-1].Seq != seq || evs[len(evs)-1].GetUserMessage() == nil {
+		return 0, missing("is not a message to it")
+	}
+	var turn uint32
+	for i := len(evs) - 2; i >= 0 && turn == 0; i-- {
+		if evs[i].GetUserMessage() != nil {
+			break
+		}
+		if ts := evs[i].GetTurnStarted(); ts != nil {
+			turn = ts.Turn
+		}
+	}
+	if turn == 0 {
+		return 0, missing("did not begin a turn")
+	}
+	for after := seq; ; {
+		evs, err := s.st.Events(id, after, 500)
+		if err != nil {
+			return 0, err
+		}
+		if len(evs) == 0 {
+			return turn, nil
+		}
+		for _, e := range evs {
+			if rb := e.GetRolledBack(); rb != nil && rb.Turn < turn {
+				return 0, missing(fmt.Sprintf("began turn %d, which a rollback discarded", turn))
+			}
+		}
+		after = evs[len(evs)-1].Seq
+	}
 }
 
 // turnSnapshot is the commit the session's files were at when turn ended:

@@ -135,7 +135,7 @@ func (s *sessionService) ForkSession(ctx context.Context, req *sessionv1.ForkSes
 }
 
 func (s *sessionService) RollbackSession(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
-	return s.n.sessions.Rollback(ctx, principalFrom(ctx), req.SessionId, req.Turn)
+	return s.n.sessions.Rollback(ctx, principalFrom(ctx), req.SessionId, req.Turn, req.MessageSeq)
 }
 
 func (s *sessionService) ListCheckpoints(ctx context.Context, req *sessionv1.ListCheckpointsRequest) (*sessionv1.ListCheckpointsResponse, error) {

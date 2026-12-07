@@ -363,8 +363,8 @@ func (l *Local) Push(ctx context.Context, id string) (*sessionv1.PushSessionResp
 	return l.n.sessions.Push(ctx, l.p, id)
 }
 
-func (l *Local) Rollback(ctx context.Context, id string, turn uint32) (*sessionv1.Session, error) {
-	return l.n.sessions.Rollback(ctx, l.p, id, turn)
+func (l *Local) Rollback(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
+	return l.n.sessions.Rollback(ctx, l.p, id, turn, messageSeq)
 }
 
 // Fork starts a session from an earlier turn of another, as the owner.

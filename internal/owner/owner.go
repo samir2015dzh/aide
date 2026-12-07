@@ -3537,16 +3537,17 @@ func (o *Owner) RenameSession(ctx context.Context, id, title string) (*sessionv1
 	return o.written(id)(n.Session.RenameSession(ctx, &sessionv1.RenameSessionRequest{SessionId: id, Title: title}))
 }
 
-// RollbackSession rolls a session back to an earlier turn on its machine.
-func (o *Owner) RollbackSession(ctx context.Context, id string, turn uint32) (*sessionv1.Session, error) {
+// RollbackSession rolls a session back to an earlier turn on its machine:
+// turn, or the turn the message at messageSeq began (工单 #248).
+func (o *Owner) RollbackSession(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
 	if l := o.localSession(id); l != nil {
-		return l.Rollback(ctx, id, turn)
+		return l.Rollback(ctx, id, turn, messageSeq)
 	}
 	n, err := o.sessionMachine(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return o.written(id)(n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn}))
+	return o.written(id)(n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn, MessageSeq: messageSeq}))
 }
 
 // ForkSession starts a session from an earlier turn of another, on that

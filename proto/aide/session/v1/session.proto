@@ -1056,6 +1056,13 @@ message RollbackSessionRequest {
   string session_id = 1;
   // The turn to keep, and everything before it; 0 rolls every turn back.
   uint32 turn = 2;
+  // Or the message to go back to before, by its event's seq: its durable
+  // id, which a rollback does not renumber as it does turns (工单 #248). It
+  // must be a UserMessage that began a turn still standing; the session
+  // keeps the turns before that one. Set, turn must be 0. A message that
+  // began no turn, or whose turn a rollback discarded, is refused
+  // (FAILED_PRECONDITION, reason target_missing).
+  uint64 message_seq = 3;
 }
 
 message ForkSessionRequest {

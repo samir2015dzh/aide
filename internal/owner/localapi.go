@@ -1363,9 +1363,9 @@ func (l *localService) RollbackSession(ctx context.Context, req *localv1.Rollbac
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn))
+		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn, req.MessageSeq))
 	}
-	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn))
+	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn, req.MessageSeq))
 }
 
 func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {

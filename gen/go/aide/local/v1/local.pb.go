@@ -10080,9 +10080,11 @@ func (x *PushSessionRequest) GetSessionId() string {
 }
 
 type RollbackSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Turn          uint32                 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Turn      uint32                 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	// As aide.session.v1.RollbackSessionRequest.message_seq (工单 #248).
+	MessageSeq    uint64 `protobuf:"varint,3,opt,name=message_seq,json=messageSeq,proto3" json:"message_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10127,6 +10129,13 @@ func (x *RollbackSessionRequest) GetSessionId() string {
 func (x *RollbackSessionRequest) GetTurn() uint32 {
 	if x != nil {
 		return x.Turn
+	}
+	return 0
+}
+
+func (x *RollbackSessionRequest) GetMessageSeq() uint64 {
+	if x != nil {
+		return x.MessageSeq
 	}
 	return 0
 }
@@ -14188,11 +14197,13 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x06offset\x18\x03 \x01(\x04R\x06offset\"3\n" +
 	"\x12PushSessionRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"K\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"l\n" +
 	"\x16RollbackSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
-	"\x04turn\x18\x02 \x01(\rR\x04turn\"\xc7\x01\n" +
+	"\x04turn\x18\x02 \x01(\rR\x04turn\x12\x1f\n" +
+	"\vmessage_seq\x18\x03 \x01(\x04R\n" +
+	"messageSeq\"\xc7\x01\n" +
 	"\x12ForkSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
