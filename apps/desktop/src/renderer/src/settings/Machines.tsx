@@ -2,6 +2,7 @@ import { ConnectLink } from "../components";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { Machine } from "@aide/proto/local";
+import type { UpdateMachineResponse } from "@aide/proto/machine";
 import { SessionStatus } from "@aide/proto/session";
 import { agoText, allBots, codingAgentTitle, dateOf, isActive, machineConnections, machineKind, platformTitle, rootPlatform } from "@aide/core";
 import { DeviceFace, Mark } from "@aide/ui";
@@ -12,6 +13,7 @@ import { useCheckAgents } from "../agents";
 import { local } from "../api";
 import { Problems } from "../health";
 import { herDataLeft } from "../herLegacy";
+import { machineUpdateView } from "../machineUpdate";
 import { useNow, useStore, type Store } from "../store";
 import { GoRow, SRow, Switch, type Ask } from "./common";
 
@@ -234,6 +236,7 @@ function MachineDetail({ m, ask, open }: { m: Machine; ask: (a: Ask) => void; op
           </div>
         </div>
       </div>
+      <AideUpdate m={m} />
       <div className="fgroup">
         <button className="frow act" onClick={rename}>{t("machines.rename")}</button>
         {/* What to send when something doesn't work; only this Mac's is at hand. */}
@@ -249,6 +252,96 @@ function MachineDetail({ m, ask, open }: { m: Machine; ask: (a: Ask) => void; op
           <Trans t={t} i18nKey="machines.deviceNote" values={{ name: device.label }} components={{ go: <button className="link" onClick={() => window.aide?.openSettings("account")} /> }} />
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Aide on the machine, and updating it from here (工单 #250): what `aided update` does there, asked through the relay,
+ * nobody at that machine; its new version read back from its status once it is back. With sessions running it waits
+ * for them; updating at once, which ends their turns, is asked first.
+ */
+function AideUpdate({ m }: { m: Machine }) {
+  const { t } = useTranslation("settings");
+  const st = useStore();
+  const [asked, setAsked] = useState<UpdateMachineResponse>();
+  const [busy, setBusy] = useState(false);
+  const v = machineUpdateView(m, asked);
+  const check = async () => {
+    setBusy(true);
+    await st.run(async () => setAsked(await local.updateMachine({ machineId: m.machineId, now: false })));
+    setBusy(false);
+  };
+  const now = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("machines.aideNowTitle", { name: m.machineName }),
+        message: t("machines.aideNowMessage"),
+        button: t("machines.aideUpdateNow"),
+        run: async () => setAsked(await local.updateMachine({ machineId: m.machineId, now: true })),
+        done: t("machines.aideNowDone", { name: m.machineName }),
+      },
+    });
+  let line: string;
+  switch (v.kind) {
+    case "older":
+      line = t("machines.aideOlder");
+      break;
+    case "app":
+      line = t("machines.aideApp");
+      break;
+    case "manual":
+      line = t("machines.aideManual");
+      break;
+    case "offline":
+      line = t("machines.aideOffline");
+      break;
+    case "updating":
+      line = t("machines.aideUpdating", { version: v.version });
+      break;
+    case "updated":
+      line = t("machines.aideUpdated", { version: v.version });
+      break;
+    case "waiting":
+      line = t("machines.aideWaiting", { version: v.version });
+      break;
+    case "failed":
+      line = t("machines.aideFailed", { error: v.error });
+      break;
+    case "current":
+      line = t("machines.aideCurrent");
+      break;
+    case "available":
+      line = t("machines.aideAvailable", { version: v.version });
+      break;
+    default:
+      line = t("machines.aideIdle");
+  }
+  const canAsk = v.kind === "idle" || v.kind === "available" || v.kind === "current" || v.kind === "failed";
+  const version = m.status?.version || m.version;
+  return (
+    <div>
+      <div className="fhead">{t("machines.aide")}</div>
+      <div className="fgroup" role="group" aria-label={t("machines.aide")}>
+        <div className="frow">
+          <span style={{ flex: 1 }}>
+            {version ? `Aide ${version}` : "Aide"}
+            <br />
+            <span className="muted">{line}</span>
+          </span>
+          {canAsk && (
+            <button className="btn sm" disabled={busy} onClick={() => void check()}>
+              {busy ? t("machines.aideChecking") : v.kind === "available" ? t("machines.aideUpdateTo", { version: v.version }) : t("machines.aideCheck")}
+            </button>
+          )}
+          {v.kind === "waiting" && (
+            <button className="btn sm" onClick={now}>
+              {t("machines.aideUpdateNow")}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

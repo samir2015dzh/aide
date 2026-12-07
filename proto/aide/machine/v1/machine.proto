@@ -225,6 +225,26 @@ message MachineStatus {
   // Background silent quota burn alerts for unattended sessions or safety
   // monitor escalations (工单 #215).
   repeated SilentBurnAlert silent_burns = 20;
+  // Updating Aide itself here from the owner's devices (工单 #250). Sent to
+  // the owner's devices only.
+  SelfUpdate self_update = 21;
+}
+
+// SelfUpdate is whether the owner's devices can update Aide on a machine
+// (MachineAdminService.UpdateMachine), and how that stands.
+message SelfUpdate {
+  // Why it can't be updated from a device, "" when it can: "app" (this
+  // aided is the Aide app's, which updates it), "manual" (aided does not run
+  // as its service here, which would start the new version).
+  string unsupported = 1;
+  // A newer release the last check found ("" for none, or not checked).
+  string available = 2;
+  // The version an update asked for from a device waits to install until
+  // the sessions here end ("" when none waits).
+  string waiting = 3;
+  // Why the last update asked for from a device failed, in one line ("" when
+  // it did not).
+  string error = 4;
 }
 
 // RoomOutbox is what waits at the post office for a room's host: replies
@@ -1170,6 +1190,13 @@ service MachineAdminService {
   // through unchanged, then checks the agent again: never Aide replacing
   // the program itself.
   rpc UpdateAgent(UpdateAgentRequest) returns (UpdateAgentResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Updates Aide itself on this machine to the latest signed release (工单
+  // #250, docs/machine-updates.md §8): what `aided update` does there, asked
+  // from the owner's device over its connection through the relay. With
+  // sessions running it waits for them to end, unless now.
+  rpc UpdateMachine(UpdateMachineRequest) returns (UpdateMachineResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
 }
@@ -2321,4 +2348,22 @@ message SetProjectIgnoreRequest {
 message SetProjectIgnoreResponse {
   string path = 1;
   bool exists = 2;
+}
+
+message UpdateMachineRequest {
+  // Even while sessions run: restarting aided ends their turns.
+  bool now = 1;
+}
+
+message UpdateMachineResponse {
+  // The version here, and the newest release.
+  string version = 1;
+  string latest = 2;
+  // What happens: "current" (nothing newer: nothing to do), "updating" (the
+  // new programs are in place and aided restarts on them; its status says
+  // the new version once it is back), "waiting" (busy sessions run: it
+  // updates when they end, or now when asked again with now).
+  string outcome = 3;
+  // The sessions running or queued here, which a restart would stop.
+  uint32 busy = 4;
 }

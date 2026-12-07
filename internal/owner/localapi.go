@@ -533,6 +533,10 @@ func (l *localService) UpdateMachineAgent(ctx context.Context, req *localv1.Upda
 	return l.o().UpdateMachineAgent(ctx, req.MachineId, req.Name)
 }
 
+func (l *localService) UpdateMachine(ctx context.Context, req *localv1.UpdateMachineRequest) (*machinev1.UpdateMachineResponse, error) {
+	return l.o().UpdateMachine(ctx, req.MachineId, req.Now)
+}
+
 func (l *localService) ListExecLog(ctx context.Context, req *localv1.ListExecLogRequest) (*localv1.ListExecLogResponse, error) {
 	return l.o().ListExecLog(ctx, req.MachineId)
 }

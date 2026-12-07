@@ -214,19 +214,26 @@ func TestLinuxUpdate(t *testing.T) {
 // address a container reaches; publish makes one the latest.
 type testReleases struct {
 	dir, url string
+	goos     string
 	key      *ecdsa.PrivateKey
 	mu       sync.Mutex
 	latest   string
 }
 
 func newTestReleases(t *testing.T) *testReleases {
-	r := &testReleases{dir: t.TempDir()}
+	return newTestReleasesFor(t, "host.docker.internal", "linux")
+}
+
+// newTestReleasesFor serves them at an address with host, the programs built
+// for goos.
+func newTestReleasesFor(t *testing.T, host, goos string) *testReleases {
+	r := &testReleases{dir: t.TempDir(), goos: goos}
 	r.key, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.url = fmt.Sprintf("http://host.docker.internal:%d/releases", ln.Addr().(*net.TCPAddr).Port)
+	r.url = fmt.Sprintf("http://%s:%d/releases", host, ln.Addr().(*net.TCPAddr).Port)
 	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
 		l := r.latest
@@ -244,7 +251,7 @@ func newTestReleases(t *testing.T) *testReleases {
 }
 
 // add makes release v as scripts/release.sh builds one, but naming the
-// test's releases and key: aided and aide for Linux, and files.
+// test's releases and key: aided and aide for its system, and files.
 func (r *testReleases) add(t *testing.T, v string, files map[string][]byte) {
 	t.Helper()
 	dir := filepath.Join(r.dir, v)
@@ -255,9 +262,9 @@ func (r *testReleases) add(t *testing.T, v string, files map[string][]byte) {
 		" -X github.com/samir2015dzh/aide/internal/update.publicKey=" + base64.StdEncoding.EncodeToString(der) +
 		" -X github.com/samir2015dzh/aide/internal/update.testInterval=2s"
 	for _, b := range []string{"aided", "aide"} {
-		asset := b + "-linux-" + runtime.GOARCH
+		asset := b + "-" + r.goos + "-" + runtime.GOARCH
 		cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", filepath.Join(dir, asset), "./cmd/"+b)
-		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
+		cmd.Env = append(os.Environ(), "GOOS="+r.goos, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("build %s %s: %v %s", b, v, err, out)
 		}

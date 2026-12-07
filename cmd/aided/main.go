@@ -280,7 +280,10 @@ A computer that runs no coding agents can approve instead: aided device.`}
 				go saver.Run(ctx)
 			}
 			if ownerMode {
-				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: machineConfig(), NoLocalMachine: noMachine})
+				// The app's own machine updates with the app; one run by hand, by hand.
+				mcfg := machineConfig()
+				mcfg.Updater = update.NewRemote(dataDir, machine.Version, false, func() {}, log)
+				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: mcfg, NoLocalMachine: noMachine})
 				if err != nil {
 					return err
 				}
@@ -297,6 +300,12 @@ A computer that runs no coding agents can approve instead: aided device.`}
 			cfg := machineConfig()
 			cfg.SelfErase = true
 			cfg.UpdateFailed = update.Failed(dataDir, machine.Version)
+			// Updating from the owner's devices (工单 #250): as the background
+			// updater, aided exits for its service to start the new version.
+			var restart context.CancelFunc
+			ctx, restart = context.WithCancel(ctx)
+			defer restart()
+			cfg.Updater = update.NewRemote(dataDir, machine.Version, service.Supervised(dataDir), restart, log)
 			n, err := machine.Open(cfg)
 			if err != nil {
 				return err

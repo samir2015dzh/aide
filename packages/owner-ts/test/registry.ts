@@ -67,6 +67,7 @@ export function registerAll(): void {
   REENCODE.set("aide.machine.v1.GetInfoRequest", (b: Uint8Array): Uint8Array => machine.GetInfoRequest.decode(b).encode());
   REENCODE.set("aide.machine.v1.GetInfoResponse", (b: Uint8Array): Uint8Array => machine.GetInfoResponse.decode(b).encode());
   REENCODE.set("aide.machine.v1.MachineStatus", (b: Uint8Array): Uint8Array => machine.MachineStatus.decode(b).encode());
+  REENCODE.set("aide.machine.v1.SelfUpdate", (b: Uint8Array): Uint8Array => machine.SelfUpdate.decode(b).encode());
   REENCODE.set("aide.machine.v1.RoomOutbox", (b: Uint8Array): Uint8Array => machine.RoomOutbox.decode(b).encode());
   REENCODE.set("aide.machine.v1.ModelCatalogSync", (b: Uint8Array): Uint8Array => machine.ModelCatalogSync.decode(b).encode());
   REENCODE.set("aide.machine.v1.ScreenStatus", (b: Uint8Array): Uint8Array => machine.ScreenStatus.decode(b).encode());

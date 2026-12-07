@@ -207,6 +207,9 @@ const (
 	// MachineAdminServiceUpdateAgentProcedure is the fully-qualified name of the MachineAdminService's
 	// UpdateAgent RPC.
 	MachineAdminServiceUpdateAgentProcedure = "/aide.machine.v1.MachineAdminService/UpdateAgent"
+	// MachineAdminServiceUpdateMachineProcedure is the fully-qualified name of the
+	// MachineAdminService's UpdateMachine RPC.
+	MachineAdminServiceUpdateMachineProcedure = "/aide.machine.v1.MachineAdminService/UpdateMachine"
 )
 
 // MachineServiceClient is a client for the aide.machine.v1.MachineService service.
@@ -822,6 +825,11 @@ type MachineAdminServiceClient interface {
 	// through unchanged, then checks the agent again: never Aide replacing
 	// the program itself.
 	UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error)
+	// Updates Aide itself on this machine to the latest signed release (工单
+	// #250, docs/machine-updates.md §8): what `aided update` does there, asked
+	// from the owner's device over its connection through the relay. With
+	// sessions running it waits for them to end, unless now.
+	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error)
 }
 
 // NewMachineAdminServiceClient constructs a client for the aide.machine.v1.MachineAdminService
@@ -1124,6 +1132,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("UpdateAgent")),
 			connect.WithClientOptions(opts...),
 		),
+		updateMachine: connect.NewClient[v1.UpdateMachineRequest, v1.UpdateMachineResponse](
+			httpClient,
+			baseURL+MachineAdminServiceUpdateMachineProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("UpdateMachine")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1177,6 +1191,7 @@ type machineAdminServiceClient struct {
 	listACPRegistry           *connect.Client[v1.ListACPRegistryRequest, v1.ListACPRegistryResponse]
 	installACPRegistryAgent   *connect.Client[v1.InstallACPRegistryAgentRequest, v1.InstallACPRegistryAgentResponse]
 	updateAgent               *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
+	updateMachine             *connect.Client[v1.UpdateMachineRequest, v1.UpdateMachineResponse]
 }
 
 // ListRooms calls aide.machine.v1.MachineAdminService.ListRooms.
@@ -1611,6 +1626,15 @@ func (c *machineAdminServiceClient) UpdateAgent(ctx context.Context, req *v1.Upd
 	return nil, err
 }
 
+// UpdateMachine calls aide.machine.v1.MachineAdminService.UpdateMachine.
+func (c *machineAdminServiceClient) UpdateMachine(ctx context.Context, req *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error) {
+	response, err := c.updateMachine.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MachineAdminServiceHandler is an implementation of the aide.machine.v1.MachineAdminService
 // service.
 type MachineAdminServiceHandler interface {
@@ -1789,6 +1813,11 @@ type MachineAdminServiceHandler interface {
 	// through unchanged, then checks the agent again: never Aide replacing
 	// the program itself.
 	UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error)
+	// Updates Aide itself on this machine to the latest signed release (工单
+	// #250, docs/machine-updates.md §8): what `aided update` does there, asked
+	// from the owner's device over its connection through the relay. With
+	// sessions running it waits for them to end, unless now.
+	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error)
 }
 
 // NewMachineAdminServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -2087,6 +2116,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("UpdateAgent")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceUpdateMachineHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceUpdateMachineProcedure,
+		svc.UpdateMachine,
+		connect.WithSchema(machineAdminServiceMethods.ByName("UpdateMachine")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.machine.v1.MachineAdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MachineAdminServiceListRoomsProcedure:
@@ -2185,6 +2220,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceInstallACPRegistryAgentHandler.ServeHTTP(w, r)
 		case MachineAdminServiceUpdateAgentProcedure:
 			machineAdminServiceUpdateAgentHandler.ServeHTTP(w, r)
+		case MachineAdminServiceUpdateMachineProcedure:
+			machineAdminServiceUpdateMachineHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2384,4 +2421,8 @@ func (UnimplementedMachineAdminServiceHandler) InstallACPRegistryAgent(context.C
 
 func (UnimplementedMachineAdminServiceHandler) UpdateAgent(context.Context, *v1.UpdateAgentRequest) (*v1.UpdateAgentResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.UpdateAgent is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.UpdateMachine is not implemented"))
 }
