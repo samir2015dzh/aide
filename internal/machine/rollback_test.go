@@ -14,7 +14,7 @@ import (
 )
 
 func (h *harness) rollback(id string, turn uint32) (*sessionv1.Session, error) {
-	return h.s.Rollback(context.Background(), h.p, id, turn)
+	return h.s.Rollback(context.Background(), h.p, id, turn, 0)
 }
 
 // Rolling back puts the worktree and branch where the turn left them,
@@ -190,7 +190,7 @@ func TestRollbackSnapshotReadErrors(t *testing.T) {
 	// Cancelled: says nothing of the snapshot, which is there.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := h.s.Rollback(ctx, h.p, id, 1)
+	_, err := h.s.Rollback(ctx, h.p, id, 1, 0)
 	check("cancelled", err, "checkpoint_read_canceled", connect.CodeCanceled)
 
 	// Not found: turn 2's snapshot commit is not in the repository.
@@ -212,4 +212,72 @@ func TestRollbackSnapshotReadErrors(t *testing.T) {
 	// A diff of that turn reads the same snapshot: the same answer.
 	_, err = h.s.Diff(context.Background(), h.p, &sessionv1.GetDiffRequest{SessionId: id, Turn: 1})
 	check("diff, unavailable", err, "checkpoint_unavailable", connect.CodeFailedPrecondition)
+}
+
+// A rollback can name its turn by the message that began it (工单 #248, after
+// dsh-rewind's durable message id): the message's event seq, which no
+// rollback renumbers as it does turns, so a page that has not caught up with
+// a rollback made elsewhere cannot roll back to another turn of the same number.
+func TestRollbackToAMessage(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	id := h.start("write a.txt one\nsay 1")
+	h.wait(id, idle)
+	h.send(id, "write b.txt two\nsay 2")
+	h.wait(id, idle)
+	h.send(id, "write c.txt three\nsay 3")
+	h.wait(id, idle)
+	prompts := func() (seqs []uint64) {
+		for _, e := range h.events(id) {
+			if e.GetUserMessage() != nil {
+				seqs = append(seqs, e.Seq)
+			}
+		}
+		return seqs
+	}
+	at := func(seq uint64) (*sessionv1.Session, error) {
+		return h.s.Rollback(context.Background(), h.p, id, 0, seq)
+	}
+	old := prompts()
+	if len(old) != 3 {
+		t.Fatalf("prompts: %v", old)
+	}
+	if _, err := h.s.Rollback(context.Background(), h.p, id, 1, old[1]); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("a turn and a message: %v", err)
+	}
+	if _, err := at(old[1] - 1); reason.Of(err) != "target_missing" || connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("an event that is not a message: %v", err)
+	}
+	if _, err := at(1 << 40); reason.Of(err) != "target_missing" {
+		t.Fatalf("no such event: %v", err)
+	}
+
+	// Before turn 3's prompt: turns 1 and 2 stay.
+	sess, err := at(old[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Progress.TurnCount != 2 {
+		t.Fatalf("turns after rolling back before turn 3's prompt: %d", sess.Progress.TurnCount)
+	}
+	if _, err := at(old[2]); reason.Of(err) != "target_missing" {
+		t.Fatalf("a message whose turn was discarded: %v", err)
+	}
+
+	// Turn 3 again, by another prompt: the old one still names nothing, the new one its turn.
+	h.send(id, "write d.txt four\nsay 4")
+	h.wait(id, idle)
+	now := prompts()
+	if _, err := at(old[2]); reason.Of(err) != "target_missing" {
+		t.Fatalf("the discarded prompt after the turn's number came back: %v", err)
+	}
+	if sess, err = at(now[len(now)-1]); err != nil || sess.Progress.TurnCount != 2 {
+		t.Fatalf("before the new turn 3's prompt: %v %v", sess, err)
+	}
+	if _, err := os.Stat(filepath.Join(h.s.ws.Path(id), "d.txt")); !os.IsNotExist(err) {
+		t.Fatalf("d.txt after rolling turn 3 back: %v", err)
+	}
+	// Before turn 1's prompt: every turn.
+	if sess, err = at(old[0]); err != nil || sess.Progress.TurnCount != 0 {
+		t.Fatalf("before the first prompt: %v %v", sess, err)
+	}
 }

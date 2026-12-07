@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
 
 // TestSessionRollback: an agent rolls its session back with the CLI as
@@ -136,8 +139,34 @@ func TestSessionRollback(t *testing.T) {
 	cli("session", "interrupt", id)
 	eventually(t, 30*time.Second, "idle", func() bool { return w.get(id).Status == "idle" })
 
+	// The owner's app names the turn by the message that began it (工单 #248): its event's seq, which the rollback
+	// above did not renumber as it did turn 2. The discarded turn 2's prompt names nothing any more.
+	evs, err := w.app.client.ListSessionEvents(ctx, &localv1.ListSessionEventsRequest{SessionId: id, View: sessionv1.EventView_EVENT_VIEW_FULL, Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := map[string]uint64{}
+	for _, e := range evs.Events {
+		if m := e.GetUserMessage(); m != nil {
+			prompt[strings.SplitN(m.Text, "\n", 2)[0]] = e.Seq
+		}
+	}
+	if _, err := w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, MessageSeq: prompt["write b.txt two"]}); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "discarded") {
+		t.Fatalf("rollback to a discarded turn's prompt: %v", err)
+	}
+	res, err := w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, MessageSeq: prompt["write d.txt four"]})
+	if err != nil || res.Session.GetProgress().GetTurnCount() != 1 {
+		t.Fatalf("rollback to before turn 2's prompt: %v %v", res, err)
+	}
+	if head := gitOut(t, w.repo, "rev-parse", branch); head != turns[1] {
+		t.Fatalf("branch at %s after rolling back to before turn 2's prompt, want turn 1's %s", head, turns[1])
+	}
+	if _, err := os.Stat(filepath.Join(wt, "d.txt")); !os.IsNotExist(err) {
+		t.Fatalf("d.txt after rolling back to before its prompt: %v", err)
+	}
+
 	// The owner's app, through the local API: back to the base.
-	res, err := w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, Turn: 0})
+	res, err = w.app.client.RollbackSession(ctx, &localv1.RollbackSessionRequest{SessionId: id, Turn: 0})
 	if err != nil || res.Session.GetProgress().GetTurnCount() != 0 {
 		t.Fatalf("owner rollback: %v %v", res, err)
 	}

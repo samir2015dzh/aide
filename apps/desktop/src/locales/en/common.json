@@ -685,6 +685,7 @@
     "no_default_project": "No workspace named, and {{agent}} has no default workspace on this machine: pick one, or set one of its workspaces as its default in its settings (add one first if it has none).",
     "room_read_only": "This shadow conversation between agents is read-only.",
     "send_in_progress": "The same message is still being delivered: wait a moment and try again.",
+    "target_missing": "That message no longer begins a turn of this session (it may have been rolled back on another device): pick again from the conversation as it is now.",
     "conversation_rollback_unsupported": "This agent does not support rolling back the conversation.",
     "mode_fixed": "This agent keeps its permission mode for the whole session: start a new session in the mode you want.",
     "mode_above_project": "Project “{{project}}” limits sessions to {{ceiling}}, and mode “{{mode}}” exceeds it: pick a mode within that limit or raise the project’s permission.",

@@ -11,7 +11,7 @@ import { MachineTag } from "./MachineTag";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { errorText, useStore } from "./store";
-import { Changes } from "./session/Changes";
+import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
@@ -34,6 +34,16 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
   const [changesOf, setChangesOf] = useState("");
   const [statsOf, setStatsOf] = useState("");
+  // The file a deliverable's tag asked the changes to show (工单 #248).
+  const [focus, setFocus] = useState<ChangesFocus>();
+  const openInChanges = useCallback(
+    (path: string) => {
+      setStatsOf("");
+      setChangesOf(s.sessionId);
+      setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
+    },
+    [s.sessionId],
+  );
   const changes = changesOf === s.sessionId;
   const showStats = statsOf === s.sessionId;
   const files = s.progress?.diffStat?.filesChanged ?? 0;
@@ -76,6 +86,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           aria-pressed={changes}
           onClick={() => {
             setStatsOf("");
+            setFocus(undefined);
             setChangesOf(changes ? "" : s.sessionId);
           }}
         >
@@ -108,8 +119,10 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       </div>
       <div className={`dwrap ${info && card === "docked" ? "dock" : ""}`}>
         <div className="dmain">
-          <Chat key={s.sessionId} s={s} events={events} draft={draft} />
-          {changes && <Changes key={s.sessionId} s={s} />}
+          <OpenInChanges.Provider value={openInChanges}>
+            <Chat key={s.sessionId} s={s} events={events} draft={draft} />
+          </OpenInChanges.Provider>
+          {changes && <Changes key={s.sessionId} s={s} focus={focus} />}
           {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
         </div>
         {info && <SessionList s={s} />}

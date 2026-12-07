@@ -9,9 +9,10 @@ import {
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
   extractSessionChecklist, failureAdvice, failureHeadline, groupSteps, hasPermissionPresets, isActive, isArchivable, isFailed,
-  interrupter, isInterruption, isInterruptible, modeChoice, modeLabel, modelEfforts, pendingQuestion, phaseText, replyEnds, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
+  interrupter, isInterruption, isInterruptible, modeChoice, modeLabel, modelEfforts, pendingQuestion, phaseText, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
-  type OutboxMessage, type StageChecklist, type Step,
+  type OutboxMessage, type StageChecklist, type Step, type TurnText, type Deliverable,
+  deliverableFile, replyDeliverables, turnCopyText, turnTexts,
   modelSwitchHelps, retryableFailure, withContext,
   withCatalogModels,
 } from "@aide/core";
@@ -33,6 +34,8 @@ import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SessionParams, sessionCommands } from "./compose";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
+import { OpenInChanges } from "./Changes";
+import { copyText } from "./content";
 import { usePrefill } from "./prefill";
 import { Code } from "./Code";
 import { Markdown } from "./Markdown";
@@ -65,7 +68,8 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const items = useMemo(() => groupSteps(transcript(events, running)), [events, running]);
   const checklist = useMemo(() => extractSessionChecklist(events, draft), [events, draft]);
   const pictures = useMemo(() => shownPictures(events), [events]);
-  const ends = useMemo(() => replyEnds(items, running), [items, running]);
+  // Each finished turn's words, by its reply's last: what it copies, and what its reply hands over (工单 #248).
+  const turns = useMemo(() => turnTexts(items, running), [items, running]);
   const live = isInterruptible(s);
   // Each turn's prompt can roll the session back to before it, while no turn runs (not in place: no snapshots there),
   // and only when the provider truthfully declares rollback capability (工单 #110 / #112 / #113).
@@ -84,7 +88,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   // Each row with what it shows worked out from all the items; rows that would draw nothing are left out, as an
   // empty row in the list would still take a gap. The reply being written is the row its stored message will be
   // (the next event's), so finishing it keeps its code, tables and diagrams as they are.
-  const settled = useMemo(() => rowsOf(items, ends, current), [items, ends, current?.kind, current?.message]);
+  const settled = useMemo(() => rowsOf(items, turns, current), [items, turns, current?.kind, current?.message]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
   const rows = useMemo(() => (draft === "" ? settled : [...settled, draftRow(next, draft)]), [settled, draft, next]);
 
@@ -260,10 +264,11 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         row={(r) => {
           const at = points.get(r.it.seq);
           const prompt = r.it.kind === "user" ? r.it.text : "";
-          const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt) : undefined;
+          // Addressed by the message's own event (its durable id, 工单 #248 after dsh-rewind), not by the turn number shown.
+          const rollback = rollable && at !== undefined && at < lastTurn ? () => confirmRollback(st, s.sessionId, displayTitle(s), at, lastTurn, prompt, r.it.seq) : undefined;
           const fork = forkable && at !== undefined && at <= lastTurn ? () => confirmFork(st, s.sessionId, at, prompt, shareWorkspace) : undefined;
           const onEditResend = forkable && at !== undefined && at <= lastTurn && r.it.kind === "user" ? (edited: string) => editResend(at, edited) : undefined;
-          return <Row it={r.it} rowKey={r.key} end={r.end} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
+          return <Row it={r.it} rowKey={r.key} end={r.end} turn={r.turn} live={r.live} sessionId={s.sessionId} clients={st.clients} grant={who} starter={s.createdBy} previous={r.previous} rollback={rollback} fork={fork} editResend={onEditResend} />;
         }}
         foot={
           <>
@@ -591,8 +596,11 @@ function previousTurn(items: Step[], i: number): Date | undefined {
   return undefined;
 }
 
-/** A row of the list: its item, whether it ends a turn's reply, whether it is the reply being written, and the turn before it. */
-type ChatRow = VirtualRow & { it: Step; end: boolean; live: boolean; previous: Date | undefined };
+/**
+ * A row of the list: its item, whether it ends a turn's reply (and then that turn's words), whether it is the reply
+ * being written, and the turn before it.
+ */
+type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
 const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28 };
@@ -601,12 +609,13 @@ const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, too
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
  */
-function rowsOf(items: Step[], ends: Set<bigint>, current: Failure | undefined): ChatRow[] {
+function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined): ChatRow[] {
   const out: ChatRow[] = [];
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
     if (!draws(it, previous, current)) return;
-    out.push({ key: String(it.seq), kind: it.kind, it, end: ends.has(it.seq), live: false, previous });
+    const turn = turns.get(it.seq);
+    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn, live: false, previous });
   });
   return out;
 }
@@ -637,7 +646,7 @@ function draws(it: Step, previous: Date | undefined, current: Failure | undefine
  * confirmed. fork: forks a new session from before it. editResend: edits this prompt in place and branches from here.
  */
 type RowProps = {
-  it: Step; rowKey: string; end: boolean; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void; fork?: () => void; editResend?: (edited: string) => Promise<void>;
+  it: Step; rowKey: string; end: boolean; turn?: TurnText; live: boolean; sessionId: string; clients: Client[]; grant: string; starter: string; previous: Date | undefined; rollback?: () => void; fork?: () => void; editResend?: (edited: string) => Promise<void>;
 };
 
 /**
@@ -648,7 +657,8 @@ type RowProps = {
 const Row = memo(
   RowView,
   (a, b) =>
-    sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.live === b.live && a.sessionId === b.sessionId &&
+    sameStep(a.it, b.it) && a.rowKey === b.rowKey && a.end === b.end && a.turn?.prompt === b.turn?.prompt && a.turn?.reply === b.turn?.reply &&
+    a.live === b.live && a.sessionId === b.sessionId &&
     a.clients === b.clients && a.grant === b.grant && a.starter === b.starter && a.previous?.getTime() === b.previous?.getTime() &&
     !a.rollback === !b.rollback && !a.fork === !b.fork && !a.editResend === !b.editResend,
 );
@@ -671,7 +681,7 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
-function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
+function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
@@ -686,11 +696,11 @@ function RowView({ it, rowKey, end, live, sessionId, clients, grant, starter, pr
           : it.from === "owner"
             ? t("chat.fromYou")
             : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} />;
+      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      return <AgentText text={it.text} end={end} at={it.at} live={live} seq={it.seq} />;
+      return <AgentText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
@@ -887,12 +897,17 @@ function CacheWarmupRow({ warmup }: { warmup: CacheWarmupEvent }) {
   );
 }
 
-/** What was sent to the agent, on the right; no name (the info card says who). On hover, when it was sent, Copy, Fork, and Inline Edit (#206). */
-/** by: who wrote it, when that isn't who the conversation belongs to. */
+/**
+ * What was sent to the agent, on the right; no name (the info card says who). On hover, its actions (when it was sent,
+ * Copy, Fork, Inline Edit #206, rolling back): the user-actions slot, as dsh-rewind seats its rewind (工单 #248).
+ * by: who wrote it, when that isn't who the conversation belongs to. seq: its stored event's, its durable id, which
+ * its actions address it by; none for a message not stored yet.
+ */
 export function UserBubble({
   text,
   at,
   by,
+  seq,
   rollback,
   fork,
   editResend,
@@ -901,6 +916,7 @@ export function UserBubble({
   text: string;
   at?: Date;
   by?: string;
+  seq?: bigint;
   rollback?: () => void;
   fork?: () => void;
   editResend?: (edited: string) => Promise<void>;
@@ -925,7 +941,7 @@ export function UserBubble({
   };
 
   return (
-    <div className={`um ${editing ? "editing" : ""}`}>
+    <div className={`um ${editing ? "editing" : ""}`} data-message-seq={seq === undefined ? undefined : String(seq)}>
       {by && <div className="um-by">{by}</div>}
       {files.length > 0 && <SentFiles files={files} />}
       {editing ? (
@@ -967,6 +983,7 @@ export function UserBubble({
         <>
           {text !== "" && <div className="bub sel-text">{text}</div>}
           <Copy
+            slot="user"
             text={text}
             at={at}
             rollback={rollback}
@@ -1022,19 +1039,59 @@ function SentFile({ f }: { f: AttachmentInfo }) {
 
 /**
  * The agent's words across the page. end: the last of its reply, which says when on hover, and Copy. live: still being
- * written. seq: its event's, by which the pictures its turn kept are found (工单 #158).
+ * written. seq: its event's, by which the pictures its turn kept are found (工单 #158). turn: when it ends a finished
+ * turn, that turn's words (工单 #248): what the reply handed over, as tags under it; Copy copies the whole reply, and
+ * Copy Turn the question with it.
  */
-export function AgentText({ text, end, at, live = false, seq }: { text: string; end: boolean; at?: Date; live?: boolean; seq?: bigint }) {
+export function AgentText({ text, end, turn, at, live = false, seq }: { text: string; end: boolean; turn?: TurnText; at?: Date; live?: boolean; seq?: bigint }) {
+  const { t } = useTranslation("session");
   const pictures = useContext(PicturesContext);
   const reply = useMemo(() => ({ kept: seq === undefined ? undefined : pictures.get(seq), first: new Map<string, number>() }), [pictures, seq]);
+  const handed = useMemo(() => (turn && !live ? replyDeliverables(turn.reply) : []), [turn?.reply, live]);
   return (
     <div className={end ? "am end" : "am"}>
       {!live && text.length >= 600 && <TopCopy text={text} />}
       <ReplyContext.Provider value={reply}>
         <Markdown text={text} streaming={live} />
       </ReplyContext.Provider>
-      {end && <Copy text={text} at={at} />}
+      {handed.length > 0 && <Deliverables items={handed} />}
+      {end && <Copy text={turn?.reply || text} at={at} whole={turn && turnCopyText(turn, t("chat.asked"), t("chat.replied"))} />}
     </div>
+  );
+}
+
+const fileIcon = { page: "web", doc: "doc", pdf: "doc", office: "doc", media: "audio", package: "archive" } as const;
+
+/**
+ * What a turn's reply handed over (工单 #248, after hermesh #144), as tags under it rather than only in its words: a web
+ * page opens in the browser; a file opens the session's changes at it (or, where there are none to open, copies its path).
+ */
+function Deliverables({ items }: { items: Deliverable[] }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const openInChanges = useContext(OpenInChanges);
+  const open = (d: Deliverable) => {
+    if (d.kind === "link") window.aide?.openExternal(d.target);
+    else if (openInChanges) openInChanges(d.target);
+    else void copyText(d.target).then(() => st.show(t("chat.pathCopied")));
+  };
+  return (
+    <ul className="am-dlv" aria-label={t("chat.deliverables")}>
+      {items.map((d) => (
+        <li key={d.target}>
+          <button
+            type="button"
+            className="am-dlv-i"
+            title={d.kind === "link" ? d.target : t(openInChanges ? "chat.deliverableOpen" : "chat.deliverableCopy", { path: d.target })}
+            onClick={() => open(d)}
+          >
+            <Icon name={d.kind === "link" ? "link" : fileIcon[deliverableFile(d.target) ?? "doc"]} className="sm" />
+            <span className={`am-dlv-t ${d.kind === "file" ? "mono" : ""}`}>{d.label}</span>
+            <Icon name={d.kind === "link" ? "ext" : "chevR"} className="sm am-dlv-go" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1071,12 +1128,17 @@ export function TimeLine({ at, previous }: { at: Date | undefined; previous: Dat
   return text ? <div className="tdiv">{text}</div> : null;
 }
 
-/** Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back, forking, or editing in place. */
-function Copy({ text, at, rollback, fork, onEdit }: { text: string; at?: Date; rollback?: () => void; fork?: () => void; onEdit?: () => void }) {
+/**
+ * Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back, forking, or editing in place;
+ * for a turn's last words, Copy Turn (whole: the question and the reply as one text, 工单 #248). slot "user": a sent
+ * message's actions, the one seat its rewind and the rest share (工单 #248, after dsh-rewind's user-actions slot).
+ */
+function Copy({ slot, text, at, rollback, fork, onEdit, whole }: { slot?: "user"; text: string; at?: Date; rollback?: () => void; fork?: () => void; onEdit?: () => void; whole?: string }) {
   const { t } = useTranslation("session");
   const [done, setDone] = useState(false);
+  const [wholeDone, setWholeDone] = useState(false);
   return (
-    <div className="msg-act">
+    <div className="msg-act" data-slot={slot === "user" ? "user-actions" : undefined}>
       {at && <SentAt at={at} />}
       {onEdit && (
         <button className="tb" data-testid="inline-edit" aria-label={t("actions.inlineEdit")} title={t("actions.inlineEdit")} onClick={onEdit}>
@@ -1091,6 +1153,17 @@ function Copy({ text, at, rollback, fork, onEdit }: { text: string; at?: Date; r
       {fork && (
         <button className="tb" aria-label={t("actions.fork")} title={t("actions.fork")} onClick={fork}>
           <Icon name="branch" className="sm" />
+        </button>
+      )}
+      {/* A reply's row reads right to left (app.css): Copy, then Copy Turn, then when. */}
+      {whole && (
+        <button
+          className="tb"
+          aria-label={t("chat.copyTurn")}
+          title={t("chat.copyTurnTip")}
+          onClick={() => navigator.clipboard.writeText(whole).then(() => (setWholeDone(true), setTimeout(() => setWholeDone(false), 1500)))}
+        >
+          <Icon name={wholeDone ? "check" : "bubble"} className={`sm ${wholeDone ? "tick-in ok-ic" : ""}`} />
         </button>
       )}
       <button

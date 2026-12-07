@@ -27,9 +27,11 @@ export async function push(st: Store, s: Session, pr = false) {
 /**
  * Rolls the session back to the end of turn `to` (0: its base), once confirmed: every message and change after it is
  * discarded, for the agent too. prompt: the first discarded turn's message, put back in the message box after, to
- * edit and send again.
+ * edit and send again. messageSeq: that message's event, its durable id (工单 #248, after dsh-rewind): the machine
+ * goes back to before it, as it stands there, refusing when its turn is no longer there (rolled back elsewhere), so a
+ * page behind the machine cannot roll back to another turn that took the same number; `to` then only words the sheet.
  */
-export function confirmRollback(st: Store, sessionId: string, title: string, to: number, last: number, prompt?: string) {
+export function confirmRollback(st: Store, sessionId: string, title: string, to: number, last: number, prompt?: string, messageSeq?: bigint) {
   st.set({
     sheet: {
       kind: "confirm",
@@ -37,7 +39,7 @@ export function confirmRollback(st: Store, sessionId: string, title: string, to:
       message: i18n.t("session:actions.rollbackMessage", { from: to + 1, to: last }),
       button: i18n.t("session:actions.rollbackButton"),
       run: async () => {
-        await local.rollbackSession({ sessionId, turn: to });
+        await local.rollbackSession(messageSeq ? { sessionId, messageSeq } : { sessionId, turn: to });
         if (prompt) prefillComposer(sessionId, prompt);
       },
       done: i18n.t("session:actions.rolledBack", { title, turn: to }),

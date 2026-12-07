@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Picker } from "../Picker";
 import { Icon } from "../icons";
 import { ToolRow } from "./ToolRow";
@@ -8,7 +8,7 @@ import { followRows } from "../session/followEndLogic";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { MachineTag, WritesTo } from "../MachineTag";
 import { useTranslation } from "react-i18next";
-import { dateOf, failureHeadline, isInterruption, lostLine, modeLabel, transcript } from "@aide/core";
+import { dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
 import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSessionOptionsResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
 import type { DSHSessionEntry } from "@aide/proto/local";
@@ -140,6 +140,8 @@ export function DSHTranscript({
   }, [read, s.lastActivityAt?.seconds]);
   const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
   const items = transcript(events, running);
+  // Each finished turn's words, as a session's page has them: Copy Turn, and what the reply handed over (工单 #248).
+  const turns = useMemo(() => turnTexts(groupSteps(transcript(events, running)), running), [events, running]);
   // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
   const follow = useFollowEnd(scrollRef, followRows(items));
   useLayoutEffect(() => {
@@ -245,7 +247,7 @@ export function DSHTranscript({
                     break;
                   }
                 }
-                return <AgentText key={String(it.seq)} text={it.text} end={end} at={it.at} seq={it.seq} />;
+                return <AgentText key={String(it.seq)} text={it.text} end={end} turn={end ? turns.get(it.seq) : undefined} at={it.at} seq={it.seq} />;
               }
               case "tool":
                 return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;

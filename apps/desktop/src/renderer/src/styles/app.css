@@ -480,6 +480,16 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .msg-act .tb{height:26px;min-width:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-small);color:var(--l2)}
 .msg-act .tb:hover{color:var(--l1);background:var(--surface-hover)}
 .msg-act .ic.sm{width:15px;height:15px}
+/* What a turn's reply handed over (Chat.tsx Deliverables, 工单 #248 after hermesh #144): tags under its words, in a
+   wrapping row; control-sized, so the control radius, not a status pill's (设计稿 #107: 胶囊只用于状态). */
+.am-dlv{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
+.am-dlv-i{display:inline-flex;align-items:center;gap:6px;max-width:min(420px,100%);min-height:28px;padding:3px 8px 3px 7px;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--surface-card);color:var(--l1);font:inherit;font-size:12.5px;text-align:left;cursor:default;transition:background var(--duration-fast) var(--ease-fluent)}
+.am-dlv-i:hover{background:var(--surface-hover)}
+.am-dlv-i:focus-visible{outline:2px solid var(--color-fluent-blue);outline-offset:1px}
+.am-dlv-i>.ic{flex:none;color:var(--accent-t)}
+.am-dlv-i>.am-dlv-go{color:var(--l2);opacity:.7}
+.am-dlv-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.am-dlv-t.mono{font-family:var(--mono);font-size:12px}
 .msg-time{font-size:12px;line-height:26px;color:var(--l2);white-space:nowrap;padding:0 2px;font-variant-numeric:tabular-nums}
 .md{overflow-wrap:anywhere}
 .md>*{margin:0}

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { SessionEventSchema, ToolCallSchema } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
-import { extractSessionChecklist, groupSteps, parseChecklist, parseUpdateSteps, replyEnds, stepSummary, toolObject, toolVerb, turnTimeLine } from "./steps";
+import { extractSessionChecklist, groupSteps, parseChecklist, parseUpdateSteps, replyEnds, stepSummary, toolObject, toolVerb, turnCopyText, turnTexts, turnTimeLine } from "./steps";
 import type { TranscriptItem } from "./transcript";
 import { now } from "./testing";
 
@@ -29,6 +29,21 @@ describe("steps", () => {
     const steps = groupSteps([turn(1), agent(2), tool(3, "shell", "ls"), agent(4), tool(5, "edit", "a.ts"), turn(6), agent(7), tool(8, "shell", "ls"), agent(9)]);
     expect([...replyEnds(steps, true)]).toEqual([4n]);
     expect([...replyEnds(steps, false)]).toEqual([4n, 9n]);
+  });
+
+  test("a finished turn's words: its messages and its whole reply, by its reply's last words (工单 #248)", () => {
+    const agent = (seq: number, text: string): TranscriptItem => ({ kind: "agent", seq: BigInt(seq), text, at: undefined });
+    const user = (seq: number, text: string): TranscriptItem => ({ kind: "user", seq: BigInt(seq), text, at: undefined, from: "owner", fromName: "" });
+    const turn = (seq: number, n: number): TranscriptItem => ({ kind: "turn", seq: BigInt(seq), turn: n, at: undefined, asker: "" });
+    const steps = groupSteps([
+      turn(1, 1), user(2, "先写文件"), agent(3, "好的\n"), tool(4, "edit", "a.ts"), user(5, "顺便加测试"), agent(6, "\n写好了"),
+      turn(7, 2), user(8, "再跑一次"), agent(9, "在跑"),
+    ]);
+    expect([...turnTexts(steps, true)]).toEqual([[6n, { prompt: "先写文件\n\n顺便加测试", reply: "好的\n\n写好了" }]]);
+    const all = turnTexts(steps, false);
+    expect(all.get(9n)).toEqual({ prompt: "再跑一次", reply: "在跑" });
+    expect(turnCopyText(all.get(9n)!, "提问：", "回答：")).toBe("提问：\n\n再跑一次\n\n回答：\n\n在跑");
+    expect(turnCopyText({ prompt: "", reply: "自己起的" }, "提问：", "回答：")).toBe("回答：\n\n自己起的");
   });
 
   test("a call in Chinese words, without the agent's tool name", () => {

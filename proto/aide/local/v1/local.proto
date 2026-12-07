@@ -1506,6 +1506,8 @@ message PushSessionRequest {
 message RollbackSessionRequest {
   string session_id = 1;
   uint32 turn = 2;
+  // As aide.session.v1.RollbackSessionRequest.message_seq (工单 #248).
+  uint64 message_seq = 3;
 }
 
 message ForkSessionRequest {

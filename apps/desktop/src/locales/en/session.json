@@ -131,7 +131,15 @@
     "warmupAutoHit": "Auto cache keepalive · hit ({{tokens}})",
     "warmupManualHit": "Manual cache warmup · hit ({{tokens}})",
     "warmupDone": "Cache warmup · {{tokens}}",
-    "warmupFailed": "Cache warmup failed: {{error}}"
+    "warmupFailed": "Cache warmup failed: {{error}}",
+    "copyTurn": "Copy Turn",
+    "copyTurnTip": "Copy this turn's question and answer together",
+    "asked": "Question:",
+    "replied": "Answer:",
+    "deliverables": "Files and links this turn handed over",
+    "deliverableOpen": "Open {{path}} in the changes",
+    "deliverableCopy": "Copy the path {{path}}",
+    "pathCopied": "Path copied"
   },
   "control": {
     "label": "This turn",
@@ -370,6 +378,12 @@
     "where": "- {{path}}:{{line}} ({{side}})",
     "whereStale": "- {{path}}:{{line}} ({{side}}; this line is no longer in the latest changes)",
     "sideNew": "new",
-    "sideOld": "old"
+    "sideOld": "old",
+    "top": "(project root)",
+    "dirLabel": "Directory {{dir}}",
+    "dirFiles": "Files: {{count}}",
+    "notHere": "“{{name}}” is not among this session's changes (it may be outside the worktree, or the session did not change it).",
+    "copyPath": "Copy Path",
+    "pathCopied": "Path copied"
   }
 }
