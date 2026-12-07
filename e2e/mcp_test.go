@@ -130,6 +130,19 @@ func TestMCPGateway(t *testing.T) {
 	checkMCPDescriptions(t, session, tools.Tools)
 	var doc cliDoc
 
+	// 工单 #245: the page an app sees on connecting and aide_status carry the three onboarding traps.
+	for _, want := range []string{"expires_in=3600", "less than 5 minutes", "Turning polling off must not turn", "202"} {
+		if !strings.Contains(progress, want) {
+			t.Errorf("the connected page lacks %q:\n%s", want, progress)
+		}
+	}
+	doc = callTool(t, session, "aide_status", nil)
+	for _, want := range []string{"expires_in=3600", "less than 5 minutes", "Turning polling off must not turn", "message_ack", "202"} {
+		if !doc.OK || !strings.Contains(string(doc.raw), want) {
+			t.Errorf("aide_status onboarding lacks %q: %s", want, doc.raw)
+		}
+	}
+
 	// --- Connected: the tools work at once --------------------------------
 	var places struct {
 		Projects []struct{ Project string } `json:"projects"`

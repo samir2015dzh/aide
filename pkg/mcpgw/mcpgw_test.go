@@ -936,6 +936,23 @@ func TestOnboardingChecklist122(t *testing.T) {
 		"webhook-signature", "2xx", "429", "stop the doorbell", "at most once a minute")
 	inOrder("consent en", enText["connectedBody"], "first choice, a webhook doorbell", "internal cron", "last resort")
 	inOrder("consent zh", zhText["connectedBody"], "首选 webhook 门铃", "次选", "末选")
+	// 工单 #245: rotate before the 1-hour token expires; stopping polling keeps the job a doorbell runs;
+	// acceptance is a real reply and message_ack, never online, taken or a 202.
+	if accessTTL != time.Hour {
+		t.Errorf("the onboarding says expires_in=3600, the token lasts %v", accessTTL)
+	}
+	for _, s := range []struct{ name, text string }{
+		{"server instructions", instructions},
+		{"consent en", enText["connectedBody"]},
+	} {
+		check(s.name, s.text, "expires_in=3600", "less than 5 minutes", "reconnect backoff when a connection succeeds",
+			"Turning polling off must not turn", "enabled", "message_ack", "taken", "202", "after changing any keepalive, wake or schedule setting")
+	}
+	check("server instructions", instructions, "expires_at", "two separate switches", "about 100 years", "silently drops")
+	check("message_wake", wakeDescription, "keep the job enabled", "silently drops", "1-hour access token", "less than 5 minutes",
+		"acknowledge with message_ack", "202", "taken", "doesn't count")
+	check("consent zh", zhText["connectedBody"], "expires_in=3600", "expires_at", "剩余不足 5 分钟", "连接成功时重置",
+		"停轮询不得连带停掉消息处理", "两个开关", "保持启用", "taken", "202", "闭环")
 }
 
 // The same app connecting again (工单 #234): a new key, so a new client,
