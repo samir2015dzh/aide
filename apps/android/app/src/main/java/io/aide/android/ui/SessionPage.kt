@@ -55,6 +55,19 @@ import io.aide.android.model.humanError
 import io.aide.android.model.AttachKind
 import io.aide.android.model.PendingFile
 import io.aide.android.model.replyPictures
+import io.aide.android.model.Deliverable
+import io.aide.android.model.TurnText
+import io.aide.android.model.deliverableFile
+import io.aide.android.model.replyDeliverables
+import io.aide.android.model.turnCopyText
+import io.aide.android.model.turnTexts
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.modeLabel
 import io.aide.android.model.attachKind
@@ -210,6 +223,8 @@ fun SessionPage(
         }
     }
     val checklist = remember(items) { extractStageChecklist(items) }
+    // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over.
+    val turns = remember(items, s?.status) { turnTexts(items, s != null && isLive(s)) }
     val userTurnOrdinal = remember(items) {
         var n = 0
         items.mapNotNull { it as? Item.User }.associate { u ->
@@ -390,6 +405,8 @@ fun SessionPage(
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
                                     ItemView(
                                         it,
+                                        turn = turns[it.key],
+                                        say = { text -> model.say(text) },
                                         starter = s?.createdBy.orEmpty(),
                                         names = names,
                                         agent = agentTitle(s?.agent.orEmpty()),
@@ -937,6 +954,8 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
 @Composable
 internal fun ItemView(
     item: Item,
+    turn: TurnText? = null,
+    say: (String) -> Unit = {},
     starter: String = "",
     dsh: Boolean = false,
     names: Map<String, String> = emptyMap(),
@@ -1023,6 +1042,8 @@ internal fun ItemView(
             // The pictures it shows (工单 #158), each once, under it.
             val pictures = remember(item.text, item.kept) { replyPictures(item.text, item.kept) }
             ReplyPictures(pictures, Modifier.padding(top = 6.dp))
+            // The last words of a finished turn (工单 #248): what it handed over, then Copy and Copy Turn.
+            if (turn != null) TurnFoot(turn, say)
         }
         is Item.Draft -> MarkdownText(item.text, pad, color = MaterialTheme.colorScheme.onSurfaceVariant, selectable = false)
         is Item.Tools -> ToolsView(item)
@@ -1099,6 +1120,62 @@ internal fun ItemView(
                 else -> t("done", "完成")
             }
             Text("$kind · $detail", pad, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Under a finished turn's reply (工单 #248, after hermesh #144 / #147): the files and pages it handed over as tags (a page
+ * opens in the browser; a file's path is copied, the phone having no changes to open it in), then Copy (the whole
+ * reply) and Copy Turn (the question with it).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TurnFoot(turn: TurnText, say: (String) -> Unit) {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val handed = remember(turn.reply) { replyDeliverables(turn.reply) }
+    fun copy(label: String, text: String, done: String) {
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText(label, text))
+        say(done)
+    }
+    if (handed.isNotEmpty()) {
+        val what = t("Files and links this turn handed over", "这一轮交付的文件和链接")
+        FlowRow(Modifier.padding(top = 6.dp).semantics { contentDescription = what }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            handed.forEach { d ->
+                DeliverableTag(d) {
+                    if (d.kind == Deliverable.Kind.LINK) runCatching { uri.openUri(d.target) }.onFailure { say(t("Couldn't open the link.", "无法打开这个链接。")) }
+                    else copy("path", d.target, t("Path copied: ${d.target}", "已拷贝路径：${d.target}"))
+                }
+            }
+        }
+    }
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val style = MaterialTheme.typography.labelSmall
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        Text(t("Copy", "拷贝"), style = style, color = color, modifier = Modifier.dimPress { copy("reply", turn.reply, t("Copied", "已拷贝")) })
+        Text(t("Copy Turn", "拷贝整轮"), style = style, color = color, modifier = Modifier.dimPress {
+            copy("turn", turnCopyText(turn, t("Question:", "提问："), t("Answer:", "回答：")), t("Copied the question and answer", "已拷贝这一轮的提问和回答"))
+        })
+    }
+}
+
+/** One deliverable's tag: what kind it is, its name (a file's in monospace), and that it opens. Control-sized: the control radius, not a status pill's (#106 稿). */
+@Composable
+private fun DeliverableTag(d: Deliverable, onClick: () -> Unit) {
+    val file = d.kind == Deliverable.Kind.FILE
+    val mark = if (!file) "↗" else when (deliverableFile(d.target)) { "page" -> "◫"; "package" -> "▣"; else -> "▤" }
+    Surface(
+        color = aide.card,
+        shape = RoundedCornerShape(Radius.Inner),
+        modifier = Modifier.widthIn(max = 260.dp).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Inner)).dimPress(onClick = onClick),
+    ) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(mark, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                d.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium.let { if (file) it.copy(fontFamily = FontFamily.Monospace) else it },
+            )
         }
     }
 }
