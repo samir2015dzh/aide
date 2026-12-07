@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, forgetNotes, loadNotes, noteOn, notesMessage, parseDiff, reanchor, saveNotes, unquote, type DiffNote } from "./diffNotes.ts";
+import { anchorOf, fileNamed, forgetNotes, groupByDir, loadNotes, noteOn, notesMessage, parseDiff, reanchor, saveNotes, splitPath, unquote, type DiffNote } from "./diffNotes.ts";
 
 const diff = [
   "diff --git a/src/app.ts b/src/app.ts",
@@ -185,4 +185,26 @@ test("a deleted session's notes are taken off this computer, and only its", () =
   }
   // Without storage, nothing is thrown.
   forgetNotes("s2");
+});
+
+test("changed files by directory: the top first, then each directory by name, files by name, with their counts (工单 #248)", () => {
+  const file = (path: string, adds = 1, dels = 0) => ({ path, oldPath: path, newPath: path, status: "modified" as const, binary: false, adds, dels, hunks: [] });
+  const groups = groupByDir([file("src/z.ts", 2, 1), file("README.md"), file("src/a.ts", 3), file("docs/plan.md"), file("src/ui/b.tsx", 1, 4), file("src/a10.ts"), file("src/a2.ts")]);
+  assert.deepEqual(groups.map((g) => [g.dir, g.files.map((f) => f.path), g.adds, g.dels]), [
+    ["", ["README.md"], 1, 0],
+    ["docs", ["docs/plan.md"], 1, 0],
+    ["src", ["src/a.ts", "src/a2.ts", "src/a10.ts", "src/z.ts"], 7, 1],
+    ["src/ui", ["src/ui/b.tsx"], 1, 4],
+  ]);
+  assert.deepEqual(splitPath("a/b/c.md"), { dir: "a/b", name: "c.md" });
+});
+
+test("the changed file a reply's path names: as written, ./, or the whole path in the worktree (工单 #248)", () => {
+  const files = parseDiff(diff);
+  assert.equal(fileNamed(files, "src/app.ts")?.path, "src/app.ts");
+  assert.equal(fileNamed(files, "./new file.md")?.path, "new file.md");
+  assert.equal(fileNamed(files, "/somewhere/worktrees/s1/src/app.ts")?.path, "src/app.ts");
+  assert.equal(fileNamed(files, "C:\\work\\s1\\src\\app.ts")?.path, "src/app.ts");
+  assert.equal(fileNamed(files, "app.ts"), undefined);
+  assert.equal(fileNamed(files, "docs/plan.md"), undefined);
 });

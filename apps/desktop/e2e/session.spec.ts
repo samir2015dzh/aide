@@ -101,7 +101,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
   await expect(reply).toHaveCSS("margin-bottom", "21px");
   // Copy shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
   for (const [msg, edge] of [[log.locator(".um").first(), "right"], [reply, "left"]] as const) {
-    const copy = msg.getByRole("button", { name: "拷贝" });
+    const copy = msg.getByRole("button", { name: "拷贝", exact: true });
     await page.mouse.move(0, 0);
     await expect(copy.locator("..")).toHaveCSS("opacity", "0");
     // Hover again if it goes, as it has on a busy Windows runner.
@@ -119,7 +119,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
     await msg.hover();
     await expect(msg.locator(".msg-act")).toHaveText(/^(刚刚|\d+ 分钟前)$/);
   }
-  const copyBox = (await reply.getByRole("button", { name: "拷贝" }).boundingBox())!;
+  const copyBox = (await reply.getByRole("button", { name: "拷贝", exact: true }).boundingBox())!;
   expect((await reply.locator(".msg-time").boundingBox())!.x).toBeGreaterThan(copyBox.x);
   await app.close();
 });

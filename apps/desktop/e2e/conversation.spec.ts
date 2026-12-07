@@ -186,7 +186,8 @@ test("the conversation's top and its end each show rows within two frames", asyn
       el.scrollTop = where === "top" ? 0 : el.scrollHeight;
       for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
       const r = el.getBoundingClientRect();
-      return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".vrow, .tr > :not(.vspace)");
+      // Around the middle, not on one pixel of it: that may fall in the gap between two rows drawn.
+      return [-12, 0, 12].some((dy) => !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy)?.closest(".vrow, .tr > :not(.vspace)"));
     }, [scroller, to] as const);
     expect(shown, `nothing in sight two frames after going to the ${to}`).toBe(true);
     await settle();

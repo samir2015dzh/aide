@@ -23,22 +23,47 @@ export function groupSteps(items: TranscriptItem[]): Step[] {
   return out;
 }
 
+/** A finished turn's words (工单 #248): what was asked of it, its messages in order, and its whole reply. */
+export type TurnText = { prompt: string; reply: string };
+
+/**
+ * Each finished turn's words, by the seq of its reply's last words: a turn that writes several times across its tool
+ * calls is one reply, which ends there and copies as one (after hermesh #147). running: the last turn goes on.
+ */
+export function turnTexts(steps: Step[], running: boolean): Map<bigint, TurnText> {
+  const out = new Map<bigint, TurnText>();
+  let last: bigint | undefined;
+  let asked: string[] = [];
+  let said: string[] = [];
+  const flush = () => {
+    if (last !== undefined) out.set(last, { prompt: asked.join("\n\n"), reply: said.join("\n\n") });
+    last = undefined;
+    asked = [];
+    said = [];
+  };
+  const words = (text: string, to: string[]) => text.trim() !== "" && to.push(text.replace(/^\n+|\n+$/g, ""));
+  for (const it of steps) {
+    if (it.kind === "agent") {
+      last = it.seq;
+      words(it.text, said);
+    } else if (it.kind === "user") words(it.text, asked);
+    else if (it.kind === "turnEnd" || it.kind === "turn" || it.kind === "rollback") flush();
+  }
+  if (!running) flush();
+  return out;
+}
+
+/** A whole turn as one text to paste (工单 #248): what was asked, then the reply, each under its heading. */
+export function turnCopyText(turn: TurnText, asked: string, replied: string): string {
+  return turn.prompt === "" ? `${replied}\n\n${turn.reply}` : `${asked}\n\n${turn.prompt}\n\n${replied}\n\n${turn.reply}`;
+}
+
 /**
  * The agent's last words in each finished turn: a turn that writes several
  * times is one reply, which ends there. running: the last turn goes on.
  */
 export function replyEnds(steps: Step[], running: boolean): Set<bigint> {
-  const ends = new Set<bigint>();
-  let last: bigint | undefined;
-  for (const it of steps) {
-    if (it.kind === "agent") last = it.seq;
-    else if ((it.kind === "turnEnd" || it.kind === "turn" || it.kind === "rollback") && last !== undefined) {
-      ends.add(last);
-      last = undefined;
-    }
-  }
-  if (!running && last !== undefined) ends.add(last);
-  return ends;
+  return new Set(turnTexts(steps, running).keys());
 }
 
 /** The kinds of tool call with words of their own; any other is "other". */

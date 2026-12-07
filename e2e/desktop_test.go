@@ -71,7 +71,7 @@ var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": t
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
 // side (a parallel subtest starts only when the serial ones are done).
-var clipboardSpecs = map[string]bool{"health": true, "longpaste": true, "session": true, "settings": true, "sheets": true}
+var clipboardSpecs = map[string]bool{"health": true, "longpaste": true, "session": true, "settings": true, "sheets": true, "batch248": true}
 
 // TestDesktop runs the desktop app's end-to-end tests: Playwright drives
 // the real Electron app (apps/desktop/e2e) against sessions in every state
@@ -243,7 +243,7 @@ esac
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
-			} else if name == "rollback" { // rollback-capable scripted fake provider (#113 refuses ACP rollback)
+			} else if name == "rollback" || name == "batch248" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too
 				f = rollbackWorld(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
 				f = diffNotesWorld(t)
