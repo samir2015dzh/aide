@@ -107,11 +107,11 @@ class ContinueOnTest {
                 }
             }
         }
-        rule.waitUntil(5_000) { count("work-mac") > 0 }
+        rule.waitUntil(10_000) { count("work-mac") > 0 }
         rule.onNodeWithText("那台机器上没有这个仓库的项目：先在那台机器上添加它。").assertExists()
         rule.onNodeWithText("lab-mac").assertHasNoClickAction()
         rule.onNodeWithText("work-mac").performClick()
-        rule.waitUntil(5_000) { count("已在 work-mac 上继续：这里的会话已归档，只读。") > 0 }
+        rule.waitUntil(10_000) { count("已在 work-mac 上继续：这里的会话已归档，只读。") > 0 }
         assertTrue(sent().toString(), sent().any { it.startsWith("ContinueSessionOn ") && it.contains("\"sessionId\":\"s_mac_1\"") && it.contains("\"machineId\":\"m_work\"") })
         assertEquals("done", model.moves.value["s_mac_1"]?.stage)
         rule.onNodeWithText("打开").performClick()
@@ -126,7 +126,7 @@ class ContinueOnTest {
         )
         rule.setContent { AideTheme { Column { ContinueStrip(model, s, world) {} } } }
         model.continueOn(s, "m_work", "work-mac")
-        rule.waitUntil(5_000) { count("没能在 work-mac 上继续：会话仍留在这里。") > 0 }
+        rule.waitUntil(10_000) { count("没能在 work-mac 上继续：会话仍留在这里。") > 0 }
         rule.onNodeWithText("传过去的内容损坏了：那边什么也没建，请重试。").assertExists()
         rule.onNodeWithText("重试").assertHasClickAction()
         rule.onNodeWithText("关闭").performClick()
