@@ -228,9 +228,10 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
             model.updateRoom(machineId, p)?.let { room = it }
         }
         var busyMsgs by remember(machineId, roomId) { mutableStateOf<Set<String>>(emptySet()) }
-        // Opened at its head, as before; its end followed once the owner is there, and only then (工单 #241).
+        // Opened at its newest, as a session's page (工单 #244, shadow conversations and every other room alike); its
+        // end followed while the owner is there, and only then (工单 #241).
         val list = rememberLazyListState()
-        val follow = rememberFollowEnd(list, remember(msgs) { msgs.map { "m-${it.messageId}" } }, startAtEnd = false)
+        val follow = rememberFollowEnd(list, remember(msgs) { msgs.map { "m-${it.messageId}" } })
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
             Box(Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
