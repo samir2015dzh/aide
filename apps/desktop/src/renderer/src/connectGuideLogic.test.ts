@@ -115,6 +115,26 @@ test("#122 onboarding prompts include keepalive, 3-platform inbox watching, and 
   assert.ok(enConnect.assistants.connectedBody.includes("keepalive") && enConnect.assistants.connectedBody.includes("inbox watching"));
 });
 
+// 工单 #245: rotate before the 1-hour token expires, keep the job a doorbell runs enabled when polling stops,
+// and accept only a real reply + ack (online, taken or a 202 don't count), in both languages.
+test("#245 onboarding prompts carry token rotation, the doorbell's job kept enabled, and reply + ack acceptance", () => {
+  for (const phrase of ["expires_in=3600", "expires_at", "剩余不足 5 分钟", "连接成功时重置", "停轮询不得连带停掉消息处理", "两个开关", "保持它启用", "message_ack，闭环", "taken", "202", "改过任何保活、唤醒或调度设置"]) {
+    assert.ok(zhCommon.personal.connectMessage.includes(phrase), `zh connectMessage missing ${phrase}`);
+  }
+  for (const phrase of ["expires_in=3600", "expires_at", "less than 5 minutes", "reset your reconnect backoff when a connection succeeds", "Turning polling off must not turn handling off", "two switches", "keep the job enabled", "reply and message_ack", "taken", "202", "After changing any keepalive, wake or schedule setting"]) {
+    assert.ok(enCommon.personal.connectMessage.includes(phrase), `en connectMessage missing ${phrase}`);
+  }
+  // The owner's own steps, in the words the app shows: a reply in the conversation; online or 已取信 / "took it" don't count.
+  for (const text of [zhConnect.assistants.mcp3, zhConnect.assistants.connectedBody]) {
+    for (const phrase of ["1 小时", "job", "ack", "看到它的回复", "「已取信」"]) assert.ok(text.includes(phrase), `zh owner copy missing ${phrase}: ${text}`);
+  }
+  for (const text of [enConnect.assistants.mcp3, enConnect.assistants.connectedBody]) {
+    for (const phrase of ["1-hour access token", "job", "acks", "answer", '"took it"']) assert.ok(text.includes(phrase), `en owner copy missing ${phrase}: ${text}`);
+  }
+  assert.ok(zhConnect.assistants.cli3.includes("ack") && zhConnect.assistants.cli3.includes("「已取信」"));
+  assert.ok(enConnect.assistants.cli3.includes("acks") && enConnect.assistants.cli3.includes('"took it"'));
+});
+
 test("needs: what must be there first, the same whatever the machine says now; Antigravity's sign-in apart as its owner's (工单 #133, #193)", () => {
   assert.deepEqual(needs("antigravity"), ["antigravity.needServer", "antigravity.needSignIn"]);
   assert.deepEqual(needs("codex"), ["codex.need1", "codex.need2"]);

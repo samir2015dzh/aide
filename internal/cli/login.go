@@ -86,9 +86,9 @@ func (a *app) accountLogin(cmd *cobra.Command, arg, account, name string, fromSt
 	}
 	fmt.Fprintf(progress, "Logged in to %s as %q. Run `aide project list` to see where it can work.\n", res.Account, name)
 	fmt.Fprintln(progress, "Onboarding checklist (setup is NOT complete until both are wired and verified):")
-	fmt.Fprintln(progress, "  1. Keepalive: keep an MCP session open with periodic ping (or periodic CLI activity) so you show as online.")
-	fmt.Fprintln(progress, "  2. Inbox watching (declare which matches your platform): daemon/gateway -> internal cron calling `aide message list` or doorbell via `aide message wake`; webhook-woken -> `aide message wake`; session-based -> external poll hook calling `aide message list` and waking on unseen ids. Acknowledge handled items with `aide message ack` (--held for owner-held items).")
-	fmt.Fprintln(progress, "  3. Acceptance: done only when the owner sends a real message from the Aide app and you pick it up and reply without reminders elsewhere (showing online alone is incomplete).")
+	fmt.Fprintln(progress, "  1. Keepalive: keep an MCP session open with periodic ping (or periodic CLI activity) so you show as online. Over MCP the access token lasts 1 hour: once less than 5 minutes are left, refresh it and reopen the session; reset your reconnect backoff when a connection succeeds.")
+	fmt.Fprintln(progress, "  2. Inbox watching, the first your platform can do (declare which): first choice, a doorbell via `aide message wake` (a webhook-woken routine, or a daemon/gateway with a reachable HTTPS endpoint); else internal cron calling `aide message list`; last resort, for a session-based platform, an external poll hook calling `aide message list` and waking on unseen ids. Acknowledge handled items with `aide message ack` (--held for owner-held items). Turning polling off must not turn handling off: a job your doorbell runs stays enabled, with only its schedule off.")
+	fmt.Fprintln(progress, "  3. Acceptance: done only when the owner sends a real message from the Aide app and you pick it up, reply and `aide message ack` it without reminders elsewhere. Showing online, a taken status or a 202 from your endpoint do not count; check again this way after changing any keepalive, wake or schedule setting.")
 	return a.loggedIn(cmd)
 }
 

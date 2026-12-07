@@ -207,10 +207,10 @@
       "chatgpt": "In ChatGPT, open Settings › Connectors, turn on developer mode under Advanced, then click Create and put the address below in MCP server URL."
     },
     "mcp2": "{{app}} opens your Aide server’s login page: enter your Aide account and password, and click Connect.",
-    "mcp3": "Once connected, it shows here and in Settings › Access. Confirm both pieces are wired — an open MCP session with periodic ping (keepalive) plus inbox watching, by preference a message_wake webhook doorbell (woken within seconds), else a daemon's own cron, and an external poll hook only as a last resort — then verify with a real message from the Aide app.",
+    "mcp3": "Once connected, it shows here and in Settings › Access. Confirm both pieces are wired — an open MCP session with periodic ping (keepalive), rotating its 1-hour access token in the last 5 minutes before it expires rather than being cut off, plus inbox watching, by preference a message_wake webhook doorbell (woken within seconds), else a daemon's own cron, and an external poll hook only as a last resort; turning polling off must leave the job its doorbell runs enabled — then verify with a real message from the Aide app: it picks it up, replies and acks it, and you see its answer in the conversation. Online, \"took it\" or a 202 from its endpoint don't count.",
     "cli1": "Copy the message below, replace {{password}} in it with your Aide password, and send it to {{name}}.",
     "cli2": "{{name}} installs the Aide command line as the message says, logs in, and declares its inbox-watching mechanism: nothing for you to approve, no code to compare.",
-    "cli3": "Once logged in, it shows here and in Settings › Access. Finish by sending a real message from the Aide app and verifying it picks up and replies without reminders elsewhere.",
+    "cli3": "Once logged in, it shows here and in Settings › Access. Finish by sending a real message from the Aide app and verifying it picks up, replies and acks it without reminders elsewhere, its answer showing in the conversation; online or \"took it\" don't count.",
     "mcpOlder": "Aide on your server is older and doesn’t give an MCP address yet, so there’s no address to paste here. Update the server first: the address then shows here by itself. Or connect this assistant with the command line instead (choose Other Agent).",
     "mcpOff": "Your server gives no MCP address, so there’s no address to paste here: MCP is off on the server (start it with AIDE_RELAY_MCP=1). If the server is an older version, update it first too. Once that’s done, the address shows here by itself. Or connect this assistant with the command line instead (choose Other Agent).",
     "mcpOffline": "Not connected to your server yet: the address to paste shows here once it is.",
@@ -219,7 +219,7 @@
     "password": "Anyone with your password can log in to your account and run tasks on your computers. Send it only to assistants you trust; to stop one, sign it out in Settings › Access, or change the password (which signs out every assistant).",
     "waiting": "Waiting for {{name}} to log in…",
     "connected": "{{name}} Is Connected",
-    "connectedBody": "It is authorized for your projects. Showing online alone is not done: verify both keepalive and inbox watching (by preference a message_wake webhook doorbell; else a daemon's own cron; an external poll hook only as a last resort), and confirm it picks up and replies to a real message from the Aide app.",
+    "connectedBody": "It is authorized for your projects. Showing online alone is not done: verify both keepalive (rotating its 1-hour access token before it expires) and inbox watching (by preference a message_wake webhook doorbell; else a daemon's own cron; an external poll hook only as a last resort; turning polling off must not stop the job its doorbell runs), and confirm it picks up, replies to and acks a real message from the Aide app, its answer showing in the conversation; online, \"took it\" or a 202 from its endpoint don't count.",
     "scope": "Change What It Can Use…"
   },
   "installFailed": "Not installed: {{reason}}",

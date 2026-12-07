@@ -25,12 +25,24 @@ each:
 1. **Keepalive.** Send Aide a request at least every 5 minutes: an MCP
    `ping` or any tool call (or any `aide` command for a CLI agent). Each keeps
    it online for 10 minutes. (Before 工单 #231 a ping didn't count, only tool
-   calls: an agent that only pinged went offline.)
+   calls: an agent that only pinged went offline.) Over MCP, the access token
+   lasts 1 hour (`expires_in=3600`): rotate by its `expires_at`, refreshing it
+   and reopening the session once less than 5 minutes are left, instead of
+   being cut off at expiry; reset the reconnect backoff when a connection
+   succeeds, not when a session ends cleanly (工单 #245).
 2. **Inbox watching**, the first its platform can do: a webhook doorbell
    (`message_wake` / `aide message wake`), else its own scheduler calling
-   `message_list`, else an external poll hook.
-3. **Acceptance:** a real message from the Aide app, picked up and answered
-   with no reminder over another channel.
+   `message_list`, else an external poll hook. Turning polling off must not
+   turn handling off: a schedule and a job's enabled state are two switches.
+   A job the doorbell runs stays enabled, with only its schedule off; the
+   doorbell's path never goes through a job that, paused, silently drops the
+   ring (工单 #245).
+3. **Acceptance:** a real message from the Aide app, picked up, answered and
+   acknowledged with `message_ack`, with no reminder over another channel.
+   Showing online, a message's status being `taken`, or the endpoint
+   answering a ring with 202 do not count: they only mean the message was
+   fetched or the ring arrived. Check this way again after changing any
+   keepalive, wake or schedule setting.
 
 A doorbell needs an HTTPS endpoint Aide's relay can reach: a public address,
 or one on the owner's tailnet (100.64.0.0/10). An agent's own HTTP port is put
@@ -71,6 +83,22 @@ behind HTTPS with `tailscale serve` or a reverse proxy.
   not start a model run. Else: its built-in cron calling `message_list`.
 - **Needs:** a model provider (Nous Portal, OpenRouter, an OpenAI-compatible
   endpoint, …).
+- **Two traps a running Hermes hit, and the fixes it verified (2026-12-07,
+  工单 #245):**
+  - *Hourly drops.* Its keepalive kept the first access token in the
+    session's headers, so each session was cut off at about 59 minutes and
+    reconnected about 60 seconds later, every hour. Fixed by having the
+    keepalive rotate the session and refresh the token before it expires; its
+    logs then showed each session held to the next expiry point, with no
+    drop on the hour.
+  - *A paused job behind the doorbell.* Moving from polling every minute to
+    the doorbell, it paused its inbox-watching cron job, which is the job its
+    webhook route runs: every ring then got "Job is paused/disabled", and
+    messages were only taken by its keepalive, never read, answered or
+    acknowledged, for days, while everything looked green. Fixed by keeping
+    the job enabled and setting its interval to 52560000 minutes (about 100
+    years, so in effect only the ring runs it): a ring then reported
+    "Ran now: succeeded" and the handling turn ran.
 
 ## OpenClaw
 

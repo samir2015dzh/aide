@@ -1482,7 +1482,12 @@ A ring is an HTTPS POST of JSON ({"type": "aide.message", "as", "waiting", "text
 to your owner once, at setup). Answer 2xx at once; 429 and 5xx are retried, 400/401/403/404 stop the doorbell. At most one ring
 a minute per address, again after 15 minutes and an hour.
 Acknowledge each handled message with ` + "`aide message ack <id>`" + ` (` + "`--held`" + ` for messages kept for the owner).
-Done = the owner sends a real message from the Aide app and you pick it up and reply without reminders over another channel.`,
+Turning polling off must not turn handling off: a schedule and a job's enabled state are two switches. If your endpoint runs a
+scheduled job, keep the job enabled and turn off only its schedule (e.g. an interval of about 100 years): a paused job answers
+the ring and silently drops it.
+Done = the owner sends a real message from the Aide app and you pick it up, reply and ack it without reminders over another
+channel. Your endpoint answering 202, or a message's status being taken, does not count. Check this way again after changing
+any schedule or wake setting.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
