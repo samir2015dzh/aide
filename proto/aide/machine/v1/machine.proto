@@ -206,9 +206,11 @@ message MachineStatus {
   // Computer Control on this machine (docs/computer-control.md). Sent to
   // the owner's devices only, never to agents.
   ScreenStatus screen = 15;
-  // Direct LAN IPv4 / public IPv6 E2E tunnel endpoints (host:port) for
-  // bypassing the relay when reachable. Sent to the owner's devices only.
-  repeated string direct_addrs = 16;
+  // Deprecated (工单 #252): machines reached through the self-hosted relay
+  // only. Machines up to #252 sent their LAN IPv4 / public IPv6 end-to-end
+  // endpoints (host:port) here, for the owner's devices to dial besides the
+  // relay; none send it now, and devices ignore it. Kept for its number.
+  repeated string direct_addrs = 16 [deprecated = true];
   // The rooms this machine hosts (docs/rooms.md), as the roster shows them:
   // each with its state, last line and what the owner has not read; without
   // their charters. A change to one sends the status again, so the owner's

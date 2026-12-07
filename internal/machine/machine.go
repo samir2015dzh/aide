@@ -20,7 +20,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -203,8 +202,6 @@ type Machine struct {
 	// herData: Her was on here once, before Aide dropped her, and her home is
 	// still there (HerStatus.data; herlegacy.go).
 	herData bool
-	// directPort is the ephemeral TCP port of serveDirect when listening.
-	directPort atomic.Int32
 	// accounts are each coding agent's accounts and the active one
 	// (agentaccounts.go).
 	accounts map[string]*agentAccounts
@@ -847,7 +844,6 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.RunningSessions = uint32(n.sessions.Running())
 	st.Sessions = n.sessions.Counts()
 	st.Her = n.herStatus()
-	st.DirectAddrs = n.directAddresses()
 	st.Rooms = n.roomsInStatus()
 	st.RoomOutbox = n.roomOutboxInStatus()
 	st.ModelCatalog = n.modelCatalogStatus()
@@ -872,7 +868,6 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveSessionTools(ctx)
 	go n.serveControl(ctx)
 	go n.serveLocal(ctx)
-	go n.serveDirect(ctx)
 	go n.serveDSH(ctx)
 	go n.serveHeld(ctx)
 	go n.roomWatch(ctx)
