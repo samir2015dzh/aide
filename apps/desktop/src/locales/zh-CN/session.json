@@ -129,7 +129,15 @@
     "warmupAutoHit": "自动缓存保活 · 命中（{{tokens}}）",
     "warmupManualHit": "手动缓存预热 · 命中（{{tokens}}）",
     "warmupDone": "缓存预热 · {{tokens}}",
-    "warmupFailed": "缓存预热失败：{{error}}"
+    "warmupFailed": "缓存预热失败：{{error}}",
+    "copyTurn": "拷贝整轮",
+    "copyTurnTip": "把这一轮的提问和回答一起拷贝",
+    "asked": "提问：",
+    "replied": "回答：",
+    "deliverables": "这一轮交付的文件和链接",
+    "deliverableOpen": "在改动里打开 {{path}}",
+    "deliverableCopy": "拷贝路径 {{path}}",
+    "pathCopied": "已拷贝路径"
   },
   "control": {
     "label": "这一轮",
@@ -365,6 +373,12 @@
     "where": "- {{path}}:{{line}}（{{side}}）",
     "whereStale": "- {{path}}:{{line}}（{{side}}，这一行已不在最新的改动里）",
     "sideNew": "新",
-    "sideOld": "旧"
+    "sideOld": "旧",
+    "top": "（项目根目录）",
+    "dirLabel": "目录 {{dir}}",
+    "dirFiles": "{{count}} 个文件",
+    "notHere": "「{{name}}」不在这个任务的改动里（可能在工作区外，或这个任务没有改它）。",
+    "copyPath": "拷贝路径",
+    "pathCopied": "已拷贝路径"
   }
 }

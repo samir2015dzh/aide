@@ -96,6 +96,16 @@ Looking for an update reads three small files from `https://github.com/samir2015
 - **Restarted by the supervisor.** The logon task's supervisor (`aidedw run --supervise`, windows.md §4.4) starts the daemon with `AIDE_SUPERVISED=1`, which is how the daemon knows it is the installed service. After an update the daemon stops cleanly, and the supervisor, seeing its program's file changed (its time or size), starts the new one instead of stopping too.
 - **Not the app's.** The Windows app copies its programs into the same folder; where it is installed (`%LOCALAPPDATA%\AideApp\Update.exe`), aided leaves them to it: `aided update` says so, and the background updater doesn't run.
 
+### 5.6 From a device (工单 #250)
+
+The owner's app (desktop, Android) updates Aide on a machine from its page: `MachineAdminService.UpdateMachine`, sent over the device's connection to the machine through the relay, like every other machine command; the app's `LocalService.UpdateMachine` forwards it, in process for the device's own machine.
+
+- **The same update.** The machine looks for the latest signed release and, when it is higher, installs it as §5.2 does, pending as a background update is (§5.3: it goes back unless the new version connects), then answers and exits for its service to start the new program. Nothing newer: it says so (`current`) and does nothing. The app reads the new version back from the machine's status once it is back.
+- **Never under a running session unless asked.** With sessions running or queued it answers `waiting` and installs once they have ended; its status (`MachineStatus.self_update.waiting`) says so on every device. Asked again with `now`, which the app asks the owner to confirm first, it updates at once and their turns end, as `aided update --yes` does.
+- **Only where something starts the new version.** The Aide app's own aided says the app updates it (`unsupported: app`); one not run as its service says to run `aided update` there (`unsupported: manual`). Automatic updates being off does not stop it: the owner asked. They are still turned on and off on the machine only (§9.3).
+- **Its status** carries what the app shows: whether it can be updated from a device, a newer release the last check found, the version a wait is for, and why the last update asked for failed.
+- **Tests:** `internal/update` (`TestRemoteUpdate*`), `internal/machine` (`TestUpdateMachine`), end to end `TestMachineUpdateFromDevice` (a machine on release 0.0.1 of the test's signed releases, run as a systemd unit would be: updated from the owner's app while a session runs, it waits, then restarts on 0.0.2, which the app reads back), and the desktop's `machineupdate` spec.
+
 ## 6. Security
 
 - A compromised download server or network can make a machine install only something signed by the release key, and only a version higher than its own; replaying an older signed release does nothing.
@@ -115,7 +125,7 @@ Looking for an update reads three small files from `https://github.com/samir2015
 
 ## 8. Later
 
-- **Update from a device.** An "Update Now" button on the iPhone's machine page, sent end to end like other machine commands.
+- **Update from a device**: built (§5.6, 工单 #250), on the desktop and Android; the iPhone's machine page is still to come.
 
 ## 9. The owner's decisions
 
@@ -125,4 +135,4 @@ Looking for an update reads three small files from `https://github.com/samir2015
 4. `aided update` asks before stopping a session; `--yes` skips the question.
 5. The install command on a machine logged in updates without logging in again.
 6. Linux trusted devices updated themselves too (there are none since 2026-11-20, [accounts.md](accounts.md)).
-7. Not now: apt/yum packages, updating from a device (§8). Going back from a background update that does not connect: built (§5.3, 工单 #162, 2026-11-26).
+7. Not now: apt/yum packages. Updating from a device: built on the owner's ruling of 2026-12-07 (§5.6, 工单 #250). Going back from a background update that does not connect: built (§5.3, 工单 #162, 2026-11-26).

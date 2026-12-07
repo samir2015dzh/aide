@@ -83,6 +83,7 @@ private fun failureTitle(kind: String): String = when (kind) {
     "FAILURE_KIND_MODEL_UNAVAILABLE" -> t("Model unavailable", "模型不可用")
     "FAILURE_KIND_AGENT_CRASHED" -> t("The agent quit unexpectedly", "Agent 意外退出")
     "FAILURE_KIND_TIMEOUT" -> t("Took too long", "耗时过长")
+    "FAILURE_KIND_MEMORY_LIMIT" -> t("Over its memory limit", "内存超过上限")
     else -> t("Failed", "失败")
 }
 

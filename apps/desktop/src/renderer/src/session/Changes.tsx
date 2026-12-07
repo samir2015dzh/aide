@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import { SessionStatus, type DiffStat, type Session } from "@aide/proto/session";
@@ -7,6 +7,8 @@ import { Icon } from "../icons";
 import { errorText, useStore } from "../store";
 import {
   anchorOf,
+  fileNamed,
+  groupByDir,
   loadNotes,
   noteOn,
   notesMessage,
@@ -14,6 +16,7 @@ import {
   parseDiff,
   reanchor,
   saveNotes,
+  splitPath,
   type DiffFile,
   type DiffLine,
   type DiffNote,
@@ -28,6 +31,12 @@ type Anchor = { path: string; side: NoteSide; line: number; text: string };
 /** The one note being written: a new one on a line, or an existing one edited. */
 type Editing = { id?: string; at?: Anchor; body: string };
 
+/** Opens the changes at a file a reply names (工单 #248: a deliverable's tag); none where there are no changes to open. */
+export const OpenInChanges = createContext<((path: string) => void) | undefined>(undefined);
+
+/** A file to show, as a deliverable's tag asked: n tells one ask from the next of the same path. */
+export type ChangesFocus = { path: string; n: number };
+
 /** Files open at first: all of a small diff, and any with notes. */
 const openAtFirst = 6;
 
@@ -36,7 +45,7 @@ const openAtFirst = 6;
  * with its +/− counts and, opened, its hunks; the owner's notes on their lines, kept on this computer; and one button
  * that sends the open notes to the agent as one message, as the message box would. Read again as a turn ends.
  */
-export function Changes({ s }: { s: Session }) {
+export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const inPlace = s.workspace === Workspace.IN_PLACE;
@@ -46,6 +55,11 @@ export function Changes({ s }: { s: Session }) {
   const [notes, setNotes] = useState<DiffNote[]>(() => loadNotes(s.sessionId));
   const [shown, setShown] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Editing>();
+  // Directories folded by the owner; the file asked for, shown, and the one asked for that is not among them.
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [focused, setFocused] = useState("");
+  const [missing, setMissing] = useState("");
+  const asked = useRef(0);
   const seq = useRef(0);
   const loaded = useRef(false);
 
@@ -90,6 +104,26 @@ export function Changes({ s }: { s: Session }) {
       (e) => mine === seq.current && st.show(errorText(e)),
     ).finally(() => mine === seq.current && setBusy(false));
   };
+
+  // A deliverable's tag asked for a file: open it and its directory, and bring it into sight; or say it is not here.
+  useEffect(() => {
+    if (!focus || focus.n === asked.current || (!data && !inPlace && error === "")) return;
+    asked.current = focus.n;
+    const f = data && fileNamed(data.files, focus.path);
+    setMissing(f ? "" : focus.path);
+    setFocused(f ? f.path : "");
+    if (!f) return;
+    setShown((x) => new Set(x).add(f.path));
+    setFolded((x) => {
+      const y = new Set(x);
+      y.delete(splitPath(f.path).dir);
+      return y;
+    });
+  }, [focus, data, inPlace, error]);
+  useEffect(() => {
+    if (focused !== "") document.querySelector(`.chg-file[data-path="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: "start" });
+  }, [focused]);
+  const groups = useMemo(() => (data ? groupByDir(data.files) : []), [data]);
 
   const open = openNotes(notes);
   const stale = notes.filter((n) => n.stale);
@@ -157,6 +191,15 @@ export function Changes({ s }: { s: Session }) {
         ) : data.files.length === 0 ? (
           <p className="chg-empty">{t(running ? "changes.noneYetRunning" : "changes.none")}</p>
         ) : null}
+        {missing !== "" && (
+          <p className="chg-miss" role="status">
+            <Icon name="info" className="sm" />
+            <span>{t("changes.notHere", { name: splitPath(missing.replace(/\\/g, "/")).name })}</span>
+            <button className="link" onClick={() => void navigator.clipboard.writeText(missing).then(() => st.show(t("changes.pathCopied")))}>
+              {t("changes.copyPath")}
+            </button>
+          </p>
+        )}
         {stale.length > 0 && (
           <div className="chg-stale" role="group" aria-label={t("changes.staleTitle")}>
             <h4>{t("changes.staleTitle")}</h4>
@@ -166,21 +209,46 @@ export function Changes({ s }: { s: Session }) {
             ))}
           </div>
         )}
-        {data?.files.map((f) => (
-          <FileDiff
-            key={f.path}
-            f={f}
-            open={shown.has(f.path)}
-            toggle={() => setShown((x) => {
-              const y = new Set(x);
-              if (!y.delete(f.path)) y.add(f.path);
-              return y;
-            })}
-            notes={notes.filter((n) => n.path === f.path || n.path === f.oldPath)}
-            actions={actions}
-            editor={editor}
-          />
-        ))}
+        {groups.map((g) => {
+          const closed = folded.has(g.dir);
+          const name = g.dir === "" ? t("changes.top") : g.dir;
+          return (
+            <div key={g.dir} className="chg-dir" role="group" aria-label={t("changes.dirLabel", { dir: name })}>
+              <button
+                className="chg-dh"
+                aria-expanded={!closed}
+                onClick={() => setFolded((x) => {
+                  const y = new Set(x);
+                  if (!y.delete(g.dir)) y.add(g.dir);
+                  return y;
+                })}
+              >
+                <Icon name={closed ? "chevR" : "chevD"} className="sm" />
+                <Icon name="folder" className="sm" />
+                <span className="chg-dpath" title={name}>{name}</span>
+                <span className="dim chg-dn">{t("changes.dirFiles", { count: g.files.length })}</span>
+                <span className="chg-gap" />
+                <span className="chg-n"><span className="chg-plus">+{g.adds}</span> <span className="chg-minus">−{g.dels}</span></span>
+              </button>
+              {!closed && g.files.map((f) => (
+                <FileDiff
+                  key={f.path}
+                  f={f}
+                  open={shown.has(f.path)}
+                  focused={f.path === focused}
+                  toggle={() => setShown((x) => {
+                    const y = new Set(x);
+                    if (!y.delete(f.path)) y.add(f.path);
+                    return y;
+                  })}
+                  notes={notes.filter((n) => n.path === f.path || n.path === f.oldPath)}
+                  actions={actions}
+                  editor={editor}
+                />
+              ))}
+            </div>
+          );
+        })}
         {data?.truncated && (
           <div className="chg-more">
             <span className="dim">{t("changes.truncated")}</span>
@@ -197,16 +265,19 @@ type Editor = { editing: Editing | undefined; setEditing: (e: Editing | undefine
 
 const statusKey = { added: "changes.added", deleted: "changes.deleted", renamed: "changes.renamed", modified: undefined } as const;
 
-/** One changed file: its path and counts, and opened, its hunks with each line's numbers and notes. */
-function FileDiff({ f, open, toggle, notes, actions, editor }: { f: DiffFile; open: boolean; toggle: () => void; notes: DiffNote[]; actions: NoteActions; editor: Editor }) {
+/**
+ * One changed file, under its directory: its name and counts (the whole path on hover), and opened, its hunks with each
+ * line's numbers and notes.
+ */
+function FileDiff({ f, open, focused, toggle, notes, actions, editor }: { f: DiffFile; open: boolean; focused: boolean; toggle: () => void; notes: DiffNote[]; actions: NoteActions; editor: Editor }) {
   const { t } = useTranslation("session");
   const count = notes.filter((n) => !n.stale).length;
-  const label = f.status === "renamed" ? `${f.oldPath} → ${f.newPath}` : f.path;
+  const label = f.status === "renamed" ? `${f.oldPath} → ${splitPath(f.newPath).name}` : splitPath(f.path).name;
   return (
-    <div className="chg-file" role="group" aria-label={f.path}>
+    <div className={`chg-file ${focused ? "focused" : ""}`} role="group" aria-label={f.path} data-path={f.path}>
       <button className="chg-fh" aria-expanded={open} disabled={f.binary} onClick={toggle}>
         <Icon name={open ? "chevD" : "chevR"} className="sm" />
-        <span className="chg-path" title={label}>{label}</span>
+        <span className="chg-path" title={f.status === "renamed" ? `${f.oldPath} → ${f.newPath}` : f.path}>{label}</span>
         {f.status !== "modified" && <span className="chip">{t(statusKey[f.status])}</span>}
         {count > 0 && <span className="chip chg-count">{t("changes.noteCount", { count })}</span>}
         <span className="chg-gap" />

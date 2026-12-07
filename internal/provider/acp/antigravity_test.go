@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -280,6 +281,51 @@ func TestDeniedCallRunWithoutAsking(t *testing.T) {
 	for _, m := range of(evs, provider.EventAgentMessage) {
 		if strings.Contains(m.Text, "after") {
 			t.Fatalf("the turn went on: %+v", m)
+		}
+	}
+}
+
+// TestAntigravityCLILayout (工单 #246, registry #834): the registry's
+// antigravity-acp may come as an Antigravity CLI release, ./antigravity run
+// as `acp --process-per-session` (on Windows the download itself, named
+// for its platform). Installed where Aide puts the server, the built-in
+// agent finds it there and runs it with those arguments, not the older
+// server's (--uid= on Linux); the older server alone keeps its own.
+func TestAntigravityCLILayout(t *testing.T) {
+	for _, c := range []struct{ goos, file string }{
+		{"darwin", "antigravity"}, {"linux", "antigravity"}, {"windows", "cli_windows_x64.exe"}, {"windows", "cli_windows_arm64.exe"},
+	} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("PATH", "")
+		a := antigravityAgent(c.goos)
+		dir := AntigravityDir(home, c.goos)
+		p := &Provider{Agent: a}
+		if bin := p.binary(); bin != "" {
+			t.Fatalf("%s: found %s with nothing installed", c.goos, bin)
+		}
+		// Found only where this computer runs it as that system does: a
+		// Unix program without .exe is no program on Windows, nor an .exe
+		// on Unix one that can run.
+		here := c.goos == runtime.GOOS || c.goos != "windows" && runtime.GOOS != "windows"
+		legacy := filepath.Join(home, filepath.FromSlash(a.Paths[len(a.Paths)-1]))
+		os.MkdirAll(dir, 0o700)
+		os.WriteFile(legacy, []byte("#!/bin/sh\n"), 0o755)
+		if bin := p.binary(); here && bin != legacy || !slices.Equal(p.args(legacy, nil), a.Args) {
+			t.Fatalf("%s: the older server: %s %q", c.goos, bin, p.args(legacy, nil))
+		}
+		os.Remove(legacy) // an install replaces what was there
+		cli := filepath.Join(dir, c.file)
+		os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o755)
+		bin := p.binary()
+		if here {
+			if bin != cli {
+				t.Fatalf("%s: the CLI release not found: %q", c.goos, bin)
+			}
+		}
+		if got := p.args(cli, []string{"pre"}); !slices.Equal(got, []string{"pre", "acp", "--process-per-session"}) {
+			t.Fatalf("%s: runs as %q", c.goos, got)
 		}
 	}
 }

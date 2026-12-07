@@ -22,6 +22,7 @@ import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.SetLoginRequest
 import io.aide.android.api.UpdateAgentResponse
+import io.aide.android.api.UpdateMachineResponse
 import io.aide.android.api.listWakeRequests
 import io.aide.android.api.listWakes
 import io.aide.android.connection.ConnectionService
@@ -730,6 +731,9 @@ class AppModel(private val context: Context) {
     /** Updates a built-in agent's CLI on machineId (工单 #178); null when it could not be asked (said). */
     suspend fun updateAgent(machineId: String, name: String): UpdateAgentResponse? = report { api!!.updateAgent(machineId, name) }
 
+    /** Updates Aide on machineId (工单 #250); null when it could not be asked (said). */
+    suspend fun updateMachine(machineId: String, now: Boolean): UpdateMachineResponse? = report { api!!.updateMachine(machineId, now) }
+
     /** Asks each machine whose findings are old to check its agents again, quietly: nothing is said if one can't. */
     suspend fun checkStaleAgents(now: java.time.Instant) {
         val api = api ?: return
@@ -1378,6 +1382,9 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "fork_in_place" -> t("This session works directly in the project’s folder without per-turn snapshots, so it cannot be forked.", "这个会话直接在项目目录里工作，没有按轮次保存快照，无法分叉。")
         "fork_turn_not_completed" -> t("That turn has not completed yet, so it cannot be forked from.", "那一轮还没有完成，无法从这里分叉。")
         "fork_snapshot_missing" -> t("The snapshot for that turn is no longer in the project’s repository, so it cannot be forked from.", "那一轮的快照已经不在项目仓库里，无法分叉。")
+        "checkpoint_read_canceled" -> t("Reading the snapshot was cancelled before it finished: nothing was changed, and the snapshot is still there. Try again.", "读取快照时被取消了：什么都没改，快照还在，可以再试一次。")
+        "checkpoint_not_found" -> t("That snapshot is no longer in the project’s repository.", "这个快照已经不在项目仓库里了。")
+        "checkpoint_unavailable" -> t("That snapshot is still in the project’s repository, but its files can’t be read on this machine: some of its objects are missing and could not be fetched.", "这个快照还在项目仓库里，但这台机器上读不到它的文件：部分对象缺失，也没能取回。")
         "login_no_url" -> t("Claude Code’s sign-in has not printed its link yet: wait a moment and try again.", "Claude Code 的登录链接还没出来：稍等片刻再试。")
         "login_bad_code" -> t("That is not a valid sign-in code.", "这不是有效的登录码。")
         "login_no_code" -> t("This sign-in finishes in the browser and does not take a code.", "这个登录在浏览器里完成，不需要输入登录码。")

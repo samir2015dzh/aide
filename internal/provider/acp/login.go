@@ -46,7 +46,7 @@ func (p *Provider) login(ctx context.Context, method string, relogin bool, outpu
 		return errors.New(p.Command + " not found; install it from Aide's Connect page (Antigravity › Install Antigravity ACP Server), or by hand from the official archive (see docs/antigravity.md)")
 	}
 	env = append(p.probeEnv(), env...)
-	proc, err := provider.StartProc(ctx, bin, append(pre, p.Args...), "", env)
+	proc, err := provider.StartProc(ctx, bin, p.args(bin, pre), "", env)
 	if err != nil {
 		return err
 	}

@@ -32,6 +32,7 @@ import (
 	"github.com/samir2015dzh/aide/internal/connaddr"
 	"github.com/samir2015dzh/aide/internal/localipc"
 	"github.com/samir2015dzh/aide/internal/machine"
+	"github.com/samir2015dzh/aide/internal/memguard"
 	"github.com/samir2015dzh/aide/internal/owner"
 	"github.com/samir2015dzh/aide/internal/paths"
 	"github.com/samir2015dzh/aide/internal/provider"
@@ -215,6 +216,14 @@ A computer that runs no coding agents can approve instead: aided device.`}
 			if n := rlimit.RaiseNoFile(); n > 0 { // Windows has no such limit
 				log.Info("open file limit", "soft", n)
 			}
+			// Each agent within a memory limit of its own (Linux, 工单 #249).
+			switch added, err := service.DelegateMemory(dataDir); {
+			case err != nil:
+				log.Warn("adding Delegate=memory to the service's unit", "err", err)
+			case added:
+				log.Info("the service's unit now delegates memory: the agents' memory guard comes on at its next start")
+			}
+			memguard.Setup(log)
 			// A background update's version that never connected is undone
 			// here, before anything that could fail as it starts (工单 #162).
 			if service.Supervised(dataDir) && update.Starting(dataDir, machine.Version, log) {
@@ -280,7 +289,10 @@ A computer that runs no coding agents can approve instead: aided device.`}
 				go saver.Run(ctx)
 			}
 			if ownerMode {
-				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: machineConfig(), NoLocalMachine: noMachine})
+				// The app's own machine updates with the app; one run by hand, by hand.
+				mcfg := machineConfig()
+				mcfg.Updater = update.NewRemote(dataDir, machine.Version, false, func() {}, log)
+				o, err := owner.Open(owner.Config{DataDir: filepath.Join(dataDir, "owner"), Logger: log, MachineConfig: mcfg, NoLocalMachine: noMachine})
 				if err != nil {
 					return err
 				}
@@ -297,6 +309,12 @@ A computer that runs no coding agents can approve instead: aided device.`}
 			cfg := machineConfig()
 			cfg.SelfErase = true
 			cfg.UpdateFailed = update.Failed(dataDir, machine.Version)
+			// Updating from the owner's devices (工单 #250): as the background
+			// updater, aided exits for its service to start the new version.
+			var restart context.CancelFunc
+			ctx, restart = context.WithCancel(ctx)
+			defer restart()
+			cfg.Updater = update.NewRemote(dataDir, machine.Version, service.Supervised(dataDir), restart, log)
 			n, err := machine.Open(cfg)
 			if err != nil {
 				return err

@@ -71,7 +71,7 @@ var windowsSpecs = map[string]bool{"attention": true, "windows": true, "tray": t
 // These specs read back what they copied. The clipboard is the whole
 // computer's, so they run one at a time, before the specs that run side by
 // side (a parallel subtest starts only when the serial ones are done).
-var clipboardSpecs = map[string]bool{"health": true, "longpaste": true, "session": true, "settings": true, "sheets": true}
+var clipboardSpecs = map[string]bool{"health": true, "longpaste": true, "session": true, "settings": true, "sheets": true, "batch248": true}
 
 // TestDesktop runs the desktop app's end-to-end tests: Playwright drives
 // the real Electron app (apps/desktop/e2e) against sessions in every state
@@ -138,7 +138,7 @@ func TestDesktop(t *testing.T) {
 				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_CLAUDE_BIN="+filepath.Join(t.TempDir(), "claude"))
 				// Antigravity's server is not, and the Connect page installs it from a registry of the test's into a home of its own (工单 #133).
 				home := t.TempDir()
-				registry, _ := fakeAntigravityRegistry(t)
+				registry, _ := fakeAntigravityRegistry(t, false)
 				more = append(more, "HOME="+home, "USERPROFILE="+home, "AIDE_ACP_REGISTRY_URL="+registry)
 			}
 			if name == "batch180" { // Claude Code listing its models with their efforts (工单 #180 C)
@@ -243,7 +243,7 @@ esac
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
-			} else if name == "rollback" { // rollback-capable scripted fake provider (#113 refuses ACP rollback)
+			} else if name == "rollback" || name == "batch248" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too
 				f = rollbackWorld(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
 				f = diffNotesWorld(t)
@@ -266,6 +266,12 @@ esac
 			}
 			if name == "held" {
 				heldMessage(t, f)
+			}
+			if name == "machineupdate" { // vps-1 on 0.0.1 as its service runs it, 0.0.2 out (工单 #250)
+				if runtime.GOOS != "linux" {
+					t.Skip("stands in for systemd")
+				}
+				machineUpdateWorld(t, f)
 			}
 			if name == "rosterdelete" || name == "batchj-botsettings" || name == "personalconvs" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97, #202)
 				f.owner.loginAgent([]string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}, "Muse", nil)

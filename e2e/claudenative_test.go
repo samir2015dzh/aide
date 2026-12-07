@@ -319,3 +319,71 @@ func TestConcurrentSessionStartsAllAddressed(t *testing.T) {
 		}
 	}
 }
+
+// TestClaudeNativeSessionFollowed (工单 #246): an app's Claude session the
+// owner has open on another machine is followed as Claude Code goes on
+// writing it: the desktop reads what came after the last event it shows —
+// that turn only, not the last page again — and a read with nothing new
+// sends nothing.
+func TestClaudeNativeSessionFollowed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	home := t.TempDir()
+	w := newOwnerMac(t, []string{"HOME=" + home, "USERPROFILE=" + home}, &localv1.GrantSpec{})
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appData, config, notes := t.TempDir(), filepath.Join(t.TempDir(), "cc"), filepath.Join(t.TempDir(), "笔记")
+	os.MkdirAll(notes, 0o755)
+	claudeAppSession(t, filepath.Join(appData, "Claude", "claude-code-sessions"), config, "c-notes", "整理笔记", notes, time.Now(), "列一下待办", "三件。")
+	work, _ := w.otherMac("work-pc", []string{"APPDATA=" + appData, "CLAUDE_CONFIG_DIR=" + config})
+	w.logInMachineOnly(work, st, "work-pc")
+	eventually(t, time.Minute, "work-pc's session", func() bool {
+		list, err := w.app.client.ListClaudeSessions(ctx, &localv1.ListClaudeSessionsRequest{})
+		return err == nil && len(list.Sessions) == 1
+	})
+	// Followed as the app goes on (工单 #246): the desktop reads what came
+	// after the last event it shows, from the remote machine too — Claude
+	// Code's next turn only, not the last page again.
+	first, err := w.app.client.ReadClaudeSession(ctx, &localv1.ReadClaudeSessionRequest{MachineId: "work-pc", SessionId: "local_c-notes", View: sessionv1.EventView_EVENT_VIEW_FULL})
+	if err != nil || len(first.Events) != 2 {
+		t.Fatalf("first read: %v %v", first, err)
+	}
+	last := first.Events[len(first.Events)-1].Seq
+	transcript := filepath.Join(config, "projects", "-"+strings.Trim(strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(notes), "-"), "c-notes.jsonl")
+	f, err := os.OpenFile(transcript, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []map[string]any{
+		{"type": "user", "message": map[string]any{"role": "user", "content": "第三件呢"}},
+		{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "交周报。"}}}},
+	} {
+		j, _ := json.Marshal(l)
+		f.Write(append(j, '\n'))
+	}
+	f.Close()
+	follow := func() string {
+		t.Helper()
+		next, err := w.app.client.ReadClaudeSession(ctx, &localv1.ReadClaudeSessionRequest{MachineId: "work-pc", SessionId: "local_c-notes", AfterSeq: last, View: sessionv1.EventView_EVENT_VIEW_FULL})
+		if err != nil || next.HasMoreAfter {
+			t.Fatalf("read after %d: %v %v", last, next, err)
+		}
+		var got []string
+		for _, e := range next.Events {
+			got = append(got, e.GetUserMessage().GetText()+e.GetAgentMessage().GetText())
+			last = e.Seq
+		}
+		return strings.Join(got, " ")
+	}
+	if got := follow(); got != "第三件呢 交周报。" {
+		t.Fatalf("followed: %q", got)
+	}
+	if got := follow(); got != "" { // nothing new: nothing sent
+		t.Fatalf("followed again: %q", got)
+	}
+
+}

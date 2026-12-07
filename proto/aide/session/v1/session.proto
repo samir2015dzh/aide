@@ -308,6 +308,11 @@ enum FailureKind {
   // permission rules, sandbox and hooks would not apply); the message names
   // the file. Fixed on that machine, the next message starts it.
   FAILURE_KIND_SETTINGS_INVALID = 20;
+  // The agent, with the programs it ran, went over its memory limit on
+  // that machine, and the machine's memory guard stopped it alone, so the
+  // machine and its other sessions keep running (工单 #249, Linux). The
+  // next message starts it again; the worktree is kept.
+  FAILURE_KIND_MEMORY_LIMIT = 21;
 }
 
 message Failure {
@@ -1056,6 +1061,13 @@ message RollbackSessionRequest {
   string session_id = 1;
   // The turn to keep, and everything before it; 0 rolls every turn back.
   uint32 turn = 2;
+  // Or the message to go back to before, by its event's seq: its durable
+  // id, which a rollback does not renumber as it does turns (工单 #248). It
+  // must be a UserMessage that began a turn still standing; the session
+  // keeps the turns before that one. Set, turn must be 0. A message that
+  // began no turn, or whose turn a rollback discarded, is refused
+  // (FAILED_PRECONDITION, reason target_missing).
+  uint64 message_seq = 3;
 }
 
 message ForkSessionRequest {

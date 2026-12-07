@@ -135,7 +135,7 @@ func (s *sessionService) ForkSession(ctx context.Context, req *sessionv1.ForkSes
 }
 
 func (s *sessionService) RollbackSession(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
-	return s.n.sessions.Rollback(ctx, principalFrom(ctx), req.SessionId, req.Turn)
+	return s.n.sessions.Rollback(ctx, principalFrom(ctx), req.SessionId, req.Turn, req.MessageSeq)
 }
 
 func (s *sessionService) ListCheckpoints(ctx context.Context, req *sessionv1.ListCheckpointsRequest) (*sessionv1.ListCheckpointsResponse, error) {
@@ -410,6 +410,13 @@ func (s *adminService) UpdateAgent(ctx context.Context, req *machinev1.UpdateAge
 	return s.n.UpdateAgent(ctx, req.GetName())
 }
 
+func (s *adminService) UpdateMachine(ctx context.Context, req *machinev1.UpdateMachineRequest) (*machinev1.UpdateMachineResponse, error) {
+	if principalFrom(ctx).Kind != PrincipalOwner {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("owner only"))
+	}
+	return s.n.UpdateMachine(ctx, req.GetNow())
+}
+
 // ApplyAdminCommand verifies a root-signed command and executes it.
 func (n *Machine) ApplyAdminCommand(ctx context.Context, signed *identityv1.Signed) (string, error) {
 	cmd, err := n.trust.VerifyAdminCommand(signed, n.machineID, time.Now())
@@ -673,7 +680,7 @@ var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("un
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns = nil, nil, nil, nil, nil, nil
+		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns, st.SelfUpdate = nil, nil, nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
 			a.Login = nil     // its address to open is the owner's alone (工单 #118)
 			a.SignedInAs = "" // the owner's account, theirs alone (工单 #238)

@@ -813,6 +813,14 @@ both pieces:
 1. **Keepalive**: keep an MCP session open and send a request at least every
    5 minutes, an MCP ping or any tool call: each keeps the agent online for 10
    minutes (工单 #231: a ping counts as a call; before, only tool calls did).
+   **Rotate before the token expires (工单 #245)**: an access token lasts 1
+   hour (`expires_in=3600`, §5.5). A keepalive that fixes the token in the
+   session's headers for good is cut off at about 59 minutes and then drops
+   and reconnects every hour. Rotate by the token's `expires_at` (issued time
+   + `expires_in`): once less than 5 minutes are left, refresh it
+   (`grant_type=refresh_token`) and reopen the session with the new token.
+   Reset the reconnect backoff when a connection succeeds, not when a session
+   ends cleanly: that rarely happens, so the backoff would stay at its maximum.
 2. **Inbox watching, in order of preference (工单 #227, owner ruling
    2026-12-01; replaces #122's unranked list)** — the agent uses the first its
    platform can do and states explicitly which one it wired:
@@ -833,7 +841,19 @@ both pieces:
    Each handled message must be acknowledged with `message_ack` (`held=true`
    when kept aside for the owner). Tools only, or keepalive without inbox
    watching, counts as incomplete setup.
+   **Turning polling off must not turn handling off (工单 #245)**: a schedule
+   and a job's enabled state are two separate switches. When a doorbell (or
+   any webhook) runs a job that used to poll, keep the job enabled and turn
+   off only its schedule (for example an interval of about 100 years); the
+   event path must never go through a scheduled job that, once paused or
+   disabled, answers the trigger and silently drops it.
 3. **Acceptance**: setup is complete only when the owner sends a real message
-   from the Aide app and the agent picks it up and replies without any reminder
-   over another channel.
+   from the Aide app and the agent, without any reminder over another
+   channel, picks it up, replies and acknowledges it with `message_ack` — the
+   whole loop (`message_status`: handled; the owner sees the reply). Showing
+   online, a message's status being `taken`, or the agent's endpoint
+   answering a ring with 202 do not count: they only mean the message was
+   fetched or the ring arrived (工单 #245). After changing any keepalive, wake
+   or schedule setting, check again with a real message, not by an endpoint
+   answering.
 

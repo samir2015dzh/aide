@@ -139,10 +139,14 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
   await main.getByLabel("名称").fill(name);
   await expect(main.locator(".msgbox")).toContainText(`aide auth login ${st.relayUrl} --account ${st.account} --name "${name}"`);
   await expect(main).toContainText(`等待 ${name} 登录…`);
+  // 工单 #245: the message the agent follows says to rotate before its token expires, to keep the job its doorbell runs
+  // when polling stops, and that only a real reply + ack counts.
+  for (const words of ["剩余不足 5 分钟即刷新令牌", "停轮询不得连带停掉消息处理", "端点回 202 都不算"]) await expect(main.locator(".msgbox")).toContainText(words);
   await snap(settings, "connect-assistants");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "hmagent-"));
   execFileSync(fixture.cli, ["auth", "login", st.relayUrl, "--account", st.account, "--name", name], { env: { ...process.env, AIDE_HOME: home, AIDE_PASSWORD: "correct horse battery" } });
   await expect(main.getByText(`${name} 已连接`)).toBeVisible({ timeout: 30_000 });
+  await expect(main).toContainText("你在对话里看到它的回复才算；「在线」「已取信」");
   await expect(main.getByRole("radiogroup", { name: "选择助手" })).toHaveCount(0);
   await snap(settings, "connect-assistants-connected");
   // Signed out again: the other tests' world stays as it was.

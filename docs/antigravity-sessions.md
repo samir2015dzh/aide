@@ -5,7 +5,7 @@ of their machines: on Antigravity's bot page, under "它自己的会话", listed
 by their title in the app and opened read only (工单 #184). They are the
 app's, not Aide's: Aide's own sessions with Antigravity go through its ACP
 server, which keeps its conversations elsewhere
-(`~/.gemini/antigravity-acp`), so the two never overlap, and a conversation
+(`~/.gemini/antigravity-acp`, §5), so the two never overlap, and a conversation
 of the app's can't go on in Aide (the page says so: go on with it in the
 app).
 
@@ -95,3 +95,45 @@ Control and reads nothing of it.
   own Remote Control link shows it (`?p=c%2F<conversation-id>`); not yet seen
   on the owner's machine.
 
+
+## 5. Aide's own Antigravity sessions are not in the app (工单 #247)
+
+A session Aide runs with Antigravity does not show in the app's list of
+conversations, unlike a Claude Code session in the Claude desktop app. It
+is kept, but where the app neither looks nor lists from; nothing Aide can
+do from outside makes the app list it.
+
+- **Kept apart, by Google's design.** Aide runs Google's ACP server
+  (`antigravity-acp` 1.5.2 in the ACP registry, proprietary). Its
+  `paths.py` puts everything under `<GEMINI_HOME>/antigravity-acp/`: a
+  session's steps in `conversations/<id>.db` (a `steps` table, as
+  in the app's), its folder in `conversations/<id>.meta` (JSON), the harness's
+  files in `brain/<id>`; and, it says, deliberately "not the SDK default
+  `~/.gemini/antigravity`, which belongs to Antigravity Desktop" (each
+  surface has its own: `antigravity/`, `antigravity-cli/`,
+  `antigravity-acp/`). No flag moves the conversations alone:
+  `GEMINI_HOME` moves the whole tree, sign-in included, and under it the
+  folder is still `antigravity-acp/`. With a second account (工单 #191)
+  `GEMINI_HOME` is that account's folder under Aide's data.
+- **The app lists only what its own language server gives it.** Its list
+  is kept in its `state.vscdb` (`antigravityUnifiedStateSync.trajectorySummaries`),
+  filled as the language server pushes each conversation; it is not
+  rebuilt by scanning a folder (Google's forum, "Conversations in
+  Remote-SSH workspace are never added to history", 2026-10). Even Google's
+  own CLI's conversations, whose summaries reach the app's
+  `conversation_summaries.db` marked `CORTEX_TRAJECTORY_SOURCE_CLI`, are
+  set aside from the list, which takes only its own sources (forum,
+  "CLI (agy) conversations invisible in GUI sidebar", 2026-10;
+  google-antigravity/antigravity-cli#2165, 2026-12, closed as for the app's
+  forum).
+- **Claude Code is not the same case.** Aide runs Claude Code itself (not
+  over ACP), whose transcripts are where the desktop app's Claude Code
+  keeps its own, and Aide adds the app's record of each session (§4 of
+  `claude-sessions.md`); the app's index is a file per session.
+  Antigravity's is one database the running app rewrites.
+
+So Aide writes nothing into the app's folders (as in §1): copying a
+session's `.db` there, or adding to the app's summaries, would be writing
+the app's private databases while it runs, which it overwrites, and would
+leave two copies of one conversation to go on in. Aide's Antigravity
+sessions are in Aide; the app's own are here read only (§1–§3).

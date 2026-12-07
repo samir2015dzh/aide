@@ -35,6 +35,7 @@ import io.aide.android.api.AgentUpdate
 import io.aide.android.api.Device
 import io.aide.android.api.Machine
 import io.aide.android.api.UpdateAgentResponse
+import io.aide.android.api.UpdateMachineResponse
 import io.aide.android.model.AgentEntry
 import io.aide.android.model.AppModel
 import io.aide.android.model.ConnState
@@ -98,6 +99,70 @@ internal fun MachineFoot(model: AppModel, m: Machine, empty: Boolean) {
         }
         if (m.online) TintedButton(onClick = { scope.launch { model.recheck(m.machineId) } }, modifier = Modifier.padding(top = 4.dp)) {
             Text(t("Check agents again", "重新检查 Agent"))
+        }
+        MachineAideUpdate(model, m)
+    }
+}
+
+/**
+ * Aide on the machine, and updating it from this phone (工单 #250), as the desktop's machine page has it: what `aided
+ * update` does there, asked through the relay, nobody at that machine; its new version read back from its status once
+ * it is back. With sessions running it waits for them; updating at once, which ends their turns, is asked first. One
+ * that can't be updated from here says why.
+ */
+@Composable
+internal fun MachineAideUpdate(model: AppModel, m: Machine) {
+    val scope = rememberCoroutineScope()
+    var asked by remember(m.machineId) { mutableStateOf<UpdateMachineResponse?>(null) }
+    var busy by remember(m.machineId) { mutableStateOf(false) }
+    var confirming by remember(m.machineId) { mutableStateOf(false) }
+    val su = m.status?.selfUpdate
+    val version = m.status?.version ?: m.version
+    val ask = { now: Boolean -> busy = true; scope.launch { model.updateMachine(m.machineId, now)?.let { asked = it }; busy = false }; Unit }
+    val a = asked
+    var canAsk = false
+    val line = when {
+        a?.outcome == "updating" && version == a.latest -> t("Updated to ${a.latest}.", "已更新到 ${a.latest}。")
+        a?.outcome == "updating" -> t("Updating to ${a.latest}: the machine restarts for a moment, and the new version shows here once it's back.", "正在更新到 ${a.latest}：那台机器会重启一下，回来后这里显示新版本。")
+        su == null -> if (m.online) t("Aide on this machine is older and can't be updated from here yet: update it there once (aided update).", "这台机器上的 Aide 较旧，还不能从这里更新：在那台机器上更新一次（aided update）。") else null
+        su.unsupported == "app" -> t("Updates with the Aide app.", "随 Aide 应用一起更新。")
+        su.unsupported.isNotEmpty() -> t("aided doesn't run as its service there, so it can't be updated from here: run aided update on it.", "aided 在那台机器上不是以服务方式运行，不能从这里更新：请在那台机器上运行 aided update。")
+        !m.online -> t("Offline: it can be updated once it's back.", "机器离线，回来后才能从这里更新。")
+        su.waiting.isNotEmpty() -> t("Updates to ${su.waiting} once the sessions running there end.", "等这台机器上正在跑的会话结束后更新到 ${su.waiting}。")
+        else -> {
+            canAsk = true
+            when {
+                su.error.isNotEmpty() -> t("The last update didn't succeed: ${su.error}", "上次更新没成功：${su.error}")
+                a?.outcome == "current" && su.available.isEmpty() -> t("Up to date.", "已是最新版。")
+                su.available.isNotEmpty() -> t("${su.available} is out.", "有新版 ${su.available}。")
+                else -> t("Only signed, newer releases are installed; with sessions running it waits for them to end.", "只会装有签名的更高版本；有会话在跑时等它们结束再更新。")
+            }
+        }
+    }
+    if (line == null) return
+    if (confirming) IosAlert(
+        onDismissRequest = { confirming = false },
+        title = t("Update Aide on ${m.machineName} now?", "现在就更新 ${m.machineName} 上的 Aide？"),
+        message = t("aided restarts there, which ends the turn of each session running; the sessions stay, and you can go on in them afterwards.", "那台机器会重启 aided，正在跑的会话这一轮会被结束；会话本身都保留，之后可以接着发消息。"),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { confirming = false },
+            AlertAction(t("Update Now", "立即更新"), AlertRole.Destructive) { confirming = false; ask(true) },
+        ),
+    )
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(t("Aide on this machine", "这台机器上的 Aide") + (if (version.isNotEmpty()) " · v$version" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(line, style = MaterialTheme.typography.bodySmall, color = if (su?.error?.isNotEmpty() == true && canAsk) aide.redText else aide.faint)
+        if (canAsk) PlainButton(enabled = !busy, contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { ask(false) }) {
+            Text(
+                when {
+                    busy -> t("Checking…", "正在检查…")
+                    su?.available?.isNotEmpty() == true -> t("Update to ${su.available}", "更新到 ${su.available}")
+                    else -> t("Check for updates", "检查更新")
+                },
+            )
+        }
+        if (su?.waiting?.isNotEmpty() == true && m.online && a?.outcome != "updating") PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { confirming = true }) {
+            Text(t("Update Now", "立即更新"))
         }
     }
 }

@@ -127,6 +127,11 @@ func (l *Local) UpdateAgent(ctx context.Context, name string) (*machinev1.Update
 	return l.n.UpdateAgent(ctx, name)
 }
 
+// UpdateMachine updates Aide on this device's own machine (工单 #250).
+func (l *Local) UpdateMachine(ctx context.Context, now bool) (*machinev1.UpdateMachineResponse, error) {
+	return l.n.UpdateMachine(ctx, now)
+}
+
 // FindRepos lists the repositories for Add a Project, within the workspace roots.
 func (l *Local) FindRepos(ctx context.Context) []*machinev1.Repo {
 	return FindRepos(ctx, l.n.WorkspaceRoots())
@@ -363,8 +368,8 @@ func (l *Local) Push(ctx context.Context, id string) (*sessionv1.PushSessionResp
 	return l.n.sessions.Push(ctx, l.p, id)
 }
 
-func (l *Local) Rollback(ctx context.Context, id string, turn uint32) (*sessionv1.Session, error) {
-	return l.n.sessions.Rollback(ctx, l.p, id, turn)
+func (l *Local) Rollback(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
+	return l.n.sessions.Rollback(ctx, l.p, id, turn, messageSeq)
 }
 
 // Fork starts a session from an earlier turn of another, as the owner.

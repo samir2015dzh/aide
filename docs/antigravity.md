@@ -46,7 +46,15 @@ rm "$archive"
 ```
 
 Other platforms must use their own archive and checksum, not this example.
-On Linux, Aide adds the registry's `--uid=` argument. On Windows, extract
+On Linux, Aide adds the registry's `--uid=` argument.
+
+Since 2026-12-03 the registry may also name an Antigravity CLI release for
+antigravity-acp (registry #834): a `.tar.gz` with `antigravity` on macOS
+and Linux, the `cli_windows_x64.exe` / `cli_windows_arm64.exe` download
+itself on Windows, run as `acp --process-per-session`. Aide installs it the
+same way, in the same folder, and the built-in agent runs it there with
+those arguments (it looks for it before the older server; an `antigravity`
+on PATH, the desktop app's launcher, is not used). On Windows, extract
 the whole ZIP, including companion executables and libraries. Do not copy
 just the server into PATH. Installation and updates are explicit: Aide
 does not download or silently update Google's runtime.

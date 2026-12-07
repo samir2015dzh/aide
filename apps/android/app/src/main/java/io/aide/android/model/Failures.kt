@@ -36,6 +36,7 @@ private fun headlineOrNull(kind: String, agent: String, provider: String): Strin
         "FAILURE_KIND_START_FAILED" -> t("$agent couldn’t start", "$agent 未能启动")
         "FAILURE_KIND_BASE_REF_UNAVAILABLE" -> t("The worktree’s base ref was not found", "无法创建工作目录：找不到基准引用")
         "FAILURE_KIND_INTERRUPTED" -> t("The turn was stopped", "这一轮被停下了")
+        "FAILURE_KIND_MEMORY_LIMIT" -> t("$agent went over its memory limit and was stopped", "$agent 用的内存超过上限，被内存护栏停下了")
         else -> null
     }
 }
@@ -53,6 +54,8 @@ fun failureAdvice(kind: String, agent: String, provider: String = ""): String = 
     "FAILURE_KIND_LIMIT_REACHED" -> t("Send “continue” to keep going.", "发送“继续”即可接着执行。")
     "FAILURE_KIND_AGENT_CRASHED", "FAILURE_KIND_STALLED", "FAILURE_KIND_TIMEOUT" -> t("Send another message to resume the task.", "再次发送消息即可恢复任务。")
     "FAILURE_KIND_START_FAILED" -> t("Open that machine’s page in Aide Settings to check why it can’t start agents.", "请在 Aide 设置中打开该机器的详情页，排查无法启动 Agent 的原因。")
+    "FAILURE_KIND_MEMORY_LIMIT" -> t("On that machine, the agent and the programs it ran used more memory than each agent may, so Aide’s memory guard stopped it alone; the machine and your other tasks kept running. Send a message to go on (your worktree changes are kept). If it happens again, ask it to use less memory, for example fewer parallel jobs.",
+        "它和它运行的程序在那台机器上用的内存超过了每个 Agent 的上限，Aide 的内存护栏只停下了它，机器和其他任务照常运行。再发一条消息即可接着做（工作区里的改动都在）；如果反复出现，让它少占些内存，比如减少并行任务。")
     "FAILURE_KIND_INTERRUPTED" -> ""
     else -> if (toldApart(kind)) "" else t("The original message is in Details.", "详情里有原文。")
 }

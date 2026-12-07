@@ -533,6 +533,10 @@ func (l *localService) UpdateMachineAgent(ctx context.Context, req *localv1.Upda
 	return l.o().UpdateMachineAgent(ctx, req.MachineId, req.Name)
 }
 
+func (l *localService) UpdateMachine(ctx context.Context, req *localv1.UpdateMachineRequest) (*machinev1.UpdateMachineResponse, error) {
+	return l.o().UpdateMachine(ctx, req.MachineId, req.Now)
+}
+
 func (l *localService) ListExecLog(ctx context.Context, req *localv1.ListExecLogRequest) (*localv1.ListExecLogResponse, error) {
 	return l.o().ListExecLog(ctx, req.MachineId)
 }
@@ -1363,9 +1367,9 @@ func (l *localService) RollbackSession(ctx context.Context, req *localv1.Rollbac
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn))
+		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn, req.MessageSeq))
 	}
-	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn))
+	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn, req.MessageSeq))
 }
 
 func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {

@@ -417,6 +417,9 @@ const (
 	// LocalServiceRegisterPushProcedure is the fully-qualified name of the LocalService's RegisterPush
 	// RPC.
 	LocalServiceRegisterPushProcedure = "/aide.local.v1.LocalService/RegisterPush"
+	// LocalServiceUpdateMachineProcedure is the fully-qualified name of the LocalService's
+	// UpdateMachine RPC.
+	LocalServiceUpdateMachineProcedure = "/aide.local.v1.LocalService/UpdateMachine"
 )
 
 // LocalServiceClient is a client for the aide.local.v1.LocalService service.
@@ -725,6 +728,10 @@ type LocalServiceClient interface {
 	// push token and notice key, signed with its device key and sent to the
 	// relay, which hands them to the owner's machines.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Updates Aide on a machine to the latest release (工单 #250,
+	// MachineAdminService.UpdateMachine); this device's own machine in
+	// process.
+	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error)
 }
 
 // NewLocalServiceClient constructs a client for the aide.local.v1.LocalService service. By default,
@@ -1548,6 +1555,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("RegisterPush")),
 			connect.WithClientOptions(opts...),
 		),
+		updateMachine: connect.NewClient[v1.UpdateMachineRequest, v11.UpdateMachineResponse](
+			httpClient,
+			baseURL+LocalServiceUpdateMachineProcedure,
+			connect.WithSchema(localServiceMethods.ByName("UpdateMachine")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1688,6 +1701,7 @@ type localServiceClient struct {
 	updateMachineAgent             *connect.Client[v1.UpdateMachineAgentRequest, v11.UpdateAgentResponse]
 	queryWork                      *connect.Client[v1.QueryWorkRequest, v1.QueryWorkResponse]
 	registerPush                   *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
+	updateMachine                  *connect.Client[v1.UpdateMachineRequest, v11.UpdateMachineResponse]
 }
 
 // GetStatus calls aide.local.v1.LocalService.GetStatus.
@@ -2889,6 +2903,15 @@ func (c *localServiceClient) RegisterPush(ctx context.Context, req *v1.RegisterP
 	return nil, err
 }
 
+// UpdateMachine calls aide.local.v1.LocalService.UpdateMachine.
+func (c *localServiceClient) UpdateMachine(ctx context.Context, req *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error) {
+	response, err := c.updateMachine.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // LocalServiceHandler is an implementation of the aide.local.v1.LocalService service.
 type LocalServiceHandler interface {
 	GetStatus(context.Context, *v1.GetStatusRequest) (*v1.GetStatusResponse, error)
@@ -3195,6 +3218,10 @@ type LocalServiceHandler interface {
 	// push token and notice key, signed with its device key and sent to the
 	// relay, which hands them to the owner's machines.
 	RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error)
+	// Updates Aide on a machine to the latest release (工单 #250,
+	// MachineAdminService.UpdateMachine); this device's own machine in
+	// process.
+	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error)
 }
 
 // NewLocalServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -4014,6 +4041,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("RegisterPush")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceUpdateMachineHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceUpdateMachineProcedure,
+		svc.UpdateMachine,
+		connect.WithSchema(localServiceMethods.ByName("UpdateMachine")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.local.v1.LocalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalServiceGetStatusProcedure:
@@ -4286,6 +4319,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceQueryWorkHandler.ServeHTTP(w, r)
 		case LocalServiceRegisterPushProcedure:
 			localServiceRegisterPushHandler.ServeHTTP(w, r)
+		case LocalServiceUpdateMachineProcedure:
+			localServiceUpdateMachineHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -4833,4 +4868,8 @@ func (UnimplementedLocalServiceHandler) QueryWork(context.Context, *v1.QueryWork
 
 func (UnimplementedLocalServiceHandler) RegisterPush(context.Context, *v1.RegisterPushRequest) (*v1.RegisterPushResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RegisterPush is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.UpdateMachine is not implemented"))
 }

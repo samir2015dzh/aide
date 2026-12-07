@@ -1913,8 +1913,13 @@ func (s *Sessions) Unarchive(ctx context.Context, p *Principal, id string) (*ses
 // later turns are forgotten (their events stay, followed by a RolledBack
 // event), and the next turn starts a fresh agent conversation that is
 // told what happened, as the agent's own conversation still holds the
-// discarded turns.
-func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn uint32) (*sessionv1.Session, error) {
+// discarded turns. messageSeq, when set, names the turn by the message
+// that began it instead (its event's seq, which no rollback renumbers, 工单
+// #248): the session keeps the turns before that one.
+func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
+	if messageSeq != 0 && turn != 0 {
+		return nil, cerr(connect.CodeInvalidArgument, "give a turn or a message to roll back to, not both")
+	}
 	l, r, err := s.find(p, id, p.Kind != PrincipalOwner)
 	if err != nil {
 		return nil, err
@@ -1955,6 +1960,15 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is starting the turn another agent's message waits for; interrupt it first", id)
 	}
 	last := l.turn
+	if messageSeq != 0 {
+		// Read while the session is idle and no other rollback runs: its turns stay as they are.
+		begun, err := s.turnBegunBy(id, messageSeq)
+		if err != nil {
+			l.mu.Unlock()
+			return nil, err
+		}
+		turn = begun - 1
+	}
 	if turn >= last {
 		l.mu.Unlock()
 		if last == 0 {
@@ -1988,7 +2002,11 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	was, err := s.ws.Reset(ctx, proj.Path, id, commit)
 	if err != nil {
 		unmark()
-		return nil, fmt.Errorf("roll back the worktree: %w", err)
+		what := snapshotOf(turn)
+		if turn == 0 {
+			what = "the session's starting point"
+		}
+		return nil, snapshotReadErr(ctx, proj.Path, what, fmt.Errorf("roll back the worktree: %w", err), commit)
 	}
 	if err := s.ws.DropCheckpointsAfter(ctx, proj.Path, id, turn); err != nil {
 		s.log.Warn("drop checkpoints after rollback failed", "session", id, "turn", turn, "err", err)
@@ -2037,6 +2055,49 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return s.toProto(l.row), nil
+}
+
+// turnBegunBy is the turn the message at seq began, while that turn still
+// stands: a message that began none (one that joined a turn already running,
+// or no message at all), or whose turn a rollback discarded, is no target.
+func (s *Sessions) turnBegunBy(id string, seq uint64) (uint32, error) {
+	missing := func(why string) error {
+		return reason.New(connect.CodeFailedPrecondition, "target_missing", fmt.Sprintf("event %d of session %s %s", seq, id, why))
+	}
+	evs, _, _, err := s.st.EventPage(id, 0, seq+1, 500)
+	if err != nil {
+		return 0, err
+	}
+	if len(evs) == 0 || evs[len(evs)-1].Seq != seq || evs[len(evs)-1].GetUserMessage() == nil {
+		return 0, missing("is not a message to it")
+	}
+	var turn uint32
+	for i := len(evs) - 2; i >= 0 && turn == 0; i-- {
+		if evs[i].GetUserMessage() != nil {
+			break
+		}
+		if ts := evs[i].GetTurnStarted(); ts != nil {
+			turn = ts.Turn
+		}
+	}
+	if turn == 0 {
+		return 0, missing("did not begin a turn")
+	}
+	for after := seq; ; {
+		evs, err := s.st.Events(id, after, 500)
+		if err != nil {
+			return 0, err
+		}
+		if len(evs) == 0 {
+			return turn, nil
+		}
+		for _, e := range evs {
+			if rb := e.GetRolledBack(); rb != nil && rb.Turn < turn {
+				return 0, missing(fmt.Sprintf("began turn %d, which a rollback discarded", turn))
+			}
+		}
+		after = evs[len(evs)-1].Seq
+	}
 }
 
 // turnSnapshot is the commit the session's files were at when turn ended:
@@ -2582,7 +2643,7 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	stat, err := diffStat(ctx, proj.Path, from, to)
 	if err != nil {
-		return nil, err
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
 	resp := &sessionv1.GetDiffResponse{Stat: stat, BaseCommit: from, HeadCommit: to}
 	if req.StatOnly {
@@ -2590,7 +2651,7 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	d, err := git(ctx, proj.Path, "diff", "--binary", from, to)
 	if err != nil {
-		return nil, err
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
 	if req.Offset > uint64(len(d)) {
 		req.Offset = uint64(len(d))
@@ -3061,7 +3122,9 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 	}
 	wc := l.warmTurn
 	st := l.row.Status
+	told := l.row.Progress.GetLastFailure().GetKind() == sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT // its turn said so
 	l.mu.Unlock()
+	guarded := ps.Err() != nil && provider.Classify(ps.Err().Error()) == sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT
 	if mine && wc != nil {
 		msg := "agent process exited during cache warmup"
 		if err := ps.Err(); err != nil {
@@ -3078,12 +3141,23 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 			msg += ": " + err.Error()
 		}
 		s.log.Warn("agent process exited during a turn", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
-		s.interruptTurn(l, ps, &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: msg})
+		kind := sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED
+		if guarded {
+			kind = sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT
+		}
+		s.interruptTurn(l, ps, &provider.Failure{Kind: kind, Message: msg})
 	} else if mine {
 		// Ended on its own between turns: the next message resumes it
 		// ("agent started" resumed=true), said here so the log tells why
 		// (工单 #201).
 		s.log.Info("agent process ended while idle", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
+		if guarded && !told {
+			// Stopped by the memory guard between turns (what it left
+			// running in the background): said in the session too, as
+			// the guard stops no agent unseen (工单 #249).
+			f := &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT, Message: ps.Err().Error()}
+			s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: f.Message, Failure: f.Proto()}}})
+		}
 		s.storeQuietly(l) // its group forgotten (工单 #239 S-01)
 	}
 	s.dispatch()
@@ -3228,7 +3302,7 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 			}
 			// Out of retries: the process goes, the conversation stays (工单 #182).
 			s.recycleProcess(l, ps)
-		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED:
+		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT:
 			s.recycleProcess(l, ps)
 		case sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR:
 			l.mu.Lock()

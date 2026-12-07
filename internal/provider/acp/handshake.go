@@ -41,7 +41,7 @@ func (p *Provider) Handshake(ctx context.Context, env []string, dir string) (Gre
 		return Greeting{}, fmt.Errorf("%s not found", p.Command)
 	}
 	env = append(append(slices.Clip(env), extra...), p.Env...)
-	proc, err := provider.StartProc(ctx, bin, append(slices.Clip(pre), p.Args...), cmp.Or(p.Dir, dir), env)
+	proc, err := provider.StartProc(ctx, bin, p.args(bin, pre), cmp.Or(p.Dir, dir), env)
 	if err != nil {
 		return Greeting{}, fmt.Errorf("could not start %s: %w", bin, err)
 	}

@@ -24,6 +24,44 @@ export type DiffFile = {
   hunks: DiffHunk[];
 };
 
+/** The changed files of one directory (工单 #248, after hermesh #144): "" is the repository's top. */
+export type DirGroup = { dir: string; files: DiffFile[]; adds: number; dels: number };
+
+/** A path's directory and file name. */
+export function splitPath(path: string): { dir: string; name: string } {
+  const at = path.lastIndexOf("/");
+  return at < 0 ? { dir: "", name: path } : { dir: path.slice(0, at), name: path.slice(at + 1) };
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * The changed files by directory, so a turn's changes read as where they are rather than one long list: the top's
+ * first, then each directory by name, its files by name; each with its counts.
+ */
+export function groupByDir(files: DiffFile[]): DirGroup[] {
+  const dirs = new Map<string, DiffFile[]>();
+  for (const f of files) {
+    const { dir } = splitPath(f.path);
+    dirs.set(dir, [...(dirs.get(dir) ?? []), f]);
+  }
+  return [...dirs.keys()]
+    .sort((a, b) => (a === "" ? -1 : b === "" ? 1 : byName(a, b)))
+    .map((dir) => {
+      const fs = dirs.get(dir)!.sort((a, b) => byName(splitPath(a.path).name, splitPath(b.path).name));
+      return { dir, files: fs, adds: fs.reduce((n, f) => n + f.adds, 0), dels: fs.reduce((n, f) => n + f.dels, 0) };
+    });
+}
+
+/**
+ * The changed file a reply's path names (工单 #248: a deliverable's tag opens it here): the same path, or one the
+ * worktree's path ends with (a reply may write it whole); undefined when none is.
+ */
+export function fileNamed(files: DiffFile[], path: string): DiffFile | undefined {
+  const p = path.replace(/\\/g, "/").replace(/^\.\//, "");
+  return files.find((f) => f.path === p || f.newPath === p) ?? files.find((f) => p.endsWith(`/${f.path}`));
+}
+
 const hunkHead = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 /**

@@ -61,7 +61,7 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 		return failed(err.Error())
 	}
 	defer os.RemoveAll(dir)
-	proc, err := provider.StartProc(ctx, bin, append(slices.Clone(pre), p.Args...), dir, env)
+	proc, err := provider.StartProc(ctx, bin, p.args(bin, pre), dir, env)
 	if err != nil {
 		return failed("not started")
 	}

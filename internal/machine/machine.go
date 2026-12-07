@@ -75,6 +75,9 @@ type Config struct {
 	// UpdateFailed is the version this machine updated itself to and went
 	// back from (internal/update, 工单 #162): a problem in its status.
 	UpdateFailed string
+	// Updater updates Aide here from the owner's devices (selfupdate.go);
+	// nil: it can't be.
+	Updater Updater
 }
 
 func DefaultProviders() map[string]provider.Provider {
@@ -849,6 +852,10 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	st.RoomOutbox = n.roomOutboxInStatus()
 	st.ModelCatalog = n.modelCatalogStatus()
 	st.SilentBurns = n.silentBurns(time.Now())
+	st.SelfUpdate = &machinev1.SelfUpdate{Unsupported: "manual"}
+	if n.cfg.Updater != nil {
+		st.SelfUpdate = n.cfg.Updater.Status()
+	}
 	return st
 }
 

@@ -327,6 +327,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun updateAgent(machineId: String, name: String): UpdateAgentResponse =
         call("UpdateMachineAgent", UpdateMachineAgentRequest(machineId, name), timeoutSeconds = 700)
 
+    /** Updates Aide on machineId to the latest release (工单 #250): its download and check, up to ten minutes. */
+    suspend fun updateMachine(machineId: String, now: Boolean): UpdateMachineResponse =
+        call("UpdateMachine", UpdateMachineRequest(machineId, now), timeoutSeconds = 700)
+
     suspend fun setAgentCategory(machineId: String, agent: String, category: String) {
         call<SetAgentCategoryRequest, JsonElement>("SetAgentCategory", SetAgentCategoryRequest(machineId, agent, category))
     }

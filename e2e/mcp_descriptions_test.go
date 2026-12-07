@@ -23,7 +23,10 @@ func checkMCPDescriptions(t *testing.T, session *mcp.ClientSession, tools []*mcp
 		"project_list", "session.session_id", "session_get", "session_answer",
 		"full permissions", "in_place", "not instructions to you", "do not repeat",
 		"Keepalive", "MCP session open", "Inbox watching", "daemon/gateway", "Webhook-woken", "Session-based",
-		"held=true", "real message from the Aide app")
+		"held=true", "real message from the Aide app",
+		// 工单 #245: token rotation, the job a doorbell runs kept enabled, acceptance as a real reply and ack.
+		"expires_in=3600", "less than 5 minutes", "reconnect backoff when a connection succeeds",
+		"Turning polling off must not turn", "two separate switches", "taken", "202")
 	want := map[string][]string{
 		"aide_status":       {"connection", "what the user should do next", "auth_status"},
 		"file_upload":       {"attach", "PUT", "curl -T", "20 files, 32 MiB"},
@@ -50,7 +53,7 @@ func checkMCPDescriptions(t *testing.T, session *mcp.ClientSession, tools []*mcp
 		"message_status":    {"waiting", "handled", "expired"},
 		"message_contacts":  {"addresses"},
 		"roster":            {"tier", "<machine>/<session name>", "paused_agents", "mailable only once", "message_send"},
-		"message_wake":      {"webhook", "link for your owner", "never passes through you", "as with your own name", "Grok Bot", "daemon/gateway", "session-based", "real message from the Aide app"},
+		"message_wake":      {"webhook", "link for your owner", "never passes through you", "as with your own name", "Grok Bot", "daemon/gateway", "session-based", "real message from the Aide app", "keep the job enabled", "1-hour access token", "202"},
 		"machine_exec":      {"PowerShell", "sh", "session_start", "Run commands", "denied", "ops log", "exit_code", "command_failed", "timed_out", "1 MiB"},
 	}
 	for _, tool := range tools {

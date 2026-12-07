@@ -366,7 +366,7 @@ func TestDeletePreservesSharedWorktreeAndRollbackUniqueTurnID(t *testing.T) {
 			turn2IDBefore = e.TurnId
 		}
 	}
-	if _, err := h.s.Rollback(ctx, owner, s1.SessionId, 1); err != nil {
+	if _, err := h.s.Rollback(ctx, owner, s1.SessionId, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.s.Send(ctx, owner, s1.SessionId, "turn2-after-rollback", nil); err != nil {

@@ -321,7 +321,17 @@ data class MachineStatus(
     val modelCatalog: ModelCatalogSync? = null,
     /** Background silent quota burn alerts (工单 #215). */
     val silentBurns: List<SilentBurnAlert> = emptyList(),
+    /** Updating Aide there from this phone (工单 #250); null from an Aide before it. */
+    val selfUpdate: SelfUpdate? = null,
 )
+
+/**
+ * Whether Aide on a machine can be updated from a device, and how that stands (工单 #250): unsupported "app" (the Aide
+ * app's own aided, which the app updates) or "manual" (not run as its service there); a newer release found; the version
+ * an update asked for waits to install until its sessions end; why the last one asked for failed.
+ */
+@Serializable
+data class SelfUpdate(val unsupported: String = "", val available: String = "", val waiting: String = "", val error: String = "")
 
 @Serializable data class RoomWaiting(val roomId: String = "", val messages: Int = 0, val since: String = "")
 @Serializable data class ListRoomWaitingRequest(val machineId: String)
@@ -736,6 +746,12 @@ data class SessionEvent(
 data class AgentUpdate(val state: String = "", val latest: String = "", val detail: String = "")
 
 @Serializable data class UpdateMachineAgentRequest(val machineId: String, val name: String)
+
+@Serializable data class UpdateMachineRequest(val machineId: String, val now: Boolean = false)
+
+/** outcome: "current" (nothing newer), "updating" (installed; it restarts on latest), "waiting" (busy sessions run there). */
+@Serializable
+data class UpdateMachineResponse(val version: String = "", val latest: String = "", val outcome: String = "", val busy: Int = 0)
 
 /** Its CLI's updater ran: succeeded by exit code 0; what it printed, as it printed it; the version read back after. */
 @Serializable

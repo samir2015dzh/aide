@@ -56,3 +56,15 @@
 /* The toolbar's button that opens them (SessionPage), with how many files changed. */
 .chg-tb{font-size:12.5px;font-weight:var(--font-weight-semibold);padding:0 8px}
 .chg-tb-n{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--fill2);color:var(--l1);font-size:11px;line-height:16px;text-align:center}
+
+/* By directory (工单 #248, after hermesh #144): a line per directory, folding its files; the files under it by name. */
+.chg-dir{margin-bottom:6px}
+.chg-dh{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:0 6px;border:0;border-radius:var(--radius-control);background:none;font:inherit;color:var(--l1);text-align:left}
+.chg-dh:hover{background:var(--surface-hover)}
+.chg-dh .ic{color:var(--l2);flex:none}
+.chg-dpath{font-family:var(--mono);font-size:12.5px;font-weight:var(--font-weight-semibold);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.chg-dn{font-size:12px;white-space:nowrap}
+.chg-dir>.chg-file{margin-left:20px}
+.chg-file.focused{border-color:var(--color-fluent-blue);box-shadow:0 0 0 1px var(--color-fluent-blue)}
+.chg-miss{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:var(--radius-control);background:var(--fill);color:var(--l1);font-size:var(--fs-text)}
+.chg-miss .ic{color:var(--l2);flex:none}

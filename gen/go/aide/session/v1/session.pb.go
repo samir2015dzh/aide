@@ -293,6 +293,11 @@ const (
 	// permission rules, sandbox and hooks would not apply); the message names
 	// the file. Fixed on that machine, the next message starts it.
 	FailureKind_FAILURE_KIND_SETTINGS_INVALID FailureKind = 20
+	// The agent, with the programs it ran, went over its memory limit on
+	// that machine, and the machine's memory guard stopped it alone, so the
+	// machine and its other sessions keep running (工单 #249, Linux). The
+	// next message starts it again; the worktree is kept.
+	FailureKind_FAILURE_KIND_MEMORY_LIMIT FailureKind = 21
 )
 
 // Enum value maps for FailureKind.
@@ -319,6 +324,7 @@ var (
 		18: "FAILURE_KIND_BASE_REF_UNAVAILABLE",
 		19: "FAILURE_KIND_MISSING_CREDENTIALS",
 		20: "FAILURE_KIND_SETTINGS_INVALID",
+		21: "FAILURE_KIND_MEMORY_LIMIT",
 	}
 	FailureKind_value = map[string]int32{
 		"FAILURE_KIND_UNSPECIFIED":          0,
@@ -342,6 +348,7 @@ var (
 		"FAILURE_KIND_BASE_REF_UNAVAILABLE": 18,
 		"FAILURE_KIND_MISSING_CREDENTIALS":  19,
 		"FAILURE_KIND_SETTINGS_INVALID":     20,
+		"FAILURE_KIND_MEMORY_LIMIT":         21,
 	}
 )
 
@@ -5509,7 +5516,14 @@ type RollbackSessionRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// The turn to keep, and everything before it; 0 rolls every turn back.
-	Turn          uint32 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	Turn uint32 `protobuf:"varint,2,opt,name=turn,proto3" json:"turn,omitempty"`
+	// Or the message to go back to before, by its event's seq: its durable
+	// id, which a rollback does not renumber as it does turns (工单 #248). It
+	// must be a UserMessage that began a turn still standing; the session
+	// keeps the turns before that one. Set, turn must be 0. A message that
+	// began no turn, or whose turn a rollback discarded, is refused
+	// (FAILED_PRECONDITION, reason target_missing).
+	MessageSeq    uint64 `protobuf:"varint,3,opt,name=message_seq,json=messageSeq,proto3" json:"message_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5554,6 +5568,13 @@ func (x *RollbackSessionRequest) GetSessionId() string {
 func (x *RollbackSessionRequest) GetTurn() uint32 {
 	if x != nil {
 		return x.Turn
+	}
+	return 0
+}
+
+func (x *RollbackSessionRequest) GetMessageSeq() uint64 {
+	if x != nil {
+		return x.MessageSeq
 	}
 	return 0
 }
@@ -8783,11 +8804,13 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"headCommit\"3\n" +
 	"\x12PushSessionRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"K\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"l\n" +
 	"\x16RollbackSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
-	"\x04turn\x18\x02 \x01(\rR\x04turn\"\xc7\x01\n" +
+	"\x04turn\x18\x02 \x01(\rR\x04turn\x12\x1f\n" +
+	"\vmessage_seq\x18\x03 \x01(\x04R\n" +
+	"messageSeq\"\xc7\x01\n" +
 	"\x12ForkSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -9088,7 +9111,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x14SESSION_LINK_STALLED\x10\x02\x12\x19\n" +
 	"\x15SESSION_LINK_CHECKING\x10\x03\x12\x15\n" +
 	"\x11SESSION_LINK_LOST\x10\x04\x12\x18\n" +
-	"\x14SESSION_LINK_SYNCING\x10\x05*\x92\x05\n" +
+	"\x14SESSION_LINK_SYNCING\x10\x05*\xb1\x05\n" +
 	"\vFailureKind\x12\x1c\n" +
 	"\x18FAILURE_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11FAILURE_KIND_AUTH\x10\x01\x12\x16\n" +
@@ -9111,7 +9134,8 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x18FAILURE_KIND_INTERRUPTED\x10\x11\x12%\n" +
 	"!FAILURE_KIND_BASE_REF_UNAVAILABLE\x10\x12\x12$\n" +
 	" FAILURE_KIND_MISSING_CREDENTIALS\x10\x13\x12!\n" +
-	"\x1dFAILURE_KIND_SETTINGS_INVALID\x10\x14*\xc3\x01\n" +
+	"\x1dFAILURE_KIND_SETTINGS_INVALID\x10\x14\x12\x1d\n" +
+	"\x19FAILURE_KIND_MEMORY_LIMIT\x10\x15*\xc3\x01\n" +
 	"\x12QuestionResolution\x12#\n" +
 	"\x1fQUESTION_RESOLUTION_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cQUESTION_RESOLUTION_ANSWERED\x10\x01\x12 \n" +
