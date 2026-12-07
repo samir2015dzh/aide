@@ -617,6 +617,12 @@ message Session {
   string acp_auto_allow = 34;
   // Prompt cache warmth, countdown and keepalive accounting (工单 #214).
   SessionCacheStatus cache_status = 35;
+  // Continue On (工单 #250): the session it went on from on another
+  // machine, and the one it went on as (it is archived then).
+  string continued_from_session_id = 36;
+  string continued_from_machine_id = 37;
+  string continued_to_session_id = 38;
+  string continued_to_machine_id = 39;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by

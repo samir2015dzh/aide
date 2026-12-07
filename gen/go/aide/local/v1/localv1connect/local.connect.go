@@ -420,6 +420,12 @@ const (
 	// LocalServiceUpdateMachineProcedure is the fully-qualified name of the LocalService's
 	// UpdateMachine RPC.
 	LocalServiceUpdateMachineProcedure = "/aide.local.v1.LocalService/UpdateMachine"
+	// LocalServiceListContinueTargetsProcedure is the fully-qualified name of the LocalService's
+	// ListContinueTargets RPC.
+	LocalServiceListContinueTargetsProcedure = "/aide.local.v1.LocalService/ListContinueTargets"
+	// LocalServiceContinueSessionOnProcedure is the fully-qualified name of the LocalService's
+	// ContinueSessionOn RPC.
+	LocalServiceContinueSessionOnProcedure = "/aide.local.v1.LocalService/ContinueSessionOn"
 )
 
 // LocalServiceClient is a client for the aide.local.v1.LocalService service.
@@ -732,6 +738,10 @@ type LocalServiceClient interface {
 	// MachineAdminService.UpdateMachine); this device's own machine in
 	// process.
 	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error)
+	// Continue On (工单 #250): the machines a session could go on on, and
+	// why not where it can't; moving it there, its progress as it goes.
+	ListContinueTargets(context.Context, *v1.ListContinueTargetsRequest) (*v1.ListContinueTargetsResponse, error)
+	ContinueSessionOn(context.Context, *v1.ContinueSessionOnRequest) (*connect.ServerStreamForClient[v1.ContinueSessionOnProgress], error)
 }
 
 // NewLocalServiceClient constructs a client for the aide.local.v1.LocalService service. By default,
@@ -1561,6 +1571,18 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("UpdateMachine")),
 			connect.WithClientOptions(opts...),
 		),
+		listContinueTargets: connect.NewClient[v1.ListContinueTargetsRequest, v1.ListContinueTargetsResponse](
+			httpClient,
+			baseURL+LocalServiceListContinueTargetsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListContinueTargets")),
+			connect.WithClientOptions(opts...),
+		),
+		continueSessionOn: connect.NewClient[v1.ContinueSessionOnRequest, v1.ContinueSessionOnProgress](
+			httpClient,
+			baseURL+LocalServiceContinueSessionOnProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ContinueSessionOn")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1702,6 +1724,8 @@ type localServiceClient struct {
 	queryWork                      *connect.Client[v1.QueryWorkRequest, v1.QueryWorkResponse]
 	registerPush                   *connect.Client[v1.RegisterPushRequest, v1.RegisterPushResponse]
 	updateMachine                  *connect.Client[v1.UpdateMachineRequest, v11.UpdateMachineResponse]
+	listContinueTargets            *connect.Client[v1.ListContinueTargetsRequest, v1.ListContinueTargetsResponse]
+	continueSessionOn              *connect.Client[v1.ContinueSessionOnRequest, v1.ContinueSessionOnProgress]
 }
 
 // GetStatus calls aide.local.v1.LocalService.GetStatus.
@@ -2912,6 +2936,20 @@ func (c *localServiceClient) UpdateMachine(ctx context.Context, req *v1.UpdateMa
 	return nil, err
 }
 
+// ListContinueTargets calls aide.local.v1.LocalService.ListContinueTargets.
+func (c *localServiceClient) ListContinueTargets(ctx context.Context, req *v1.ListContinueTargetsRequest) (*v1.ListContinueTargetsResponse, error) {
+	response, err := c.listContinueTargets.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ContinueSessionOn calls aide.local.v1.LocalService.ContinueSessionOn.
+func (c *localServiceClient) ContinueSessionOn(ctx context.Context, req *v1.ContinueSessionOnRequest) (*connect.ServerStreamForClient[v1.ContinueSessionOnProgress], error) {
+	return c.continueSessionOn.CallServerStream(ctx, connect.NewRequest(req))
+}
+
 // LocalServiceHandler is an implementation of the aide.local.v1.LocalService service.
 type LocalServiceHandler interface {
 	GetStatus(context.Context, *v1.GetStatusRequest) (*v1.GetStatusResponse, error)
@@ -3222,6 +3260,10 @@ type LocalServiceHandler interface {
 	// MachineAdminService.UpdateMachine); this device's own machine in
 	// process.
 	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error)
+	// Continue On (工单 #250): the machines a session could go on on, and
+	// why not where it can't; moving it there, its progress as it goes.
+	ListContinueTargets(context.Context, *v1.ListContinueTargetsRequest) (*v1.ListContinueTargetsResponse, error)
+	ContinueSessionOn(context.Context, *v1.ContinueSessionOnRequest, *connect.ServerStream[v1.ContinueSessionOnProgress]) error
 }
 
 // NewLocalServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -4047,6 +4089,18 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("UpdateMachine")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListContinueTargetsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListContinueTargetsProcedure,
+		svc.ListContinueTargets,
+		connect.WithSchema(localServiceMethods.ByName("ListContinueTargets")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceContinueSessionOnHandler := connect.NewServerStreamHandlerSimple(
+		LocalServiceContinueSessionOnProcedure,
+		svc.ContinueSessionOn,
+		connect.WithSchema(localServiceMethods.ByName("ContinueSessionOn")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.local.v1.LocalService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalServiceGetStatusProcedure:
@@ -4321,6 +4375,10 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRegisterPushHandler.ServeHTTP(w, r)
 		case LocalServiceUpdateMachineProcedure:
 			localServiceUpdateMachineHandler.ServeHTTP(w, r)
+		case LocalServiceListContinueTargetsProcedure:
+			localServiceListContinueTargetsHandler.ServeHTTP(w, r)
+		case LocalServiceContinueSessionOnProcedure:
+			localServiceContinueSessionOnHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -4872,4 +4930,12 @@ func (UnimplementedLocalServiceHandler) RegisterPush(context.Context, *v1.Regist
 
 func (UnimplementedLocalServiceHandler) UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v11.UpdateMachineResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.UpdateMachine is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListContinueTargets(context.Context, *v1.ListContinueTargetsRequest) (*v1.ListContinueTargetsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListContinueTargets is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ContinueSessionOn(context.Context, *v1.ContinueSessionOnRequest, *connect.ServerStream[v1.ContinueSessionOnProgress]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ContinueSessionOn is not implemented"))
 }

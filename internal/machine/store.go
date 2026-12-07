@@ -989,3 +989,42 @@ func (s *Store) ToolOutput(sessionID, callID string) (size uint64, output io.Rea
 	}
 	return size, flate.NewReader(bytes.NewReader(data)), true, nil
 }
+
+// ImportEvents stores events another machine sent of a session (Continue
+// On, 工单 #250) under id, numbered as they came.
+func (s *Store) ImportEvents(id string, evs []*sessionv1.SessionEvent) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, e := range evs {
+		b, err := proto.Marshal(e)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO session_events(session_id, seq, payload) VALUES(?,?,?)`, id, e.Seq, b); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// DropEvents forgets what ImportEvents stored of a session never made.
+func (s *Store) DropEvents(id string) error {
+	_, err := s.db.Exec(`DELETE FROM session_events WHERE session_id=?`, id)
+	return err
+}
+
+// CountEvents is how many events the session has up to seq.
+func (s *Store) CountEvents(id string, upTo uint64) (uint64, error) {
+	var n uint64
+	err := s.rdb.QueryRow(`SELECT COUNT(*) FROM session_events WHERE session_id=? AND seq<=?`, id, upTo).Scan(&n)
+	return n, err
+}
+
+// PutTurn records the snapshot commit of a session's turn.
+func (s *Store) PutTurn(id string, turn uint32, commit string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO turns(session_id, turn, commit_sha) VALUES(?,?,?)`, id, turn, commit)
+	return err
+}

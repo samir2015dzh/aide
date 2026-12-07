@@ -209,6 +209,8 @@ type Sessions struct {
 	kickoffEnabled func(agent string) bool
 	agyFolders     func(account string) []string
 	burnAck        func(sessionID string)
+	// cont: the moves to or from another machine (continue.go).
+	cont continues
 }
 
 // agentBusy: a session of agent runs a turn, starts, or warms its prompt
@@ -366,6 +368,9 @@ type live struct {
 	// when it ends (TurnCompleted.shown).
 	shown []string
 
+	// continuing: the id of the move to another machine under way
+	// (Continue On, continue.go): it takes no new turns meanwhile.
+	continuing          string
 	forkRef             string
 	copyDirtyFrom       string
 	kickoffSnapshot     string
@@ -1155,6 +1160,15 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 				return "", ctx.Err()
 			}
 		}
+		if l.continuing != "" && (l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT || l.finishing || len(l.questions) == 0) {
+			// Moving to another machine: only the question its last turn
+			// asks is answered here (工单 #250).
+			l.mu.Unlock()
+			if ordered {
+				l.emitMu.Unlock()
+			}
+			return "", reason.New(connect.CodeFailedPrecondition, "session_continuing", fmt.Sprintf("session %s is moving to another machine: send it there once it has moved", l.id), "session", l.id)
+		}
 		if m.fyi && (l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_RUNNING || l.asker != m.by || l.askerConv != m.conv) {
 			// For information only: it starts no turn and answers no
 			// question; the next turn takes it (nextTurn).
@@ -1331,7 +1345,7 @@ func (s *Sessions) emitUserOrdered(l *live, m message) {
 func (s *Sessions) startAsked(l *live) {
 	l.mu.Lock()
 	st := l.row.Status
-	if len(l.asked) == 0 || (st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED) || l.rollback != nil {
+	if len(l.asked) == 0 || (st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED) || l.rollback != nil || l.continuing != "" {
 		l.mu.Unlock()
 		return
 	}
@@ -4228,7 +4242,9 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		Model: cmp.Or(r.AgentModel, r.Model), Effort: cmp.Or(r.Effort, r.AgentEffort), Repo: r.Repo, RepoBranch: r.RepoBranch,
 		Seen: proto.Clone(cmpOrEmpty(r.Seen)).(*sessionv1.SessionSeen), WorkspaceKept: s.workspaceKept(r), Mode: r.Mode,
 		ForkedFromSessionId: meta.ForkedFromSessionID, ForkedFromTurn: meta.ForkedFromTurn, ForkNative: meta.ForkNative,
-		RescuedFromSessionId: meta.RescuedFromSessionID, AcpAutoAllow: meta.AcpAutoAllow, CacheStatus: cacheStatus}
+		RescuedFromSessionId: meta.RescuedFromSessionID, AcpAutoAllow: meta.AcpAutoAllow, CacheStatus: cacheStatus,
+		ContinuedFromSessionId: meta.ContinuedFromSessionID, ContinuedFromMachineId: meta.ContinuedFromMachineID,
+		ContinuedToSessionId: meta.ContinuedToSessionID, ContinuedToMachineId: meta.ContinuedToMachineID}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as
@@ -4266,7 +4282,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 			st, ps := l.row.Status, l.sess
 			idleSince := l.idleSince
 			stopStart, prepStarted := l.prepCancel, l.prepStarted
-			autoWarm := s.maybeAutoWarmLocked(l, now)
+			autoWarm := l.continuing == "" && s.maybeAutoWarmLocked(l, now)
 			warming := l.warming
 			l.mu.Unlock()
 			if autoWarm {
@@ -4322,6 +4338,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 				}
 			}
 		}
+		s.sweepContinues(ctx, now)
 	}
 }
 
