@@ -559,6 +559,48 @@ data class Session(
     val rescuedFromSessionId: String = "",
     val acpAutoAllow: String = "",
     val cacheStatus: SessionCacheStatus? = null,
+    /** Continue On (工单 #250): the session it went on from, on another machine; and, archived here, where it went on. */
+    val continuedFromSessionId: String = "",
+    val continuedFromMachineId: String = "",
+    val continuedToSessionId: String = "",
+    val continuedToMachineId: String = "",
+)
+
+// Continue On (工单 #250, docs/continue-on.md): a session moved to another of the owner's machines.
+
+@Serializable
+data class ListContinueTargetsRequest(val sessionId: String)
+
+/** The owner's other machines, each whether it can take the session and why not; refused: the session can't move at all. */
+@Serializable
+data class ListContinueTargetsResponse(
+    val targets: List<ContinueTarget> = emptyList(),
+    /** Its turn runs: the move waits for it (or interrupts it). */
+    val busy: Boolean = false,
+    val refused: String = "",
+    val refusedCode: String = "",
+)
+
+@Serializable
+data class ContinueTarget(
+    val machineId: String = "",
+    val machineName: String = "",
+    val available: Boolean = false,
+    val reason: String = "",
+    /** offline, unreachable, or the reason key (continue_no_project…). */
+    val code: String = "",
+)
+
+@Serializable
+data class ContinueSessionOnRequest(val sessionId: String, val machineId: String, val interrupt: Boolean = false)
+
+/** A stage of the move: waiting, preparing, sending (bytes of total), restoring, finishing, done (with the new session). */
+@Serializable
+data class ContinueSessionOnProgress(
+    val stage: String = "",
+    @Serializable(with = Int64::class) val sent: Long = 0,
+    @Serializable(with = Int64::class) val total: Long = 0,
+    val session: Session? = null,
 )
 
 @Serializable

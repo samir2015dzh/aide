@@ -1097,6 +1097,57 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /** Continue On moves this device asked for (工单 #250), by session: the stage last heard, or how it failed. */
+    private val _moves = MutableStateFlow<Map<String, SessionMove>>(emptyMap())
+    val moves = _moves.asStateFlow()
+    private val moveJobs = mutableMapOf<String, Job>()
+
+    private fun putMove(id: String, m: SessionMove?) {
+        _moves.value = if (m == null) _moves.value - id else _moves.value + (id to m)
+    }
+
+    /** The owner's other machines, each whether it can take session s (工单 #250). */
+    suspend fun continueTargets(s: Session): Result<io.aide.android.api.ListContinueTargetsResponse> = try {
+        Result.success(api!!.listContinueTargets(s.sessionId))
+    } catch (e: Exception) {
+        Result.failure(UserError(humanError(e)))
+    }
+
+    /**
+     * Moves session s to machine to (工单 #250): its stages heard as they come; a failure stays on its page to retry.
+     * Once made there, s is archived on its machine, pointing to it, and its page says so.
+     */
+    fun continueOn(s: Session, machineId: String, machineName: String) {
+        val was = _moves.value[s.sessionId]
+        if (was != null && was.error == null && was.stage != "done") return
+        var m = SessionMove(s.sessionId, machineId, machineName)
+        putMove(s.sessionId, m)
+        moveJobs[s.sessionId] = scope.launch {
+            try {
+                api!!.continueSessionOn(s.sessionId, machineId).collect { p ->
+                    m = m.stepped(p)
+                    p.session?.takeIf { p.stage == "done" }?.let { replace(it) }
+                    putMove(s.sessionId, m)
+                }
+                putMove(s.sessionId, m.copy(stage = "done"))
+                say(t("Continued on $machineName", "已在 $machineName 上继续"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                putMove(s.sessionId, null)
+                throw e
+            } catch (e: Exception) {
+                putMove(s.sessionId, m.copy(error = humanError(e)))
+            }
+        }
+    }
+
+    /** Calls the move off, before the other machine made its session: both undo what they began. */
+    fun cancelMove(id: String) {
+        moveJobs.remove(id)?.cancel()
+    }
+
+    /** A failed move put away. */
+    fun dismissMove(id: String) = putMove(id, null)
+
     /** Branches a session from turn (0: base) with optional prompt and shared workspace (工单 #206). */
     suspend fun forkSession(
         s: Session,
@@ -1396,6 +1447,22 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "account_login_waiting" -> t("A sign-in for this agent is already in progress: finish or cancel it first.", "这个 Agent 正在登录中：请先完成或取消登录。")
         "account_in_use" -> t("A session, check or sign-in is using this account: wait for it or stop it first.", "有会话、检测或登录正在使用这个账号：请先等它结束或停止。")
         "account_active" -> t("This is the account currently in use: select another account first.", "这是当前正在使用的账号：请先切换到其他账号。")
+        // Continue On (工单 #250), as the desktop words them.
+        "continue_in_place" -> t("It works right in its project’s folder, with no worktree of its own: it can’t move.", "它直接在项目目录里工作，没有自己的工作区：不能迁移。")
+        "continue_conflict" -> t("Git is in the middle of a merge, rebase, cherry-pick or revert, or has unresolved conflicts there: finish that first.", "那里的 Git 正处在合并、变基、拣选或还原中，或有未解决的冲突：先处理完再迁移。")
+        "continue_submodule" -> t("It changed a submodule: Continue On doesn’t carry submodules.", "它改动了子模块：迁移不带子模块。")
+        "continue_lfs" -> t("It changed a Git LFS file: Continue On doesn’t carry LFS contents.", "它改动了 Git LFS 文件：迁移不带 LFS 内容。")
+        "continue_archived" -> t("It’s archived: unarchive it to move it.", "它已归档：先取消归档再迁移。")
+        "continue_not_started" -> t("It hasn’t started yet: nothing to move.", "它还没开始：没有可迁移的内容。")
+        "continue_under_way" -> t("It’s already moving to another machine.", "它正在迁移到另一台机器。")
+        "continue_no_project" -> t("No project of this repository there: add it on that machine first.", "那台机器上没有这个仓库的项目：先在那台机器上添加它。")
+        "continue_no_agent" -> t("Its coding agent isn’t installed or set up there.", "那台机器上没有安装或还没设置好它用的编码 Agent。")
+        "continue_too_big" -> t("Its changes are too big to move (over 1 GB).", "它的改动太大（超过 1 GB），无法迁移。")
+        "continue_corrupt" -> t("What arrived there was damaged: nothing was made, try again.", "传过去的内容损坏了：那边什么也没建，请重试。")
+        "continue_unknown" -> t("That move isn’t under way any more.", "这次迁移已经不在进行了。")
+        "continue_same_machine" -> t("It’s on that machine already.", "它已经在那台机器上了。")
+        "continue_no_owner" -> t("Move sessions from one of your own devices.", "请在你自己的设备上迁移会话。")
+        "session_continuing" -> t("It’s moving to another machine: send this there once it has moved.", "它正在迁移到另一台机器：等迁移完成后到那边发送。")
         else -> null
     }
 }
