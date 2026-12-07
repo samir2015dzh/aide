@@ -1828,8 +1828,12 @@ type MachineStatus struct {
 	// Computer Control on this machine (docs/computer-control.md). Sent to
 	// the owner's devices only, never to agents.
 	Screen *ScreenStatus `protobuf:"bytes,15,opt,name=screen,proto3" json:"screen,omitempty"`
-	// Direct LAN IPv4 / public IPv6 E2E tunnel endpoints (host:port) for
-	// bypassing the relay when reachable. Sent to the owner's devices only.
+	// Deprecated (工单 #252): machines reached through the self-hosted relay
+	// only. Machines up to #252 sent their LAN IPv4 / public IPv6 end-to-end
+	// endpoints (host:port) here, for the owner's devices to dial besides the
+	// relay; none send it now, and devices ignore it. Kept for its number.
+	//
+	// Deprecated: Marked as deprecated in aide/machine/v1/machine.proto.
 	DirectAddrs []string `protobuf:"bytes,16,rep,name=direct_addrs,json=directAddrs,proto3" json:"direct_addrs,omitempty"`
 	// The rooms this machine hosts (docs/rooms.md), as the roster shows them:
 	// each with its state, last line and what the owner has not read; without
@@ -1968,6 +1972,7 @@ func (x *MachineStatus) GetScreen() *ScreenStatus {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in aide/machine/v1/machine.proto.
 func (x *MachineStatus) GetDirectAddrs() []string {
 	if x != nil {
 		return x.DirectAddrs
@@ -12787,7 +12792,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12!\n" +
 	"\fmachine_name\x18\x02 \x01(\tR\vmachineName\x126\n" +
-	"\x06status\x18\x03 \x01(\v2\x1e.aide.machine.v1.MachineStatusR\x06status\"\xd7\a\n" +
+	"\x06status\x18\x03 \x01(\v2\x1e.aide.machine.v1.MachineStatusR\x06status\"\xdb\a\n" +
 	"\rMachineStatus\x12\x12\n" +
 	"\x04name\x18\f \x01(\tR\x04name\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12\x1a\n" +
@@ -12800,8 +12805,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\bsessions\x18\t \x03(\v2,.aide.machine.v1.MachineStatus.SessionsEntryR\bsessions\x12;\n" +
 	"\bproblems\x18\r \x03(\v2\x1f.aide.machine.v1.MachineProblemR\bproblems\x12,\n" +
 	"\x03her\x18\x0e \x01(\v2\x1a.aide.machine.v1.HerStatusR\x03her\x125\n" +
-	"\x06screen\x18\x0f \x01(\v2\x1d.aide.machine.v1.ScreenStatusR\x06screen\x12!\n" +
-	"\fdirect_addrs\x18\x10 \x03(\tR\vdirectAddrs\x12+\n" +
+	"\x06screen\x18\x0f \x01(\v2\x1d.aide.machine.v1.ScreenStatusR\x06screen\x12%\n" +
+	"\fdirect_addrs\x18\x10 \x03(\tB\x02\x18\x01R\vdirectAddrs\x12+\n" +
 	"\x05rooms\x18\x11 \x03(\v2\x15.aide.machine.v1.RoomR\x05rooms\x12<\n" +
 	"\vroom_outbox\x18\x12 \x03(\v2\x1b.aide.machine.v1.RoomOutboxR\n" +
 	"roomOutbox\x12F\n" +

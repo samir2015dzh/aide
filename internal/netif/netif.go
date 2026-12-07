@@ -1,6 +1,7 @@
 // Package netif says which of this computer's network interfaces and
-// addresses can reach a peer: those the direct door offers (internal/machine)
-// and those a device compares to notice it moved (internal/owner).
+// addresses say which network it is on: those a device compares to notice
+// it moved and reconnect to the relay (internal/owner). No one is told
+// them, and nothing dials them (工单 #252).
 package netif
 
 import (

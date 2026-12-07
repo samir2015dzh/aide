@@ -675,12 +675,11 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 var errUnknownAdmin = connect.NewError(connect.CodeUnimplemented, errors.New("unknown admin command"))
 
 // statusFor is the machine's status as p may see it: the screen's carries
-// the name of a device, and direct_addrs internal/public endpoints, for the
-// owner's devices only.
+// the name of a device, for the owner's devices only.
 func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	st := n.Status()
 	if p == nil || p.Kind != PrincipalOwner {
-		st.Her, st.Screen, st.DirectAddrs, st.Rooms, st.RoomOutbox, st.SilentBurns, st.SelfUpdate = nil, nil, nil, nil, nil, nil, nil
+		st.Her, st.Screen, st.Rooms, st.RoomOutbox, st.SilentBurns, st.SelfUpdate = nil, nil, nil, nil, nil, nil
 		for _, a := range st.Agents {
 			a.Login = nil     // its address to open is the owner's alone (工单 #118)
 			a.SignedInAs = "" // the owner's account, theirs alone (工单 #238)

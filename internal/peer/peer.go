@@ -1,5 +1,10 @@
 // Package peer connects an agent or the owner device to machines: one relay
-// connection, then an end-to-end TLS tunnel per machine.
+// connection, then an end-to-end TLS tunnel per machine. Over the network a
+// machine is reached through the self-hosted relay only: nothing dials its
+// LAN or IPv6 addresses, nor races such a dial against the relay (工单 #252).
+// The one other way is to a machine on this same computer, over a local
+// socket or pipe (Dialer.Local); Dialer.Link reaches the relay through a
+// process on this computer.
 package peer
 
 import (
@@ -37,17 +42,11 @@ type Dialer struct {
 	// handshake. Once it fails, the client connects by itself, as without.
 	Link func(ctx context.Context, machineID string) (conn net.Conn, machineName string, err error)
 	// Local, when set, connects to machineID on this computer without the
-	// relay (the machine's own endpoint for its user's agents), failing
-	// when it is not here. The end-to-end handshake runs on that connection
+	// relay (the machine's own endpoint for its user's agents, a local
+	// socket or pipe: never the network), failing when it is not here. The end-to-end handshake runs on that connection
 	// as it does through a tunnel; a machine that is not here, or refuses
 	// it, is reached as without.
 	Local func(ctx context.Context, machineID string) (net.Conn, error)
-	// Direct, when set, returns direct E2E TCP addresses (LAN IPv4 / public
-	// IPv6) for machineID to race against the relay.
-	Direct func(machineID string) []string
-	// OnDirectSuccess, when set, is called with the winning direct address so
-	// subsequent dials can try it first.
-	OnDirectSuccess func(machineID, addr string)
 }
 
 // Client is a relay connection plus cached E2E tunnels to machines.
@@ -83,7 +82,6 @@ type Machine struct {
 	Admin   machinev1connect.MachineAdminServiceClient
 	Ops     machinev1connect.MachineOpsServiceClient
 	h2      *transport.H2Client
-	direct  bool
 }
 
 // newMachine is the typed clients for machineID over h2, its tunnel.
@@ -459,27 +457,6 @@ func (c *Client) dialAndFinishWarm(ctx context.Context, machineID string, w chan
 	return c.dialMachine(ctx, machineID)
 }
 
-// RelayMachine returns (and caches) an E2E connection to machineID through
-// the relay without running direct-path discovery.
-func (c *Client) RelayMachine(ctx context.Context, machineID string) (*Machine, error) {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil, errors.New("peer client closed")
-	}
-	if n := c.machines[machineID]; n != nil && n.h2.Alive() {
-		c.mu.Unlock()
-		return n, nil
-	}
-	gen := c.gen
-	c.mu.Unlock()
-	rn, conn, err := c.openRelayTunnel(ctx, machineID)
-	if err != nil {
-		return nil, err
-	}
-	return c.storeMachine(machineID, gen, conn, rn)
-}
-
 // Warm connects to machines in the background, ahead of the calls likely to
 // need them.
 func (c *Client) Warm(machineIDs []string) {
@@ -510,200 +487,6 @@ func (c *Client) Warm(machineIDs []string) {
 			close(done)
 		}()
 	}
-}
-
-const (
-	directStagger = 25 * time.Millisecond
-	directHeadLAN = 80 * time.Millisecond
-	directHeadWAN = 280 * time.Millisecond
-	directTimeout = 2 * time.Second
-)
-
-func directHeadFor(addrs []string) time.Duration {
-	for _, hp := range addrs {
-		host, _, err := net.SplitHostPort(hp)
-		if err != nil {
-			continue
-		}
-		if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
-			return directHeadWAN
-		}
-	}
-	return directHeadLAN
-}
-
-// DialDirect tries addrs in parallel (staggered slightly so preferred
-// addresses go first) and returns the first established E2E tunnel to
-// machineID, cancelling the remaining attempts.
-func (d *Dialer) DialDirect(ctx context.Context, machineID string, addrs []string) (*Machine, error) {
-	if len(addrs) == 0 {
-		return nil, errors.New("no direct addresses")
-	}
-	rctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	type res struct {
-		n    *Machine
-		addr string
-		err  error
-	}
-	ch := make(chan res, len(addrs))
-	for i, addr := range addrs {
-		go func(delay time.Duration, addr string) {
-			if delay > 0 {
-				t := time.NewTimer(delay)
-				select {
-				case <-t.C:
-				case <-rctx.Done():
-					t.Stop()
-					ch <- res{err: rctx.Err()}
-					return
-				}
-			}
-			dctx, dcancel := context.WithTimeout(rctx, directTimeout)
-			defer dcancel()
-			nd := net.Dialer{Timeout: directTimeout, KeepAlive: 15 * time.Second}
-			raw, err := nd.DialContext(dctx, "tcp", addr)
-			if err != nil {
-				ch <- res{err: err}
-				return
-			}
-			tc, sub, err := transport.ClientHandshake(dctx, raw, d.Key.CryptoSigner(), d.Credentials, d.Trust, machineID)
-			if err != nil {
-				raw.Close()
-				ch <- res{err: err}
-				return
-			}
-			h2, err := transport.NewTunnelClient(tc)
-			if err != nil {
-				tc.Close()
-				ch <- res{err: err}
-				return
-			}
-			ch <- res{n: newMachine(machineID, sub.MachineName, h2), addr: addr}
-		}(time.Duration(i)*directStagger, addr)
-	}
-
-	var firstErr error
-	var winner *Machine
-	var winAddr string
-	for range addrs {
-		r := <-ch
-		if r.n != nil {
-			if winner == nil {
-				winner, winAddr = r.n, r.addr
-				cancel()
-			} else {
-				r.n.Close()
-			}
-		} else if firstErr == nil {
-			firstErr = r.err
-		}
-	}
-	if winner != nil {
-		if d.OnDirectSuccess != nil && winAddr != "" {
-			d.OnDirectSuccess(machineID, winAddr)
-		}
-		return winner, nil
-	}
-	if firstErr == nil {
-		return nil, errors.New("direct dial failed")
-	}
-	return nil, firstErr
-}
-
-// RaceDirect tries addrs via DialDirect and races that against slow after a
-// brief direct head-start (waking slow immediately if all direct dials finish
-// failing first). Whichever succeeds first cancels the other and wins; at
-// most one of direct or viaSlow is non-nil when err is nil.
-func (d *Dialer) RaceDirect(ctx context.Context, machineID string, addrs []string, slow func(context.Context) (*Machine, error)) (direct, viaSlow *Machine, err error) {
-	if len(addrs) == 0 {
-		sn, err := slow(ctx)
-		return nil, sn, err
-	}
-	rctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	type attempt struct {
-		n   *Machine
-		err error
-	}
-	directCh := make(chan attempt, 1)
-	go func() {
-		dn, err := d.DialDirect(rctx, machineID, addrs)
-		directCh <- attempt{n: dn, err: err}
-	}()
-
-	slowCh := make(chan attempt, 1)
-	slowRunning := false
-	startSlow := func() {
-		slowRunning = true
-		go func() {
-			sn, err := slow(rctx)
-			slowCh <- attempt{n: sn, err: err}
-		}()
-	}
-
-	head := time.NewTimer(directHeadFor(addrs))
-	defer head.Stop()
-	var directErr error
-	directDone := false
-	select {
-	case a := <-directCh:
-		directDone = true
-		head.Stop()
-		if a.n != nil {
-			return a.n, nil, nil
-		}
-		directErr = a.err
-		startSlow()
-	case <-head.C:
-		startSlow()
-	case <-ctx.Done():
-		cancel()
-		if a := <-directCh; a.n != nil {
-			a.n.Close()
-		}
-		return nil, nil, ctx.Err()
-	}
-
-	var slowErr error
-	for !directDone || slowRunning {
-		select {
-		case a := <-directCh:
-			directDone = true
-			if a.n != nil {
-				cancel()
-				if slowRunning {
-					go func() {
-						if s := <-slowCh; s.n != nil {
-							s.n.Close()
-						}
-					}()
-				}
-				return a.n, nil, nil
-			}
-			directErr = a.err
-		case s := <-slowCh:
-			slowRunning = false
-			if s.n != nil {
-				cancel()
-				if !directDone {
-					go func() {
-						if a := <-directCh; a.n != nil {
-							a.n.Close()
-						}
-					}()
-				}
-				return nil, s.n, nil
-			}
-			slowErr = s.err
-		}
-	}
-	if slowErr != nil {
-		return nil, nil, slowErr
-	}
-	return nil, nil, directErr
 }
 
 func (c *Client) openRelayTunnel(ctx context.Context, machineID string) (*Machine, *transport.RelayConn, error) {
@@ -746,26 +529,11 @@ func (c *Client) dialMachine(ctx context.Context, machineID string) (*Machine, e
 	if n != nil {
 		return c.storeMachine(machineID, gen, nil, n)
 	}
-	var addrs []string
-	if c.d.Direct != nil {
-		addrs = c.d.Direct(machineID)
-	}
-	var slowConn *transport.RelayConn
-	dn, sn, err := c.d.RaceDirect(ctx, machineID, addrs, func(rctx context.Context) (*Machine, error) {
-		rn, conn, err := c.openRelayTunnel(rctx, machineID)
-		if err == nil {
-			slowConn = conn
-		}
-		return rn, err
-	})
+	rn, conn, err := c.openRelayTunnel(ctx, machineID)
 	if err != nil {
 		return nil, err
 	}
-	if dn != nil {
-		dn.direct = true
-		return c.storeMachine(machineID, gen, nil, dn)
-	}
-	return c.storeMachine(machineID, gen, slowConn, sn)
+	return c.storeMachine(machineID, gen, conn, rn)
 }
 
 func (c *Client) storeMachine(machineID string, gen int, conn *transport.RelayConn, n *Machine) (*Machine, error) {
@@ -787,30 +555,6 @@ func (c *Client) storeMachine(machineID string, gen int, conn *transport.RelayCo
 	}
 	c.machines[machineID] = n
 	return n, nil
-}
-
-// AdoptDirect installs a pre-dialed direct tunnel n for machineID if c is still
-// active and has no live tunnel for that machine, closing n otherwise.
-func (c *Client) AdoptDirect(machineID string, n *Machine) bool {
-	if n == nil {
-		return false
-	}
-	n.direct = true
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.closed || !n.h2.Alive() {
-		n.h2.Close()
-		return false
-	}
-	if existing := c.machines[machineID]; existing != nil {
-		if existing.h2.Alive() {
-			n.h2.Close()
-			return false
-		}
-		existing.h2.Close()
-	}
-	c.machines[machineID] = n
-	return true
 }
 
 // Reset drops the machine connections, made or being made: the credentials
@@ -846,19 +590,6 @@ func (c *Client) Forget(machineID string) {
 	if n := c.machines[machineID]; n != nil {
 		n.h2.Close()
 		delete(c.machines, machineID)
-	}
-	c.mu.Unlock()
-}
-
-// ForgetDirect drops cached direct tunnels while leaving relayed tunnels intact.
-func (c *Client) ForgetDirect() {
-	c.mu.Lock()
-	for id, n := range c.machines {
-		if !n.direct {
-			continue
-		}
-		n.h2.Close()
-		delete(c.machines, id)
 	}
 	c.mu.Unlock()
 }
