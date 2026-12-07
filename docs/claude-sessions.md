@@ -68,7 +68,18 @@ request), and a session's conversation, read only, with where a message to
 it goes ("可寄信：c_…/…") or that it takes none ("不可寄信"). With none, the page
 says which index folders were read, or that no app data was found.
 
-Android: not yet (the work order asked for the desktop app).
+Android: the same list under "它自己的会话" on Claude Code's bot page, and
+a session's conversation, read only.
+
+An open conversation is followed as Claude Code writes it (工单 #246 on the
+desktop, #251 on Android): opened, its last page; then, as the session's
+activity moves (the desktop, by the list read every 15 s) or every 15 s
+(Android), `ReadClaudeSession` after the last event shown (`after_seq`):
+what came since only, nothing when nothing did. More than a page since, an
+answer from before the cursor, or nothing left at or before it reads the
+last page again, whole. Android keeps what it read while the app runs:
+opened again, it reads from the last event shown itself (`after_seq` one
+below it), and that event missing or changed reads the last page again.
 
 ## 4. Aide's own sessions in the app (工单 #131)
 

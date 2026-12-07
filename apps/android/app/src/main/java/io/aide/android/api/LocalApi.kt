@@ -81,8 +81,8 @@ class LocalApi(port: Long, token: String) {
     /** The Claude desktop app's Claude Code sessions on the owner's machines (docs/claude-sessions.md). */
     suspend fun listClaudeSessions(): ListClaudeSessionsResponse = call("ListClaudeSessions", Empty(), timeoutSeconds = 60)
 
-    suspend fun readClaudeSession(machineId: String, sessionId: String, beforeSeq: Long = 0): ReadClaudeSessionResponse =
-        call("ReadClaudeSession", ReadClaudeSessionRequest(machineId, sessionId, beforeSeq), timeoutSeconds = 60)
+    suspend fun readClaudeSession(machineId: String, sessionId: String, beforeSeq: Long = 0, afterSeq: Long = 0): ReadClaudeSessionResponse =
+        call("ReadClaudeSession", ReadClaudeSessionRequest(machineId, sessionId, beforeSeq, afterSeq), timeoutSeconds = 60)
 
     suspend fun readAttachment(sessionId: String, sha256: String, path: String): ReadAttachmentResponse =
         call("ReadAttachment", ReadAttachmentRequest(sessionId, sha256, path), timeoutSeconds = 60)

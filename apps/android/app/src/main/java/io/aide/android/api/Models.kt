@@ -865,14 +865,16 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val sha256: String = "",
     val data: String = "",
 )
+/** afterSeq: what was written after that event only (工单 #251); with neither, the last page. */
 @Serializable data class ReadClaudeSessionRequest(
     val machineId: String,
     val sessionId: String,
     @Serializable(with = Int64::class) val beforeSeq: Long = 0,
+    @Serializable(with = Int64::class) val afterSeq: Long = 0,
     @EncodeDefault val limit: Int = 200,
     @EncodeDefault val view: String = "EVENT_VIEW_FULL",
 )
-@Serializable data class ReadClaudeSessionResponse(val session: ClaudeSession = ClaudeSession(), val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false)
+@Serializable data class ReadClaudeSessionResponse(val session: ClaudeSession = ClaudeSession(), val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false, val hasMoreAfter: Boolean = false)
 @Serializable data class ListSessionsRequest(@EncodeDefault val limit: Int = 50, val before: SessionCursor? = null, @EncodeDefault val view: String = "SESSION_VIEW_BASIC")
 @Serializable data class ListSessionsResponse(val sessions: List<Session> = emptyList(), val next: SessionCursor? = null)
 

@@ -370,6 +370,14 @@ class AppModel(private val context: Context) {
     private var doorbellsRetryAtMs = 0L
     private var doorbellsDisabledVersion = ""
     private val wakeTold = mutableSetOf<String>()
+    /** What the Claude app's session pages read (工单 #251), the last few opened, by machine and session. */
+    private val claudeReads = object : LinkedHashMap<String, ClaudeRead>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ClaudeRead>) = size > 8
+    }
+
+    /** What was read of one of the Claude app's sessions while the app runs: opened again, it reads on from there. */
+    fun claudeRead(machineId: String, sessionId: String): ClaudeRead =
+        synchronized(claudeReads) { claudeReads.getOrPut("$machineId/$sessionId") { ClaudeRead() } }
 
     /** A doorbell's approval, open: from a link (aide://wake?code=…), a notification, or Needs You. */
     data class WakeOpen(val code: String = "", val requestId: String = "")
@@ -899,6 +907,7 @@ class AppModel(private val context: Context) {
         doorbellsRetryAtMs = 0L
         doorbellsDisabledVersion = ""
         wakeTold.clear()
+        synchronized(claudeReads) { claudeReads.clear() }
         _personas.value = null
         _personasError.value = null
         _wakeOpen.value = null

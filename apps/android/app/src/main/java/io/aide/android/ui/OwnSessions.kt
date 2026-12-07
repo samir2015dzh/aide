@@ -50,6 +50,7 @@ import io.aide.android.api.ApiError
 import io.aide.android.api.ClaudeSession
 import io.aide.android.api.ClaudeSessionEntry
 import io.aide.android.api.DSHSessionEntry
+import io.aide.android.api.ReadClaudeSessionResponse
 import io.aide.android.api.SessionEvent
 import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
@@ -63,6 +64,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // A coding agent's own sessions (工单 #76, #207, #208), as on the desktop: those it has in its own app on its machine —
 // DSH's in DSH, Claude Code's in the Claude desktop app, Antigravity's local archives — on its bot page under its
@@ -625,31 +628,68 @@ fun AntigravityStatsSheet(
     }
 }
 
+/** How often an open Claude session is read on: as often as the desktop reads the list it follows one by. */
+const val followEvery = 15_000L
+
 /** One of the Claude desktop app's sessions, opened over Claude Code's page: what Claude Code wrote of it, read only. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Unit) {
     val world by model.world.collectAsState()
+    // What was read of it, kept while the app runs (工单 #251): opened again, it shows that at once and reads on.
+    val kept = remember(entry) { model.claudeRead(entry.machineId, entry.session.sessionId) }
     var session by remember(entry) { mutableStateOf(entry.session) }
-    var events by remember(entry) { mutableStateOf<List<SessionEvent>>(emptyList()) }
-    var more by remember(entry) { mutableStateOf(false) }
-    var loading by remember(entry) { mutableStateOf(true) }
+    var events by remember(entry) { mutableStateOf(kept.events) }
+    var more by remember(entry) { mutableStateOf(kept.more) }
+    var loading by remember(entry) { mutableStateOf(!kept.read) }
     var error by remember(entry) { mutableStateOf(entry.session.error.ifEmpty { null }) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    suspend fun read(before: Long) {
+    val reading = remember(entry) { Mutex() }
+    fun shown(r: ReadClaudeSessionResponse) {
+        if (r.session.sessionId.isNotEmpty()) session = r.session
+        error = r.session.error.ifEmpty { null }
+        events = kept.events
+        more = kept.more
+    }
+    suspend fun read(before: Long) = reading.withLock {
         try {
-            val r = model.api?.readClaudeSession(entry.machineId, session.sessionId, before) ?: return
-            if (r.session.sessionId.isNotEmpty()) session = r.session
-            events = if (before > 0) r.events + events else r.events
-            more = r.hasMoreBefore
-            error = r.session.error.ifEmpty { null }
+            val r = model.api?.readClaudeSession(entry.machineId, session.sessionId, before) ?: return@withLock
+            kept.page(r, before)
+            shown(r)
         } catch (e: ApiError) {
             error = humanError(e)
         }
         loading = false
     }
-    LaunchedEffect(entry) { if (entry.lost) loading = false else read(0) }
+    // Followed while open, as the desktop follows it (工单 #246/#251): what Claude Code wrote after the last event shown,
+    // only; its last page again, whole, when that can't follow on (more than a page came, or the transcript changed).
+    // Opened again, from that last event itself: what is kept shows at once, and stays only while the transcript has it.
+    suspend fun readOn(anchored: Boolean = false) {
+        if (kept.last == 0L) return read(0)
+        val followed = reading.withLock {
+            try {
+                val r = model.api?.readClaudeSession(entry.machineId, session.sessionId, afterSeq = kept.cursor(anchored)) ?: return@withLock true
+                kept.readOn(r, anchored).also { if (it) shown(r) }
+            } catch (e: ApiError) {
+                error = humanError(e)
+                true
+            }
+        }
+        if (!followed) read(0)
+    }
+    LaunchedEffect(entry) {
+        if (entry.lost) {
+            loading = false
+            return@LaunchedEffect
+        }
+        if (kept.read) readOn(anchored = true) else read(0)
+        while (true) {
+            delay(followEvery)
+            model.awaitForegroundActive()
+            readOn()
+        }
+    }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
     // Opened at its end (工单 #241: followed while the owner is there; the button back to it once they scroll up).
     val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) })
