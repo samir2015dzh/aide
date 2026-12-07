@@ -22,6 +22,7 @@ import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
 import io.aide.android.api.SetLoginRequest
 import io.aide.android.api.UpdateAgentResponse
+import io.aide.android.api.UpdateMachineResponse
 import io.aide.android.api.listWakeRequests
 import io.aide.android.api.listWakes
 import io.aide.android.connection.ConnectionService
@@ -729,6 +730,9 @@ class AppModel(private val context: Context) {
 
     /** Updates a built-in agent's CLI on machineId (工单 #178); null when it could not be asked (said). */
     suspend fun updateAgent(machineId: String, name: String): UpdateAgentResponse? = report { api!!.updateAgent(machineId, name) }
+
+    /** Updates Aide on machineId (工单 #250); null when it could not be asked (said). */
+    suspend fun updateMachine(machineId: String, now: Boolean): UpdateMachineResponse? = report { api!!.updateMachine(machineId, now) }
 
     /** Asks each machine whose findings are old to check its agents again, quietly: nothing is said if one can't. */
     suspend fun checkStaleAgents(now: java.time.Instant) {
