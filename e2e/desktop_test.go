@@ -267,6 +267,12 @@ esac
 			if name == "held" {
 				heldMessage(t, f)
 			}
+			if name == "machineupdate" { // vps-1 on 0.0.1 as its service runs it, 0.0.2 out (工单 #250)
+				if runtime.GOOS != "linux" {
+					t.Skip("stands in for systemd")
+				}
+				machineUpdateWorld(t, f)
+			}
 			if name == "rosterdelete" || name == "batchj-botsettings" || name == "personalconvs" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97, #202)
 				f.owner.loginAgent([]string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}, "Muse", nil)
 			}
