@@ -31,6 +31,9 @@ describe("text", () => {
     expect(failureAdvice({ kind: FailureKind.SETTINGS_INVALID, message: "x" } as never, "Claude Agent")).toContain("在那台机器上修好这个文件");
     // 工单 #183: Antigravity's sign-in is a button in Aide, not a terminal.
     expect(failureAdvice({ kind: FailureKind.AUTH, message: "x" } as never, "Antigravity", "antigravity")).toContain("登录 Antigravity");
+    // 工单 #249: stopped by the machine's memory guard — said as such, not "quit unexpectedly".
+    expect(failureHeadline(FailureKind.MEMORY_LIMIT, "Codex")).toBe("Codex 用的内存超过上限，被内存护栏停下了");
+    expect(failureAdvice({ kind: FailureKind.MEMORY_LIMIT, message: "x" } as never, "Codex")).toContain("机器和其他任务照常运行");
     expect(failureHeadline(FailureKind.UNSPECIFIED, "Codex")).toBe("Codex 出了个内部错误");
     const kinds = Object.values(FailureKind).filter((k): k is FailureKind => typeof k === "number" && k !== FailureKind.UNSPECIFIED && k !== FailureKind.INTERRUPTED && k !== FailureKind.UNKNOWN);
     expect(kinds.filter((k) => failureHeadline(k, "Codex") === "Codex 出了个内部错误")).toEqual([]);

@@ -259,13 +259,16 @@ func plistText(bin, dataDir, logDir string, args []string) string {
 `, label(), xmlEscape(bin), plistArgs(args), xmlEscape(dataDir), xmlEscape(filepath.Join(logDir, "aided.log")), xmlEscape(filepath.Join(logDir, "aided.log")))
 }
 
-// unitText is the systemd unit Install writes.
+// unitText is the systemd unit Install writes. Delegate=memory hands aided
+// its cgroup for the agents' memory guard (internal/memguard, 工单 #249);
+// systemd before 236 ignores it, with a warning, and there is no guard.
 func unitText(bin, dataDir string, args []string) string {
 	return fmt.Sprintf(`[Unit]
 Description=Aide daemon
 After=network-online.target
 
 [Service]
+`+delegateLine+`
 ExecStart=%s run %s--data-dir %s
 Restart=always
 RestartSec=5
@@ -273,6 +276,38 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 `, systemdQuote(bin), unitArgs(args), systemdQuote(dataDir))
+}
+
+const delegateLine = "Delegate=memory"
+
+// DelegateMemory adds Delegate=memory to the systemd unit an older version
+// installed, when this process is that service for dataDir: an update
+// replaces only the program. It applies from the service's next start (an
+// update, a reboot), when the agents' memory guard comes on (工单 #249).
+// true: it was added now.
+func DelegateMemory(dataDir string) (bool, error) {
+	if runtime.GOOS != "linux" || !Supervised(dataDir) {
+		return false, nil
+	}
+	path := systemdUnit()
+	b, err := os.ReadFile(path)
+	if err != nil || bytes.Contains(b, []byte("\nDelegate=")) {
+		return false, err
+	}
+	n := bytes.Replace(b, []byte("\n[Service]\n"), []byte("\n[Service]\n"+delegateLine+"\n"), 1)
+	if bytes.Equal(n, b) {
+		return false, nil
+	}
+	if err := writeSynced(path, n, 0o644); err != nil {
+		return false, err
+	}
+	if err := userBus(); err != nil {
+		return true, err
+	}
+	if out, err := exec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
+		return true, fmt.Errorf("systemctl --user daemon-reload: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return true, nil
 }
 
 // ReloadOldJob updates the launchd job an older version installed, when this

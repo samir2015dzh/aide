@@ -128,6 +128,17 @@ open class BatchJFailuresTest {
         shot("batchj-105-android-unknown-details")
     }
 
+    // 工单 #249: an agent the machine's memory guard stopped is said as such, never a silent "quit unexpectedly".
+    @Test fun aMemoryGuardStopIsSaidInWords() {
+        failedPage("{\"kind\":\"FAILURE_KIND_MEMORY_LIMIT\",\"message\":${json(GUARD)}}")
+        shown("DSH 用的内存超过上限，被内存护栏停下了")
+        shown("Aide 的内存护栏只停下了它，机器和其他任务照常运行")
+        hidden("4096 MB")
+        rule.onNodeWithText("详情").performClick()
+        rule.waitForIdle()
+        shown(GUARD)
+    }
+
     // The words, as the desktop's @aide/core says them; the provider only when the machine found one.
     @Test fun theWordsOfEachKind() {
         assertEquals("DSH 还没配模型服务的密钥", failureHeadline("FAILURE_KIND_MISSING_CREDENTIALS", "DSH"))
@@ -150,5 +161,6 @@ open class BatchJFailuresTest {
     companion object {
         const val NO_KEY = "Internal error: turn failed: llm-deepseek: no API key for provider route \"deepseek-official\"; store DEEPSEEK_API_KEY through the credentials service (the web Models page writes it), or export DEEPSEEK_API_KEY in the launching environment"
         const val ODD = "Internal error: turn failed: tool registry corrupted"
+        const val GUARD = "agent process exited unexpectedly: signal: killed: the memory guard stopped the agent: it and the programs it ran went over 4096 MB, the limit for each agent on this machine"
     }
 }

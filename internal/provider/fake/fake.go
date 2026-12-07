@@ -15,6 +15,12 @@
 //	fail-times <n> <t>  end the turn with error t the first n times this
 //	                    line runs in the conversation, then go on
 //	crash               the process exits mid-turn
+//	oom                 the memory guard stops the process mid-turn (工单 #249),
+//	                    as the process says it (provider.Proc)
+//	oom-told            the same, the turn ending first with that error, as
+//	                    an ACP agent's or Codex's request reports it
+//	oom-idle <d>        d after this line, the memory guard stops the process,
+//	                    whatever it is doing (between turns, say)
 //	hang                no output until stopped
 //	tool-sleep <d>      a shell tool that runs for d without output
 //	output <n>          a shell tool printing n bytes (numbered lines, then END)
@@ -81,6 +87,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 
+	"github.com/samir2015dzh/aide/internal/memguard"
 	"github.com/samir2015dzh/aide/internal/provider"
 )
 
@@ -231,6 +238,9 @@ func (s *session) touch() {
 	s.last = time.Now()
 	s.mu.Unlock()
 }
+
+// guardStop is how a process the memory guard stopped ends (provider.Proc).
+var guardStop = errors.New("signal: killed: " + memguard.Stopped + ": it and the programs it ran went over 64 MB, the limit for each agent on this machine")
 
 // exit ends the process: no more events, Done closed.
 func (s *session) exit(err error) {
@@ -409,6 +419,16 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 		case "crash":
 			s.exit(errors.New("exit status 1: fake crash"))
 			return "", true
+		case "oom":
+			s.exit(guardStop)
+			return "", true
+		case "oom-told":
+			s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: "exited: " + guardStop.Error(), IsError: true})
+			s.exit(guardStop)
+			return "", true
+		case "oom-idle":
+			d, _ := time.ParseDuration(arg)
+			time.AfterFunc(d, func() { s.exit(guardStop) })
 		case "hang":
 			<-s.done
 			return "", true

@@ -36,6 +36,7 @@ export class FailureKind {
   static readonly FAILURE_KIND_BASE_REF_UNAVAILABLE: number = 18;
   static readonly FAILURE_KIND_MISSING_CREDENTIALS: number = 19;
   static readonly FAILURE_KIND_SETTINGS_INVALID: number = 20;
+  static readonly FAILURE_KIND_MEMORY_LIMIT: number = 21;
 }
 
 export class QuestionResolution {

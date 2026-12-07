@@ -3122,7 +3122,9 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 	}
 	wc := l.warmTurn
 	st := l.row.Status
+	told := l.row.Progress.GetLastFailure().GetKind() == sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT // its turn said so
 	l.mu.Unlock()
+	guarded := ps.Err() != nil && provider.Classify(ps.Err().Error()) == sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT
 	if mine && wc != nil {
 		msg := "agent process exited during cache warmup"
 		if err := ps.Err(); err != nil {
@@ -3139,12 +3141,23 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 			msg += ": " + err.Error()
 		}
 		s.log.Warn("agent process exited during a turn", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
-		s.interruptTurn(l, ps, &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: msg})
+		kind := sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED
+		if guarded {
+			kind = sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT
+		}
+		s.interruptTurn(l, ps, &provider.Failure{Kind: kind, Message: msg})
 	} else if mine {
 		// Ended on its own between turns: the next message resumes it
 		// ("agent started" resumed=true), said here so the log tells why
 		// (工单 #201).
 		s.log.Info("agent process ended while idle", "session", l.id, "pid", ps.Pgid(), "err", ps.Err())
+		if guarded && !told {
+			// Stopped by the memory guard between turns (what it left
+			// running in the background): said in the session too, as
+			// the guard stops no agent unseen (工单 #249).
+			f := &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT, Message: ps.Err().Error()}
+			s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: f.Message, Failure: f.Proto()}}})
+		}
 		s.storeQuietly(l) // its group forgotten (工单 #239 S-01)
 	}
 	s.dispatch()
@@ -3289,7 +3302,7 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 			}
 			// Out of retries: the process goes, the conversation stays (工单 #182).
 			s.recycleProcess(l, ps)
-		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED:
+		case sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT:
 			s.recycleProcess(l, ps)
 		case sessionv1.FailureKind_FAILURE_KIND_PROVIDER_ERROR:
 			l.mu.Lock()

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/memguard"
 )
 
 // Failure explains why a turn or a session start failed.
@@ -76,6 +77,7 @@ var kinds = map[sessionv1.FailureKind]kindInfo{
 	sessionv1.FailureKind_FAILURE_KIND_BASE_REF_UNAVAILABLE: {false, "check the base ref name, and that the branch or tag is on the project's remote (the machine fetches it from there), then send another message in the same session to retry the original task"},
 	sessionv1.FailureKind_FAILURE_KIND_MISSING_CREDENTIALS:  {false, "no API key is configured for the model provider; set one in the agent's model settings, then send the message again"},
 	sessionv1.FailureKind_FAILURE_KIND_SETTINGS_INVALID:     {false, "one of the agent's own settings files on that machine is invalid (the message names it); fix the file, then send the message again"},
+	sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT:         {false, "the agent and the programs it ran went over its memory limit on this machine, and the memory guard stopped it alone (the machine and other sessions kept running); send a message to go on (the worktree is kept), and if it happens again ask it to use less memory, e.g. fewer parallel jobs"},
 	sessionv1.FailureKind_FAILURE_KIND_UNKNOWN:              {false, ""},
 }
 
@@ -210,6 +212,9 @@ func Classify(text string) sessionv1.FailureKind {
 	switch {
 	case lower == "":
 		return sessionv1.FailureKind_FAILURE_KIND_UNKNOWN
+	// Before anything the agent's stderr after it may hold (工单 #249).
+	case strings.Contains(lower, memguard.Stopped):
+		return sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT
 	// Before any code in it (a path may hold "503"): claude-agent-acp ≥ 0.113 (工单 #182).
 	case containsAny(lower, "skipped the invalid settings file", "skipped an invalid settings file", "skipped invalid settings files"):
 		return sessionv1.FailureKind_FAILURE_KIND_SETTINGS_INVALID

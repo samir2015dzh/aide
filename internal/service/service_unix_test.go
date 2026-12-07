@@ -209,3 +209,47 @@ func TestUnitSyncedBeforeRename(t *testing.T) {
 		t.Errorf("the unit synced %v with %d bytes, %d in place", ok, n, len(b))
 	}
 }
+
+// The unit hands aided its cgroup for the agents' memory guard (工单 #249);
+// one an older version installed gets it as that service starts, once, and
+// systemd reloads it (it applies from the service's next start). Run by
+// hand, aided leaves the unit alone.
+func TestUnitDelegatesMemory(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd")
+	}
+	home, bin, run := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_RUNTIME_DIR", run)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	os.WriteFile(filepath.Join(run, "bus"), nil, 0o644)
+	calls := filepath.Join(home, "calls")
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\necho \"$@\" >> "+calls+"\n"), 0o755)
+	data := filepath.Join(home, "aide")
+	if text := unitText("/bin/aided", data, nil); !strings.Contains(text, "[Service]\nDelegate=memory\nExecStart=") {
+		t.Fatalf("unit:\n%s", text)
+	}
+	old := strings.Replace(unitText("/bin/aided", data, nil), "Delegate=memory\n", "", 1)
+	path := systemdUnit()
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(old), 0o644)
+
+	t.Setenv("INVOCATION_ID", "")
+	if added, err := DelegateMemory(data); added || err != nil {
+		t.Fatalf("run by hand: %v %v", added, err)
+	}
+	t.Setenv("INVOCATION_ID", "0123")
+	if added, err := DelegateMemory(data); !added || err != nil {
+		t.Fatalf("the service: %v %v", added, err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != unitText("/bin/aided", data, nil) {
+		t.Fatalf("unit now:\n%s", b)
+	}
+	if added, err := DelegateMemory(data); added || err != nil {
+		t.Fatalf("again: %v %v", added, err)
+	}
+	if b, _ := os.ReadFile(calls); string(b) != "--user daemon-reload\n" {
+		t.Fatalf("systemctl calls:\n%s", b)
+	}
+}
