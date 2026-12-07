@@ -1988,7 +1988,11 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 	was, err := s.ws.Reset(ctx, proj.Path, id, commit)
 	if err != nil {
 		unmark()
-		return nil, fmt.Errorf("roll back the worktree: %w", err)
+		what := snapshotOf(turn)
+		if turn == 0 {
+			what = "the session's starting point"
+		}
+		return nil, snapshotReadErr(ctx, proj.Path, what, fmt.Errorf("roll back the worktree: %w", err), commit)
 	}
 	if err := s.ws.DropCheckpointsAfter(ctx, proj.Path, id, turn); err != nil {
 		s.log.Warn("drop checkpoints after rollback failed", "session", id, "turn", turn, "err", err)
@@ -2582,7 +2586,7 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	stat, err := diffStat(ctx, proj.Path, from, to)
 	if err != nil {
-		return nil, err
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
 	resp := &sessionv1.GetDiffResponse{Stat: stat, BaseCommit: from, HeadCommit: to}
 	if req.StatOnly {
@@ -2590,7 +2594,7 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	}
 	d, err := git(ctx, proj.Path, "diff", "--binary", from, to)
 	if err != nil {
-		return nil, err
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
 	if req.Offset > uint64(len(d)) {
 		req.Offset = uint64(len(d))

@@ -174,3 +174,65 @@ func TestSessionRollback(t *testing.T) {
 		t.Fatalf("todo.txt in place: %q", b)
 	}
 }
+
+// TestSessionRollbackSnapshotErrors (工单 #246, after entireio/cli 0.13.7's
+// checkpoint reads): rolling back with the CLI to a turn whose snapshot is
+// not in the repository says so; to one whose snapshot is there but whose
+// files cannot be read says that instead — never "not found" for a
+// snapshot that exists — and neither changes the session.
+func TestSessionRollbackSnapshotErrors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
+	cli := func(args ...string) result { return w.cli(time.Minute, args...) }
+	s, r := w.startSession(time.Minute, "--wait", "--prompt", "write a.txt one-246\nsay first")
+	if r.code != 0 {
+		t.Fatalf("start: %+v", r)
+	}
+	id := s.SessionID
+	for _, msg := range []string{"write b.txt two-246\nsay second", "write a.txt three-246\nsay third"} {
+		if _, r := w.send(time.Minute, id, msg); r.code != 0 {
+			t.Fatalf("send: %+v", r)
+		}
+	}
+	var turns []string
+	for _, e := range jsonDoc(t, cli("session", "events", id, "-o", "json", "--limit", "500"))["events"].([]any) {
+		if ev := e.(map[string]any); ev["type"] == "turn_completed" {
+			turns = append(turns, ev["commit"].(string))
+		}
+	}
+	if len(turns) != 3 {
+		t.Fatalf("turn commits: %v", turns)
+	}
+	branch, _ := jsonDoc(t, cli("session", "get", id, "-o", "json"))["session"].(map[string]any)["branch"].(string)
+	objects := gitOut(t, w.repo, "rev-parse", "--git-path", "objects")
+	if !filepath.IsAbs(objects) {
+		objects = filepath.Join(w.repo, objects)
+	}
+	drop := func(oid string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(objects, oid[:2], oid[2:])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rollback := func(turn, want string) {
+		t.Helper()
+		r := cli("session", "rollback", id, "--turn", turn, "--yes", "-o", "json")
+		e, _ := jsonDoc(t, r)["error"].(map[string]any)
+		if r.code == 0 || e == nil || !strings.Contains(e["message"].(string), want) {
+			t.Fatalf("rollback to turn %s: %+v", turn, r)
+		}
+		t.Logf("rollback to turn %s: %s", turn, e["message"])
+		if got := w.get(id); got.Status != "idle" || gitOut(t, w.repo, "rev-parse", branch) != turns[2] {
+			t.Fatalf("changed by a failed rollback: %+v", got)
+		}
+		if st := gitOut(t, w.worktree(id), "status", "--porcelain"); st != "" {
+			t.Fatalf("worktree changed by a failed rollback: %s", st)
+		}
+	}
+	drop(turns[1])
+	rollback("2", "is not in the project's repository any more")
+	drop(gitOut(t, w.repo, "rev-parse", turns[0]+":a.txt"))
+	rollback("1", "is in the project's repository, but its files could not be read there")
+}

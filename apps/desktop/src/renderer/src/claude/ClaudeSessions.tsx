@@ -76,9 +76,27 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
       ),
     [entry.machineId, s.sessionId],
   );
+  // Once read, what Claude Code wrote since is read after the last event it showed, not the last page again: a
+  // transcript only grows (工单 #246, as claude-agent-acp's _session/read follows one from a cursor).
+  const lastSeq = useRef(0n);
+  lastSeq.current = events.length ? events[events.length - 1].seq : 0n;
+  const readOn = useCallback(
+    (afterSeq: bigint) =>
+      local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, afterSeq, limit: pageSize, view: EventView.FULL }).then(
+        (r) => {
+          if (r.hasMoreAfter) return page(0n); // more came than a page: its last page, as when opened
+          if (r.events.length) setEvents((old) => [...old, ...r.events.filter((e) => e.seq > (old.at(-1)?.seq ?? 0n))]);
+          setError(r.session?.error ?? "");
+        },
+        (e) => setError(errorText(e)),
+      ),
+    [entry.machineId, s.sessionId, page],
+  );
   useEffect(() => {
-    if (!entry.lost) page(0n);
-  }, [page, entry.lost, s.lastActivityAt?.seconds]);
+    if (entry.lost) return;
+    if (lastSeq.current > 0n) void readOn(lastSeq.current);
+    else void page(0n);
+  }, [page, readOn, entry.lost, s.lastActivityAt?.seconds]);
   const items = transcript(events, false);
   // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
   const follow = useFollowEnd(scrollRef, followRows(items));

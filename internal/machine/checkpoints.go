@@ -16,6 +16,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/provider"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 const (
@@ -438,4 +439,64 @@ func (s *Sessions) checkpointTurnMeta(id string) map[uint32]cpTurnMeta {
 		}
 	}
 	return out
+}
+
+// snapshotReadErr says why reading a session's turn snapshots (commits, in
+// repo) failed with err, in three cases kept apart (工单 #246, after
+// entireio/cli 0.13.7's checkpoint reads): the read was cancelled — the
+// caller gave up, which says nothing of the snapshot; a snapshot is not in
+// the repository — not found; or one is, but files of it cannot be read
+// here (objects missing, and none fetched) — unavailable: it exists, so
+// "not found" would send the owner after the wrong cause. Any other failure
+// is err itself. what names the read for the message ("the snapshot of turn
+// 3").
+func snapshotReadErr(ctx context.Context, repo, what string, err error, commits ...string) error {
+	if ctx.Err() != nil {
+		return reason.New(connect.CodeCanceled, "checkpoint_read_canceled",
+			fmt.Sprintf("reading %s was cancelled before it finished: nothing was changed, and the snapshot is still there", what))
+	}
+	// Its own bound: what is checked is the repository, not the request.
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	for _, c := range commits {
+		if !isCommit(dctx, repo, c) {
+			return reason.New(connect.CodeFailedPrecondition, "checkpoint_not_found",
+				fmt.Sprintf("%s (%s) is not in the project's repository any more", what, short(c)))
+		}
+	}
+	for _, c := range commits {
+		if missing := missingObjects(dctx, repo, c); missing != "" {
+			return reason.New(connect.CodeFailedPrecondition, "checkpoint_unavailable",
+				fmt.Sprintf("%s (%s) is in the project's repository, but its files could not be read there (%s): its objects are missing and were not fetched", what, short(c), missing))
+		}
+	}
+	return err
+}
+
+// missingObjects is what of commit's files the repository lacks ("" when
+// none): the first object missing, or why its tree could not be listed.
+func missingObjects(ctx context.Context, repo, commit string) string {
+	out, err := git(ctx, repo, "rev-list", "--objects", "--missing=print", "--no-walk", "--end-of-options", commit)
+	if err != nil {
+		msg := err.Error()
+		if i := strings.LastIndex(msg, "fatal: "); i >= 0 {
+			msg = msg[i+len("fatal: "):]
+		}
+		return strings.TrimSpace(msg)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if oid, ok := strings.CutPrefix(l, "?"); ok {
+			return "object " + short(strings.TrimSpace(oid)) + " missing"
+		}
+	}
+	return ""
+}
+
+// snapshotOf names turn's snapshot for snapshotReadErr (0: the session's
+// snapshots as a whole).
+func snapshotOf(turn uint32) string {
+	if turn == 0 {
+		return "the session's snapshots"
+	}
+	return fmt.Sprintf("the snapshot of turn %d", turn)
 }

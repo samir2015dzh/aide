@@ -37,6 +37,7 @@
 //	env <name>          agent message "env: <name>=<value>" (its environment)
 //	Reply …             agent message "ready" (machine.TestAgent's prompt)
 //	cwd                 agent message "cwd: <session cwd> <process folder>"
+//	args                agent message "args: <its arguments>" (space-separated)
 //	ask <title>|<a,b>   elicitation/create (a form: a choice of a or b, and
 //	                    a note), then agent message "answer: <choice>
 //	                    <note>" or "declined: <action>"; "no elicitation"
@@ -924,6 +925,8 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 		case "cwd":
 			wd, _ := os.Getwd()
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "cwd: " + cwd + " " + wd}})
+		case "args":
+			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "args: " + strings.Join(os.Args[1:], " ")}})
 		case "prompt-has":
 			cleaned := strings.ReplaceAll(text, "prompt-has "+arg, "")
 			update(sid, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": fmt.Sprintf("prompt-has %s: %v\n", arg, strings.Contains(cleaned, arg))}})

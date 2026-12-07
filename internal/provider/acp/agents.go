@@ -54,7 +54,21 @@ func antigravityAgent(goos string) Agent {
 	}
 	return Agent{Name: "antigravity", Command: command, Args: args,
 		Paths:       paths,
+		Layouts:     antigravityCLI(goos, path.Dir(paths[len(paths)-1])),
 		DesktopApps: []string{"Antigravity.app"}}
+}
+
+// antigravityCLI is the form the registry's antigravity-acp takes as an
+// Antigravity CLI release (registry #834, 2026-12-03): ./antigravity — on
+// Windows the download itself, named for its platform — run as `acp
+// --process-per-session`, the only arguments the registry allows for it.
+// Aide installs it in dir, where the older server goes (AntigravityDir).
+func antigravityCLI(goos, dir string) []Layout {
+	args := []string{"acp", "--process-per-session"}
+	if goos == "windows" {
+		return []Layout{{Path: dir + "/cli_windows_x64.exe", Args: args}, {Path: dir + "/cli_windows_arm64.exe", Args: args}}
+	}
+	return []Layout{{Path: dir + "/antigravity", Args: args}}
 }
 
 // AntigravityDir is where Aide installs Google's Antigravity ACP server

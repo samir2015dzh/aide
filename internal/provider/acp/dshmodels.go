@@ -97,7 +97,7 @@ func (p *Provider) probeDSH(ctx context.Context, bin string, pre, env []string, 
 	if os.WriteFile(scratch, dshScratch(dir), 0o600) != nil {
 		return nil, "scratch directory"
 	}
-	args := append(slices.Clone(pre), p.Args...)
+	args := p.args(bin, pre)
 	if desktop := dshDesktopProviders(env); dump != nil && desktop != nil {
 		if more, _, err := dshProviderArgs(dump, desktop, dir); err == nil {
 			args = append(args, more...)

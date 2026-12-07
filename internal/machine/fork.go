@@ -115,6 +115,9 @@ func (s *Sessions) Fork(ctx context.Context, p *Principal, req *sessionv1.ForkSe
 			return nil, err
 		}
 		if len(commit) != 40 || !isCommit(ctx, proj.Path, commit) {
+			if ctx.Err() != nil { // given up on: not that it is missing (工单 #246)
+				return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(turn), ctx.Err(), commit)
+			}
 			return nil, reason.New(connect.CodeFailedPrecondition, "fork_snapshot_missing",
 				fmt.Sprintf("the snapshot of turn %d of session %s is not in project %q's repository any more, so it cannot be forked from", turn, id, r.ProjectID), "session", id)
 		}

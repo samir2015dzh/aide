@@ -660,6 +660,12 @@ func (w *Workspace) Reset(ctx context.Context, repo, sessionID, commit string) (
 	}
 	// -B also brings HEAD back to the branch if the agent moved it.
 	if _, err := git(ctx, wt, "checkout", "-q", "-f", "-B", branch, commit); err != nil {
+		// git moves the branch before it writes the files: one it could not
+		// write (the snapshot's objects missing, or the checkout cancelled)
+		// is undone, the branch and files back where they were (工单 #246).
+		if _, uerr := git(context.WithoutCancel(ctx), wt, "checkout", "-q", "-f", "-B", branch, was); uerr != nil {
+			return "", fmt.Errorf("%w; putting the branch back at %s failed too: %v", err, short(was), uerr)
+		}
 		return "", err
 	}
 	if _, err := git(ctx, wt, "clean", "-q", "-f", "-d"); err != nil {

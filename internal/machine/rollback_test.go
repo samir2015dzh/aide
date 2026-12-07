@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 func (h *harness) rollback(id string, turn uint32) (*sessionv1.Session, error) {
@@ -142,4 +143,73 @@ func TestRollbackRefused(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "x.txt")); string(b) != "x\n" {
 		t.Fatalf("the in-place directory was touched: %q", b)
 	}
+}
+
+// TestRollbackSnapshotReadErrors (工单 #246, after entireio/cli 0.13.7):
+// a rollback whose snapshot cannot be read says which of three things
+// happened — the read was cancelled (nothing changed, the snapshot is still
+// there), the snapshot is not in the repository, or it is but its files
+// cannot be read there — never one for another.
+func TestRollbackSnapshotReadErrors(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	id := h.start("write a.txt one-246\nsay 1")
+	h.wait(id, idle)
+	h.send(id, "write b.txt two-246\nsay 2")
+	h.wait(id, idle)
+	h.send(id, "write a.txt three-246\nsay 3")
+	h.wait(id, idle)
+	wt := h.s.ws.Path(id)
+	objects := func() string {
+		out, err := git(context.Background(), wt, "rev-parse", "--git-common-dir")
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := strings.TrimSpace(out)
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(wt, dir)
+		}
+		return filepath.Join(dir, "objects")
+	}()
+	drop := func(oid string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(objects, oid[:2], oid[2:])); err != nil {
+			t.Fatalf("drop %s: %v", oid, err)
+		}
+	}
+	check := func(name string, err error, key string, code connect.Code) {
+		t.Helper()
+		if err == nil || reason.Of(err) != key || connect.CodeOf(err) != code {
+			t.Fatalf("%s: %v (reason %q, code %v), want %s (%v)", name, err, reason.Of(err), connect.CodeOf(err), key, code)
+		}
+		t.Logf("%s → %s: %v", name, key, err)
+		if s, _ := h.s.st.Session(id); s.Progress.GetTurnCount() != 3 {
+			t.Fatalf("%s: rolled back all the same: %d turns", name, s.Progress.GetTurnCount())
+		}
+	}
+
+	// Cancelled: says nothing of the snapshot, which is there.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := h.s.Rollback(ctx, h.p, id, 1)
+	check("cancelled", err, "checkpoint_read_canceled", connect.CodeCanceled)
+
+	// Not found: turn 2's snapshot commit is not in the repository.
+	second, _ := h.s.st.TurnCommit(id, 2)
+	drop(second)
+	_, err = h.rollback(id, 2)
+	check("not found", err, "checkpoint_not_found", connect.CodeFailedPrecondition)
+
+	// Unavailable: turn 1's commit is there, a file of it is not.
+	first, _ := h.s.st.TurnCommit(id, 1)
+	blob, err := git(context.Background(), wt, "rev-parse", first+":a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drop(strings.TrimSpace(blob))
+	_, err = h.rollback(id, 1)
+	check("unavailable", err, "checkpoint_unavailable", connect.CodeFailedPrecondition)
+
+	// A diff of that turn reads the same snapshot: the same answer.
+	_, err = h.s.Diff(context.Background(), h.p, &sessionv1.GetDiffRequest{SessionId: id, Turn: 1})
+	check("diff, unavailable", err, "checkpoint_unavailable", connect.CodeFailedPrecondition)
 }
