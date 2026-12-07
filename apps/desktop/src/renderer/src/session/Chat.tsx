@@ -25,6 +25,7 @@ import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
 import { archive, grantLabel, machineName, unarchive } from "../Sidebar";
+import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
@@ -224,12 +225,18 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         label={t("chat.log")}
         follow={s.status}
         sent={sent}
-        top={checklist ? <StageChecklistBar key={s.sessionId} checklist={checklist} /> : undefined}
+        top={
+          <>
+            <ContinueBanner s={s} />
+            {checklist && <StageChecklistBar key={s.sessionId} checklist={checklist} />}
+          </>
+        }
         jump={jumpTarget}
         unread={unread ? <Unread s={s} /> : undefined}
         head={
           <>
-            {s.status === SessionStatus.ARCHIVED && (
+            {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
+            {s.status === SessionStatus.ARCHIVED && s.continuedToSessionId === "" && (
               <div className="anote">
                 <Icon name="archive" className="sm" />
                 {t(s.workspaceKept ? "chat.archivedKept" : "chat.archived")}
@@ -245,6 +252,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
                 </button>
               </div>
             )}
+            <ContinuedFrom s={s} />
             {s.rescuedFromSessionId !== "" && !hasRescuedEvent && (
               <div className="anote lineage-note" data-testid="session-rescued-link">
                 <Icon name="retry" className="sm" />

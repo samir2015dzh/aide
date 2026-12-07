@@ -191,6 +191,14 @@ class LocalApi(port: Long, token: String) {
     suspend fun setSessionMode(sessionId: String, mode: String): Session? =
         call<SetSessionModeRequest, SessionResponse>("SetSessionMode", SetSessionModeRequest(sessionId, mode)).session
 
+    /** The machines a session can go on on (工单 #250), each checked through the relay. */
+    suspend fun listContinueTargets(sessionId: String): ListContinueTargetsResponse =
+        call("ListContinueTargets", ListContinueTargetsRequest(sessionId), timeoutSeconds = 60)
+
+    /** Moves it there: its stages as they come, the last done with the new session; cancelled before then, both undo. */
+    fun continueSessionOn(sessionId: String, machineId: String, interrupt: Boolean = false): Flow<ContinueSessionOnProgress> =
+        stream("ContinueSessionOn", ContinueSessionOnRequest(sessionId, machineId, interrupt))
+
     suspend fun forkSession(
         sessionId: String,
         turn: Int = 0,

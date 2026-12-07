@@ -863,6 +863,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	if err := n.sessions.Recover(); err != nil {
 		return err
 	}
+	n.sessions.RecoverContinues(ctx)
 	go n.sessions.Janitor(ctx)
 	go n.sessions.CountWork(ctx)
 	go n.serveSessionTools(ctx)

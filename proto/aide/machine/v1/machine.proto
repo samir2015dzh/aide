@@ -1201,6 +1201,33 @@ service MachineAdminService {
   rpc UpdateMachine(UpdateMachineRequest) returns (UpdateMachineResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // Continue On (工单 #250, docs/continue-on.md): a session moves to
+  // another of the owner's machines, the owner's device carrying it between
+  // them through the relay, the machines never in touch. On the session's
+  // machine: PrepareContinue checks it can move (check_only) or freezes it
+  // and snapshots its worktree; ReadContinueBundle streams the snapshot and
+  // its events; FinishContinue archives it once the other machine has it;
+  // AbortContinue unfreezes it. On the other: CheckContinue finds the same
+  // project and the agent; ReceiveContinue takes the stream and makes the
+  // session; AbortContinue says whether it did.
+  rpc PrepareContinue(PrepareContinueRequest) returns (PrepareContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc CheckContinue(CheckContinueRequest) returns (CheckContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc ReadContinueBundle(ReadContinueBundleRequest) returns (stream ContinueChunk) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc ReceiveContinue(stream ContinueChunk) returns (ReceiveContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc FinishContinue(FinishContinueRequest) returns (FinishContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc AbortContinue(AbortContinueRequest) returns (AbortContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
 }
 
 // CustomAgent is a coding agent the owner added on a machine: an ACP agent
@@ -2368,4 +2395,125 @@ message UpdateMachineResponse {
   string outcome = 3;
   // The sessions running or queued here, which a restart would stop.
   uint32 busy = 4;
+}
+
+// ContinueProject is how two machines tell a project is the same: its
+// origin's address, normalized (no scheme, user or ".git"; lower case), and
+// its root commits.
+message ContinueProject {
+  string origin = 1;
+  repeated string roots = 2;
+}
+
+message PrepareContinueRequest {
+  string session_id = 1;
+  // The move's id, the owner's device's: the same on both machines.
+  string continue_id = 2;
+  // Only say whether the session can move, and its project: nothing frozen.
+  bool check_only = 3;
+  // A turn in progress is interrupted instead of waited for.
+  bool interrupt = 4;
+}
+
+message PrepareContinueResponse {
+  ContinueProject project = 1;
+  string agent = 2;
+  // Recent commits of the session's history: the other machine says which it
+  // has, and the snapshot is sent without them.
+  repeated string commits = 3;
+  // A turn is in progress (check_only): the move waits for it, or interrupts it.
+  bool busy = 4;
+}
+
+message CheckContinueRequest {
+  ContinueProject project = 1;
+  string agent = 2;
+  repeated string commits = 3;
+}
+
+message CheckContinueResponse {
+  // The project here that is the same.
+  string project_id = 1;
+  // Of the commits asked about, those this machine has.
+  repeated string have = 2;
+}
+
+message ReadContinueBundleRequest {
+  string continue_id = 1;
+  // Commits the other machine has (CheckContinueResponse.have).
+  repeated string have = 2;
+}
+
+// ContinueChunk is one piece of a session on its way: its header first, the
+// git bundle's bytes, then its events.
+message ContinueChunk {
+  oneof kind {
+    ContinueHeader header = 1;
+    bytes bundle = 2;
+    ContinueEvents events = 3;
+  }
+}
+
+message ContinueHeader {
+  string continue_id = 1;
+  // The session as it stands on its machine.
+  aide.session.v1.Session session = 2;
+  string from_machine_id = 3;
+  string from_machine_name = 4;
+  // Where it worked there, which does not exist on the other machine.
+  string from_worktree = 5;
+  // Set by the owner's device: the project and the name of the machine it
+  // goes to.
+  string project_id = 6;
+  string to_machine_name = 7;
+  // The git bundle: its size, SHA-256 (hex) and the ref it holds.
+  uint64 bundle_size = 8;
+  string bundle_sha256 = 9;
+  string ref = 10;
+  // The snapshot: the worktree's HEAD, a commit of its index on it, and one
+  // of its files (untracked ones too, not ignored ones) on that.
+  string head = 11;
+  string index = 12;
+  string worktree = 13;
+  // What the session's diff is against.
+  string base = 14;
+  repeated ContinueTurn turns = 15;
+  // How many events follow.
+  uint64 events = 16;
+  int32 question_timeout = 17;
+}
+
+message ContinueTurn {
+  uint32 turn = 1;
+  string commit = 2;
+}
+
+message ContinueEvents {
+  repeated aide.session.v1.SessionEvent events = 1;
+}
+
+message ReceiveContinueResponse {
+  aide.session.v1.Session session = 1;
+}
+
+message FinishContinueRequest {
+  string continue_id = 1;
+  string session_id = 2;
+  // Where it went on.
+  string to_session_id = 3;
+  string to_machine_id = 4;
+}
+
+message FinishContinueResponse {
+  aide.session.v1.Session session = 1;
+}
+
+message AbortContinueRequest {
+  string continue_id = 1;
+}
+
+message AbortContinueResponse {
+  // The other machine had already made the session (the move only lacks its
+  // finish): this one.
+  string session_id = 1;
 }

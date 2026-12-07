@@ -2149,9 +2149,15 @@ type Session struct {
 	// Effective ACP scoped auto-allow setting: "" (off), "once" or "session" (工单 #210).
 	AcpAutoAllow string `protobuf:"bytes,34,opt,name=acp_auto_allow,json=acpAutoAllow,proto3" json:"acp_auto_allow,omitempty"`
 	// Prompt cache warmth, countdown and keepalive accounting (工单 #214).
-	CacheStatus   *SessionCacheStatus `protobuf:"bytes,35,opt,name=cache_status,json=cacheStatus,proto3" json:"cache_status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CacheStatus *SessionCacheStatus `protobuf:"bytes,35,opt,name=cache_status,json=cacheStatus,proto3" json:"cache_status,omitempty"`
+	// Continue On (工单 #250): the session it went on from on another
+	// machine, and the one it went on as (it is archived then).
+	ContinuedFromSessionId string `protobuf:"bytes,36,opt,name=continued_from_session_id,json=continuedFromSessionId,proto3" json:"continued_from_session_id,omitempty"`
+	ContinuedFromMachineId string `protobuf:"bytes,37,opt,name=continued_from_machine_id,json=continuedFromMachineId,proto3" json:"continued_from_machine_id,omitempty"`
+	ContinuedToSessionId   string `protobuf:"bytes,38,opt,name=continued_to_session_id,json=continuedToSessionId,proto3" json:"continued_to_session_id,omitempty"`
+	ContinuedToMachineId   string `protobuf:"bytes,39,opt,name=continued_to_machine_id,json=continuedToMachineId,proto3" json:"continued_to_machine_id,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -2385,6 +2391,34 @@ func (x *Session) GetCacheStatus() *SessionCacheStatus {
 		return x.CacheStatus
 	}
 	return nil
+}
+
+func (x *Session) GetContinuedFromSessionId() string {
+	if x != nil {
+		return x.ContinuedFromSessionId
+	}
+	return ""
+}
+
+func (x *Session) GetContinuedFromMachineId() string {
+	if x != nil {
+		return x.ContinuedFromMachineId
+	}
+	return ""
+}
+
+func (x *Session) GetContinuedToSessionId() string {
+	if x != nil {
+		return x.ContinuedToSessionId
+	}
+	return ""
+}
+
+func (x *Session) GetContinuedToMachineId() string {
+	if x != nil {
+		return x.ContinuedToMachineId
+	}
+	return ""
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by
@@ -8518,7 +8552,8 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"resolution\x12\x0e\n" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x121\n" +
 	"\aanswers\x18\x04 \x03(\v2\x17.aide.session.v1.AnswerR\aanswers\x12,\n" +
-	"\x12client_message_ids\x18\x05 \x03(\tR\x10clientMessageIds\"\xf2\b\n" +
+	"\x12client_message_ids\x18\x05 \x03(\tR\x10clientMessageIds\"\xd6\n" +
+	"\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
@@ -8558,7 +8593,11 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"forkNative\x125\n" +
 	"\x17rescued_from_session_id\x18! \x01(\tR\x14rescuedFromSessionId\x12$\n" +
 	"\x0eacp_auto_allow\x18\" \x01(\tR\facpAutoAllow\x12F\n" +
-	"\fcache_status\x18# \x01(\v2#.aide.session.v1.SessionCacheStatusR\vcacheStatusJ\x04\b\x05\x10\x06R\x06preset\"o\n" +
+	"\fcache_status\x18# \x01(\v2#.aide.session.v1.SessionCacheStatusR\vcacheStatus\x129\n" +
+	"\x19continued_from_session_id\x18$ \x01(\tR\x16continuedFromSessionId\x129\n" +
+	"\x19continued_from_machine_id\x18% \x01(\tR\x16continuedFromMachineId\x125\n" +
+	"\x17continued_to_session_id\x18& \x01(\tR\x14continuedToSessionId\x125\n" +
+	"\x17continued_to_machine_id\x18' \x01(\tR\x14continuedToMachineIdJ\x04\b\x05\x10\x06R\x06preset\"o\n" +
 	"\vSessionSeen\x12\x14\n" +
 	"\x05turns\x18\x01 \x01(\rR\x05turns\x12\x1f\n" +
 	"\vquestion_id\x18\x02 \x01(\tR\n" +

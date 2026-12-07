@@ -934,6 +934,10 @@ export class Session {
   rescuedFromSessionId: string = "";
   acpAutoAllow: string = "";
   cacheStatus: SessionCacheStatus | null = null;
+  continuedFromSessionId: string = "";
+  continuedFromMachineId: string = "";
+  continuedToSessionId: string = "";
+  continuedToMachineId: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -971,6 +975,10 @@ export class Session {
     if (!(this.acpAutoAllow === "")) w.bytes(34, utf8(this.acpAutoAllow), true);
     const f35 = this.cacheStatus;
     if (f35 !== null) w.message(35, f35.encode());
+    if (!(this.continuedFromSessionId === "")) w.bytes(36, utf8(this.continuedFromSessionId), true);
+    if (!(this.continuedFromMachineId === "")) w.bytes(37, utf8(this.continuedFromMachineId), true);
+    if (!(this.continuedToSessionId === "")) w.bytes(38, utf8(this.continuedToSessionId), true);
+    if (!(this.continuedToMachineId === "")) w.bytes(39, utf8(this.continuedToMachineId), true);
     return w.finish();
   }
 
@@ -1122,6 +1130,26 @@ export class Session {
         case 35:
           if (r.wire === WIRE_BYTES) {
             m.cacheStatus = SessionCacheStatus.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 36:
+          if (r.wire === WIRE_BYTES) {
+            m.continuedFromSessionId = r.string();
+          } else r.skip();
+          break;
+        case 37:
+          if (r.wire === WIRE_BYTES) {
+            m.continuedFromMachineId = r.string();
+          } else r.skip();
+          break;
+        case 38:
+          if (r.wire === WIRE_BYTES) {
+            m.continuedToSessionId = r.string();
+          } else r.skip();
+          break;
+        case 39:
+          if (r.wire === WIRE_BYTES) {
+            m.continuedToMachineId = r.string();
           } else r.skip();
           break;
         default:

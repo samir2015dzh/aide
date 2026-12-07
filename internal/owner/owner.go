@@ -273,6 +273,7 @@ func (o *Owner) Run(ctx context.Context) {
 		}
 	}
 	go o.namePending(ctx)
+	go o.settleContinues(ctx)
 	o.stayConnected(ctx)
 	o.mu.Lock()
 	o.stopped = true

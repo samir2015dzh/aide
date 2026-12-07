@@ -210,6 +210,24 @@ const (
 	// MachineAdminServiceUpdateMachineProcedure is the fully-qualified name of the
 	// MachineAdminService's UpdateMachine RPC.
 	MachineAdminServiceUpdateMachineProcedure = "/aide.machine.v1.MachineAdminService/UpdateMachine"
+	// MachineAdminServicePrepareContinueProcedure is the fully-qualified name of the
+	// MachineAdminService's PrepareContinue RPC.
+	MachineAdminServicePrepareContinueProcedure = "/aide.machine.v1.MachineAdminService/PrepareContinue"
+	// MachineAdminServiceCheckContinueProcedure is the fully-qualified name of the
+	// MachineAdminService's CheckContinue RPC.
+	MachineAdminServiceCheckContinueProcedure = "/aide.machine.v1.MachineAdminService/CheckContinue"
+	// MachineAdminServiceReadContinueBundleProcedure is the fully-qualified name of the
+	// MachineAdminService's ReadContinueBundle RPC.
+	MachineAdminServiceReadContinueBundleProcedure = "/aide.machine.v1.MachineAdminService/ReadContinueBundle"
+	// MachineAdminServiceReceiveContinueProcedure is the fully-qualified name of the
+	// MachineAdminService's ReceiveContinue RPC.
+	MachineAdminServiceReceiveContinueProcedure = "/aide.machine.v1.MachineAdminService/ReceiveContinue"
+	// MachineAdminServiceFinishContinueProcedure is the fully-qualified name of the
+	// MachineAdminService's FinishContinue RPC.
+	MachineAdminServiceFinishContinueProcedure = "/aide.machine.v1.MachineAdminService/FinishContinue"
+	// MachineAdminServiceAbortContinueProcedure is the fully-qualified name of the
+	// MachineAdminService's AbortContinue RPC.
+	MachineAdminServiceAbortContinueProcedure = "/aide.machine.v1.MachineAdminService/AbortContinue"
 )
 
 // MachineServiceClient is a client for the aide.machine.v1.MachineService service.
@@ -830,6 +848,21 @@ type MachineAdminServiceClient interface {
 	// from the owner's device over its connection through the relay. With
 	// sessions running it waits for them to end, unless now.
 	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error)
+	// Continue On (工单 #250, docs/continue-on.md): a session moves to
+	// another of the owner's machines, the owner's device carrying it between
+	// them through the relay, the machines never in touch. On the session's
+	// machine: PrepareContinue checks it can move (check_only) or freezes it
+	// and snapshots its worktree; ReadContinueBundle streams the snapshot and
+	// its events; FinishContinue archives it once the other machine has it;
+	// AbortContinue unfreezes it. On the other: CheckContinue finds the same
+	// project and the agent; ReceiveContinue takes the stream and makes the
+	// session; AbortContinue says whether it did.
+	PrepareContinue(context.Context, *v1.PrepareContinueRequest) (*v1.PrepareContinueResponse, error)
+	CheckContinue(context.Context, *v1.CheckContinueRequest) (*v1.CheckContinueResponse, error)
+	ReadContinueBundle(context.Context, *v1.ReadContinueBundleRequest) (*connect.ServerStreamForClient[v1.ContinueChunk], error)
+	ReceiveContinue(context.Context) (*connect.ClientStreamForClientSimple[v1.ContinueChunk, v1.ReceiveContinueResponse], error)
+	FinishContinue(context.Context, *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error)
+	AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error)
 }
 
 // NewMachineAdminServiceClient constructs a client for the aide.machine.v1.MachineAdminService
@@ -1138,6 +1171,42 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("UpdateMachine")),
 			connect.WithClientOptions(opts...),
 		),
+		prepareContinue: connect.NewClient[v1.PrepareContinueRequest, v1.PrepareContinueResponse](
+			httpClient,
+			baseURL+MachineAdminServicePrepareContinueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("PrepareContinue")),
+			connect.WithClientOptions(opts...),
+		),
+		checkContinue: connect.NewClient[v1.CheckContinueRequest, v1.CheckContinueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceCheckContinueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("CheckContinue")),
+			connect.WithClientOptions(opts...),
+		),
+		readContinueBundle: connect.NewClient[v1.ReadContinueBundleRequest, v1.ContinueChunk](
+			httpClient,
+			baseURL+MachineAdminServiceReadContinueBundleProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ReadContinueBundle")),
+			connect.WithClientOptions(opts...),
+		),
+		receiveContinue: connect.NewClient[v1.ContinueChunk, v1.ReceiveContinueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceReceiveContinueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ReceiveContinue")),
+			connect.WithClientOptions(opts...),
+		),
+		finishContinue: connect.NewClient[v1.FinishContinueRequest, v1.FinishContinueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceFinishContinueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("FinishContinue")),
+			connect.WithClientOptions(opts...),
+		),
+		abortContinue: connect.NewClient[v1.AbortContinueRequest, v1.AbortContinueResponse](
+			httpClient,
+			baseURL+MachineAdminServiceAbortContinueProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("AbortContinue")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1192,6 +1261,12 @@ type machineAdminServiceClient struct {
 	installACPRegistryAgent   *connect.Client[v1.InstallACPRegistryAgentRequest, v1.InstallACPRegistryAgentResponse]
 	updateAgent               *connect.Client[v1.UpdateAgentRequest, v1.UpdateAgentResponse]
 	updateMachine             *connect.Client[v1.UpdateMachineRequest, v1.UpdateMachineResponse]
+	prepareContinue           *connect.Client[v1.PrepareContinueRequest, v1.PrepareContinueResponse]
+	checkContinue             *connect.Client[v1.CheckContinueRequest, v1.CheckContinueResponse]
+	readContinueBundle        *connect.Client[v1.ReadContinueBundleRequest, v1.ContinueChunk]
+	receiveContinue           *connect.Client[v1.ContinueChunk, v1.ReceiveContinueResponse]
+	finishContinue            *connect.Client[v1.FinishContinueRequest, v1.FinishContinueResponse]
+	abortContinue             *connect.Client[v1.AbortContinueRequest, v1.AbortContinueResponse]
 }
 
 // ListRooms calls aide.machine.v1.MachineAdminService.ListRooms.
@@ -1635,6 +1710,52 @@ func (c *machineAdminServiceClient) UpdateMachine(ctx context.Context, req *v1.U
 	return nil, err
 }
 
+// PrepareContinue calls aide.machine.v1.MachineAdminService.PrepareContinue.
+func (c *machineAdminServiceClient) PrepareContinue(ctx context.Context, req *v1.PrepareContinueRequest) (*v1.PrepareContinueResponse, error) {
+	response, err := c.prepareContinue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CheckContinue calls aide.machine.v1.MachineAdminService.CheckContinue.
+func (c *machineAdminServiceClient) CheckContinue(ctx context.Context, req *v1.CheckContinueRequest) (*v1.CheckContinueResponse, error) {
+	response, err := c.checkContinue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ReadContinueBundle calls aide.machine.v1.MachineAdminService.ReadContinueBundle.
+func (c *machineAdminServiceClient) ReadContinueBundle(ctx context.Context, req *v1.ReadContinueBundleRequest) (*connect.ServerStreamForClient[v1.ContinueChunk], error) {
+	return c.readContinueBundle.CallServerStream(ctx, connect.NewRequest(req))
+}
+
+// ReceiveContinue calls aide.machine.v1.MachineAdminService.ReceiveContinue.
+func (c *machineAdminServiceClient) ReceiveContinue(ctx context.Context) (*connect.ClientStreamForClientSimple[v1.ContinueChunk, v1.ReceiveContinueResponse], error) {
+	return c.receiveContinue.CallClientStreamSimple(ctx)
+}
+
+// FinishContinue calls aide.machine.v1.MachineAdminService.FinishContinue.
+func (c *machineAdminServiceClient) FinishContinue(ctx context.Context, req *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error) {
+	response, err := c.finishContinue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AbortContinue calls aide.machine.v1.MachineAdminService.AbortContinue.
+func (c *machineAdminServiceClient) AbortContinue(ctx context.Context, req *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error) {
+	response, err := c.abortContinue.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MachineAdminServiceHandler is an implementation of the aide.machine.v1.MachineAdminService
 // service.
 type MachineAdminServiceHandler interface {
@@ -1818,6 +1939,21 @@ type MachineAdminServiceHandler interface {
 	// from the owner's device over its connection through the relay. With
 	// sessions running it waits for them to end, unless now.
 	UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error)
+	// Continue On (工单 #250, docs/continue-on.md): a session moves to
+	// another of the owner's machines, the owner's device carrying it between
+	// them through the relay, the machines never in touch. On the session's
+	// machine: PrepareContinue checks it can move (check_only) or freezes it
+	// and snapshots its worktree; ReadContinueBundle streams the snapshot and
+	// its events; FinishContinue archives it once the other machine has it;
+	// AbortContinue unfreezes it. On the other: CheckContinue finds the same
+	// project and the agent; ReceiveContinue takes the stream and makes the
+	// session; AbortContinue says whether it did.
+	PrepareContinue(context.Context, *v1.PrepareContinueRequest) (*v1.PrepareContinueResponse, error)
+	CheckContinue(context.Context, *v1.CheckContinueRequest) (*v1.CheckContinueResponse, error)
+	ReadContinueBundle(context.Context, *v1.ReadContinueBundleRequest, *connect.ServerStream[v1.ContinueChunk]) error
+	ReceiveContinue(context.Context, *connect.ClientStream[v1.ContinueChunk]) (*v1.ReceiveContinueResponse, error)
+	FinishContinue(context.Context, *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error)
+	AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error)
 }
 
 // NewMachineAdminServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -2122,6 +2258,42 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("UpdateMachine")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServicePrepareContinueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServicePrepareContinueProcedure,
+		svc.PrepareContinue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("PrepareContinue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceCheckContinueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceCheckContinueProcedure,
+		svc.CheckContinue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("CheckContinue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceReadContinueBundleHandler := connect.NewServerStreamHandlerSimple(
+		MachineAdminServiceReadContinueBundleProcedure,
+		svc.ReadContinueBundle,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ReadContinueBundle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceReceiveContinueHandler := connect.NewClientStreamHandlerSimple(
+		MachineAdminServiceReceiveContinueProcedure,
+		svc.ReceiveContinue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ReceiveContinue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceFinishContinueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceFinishContinueProcedure,
+		svc.FinishContinue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("FinishContinue")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceAbortContinueHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceAbortContinueProcedure,
+		svc.AbortContinue,
+		connect.WithSchema(machineAdminServiceMethods.ByName("AbortContinue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.machine.v1.MachineAdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MachineAdminServiceListRoomsProcedure:
@@ -2222,6 +2394,18 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceUpdateAgentHandler.ServeHTTP(w, r)
 		case MachineAdminServiceUpdateMachineProcedure:
 			machineAdminServiceUpdateMachineHandler.ServeHTTP(w, r)
+		case MachineAdminServicePrepareContinueProcedure:
+			machineAdminServicePrepareContinueHandler.ServeHTTP(w, r)
+		case MachineAdminServiceCheckContinueProcedure:
+			machineAdminServiceCheckContinueHandler.ServeHTTP(w, r)
+		case MachineAdminServiceReadContinueBundleProcedure:
+			machineAdminServiceReadContinueBundleHandler.ServeHTTP(w, r)
+		case MachineAdminServiceReceiveContinueProcedure:
+			machineAdminServiceReceiveContinueHandler.ServeHTTP(w, r)
+		case MachineAdminServiceFinishContinueProcedure:
+			machineAdminServiceFinishContinueHandler.ServeHTTP(w, r)
+		case MachineAdminServiceAbortContinueProcedure:
+			machineAdminServiceAbortContinueHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2425,4 +2609,28 @@ func (UnimplementedMachineAdminServiceHandler) UpdateAgent(context.Context, *v1.
 
 func (UnimplementedMachineAdminServiceHandler) UpdateMachine(context.Context, *v1.UpdateMachineRequest) (*v1.UpdateMachineResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.UpdateMachine is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) PrepareContinue(context.Context, *v1.PrepareContinueRequest) (*v1.PrepareContinueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.PrepareContinue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) CheckContinue(context.Context, *v1.CheckContinueRequest) (*v1.CheckContinueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.CheckContinue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ReadContinueBundle(context.Context, *v1.ReadContinueBundleRequest, *connect.ServerStream[v1.ContinueChunk]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ReadContinueBundle is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ReceiveContinue(context.Context, *connect.ClientStream[v1.ContinueChunk]) (*v1.ReceiveContinueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ReceiveContinue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) FinishContinue(context.Context, *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.FinishContinue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.AbortContinue is not implemented"))
 }
