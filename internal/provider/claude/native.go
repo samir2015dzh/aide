@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -284,24 +285,101 @@ var harnessText = regexp.MustCompile(`^\s*<(command-name|command-message|local-c
 // readTranscript is the conversation in a transcript: the owner's
 // prompts, Claude's replies, tool calls and results; not a subagent's
 // side conversation, nor what Claude Code adds itself.
+//
+// What was read of a transcript is kept (工单 #246, as claude-agent-acp
+// 0.114–0.115's _session/read keeps a cursor): a read of it unchanged
+// since — the same file, size and time — parses nothing again, and one
+// that only grew parses what was added, Claude Code only appending to its
+// transcripts. A file replaced, cut, or changed before its end is read
+// whole again.
 func readTranscript(path string) ([]*sessionv1.SessionEvent, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	transcripts.Lock()
+	defer transcripts.Unlock()
+	c := transcripts.m[path]
+	if c == nil || !c.continues(f, fi) {
+		c = &transcriptRead{}
+	}
+	if c.size != fi.Size() || !c.mod.Equal(fi.ModTime()) {
+		if err := c.readOn(f, fi); err != nil {
+			delete(transcripts.m, path)
+			return nil, err
+		}
+	}
+	if len(transcripts.m) >= maxTranscripts && transcripts.m[path] == nil {
+		for k := range transcripts.m { // one out, any: a bound, not an order
+			delete(transcripts.m, k)
+			break
+		}
+	}
+	transcripts.m[path] = c
+	return append(slices.Clone(c.evs), c.tail...), nil
+}
+
+// maxTranscripts bounds the transcripts whose reads are kept.
+const maxTranscripts = 32
+
+var transcripts = struct {
+	sync.Mutex
+	m map[string]*transcriptRead
+}{m: map[string]*transcriptRead{}}
+
+// transcriptRead is what was read of a transcript: its whole lines (up to
+// off, the lines numbered to line) and what they show; the last line when
+// it had no newline yet, shown but read again next time.
+type transcriptRead struct {
+	fi        os.FileInfo
+	size      int64
+	mod       time.Time
+	off       int64
+	line      uint64
+	end       []byte // the bytes just before off, to tell an append from a rewrite
+	evs, tail []*sessionv1.SessionEvent
+}
+
+// continues: f is the file read before, with what was read still there.
+func (c *transcriptRead) continues(f *os.File, fi os.FileInfo) bool {
+	if c.fi == nil || !os.SameFile(c.fi, fi) || fi.Size() < c.off {
+		return false
+	}
+	b := make([]byte, len(c.end))
+	_, err := f.ReadAt(b, c.off-int64(len(b)))
+	return err == nil && bytes.Equal(b, c.end)
+}
+
+// readOn reads f on from off to its end.
+func (c *transcriptRead) readOn(f *os.File, fi os.FileInfo) error {
+	if _, err := f.Seek(c.off, io.SeekStart); err != nil {
+		return err
+	}
 	rd := bufio.NewReaderSize(f, 1<<20)
-	var out []*sessionv1.SessionEvent
-	for n := uint64(1); ; n++ {
+	c.tail = nil
+	for {
 		line, err := rd.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) > 0 {
-			out = append(out, lineEvents(n, line)...)
+		if len(line) > 0 && line[len(line)-1] == '\n' {
+			c.line++
+			c.off += int64(len(line))
+			if len(bytes.TrimSpace(line)) > 0 {
+				c.evs = append(c.evs, lineEvents(c.line, line)...)
+			}
+			c.end = append(c.end[:0], line[max(0, len(line)-64):]...)
+		} else if len(bytes.TrimSpace(line)) > 0 { // not ended yet
+			c.tail = lineEvents(c.line+1, line)
 		}
 		if errors.Is(err, io.EOF) {
-			return out, nil
+			c.fi, c.size, c.mod = fi, fi.Size(), fi.ModTime()
+			return nil
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
 }
