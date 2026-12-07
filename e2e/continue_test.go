@@ -300,3 +300,48 @@ func TestContinueOnRelayLost(t *testing.T) {
 		}
 	}
 }
+
+// continueOnWorld is continueon.spec.ts's (工单 #250): two more Macs of the
+// owner's, machines only, with Gemini CLI as this one has it: work-mac with
+// a clone of demo, where a session of this Mac can go on, and lab-mac
+// without it, which can't take it. 迁移我, the owner's own session in demo,
+// ran two turns and has a change not committed.
+func continueOnWorld(t *testing.T, f desktopFixture) {
+	w := f.owner
+	ctx := context.Background()
+	home, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"AIDE_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"), "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")}
+	work, _ := w.otherMac("work-mac", env)
+	workID := w.logInMachineOnly(work, home, "work-mac").LocalMachineId
+	clone := filepath.Join(w.tmp, "work-demo")
+	if out, err := exec.Command("git", "clone", "-q", w.repo, clone).CombinedOutput(); err != nil {
+		t.Fatalf("clone: %v %s", err, out)
+	}
+	if _, err := work.AddProject(ctx, &localv1.AddProjectRequest{MachineId: workID, ProjectId: "demo", Path: clone}); err != nil {
+		t.Fatal(err)
+	}
+	lab, _ := w.otherMac("lab-mac", env)
+	w.logInMachineOnly(lab, home, "lab-mac")
+
+	started, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: home.LocalMachineId, Session: &sessionv1.StartSessionRequest{
+		ProjectId: "demo", Agent: "gemini", Title: "迁移我", Prompt: "write one.txt first\nsay 一"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := started.Session.SessionId
+	eventually(t, 60*time.Second, "迁移我's first turn", func() bool {
+		s := appSession(t, w, id)
+		return s != nil && s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.Progress.GetTurnCount() == 1
+	})
+	appTurn(t, w, id, "write two.txt second\nsay 二")
+	os.WriteFile(filepath.Join(w.worktree(id), "notes.txt"), []byte("not committed\n"), 0o644)
+	ownerOpened(t, w, id)
+	eventually(t, 60*time.Second, "work-mac and lab-mac online with demo's Gemini there", func() bool {
+		res, err := w.app.client.ListContinueTargets(ctx, &localv1.ListContinueTargetsRequest{SessionId: id})
+		return err == nil && len(res.Targets) == 2 && res.Targets[1].Available && res.Targets[0].Code == "continue_no_project"
+	})
+	f.Sessions["迁移我"] = id
+}

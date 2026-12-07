@@ -11,6 +11,7 @@ import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
 import { BulkActions } from "./BulkActions";
+import { continuable, pickMachine } from "./ContinueOn";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { Icon } from "./icons";
@@ -403,7 +404,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
       onKeyDown={(e) => !renaming && e.key === "Enter" && store.current.select(s.sessionId)}
       onContextMenu={(e) => {
         e.preventDefault();
-        sessionMenu(store.current, s);
+        sessionMenu(store.current, s, { x: e.clientX, y: e.clientY });
       }}
     >
       <span className="slogo"><AgentLogo agent={s.agent} size={16} /></span>
@@ -439,12 +440,13 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
 });
 
 /** The session's context menu (native): open, rename, archive, copy its id, delete; the overview's cards have it too (工单 #165). */
-export async function sessionMenu(st: Store, s: Session) {
+export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: number }) {
   const archived = s.status === SessionStatus.ARCHIVED;
   const id = await window.aide?.popupMenu([
     { id: "open", label: i18n.t("common:sessionMenu.open") },
     { separator: true },
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
+    ...(continuable(st, s) ? [{ id: "continue", label: i18n.t("common:continueOn.menuItem") + "…" }] : []),
     { id: archived ? "unarchive" : "archive", label: i18n.t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive"), enabled: archived || isArchivable(s) },
     { separator: true },
     { id: "copy", label: i18n.t("common:sessionMenu.copyId") },
@@ -464,6 +466,8 @@ export async function sessionMenu(st: Store, s: Session) {
       return confirmDelete(st, s);
     case "copy":
       return navigator.clipboard.writeText(s.sessionId);
+    case "continue":
+      return pickMachine(s, at ?? { x: innerWidth / 2 - 120, y: innerHeight / 3 });
   }
 }
 
@@ -477,8 +481,13 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: -9999, top: at.y });
   const archived = s.status === SessionStatus.ARCHIVED;
-  const items: ({ id: string; label: string; run: () => void; disabled?: boolean; danger?: boolean } | null)[] = [
+  const items: ({ id: string; label: string; run: (el: HTMLElement) => void; disabled?: boolean; danger?: boolean; sub?: boolean } | null)[] = [
     { id: "rename", label: t("sessionMenu.rename"), run: () => store.current.set({ renaming: s.sessionId }) },
+    // Continue On (工单 #250): the machines, in a menu beside this one.
+    ...(continuable(store.current, s) ? [{ id: "continue", label: t("continueOn.menuItem"), sub: true, run: (el: HTMLElement) => {
+      const r = el.closest(".vmenu")!.getBoundingClientRect();
+      pickMachine(s, { x: r.right + 2, y: el.getBoundingClientRect().top - 6, key: at.key });
+    } }] : []),
     archived
       ? { id: "unarchive", label: t("sessionMenu.unarchive"), run: () => unarchive(store.current, s) }
       : { id: "archive", label: t("sessionMenu.archive"), run: () => archive(store.current, s), disabled: !isArchivable(s) },
@@ -509,6 +518,9 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
     if (go !== undefined) {
       e.preventDefault();
       all[go]?.focus();
+    } else if (e.key === "ArrowRight" && (document.activeElement as HTMLElement)?.getAttribute("aria-haspopup")) {
+      e.preventDefault();
+      (document.activeElement as HTMLElement).click();
     } else if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       onClose();
@@ -524,10 +536,16 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
             role="menuitem"
             tabIndex={-1}
             disabled={it.disabled}
+            aria-haspopup={it.sub ? "menu" : undefined}
             onMouseMove={(e) => e.currentTarget.focus()}
-            onClick={() => (onClose(), it.run())}
+            onClick={(e) => {
+              const el = e.currentTarget;
+              it.run(el);
+              onClose();
+            }}
           >
             {it.label}
+            {it.sub && <Icon name="chevR" className="sm val" />}
           </button>
         ) : (
           <div key={i} className="msep" role="separator" />

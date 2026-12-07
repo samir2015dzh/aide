@@ -273,6 +273,9 @@ esac
 				}
 				machineUpdateWorld(t, f)
 			}
+			if name == "continueon" { // work-mac where 迁移我 can go on, lab-mac without its project (工单 #250)
+				continueOnWorld(t, f)
+			}
 			if name == "rosterdelete" || name == "batchj-botsettings" || name == "personalconvs" { // Muse, a personal agent that logged in once and isn't connected (工单 #82, #97, #202)
 				f.owner.loginAgent([]string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}, "Muse", nil)
 			}

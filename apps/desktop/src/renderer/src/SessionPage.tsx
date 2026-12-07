@@ -8,6 +8,7 @@ import { local } from "./api";
 import { useLeaving } from "./components";
 import { Icon } from "./icons";
 import { MachineTag } from "./MachineTag";
+import { continuable, pickMachine } from "./ContinueOn";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
 import { errorText, useStore } from "./store";
@@ -94,6 +95,21 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           {t("page.changes")}
           {files > 0 && <span className="chg-tb-n">{files}</span>}
         </button>
+        {/* Continue On (工单 #250): the machines it can go on on, in a menu under the button. */}
+        {continuable(st, s) && (
+          <button
+            className="tb"
+            title={t("page.continueOn")}
+            aria-label={t("page.continueOn")}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0 });
+            }}
+          >
+            <Icon name="devices" />
+          </button>
+        )}
         {/* The session's settings, in a menu (工单 #90): open only when asked for. */}
         <button
           className={`tb ${settings ? "on" : ""}`}

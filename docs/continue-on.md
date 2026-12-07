@@ -49,3 +49,9 @@ Said before anything is frozen, with a reason the apps show:
 ## 6. Interfaces
 
 `MachineAdminService`: `PrepareContinue`, `CheckContinue`, `ReadContinueBundle` (server stream), `ReceiveContinue` (client stream), `FinishContinue`, `AbortContinue`, owner only. `LocalService`: `ListContinueTargets` (the machines, and why not where not) and `ContinueSessionOn` (a stream of stages: `waiting`, `preparing`, `sending` with bytes, `restoring`, `finishing`, `done` with the new session). `Session`: `continued_from_session_id`, `continued_from_machine_id`, `continued_to_session_id`, `continued_to_machine_id`.
+
+## 7. In the apps
+
+- **Desktop:** a session's ⋯ menu in the list ("Continue on ›", the machines in a menu beside it), its context menu, and its page's toolbar. Each machine says whether it can take the session, and why not, greyed (offline, out of reach, or the reason of §5); a note says when the move waits for the turn. Once chosen, a line over the conversation follows the stages (the bytes sent while sending), with Cancel while it can still be undone, "Interrupt and move now" while it waits for the turn (asked first: it interrupts the turn, and the move goes on), and, failed, the reason with Try again. Moved, the first session's page says where it went on, with Open; the new one says where it came from.
+- **Android:** the session page's ⋯ menu, "Continue on…": the machines in a sheet, the same way; the same line over the conversation.
+- Not offered with one machine, for an archived session, or one already moved; the CLI and iOS have no entry yet.
