@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/samir2015dzh/aide/internal/memguard"
 	"github.com/samir2015dzh/aide/internal/spawn"
 	"github.com/samir2015dzh/aide/pkg/metrics"
 	"io"
@@ -45,9 +46,10 @@ type Proc struct {
 	groupMu  sync.Mutex
 	released bool
 
-	tree      *tracked      // descendants, wherever they moved
-	linesDone chan struct{} // Lines reached the end of stdout
-	lastOut   atomic.Int64  // unix nanos of the last stdout line
+	tree      *tracked        // descendants, wherever they moved
+	guard     *memguard.Group // its memory limit (工单 #249); nil: none
+	linesDone chan struct{}   // Lines reached the end of stdout
+	lastOut   atomic.Int64    // unix nanos of the last stdout line
 	scanMu    sync.Mutex
 	scanErr   error // why Lines stopped early (overrides the exit error)
 }
@@ -87,20 +89,27 @@ func startProc(bin string, args []string, dir string, env []string) (*Proc, erro
 		return nil, err
 	}
 	cmd.Stdout = outW
-	p := &Proc{stdin: stdin, stdout: outR, stderr: newRing(64 << 10), done: make(chan struct{}), linesDone: make(chan struct{})}
+	p := &Proc{stdin: stdin, stdout: outR, stderr: newRing(64 << 10), done: make(chan struct{}), linesDone: make(chan struct{}), guard: memguard.New()}
 	cmd.Stderr = p.stderr
 	cmd.WaitDelay = drainGrace // bounds the stderr copy
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
+		p.guard.End()
 		outR.Close()
 		outW.Close()
 		return nil, err
 	}
 	outW.Close()
+	// Into its memory group before it starts anything (工单 #249).
+	if err := p.guard.Add(cmd.Process.Pid); err != nil {
+		p.guard.End()
+		p.guard = nil
+	}
 	if err := joinGroup(cmd); err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
 		releaseGroup(cmd.Process.Pid)
+		p.guard.End()
 		outR.Close()
 		return nil, err
 	}
@@ -230,6 +239,9 @@ func (p *Proc) wait(wait func() error) {
 		err = p.scanErr
 	}
 	p.scanMu.Unlock()
+	if gerr := p.guard.End(); gerr != nil { // the memory guard stopped it (工单 #249)
+		err = gerr
+	}
 	if err != nil {
 		if tail := strings.TrimSpace(p.stderr.String()); tail != "" {
 			err = fmt.Errorf("%w: %s", err, lastLines(tail, 5))

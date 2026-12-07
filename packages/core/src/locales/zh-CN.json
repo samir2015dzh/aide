@@ -53,7 +53,8 @@
     "startFailed": "无法启动 Agent",
     "baseRefUnavailable": "找不到基准引用",
     "other": "失败",
-    "missingCredentials": "未配置密钥"
+    "missingCredentials": "未配置密钥",
+    "memoryLimit": "内存超过上限"
   },
   "advice": {
     "auth": "请在该机器上以同一系统用户运行一次对应的 CLI 完成登录。",
@@ -70,7 +71,8 @@
     "missingCredentials_provider": "在 {{agent}} 的模型设置里填好 {{provider}} 的密钥。",
     "details": "详情里有原文。",
     "settingsInvalid": "{{agent}} 跳过了那台机器上一个无效的设置文件（详情里写着是哪个文件），其中的权限规则、沙箱和钩子都不会生效，所以它拒绝启动会话。在那台机器上修好这个文件，再发一条消息即可。",
-    "authAntigravity": "Antigravity ACP 服务在那台机器上没登录（反重力应用里的登录不会带给它）。点机器页或连接页里的「登录 Antigravity」，在浏览器里用 Google 账号授权，再发一条消息即可继续。"
+    "authAntigravity": "Antigravity ACP 服务在那台机器上没登录（反重力应用里的登录不会带给它）。点机器页或连接页里的「登录 Antigravity」，在浏览器里用 Google 账号授权，再发一条消息即可继续。",
+    "memoryLimit": "它和它运行的程序在那台机器上用的内存超过了每个 Agent 的上限，Aide 的内存护栏只停下了它，机器和其他任务照常运行。如果反复出现，让它少占些内存，比如减少并行任务。"
   },
   "headline": {
     "auth": "{{agent}} 未登录",
@@ -96,7 +98,8 @@
     "rateLimit_provider": "{{agent}} 被 {{provider}} 限流了",
     "quota_provider": "{{agent}} 在 {{provider}} 的额度已用完",
     "providerError_provider": "{{agent}} 用的 {{provider}} 服务出错",
-    "settingsInvalid": "{{agent}} 的设置文件有误，没有启动"
+    "settingsInvalid": "{{agent}} 的设置文件有误，没有启动",
+    "memoryLimit": "{{agent}} 用的内存超过上限，被内存护栏停下了"
   },
   "notice": {
     "startedBody": "{{grant}} 发起 · {{project}} · {{agent}}",

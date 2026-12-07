@@ -243,6 +243,9 @@ func Supervised(dataDir string) bool {
 // ReloadOldJob is for launchd, which keeps a job as it loaded it.
 func ReloadOldJob(dataDir string) (bool, error) { return false, nil }
 
+// DelegateMemory is for systemd (the agents' memory guard is Linux's).
+func DelegateMemory(dataDir string) (bool, error) { return false, nil }
+
 // InstalledFor reports whether the installed service runs the machine in
 // dataDir.
 func InstalledFor(dataDir string) bool {

@@ -53,7 +53,8 @@
     "startFailed": "Can’t start agent",
     "baseRefUnavailable": "Base ref not found",
     "other": "Failed",
-    "missingCredentials": "No API key"
+    "missingCredentials": "No API key",
+    "memoryLimit": "Memory limit reached"
   },
   "advice": {
     "auth": "Run the matching CLI once on that machine as the same user to sign in.",
@@ -70,7 +71,8 @@
     "missingCredentials_provider": "Add the {{provider}} API key in {{agent}}’s model settings.",
     "details": "The original message is in Details.",
     "settingsInvalid": "{{agent}} skipped an invalid settings file on that machine (Details name it), so its permission rules, sandbox and hooks wouldn’t apply, and it refused to start. Fix that file on that machine, then send a message again.",
-    "authAntigravity": "The Antigravity ACP server isn’t signed in on that machine (the Antigravity app’s sign-in doesn’t carry over). Click Sign In to Antigravity on the machine’s page or the Connect page, allow it with your Google account in the browser, then send a message to go on."
+    "authAntigravity": "The Antigravity ACP server isn’t signed in on that machine (the Antigravity app’s sign-in doesn’t carry over). Click Sign In to Antigravity on the machine’s page or the Connect page, allow it with your Google account in the browser, then send a message to go on.",
+    "memoryLimit": "On that machine, the agent and the programs it ran used more memory than each agent may, so Aide’s memory guard stopped it alone; the machine and your other tasks kept running. If it happens again, ask it to use less memory, for example fewer parallel jobs."
   },
   "headline": {
     "auth": "{{agent}} isn’t signed in",
@@ -96,7 +98,8 @@
     "rateLimit_provider": "{{agent}} was rate limited by {{provider}}",
     "quota_provider": "{{agent}} is out of {{provider}} quota",
     "providerError_provider": "{{agent}}’s {{provider}} service failed",
-    "settingsInvalid": "{{agent}} didn’t start: a settings file is invalid"
+    "settingsInvalid": "{{agent}} didn’t start: a settings file is invalid",
+    "memoryLimit": "{{agent}} went over its memory limit and was stopped"
   },
   "notice": {
     "startedBody": "Started by {{grant}} · {{project}} · {{agent}}",

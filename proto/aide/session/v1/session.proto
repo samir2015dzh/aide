@@ -308,6 +308,11 @@ enum FailureKind {
   // permission rules, sandbox and hooks would not apply); the message names
   // the file. Fixed on that machine, the next message starts it.
   FAILURE_KIND_SETTINGS_INVALID = 20;
+  // The agent, with the programs it ran, went over its memory limit on
+  // that machine, and the machine's memory guard stopped it alone, so the
+  // machine and its other sessions keep running (工单 #249, Linux). The
+  // next message starts it again; the worktree is kept.
+  FAILURE_KIND_MEMORY_LIMIT = 21;
 }
 
 message Failure {

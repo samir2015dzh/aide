@@ -121,6 +121,39 @@ password (or marked secret) is kept apart, in `keys/agent-secrets.json`:
 sealed with DPAPI for this Windows user on Windows; elsewhere readable by
 this user only, as the machine's own key in the same folder is.
 
+### Memory guard (Linux)
+
+On Linux each coding agent aided starts runs, with every program it starts
+(builds, tests, servers), in a cgroup v2 group of its own with a memory
+limit (`internal/memguard`, 工单 #249). One agent that runs away is stopped
+alone: the kernel ends that group, and the machine, aided and the other
+sessions go on. The session says so: its turn ends with the failure
+`memory_limit` (the apps: "… went over its memory limit and was stopped",
+「… 用的内存超过上限，被内存护栏停下了」), or, stopped between turns, an
+error in the session. The next message starts the agent again; the
+worktree is kept. aided's log has `agent memory guard stopped an agent`.
+
+| Each agent's group | Value | Why |
+|---|---|---|
+| `memory.max` | half of the memory aided may use: the machine's (`MemTotal`), or a lower `memory.max` of a group above aided's | one runaway leaves the other half to the system and the other sessions; an agent with a build or tests rarely needs more |
+| `memory.high` | 90% of `memory.max` | the kernel reclaims and slows the agent before the limit, so a passing peak need not end it |
+| `memory.swap.max` | as `memory.max` | at most as much swap again (Docker's `--memory` default), so a runaway cannot fill the swap and slow everything else down; absent without swap accounting |
+| `memory.oom.group` | 1 | at the limit the whole group goes, the agent with its programs: no half-dead agent |
+
+`AIDE_AGENT_MEMORY_MAX_MB` in aided's environment sets the limit
+(`memory.high` 90% of it); `0` turns the guard off.
+
+It needs aided's cgroup delegated to it: the service's unit has
+`Delegate=memory` (an older unit gets it as aided starts, and the guard is
+on from the service's next start), and systemd 251 or later, which marks a
+delegated group so. aided moves its own processes to a group `aided`
+inside its own, hands the memory controller to the agents' groups
+`agent-<pid>-<n>` beside it, and reads each group's `memory.events`
+(`oom_kill`) once its agent has exited. Where that cannot be (no cgroup
+v2, `aided run` by hand outside a delegated group, systemd before 251),
+the log says `agent memory guard off` once, with why, and agents start as
+before. Its start says `agent memory guard on` with the limits.
+
 ## Removing Aide
 
 On Linux and macOS, as the user Aide was installed for (after a root

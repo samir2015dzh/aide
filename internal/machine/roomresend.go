@@ -243,6 +243,7 @@ func turnFailureWords(f *sessionv1.Failure) string {
 		sessionv1.FailureKind_FAILURE_KIND_START_FAILED:         "Agent 没能启动",
 		sessionv1.FailureKind_FAILURE_KIND_BASE_REF_UNAVAILABLE: "找不到要基于的代码版本",
 		sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED:          "被打断了，没有回答",
+		sessionv1.FailureKind_FAILURE_KIND_MEMORY_LIMIT:         "内存超过上限，被内存护栏停下了",
 	}
 	w := words[f.GetKind()]
 	if w == "" {

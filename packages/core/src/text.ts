@@ -122,13 +122,15 @@ export function failureTitle(k: FailureKind): string {
       return t("failure.baseRefUnavailable");
     case FailureKind.MISSING_CREDENTIALS:
       return t("failure.missingCredentials");
+    case FailureKind.MEMORY_LIMIT:
+      return t("failure.memoryLimit");
     default:
       return t("failure.other");
   }
 }
 
 type Headline = "auth" | "quota" | "rateLimit" | "providerError" | "network" | "contextOverflow" | "modelUnavailable" | "invalidRequest" | "refused" |
-  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "settingsInvalid" | "other";
+  "limitReached" | "resumeRejected" | "agentCrashed" | "stalled" | "timeout" | "startFailed" | "baseRefUnavailable" | "missingCredentials" | "settingsInvalid" | "memoryLimit" | "other";
 
 const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.AUTH]: "auth",
@@ -149,6 +151,7 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.BASE_REF_UNAVAILABLE]: "baseRefUnavailable",
   [FailureKind.MISSING_CREDENTIALS]: "missingCredentials",
   [FailureKind.SETTINGS_INVALID]: "settingsInvalid",
+  [FailureKind.MEMORY_LIMIT]: "memoryLimit",
 };
 
 /**
@@ -198,6 +201,8 @@ export function failureAdvice(f: Failure, agent = "", id = ""): string {
       return t("advice.startFailed");
     case FailureKind.SETTINGS_INVALID:
       return t("advice.settingsInvalid", { agent });
+    case FailureKind.MEMORY_LIMIT:
+      return t("advice.memoryLimit");
     case FailureKind.BASE_REF_UNAVAILABLE:
       return `${f.message} ${t("advice.baseRefUnavailable")}`;
     default:

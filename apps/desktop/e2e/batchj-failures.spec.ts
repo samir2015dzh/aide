@@ -63,6 +63,26 @@ test("a failure that can't be told apart says so, and that the original is under
   await app.close();
 });
 
+// 工单 #249: an agent the machine's memory guard stopped is said as such, with what that means — not "quit
+// unexpectedly" — the machine's words under 详情. (DSH reports it in its turn's error here, as an ACP agent's request
+// does when the guard stops its process.)
+const guard =
+  "the memory guard stopped the agent: it and the programs it ran went over 4096 MB, the limit for each agent on this machine";
+
+test("an agent the memory guard stopped is said in words: it alone, the machine and other tasks went on", async () => {
+  const { app, page } = await launch();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await failOnDSH(page, guard);
+  const card = page.getByRole("alert");
+  await expect(card.locator(".qf-title")).toHaveText("DSH 用的内存超过上限，被内存护栏停下了");
+  await expect(card).toContainText("Aide 的内存护栏只停下了它，机器和其他任务照常运行");
+  await expect(card).not.toContainText("4096 MB");
+  await snap(page, "batch249-memory-guard");
+  await card.getByRole("button", { name: /详情/ }).click();
+  await expect(card.locator(".qf-raw")).toContainText(guard);
+  await app.close();
+});
+
 // 工单 #139 P12: a failure a later turn went past stays as one quiet line that says what happened in words — not
 // "第 1 轮出错：失败 ›" with the reason only once opened — DSH's own message under 详情.
 test("an earlier turn's failure says what happened in its line, the agent's words under 详情", async () => {
