@@ -470,8 +470,8 @@ func (o *Owner) relay(ctx context.Context) (*peer.Client, error) {
 		if c == kept {
 			return c, nil
 		}
-		go o.fetchMCP()
-		go o.refreshCards()
+		go o.fetchMCPOn(c)
+		go o.refreshCardsOn(c)
 		go func() { // admitted: not removed (with admission pipelined, only once the relay said so)
 			actx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
@@ -602,12 +602,12 @@ func (o *Owner) reconnect() {
 	}()
 }
 
-// fetchMCP learns the relay's MCP address, which it tells only the owner's
-// devices (for Status).
-func (o *Owner) fetchMCP() {
+// fetchMCPOn learns the relay's MCP address over the connection c that just
+// opened, without redialing if c has already dropped (工单 #253).
+func (o *Owner) fetchMCPOn(c *peer.Client) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	ctl, _, err := o.control(ctx)
+	ctl, err := o.controlOn(c)
 	if err != nil {
 		return
 	}
@@ -632,6 +632,14 @@ func mcpAnswer(res *relayv1.GetMCPResponse, err error) (url string, older, ok bo
 		return "", true, true
 	}
 	return "", false, false
+}
+
+func (o *Owner) controlOn(c *peer.Client) (relayv1connect.OwnerControlServiceClient, error) {
+	hc, err := c.ControlNoDial()
+	if err != nil {
+		return nil, err
+	}
+	return relayv1connect.NewOwnerControlServiceClient(hc, "http://relay", transport.ClientNoCompression), nil
 }
 
 func (o *Owner) control(ctx context.Context) (relayv1connect.OwnerControlServiceClient, *peer.Client, error) {

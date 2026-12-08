@@ -332,6 +332,25 @@ func (c *Client) ControlContext(ctx context.Context) (*transport.H2Client, error
 	return conn.Control()
 }
 
+// ControlNoDial returns a control HTTP client on the current open relay
+// connection only, returning net.ErrClosed instead of redialing if it has
+// already dropped (工单 #253).
+func (c *Client) ControlNoDial() (*transport.H2Client, error) {
+	if hc := c.controlByLink(); hc != nil {
+		return hc, nil
+	}
+	conn := c.conn.Load()
+	if conn == nil {
+		return nil, net.ErrClosed
+	}
+	select {
+	case <-conn.Done():
+		return nil, net.ErrClosed
+	default:
+	}
+	return conn.Control()
+}
+
 // Linked says whether the client reaches the relay through Dialer.Link
 // (false once the link failed, or without one).
 func (c *Client) Linked() bool {

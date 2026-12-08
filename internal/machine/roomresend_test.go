@@ -22,16 +22,18 @@ const (
 )
 
 // resendHarness: a machine whose personal agents' inboxes fail while down
-// says so, each send counted by inbox.
+// says so, each wake send counted by inbox (async FYI copies tracked separately
+// so tests asserting wake/resend counts never race with tellOthers, 工单 #253).
 type resendHarness struct {
 	n    *Machine
 	mu   sync.Mutex
 	down map[string]bool
 	sent map[string]int
+	fyi  map[string]int
 }
 
 func newResendHarness(t *testing.T, agents ...string) *resendHarness {
-	h := &resendHarness{n: newHarness(t, Limits{}).n, down: map[string]bool{}, sent: map[string]int{}}
+	h := &resendHarness{n: newHarness(t, Limits{}).n, down: map[string]bool{}, sent: map[string]int{}, fyi: map[string]int{}}
 	h.n.mu.Lock()
 	for _, a := range agents {
 		h.n.grants = append(h.n.grants, &identityv1.Grant{GrantId: "g_" + a, ClientId: a, ClientLabel: "Agent " + a, MachineIds: []string{"*"}})
@@ -42,6 +44,10 @@ func newResendHarness(t *testing.T, agents ...string) *resendHarness {
 		defer h.mu.Unlock()
 		if h.down[m.To.Inbox] {
 			return fmt.Errorf("%s has no inbox yet: %w", m.To.Inbox, errNoInbox)
+		}
+		if m.Fyi {
+			h.fyi[m.To.Inbox]++
+			return nil
 		}
 		h.sent[m.To.Inbox]++
 		return nil
