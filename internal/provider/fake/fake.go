@@ -117,7 +117,9 @@ func (Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Se
 	}
 	s := &session{spec: spec, ref: ref, events: make(chan provider.Event, 64), done: make(chan struct{}), inbox: make(chan provider.Input, 4), interrupt: make(chan struct{}, 1)}
 	s.events <- provider.Event{Kind: provider.EventRef, Ref: ref}
-	s.inbox <- provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}
+	if !spec.Standby {
+		s.inbox <- provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}
+	}
 	go s.run(ctx)
 	return s, nil
 }

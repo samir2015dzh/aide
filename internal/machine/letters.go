@@ -128,6 +128,21 @@ func (n *Machine) deliverLetter(ctx context.Context, p *Principal, m *inboxv1.Me
 	creator := false
 	if r, err := n.st.Session(m.To.Session); err == nil && r != nil {
 		creator = r.CreatedBy == p.ClientID
+		if strings.HasPrefix(m.GetFrom().GetInbox(), "c_") {
+			fromKey := "c:" + m.GetFrom().GetInbox()
+			if m.GetFrom().GetSession() != "" {
+				fromKey += "/" + m.GetFrom().GetSession()
+			}
+			toKey := "m:" + n.machineID + "/" + r.Agent
+			if !n.botDirectionAllowed(fromKey, toKey) {
+				n.mu.Lock()
+				delete(n.lettersSeen, m.MessageId)
+				n.mu.Unlock()
+				return nil, "", cerrReason(connect.CodePermissionDenied, "direction_disabled",
+					map[string]string{"from": fromKey, "to": toKey},
+					"direction disabled by owner: %s -> %s", fromKey, toKey)
+			}
+		}
 	}
 	unsee := func() {
 		n.mu.Lock()

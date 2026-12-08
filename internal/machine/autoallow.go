@@ -43,10 +43,32 @@ type sessionMeta struct {
 	ContinuedFromMachineID string `json:"continued_from_machine_id,omitempty"`
 	ContinuedToSessionID   string `json:"continued_to_session_id,omitempty"`
 	ContinuedToMachineID   string `json:"continued_to_machine_id,omitempty"`
+	// Cross-engine handoff (工单 #266).
+	HandedOffFromSessionID string `json:"handed_off_from_session_id,omitempty"`
+	HandedOffFromAgent     string `json:"handed_off_from_agent,omitempty"`
+	HandedOffToSessionID   string `json:"handed_off_to_session_id,omitempty"`
+	HandedOffToAgent       string `json:"handed_off_to_agent,omitempty"`
+	// Saved Agent recipe metadata & runtime overrides (工单 #267).
+	SavedAgentID string               `json:"saved_agent_id,omitempty"`
+	SystemPrompt string               `json:"system_prompt,omitempty"`
+	Skills       []string             `json:"skills,omitempty"`
+	MCPServers   []provider.MCPServer `json:"mcp_servers,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
-	return m == (sessionMeta{})
+	if len(m.Skills) > 0 || len(m.MCPServers) > 0 {
+		return false
+	}
+	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&
+		m.RescuedFromSessionID == "" && m.AcpAutoAllow == "" && !m.AutoWarmup &&
+		m.LastCacheAt.IsZero() && m.PrevContextTokens == 0 && m.PrevModel == "" &&
+		m.LastDropCause == "" && m.LastDropWastedTokens == 0 && m.WarmupCount == 0 &&
+		m.WarmupInputTokens == 0 && m.WarmupOutputTokens == 0 && m.AutoWarmupsThisTurn == 0 &&
+		!m.ColdMissTripped && m.TurnEpoch == 0 && m.ContinuedFromSessionID == "" &&
+		m.ContinuedFromMachineID == "" && m.ContinuedToSessionID == "" && m.ContinuedToMachineID == "" &&
+		m.HandedOffFromSessionID == "" && m.HandedOffFromAgent == "" &&
+		m.HandedOffToSessionID == "" && m.HandedOffToAgent == "" &&
+		m.SavedAgentID == "" && m.SystemPrompt == ""
 }
 
 func (s *Sessions) loadSessionMeta(id string) sessionMeta {

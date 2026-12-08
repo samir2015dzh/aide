@@ -182,6 +182,13 @@ func (m *messageService) Contacts(ctx context.Context, _ *relayv1.ContactsReques
 	} else if ok {
 		res.Boundary = &relayv1.Boundary{Policy: b.Card, DeviceCert: b.DeviceCert}
 	}
+	if bs := m.s.botDirectionStore(); bs != nil {
+		if bd, ok, err := bs.BotDirections(t.ownerID); err != nil {
+			return nil, err
+		} else if ok {
+			res.BotDirections = &relayv1.BotDirections{Policy: bd.Card, DeviceCert: bd.DeviceCert}
+		}
+	}
 	listed := map[string]bool{}
 	for _, c := range contacts {
 		listed[contactInbox(c)] = true
@@ -628,6 +635,8 @@ type memoryMessages struct {
 	cards map[string]map[string]StoredCard
 	// boundaries: the owner's information boundary, by owner.
 	boundaries map[string]StoredCard
+	// botDirs: the owner's bot-to-bot directional permission policy, by owner (工单 #257).
+	botDirs map[string]StoredCard
 }
 
 type memMessage struct {

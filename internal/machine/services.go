@@ -73,7 +73,7 @@ func (s *sessionService) StreamEvents(ctx context.Context, req *sessionv1.Stream
 }
 
 func (s *sessionService) SendMessage(ctx context.Context, req *sessionv1.SendMessageRequest) (*sessionv1.SendMessageResponse, error) {
-	sess, err := s.n.sessions.SendWithID(ctx, principalFrom(ctx), req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq)
+	sess, err := s.n.sessions.SendWithRequest(ctx, principalFrom(ctx), req)
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +165,29 @@ func (s *sessionService) SetSessionAutoWarmup(ctx context.Context, req *sessionv
 
 func (s *sessionService) GetSessionStats(ctx context.Context, req *sessionv1.GetSessionStatsRequest) (*sessionv1.AntigravitySessionStats, error) {
 	return s.n.sessions.SessionStats(ctx, principalFrom(ctx), req.GetSessionId())
+}
+
+func (s *sessionService) RestartSession(ctx context.Context, req *sessionv1.RestartSessionRequest) (*sessionv1.RestartSessionResponse, error) {
+	return s.n.sessions.Restart(ctx, principalFrom(ctx), req.GetSessionId())
+}
+
+func (s *sessionService) HandoffSession(ctx context.Context, req *sessionv1.HandoffSessionRequest) (*sessionv1.HandoffSessionResponse, error) {
+	return s.n.sessions.Handoff(ctx, principalFrom(ctx), req)
+}
+
+func (s *sessionService) ListAgentTodos(ctx context.Context, req *sessionv1.ListAgentTodosRequest) (*sessionv1.ListAgentTodosResponse, error) {
+	return s.n.sessions.ListAgentTodos(principalFrom(ctx), req)
+}
+
+func (s *sessionService) UpsertAgentTodo(ctx context.Context, req *sessionv1.UpsertAgentTodoRequest) (*sessionv1.UpsertAgentTodoResponse, error) {
+	return s.n.sessions.UpsertAgentTodo(principalFrom(ctx), req)
+}
+
+func (s *sessionService) DeleteAgentTodo(ctx context.Context, req *sessionv1.DeleteAgentTodoRequest) (*sessionv1.DeleteAgentTodoResponse, error) {
+	if err := s.n.sessions.DeleteAgentTodo(principalFrom(ctx), req.GetTodoId()); err != nil {
+		return nil, err
+	}
+	return &sessionv1.DeleteAgentTodoResponse{}, nil
 }
 
 type machineService struct{ n *Machine }
@@ -755,3 +778,81 @@ func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 	}
 	return st
 }
+
+func (s *adminService) PauseRoom(ctx context.Context, req *machinev1.PauseRoomRequest) (*machinev1.Room, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.PauseRoom(ctx, req.GetRoomId())
+}
+
+func (s *adminService) ResumeRoom(ctx context.Context, req *machinev1.ResumeRoomRequest) (*machinev1.Room, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.ResumeRoom(ctx, req.GetRoomId())
+}
+
+func (s *adminService) RevealIndependentRound(ctx context.Context, req *machinev1.RevealIndependentRoundRequest) (*machinev1.Room, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.RevealIndependentRound(ctx, req.GetRoomId())
+}
+
+func (s *adminService) GetQuotaRecoveryPolicy(ctx context.Context, req *machinev1.GetQuotaRecoveryPolicyRequest) (*machinev1.GetQuotaRecoveryPolicyResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.GetQuotaRecoveryPolicy(req)
+}
+
+func (s *adminService) SetQuotaRecoveryPolicy(ctx context.Context, req *machinev1.SetQuotaRecoveryPolicyRequest) (*machinev1.SetQuotaRecoveryPolicyResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.SetQuotaRecoveryPolicy(req)
+}
+
+func (s *adminService) ListAccountSwitchLog(ctx context.Context, req *machinev1.ListAccountSwitchLogRequest) (*machinev1.ListAccountSwitchLogResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.ListAccountSwitchLog(req)
+}
+
+func (s *adminService) TriggerQuotaRecovery(ctx context.Context, req *machinev1.TriggerQuotaRecoveryRequest) (*machinev1.TriggerQuotaRecoveryResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.TriggerQuotaRecovery(ctx, principalFrom(ctx), req)
+}
+
+func (s *adminService) ListCLISessions(ctx context.Context, req *machinev1.ListCLISessionsRequest) (*machinev1.ListCLISessionsResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.ListCLISessions(req)
+}
+
+func (s *adminService) ImportCLISession(ctx context.Context, req *machinev1.ImportCLISessionRequest) (*machinev1.ImportCLISessionResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.ImportCLISession(ctx, principalFrom(ctx), req)
+}
+
+func (s *adminService) ListMachineResources(ctx context.Context, _ *machinev1.ListMachineResourcesRequest) (*machinev1.ListMachineResourcesResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.ListMachineResources(), nil
+}
+
+func (s *adminService) RunMiniAssistant(ctx context.Context, req *machinev1.RunMiniAssistantRequest) (*machinev1.RunMiniAssistantResponse, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return nil, err
+	}
+	return s.n.RunMiniAssistant(ctx, req)
+}
+

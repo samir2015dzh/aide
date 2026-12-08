@@ -503,7 +503,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		"request": map[string]any{"subtype": "initialize",
 			"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": nil, "hookCallbackIds": []string{"gate"}}}}}}
 	err = s.write(init)
-	if err == nil {
+	if err == nil && !spec.Standby {
 		err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
 	}
 	if !stop() { // ctx ended: the process is being stopped

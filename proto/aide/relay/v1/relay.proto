@@ -458,6 +458,12 @@ service OwnerControlService {
   rpc DeletePersona(DeletePersonaRequest) returns (DeletePersonaResponse);
   // Records the session a contact talks in now.
   rpc BindPersonaSession(BindPersonaSessionRequest) returns (BindPersonaSessionResponse);
+  // Bot-to-bot directional permission policy (工单 #257). Default is open (allow all);
+  // disabled lists only pairs the owner turned off.
+  rpc GetBotDirections(GetBotDirectionsRequest) returns (GetBotDirectionsResponse);
+  rpc PublishBotDirections(PublishBotDirectionsRequest) returns (PublishBotDirectionsResponse);
+  // Delivery status for message ids on the post office, for the owner's comms ledger (工单 #257).
+  rpc MessageStatus(MessageStatusRequest) returns (MessageStatusResponse);
 }
 
 message ListPersonasRequest {}
@@ -921,7 +927,27 @@ message ContactsResponse {
   // The owner's information boundary, as last published; unset when there
   // is none (docs/agent-messages.md §15.5).
   Boundary boundary = 5;
+  // The owner's bot-to-bot directional permission policy (工单 #257).
+  // Unset means default allow-all.
+  BotDirections bot_directions = 6;
 }
+
+message BotDirections {
+  aide.identity.v1.Signed policy = 1;
+  aide.identity.v1.Signed device_cert = 2;
+}
+
+message GetBotDirectionsRequest {}
+
+message GetBotDirectionsResponse {
+  BotDirections bot_directions = 1;
+}
+
+message PublishBotDirectionsRequest {
+  BotDirections bot_directions = 1;
+}
+
+message PublishBotDirectionsResponse {}
 
 message Presence {
   // A client id (c_…) or a machine id (m_…).

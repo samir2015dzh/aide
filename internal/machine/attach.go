@@ -52,6 +52,8 @@ type message struct {
 	// clientIDs: the SendMessageRequest.client_message_id of each send in
 	// it, echoed on what the session records of it (工单 #115).
 	clientIDs []string
+	// forwarded: cross-machine/cross-session forwarding provenance (工单 #263).
+	forwarded *sessionv1.ForwardedInfo
 }
 
 func (m message) input() provider.Input {
@@ -72,7 +74,8 @@ func (m message) join(o message) message {
 	}
 	j := message{text: m.text + "\n\n" + o.text, files: append(append([]*sessionv1.AttachmentInfo{}, m.files...), o.files...), by: m.by, conv: m.conv, byName: m.byName,
 		quiet: m.quiet && o.quiet, answer: m.answerText() + "\n\n" + o.answerText(),
-		clientIDs: append(append([]string(nil), m.clientIDs...), o.clientIDs...)}
+		clientIDs: append(append([]string(nil), m.clientIDs...), o.clientIDs...),
+		forwarded: m.forwarded}
 	if m.quiet != o.quiet || m.events != nil || o.events != nil {
 		j.events = append(m.userEvents(), o.userEvents()...)
 	}
@@ -94,7 +97,7 @@ func (m message) userEvents() []*sessionv1.SessionEvent {
 	if m.quiet {
 		return nil
 	}
-	return []*sessionv1.SessionEvent{{Kind: &sessionv1.SessionEvent_UserMessage{UserMessage: &sessionv1.UserMessage{Text: m.text, Attachments: m.files, From: m.by, FromName: m.byName, ClientMessageIds: m.clientIDs}}}}
+	return []*sessionv1.SessionEvent{{Kind: &sessionv1.SessionEvent_UserMessage{UserMessage: &sessionv1.UserMessage{Text: m.text, Attachments: m.files, From: m.by, FromName: m.byName, ClientMessageIds: m.clientIDs, Forwarded: m.forwarded}}}}
 }
 
 // checkAttachments validates a message's files before anything is saved.

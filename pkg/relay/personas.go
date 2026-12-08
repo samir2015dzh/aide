@@ -55,10 +55,16 @@ func (o *ownerControl) ListPersonas(ctx context.Context, _ *relayv1.ListPersonas
 	return &relayv1.ListPersonasResponse{Personas: list}, nil
 }
 
-// presetsOf is what a contact's sessions start with: a change to it
-// forgets the contact's session.
-func presetsOf(p *identityv1.Persona) [6]string {
-	return [6]string{p.MachineId, p.ProjectId, p.Agent, p.Model, p.Effort, p.Mode}
+// presetsOf is what a contact's / saved agent's sessions start with: a change
+// to it forgets the contact's bound session so the updated recipe takes effect
+// immediately on the next session (工单 #267).
+func presetsOf(p *identityv1.Persona) string {
+	return strings.Join([]string{
+		p.MachineId, p.ProjectId, p.Agent, p.Model, p.Effort, p.Mode,
+		p.RolePrompt, p.DefaultWorkspace,
+		strings.Join(p.Skills, "\x1f"),
+		strings.Join(p.McpServers, "\x1f"),
+	}, "\x1e")
 }
 
 func (o *ownerControl) SavePersona(ctx context.Context, req *relayv1.SavePersonaRequest) (*relayv1.SavePersonaResponse, error) {

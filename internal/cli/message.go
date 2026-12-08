@@ -711,6 +711,13 @@ func (a *app) contactRecs(ctx context.Context, ms relayv1connect.MessageServiceC
 		return nil, fmt.Errorf("verifying owner's information boundary: %w", err)
 	}
 	a.boundary = b
+	if bd := res.GetBotDirections(); bd != nil && bd.GetPolicy() != nil {
+		if pol, verr := a.trust.VerifyBotDirections(bd.Policy, bd.DeviceCert); verr == nil {
+			a.botDirs = pol
+		}
+	} else {
+		a.botDirs = nil
+	}
 	woken := map[string][]string{}
 	for _, w := range res.Woken {
 		woken[w.Inbox] = w.Names
@@ -1039,6 +1046,25 @@ A managed workspace's coordinator answers a session's request with --workspace-r
 			}
 			if err := a.boundaryCheck(m.Subject, m.Text, kind); err != nil {
 				return err
+			}
+			fromKey := "c:" + m.GetFrom().GetInbox()
+			if m.GetFrom().GetSession() != "" {
+				fromKey += "/" + m.GetFrom().GetSession()
+			}
+			toKey := ""
+			if strings.HasPrefix(t.inbox, "c_") {
+				toKey = "c:" + t.inbox
+				if t.session != "" {
+					toKey += "/" + t.session
+				}
+			}
+			if toKey != "" && !identity.IsBotDirectionAllowed(a.botDirs, fromKey, toKey) {
+				return &exitError{
+					code: exitUsage,
+					kind: "direction_disabled",
+					err:  fmt.Errorf("refused: direction %s -> %s is turned off by the owner", fromKey, toKey),
+					hint: "re-enable this bot direction in Aide Bot Comms permissions",
+				}
 			}
 			signed, err := identity.Sign(m, a.key)
 			if err != nil {

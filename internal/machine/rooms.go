@@ -493,8 +493,21 @@ func (n *Machine) CreateRoom(req *machinev1.CreateRoomRequest) (*machinev1.Room,
 		charter, roomID = c, c.RoomId
 	}
 	now := timestamppb.Now()
-	r := &machinev1.Room{RoomId: roomID, Name: name, HostMachineId: n.machineID, CreatedAt: now, UpdatedAt: now, Mode: req.Mode,
-		MaxRounds: roundsOf(req.MaxRounds), Charter: req.Charter, CharterDeviceCert: req.CharterDeviceCert}
+	r := &machinev1.Room{
+		RoomId:            roomID,
+		Name:              name,
+		HostMachineId:     n.machineID,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+		Mode:              req.Mode,
+		MaxRounds:         roundsOf(req.MaxRounds),
+		Charter:           req.Charter,
+		CharterDeviceCert: req.CharterDeviceCert,
+		DefaultSpeaker:    req.DefaultSpeaker,
+		SpeakerOrder:      slices.Clone(req.SpeakerOrder),
+		ParentRoomId:      req.ParentRoomId,
+		TopicTitle:        cmpOr(strings.TrimSpace(req.TopicTitle), name),
+	}
 	seen := map[string]bool{}
 	for _, m := range req.Members {
 		if seen[m.BotKey] {
@@ -508,7 +521,7 @@ func (n *Machine) CreateRoom(req *machinev1.CreateRoomRequest) (*machinev1.Room,
 			if gn == "" {
 				return nil, reason.New(connect.CodeNotFound, "room_no_grant", fmt.Sprintf("no agent %s here: its grant has not reached this machine", id))
 			}
-			r.Members = append(r.Members, &machinev1.RoomMember{BotKey: m.BotKey, Address: id, Name: cmpOr(m.Name, gn)})
+			r.Members = append(r.Members, &machinev1.RoomMember{BotKey: m.BotKey, Address: id, Name: cmpOr(m.Name, gn), SavedAgentId: m.SavedAgentId})
 		case strings.HasPrefix(m.BotKey, "m:"):
 			machineID, agent, ok := strings.Cut(strings.TrimPrefix(m.BotKey, "m:"), "/")
 			if !ok || agent == "" || m.ProjectId == "" {
@@ -519,14 +532,14 @@ func (n *Machine) CreateRoom(req *machinev1.CreateRoomRequest) (*machinev1.Room,
 			}) {
 				return nil, reason.New(connect.CodePermissionDenied, "room_not_in_charter", fmt.Sprintf("%s in %s is not in the room's charter", agent, m.ProjectId), "agent", agent, "project", m.ProjectId)
 			}
-			r.Members = append(r.Members, &machinev1.RoomMember{BotKey: m.BotKey, Name: cmpOr(m.Name, agent), Agent: agent, ProjectId: m.ProjectId, MachineId: machineID})
+			r.Members = append(r.Members, &machinev1.RoomMember{BotKey: m.BotKey, Name: cmpOr(m.Name, agent), Agent: agent, ProjectId: m.ProjectId, MachineId: machineID, SavedAgentId: m.SavedAgentId})
 		default:
 			return nil, cerr(connect.CodeInvalidArgument, "unknown member %q", m.BotKey)
 		}
 	}
 	// A 1:1 room with a single personal bot is a direct conversation (wakes the
 	// bot without requiring @mention, with fresh empty context — 工单 #123).
-	if len(r.Members) == 1 && r.Members[0].Address != "" {
+	if len(r.Members) == 1 && r.Members[0].Address != "" && r.ParentRoomId == "" {
 		r.Direct = true
 	}
 	b := n.roomBook()
@@ -587,11 +600,14 @@ func (n *Machine) UpdateRoom(req *machinev1.UpdateRoomRequest) (*machinev1.Room,
 			n.audit.Log(AuditRecord{Kind: "room.archive", Subject: "owner", Session: st.room.RoomId, Decision: "allow"})
 		}
 	}
-	if req.Name == nil && req.Mode == nil && req.MaxRounds == nil {
+	if req.Name == nil && req.Mode == nil && req.MaxRounds == nil && req.DefaultSpeaker == nil && !req.SetSpeakerOrder {
 		return roomView(st), b.save(st)
 	}
 	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 		st.room.Name = strings.TrimSpace(*req.Name)
+		if st.room.ParentRoomId != "" {
+			st.room.TopicTitle = st.room.Name
+		}
 	}
 	if req.Mode != nil {
 		if !st.room.Direct || *req.Mode == machinev1.RoomMode_ROOM_MODE_MANUAL || *req.Mode == machinev1.RoomMode_ROOM_MODE_LIGHT || *req.Mode == machinev1.RoomMode_ROOM_MODE_UNSPECIFIED {
@@ -600,6 +616,12 @@ func (n *Machine) UpdateRoom(req *machinev1.UpdateRoomRequest) (*machinev1.Room,
 	}
 	if req.MaxRounds != nil {
 		st.room.MaxRounds = roundsOf(*req.MaxRounds)
+	}
+	if req.DefaultSpeaker != nil {
+		st.room.DefaultSpeaker = strings.TrimSpace(*req.DefaultSpeaker)
+	}
+	if req.SetSpeakerOrder {
+		st.room.SpeakerOrder = slices.Clone(req.SpeakerOrder)
 	}
 	st.room.UpdatedAt = timestamppb.Now()
 	return roomView(st), b.save(st)
@@ -721,15 +743,8 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 	}
 	// The owner's word: the room goes on, from round 0, a chain of its own; archived, it is back (工单 #202).
 	r.Round, r.TraceId, r.Run, r.Archived = 0, newID("tr_"), machinev1.RoomRun_ROOM_RUN_UNSPECIFIED, false
-	var wakes []wake
-	for _, mem := range r.Members {
-		// Light chat naming nobody is for everyone in the room: each answers in a word (工单 #123), else no one would hear it.
-		if r.Direct || slices.Contains(msg.Mentions, mem.BotKey) || (r.Mode == machinev1.RoomMode_ROOM_MODE_ROUNDTABLE && len(msg.Mentions) == 0 && mem == r.Members[0]) ||
-			(light && len(msg.Mentions) == 0) {
-			wakes = append(wakes, wake{mem: proto.Clone(mem).(*machinev1.RoomMember), text: text, light: light})
-		}
-	}
-	before := lastMsgs(st.msgs)
+	wakes := selectWakesForMode(r, msg, text, light)
+	before := lastMsgs(visibleRoomMsgs(st.msgs))
 	// In the room before anyone is woken: an answer that comes back at once finds what it answers.
 	wakes = pending(msg, wakes)
 	st.msgs = append(st.msgs, msg)
@@ -744,7 +759,7 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 	b.mu.Unlock()
 
 	got := n.wakeAll(ctx, room, wakes, before)
-	if !light {
+	if !light && room.Mode != machinev1.RoomMode_ROOM_MODE_INDEPENDENT {
 		n.tellOthers(room, wakes, "", text)
 	}
 
@@ -754,6 +769,9 @@ func (n *Machine) PostRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 		return proto.Clone(msg).(*machinev1.RoomMessage), nil
 	}
 	settle(msg, got)
+	if room.Mode == machinev1.RoomMode_ROOM_MODE_INDEPENDENT && msg.BlindRoundId != "" && blindRoundSettledLocked(st, msg.BlindRoundId) {
+		revealBlindRoundLocked(st, msg.BlindRoundId, false)
+	}
 	n.settleRun(st)
 	if err := b.save(st); err != nil {
 		return nil, err
@@ -874,9 +892,10 @@ func memberOf(r *machinev1.Room, key string) *machinev1.RoomMember {
 // who a round table hands on to when no member is named (工单 #159). Nil
 // when there is none.
 func nextInTurn(r *machinev1.Room, key string, not ...string) *machinev1.RoomMember {
-	i := slices.IndexFunc(r.Members, func(m *machinev1.RoomMember) bool { return m.BotKey == key })
-	for j := 1; j <= len(r.Members); j++ {
-		if m := r.Members[(i+j)%len(r.Members)]; m.BotKey != key && !slices.Contains(not, m.BotKey) {
+	ord := orderedMembers(r)
+	i := slices.IndexFunc(ord, func(m *machinev1.RoomMember) bool { return m.BotKey == key })
+	for j := 1; j <= len(ord); j++ {
+		if m := ord[(i+j)%len(ord)]; m.BotKey != key && !slices.Contains(not, m.BotKey) {
 			return m
 		}
 	}
@@ -885,7 +904,9 @@ func nextInTurn(r *machinev1.Room, key string, not ...string) *machinev1.RoomMem
 
 // settleRun works out whether the room waits on a member (b.mu held).
 func (n *Machine) settleRun(st *roomState) {
-	if st.room.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_OWNER || st.room.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_LIMIT {
+	if st.room.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_OWNER ||
+		st.room.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_LIMIT ||
+		st.room.Run == machinev1.RoomRun_ROOM_RUN_PAUSED {
 		return
 	}
 	// Since the owner last spoke: a wake not answered yet.
@@ -1575,11 +1596,14 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 		b.mu.Unlock()
 		return true
 	}
-	answered, skipped, wrapping := "", false, false
+	answered, skipped, wrapping, blindRoundID := "", false, false, ""
 	for _, x := range st.msgs {
 		for _, d := range x.Deliveries {
 			if d.BotKey == botKey && d.CopyId != "" && d.CopyId == answers {
 				answered = x.MessageId
+				if r.Mode == machinev1.RoomMode_ROOM_MODE_INDEPENDENT && x.BlindRoundId != "" {
+					blindRoundID = x.BlindRoundId
+				}
 				// The host's own line carries a call to wrap up (工单 #159).
 				wrapping = x.System
 				if d.State == machinev1.RoomDeliveryState_ROOM_DELIVERY_STATE_SKIPPED {
@@ -1613,7 +1637,7 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 		}
 	}
 	msg := &machinev1.RoomMessage{MessageId: id, RoomId: roomID, From: botKey, FromName: mem.Name, Text: text, At: timestamppb.Now(), InReplyTo: answered, Round: r.Round,
-		Late: r.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_OWNER || skipped}
+		Late: r.Run == machinev1.RoomRun_ROOM_RUN_STOPPED_OWNER || skipped, BlindRoundId: blindRoundID, HiddenBlind: blindRoundID != ""}
 	if failure != "" {
 		msg.Text = "这一轮没完成：" + failure
 	}
@@ -1621,7 +1645,7 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 	var limit *machinev1.RoomMessage
 	notice := ""
 	switch {
-	case msg.Late || failure != "":
+	case msg.Late || failure != "" || blindRoundID != "":
 	case wrapping || strings.HasPrefix(strings.TrimSpace(text), "[FINAL]"):
 		// The answer to a call to wrap up is the room's result, [FINAL] or not: what was discussed stays (工单 #159).
 		sum := sha256.Sum256([]byte(text))
@@ -1664,16 +1688,21 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 	if wrapping && !msg.Late {
 		tableOver(r) // wrapped up, or failing to
 	}
-	if notice == "" && namesOwner(text) {
+	if notice == "" && namesOwner(text) && !msg.HiddenBlind {
 		notice = mem.Name + " 在房间里叫你"
 	}
-	before := lastMsgs(st.msgs)
+	before := lastMsgs(visibleRoomMsgs(st.msgs))
 	st.msgs = append(st.msgs, msg)
+	if blindRoundID != "" && blindRoundSettledLocked(st, blindRoundID) {
+		if revealBlindRoundLocked(st, blindRoundID, false) && notice == "" {
+			notice = "独立评审已收齐并汇总展示"
+		}
+	}
 	// The copies go on what woke them: msg, or the host's call to wrap up, which reads msg too.
 	carrier := msg
 	if limit != nil {
 		st.msgs = append(st.msgs, limit)
-		carrier, before = limit, lastMsgs(st.msgs[:len(st.msgs)-1])
+		carrier, before = limit, lastMsgs(visibleRoomMsgs(st.msgs[:len(st.msgs)-1]))
 	}
 	// In the room before the next ones are woken (an answer that comes back at once comes after it).
 	wakes = pending(carrier, wakes)
@@ -1684,8 +1713,8 @@ func (n *Machine) roomMemberSaid(roomID, botKey, id, text, answers, failure stri
 	b.mu.Unlock()
 
 	got := n.wakeAll(context.Background(), room, wakes, before)
-	// Light chat stays light (工单 #123): no copies for information, as for the owner's words.
-	if !msg.Late && failure == "" && room.Mode != machinev1.RoomMode_ROOM_MODE_LIGHT {
+	// Light chat stays light (工单 #123); independent blind review never leaks answers to peers (工单 #256).
+	if !msg.Late && failure == "" && room.Mode != machinev1.RoomMode_ROOM_MODE_LIGHT && room.Mode != machinev1.RoomMode_ROOM_MODE_INDEPENDENT {
 		n.tellOthers(room, wakes, botKey, text)
 	}
 

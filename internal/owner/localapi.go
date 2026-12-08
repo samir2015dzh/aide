@@ -1468,3 +1468,223 @@ func (l *localService) PushSession(ctx context.Context, req *localv1.PushSession
 	}
 	return l.o().PushSession(ctx, req.SessionId)
 }
+
+// Engine process restart preserving session context (工单 #258).
+func (l *localService) RestartSession(ctx context.Context, req *localv1.RestartSessionRequest) (*sessionv1.RestartSessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.RestartSession(ctx, req.SessionId)
+	}
+	return l.o().RestartSession(ctx, req.SessionId)
+}
+
+// Room discussion controls (工单 #256).
+func (l *localService) PauseRoom(ctx context.Context, req *localv1.RoomRef) (*machinev1.Room, error) {
+	return l.o().PauseRoom(ctx, req)
+}
+
+func (l *localService) ResumeRoom(ctx context.Context, req *localv1.RoomRef) (*machinev1.Room, error) {
+	return l.o().ResumeRoom(ctx, req)
+}
+
+func (l *localService) RevealIndependentRound(ctx context.Context, req *localv1.RoomRef) (*machinev1.Room, error) {
+	return l.o().RevealIndependentRound(ctx, req)
+}
+
+// Bot-to-bot comms ledger and directional permissions (工单 #257).
+func (l *localService) ListBotComms(ctx context.Context, req *localv1.ListBotCommsRequest) (*localv1.ListBotCommsResponse, error) {
+	return l.o().ListBotComms(ctx, req)
+}
+
+func (l *localService) GetBotDirections(ctx context.Context, _ *localv1.GetBotDirectionsRequest) (*localv1.GetBotDirectionsResponse, error) {
+	return l.o().GetBotDirections(ctx)
+}
+
+func (l *localService) SetBotDirections(ctx context.Context, req *localv1.SetBotDirectionsRequest) (*localv1.SetBotDirectionsResponse, error) {
+	return l.o().SetBotDirections(ctx, req)
+}
+
+// Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+func (l *localService) ListWorkflows(_ context.Context, _ *localv1.ListWorkflowsRequest) (*localv1.ListWorkflowsResponse, error) {
+	return l.o().ListWorkflows()
+}
+
+func (l *localService) GetWorkflow(_ context.Context, req *localv1.GetWorkflowRequest) (*localv1.Workflow, error) {
+	return l.o().GetWorkflow(req.WorkflowId)
+}
+
+func (l *localService) SaveWorkflow(_ context.Context, req *localv1.SaveWorkflowRequest) (*localv1.Workflow, error) {
+	return l.o().SaveWorkflow(req)
+}
+
+func (l *localService) DeleteWorkflow(_ context.Context, req *localv1.DeleteWorkflowRequest) (*localv1.DeleteWorkflowResponse, error) {
+	return &localv1.DeleteWorkflowResponse{}, l.o().DeleteWorkflow(req.WorkflowId)
+}
+
+func (l *localService) StartWorkflowRun(ctx context.Context, req *localv1.StartWorkflowRunRequest) (*localv1.WorkflowRun, error) {
+	return l.o().StartWorkflowRun(ctx, req)
+}
+
+func (l *localService) StopWorkflowRun(ctx context.Context, req *localv1.StopWorkflowRunRequest) (*localv1.WorkflowRun, error) {
+	return l.o().StopWorkflowRun(ctx, req.RunId)
+}
+
+func (l *localService) ListWorkflowRuns(_ context.Context, req *localv1.ListWorkflowRunsRequest) (*localv1.ListWorkflowRunsResponse, error) {
+	return l.o().ListWorkflowRuns(req)
+}
+
+func (l *localService) SetWorkflowWatch(_ context.Context, req *localv1.SetWorkflowWatchRequest) (*localv1.Workflow, error) {
+	return l.o().SetWorkflowWatch(req)
+}
+
+func (l *localService) CheckWorkflowPermissions(ctx context.Context, req *localv1.CheckWorkflowPermissionsRequest) (*localv1.CheckWorkflowPermissionsResponse, error) {
+	return l.o().CheckWorkflowPermissions(ctx, req)
+}
+
+func (l *localService) AssistWorkflowEdit(ctx context.Context, req *localv1.AssistWorkflowEditRequest) (*localv1.AssistWorkflowEditResponse, error) {
+	return l.o().AssistWorkflowEdit(ctx, req)
+}
+
+// Superagent / Chancellor ticket system (工单 #261).
+func (l *localService) GetChancellor(_ context.Context, _ *localv1.GetChancellorRequest) (*localv1.GetChancellorResponse, error) {
+	return l.o().GetChancellor()
+}
+
+func (l *localService) SaveChancellorConfig(ctx context.Context, req *localv1.SaveChancellorConfigRequest) (*localv1.ChancellorConfig, error) {
+	return l.o().SaveChancellorConfig(ctx, req)
+}
+
+func (l *localService) StartChancellorGoal(ctx context.Context, req *localv1.StartChancellorGoalRequest) (*localv1.StartChancellorGoalResponse, error) {
+	return l.o().StartChancellorGoal(ctx, req)
+}
+
+func (l *localService) ListChancellorTickets(_ context.Context, req *localv1.ListChancellorTicketsRequest) (*localv1.ListChancellorTicketsResponse, error) {
+	return l.o().ListChancellorTickets(req)
+}
+
+func (l *localService) CreateChancellorTicket(ctx context.Context, req *localv1.CreateChancellorTicketRequest) (*localv1.ChancellorTicket, error) {
+	return l.o().CreateChancellorTicket(ctx, req)
+}
+
+func (l *localService) ApproveChancellorTicket(ctx context.Context, req *localv1.ApproveChancellorTicketRequest) (*localv1.ChancellorTicket, error) {
+	return l.o().ApproveChancellorTicket(ctx, req.TicketId)
+}
+
+func (l *localService) UpdateChancellorTicket(ctx context.Context, req *localv1.UpdateChancellorTicketRequest) (*localv1.ChancellorTicket, error) {
+	return l.o().UpdateChancellorTicket(ctx, req)
+}
+
+func (l *localService) InjectChancellorContext(ctx context.Context, req *localv1.InjectChancellorContextRequest) (*localv1.ChancellorGoal, error) {
+	return l.o().InjectChancellorContext(ctx, req)
+}
+
+// Cross-machine message + attachment forwarding (工单 #263).
+func (l *localService) ForwardSessionMessage(ctx context.Context, req *localv1.ForwardSessionMessageRequest) (*localv1.ForwardSessionMessageResponse, error) {
+	return l.o().ForwardSessionMessage(ctx, req)
+}
+
+// Quota exhaustion recovery & scheduled dispatch (工单 #265).
+func (l *localService) GetQuotaRecoveryPolicy(ctx context.Context, req *localv1.GetQuotaRecoveryPolicyRequest) (*machinev1.GetQuotaRecoveryPolicyResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.GetQuotaRecoveryPolicy(&machinev1.GetQuotaRecoveryPolicyRequest{Agent: req.Agent})
+	}
+	return l.o().GetQuotaRecoveryPolicy(ctx, req)
+}
+
+func (l *localService) SetQuotaRecoveryPolicy(ctx context.Context, req *localv1.SetQuotaRecoveryPolicyRequest) (*machinev1.SetQuotaRecoveryPolicyResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.SetQuotaRecoveryPolicy(&machinev1.SetQuotaRecoveryPolicyRequest{Policy: req.Policy})
+	}
+	return l.o().SetQuotaRecoveryPolicy(ctx, req)
+}
+
+func (l *localService) ListAccountSwitchLog(ctx context.Context, req *localv1.ListAccountSwitchLogRequest) (*machinev1.ListAccountSwitchLogResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.ListAccountSwitchLog(&machinev1.ListAccountSwitchLogRequest{Agent: req.Agent, Limit: req.Limit})
+	}
+	return l.o().ListAccountSwitchLog(ctx, req)
+}
+
+func (l *localService) TriggerQuotaRecovery(ctx context.Context, req *localv1.TriggerQuotaRecoveryRequest) (*machinev1.TriggerQuotaRecoveryResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.TriggerQuotaRecovery(ctx, &machinev1.TriggerQuotaRecoveryRequest{
+			SessionId:     req.SessionId,
+			Mode:          req.Mode,
+			FallbackAgent: req.FallbackAgent,
+			TargetAccount: req.TargetAccount,
+		})
+	}
+	return l.o().TriggerQuotaRecovery(ctx, req)
+}
+
+func (l *localService) ScheduleSessionMessage(ctx context.Context, req *localv1.ScheduleSessionMessageRequest) (*machinev1.SaveAutomationResponse, error) {
+	return l.o().ScheduleSessionMessage(ctx, req)
+}
+
+// Cross-engine handoff & CLI session import (工单 #266).
+func (l *localService) HandoffSession(ctx context.Context, req *localv1.HandoffSessionRequest) (*localv1.HandoffSessionResponse, error) {
+	return l.o().HandoffSession(ctx, req)
+}
+
+func (l *localService) ListCLISessions(ctx context.Context, req *localv1.ListCLISessionsRequest) (*localv1.ListCLISessionsResponse, error) {
+	return l.o().ListCLISessions(ctx, req)
+}
+
+func (l *localService) ImportCLISession(ctx context.Context, req *localv1.ImportCLISessionRequest) (*localv1.ImportCLISessionResponse, error) {
+	return l.o().ImportCLISession(ctx, req)
+}
+
+// Machine resources discovery for Saved Agents (工单 #267).
+func (l *localService) ListMachineResources(ctx context.Context, req *localv1.ListMachineResourcesRequest) (*machinev1.ListMachineResourcesResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.ListMachineResources(), nil
+	}
+	return l.o().ListMachineResources(ctx, req.MachineId)
+}
+
+// Agent todos, Mini Assistant & Chat Commands (工单 #268).
+func (l *localService) ListAgentTodos(ctx context.Context, req *localv1.ListAgentTodosRequest) (*localv1.ListAgentTodosResponse, error) {
+	return l.o().ListAgentTodos(ctx, req)
+}
+
+func (l *localService) UpsertAgentTodo(ctx context.Context, req *localv1.UpsertAgentTodoRequest) (*sessionv1.UpsertAgentTodoResponse, error) {
+	return l.o().UpsertAgentTodo(ctx, req)
+}
+
+func (l *localService) DeleteAgentTodo(ctx context.Context, req *localv1.DeleteAgentTodoRequest) (*sessionv1.DeleteAgentTodoResponse, error) {
+	return l.o().DeleteAgentTodo(ctx, req)
+}
+
+func (l *localService) RunMiniAssistant(ctx context.Context, req *localv1.RunMiniAssistantRequest) (*machinev1.RunMiniAssistantResponse, error) {
+	return l.o().RunMiniAssistant(ctx, req)
+}
+
+func (l *localService) ListChatCommands(_ context.Context, req *localv1.ListChatCommandsRequest) (*localv1.ListChatCommandsResponse, error) {
+	return l.o().ListChatCommands(req)
+}
+
+func (l *localService) SaveChatCommand(_ context.Context, req *localv1.SaveChatCommandRequest) (*localv1.ChatCommand, error) {
+	return l.o().SaveChatCommand(req)
+}
+
+func (l *localService) DeleteChatCommand(_ context.Context, req *localv1.DeleteChatCommandRequest) (*localv1.DeleteChatCommandResponse, error) {
+	return &localv1.DeleteChatCommandResponse{}, l.o().DeleteChatCommand(req.CommandId)
+}
+

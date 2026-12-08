@@ -197,6 +197,26 @@ service SessionService {
   rpc GetSessionStats(GetSessionStatsRequest) returns (AntigravitySessionStats) {
     option (aide.options.v1.access) = ACCESS_READ;
   }
+  // RestartSession terminates the session's engine process and relaunches it with
+  // the same session context, history and workspace intact (工单 #258).
+  rpc RestartSession(RestartSessionRequest) returns (RestartSessionResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // HandoffSession transfers an existing session to another coding engine on this
+  // machine with a structured handoff summary, leaving the source read-only (工单 #266).
+  rpc HandoffSession(HandoffSessionRequest) returns (HandoffSessionResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Agent follow-up todos associated with sessions on this machine (工单 #268).
+  rpc ListAgentTodos(ListAgentTodosRequest) returns (ListAgentTodosResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc UpsertAgentTodo(UpsertAgentTodoRequest) returns (UpsertAgentTodoResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc DeleteAgentTodo(DeleteAgentTodoRequest) returns (DeleteAgentTodoResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
 }
 
 enum SessionStatus {
@@ -371,6 +391,11 @@ message StartSessionRequest {
   string acp_auto_allow = 21;
   // Optional automatic prompt cache keepalive while waiting or paused (工单 #214).
   bool auto_warmup = 22;
+  // Saved Agent recipe metadata and overrides (工单 #267).
+  string saved_agent_id = 23;
+  string system_prompt = 24;
+  repeated string skills = 25;
+  repeated string mcp_servers = 26;
 }
 
 // Attachment is a file sent with a message (at most 20 files and 32 MiB
@@ -623,6 +648,13 @@ message Session {
   string continued_from_machine_id = 37;
   string continued_to_session_id = 38;
   string continued_to_machine_id = 39;
+  // Cross-engine handoff lineage (工单 #266).
+  string handed_off_from_session_id = 40;
+  string handed_off_from_agent = 41;
+  string handed_off_to_session_id = 42;
+  string handed_off_to_agent = 43;
+  // Saved Agent recipe that launched this session (工单 #267).
+  string saved_agent_id = 44;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by
@@ -762,6 +794,8 @@ message SessionEvent {
     WorkspaceRequest workspace_request = 24;
     SessionRescued session_rescued = 25;
     CacheWarmupEvent cache_warmup = 26;
+    SessionRestarted session_restarted = 27;
+    AgentTodoEvent agent_todo = 28;
   }
 }
 
@@ -877,6 +911,8 @@ message UserMessage {
   // than one when sends were joined into one prompt; empty for a send
   // without one.
   repeated string client_message_ids = 5;
+  // Cross-machine or cross-session forwarding provenance (工单 #263).
+  ForwardedInfo forwarded = 6;
 }
 
 message AgentMessage {
@@ -990,6 +1026,11 @@ message SendMessageRequest {
   string client_message_id = 4;
   // Optional client-local monotonic outbox sequence number (工单 #115).
   uint64 client_seq = 5;
+  // Cross-machine or cross-session forwarding provenance (工单 #263).
+  ForwardedInfo forwarded = 6;
+  // When forwarded is set and expect_reply is false, record the forwarded message
+  // in the session history without triggering an agent turn (工单 #263).
+  optional bool expect_reply = 7;
 }
 
 message SendMessageResponse {
@@ -1477,3 +1518,113 @@ message AntigravitySessionStats {
   repeated AntigravityTurnStat turns = 23;
   SessionCacheStatus cache_status = 24;
 }
+
+// Engine process restart (工单 #258).
+message RestartSessionRequest {
+  string session_id = 1;
+}
+
+message RestartSessionResponse {
+  Session session = 1;
+  int32 previous_pid = 2;
+  int32 new_pid = 3;
+}
+
+message SessionRestarted {
+  int32 previous_pid = 1;
+  int32 new_pid = 2;
+  string by = 3;
+}
+
+// Cross-machine/cross-session message forwarding provenance (工单 #263).
+message ForwardedInfo {
+  string source_session_id = 1;
+  string source_session_title = 2;
+  string source_machine_id = 3;
+  string source_machine_name = 4;
+  uint64 source_event_seq = 5;
+  string source_author = 6;
+  bool expect_reply = 7;
+}
+
+// Structured cross-engine handoff summary (工单 #266).
+message HandoffSummary {
+  string goal = 1;
+  repeated string completed = 2;
+  repeated string remaining = 3;
+  repeated string key_files = 4;
+  string workspace_state = 5;
+  string history_summary = 6;
+  string user_note = 7;
+}
+
+message HandoffSessionRequest {
+  string session_id = 1;
+  string target_agent = 2;
+  string target_model = 3;
+  string target_effort = 4;
+  string target_mode = 5;
+  string user_note = 6;
+  HandoffSummary summary = 7;
+  string idempotency_key = 8;
+  string saved_agent_id = 9;
+  string system_prompt = 10;
+  repeated string skills = 11;
+  repeated string mcp_servers = 12;
+}
+
+message HandoffSessionResponse {
+  Session source_session = 1;
+  Session target_session = 2;
+  HandoffSummary summary = 3;
+}
+
+// Agent follow-up todos (工单 #268).
+message AgentTodo {
+  string todo_id = 1;
+  string session_id = 2;
+  string machine_id = 3;
+  string session_title = 4;
+  string title = 5;
+  string note = 6;
+  bool done = 7;
+  string created_by = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp done_at = 10;
+}
+
+message AgentTodoEvent {
+  // "created", "completed", "reopened", "deleted".
+  string action = 1;
+  AgentTodo todo = 2;
+}
+
+message ListAgentTodosRequest {
+  // Optional filter to a single session; empty returns all todos on this machine.
+  string session_id = 1;
+  bool include_done = 2;
+}
+
+message ListAgentTodosResponse {
+  repeated AgentTodo todos = 1;
+}
+
+message UpsertAgentTodoRequest {
+  string todo_id = 1;
+  string session_id = 2;
+  string title = 3;
+  string note = 4;
+  optional bool done = 5;
+  string created_by = 6;
+}
+
+message UpsertAgentTodoResponse {
+  AgentTodo todo = 1;
+}
+
+message DeleteAgentTodoRequest {
+  string todo_id = 1;
+}
+
+message DeleteAgentTodoResponse {}
+

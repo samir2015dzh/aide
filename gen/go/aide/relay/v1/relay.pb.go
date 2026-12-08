@@ -6105,7 +6105,10 @@ type ContactsResponse struct {
 	Presence []*Presence `protobuf:"bytes,4,rep,name=presence,proto3" json:"presence,omitempty"`
 	// The owner's information boundary, as last published; unset when there
 	// is none (docs/agent-messages.md §15.5).
-	Boundary      *Boundary `protobuf:"bytes,5,opt,name=boundary,proto3" json:"boundary,omitempty"`
+	Boundary *Boundary `protobuf:"bytes,5,opt,name=boundary,proto3" json:"boundary,omitempty"`
+	// The owner's bot-to-bot directional permission policy (工单 #257).
+	// Unset means default allow-all.
+	BotDirections *BotDirections `protobuf:"bytes,6,opt,name=bot_directions,json=botDirections,proto3" json:"bot_directions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6175,6 +6178,225 @@ func (x *ContactsResponse) GetBoundary() *Boundary {
 	return nil
 }
 
+func (x *ContactsResponse) GetBotDirections() *BotDirections {
+	if x != nil {
+		return x.BotDirections
+	}
+	return nil
+}
+
+type BotDirections struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Policy        *v1.Signed             `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	DeviceCert    *v1.Signed             `protobuf:"bytes,2,opt,name=device_cert,json=deviceCert,proto3" json:"device_cert,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotDirections) Reset() {
+	*x = BotDirections{}
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotDirections) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotDirections) ProtoMessage() {}
+
+func (x *BotDirections) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotDirections.ProtoReflect.Descriptor instead.
+func (*BotDirections) Descriptor() ([]byte, []int) {
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *BotDirections) GetPolicy() *v1.Signed {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *BotDirections) GetDeviceCert() *v1.Signed {
+	if x != nil {
+		return x.DeviceCert
+	}
+	return nil
+}
+
+type GetBotDirectionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBotDirectionsRequest) Reset() {
+	*x = GetBotDirectionsRequest{}
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBotDirectionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBotDirectionsRequest) ProtoMessage() {}
+
+func (x *GetBotDirectionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBotDirectionsRequest.ProtoReflect.Descriptor instead.
+func (*GetBotDirectionsRequest) Descriptor() ([]byte, []int) {
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{108}
+}
+
+type GetBotDirectionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	BotDirections *BotDirections         `protobuf:"bytes,1,opt,name=bot_directions,json=botDirections,proto3" json:"bot_directions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBotDirectionsResponse) Reset() {
+	*x = GetBotDirectionsResponse{}
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBotDirectionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBotDirectionsResponse) ProtoMessage() {}
+
+func (x *GetBotDirectionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBotDirectionsResponse.ProtoReflect.Descriptor instead.
+func (*GetBotDirectionsResponse) Descriptor() ([]byte, []int) {
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *GetBotDirectionsResponse) GetBotDirections() *BotDirections {
+	if x != nil {
+		return x.BotDirections
+	}
+	return nil
+}
+
+type PublishBotDirectionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	BotDirections *BotDirections         `protobuf:"bytes,1,opt,name=bot_directions,json=botDirections,proto3" json:"bot_directions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishBotDirectionsRequest) Reset() {
+	*x = PublishBotDirectionsRequest{}
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[110]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishBotDirectionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishBotDirectionsRequest) ProtoMessage() {}
+
+func (x *PublishBotDirectionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[110]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishBotDirectionsRequest.ProtoReflect.Descriptor instead.
+func (*PublishBotDirectionsRequest) Descriptor() ([]byte, []int) {
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{110}
+}
+
+func (x *PublishBotDirectionsRequest) GetBotDirections() *BotDirections {
+	if x != nil {
+		return x.BotDirections
+	}
+	return nil
+}
+
+type PublishBotDirectionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishBotDirectionsResponse) Reset() {
+	*x = PublishBotDirectionsResponse{}
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[111]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishBotDirectionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishBotDirectionsResponse) ProtoMessage() {}
+
+func (x *PublishBotDirectionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[111]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishBotDirectionsResponse.ProtoReflect.Descriptor instead.
+func (*PublishBotDirectionsResponse) Descriptor() ([]byte, []int) {
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{111}
+}
+
 type Presence struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A client id (c_…) or a machine id (m_…).
@@ -6191,7 +6413,7 @@ type Presence struct {
 
 func (x *Presence) Reset() {
 	*x = Presence{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[107]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6203,7 +6425,7 @@ func (x *Presence) String() string {
 func (*Presence) ProtoMessage() {}
 
 func (x *Presence) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[107]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6216,7 +6438,7 @@ func (x *Presence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Presence.ProtoReflect.Descriptor instead.
 func (*Presence) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{107}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *Presence) GetInbox() string {
@@ -6258,7 +6480,7 @@ type Woken struct {
 
 func (x *Woken) Reset() {
 	*x = Woken{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[108]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6270,7 +6492,7 @@ func (x *Woken) String() string {
 func (*Woken) ProtoMessage() {}
 
 func (x *Woken) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[108]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6283,7 +6505,7 @@ func (x *Woken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Woken.ProtoReflect.Descriptor instead.
 func (*Woken) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{108}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *Woken) GetInbox() string {
@@ -6309,7 +6531,7 @@ type SendSealedRequest struct {
 
 func (x *SendSealedRequest) Reset() {
 	*x = SendSealedRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[109]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6321,7 +6543,7 @@ func (x *SendSealedRequest) String() string {
 func (*SendSealedRequest) ProtoMessage() {}
 
 func (x *SendSealedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[109]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6334,7 +6556,7 @@ func (x *SendSealedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendSealedRequest.ProtoReflect.Descriptor instead.
 func (*SendSealedRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{109}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *SendSealedRequest) GetMessage() *SealedMessage {
@@ -6352,7 +6574,7 @@ type SendSealedResponse struct {
 
 func (x *SendSealedResponse) Reset() {
 	*x = SendSealedResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[110]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6364,7 +6586,7 @@ func (x *SendSealedResponse) String() string {
 func (*SendSealedResponse) ProtoMessage() {}
 
 func (x *SendSealedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[110]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6377,7 +6599,7 @@ func (x *SendSealedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendSealedResponse.ProtoReflect.Descriptor instead.
 func (*SendSealedResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{110}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{115}
 }
 
 type FetchMessagesRequest struct {
@@ -6395,7 +6617,7 @@ type FetchMessagesRequest struct {
 
 func (x *FetchMessagesRequest) Reset() {
 	*x = FetchMessagesRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[111]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6407,7 +6629,7 @@ func (x *FetchMessagesRequest) String() string {
 func (*FetchMessagesRequest) ProtoMessage() {}
 
 func (x *FetchMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[111]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6420,7 +6642,7 @@ func (x *FetchMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchMessagesRequest.ProtoReflect.Descriptor instead.
 func (*FetchMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{111}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *FetchMessagesRequest) GetLimit() uint32 {
@@ -6453,7 +6675,7 @@ type TakeMessagesRequest struct {
 
 func (x *TakeMessagesRequest) Reset() {
 	*x = TakeMessagesRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[112]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6465,7 +6687,7 @@ func (x *TakeMessagesRequest) String() string {
 func (*TakeMessagesRequest) ProtoMessage() {}
 
 func (x *TakeMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[112]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6478,7 +6700,7 @@ func (x *TakeMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeMessagesRequest.ProtoReflect.Descriptor instead.
 func (*TakeMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{112}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *TakeMessagesRequest) GetMessageIds() []string {
@@ -6496,7 +6718,7 @@ type TakeMessagesResponse struct {
 
 func (x *TakeMessagesResponse) Reset() {
 	*x = TakeMessagesResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[113]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6508,7 +6730,7 @@ func (x *TakeMessagesResponse) String() string {
 func (*TakeMessagesResponse) ProtoMessage() {}
 
 func (x *TakeMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[113]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6521,7 +6743,7 @@ func (x *TakeMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeMessagesResponse.ProtoReflect.Descriptor instead.
 func (*TakeMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{113}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{118}
 }
 
 type FetchMessagesResponse struct {
@@ -6535,7 +6757,7 @@ type FetchMessagesResponse struct {
 
 func (x *FetchMessagesResponse) Reset() {
 	*x = FetchMessagesResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[114]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6547,7 +6769,7 @@ func (x *FetchMessagesResponse) String() string {
 func (*FetchMessagesResponse) ProtoMessage() {}
 
 func (x *FetchMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[114]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6560,7 +6782,7 @@ func (x *FetchMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchMessagesResponse.ProtoReflect.Descriptor instead.
 func (*FetchMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{114}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *FetchMessagesResponse) GetMessages() []*SealedMessage {
@@ -6591,7 +6813,7 @@ type MessageAck struct {
 
 func (x *MessageAck) Reset() {
 	*x = MessageAck{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[115]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6603,7 +6825,7 @@ func (x *MessageAck) String() string {
 func (*MessageAck) ProtoMessage() {}
 
 func (x *MessageAck) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[115]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6616,7 +6838,7 @@ func (x *MessageAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageAck.ProtoReflect.Descriptor instead.
 func (*MessageAck) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{115}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *MessageAck) GetMessageId() string {
@@ -6642,7 +6864,7 @@ type AckMessagesRequest struct {
 
 func (x *AckMessagesRequest) Reset() {
 	*x = AckMessagesRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[116]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6654,7 +6876,7 @@ func (x *AckMessagesRequest) String() string {
 func (*AckMessagesRequest) ProtoMessage() {}
 
 func (x *AckMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[116]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6667,7 +6889,7 @@ func (x *AckMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckMessagesRequest.ProtoReflect.Descriptor instead.
 func (*AckMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{116}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *AckMessagesRequest) GetAcks() []*MessageAck {
@@ -6685,7 +6907,7 @@ type AckMessagesResponse struct {
 
 func (x *AckMessagesResponse) Reset() {
 	*x = AckMessagesResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[117]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6697,7 +6919,7 @@ func (x *AckMessagesResponse) String() string {
 func (*AckMessagesResponse) ProtoMessage() {}
 
 func (x *AckMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[117]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6710,7 +6932,7 @@ func (x *AckMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckMessagesResponse.ProtoReflect.Descriptor instead.
 func (*AckMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{117}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{122}
 }
 
 type WatchInboxRequest struct {
@@ -6721,7 +6943,7 @@ type WatchInboxRequest struct {
 
 func (x *WatchInboxRequest) Reset() {
 	*x = WatchInboxRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[118]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6733,7 +6955,7 @@ func (x *WatchInboxRequest) String() string {
 func (*WatchInboxRequest) ProtoMessage() {}
 
 func (x *WatchInboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[118]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6746,7 +6968,7 @@ func (x *WatchInboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchInboxRequest.ProtoReflect.Descriptor instead.
 func (*WatchInboxRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{118}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{123}
 }
 
 type WatchInboxResponse struct {
@@ -6758,7 +6980,7 @@ type WatchInboxResponse struct {
 
 func (x *WatchInboxResponse) Reset() {
 	*x = WatchInboxResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[119]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6770,7 +6992,7 @@ func (x *WatchInboxResponse) String() string {
 func (*WatchInboxResponse) ProtoMessage() {}
 
 func (x *WatchInboxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[119]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6783,7 +7005,7 @@ func (x *WatchInboxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchInboxResponse.ProtoReflect.Descriptor instead.
 func (*WatchInboxResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{119}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *WatchInboxResponse) GetWaiting() uint32 {
@@ -6802,7 +7024,7 @@ type MessageStatusRequest struct {
 
 func (x *MessageStatusRequest) Reset() {
 	*x = MessageStatusRequest{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[120]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6814,7 +7036,7 @@ func (x *MessageStatusRequest) String() string {
 func (*MessageStatusRequest) ProtoMessage() {}
 
 func (x *MessageStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[120]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6827,7 +7049,7 @@ func (x *MessageStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageStatusRequest.ProtoReflect.Descriptor instead.
 func (*MessageStatusRequest) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{120}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *MessageStatusRequest) GetMessageIds() []string {
@@ -6850,7 +7072,7 @@ type MessageState struct {
 
 func (x *MessageState) Reset() {
 	*x = MessageState{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[121]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6862,7 +7084,7 @@ func (x *MessageState) String() string {
 func (*MessageState) ProtoMessage() {}
 
 func (x *MessageState) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[121]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6875,7 +7097,7 @@ func (x *MessageState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageState.ProtoReflect.Descriptor instead.
 func (*MessageState) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{121}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *MessageState) GetMessageId() string {
@@ -6908,7 +7130,7 @@ type MessageStatusResponse struct {
 
 func (x *MessageStatusResponse) Reset() {
 	*x = MessageStatusResponse{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[122]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6920,7 +7142,7 @@ func (x *MessageStatusResponse) String() string {
 func (*MessageStatusResponse) ProtoMessage() {}
 
 func (x *MessageStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[122]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6933,7 +7155,7 @@ func (x *MessageStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageStatusResponse.ProtoReflect.Descriptor instead.
 func (*MessageStatusResponse) Descriptor() ([]byte, []int) {
-	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{122}
+	return file_aide_relay_v1_relay_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *MessageStatusResponse) GetStates() []*MessageState {
@@ -6955,7 +7177,7 @@ type OldPasswordLogin_Kdf struct {
 
 func (x *OldPasswordLogin_Kdf) Reset() {
 	*x = OldPasswordLogin_Kdf{}
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[123]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6967,7 +7189,7 @@ func (x *OldPasswordLogin_Kdf) String() string {
 func (*OldPasswordLogin_Kdf) ProtoMessage() {}
 
 func (x *OldPasswordLogin_Kdf) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_relay_v1_relay_proto_msgTypes[123]
+	mi := &file_aide_relay_v1_relay_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7409,14 +7631,25 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\x14RegisterInboxRequest\x12<\n" +
 	"\fregistration\x18\x01 \x01(\v2\x18.aide.identity.v1.SignedR\fregistration\"\x17\n" +
 	"\x15RegisterInboxResponse\"\x11\n" +
-	"\x0fContactsRequest\"\x9b\x02\n" +
+	"\x0fContactsRequest\"\xe0\x02\n" +
 	"\x10ContactsResponse\x125\n" +
 	"\bcontacts\x18\x01 \x03(\v2\x19.aide.identity.v1.ContactR\bcontacts\x12:\n" +
 	"\n" +
 	"root_chain\x18\x02 \x01(\v2\x1b.aide.identity.v1.RootChainR\trootChain\x12*\n" +
 	"\x05woken\x18\x03 \x03(\v2\x14.aide.relay.v1.WokenR\x05woken\x123\n" +
 	"\bpresence\x18\x04 \x03(\v2\x17.aide.relay.v1.PresenceR\bpresence\x123\n" +
-	"\bboundary\x18\x05 \x01(\v2\x17.aide.relay.v1.BoundaryR\bboundary\"\x89\x01\n" +
+	"\bboundary\x18\x05 \x01(\v2\x17.aide.relay.v1.BoundaryR\bboundary\x12C\n" +
+	"\x0ebot_directions\x18\x06 \x01(\v2\x1c.aide.relay.v1.BotDirectionsR\rbotDirections\"|\n" +
+	"\rBotDirections\x120\n" +
+	"\x06policy\x18\x01 \x01(\v2\x18.aide.identity.v1.SignedR\x06policy\x129\n" +
+	"\vdevice_cert\x18\x02 \x01(\v2\x18.aide.identity.v1.SignedR\n" +
+	"deviceCert\"\x19\n" +
+	"\x17GetBotDirectionsRequest\"_\n" +
+	"\x18GetBotDirectionsResponse\x12C\n" +
+	"\x0ebot_directions\x18\x01 \x01(\v2\x1c.aide.relay.v1.BotDirectionsR\rbotDirections\"b\n" +
+	"\x1bPublishBotDirectionsRequest\x12C\n" +
+	"\x0ebot_directions\x18\x01 \x01(\v2\x1c.aide.relay.v1.BotDirectionsR\rbotDirections\"\x1e\n" +
+	"\x1cPublishBotDirectionsResponse\"\x89\x01\n" +
 	"\bPresence\x12\x14\n" +
 	"\x05inbox\x18\x01 \x01(\tR\x05inbox\x12\x16\n" +
 	"\x06online\x18\x02 \x01(\bR\x06online\x127\n" +
@@ -7490,7 +7723,7 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\x14ClientControlService\x12E\n" +
 	"\x06WhoAmI\x12\x1c.aide.relay.v1.WhoAmIRequest\x1a\x1d.aide.relay.v1.WhoAmIResponse\x12W\n" +
 	"\fListMachines\x12\".aide.relay.v1.ListMachinesRequest\x1a#.aide.relay.v1.ListMachinesResponse\x12]\n" +
-	"\x0eGetLatestGrant\x12$.aide.relay.v1.GetLatestGrantRequest\x1a%.aide.relay.v1.GetLatestGrantResponse2\xe3\x13\n" +
+	"\x0eGetLatestGrant\x12$.aide.relay.v1.GetLatestGrantRequest\x1a%.aide.relay.v1.GetLatestGrantResponse2\x95\x16\n" +
 	"\x13OwnerControlService\x12T\n" +
 	"\vRoomWaiting\x12!.aide.relay.v1.RoomWaitingRequest\x1a\".aide.relay.v1.RoomWaitingResponse\x12?\n" +
 	"\x04Sign\x12\x1a.aide.relay.v1.SignRequest\x1a\x1b.aide.relay.v1.SignResponse\x12W\n" +
@@ -7523,7 +7756,10 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\fListPersonas\x12\".aide.relay.v1.ListPersonasRequest\x1a#.aide.relay.v1.ListPersonasResponse\x12T\n" +
 	"\vSavePersona\x12!.aide.relay.v1.SavePersonaRequest\x1a\".aide.relay.v1.SavePersonaResponse\x12Z\n" +
 	"\rDeletePersona\x12#.aide.relay.v1.DeletePersonaRequest\x1a$.aide.relay.v1.DeletePersonaResponse\x12i\n" +
-	"\x12BindPersonaSession\x12(.aide.relay.v1.BindPersonaSessionRequest\x1a).aide.relay.v1.BindPersonaSessionResponse2\xe6\x05\n" +
+	"\x12BindPersonaSession\x12(.aide.relay.v1.BindPersonaSessionRequest\x1a).aide.relay.v1.BindPersonaSessionResponse\x12c\n" +
+	"\x10GetBotDirections\x12&.aide.relay.v1.GetBotDirectionsRequest\x1a'.aide.relay.v1.GetBotDirectionsResponse\x12o\n" +
+	"\x14PublishBotDirections\x12*.aide.relay.v1.PublishBotDirectionsRequest\x1a+.aide.relay.v1.PublishBotDirectionsResponse\x12Z\n" +
+	"\rMessageStatus\x12#.aide.relay.v1.MessageStatusRequest\x1a$.aide.relay.v1.MessageStatusResponse2\xe6\x05\n" +
 	"\x0eMessageService\x12U\n" +
 	"\bRegister\x12#.aide.relay.v1.RegisterInboxRequest\x1a$.aide.relay.v1.RegisterInboxResponse\x12K\n" +
 	"\bContacts\x12\x1e.aide.relay.v1.ContactsRequest\x1a\x1f.aide.relay.v1.ContactsResponse\x12K\n" +
@@ -7550,7 +7786,7 @@ func file_aide_relay_v1_relay_proto_rawDescGZIP() []byte {
 }
 
 var file_aide_relay_v1_relay_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_aide_relay_v1_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 124)
+var file_aide_relay_v1_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 129)
 var file_aide_relay_v1_relay_proto_goTypes = []any{
 	(Role)(0),                             // 0: aide.relay.v1.Role
 	(StreamKind)(0),                       // 1: aide.relay.v1.StreamKind
@@ -7662,226 +7898,242 @@ var file_aide_relay_v1_relay_proto_goTypes = []any{
 	(*RegisterInboxResponse)(nil),         // 107: aide.relay.v1.RegisterInboxResponse
 	(*ContactsRequest)(nil),               // 108: aide.relay.v1.ContactsRequest
 	(*ContactsResponse)(nil),              // 109: aide.relay.v1.ContactsResponse
-	(*Presence)(nil),                      // 110: aide.relay.v1.Presence
-	(*Woken)(nil),                         // 111: aide.relay.v1.Woken
-	(*SendSealedRequest)(nil),             // 112: aide.relay.v1.SendSealedRequest
-	(*SendSealedResponse)(nil),            // 113: aide.relay.v1.SendSealedResponse
-	(*FetchMessagesRequest)(nil),          // 114: aide.relay.v1.FetchMessagesRequest
-	(*TakeMessagesRequest)(nil),           // 115: aide.relay.v1.TakeMessagesRequest
-	(*TakeMessagesResponse)(nil),          // 116: aide.relay.v1.TakeMessagesResponse
-	(*FetchMessagesResponse)(nil),         // 117: aide.relay.v1.FetchMessagesResponse
-	(*MessageAck)(nil),                    // 118: aide.relay.v1.MessageAck
-	(*AckMessagesRequest)(nil),            // 119: aide.relay.v1.AckMessagesRequest
-	(*AckMessagesResponse)(nil),           // 120: aide.relay.v1.AckMessagesResponse
-	(*WatchInboxRequest)(nil),             // 121: aide.relay.v1.WatchInboxRequest
-	(*WatchInboxResponse)(nil),            // 122: aide.relay.v1.WatchInboxResponse
-	(*MessageStatusRequest)(nil),          // 123: aide.relay.v1.MessageStatusRequest
-	(*MessageState)(nil),                  // 124: aide.relay.v1.MessageState
-	(*MessageStatusResponse)(nil),         // 125: aide.relay.v1.MessageStatusResponse
-	(*OldPasswordLogin_Kdf)(nil),          // 126: aide.relay.v1.OldPasswordLogin.Kdf
-	(*timestamppb.Timestamp)(nil),         // 127: google.protobuf.Timestamp
-	(*v1.Credentials)(nil),                // 128: aide.identity.v1.Credentials
-	(*v1.RootChain)(nil),                  // 129: aide.identity.v1.RootChain
-	(*v1.Signed)(nil),                     // 130: aide.identity.v1.Signed
-	(*v1.RevocationList)(nil),             // 131: aide.identity.v1.RevocationList
-	(*v1.Persona)(nil),                    // 132: aide.identity.v1.Persona
-	(*v1.Contact)(nil),                    // 133: aide.identity.v1.Contact
+	(*BotDirections)(nil),                 // 110: aide.relay.v1.BotDirections
+	(*GetBotDirectionsRequest)(nil),       // 111: aide.relay.v1.GetBotDirectionsRequest
+	(*GetBotDirectionsResponse)(nil),      // 112: aide.relay.v1.GetBotDirectionsResponse
+	(*PublishBotDirectionsRequest)(nil),   // 113: aide.relay.v1.PublishBotDirectionsRequest
+	(*PublishBotDirectionsResponse)(nil),  // 114: aide.relay.v1.PublishBotDirectionsResponse
+	(*Presence)(nil),                      // 115: aide.relay.v1.Presence
+	(*Woken)(nil),                         // 116: aide.relay.v1.Woken
+	(*SendSealedRequest)(nil),             // 117: aide.relay.v1.SendSealedRequest
+	(*SendSealedResponse)(nil),            // 118: aide.relay.v1.SendSealedResponse
+	(*FetchMessagesRequest)(nil),          // 119: aide.relay.v1.FetchMessagesRequest
+	(*TakeMessagesRequest)(nil),           // 120: aide.relay.v1.TakeMessagesRequest
+	(*TakeMessagesResponse)(nil),          // 121: aide.relay.v1.TakeMessagesResponse
+	(*FetchMessagesResponse)(nil),         // 122: aide.relay.v1.FetchMessagesResponse
+	(*MessageAck)(nil),                    // 123: aide.relay.v1.MessageAck
+	(*AckMessagesRequest)(nil),            // 124: aide.relay.v1.AckMessagesRequest
+	(*AckMessagesResponse)(nil),           // 125: aide.relay.v1.AckMessagesResponse
+	(*WatchInboxRequest)(nil),             // 126: aide.relay.v1.WatchInboxRequest
+	(*WatchInboxResponse)(nil),            // 127: aide.relay.v1.WatchInboxResponse
+	(*MessageStatusRequest)(nil),          // 128: aide.relay.v1.MessageStatusRequest
+	(*MessageState)(nil),                  // 129: aide.relay.v1.MessageState
+	(*MessageStatusResponse)(nil),         // 130: aide.relay.v1.MessageStatusResponse
+	(*OldPasswordLogin_Kdf)(nil),          // 131: aide.relay.v1.OldPasswordLogin.Kdf
+	(*timestamppb.Timestamp)(nil),         // 132: google.protobuf.Timestamp
+	(*v1.Credentials)(nil),                // 133: aide.identity.v1.Credentials
+	(*v1.RootChain)(nil),                  // 134: aide.identity.v1.RootChain
+	(*v1.Signed)(nil),                     // 135: aide.identity.v1.Signed
+	(*v1.RevocationList)(nil),             // 136: aide.identity.v1.RevocationList
+	(*v1.Persona)(nil),                    // 137: aide.identity.v1.Persona
+	(*v1.Contact)(nil),                    // 138: aide.identity.v1.Contact
 }
 var file_aide_relay_v1_relay_proto_depIdxs = []int32{
-	127, // 0: aide.relay.v1.Challenge.server_time:type_name -> google.protobuf.Timestamp
+	132, // 0: aide.relay.v1.Challenge.server_time:type_name -> google.protobuf.Timestamp
 	0,   // 1: aide.relay.v1.Hello.role:type_name -> aide.relay.v1.Role
-	128, // 2: aide.relay.v1.Hello.credentials:type_name -> aide.identity.v1.Credentials
+	133, // 2: aide.relay.v1.Hello.credentials:type_name -> aide.identity.v1.Credentials
 	1,   // 3: aide.relay.v1.StreamHeader.kind:type_name -> aide.relay.v1.StreamKind
 	0,   // 4: aide.relay.v1.StreamHeader.principal_role:type_name -> aide.relay.v1.Role
 	2,   // 5: aide.relay.v1.Joiner.kind:type_name -> aide.relay.v1.JoinKind
 	7,   // 6: aide.relay.v1.SetUpRequest.joiner:type_name -> aide.relay.v1.Joiner
 	7,   // 7: aide.relay.v1.LogInRequest.joiner:type_name -> aide.relay.v1.Joiner
-	129, // 8: aide.relay.v1.LogInResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	130, // 9: aide.relay.v1.LogInResponse.credential:type_name -> aide.identity.v1.Signed
-	130, // 10: aide.relay.v1.LogInResponse.machine_cert:type_name -> aide.identity.v1.Signed
-	126, // 11: aide.relay.v1.OldPasswordLogin.kdf:type_name -> aide.relay.v1.OldPasswordLogin.Kdf
-	129, // 12: aide.relay.v1.GetInfoResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	130, // 13: aide.relay.v1.GetInfoResponse.erase_order:type_name -> aide.identity.v1.Signed
-	130, // 14: aide.relay.v1.AckEraseRequest.ack:type_name -> aide.identity.v1.Signed
-	130, // 15: aide.relay.v1.MachineEntry.machine_cert:type_name -> aide.identity.v1.Signed
-	127, // 16: aide.relay.v1.MachineEntry.last_seen:type_name -> google.protobuf.Timestamp
-	130, // 17: aide.relay.v1.ClientEntry.grant:type_name -> aide.identity.v1.Signed
-	127, // 18: aide.relay.v1.ClientEntry.last_seen:type_name -> google.protobuf.Timestamp
-	130, // 19: aide.relay.v1.ClientEntry.card:type_name -> aide.identity.v1.Signed
-	130, // 20: aide.relay.v1.ClientEntry.card_device_cert:type_name -> aide.identity.v1.Signed
+	134, // 8: aide.relay.v1.LogInResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	135, // 9: aide.relay.v1.LogInResponse.credential:type_name -> aide.identity.v1.Signed
+	135, // 10: aide.relay.v1.LogInResponse.machine_cert:type_name -> aide.identity.v1.Signed
+	131, // 11: aide.relay.v1.OldPasswordLogin.kdf:type_name -> aide.relay.v1.OldPasswordLogin.Kdf
+	134, // 12: aide.relay.v1.GetInfoResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	135, // 13: aide.relay.v1.GetInfoResponse.erase_order:type_name -> aide.identity.v1.Signed
+	135, // 14: aide.relay.v1.AckEraseRequest.ack:type_name -> aide.identity.v1.Signed
+	135, // 15: aide.relay.v1.MachineEntry.machine_cert:type_name -> aide.identity.v1.Signed
+	132, // 16: aide.relay.v1.MachineEntry.last_seen:type_name -> google.protobuf.Timestamp
+	135, // 17: aide.relay.v1.ClientEntry.grant:type_name -> aide.identity.v1.Signed
+	132, // 18: aide.relay.v1.ClientEntry.last_seen:type_name -> google.protobuf.Timestamp
+	135, // 19: aide.relay.v1.ClientEntry.card:type_name -> aide.identity.v1.Signed
+	135, // 20: aide.relay.v1.ClientEntry.card_device_cert:type_name -> aide.identity.v1.Signed
 	21,  // 21: aide.relay.v1.GetScreenServersResponse.servers:type_name -> aide.relay.v1.IceServer
 	25,  // 22: aide.relay.v1.NotifyRequest.notices:type_name -> aide.relay.v1.SealedNotice
 	27,  // 23: aide.relay.v1.PushTargets.targets:type_name -> aide.relay.v1.PushTarget
-	130, // 24: aide.relay.v1.PushTarget.registration:type_name -> aide.identity.v1.Signed
-	130, // 25: aide.relay.v1.PushTarget.device_cert:type_name -> aide.identity.v1.Signed
-	129, // 26: aide.relay.v1.MachineUpdate.root_chain:type_name -> aide.identity.v1.RootChain
-	131, // 27: aide.relay.v1.MachineUpdate.revocations:type_name -> aide.identity.v1.RevocationList
-	130, // 28: aide.relay.v1.MachineUpdate.machine_cert:type_name -> aide.identity.v1.Signed
+	135, // 24: aide.relay.v1.PushTarget.registration:type_name -> aide.identity.v1.Signed
+	135, // 25: aide.relay.v1.PushTarget.device_cert:type_name -> aide.identity.v1.Signed
+	134, // 26: aide.relay.v1.MachineUpdate.root_chain:type_name -> aide.identity.v1.RootChain
+	136, // 27: aide.relay.v1.MachineUpdate.revocations:type_name -> aide.identity.v1.RevocationList
+	135, // 28: aide.relay.v1.MachineUpdate.machine_cert:type_name -> aide.identity.v1.Signed
 	26,  // 29: aide.relay.v1.MachineUpdate.push_targets:type_name -> aide.relay.v1.PushTargets
 	33,  // 30: aide.relay.v1.MachineUpdate.grants:type_name -> aide.relay.v1.MachineGrants
-	130, // 31: aide.relay.v1.MachineGrants.grants:type_name -> aide.identity.v1.Signed
+	135, // 31: aide.relay.v1.MachineGrants.grants:type_name -> aide.identity.v1.Signed
 	0,   // 32: aide.relay.v1.WhoAmIResponse.role:type_name -> aide.relay.v1.Role
 	17,  // 33: aide.relay.v1.ListMachinesResponse.machines:type_name -> aide.relay.v1.MachineEntry
-	129, // 34: aide.relay.v1.ListMachinesResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	130, // 35: aide.relay.v1.GetLatestGrantResponse.grant:type_name -> aide.identity.v1.Signed
-	129, // 36: aide.relay.v1.GetLatestGrantResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	132, // 37: aide.relay.v1.ListPersonasResponse.personas:type_name -> aide.identity.v1.Persona
-	132, // 38: aide.relay.v1.SavePersonaRequest.persona:type_name -> aide.identity.v1.Persona
-	132, // 39: aide.relay.v1.SavePersonaResponse.persona:type_name -> aide.identity.v1.Persona
-	132, // 40: aide.relay.v1.BindPersonaSessionResponse.persona:type_name -> aide.identity.v1.Persona
-	127, // 41: aide.relay.v1.Wake.last_ring_at:type_name -> google.protobuf.Timestamp
+	134, // 34: aide.relay.v1.ListMachinesResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	135, // 35: aide.relay.v1.GetLatestGrantResponse.grant:type_name -> aide.identity.v1.Signed
+	134, // 36: aide.relay.v1.GetLatestGrantResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	137, // 37: aide.relay.v1.ListPersonasResponse.personas:type_name -> aide.identity.v1.Persona
+	137, // 38: aide.relay.v1.SavePersonaRequest.persona:type_name -> aide.identity.v1.Persona
+	137, // 39: aide.relay.v1.SavePersonaResponse.persona:type_name -> aide.identity.v1.Persona
+	137, // 40: aide.relay.v1.BindPersonaSessionResponse.persona:type_name -> aide.identity.v1.Persona
+	132, // 41: aide.relay.v1.Wake.last_ring_at:type_name -> google.protobuf.Timestamp
 	49,  // 42: aide.relay.v1.Wake.recent:type_name -> aide.relay.v1.WakeRing
-	127, // 43: aide.relay.v1.WakeRing.at:type_name -> google.protobuf.Timestamp
+	132, // 43: aide.relay.v1.WakeRing.at:type_name -> google.protobuf.Timestamp
 	51,  // 44: aide.relay.v1.WakeRequest.problems:type_name -> aide.relay.v1.WakeProblem
-	127, // 45: aide.relay.v1.WakeRequest.requested_at:type_name -> google.protobuf.Timestamp
-	127, // 46: aide.relay.v1.WakeRequest.expires_at:type_name -> google.protobuf.Timestamp
+	132, // 45: aide.relay.v1.WakeRequest.requested_at:type_name -> google.protobuf.Timestamp
+	132, // 46: aide.relay.v1.WakeRequest.expires_at:type_name -> google.protobuf.Timestamp
 	52,  // 47: aide.relay.v1.ListWakeRequestsResponse.requests:type_name -> aide.relay.v1.WakeRequest
 	48,  // 48: aide.relay.v1.ListWakesResponse.wakes:type_name -> aide.relay.v1.Wake
 	48,  // 49: aide.relay.v1.SetWakeResponse.wake:type_name -> aide.relay.v1.Wake
 	50,  // 50: aide.relay.v1.SetWakeResponse.check:type_name -> aide.relay.v1.WakeCheck
 	48,  // 51: aide.relay.v1.CheckWakeResponse.wake:type_name -> aide.relay.v1.Wake
 	50,  // 52: aide.relay.v1.CheckWakeResponse.check:type_name -> aide.relay.v1.WakeCheck
-	127, // 53: aide.relay.v1.OpenWakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	132, // 53: aide.relay.v1.OpenWakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
 	51,  // 54: aide.relay.v1.OpenWakeLinkResponse.problems:type_name -> aide.relay.v1.WakeProblem
-	130, // 55: aide.relay.v1.PublishCardsRequest.cards:type_name -> aide.identity.v1.Signed
+	135, // 55: aide.relay.v1.PublishCardsRequest.cards:type_name -> aide.identity.v1.Signed
 	69,  // 56: aide.relay.v1.PublishBoundaryPolicyRequest.boundary:type_name -> aide.relay.v1.Boundary
-	130, // 57: aide.relay.v1.Boundary.policy:type_name -> aide.identity.v1.Signed
-	130, // 58: aide.relay.v1.Boundary.device_cert:type_name -> aide.identity.v1.Signed
-	130, // 59: aide.relay.v1.RegisterPushRequest.registration:type_name -> aide.identity.v1.Signed
+	135, // 57: aide.relay.v1.Boundary.policy:type_name -> aide.identity.v1.Signed
+	135, // 58: aide.relay.v1.Boundary.device_cert:type_name -> aide.identity.v1.Signed
+	135, // 59: aide.relay.v1.RegisterPushRequest.registration:type_name -> aide.identity.v1.Signed
 	72,  // 60: aide.relay.v1.SignRequest.messages:type_name -> aide.relay.v1.Unsigned
-	130, // 61: aide.relay.v1.SignResponse.signed:type_name -> aide.identity.v1.Signed
-	127, // 62: aide.relay.v1.DeviceEntry.logged_in_at:type_name -> google.protobuf.Timestamp
+	135, // 61: aide.relay.v1.SignResponse.signed:type_name -> aide.identity.v1.Signed
+	132, // 62: aide.relay.v1.DeviceEntry.logged_in_at:type_name -> google.protobuf.Timestamp
 	79,  // 63: aide.relay.v1.ListDevicesResponse.devices:type_name -> aide.relay.v1.DeviceEntry
 	37,  // 64: aide.relay.v1.OwnerUpdate.machines:type_name -> aide.relay.v1.ListMachinesResponse
 	87,  // 65: aide.relay.v1.OwnerUpdate.clients:type_name -> aide.relay.v1.ListClientsResponse
 	81,  // 66: aide.relay.v1.OwnerUpdate.devices:type_name -> aide.relay.v1.ListDevicesResponse
 	18,  // 67: aide.relay.v1.ListClientsResponse.clients:type_name -> aide.relay.v1.ClientEntry
-	130, // 68: aide.relay.v1.PublishGrantRequest.grant:type_name -> aide.identity.v1.Signed
-	130, // 69: aide.relay.v1.PublishMachineCertRequest.machine_cert:type_name -> aide.identity.v1.Signed
-	131, // 70: aide.relay.v1.RevokeRequest.revocations:type_name -> aide.identity.v1.RevocationList
-	130, // 71: aide.relay.v1.EraseOwnerRequest.order:type_name -> aide.identity.v1.Signed
+	135, // 68: aide.relay.v1.PublishGrantRequest.grant:type_name -> aide.identity.v1.Signed
+	135, // 69: aide.relay.v1.PublishMachineCertRequest.machine_cert:type_name -> aide.identity.v1.Signed
+	136, // 70: aide.relay.v1.RevokeRequest.revocations:type_name -> aide.identity.v1.RevocationList
+	135, // 71: aide.relay.v1.EraseOwnerRequest.order:type_name -> aide.identity.v1.Signed
 	102, // 72: aide.relay.v1.RoomWaitingResponse.rooms:type_name -> aide.relay.v1.RoomWaitingCount
-	127, // 73: aide.relay.v1.RoomWaitingCount.since:type_name -> google.protobuf.Timestamp
-	127, // 74: aide.relay.v1.WakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	132, // 73: aide.relay.v1.RoomWaitingCount.since:type_name -> google.protobuf.Timestamp
+	132, // 74: aide.relay.v1.WakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
 	51,  // 75: aide.relay.v1.WakeLinkResponse.problems:type_name -> aide.relay.v1.WakeProblem
-	127, // 76: aide.relay.v1.SealedMessage.received_at:type_name -> google.protobuf.Timestamp
-	130, // 77: aide.relay.v1.RegisterInboxRequest.registration:type_name -> aide.identity.v1.Signed
-	133, // 78: aide.relay.v1.ContactsResponse.contacts:type_name -> aide.identity.v1.Contact
-	129, // 79: aide.relay.v1.ContactsResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	111, // 80: aide.relay.v1.ContactsResponse.woken:type_name -> aide.relay.v1.Woken
-	110, // 81: aide.relay.v1.ContactsResponse.presence:type_name -> aide.relay.v1.Presence
+	132, // 76: aide.relay.v1.SealedMessage.received_at:type_name -> google.protobuf.Timestamp
+	135, // 77: aide.relay.v1.RegisterInboxRequest.registration:type_name -> aide.identity.v1.Signed
+	138, // 78: aide.relay.v1.ContactsResponse.contacts:type_name -> aide.identity.v1.Contact
+	134, // 79: aide.relay.v1.ContactsResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	116, // 80: aide.relay.v1.ContactsResponse.woken:type_name -> aide.relay.v1.Woken
+	115, // 81: aide.relay.v1.ContactsResponse.presence:type_name -> aide.relay.v1.Presence
 	69,  // 82: aide.relay.v1.ContactsResponse.boundary:type_name -> aide.relay.v1.Boundary
-	127, // 83: aide.relay.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
-	105, // 84: aide.relay.v1.SendSealedRequest.message:type_name -> aide.relay.v1.SealedMessage
-	105, // 85: aide.relay.v1.FetchMessagesResponse.messages:type_name -> aide.relay.v1.SealedMessage
-	118, // 86: aide.relay.v1.AckMessagesRequest.acks:type_name -> aide.relay.v1.MessageAck
-	127, // 87: aide.relay.v1.MessageState.at:type_name -> google.protobuf.Timestamp
-	124, // 88: aide.relay.v1.MessageStatusResponse.states:type_name -> aide.relay.v1.MessageState
-	13,  // 89: aide.relay.v1.RelayPublicService.GetInfo:input_type -> aide.relay.v1.GetInfoRequest
-	15,  // 90: aide.relay.v1.RelayPublicService.AckErase:input_type -> aide.relay.v1.AckEraseRequest
-	8,   // 91: aide.relay.v1.RelayPublicService.SetUp:input_type -> aide.relay.v1.SetUpRequest
-	9,   // 92: aide.relay.v1.RelayPublicService.LogIn:input_type -> aide.relay.v1.LogInRequest
-	29,  // 93: aide.relay.v1.MachineControlService.ReportStatus:input_type -> aide.relay.v1.ReportStatusRequest
-	31,  // 94: aide.relay.v1.MachineControlService.WatchUpdates:input_type -> aide.relay.v1.WatchUpdatesRequest
-	22,  // 95: aide.relay.v1.MachineControlService.Leave:input_type -> aide.relay.v1.LeaveRequest
-	23,  // 96: aide.relay.v1.MachineControlService.Notify:input_type -> aide.relay.v1.NotifyRequest
-	19,  // 97: aide.relay.v1.MachineControlService.GetScreenServers:input_type -> aide.relay.v1.GetScreenServersRequest
-	34,  // 98: aide.relay.v1.ClientControlService.WhoAmI:input_type -> aide.relay.v1.WhoAmIRequest
-	36,  // 99: aide.relay.v1.ClientControlService.ListMachines:input_type -> aide.relay.v1.ListMachinesRequest
-	38,  // 100: aide.relay.v1.ClientControlService.GetLatestGrant:input_type -> aide.relay.v1.GetLatestGrantRequest
-	100, // 101: aide.relay.v1.OwnerControlService.RoomWaiting:input_type -> aide.relay.v1.RoomWaitingRequest
-	73,  // 102: aide.relay.v1.OwnerControlService.Sign:input_type -> aide.relay.v1.SignRequest
-	36,  // 103: aide.relay.v1.OwnerControlService.ListMachines:input_type -> aide.relay.v1.ListMachinesRequest
-	86,  // 104: aide.relay.v1.OwnerControlService.ListClients:input_type -> aide.relay.v1.ListClientsRequest
-	84,  // 105: aide.relay.v1.OwnerControlService.WatchOwner:input_type -> aide.relay.v1.WatchOwnerRequest
-	88,  // 106: aide.relay.v1.OwnerControlService.PublishGrant:input_type -> aide.relay.v1.PublishGrantRequest
-	90,  // 107: aide.relay.v1.OwnerControlService.PublishMachineCert:input_type -> aide.relay.v1.PublishMachineCertRequest
-	92,  // 108: aide.relay.v1.OwnerControlService.Revoke:input_type -> aide.relay.v1.RevokeRequest
-	75,  // 109: aide.relay.v1.OwnerControlService.GetLogin:input_type -> aide.relay.v1.GetLoginRequest
-	77,  // 110: aide.relay.v1.OwnerControlService.SetLogin:input_type -> aide.relay.v1.SetLoginRequest
-	80,  // 111: aide.relay.v1.OwnerControlService.ListDevices:input_type -> aide.relay.v1.ListDevicesRequest
-	82,  // 112: aide.relay.v1.OwnerControlService.RemoveDevice:input_type -> aide.relay.v1.RemoveDeviceRequest
-	94,  // 113: aide.relay.v1.OwnerControlService.EraseOwner:input_type -> aide.relay.v1.EraseOwnerRequest
-	96,  // 114: aide.relay.v1.OwnerControlService.GetAccount:input_type -> aide.relay.v1.GetAccountRequest
-	98,  // 115: aide.relay.v1.OwnerControlService.GetMCP:input_type -> aide.relay.v1.GetMCPRequest
-	70,  // 116: aide.relay.v1.OwnerControlService.RegisterPush:input_type -> aide.relay.v1.RegisterPushRequest
-	65,  // 117: aide.relay.v1.OwnerControlService.PublishCards:input_type -> aide.relay.v1.PublishCardsRequest
-	67,  // 118: aide.relay.v1.OwnerControlService.PublishBoundaryPolicy:input_type -> aide.relay.v1.PublishBoundaryPolicyRequest
-	55,  // 119: aide.relay.v1.OwnerControlService.ListWakes:input_type -> aide.relay.v1.ListWakesRequest
-	57,  // 120: aide.relay.v1.OwnerControlService.SetWake:input_type -> aide.relay.v1.SetWakeRequest
-	59,  // 121: aide.relay.v1.OwnerControlService.CheckWake:input_type -> aide.relay.v1.CheckWakeRequest
-	61,  // 122: aide.relay.v1.OwnerControlService.ClearWake:input_type -> aide.relay.v1.ClearWakeRequest
-	63,  // 123: aide.relay.v1.OwnerControlService.OpenWakeLink:input_type -> aide.relay.v1.OpenWakeLinkRequest
-	53,  // 124: aide.relay.v1.OwnerControlService.ListWakeRequests:input_type -> aide.relay.v1.ListWakeRequestsRequest
-	19,  // 125: aide.relay.v1.OwnerControlService.GetScreenServers:input_type -> aide.relay.v1.GetScreenServersRequest
-	40,  // 126: aide.relay.v1.OwnerControlService.ListPersonas:input_type -> aide.relay.v1.ListPersonasRequest
-	42,  // 127: aide.relay.v1.OwnerControlService.SavePersona:input_type -> aide.relay.v1.SavePersonaRequest
-	44,  // 128: aide.relay.v1.OwnerControlService.DeletePersona:input_type -> aide.relay.v1.DeletePersonaRequest
-	46,  // 129: aide.relay.v1.OwnerControlService.BindPersonaSession:input_type -> aide.relay.v1.BindPersonaSessionRequest
-	106, // 130: aide.relay.v1.MessageService.Register:input_type -> aide.relay.v1.RegisterInboxRequest
-	108, // 131: aide.relay.v1.MessageService.Contacts:input_type -> aide.relay.v1.ContactsRequest
-	112, // 132: aide.relay.v1.MessageService.Send:input_type -> aide.relay.v1.SendSealedRequest
-	114, // 133: aide.relay.v1.MessageService.Fetch:input_type -> aide.relay.v1.FetchMessagesRequest
-	115, // 134: aide.relay.v1.MessageService.Take:input_type -> aide.relay.v1.TakeMessagesRequest
-	119, // 135: aide.relay.v1.MessageService.Ack:input_type -> aide.relay.v1.AckMessagesRequest
-	121, // 136: aide.relay.v1.MessageService.Watch:input_type -> aide.relay.v1.WatchInboxRequest
-	123, // 137: aide.relay.v1.MessageService.Status:input_type -> aide.relay.v1.MessageStatusRequest
-	103, // 138: aide.relay.v1.MessageService.WakeLink:input_type -> aide.relay.v1.WakeLinkRequest
-	14,  // 139: aide.relay.v1.RelayPublicService.GetInfo:output_type -> aide.relay.v1.GetInfoResponse
-	16,  // 140: aide.relay.v1.RelayPublicService.AckErase:output_type -> aide.relay.v1.AckEraseResponse
-	10,  // 141: aide.relay.v1.RelayPublicService.SetUp:output_type -> aide.relay.v1.LogInResponse
-	10,  // 142: aide.relay.v1.RelayPublicService.LogIn:output_type -> aide.relay.v1.LogInResponse
-	30,  // 143: aide.relay.v1.MachineControlService.ReportStatus:output_type -> aide.relay.v1.ReportStatusResponse
-	32,  // 144: aide.relay.v1.MachineControlService.WatchUpdates:output_type -> aide.relay.v1.MachineUpdate
-	28,  // 145: aide.relay.v1.MachineControlService.Leave:output_type -> aide.relay.v1.LeaveResponse
-	24,  // 146: aide.relay.v1.MachineControlService.Notify:output_type -> aide.relay.v1.NotifyResponse
-	20,  // 147: aide.relay.v1.MachineControlService.GetScreenServers:output_type -> aide.relay.v1.GetScreenServersResponse
-	35,  // 148: aide.relay.v1.ClientControlService.WhoAmI:output_type -> aide.relay.v1.WhoAmIResponse
-	37,  // 149: aide.relay.v1.ClientControlService.ListMachines:output_type -> aide.relay.v1.ListMachinesResponse
-	39,  // 150: aide.relay.v1.ClientControlService.GetLatestGrant:output_type -> aide.relay.v1.GetLatestGrantResponse
-	101, // 151: aide.relay.v1.OwnerControlService.RoomWaiting:output_type -> aide.relay.v1.RoomWaitingResponse
-	74,  // 152: aide.relay.v1.OwnerControlService.Sign:output_type -> aide.relay.v1.SignResponse
-	37,  // 153: aide.relay.v1.OwnerControlService.ListMachines:output_type -> aide.relay.v1.ListMachinesResponse
-	87,  // 154: aide.relay.v1.OwnerControlService.ListClients:output_type -> aide.relay.v1.ListClientsResponse
-	85,  // 155: aide.relay.v1.OwnerControlService.WatchOwner:output_type -> aide.relay.v1.OwnerUpdate
-	89,  // 156: aide.relay.v1.OwnerControlService.PublishGrant:output_type -> aide.relay.v1.PublishGrantResponse
-	91,  // 157: aide.relay.v1.OwnerControlService.PublishMachineCert:output_type -> aide.relay.v1.PublishMachineCertResponse
-	93,  // 158: aide.relay.v1.OwnerControlService.Revoke:output_type -> aide.relay.v1.RevokeResponse
-	76,  // 159: aide.relay.v1.OwnerControlService.GetLogin:output_type -> aide.relay.v1.GetLoginResponse
-	78,  // 160: aide.relay.v1.OwnerControlService.SetLogin:output_type -> aide.relay.v1.SetLoginResponse
-	81,  // 161: aide.relay.v1.OwnerControlService.ListDevices:output_type -> aide.relay.v1.ListDevicesResponse
-	83,  // 162: aide.relay.v1.OwnerControlService.RemoveDevice:output_type -> aide.relay.v1.RemoveDeviceResponse
-	95,  // 163: aide.relay.v1.OwnerControlService.EraseOwner:output_type -> aide.relay.v1.EraseOwnerResponse
-	97,  // 164: aide.relay.v1.OwnerControlService.GetAccount:output_type -> aide.relay.v1.GetAccountResponse
-	99,  // 165: aide.relay.v1.OwnerControlService.GetMCP:output_type -> aide.relay.v1.GetMCPResponse
-	71,  // 166: aide.relay.v1.OwnerControlService.RegisterPush:output_type -> aide.relay.v1.RegisterPushResponse
-	66,  // 167: aide.relay.v1.OwnerControlService.PublishCards:output_type -> aide.relay.v1.PublishCardsResponse
-	68,  // 168: aide.relay.v1.OwnerControlService.PublishBoundaryPolicy:output_type -> aide.relay.v1.PublishBoundaryPolicyResponse
-	56,  // 169: aide.relay.v1.OwnerControlService.ListWakes:output_type -> aide.relay.v1.ListWakesResponse
-	58,  // 170: aide.relay.v1.OwnerControlService.SetWake:output_type -> aide.relay.v1.SetWakeResponse
-	60,  // 171: aide.relay.v1.OwnerControlService.CheckWake:output_type -> aide.relay.v1.CheckWakeResponse
-	62,  // 172: aide.relay.v1.OwnerControlService.ClearWake:output_type -> aide.relay.v1.ClearWakeResponse
-	64,  // 173: aide.relay.v1.OwnerControlService.OpenWakeLink:output_type -> aide.relay.v1.OpenWakeLinkResponse
-	54,  // 174: aide.relay.v1.OwnerControlService.ListWakeRequests:output_type -> aide.relay.v1.ListWakeRequestsResponse
-	20,  // 175: aide.relay.v1.OwnerControlService.GetScreenServers:output_type -> aide.relay.v1.GetScreenServersResponse
-	41,  // 176: aide.relay.v1.OwnerControlService.ListPersonas:output_type -> aide.relay.v1.ListPersonasResponse
-	43,  // 177: aide.relay.v1.OwnerControlService.SavePersona:output_type -> aide.relay.v1.SavePersonaResponse
-	45,  // 178: aide.relay.v1.OwnerControlService.DeletePersona:output_type -> aide.relay.v1.DeletePersonaResponse
-	47,  // 179: aide.relay.v1.OwnerControlService.BindPersonaSession:output_type -> aide.relay.v1.BindPersonaSessionResponse
-	107, // 180: aide.relay.v1.MessageService.Register:output_type -> aide.relay.v1.RegisterInboxResponse
-	109, // 181: aide.relay.v1.MessageService.Contacts:output_type -> aide.relay.v1.ContactsResponse
-	113, // 182: aide.relay.v1.MessageService.Send:output_type -> aide.relay.v1.SendSealedResponse
-	117, // 183: aide.relay.v1.MessageService.Fetch:output_type -> aide.relay.v1.FetchMessagesResponse
-	116, // 184: aide.relay.v1.MessageService.Take:output_type -> aide.relay.v1.TakeMessagesResponse
-	120, // 185: aide.relay.v1.MessageService.Ack:output_type -> aide.relay.v1.AckMessagesResponse
-	122, // 186: aide.relay.v1.MessageService.Watch:output_type -> aide.relay.v1.WatchInboxResponse
-	125, // 187: aide.relay.v1.MessageService.Status:output_type -> aide.relay.v1.MessageStatusResponse
-	104, // 188: aide.relay.v1.MessageService.WakeLink:output_type -> aide.relay.v1.WakeLinkResponse
-	139, // [139:189] is the sub-list for method output_type
-	89,  // [89:139] is the sub-list for method input_type
-	89,  // [89:89] is the sub-list for extension type_name
-	89,  // [89:89] is the sub-list for extension extendee
-	0,   // [0:89] is the sub-list for field type_name
+	110, // 83: aide.relay.v1.ContactsResponse.bot_directions:type_name -> aide.relay.v1.BotDirections
+	135, // 84: aide.relay.v1.BotDirections.policy:type_name -> aide.identity.v1.Signed
+	135, // 85: aide.relay.v1.BotDirections.device_cert:type_name -> aide.identity.v1.Signed
+	110, // 86: aide.relay.v1.GetBotDirectionsResponse.bot_directions:type_name -> aide.relay.v1.BotDirections
+	110, // 87: aide.relay.v1.PublishBotDirectionsRequest.bot_directions:type_name -> aide.relay.v1.BotDirections
+	132, // 88: aide.relay.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
+	105, // 89: aide.relay.v1.SendSealedRequest.message:type_name -> aide.relay.v1.SealedMessage
+	105, // 90: aide.relay.v1.FetchMessagesResponse.messages:type_name -> aide.relay.v1.SealedMessage
+	123, // 91: aide.relay.v1.AckMessagesRequest.acks:type_name -> aide.relay.v1.MessageAck
+	132, // 92: aide.relay.v1.MessageState.at:type_name -> google.protobuf.Timestamp
+	129, // 93: aide.relay.v1.MessageStatusResponse.states:type_name -> aide.relay.v1.MessageState
+	13,  // 94: aide.relay.v1.RelayPublicService.GetInfo:input_type -> aide.relay.v1.GetInfoRequest
+	15,  // 95: aide.relay.v1.RelayPublicService.AckErase:input_type -> aide.relay.v1.AckEraseRequest
+	8,   // 96: aide.relay.v1.RelayPublicService.SetUp:input_type -> aide.relay.v1.SetUpRequest
+	9,   // 97: aide.relay.v1.RelayPublicService.LogIn:input_type -> aide.relay.v1.LogInRequest
+	29,  // 98: aide.relay.v1.MachineControlService.ReportStatus:input_type -> aide.relay.v1.ReportStatusRequest
+	31,  // 99: aide.relay.v1.MachineControlService.WatchUpdates:input_type -> aide.relay.v1.WatchUpdatesRequest
+	22,  // 100: aide.relay.v1.MachineControlService.Leave:input_type -> aide.relay.v1.LeaveRequest
+	23,  // 101: aide.relay.v1.MachineControlService.Notify:input_type -> aide.relay.v1.NotifyRequest
+	19,  // 102: aide.relay.v1.MachineControlService.GetScreenServers:input_type -> aide.relay.v1.GetScreenServersRequest
+	34,  // 103: aide.relay.v1.ClientControlService.WhoAmI:input_type -> aide.relay.v1.WhoAmIRequest
+	36,  // 104: aide.relay.v1.ClientControlService.ListMachines:input_type -> aide.relay.v1.ListMachinesRequest
+	38,  // 105: aide.relay.v1.ClientControlService.GetLatestGrant:input_type -> aide.relay.v1.GetLatestGrantRequest
+	100, // 106: aide.relay.v1.OwnerControlService.RoomWaiting:input_type -> aide.relay.v1.RoomWaitingRequest
+	73,  // 107: aide.relay.v1.OwnerControlService.Sign:input_type -> aide.relay.v1.SignRequest
+	36,  // 108: aide.relay.v1.OwnerControlService.ListMachines:input_type -> aide.relay.v1.ListMachinesRequest
+	86,  // 109: aide.relay.v1.OwnerControlService.ListClients:input_type -> aide.relay.v1.ListClientsRequest
+	84,  // 110: aide.relay.v1.OwnerControlService.WatchOwner:input_type -> aide.relay.v1.WatchOwnerRequest
+	88,  // 111: aide.relay.v1.OwnerControlService.PublishGrant:input_type -> aide.relay.v1.PublishGrantRequest
+	90,  // 112: aide.relay.v1.OwnerControlService.PublishMachineCert:input_type -> aide.relay.v1.PublishMachineCertRequest
+	92,  // 113: aide.relay.v1.OwnerControlService.Revoke:input_type -> aide.relay.v1.RevokeRequest
+	75,  // 114: aide.relay.v1.OwnerControlService.GetLogin:input_type -> aide.relay.v1.GetLoginRequest
+	77,  // 115: aide.relay.v1.OwnerControlService.SetLogin:input_type -> aide.relay.v1.SetLoginRequest
+	80,  // 116: aide.relay.v1.OwnerControlService.ListDevices:input_type -> aide.relay.v1.ListDevicesRequest
+	82,  // 117: aide.relay.v1.OwnerControlService.RemoveDevice:input_type -> aide.relay.v1.RemoveDeviceRequest
+	94,  // 118: aide.relay.v1.OwnerControlService.EraseOwner:input_type -> aide.relay.v1.EraseOwnerRequest
+	96,  // 119: aide.relay.v1.OwnerControlService.GetAccount:input_type -> aide.relay.v1.GetAccountRequest
+	98,  // 120: aide.relay.v1.OwnerControlService.GetMCP:input_type -> aide.relay.v1.GetMCPRequest
+	70,  // 121: aide.relay.v1.OwnerControlService.RegisterPush:input_type -> aide.relay.v1.RegisterPushRequest
+	65,  // 122: aide.relay.v1.OwnerControlService.PublishCards:input_type -> aide.relay.v1.PublishCardsRequest
+	67,  // 123: aide.relay.v1.OwnerControlService.PublishBoundaryPolicy:input_type -> aide.relay.v1.PublishBoundaryPolicyRequest
+	55,  // 124: aide.relay.v1.OwnerControlService.ListWakes:input_type -> aide.relay.v1.ListWakesRequest
+	57,  // 125: aide.relay.v1.OwnerControlService.SetWake:input_type -> aide.relay.v1.SetWakeRequest
+	59,  // 126: aide.relay.v1.OwnerControlService.CheckWake:input_type -> aide.relay.v1.CheckWakeRequest
+	61,  // 127: aide.relay.v1.OwnerControlService.ClearWake:input_type -> aide.relay.v1.ClearWakeRequest
+	63,  // 128: aide.relay.v1.OwnerControlService.OpenWakeLink:input_type -> aide.relay.v1.OpenWakeLinkRequest
+	53,  // 129: aide.relay.v1.OwnerControlService.ListWakeRequests:input_type -> aide.relay.v1.ListWakeRequestsRequest
+	19,  // 130: aide.relay.v1.OwnerControlService.GetScreenServers:input_type -> aide.relay.v1.GetScreenServersRequest
+	40,  // 131: aide.relay.v1.OwnerControlService.ListPersonas:input_type -> aide.relay.v1.ListPersonasRequest
+	42,  // 132: aide.relay.v1.OwnerControlService.SavePersona:input_type -> aide.relay.v1.SavePersonaRequest
+	44,  // 133: aide.relay.v1.OwnerControlService.DeletePersona:input_type -> aide.relay.v1.DeletePersonaRequest
+	46,  // 134: aide.relay.v1.OwnerControlService.BindPersonaSession:input_type -> aide.relay.v1.BindPersonaSessionRequest
+	111, // 135: aide.relay.v1.OwnerControlService.GetBotDirections:input_type -> aide.relay.v1.GetBotDirectionsRequest
+	113, // 136: aide.relay.v1.OwnerControlService.PublishBotDirections:input_type -> aide.relay.v1.PublishBotDirectionsRequest
+	128, // 137: aide.relay.v1.OwnerControlService.MessageStatus:input_type -> aide.relay.v1.MessageStatusRequest
+	106, // 138: aide.relay.v1.MessageService.Register:input_type -> aide.relay.v1.RegisterInboxRequest
+	108, // 139: aide.relay.v1.MessageService.Contacts:input_type -> aide.relay.v1.ContactsRequest
+	117, // 140: aide.relay.v1.MessageService.Send:input_type -> aide.relay.v1.SendSealedRequest
+	119, // 141: aide.relay.v1.MessageService.Fetch:input_type -> aide.relay.v1.FetchMessagesRequest
+	120, // 142: aide.relay.v1.MessageService.Take:input_type -> aide.relay.v1.TakeMessagesRequest
+	124, // 143: aide.relay.v1.MessageService.Ack:input_type -> aide.relay.v1.AckMessagesRequest
+	126, // 144: aide.relay.v1.MessageService.Watch:input_type -> aide.relay.v1.WatchInboxRequest
+	128, // 145: aide.relay.v1.MessageService.Status:input_type -> aide.relay.v1.MessageStatusRequest
+	103, // 146: aide.relay.v1.MessageService.WakeLink:input_type -> aide.relay.v1.WakeLinkRequest
+	14,  // 147: aide.relay.v1.RelayPublicService.GetInfo:output_type -> aide.relay.v1.GetInfoResponse
+	16,  // 148: aide.relay.v1.RelayPublicService.AckErase:output_type -> aide.relay.v1.AckEraseResponse
+	10,  // 149: aide.relay.v1.RelayPublicService.SetUp:output_type -> aide.relay.v1.LogInResponse
+	10,  // 150: aide.relay.v1.RelayPublicService.LogIn:output_type -> aide.relay.v1.LogInResponse
+	30,  // 151: aide.relay.v1.MachineControlService.ReportStatus:output_type -> aide.relay.v1.ReportStatusResponse
+	32,  // 152: aide.relay.v1.MachineControlService.WatchUpdates:output_type -> aide.relay.v1.MachineUpdate
+	28,  // 153: aide.relay.v1.MachineControlService.Leave:output_type -> aide.relay.v1.LeaveResponse
+	24,  // 154: aide.relay.v1.MachineControlService.Notify:output_type -> aide.relay.v1.NotifyResponse
+	20,  // 155: aide.relay.v1.MachineControlService.GetScreenServers:output_type -> aide.relay.v1.GetScreenServersResponse
+	35,  // 156: aide.relay.v1.ClientControlService.WhoAmI:output_type -> aide.relay.v1.WhoAmIResponse
+	37,  // 157: aide.relay.v1.ClientControlService.ListMachines:output_type -> aide.relay.v1.ListMachinesResponse
+	39,  // 158: aide.relay.v1.ClientControlService.GetLatestGrant:output_type -> aide.relay.v1.GetLatestGrantResponse
+	101, // 159: aide.relay.v1.OwnerControlService.RoomWaiting:output_type -> aide.relay.v1.RoomWaitingResponse
+	74,  // 160: aide.relay.v1.OwnerControlService.Sign:output_type -> aide.relay.v1.SignResponse
+	37,  // 161: aide.relay.v1.OwnerControlService.ListMachines:output_type -> aide.relay.v1.ListMachinesResponse
+	87,  // 162: aide.relay.v1.OwnerControlService.ListClients:output_type -> aide.relay.v1.ListClientsResponse
+	85,  // 163: aide.relay.v1.OwnerControlService.WatchOwner:output_type -> aide.relay.v1.OwnerUpdate
+	89,  // 164: aide.relay.v1.OwnerControlService.PublishGrant:output_type -> aide.relay.v1.PublishGrantResponse
+	91,  // 165: aide.relay.v1.OwnerControlService.PublishMachineCert:output_type -> aide.relay.v1.PublishMachineCertResponse
+	93,  // 166: aide.relay.v1.OwnerControlService.Revoke:output_type -> aide.relay.v1.RevokeResponse
+	76,  // 167: aide.relay.v1.OwnerControlService.GetLogin:output_type -> aide.relay.v1.GetLoginResponse
+	78,  // 168: aide.relay.v1.OwnerControlService.SetLogin:output_type -> aide.relay.v1.SetLoginResponse
+	81,  // 169: aide.relay.v1.OwnerControlService.ListDevices:output_type -> aide.relay.v1.ListDevicesResponse
+	83,  // 170: aide.relay.v1.OwnerControlService.RemoveDevice:output_type -> aide.relay.v1.RemoveDeviceResponse
+	95,  // 171: aide.relay.v1.OwnerControlService.EraseOwner:output_type -> aide.relay.v1.EraseOwnerResponse
+	97,  // 172: aide.relay.v1.OwnerControlService.GetAccount:output_type -> aide.relay.v1.GetAccountResponse
+	99,  // 173: aide.relay.v1.OwnerControlService.GetMCP:output_type -> aide.relay.v1.GetMCPResponse
+	71,  // 174: aide.relay.v1.OwnerControlService.RegisterPush:output_type -> aide.relay.v1.RegisterPushResponse
+	66,  // 175: aide.relay.v1.OwnerControlService.PublishCards:output_type -> aide.relay.v1.PublishCardsResponse
+	68,  // 176: aide.relay.v1.OwnerControlService.PublishBoundaryPolicy:output_type -> aide.relay.v1.PublishBoundaryPolicyResponse
+	56,  // 177: aide.relay.v1.OwnerControlService.ListWakes:output_type -> aide.relay.v1.ListWakesResponse
+	58,  // 178: aide.relay.v1.OwnerControlService.SetWake:output_type -> aide.relay.v1.SetWakeResponse
+	60,  // 179: aide.relay.v1.OwnerControlService.CheckWake:output_type -> aide.relay.v1.CheckWakeResponse
+	62,  // 180: aide.relay.v1.OwnerControlService.ClearWake:output_type -> aide.relay.v1.ClearWakeResponse
+	64,  // 181: aide.relay.v1.OwnerControlService.OpenWakeLink:output_type -> aide.relay.v1.OpenWakeLinkResponse
+	54,  // 182: aide.relay.v1.OwnerControlService.ListWakeRequests:output_type -> aide.relay.v1.ListWakeRequestsResponse
+	20,  // 183: aide.relay.v1.OwnerControlService.GetScreenServers:output_type -> aide.relay.v1.GetScreenServersResponse
+	41,  // 184: aide.relay.v1.OwnerControlService.ListPersonas:output_type -> aide.relay.v1.ListPersonasResponse
+	43,  // 185: aide.relay.v1.OwnerControlService.SavePersona:output_type -> aide.relay.v1.SavePersonaResponse
+	45,  // 186: aide.relay.v1.OwnerControlService.DeletePersona:output_type -> aide.relay.v1.DeletePersonaResponse
+	47,  // 187: aide.relay.v1.OwnerControlService.BindPersonaSession:output_type -> aide.relay.v1.BindPersonaSessionResponse
+	112, // 188: aide.relay.v1.OwnerControlService.GetBotDirections:output_type -> aide.relay.v1.GetBotDirectionsResponse
+	114, // 189: aide.relay.v1.OwnerControlService.PublishBotDirections:output_type -> aide.relay.v1.PublishBotDirectionsResponse
+	130, // 190: aide.relay.v1.OwnerControlService.MessageStatus:output_type -> aide.relay.v1.MessageStatusResponse
+	107, // 191: aide.relay.v1.MessageService.Register:output_type -> aide.relay.v1.RegisterInboxResponse
+	109, // 192: aide.relay.v1.MessageService.Contacts:output_type -> aide.relay.v1.ContactsResponse
+	118, // 193: aide.relay.v1.MessageService.Send:output_type -> aide.relay.v1.SendSealedResponse
+	122, // 194: aide.relay.v1.MessageService.Fetch:output_type -> aide.relay.v1.FetchMessagesResponse
+	121, // 195: aide.relay.v1.MessageService.Take:output_type -> aide.relay.v1.TakeMessagesResponse
+	125, // 196: aide.relay.v1.MessageService.Ack:output_type -> aide.relay.v1.AckMessagesResponse
+	127, // 197: aide.relay.v1.MessageService.Watch:output_type -> aide.relay.v1.WatchInboxResponse
+	130, // 198: aide.relay.v1.MessageService.Status:output_type -> aide.relay.v1.MessageStatusResponse
+	104, // 199: aide.relay.v1.MessageService.WakeLink:output_type -> aide.relay.v1.WakeLinkResponse
+	147, // [147:200] is the sub-list for method output_type
+	94,  // [94:147] is the sub-list for method input_type
+	94,  // [94:94] is the sub-list for extension type_name
+	94,  // [94:94] is the sub-list for extension extendee
+	0,   // [0:94] is the sub-list for field type_name
 }
 
 func init() { file_aide_relay_v1_relay_proto_init() }
@@ -7904,7 +8156,7 @@ func file_aide_relay_v1_relay_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_relay_v1_relay_proto_rawDesc), len(file_aide_relay_v1_relay_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   124,
+			NumMessages:   129,
 			NumExtensions: 0,
 			NumServices:   5,
 		},

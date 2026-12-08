@@ -228,6 +228,39 @@ const (
 	// MachineAdminServiceAbortContinueProcedure is the fully-qualified name of the
 	// MachineAdminService's AbortContinue RPC.
 	MachineAdminServiceAbortContinueProcedure = "/aide.machine.v1.MachineAdminService/AbortContinue"
+	// MachineAdminServicePauseRoomProcedure is the fully-qualified name of the MachineAdminService's
+	// PauseRoom RPC.
+	MachineAdminServicePauseRoomProcedure = "/aide.machine.v1.MachineAdminService/PauseRoom"
+	// MachineAdminServiceResumeRoomProcedure is the fully-qualified name of the MachineAdminService's
+	// ResumeRoom RPC.
+	MachineAdminServiceResumeRoomProcedure = "/aide.machine.v1.MachineAdminService/ResumeRoom"
+	// MachineAdminServiceRevealIndependentRoundProcedure is the fully-qualified name of the
+	// MachineAdminService's RevealIndependentRound RPC.
+	MachineAdminServiceRevealIndependentRoundProcedure = "/aide.machine.v1.MachineAdminService/RevealIndependentRound"
+	// MachineAdminServiceGetQuotaRecoveryPolicyProcedure is the fully-qualified name of the
+	// MachineAdminService's GetQuotaRecoveryPolicy RPC.
+	MachineAdminServiceGetQuotaRecoveryPolicyProcedure = "/aide.machine.v1.MachineAdminService/GetQuotaRecoveryPolicy"
+	// MachineAdminServiceSetQuotaRecoveryPolicyProcedure is the fully-qualified name of the
+	// MachineAdminService's SetQuotaRecoveryPolicy RPC.
+	MachineAdminServiceSetQuotaRecoveryPolicyProcedure = "/aide.machine.v1.MachineAdminService/SetQuotaRecoveryPolicy"
+	// MachineAdminServiceListAccountSwitchLogProcedure is the fully-qualified name of the
+	// MachineAdminService's ListAccountSwitchLog RPC.
+	MachineAdminServiceListAccountSwitchLogProcedure = "/aide.machine.v1.MachineAdminService/ListAccountSwitchLog"
+	// MachineAdminServiceTriggerQuotaRecoveryProcedure is the fully-qualified name of the
+	// MachineAdminService's TriggerQuotaRecovery RPC.
+	MachineAdminServiceTriggerQuotaRecoveryProcedure = "/aide.machine.v1.MachineAdminService/TriggerQuotaRecovery"
+	// MachineAdminServiceListCLISessionsProcedure is the fully-qualified name of the
+	// MachineAdminService's ListCLISessions RPC.
+	MachineAdminServiceListCLISessionsProcedure = "/aide.machine.v1.MachineAdminService/ListCLISessions"
+	// MachineAdminServiceImportCLISessionProcedure is the fully-qualified name of the
+	// MachineAdminService's ImportCLISession RPC.
+	MachineAdminServiceImportCLISessionProcedure = "/aide.machine.v1.MachineAdminService/ImportCLISession"
+	// MachineAdminServiceListMachineResourcesProcedure is the fully-qualified name of the
+	// MachineAdminService's ListMachineResources RPC.
+	MachineAdminServiceListMachineResourcesProcedure = "/aide.machine.v1.MachineAdminService/ListMachineResources"
+	// MachineAdminServiceRunMiniAssistantProcedure is the fully-qualified name of the
+	// MachineAdminService's RunMiniAssistant RPC.
+	MachineAdminServiceRunMiniAssistantProcedure = "/aide.machine.v1.MachineAdminService/RunMiniAssistant"
 )
 
 // MachineServiceClient is a client for the aide.machine.v1.MachineService service.
@@ -863,6 +896,22 @@ type MachineAdminServiceClient interface {
 	ReceiveContinue(context.Context) (*connect.ClientStreamForClientSimple[v1.ContinueChunk, v1.ReceiveContinueResponse], error)
 	FinishContinue(context.Context, *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error)
 	AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error)
+	// Room discussion mode controls (工单 #256): pause/resume roundtable and force reveal blind review.
+	PauseRoom(context.Context, *v1.PauseRoomRequest) (*v1.Room, error)
+	ResumeRoom(context.Context, *v1.ResumeRoomRequest) (*v1.Room, error)
+	RevealIndependentRound(context.Context, *v1.RevealIndependentRoundRequest) (*v1.Room, error)
+	// Quota exhaustion recovery policy & account switch audit log (工单 #265).
+	GetQuotaRecoveryPolicy(context.Context, *v1.GetQuotaRecoveryPolicyRequest) (*v1.GetQuotaRecoveryPolicyResponse, error)
+	SetQuotaRecoveryPolicy(context.Context, *v1.SetQuotaRecoveryPolicyRequest) (*v1.SetQuotaRecoveryPolicyResponse, error)
+	ListAccountSwitchLog(context.Context, *v1.ListAccountSwitchLogRequest) (*v1.ListAccountSwitchLogResponse, error)
+	TriggerQuotaRecovery(context.Context, *v1.TriggerQuotaRecoveryRequest) (*v1.TriggerQuotaRecoveryResponse, error)
+	// Terminal CLI session discovery & import (Claude Code + Codex; 工单 #266).
+	ListCLISessions(context.Context, *v1.ListCLISessionsRequest) (*v1.ListCLISessionsResponse, error)
+	ImportCLISession(context.Context, *v1.ImportCLISessionRequest) (*v1.ImportCLISessionResponse, error)
+	// Discovered skills and MCP servers on this machine for Saved Agents validation (工单 #267).
+	ListMachineResources(context.Context, *v1.ListMachineResourcesRequest) (*v1.ListMachineResourcesResponse, error)
+	// Out-of-band Mini Assistant explain/translate call that never mutates a session (工单 #268).
+	RunMiniAssistant(context.Context, *v1.RunMiniAssistantRequest) (*v1.RunMiniAssistantResponse, error)
 }
 
 // NewMachineAdminServiceClient constructs a client for the aide.machine.v1.MachineAdminService
@@ -1207,6 +1256,72 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("AbortContinue")),
 			connect.WithClientOptions(opts...),
 		),
+		pauseRoom: connect.NewClient[v1.PauseRoomRequest, v1.Room](
+			httpClient,
+			baseURL+MachineAdminServicePauseRoomProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("PauseRoom")),
+			connect.WithClientOptions(opts...),
+		),
+		resumeRoom: connect.NewClient[v1.ResumeRoomRequest, v1.Room](
+			httpClient,
+			baseURL+MachineAdminServiceResumeRoomProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ResumeRoom")),
+			connect.WithClientOptions(opts...),
+		),
+		revealIndependentRound: connect.NewClient[v1.RevealIndependentRoundRequest, v1.Room](
+			httpClient,
+			baseURL+MachineAdminServiceRevealIndependentRoundProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("RevealIndependentRound")),
+			connect.WithClientOptions(opts...),
+		),
+		getQuotaRecoveryPolicy: connect.NewClient[v1.GetQuotaRecoveryPolicyRequest, v1.GetQuotaRecoveryPolicyResponse](
+			httpClient,
+			baseURL+MachineAdminServiceGetQuotaRecoveryPolicyProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("GetQuotaRecoveryPolicy")),
+			connect.WithClientOptions(opts...),
+		),
+		setQuotaRecoveryPolicy: connect.NewClient[v1.SetQuotaRecoveryPolicyRequest, v1.SetQuotaRecoveryPolicyResponse](
+			httpClient,
+			baseURL+MachineAdminServiceSetQuotaRecoveryPolicyProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("SetQuotaRecoveryPolicy")),
+			connect.WithClientOptions(opts...),
+		),
+		listAccountSwitchLog: connect.NewClient[v1.ListAccountSwitchLogRequest, v1.ListAccountSwitchLogResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListAccountSwitchLogProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListAccountSwitchLog")),
+			connect.WithClientOptions(opts...),
+		),
+		triggerQuotaRecovery: connect.NewClient[v1.TriggerQuotaRecoveryRequest, v1.TriggerQuotaRecoveryResponse](
+			httpClient,
+			baseURL+MachineAdminServiceTriggerQuotaRecoveryProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("TriggerQuotaRecovery")),
+			connect.WithClientOptions(opts...),
+		),
+		listCLISessions: connect.NewClient[v1.ListCLISessionsRequest, v1.ListCLISessionsResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListCLISessionsProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListCLISessions")),
+			connect.WithClientOptions(opts...),
+		),
+		importCLISession: connect.NewClient[v1.ImportCLISessionRequest, v1.ImportCLISessionResponse](
+			httpClient,
+			baseURL+MachineAdminServiceImportCLISessionProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ImportCLISession")),
+			connect.WithClientOptions(opts...),
+		),
+		listMachineResources: connect.NewClient[v1.ListMachineResourcesRequest, v1.ListMachineResourcesResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListMachineResourcesProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListMachineResources")),
+			connect.WithClientOptions(opts...),
+		),
+		runMiniAssistant: connect.NewClient[v1.RunMiniAssistantRequest, v1.RunMiniAssistantResponse](
+			httpClient,
+			baseURL+MachineAdminServiceRunMiniAssistantProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("RunMiniAssistant")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1267,6 +1382,17 @@ type machineAdminServiceClient struct {
 	receiveContinue           *connect.Client[v1.ContinueChunk, v1.ReceiveContinueResponse]
 	finishContinue            *connect.Client[v1.FinishContinueRequest, v1.FinishContinueResponse]
 	abortContinue             *connect.Client[v1.AbortContinueRequest, v1.AbortContinueResponse]
+	pauseRoom                 *connect.Client[v1.PauseRoomRequest, v1.Room]
+	resumeRoom                *connect.Client[v1.ResumeRoomRequest, v1.Room]
+	revealIndependentRound    *connect.Client[v1.RevealIndependentRoundRequest, v1.Room]
+	getQuotaRecoveryPolicy    *connect.Client[v1.GetQuotaRecoveryPolicyRequest, v1.GetQuotaRecoveryPolicyResponse]
+	setQuotaRecoveryPolicy    *connect.Client[v1.SetQuotaRecoveryPolicyRequest, v1.SetQuotaRecoveryPolicyResponse]
+	listAccountSwitchLog      *connect.Client[v1.ListAccountSwitchLogRequest, v1.ListAccountSwitchLogResponse]
+	triggerQuotaRecovery      *connect.Client[v1.TriggerQuotaRecoveryRequest, v1.TriggerQuotaRecoveryResponse]
+	listCLISessions           *connect.Client[v1.ListCLISessionsRequest, v1.ListCLISessionsResponse]
+	importCLISession          *connect.Client[v1.ImportCLISessionRequest, v1.ImportCLISessionResponse]
+	listMachineResources      *connect.Client[v1.ListMachineResourcesRequest, v1.ListMachineResourcesResponse]
+	runMiniAssistant          *connect.Client[v1.RunMiniAssistantRequest, v1.RunMiniAssistantResponse]
 }
 
 // ListRooms calls aide.machine.v1.MachineAdminService.ListRooms.
@@ -1756,6 +1882,105 @@ func (c *machineAdminServiceClient) AbortContinue(ctx context.Context, req *v1.A
 	return nil, err
 }
 
+// PauseRoom calls aide.machine.v1.MachineAdminService.PauseRoom.
+func (c *machineAdminServiceClient) PauseRoom(ctx context.Context, req *v1.PauseRoomRequest) (*v1.Room, error) {
+	response, err := c.pauseRoom.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ResumeRoom calls aide.machine.v1.MachineAdminService.ResumeRoom.
+func (c *machineAdminServiceClient) ResumeRoom(ctx context.Context, req *v1.ResumeRoomRequest) (*v1.Room, error) {
+	response, err := c.resumeRoom.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RevealIndependentRound calls aide.machine.v1.MachineAdminService.RevealIndependentRound.
+func (c *machineAdminServiceClient) RevealIndependentRound(ctx context.Context, req *v1.RevealIndependentRoundRequest) (*v1.Room, error) {
+	response, err := c.revealIndependentRound.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetQuotaRecoveryPolicy calls aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy.
+func (c *machineAdminServiceClient) GetQuotaRecoveryPolicy(ctx context.Context, req *v1.GetQuotaRecoveryPolicyRequest) (*v1.GetQuotaRecoveryPolicyResponse, error) {
+	response, err := c.getQuotaRecoveryPolicy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetQuotaRecoveryPolicy calls aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy.
+func (c *machineAdminServiceClient) SetQuotaRecoveryPolicy(ctx context.Context, req *v1.SetQuotaRecoveryPolicyRequest) (*v1.SetQuotaRecoveryPolicyResponse, error) {
+	response, err := c.setQuotaRecoveryPolicy.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListAccountSwitchLog calls aide.machine.v1.MachineAdminService.ListAccountSwitchLog.
+func (c *machineAdminServiceClient) ListAccountSwitchLog(ctx context.Context, req *v1.ListAccountSwitchLogRequest) (*v1.ListAccountSwitchLogResponse, error) {
+	response, err := c.listAccountSwitchLog.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TriggerQuotaRecovery calls aide.machine.v1.MachineAdminService.TriggerQuotaRecovery.
+func (c *machineAdminServiceClient) TriggerQuotaRecovery(ctx context.Context, req *v1.TriggerQuotaRecoveryRequest) (*v1.TriggerQuotaRecoveryResponse, error) {
+	response, err := c.triggerQuotaRecovery.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListCLISessions calls aide.machine.v1.MachineAdminService.ListCLISessions.
+func (c *machineAdminServiceClient) ListCLISessions(ctx context.Context, req *v1.ListCLISessionsRequest) (*v1.ListCLISessionsResponse, error) {
+	response, err := c.listCLISessions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ImportCLISession calls aide.machine.v1.MachineAdminService.ImportCLISession.
+func (c *machineAdminServiceClient) ImportCLISession(ctx context.Context, req *v1.ImportCLISessionRequest) (*v1.ImportCLISessionResponse, error) {
+	response, err := c.importCLISession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListMachineResources calls aide.machine.v1.MachineAdminService.ListMachineResources.
+func (c *machineAdminServiceClient) ListMachineResources(ctx context.Context, req *v1.ListMachineResourcesRequest) (*v1.ListMachineResourcesResponse, error) {
+	response, err := c.listMachineResources.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RunMiniAssistant calls aide.machine.v1.MachineAdminService.RunMiniAssistant.
+func (c *machineAdminServiceClient) RunMiniAssistant(ctx context.Context, req *v1.RunMiniAssistantRequest) (*v1.RunMiniAssistantResponse, error) {
+	response, err := c.runMiniAssistant.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // MachineAdminServiceHandler is an implementation of the aide.machine.v1.MachineAdminService
 // service.
 type MachineAdminServiceHandler interface {
@@ -1954,6 +2179,22 @@ type MachineAdminServiceHandler interface {
 	ReceiveContinue(context.Context, *connect.ClientStream[v1.ContinueChunk]) (*v1.ReceiveContinueResponse, error)
 	FinishContinue(context.Context, *v1.FinishContinueRequest) (*v1.FinishContinueResponse, error)
 	AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error)
+	// Room discussion mode controls (工单 #256): pause/resume roundtable and force reveal blind review.
+	PauseRoom(context.Context, *v1.PauseRoomRequest) (*v1.Room, error)
+	ResumeRoom(context.Context, *v1.ResumeRoomRequest) (*v1.Room, error)
+	RevealIndependentRound(context.Context, *v1.RevealIndependentRoundRequest) (*v1.Room, error)
+	// Quota exhaustion recovery policy & account switch audit log (工单 #265).
+	GetQuotaRecoveryPolicy(context.Context, *v1.GetQuotaRecoveryPolicyRequest) (*v1.GetQuotaRecoveryPolicyResponse, error)
+	SetQuotaRecoveryPolicy(context.Context, *v1.SetQuotaRecoveryPolicyRequest) (*v1.SetQuotaRecoveryPolicyResponse, error)
+	ListAccountSwitchLog(context.Context, *v1.ListAccountSwitchLogRequest) (*v1.ListAccountSwitchLogResponse, error)
+	TriggerQuotaRecovery(context.Context, *v1.TriggerQuotaRecoveryRequest) (*v1.TriggerQuotaRecoveryResponse, error)
+	// Terminal CLI session discovery & import (Claude Code + Codex; 工单 #266).
+	ListCLISessions(context.Context, *v1.ListCLISessionsRequest) (*v1.ListCLISessionsResponse, error)
+	ImportCLISession(context.Context, *v1.ImportCLISessionRequest) (*v1.ImportCLISessionResponse, error)
+	// Discovered skills and MCP servers on this machine for Saved Agents validation (工单 #267).
+	ListMachineResources(context.Context, *v1.ListMachineResourcesRequest) (*v1.ListMachineResourcesResponse, error)
+	// Out-of-band Mini Assistant explain/translate call that never mutates a session (工单 #268).
+	RunMiniAssistant(context.Context, *v1.RunMiniAssistantRequest) (*v1.RunMiniAssistantResponse, error)
 }
 
 // NewMachineAdminServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -2294,6 +2535,72 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("AbortContinue")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServicePauseRoomHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServicePauseRoomProcedure,
+		svc.PauseRoom,
+		connect.WithSchema(machineAdminServiceMethods.ByName("PauseRoom")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceResumeRoomHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceResumeRoomProcedure,
+		svc.ResumeRoom,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ResumeRoom")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceRevealIndependentRoundHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceRevealIndependentRoundProcedure,
+		svc.RevealIndependentRound,
+		connect.WithSchema(machineAdminServiceMethods.ByName("RevealIndependentRound")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceGetQuotaRecoveryPolicyHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceGetQuotaRecoveryPolicyProcedure,
+		svc.GetQuotaRecoveryPolicy,
+		connect.WithSchema(machineAdminServiceMethods.ByName("GetQuotaRecoveryPolicy")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceSetQuotaRecoveryPolicyHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceSetQuotaRecoveryPolicyProcedure,
+		svc.SetQuotaRecoveryPolicy,
+		connect.WithSchema(machineAdminServiceMethods.ByName("SetQuotaRecoveryPolicy")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceListAccountSwitchLogHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListAccountSwitchLogProcedure,
+		svc.ListAccountSwitchLog,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListAccountSwitchLog")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceTriggerQuotaRecoveryHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceTriggerQuotaRecoveryProcedure,
+		svc.TriggerQuotaRecovery,
+		connect.WithSchema(machineAdminServiceMethods.ByName("TriggerQuotaRecovery")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceListCLISessionsHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListCLISessionsProcedure,
+		svc.ListCLISessions,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListCLISessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceImportCLISessionHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceImportCLISessionProcedure,
+		svc.ImportCLISession,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ImportCLISession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceListMachineResourcesHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListMachineResourcesProcedure,
+		svc.ListMachineResources,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListMachineResources")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceRunMiniAssistantHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceRunMiniAssistantProcedure,
+		svc.RunMiniAssistant,
+		connect.WithSchema(machineAdminServiceMethods.ByName("RunMiniAssistant")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.machine.v1.MachineAdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MachineAdminServiceListRoomsProcedure:
@@ -2406,6 +2713,28 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceFinishContinueHandler.ServeHTTP(w, r)
 		case MachineAdminServiceAbortContinueProcedure:
 			machineAdminServiceAbortContinueHandler.ServeHTTP(w, r)
+		case MachineAdminServicePauseRoomProcedure:
+			machineAdminServicePauseRoomHandler.ServeHTTP(w, r)
+		case MachineAdminServiceResumeRoomProcedure:
+			machineAdminServiceResumeRoomHandler.ServeHTTP(w, r)
+		case MachineAdminServiceRevealIndependentRoundProcedure:
+			machineAdminServiceRevealIndependentRoundHandler.ServeHTTP(w, r)
+		case MachineAdminServiceGetQuotaRecoveryPolicyProcedure:
+			machineAdminServiceGetQuotaRecoveryPolicyHandler.ServeHTTP(w, r)
+		case MachineAdminServiceSetQuotaRecoveryPolicyProcedure:
+			machineAdminServiceSetQuotaRecoveryPolicyHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListAccountSwitchLogProcedure:
+			machineAdminServiceListAccountSwitchLogHandler.ServeHTTP(w, r)
+		case MachineAdminServiceTriggerQuotaRecoveryProcedure:
+			machineAdminServiceTriggerQuotaRecoveryHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListCLISessionsProcedure:
+			machineAdminServiceListCLISessionsHandler.ServeHTTP(w, r)
+		case MachineAdminServiceImportCLISessionProcedure:
+			machineAdminServiceImportCLISessionHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListMachineResourcesProcedure:
+			machineAdminServiceListMachineResourcesHandler.ServeHTTP(w, r)
+		case MachineAdminServiceRunMiniAssistantProcedure:
+			machineAdminServiceRunMiniAssistantHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2633,4 +2962,48 @@ func (UnimplementedMachineAdminServiceHandler) FinishContinue(context.Context, *
 
 func (UnimplementedMachineAdminServiceHandler) AbortContinue(context.Context, *v1.AbortContinueRequest) (*v1.AbortContinueResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.AbortContinue is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) PauseRoom(context.Context, *v1.PauseRoomRequest) (*v1.Room, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.PauseRoom is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ResumeRoom(context.Context, *v1.ResumeRoomRequest) (*v1.Room, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ResumeRoom is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) RevealIndependentRound(context.Context, *v1.RevealIndependentRoundRequest) (*v1.Room, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.RevealIndependentRound is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) GetQuotaRecoveryPolicy(context.Context, *v1.GetQuotaRecoveryPolicyRequest) (*v1.GetQuotaRecoveryPolicyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.GetQuotaRecoveryPolicy is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) SetQuotaRecoveryPolicy(context.Context, *v1.SetQuotaRecoveryPolicyRequest) (*v1.SetQuotaRecoveryPolicyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.SetQuotaRecoveryPolicy is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListAccountSwitchLog(context.Context, *v1.ListAccountSwitchLogRequest) (*v1.ListAccountSwitchLogResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListAccountSwitchLog is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) TriggerQuotaRecovery(context.Context, *v1.TriggerQuotaRecoveryRequest) (*v1.TriggerQuotaRecoveryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.TriggerQuotaRecovery is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListCLISessions(context.Context, *v1.ListCLISessionsRequest) (*v1.ListCLISessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListCLISessions is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ImportCLISession(context.Context, *v1.ImportCLISessionRequest) (*v1.ImportCLISessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ImportCLISession is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListMachineResources(context.Context, *v1.ListMachineResourcesRequest) (*v1.ListMachineResourcesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListMachineResources is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) RunMiniAssistant(context.Context, *v1.RunMiniAssistantRequest) (*v1.RunMiniAssistantResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.RunMiniAssistant is not implemented"))
 }

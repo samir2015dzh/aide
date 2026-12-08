@@ -334,6 +334,68 @@ service LocalService {
   // why not where it can't; moving it there, its progress as it goes.
   rpc ListContinueTargets(ListContinueTargetsRequest) returns (ListContinueTargetsResponse);
   rpc ContinueSessionOn(ContinueSessionOnRequest) returns (stream ContinueSessionOnProgress);
+
+  // Engine process restart preserving session context (工单 #258).
+  rpc RestartSession(RestartSessionRequest) returns (aide.session.v1.RestartSessionResponse);
+
+  // Room discussion controls: pause/resume roundtable & reveal blind review (工单 #256).
+  rpc PauseRoom(RoomRef) returns (aide.machine.v1.Room);
+  rpc ResumeRoom(RoomRef) returns (aide.machine.v1.Room);
+  rpc RevealIndependentRound(RoomRef) returns (aide.machine.v1.Room);
+
+  // Bot-to-bot comms ledger and directional permissions (工单 #257).
+  rpc ListBotComms(ListBotCommsRequest) returns (ListBotCommsResponse);
+  rpc GetBotDirections(GetBotDirectionsRequest) returns (GetBotDirectionsResponse);
+  rpc SetBotDirections(SetBotDirectionsRequest) returns (SetBotDirectionsResponse);
+
+  // Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse);
+  rpc GetWorkflow(GetWorkflowRequest) returns (Workflow);
+  rpc SaveWorkflow(SaveWorkflowRequest) returns (Workflow);
+  rpc DeleteWorkflow(DeleteWorkflowRequest) returns (DeleteWorkflowResponse);
+  rpc StartWorkflowRun(StartWorkflowRunRequest) returns (WorkflowRun);
+  rpc StopWorkflowRun(StopWorkflowRunRequest) returns (WorkflowRun);
+  rpc ListWorkflowRuns(ListWorkflowRunsRequest) returns (ListWorkflowRunsResponse);
+  rpc SetWorkflowWatch(SetWorkflowWatchRequest) returns (Workflow);
+  rpc CheckWorkflowPermissions(CheckWorkflowPermissionsRequest) returns (CheckWorkflowPermissionsResponse);
+  rpc AssistWorkflowEdit(AssistWorkflowEditRequest) returns (AssistWorkflowEditResponse);
+
+  // Superagent / Chancellor ticket system (工单 #261).
+  rpc GetChancellor(GetChancellorRequest) returns (GetChancellorResponse);
+  rpc SaveChancellorConfig(SaveChancellorConfigRequest) returns (ChancellorConfig);
+  rpc StartChancellorGoal(StartChancellorGoalRequest) returns (StartChancellorGoalResponse);
+  rpc ListChancellorTickets(ListChancellorTicketsRequest) returns (ListChancellorTicketsResponse);
+  rpc CreateChancellorTicket(CreateChancellorTicketRequest) returns (ChancellorTicket);
+  rpc ApproveChancellorTicket(ApproveChancellorTicketRequest) returns (ChancellorTicket);
+  rpc UpdateChancellorTicket(UpdateChancellorTicketRequest) returns (ChancellorTicket);
+  rpc InjectChancellorContext(InjectChancellorContextRequest) returns (ChancellorGoal);
+
+  // Cross-machine session message + attachment forwarding (工单 #263).
+  rpc ForwardSessionMessage(ForwardSessionMessageRequest) returns (ForwardSessionMessageResponse);
+
+  // Quota exhaustion recovery, account auto-switch audit & scheduled session messages (工单 #265).
+  rpc GetQuotaRecoveryPolicy(GetQuotaRecoveryPolicyRequest) returns (aide.machine.v1.GetQuotaRecoveryPolicyResponse);
+  rpc SetQuotaRecoveryPolicy(SetQuotaRecoveryPolicyRequest) returns (aide.machine.v1.SetQuotaRecoveryPolicyResponse);
+  rpc ListAccountSwitchLog(ListAccountSwitchLogRequest) returns (aide.machine.v1.ListAccountSwitchLogResponse);
+  rpc TriggerQuotaRecovery(TriggerQuotaRecoveryRequest) returns (aide.machine.v1.TriggerQuotaRecoveryResponse);
+  rpc ScheduleSessionMessage(ScheduleSessionMessageRequest) returns (aide.machine.v1.SaveAutomationResponse);
+
+  // Cross-engine handoff (composing with #250 Continue On across machines) & CLI session import (工单 #266).
+  rpc HandoffSession(HandoffSessionRequest) returns (HandoffSessionResponse);
+  rpc ListCLISessions(ListCLISessionsRequest) returns (ListCLISessionsResponse);
+  rpc ImportCLISession(ImportCLISessionRequest) returns (ImportCLISessionResponse);
+
+  // Machine skills & MCP server discovery for Saved Agents validation (工单 #267).
+  rpc ListMachineResources(ListMachineResourcesRequest) returns (aide.machine.v1.ListMachineResourcesResponse);
+
+  // Agent follow-up todos, out-of-band Mini Assistant & Chat Commands (工单 #268).
+  rpc ListAgentTodos(ListAgentTodosRequest) returns (ListAgentTodosResponse);
+  rpc UpsertAgentTodo(UpsertAgentTodoRequest) returns (aide.session.v1.UpsertAgentTodoResponse);
+  rpc DeleteAgentTodo(DeleteAgentTodoRequest) returns (aide.session.v1.DeleteAgentTodoResponse);
+  rpc RunMiniAssistant(RunMiniAssistantRequest) returns (aide.machine.v1.RunMiniAssistantResponse);
+  rpc ListChatCommands(ListChatCommandsRequest) returns (ListChatCommandsResponse);
+  rpc SaveChatCommand(SaveChatCommandRequest) returns (ChatCommand);
+  rpc DeleteChatCommand(DeleteChatCommandRequest) returns (DeleteChatCommandResponse);
 }
 
 message WatchRequest {}
@@ -1827,6 +1889,11 @@ message CreateRoomRequest {
   repeated aide.machine.v1.CreateRoomMember members = 2;
   aide.machine.v1.RoomMode mode = 3;
   uint32 max_rounds = 4;
+  string default_speaker = 5;
+  repeated string speaker_order = 6;
+  string parent_room_id = 7;
+  string topic_title = 8;
+  string host_machine_id = 9;
 }
 
 message UpdateRoomRequest {
@@ -1911,3 +1978,565 @@ message ContinueSessionOnProgress {
   // Done: the session it goes on as.
   aide.session.v1.Session session = 4;
 }
+
+// Engine restart (工单 #258).
+message RestartSessionRequest {
+  string session_id = 1;
+}
+
+// Bot-to-bot comms ledger & directional permissions (工单 #257).
+message BotCommEntry {
+  string message_id = 1;
+  string from_bot_key = 2;
+  string from_name = 3;
+  string from_machine_id = 4;
+  string to_bot_key = 5;
+  string to_name = 6;
+  string to_machine_id = 7;
+  string subject = 8;
+  string text = 9;
+  google.protobuf.Timestamp at = 10;
+  // "delivered" | "read" | "replied" | "offline" | "blocked" | "pending".
+  string delivery_state = 11;
+  string delivery_detail = 12;
+  string in_reply_to = 13;
+  repeated string reply_message_ids = 14;
+  string room_id = 15;
+  string session_id = 16;
+  bool cross_machine = 17;
+}
+
+message ListBotCommsRequest {
+  string bot_key = 1;
+  bool cross_machine_only = 2;
+  uint32 limit = 3;
+}
+
+message ListBotCommsResponse {
+  repeated BotCommEntry entries = 1;
+}
+
+message GetBotDirectionsRequest {}
+
+message GetBotDirectionsResponse {
+  repeated aide.identity.v1.BotDirection disabled = 1;
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+message SetBotDirectionsRequest {
+  repeated aide.identity.v1.BotDirection enable = 1;
+  repeated aide.identity.v1.BotDirection disable = 2;
+  // One-click allow all local directions on local_machine_id.
+  bool allow_all_local = 3;
+  string local_machine_id = 4;
+  // Optional full replacement of the disabled list.
+  bool replace = 5;
+  repeated aide.identity.v1.BotDirection replace_disabled = 6;
+}
+
+message SetBotDirectionsResponse {
+  repeated aide.identity.v1.BotDirection disabled = 1;
+  google.protobuf.Timestamp updated_at = 2;
+}
+
+// Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+enum WorkflowEdgeKind {
+  WORKFLOW_EDGE_KIND_UNSPECIFIED = 0;
+  WORKFLOW_EDGE_KIND_HANDOFF = 1;
+  WORKFLOW_EDGE_KIND_BROADCAST = 2;
+  WORKFLOW_EDGE_KIND_MERGE = 3;
+  WORKFLOW_EDGE_KIND_REVIEW_LOOP = 4;
+}
+
+enum WorkflowMergePolicy {
+  WORKFLOW_MERGE_POLICY_UNSPECIFIED = 0;
+  WORKFLOW_MERGE_POLICY_ALL = 1;
+  WORKFLOW_MERGE_POLICY_ANY = 2;
+}
+
+enum WorkflowTriggerMode {
+  WORKFLOW_TRIGGER_MODE_UNSPECIFIED = 0;
+  WORKFLOW_TRIGGER_MODE_MANUAL = 1;
+  WORKFLOW_TRIGGER_MODE_WATCH = 2;
+}
+
+enum WorkflowRunState {
+  WORKFLOW_RUN_STATE_UNSPECIFIED = 0;
+  WORKFLOW_RUN_STATE_IDLE = 1;
+  WORKFLOW_RUN_STATE_RUNNING = 2;
+  WORKFLOW_RUN_STATE_DONE = 3;
+  WORKFLOW_RUN_STATE_FAILED = 4;
+  WORKFLOW_RUN_STATE_STOPPED = 5;
+}
+
+enum WorkflowNodeState {
+  WORKFLOW_NODE_STATE_UNSPECIFIED = 0;
+  WORKFLOW_NODE_STATE_IDLE = 1;
+  WORKFLOW_NODE_STATE_WAITING = 2;
+  WORKFLOW_NODE_STATE_RUNNING = 3;
+  WORKFLOW_NODE_STATE_DONE = 4;
+  WORKFLOW_NODE_STATE_FAILED = 5;
+  WORKFLOW_NODE_STATE_DISCONNECTED = 6;
+  WORKFLOW_NODE_STATE_BLOCKED = 7;
+}
+
+message WorkflowNode {
+  string node_id = 1;
+  string label = 2;
+  // Optional role template ("captain", "developer", "reviewer").
+  string role_template = 3;
+  string machine_id = 4;
+  string bot_key = 5;
+  string agent = 6;
+  string model = 7;
+  string project_id = 8;
+  // When set, reuses this existing session's context; empty creates a fresh session on run.
+  string session_id = 9;
+  // Optional saved agent recipe id (工单 #267).
+  string saved_agent_id = 10;
+  string prompt_prefix = 11;
+  double x = 12;
+  double y = 13;
+}
+
+message WorkflowEdge {
+  string edge_id = 1;
+  string from_node_id = 2;
+  string to_node_id = 3;
+  WorkflowEdgeKind kind = 4;
+  WorkflowMergePolicy merge_policy = 5;
+  string handoff_prompt = 6;
+  uint32 max_iterations = 7;
+  WorkflowTriggerMode trigger_mode = 8;
+  string pass_keyword = 9;
+}
+
+message Workflow {
+  string workflow_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated WorkflowNode nodes = 4;
+  repeated WorkflowEdge edges = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  string last_run_id = 8;
+  bool watch_active = 9;
+}
+
+message WorkflowNodeRun {
+  string node_id = 1;
+  string session_id = 2;
+  string machine_id = 3;
+  WorkflowNodeState state = 4;
+  uint32 iteration = 5;
+  string output_excerpt = 6;
+  string error = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp ended_at = 9;
+}
+
+message WorkflowEdgeRun {
+  string edge_id = 1;
+  uint32 triggered_count = 2;
+  // "idle" | "active" | "done" | "blocked" | "failed".
+  string state = 3;
+  bool missing_permission = 4;
+  string from_bot_key = 5;
+  string to_bot_key = 6;
+  google.protobuf.Timestamp last_triggered_at = 7;
+  string error = 8;
+}
+
+message WorkflowRun {
+  string run_id = 1;
+  string workflow_id = 2;
+  string brief = 3;
+  WorkflowRunState state = 4;
+  repeated WorkflowNodeRun nodes = 5;
+  repeated WorkflowEdgeRun edges = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp ended_at = 8;
+  string error = 9;
+}
+
+message ListWorkflowsRequest {}
+
+message ListWorkflowsResponse {
+  repeated Workflow workflows = 1;
+}
+
+message GetWorkflowRequest {
+  string workflow_id = 1;
+}
+
+message SaveWorkflowRequest {
+  Workflow workflow = 1;
+}
+
+message DeleteWorkflowRequest {
+  string workflow_id = 1;
+}
+
+message DeleteWorkflowResponse {}
+
+message StartWorkflowRunRequest {
+  string workflow_id = 1;
+  string brief = 2;
+}
+
+message StopWorkflowRunRequest {
+  string run_id = 1;
+}
+
+message ListWorkflowRunsRequest {
+  string workflow_id = 1;
+  uint32 limit = 2;
+}
+
+message ListWorkflowRunsResponse {
+  repeated WorkflowRun runs = 1;
+}
+
+message SetWorkflowWatchRequest {
+  string workflow_id = 1;
+  bool active = 2;
+}
+
+message WorkflowPermissionIssue {
+  string edge_id = 1;
+  string from_node_id = 2;
+  string to_node_id = 3;
+  string from_bot_key = 4;
+  string to_bot_key = 5;
+}
+
+message CheckWorkflowPermissionsRequest {
+  string workflow_id = 1;
+  Workflow workflow = 2;
+}
+
+message CheckWorkflowPermissionsResponse {
+  repeated WorkflowPermissionIssue missing = 1;
+}
+
+message AssistWorkflowEditRequest {
+  string workflow_id = 1;
+  Workflow current = 2;
+  string instruction = 3;
+  string machine_id = 4;
+  string agent = 5;
+  string project_id = 6;
+}
+
+message AssistWorkflowEditResponse {
+  Workflow proposed = 1;
+  string explanation = 2;
+}
+
+// Superagent / Chancellor ticket system (工单 #261).
+enum ChancellorMode {
+  CHANCELLOR_MODE_UNSPECIFIED = 0;
+  // Owner approves each ticket plan before dispatch.
+  CHANCELLOR_MODE_ASK = 1;
+  // Coordinator dispatches tickets automatically within concurrency & engine whitelist limits.
+  CHANCELLOR_MODE_AUTO = 2;
+}
+
+enum TicketState {
+  TICKET_STATE_UNSPECIFIED = 0;
+  TICKET_STATE_QUEUED = 1;
+  TICKET_STATE_RUNNING = 2;
+  TICKET_STATE_WAITING = 3;
+  TICKET_STATE_PENDING_REVIEW = 4;
+  TICKET_STATE_DONE = 5;
+  TICKET_STATE_CANCELLED = 6;
+}
+
+message RoleTemplate {
+  string role = 1;
+  string label = 2;
+  string agent = 3;
+  string model = 4;
+  string prompt_hint = 5;
+}
+
+message ChancellorConfig {
+  string coordinator_bot_key = 1;
+  string coordinator_machine_id = 2;
+  string coordinator_agent = 3;
+  string coordinator_project_id = 4;
+  string coordinator_saved_agent_id = 5;
+  ChancellorMode mode = 6;
+  repeated string allowed_engines = 7;
+  uint32 max_concurrent = 8;
+  repeated RoleTemplate role_templates = 9;
+}
+
+message ChancellorGoal {
+  string goal_id = 1;
+  string title = 2;
+  string brief = 3;
+  string coordinator_session_id = 4;
+  string state = 5;
+  repeated string extra_context = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message ChancellorTicket {
+  string ticket_id = 1;
+  string goal_id = 2;
+  string title = 3;
+  string description = 4;
+  TicketState state = 5;
+  bool approved = 6;
+  string assignee_bot_key = 7;
+  string assignee_machine_id = 8;
+  string assignee_agent = 9;
+  string assignee_project_id = 10;
+  string assignee_saved_agent_id = 11;
+  string worker_session_id = 12;
+  repeated string depends_on = 13;
+  string result_summary = 14;
+  string wait_reason = 15;
+  string error = 16;
+  bool paused = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Timestamp updated_at = 19;
+}
+
+message GetChancellorRequest {}
+
+message GetChancellorResponse {
+  ChancellorConfig config = 1;
+  repeated ChancellorGoal goals = 2;
+  repeated ChancellorTicket tickets = 3;
+}
+
+message SaveChancellorConfigRequest {
+  ChancellorConfig config = 1;
+}
+
+message StartChancellorGoalRequest {
+  string title = 1;
+  string brief = 2;
+  // Optional pre-seeded tickets or empty to let coordinator plan/split.
+  repeated CreateChancellorTicketRequest initial_tickets = 3;
+}
+
+message StartChancellorGoalResponse {
+  ChancellorGoal goal = 1;
+  repeated ChancellorTicket tickets = 2;
+}
+
+message ListChancellorTicketsRequest {
+  string goal_id = 1;
+}
+
+message ListChancellorTicketsResponse {
+  repeated ChancellorTicket tickets = 1;
+}
+
+message CreateChancellorTicketRequest {
+  string goal_id = 1;
+  string title = 2;
+  string description = 3;
+  string assignee_bot_key = 4;
+  string assignee_machine_id = 5;
+  string assignee_agent = 6;
+  string assignee_project_id = 7;
+  string assignee_saved_agent_id = 8;
+  repeated string depends_on = 9;
+}
+
+message ApproveChancellorTicketRequest {
+  string ticket_id = 1;
+}
+
+message UpdateChancellorTicketRequest {
+  string ticket_id = 1;
+  // "pause" | "resume" | "cancel" | "approve_review" | "request_changes" | "set_waiting" | "complete".
+  string action = 2;
+  string note = 3;
+}
+
+message InjectChancellorContextRequest {
+  string goal_id = 1;
+  string context = 2;
+}
+
+// Cross-machine session message + attachment forwarding (工单 #263).
+message ForwardSessionMessageRequest {
+  string source_session_id = 1;
+  uint64 source_event_seq = 2;
+  // Optional explicit text override (when omitted, read from source_event_seq).
+  string text = 3;
+  string target_session_id = 4;
+  bool expect_reply = 5;
+  bool include_attachments = 6;
+  string note = 7;
+}
+
+message ForwardSessionMessageResponse {
+  aide.session.v1.Session target_session = 1;
+  string forwarded_text = 2;
+  uint32 attachment_count = 3;
+}
+
+// Quota exhaustion recovery & scheduled session messages (工单 #265).
+message GetQuotaRecoveryPolicyRequest {
+  string machine_id = 1;
+  string agent = 2;
+}
+
+message SetQuotaRecoveryPolicyRequest {
+  string machine_id = 1;
+  aide.machine.v1.QuotaRecoveryPolicy policy = 2;
+}
+
+message ListAccountSwitchLogRequest {
+  string machine_id = 1;
+  string agent = 2;
+  uint32 limit = 3;
+}
+
+message TriggerQuotaRecoveryRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string mode = 3;
+  string fallback_agent = 4;
+  string target_account = 5;
+}
+
+message ScheduleSessionMessageRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string project_id = 3;
+  string agent = 4;
+  string name = 5;
+  string prompt = 6;
+  aide.machine.v1.AutomationSchedule schedule = 7;
+  bool defer_when_offline = 8;
+  string saved_agent_id = 9;
+}
+
+// Cross-engine handoff (composing with #250 across machines) & CLI session import (工单 #266).
+message HandoffSessionRequest {
+  string session_id = 1;
+  // Optional target machine id; empty or same as source runs locally on the source machine.
+  string target_machine_id = 2;
+  string target_agent = 3;
+  string target_model = 4;
+  string target_effort = 5;
+  string target_mode = 6;
+  string user_note = 7;
+  aide.session.v1.HandoffSummary summary = 8;
+  string idempotency_key = 9;
+  string saved_agent_id = 10;
+}
+
+message HandoffSessionResponse {
+  aide.session.v1.Session source_session = 1;
+  aide.session.v1.Session target_session = 2;
+  aide.session.v1.HandoffSummary summary = 3;
+  bool cross_machine = 4;
+}
+
+message ListCLISessionsRequest {
+  string machine_id = 1;
+  string agent = 2;
+}
+
+message CLISessionEntry {
+  string machine_id = 1;
+  string machine_name = 2;
+  aide.machine.v1.CLISession session = 3;
+}
+
+message ListCLISessionsResponse {
+  repeated CLISessionEntry sessions = 1;
+  repeated Unreachable unreachable = 2;
+}
+
+message ImportCLISessionRequest {
+  string machine_id = 1;
+  string agent = 2;
+  string session_id = 3;
+  string project_id = 4;
+  string prompt = 5;
+  string idempotency_key = 6;
+}
+
+message ImportCLISessionResponse {
+  aide.session.v1.Session session = 1;
+  bool existed = 2;
+}
+
+// Machine resources discovery for Saved Agents (工单 #267).
+message ListMachineResourcesRequest {
+  string machine_id = 1;
+}
+
+// Agent todos, Mini Assistant & Chat Commands (工单 #268).
+message ListAgentTodosRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  bool include_done = 3;
+}
+
+message ListAgentTodosResponse {
+  repeated aide.session.v1.AgentTodo todos = 1;
+  repeated Unreachable unreachable = 2;
+}
+
+message UpsertAgentTodoRequest {
+  string machine_id = 1;
+  aide.session.v1.UpsertAgentTodoRequest todo = 2;
+}
+
+message DeleteAgentTodoRequest {
+  string machine_id = 1;
+  string todo_id = 2;
+}
+
+message RunMiniAssistantRequest {
+  string machine_id = 1;
+  string session_id = 2;
+  string action = 3;
+  string selected_text = 4;
+  string target_language = 5;
+  string context_excerpt = 6;
+}
+
+message ChatCommand {
+  string command_id = 1;
+  string name = 2;
+  string description = 3;
+  string prompt = 4;
+  // True: clicking/invoking sends immediately; false: fills into composer.
+  bool send_directly = 5;
+  // Up to 3 commands can be pinned above the composer.
+  bool pinned = 6;
+  uint32 pin_order = 7;
+  string project_id = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message ListChatCommandsRequest {
+  string project_id = 1;
+}
+
+message ListChatCommandsResponse {
+  repeated ChatCommand commands = 1;
+}
+
+message SaveChatCommandRequest {
+  ChatCommand command = 1;
+}
+
+message DeleteChatCommandRequest {
+  string command_id = 1;
+}
+
+message DeleteChatCommandResponse {}
+

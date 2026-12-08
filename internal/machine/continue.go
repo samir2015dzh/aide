@@ -998,15 +998,27 @@ func (s *Sessions) ReceiveContinue(ctx context.Context, p *Principal, next func(
 		prog = &sessionv1.SessionProgress{}
 	}
 	prog.Phase, prog.CurrentTool, prog.PendingQuestion, prog.TurnStartedAt = "idle", "", nil, nil
+	targetAgent := cmp.Or(strings.TrimSpace(h.TargetAgent), src.Agent)
+	targetModel := cmp.Or(strings.TrimSpace(h.TargetModel), src.Model)
+	if targetAgent != src.Agent && strings.TrimSpace(h.TargetModel) == "" {
+		targetModel = ""
+	}
 	meta := sessionMeta{AcpAutoAllow: src.AcpAutoAllow, ContinuedFromSessionID: src.SessionId, ContinuedFromMachineID: h.FromMachineId}
-	r := &sessionRow{ID: id, ProjectID: proj.ID, Agent: src.Agent, Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, CreatedBy: p.ID(),
-		Model: src.Model, Effort: src.Effort, Mode: src.Mode, BaseCommit: base, Branch: branch, Worktree: wt,
+	if targetAgent != src.Agent {
+		meta.HandedOffFromSessionID = src.SessionId
+		meta.HandedOffFromAgent = src.Agent
+	}
+	r := &sessionRow{ID: id, ProjectID: proj.ID, Agent: targetAgent, Status: sessionv1.SessionStatus_SESSION_STATUS_IDLE, CreatedBy: p.ID(),
+		Model: targetModel, Effort: src.Effort, Mode: src.Mode, BaseCommit: base, Branch: branch, Worktree: wt,
 		Workspace: identityv1.Workspace_WORKSPACE_WORKTREE, QuestionTimeout: int(h.QuestionTimeout), Progress: prog,
 		Result: src.Result, Title: src.Title, CreatedAt: now, UpdatedAt: now, metaLoaded: true, meta: meta}
 	if s.account != nil {
-		r.Account = s.account(src.Agent)
+		r.Account = s.account(targetAgent)
 	}
 	notice := continueNotice(h, turns, evs)
+	if h.Handoff != nil {
+		notice = FormatHandoffPrompt(src.Title, src.Agent, targetAgent, h.Handoff) + "\n\n"
+	}
 	l := &live{id: id, row: r, seq: lastSeq, persistedSeq: lastSeq, turn: turns, subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{},
 		idleSince: now, lastUserAt: now, rollbackNotice: notice, repo: proj.Path}
 	l.mu.Lock()
