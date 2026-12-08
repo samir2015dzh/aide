@@ -62,6 +62,10 @@ export function registerAll(): void {
   REENCODE.set("aide.session.v1.SessionRescued", (b: Uint8Array): Uint8Array => session.SessionRescued.decode(b).encode());
   REENCODE.set("aide.session.v1.CacheWarmupEvent", (b: Uint8Array): Uint8Array => session.CacheWarmupEvent.decode(b).encode());
   REENCODE.set("aide.session.v1.SessionCacheStatus", (b: Uint8Array): Uint8Array => session.SessionCacheStatus.decode(b).encode());
+  REENCODE.set("aide.session.v1.SessionRestarted", (b: Uint8Array): Uint8Array => session.SessionRestarted.decode(b).encode());
+  REENCODE.set("aide.session.v1.ForwardedInfo", (b: Uint8Array): Uint8Array => session.ForwardedInfo.decode(b).encode());
+  REENCODE.set("aide.session.v1.AgentTodo", (b: Uint8Array): Uint8Array => session.AgentTodo.decode(b).encode());
+  REENCODE.set("aide.session.v1.AgentTodoEvent", (b: Uint8Array): Uint8Array => session.AgentTodoEvent.decode(b).encode());
   REENCODE.set("aide.machine.v1.WatchRequest", (b: Uint8Array): Uint8Array => machine.WatchRequest.decode(b).encode());
   REENCODE.set("aide.machine.v1.WatchResponse", (b: Uint8Array): Uint8Array => machine.WatchResponse.decode(b).encode());
   REENCODE.set("aide.machine.v1.GetInfoRequest", (b: Uint8Array): Uint8Array => machine.GetInfoRequest.decode(b).encode());
@@ -107,6 +111,7 @@ export function registerAll(): void {
   REENCODE.set("aide.machine.v1.DeleteRoomMessageResponse", (b: Uint8Array): Uint8Array => machine.DeleteRoomMessageResponse.decode(b).encode());
   REENCODE.set("aide.machine.v1.AgentCheckFailure", (b: Uint8Array): Uint8Array => machine.AgentCheckFailure.decode(b).encode());
   REENCODE.set("aide.machine.v1.SilentBurnAlert", (b: Uint8Array): Uint8Array => machine.SilentBurnAlert.decode(b).encode());
+  REENCODE.set("aide.machine.v1.QuotaRecoveryPolicy", (b: Uint8Array): Uint8Array => machine.QuotaRecoveryPolicy.decode(b).encode());
   REENCODE.set("aide.relay.v1.Challenge", (b: Uint8Array): Uint8Array => relay.Challenge.decode(b).encode());
   REENCODE.set("aide.relay.v1.Hello", (b: Uint8Array): Uint8Array => relay.Hello.decode(b).encode());
   REENCODE.set("aide.relay.v1.HelloResult", (b: Uint8Array): Uint8Array => relay.HelloResult.decode(b).encode());

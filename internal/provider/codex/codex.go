@@ -435,7 +435,9 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	// The prompt's write waits for Codex to read it, which takes no ctx: an
 	// ended ctx stops Codex, which ends the write (工单 #239, P-01's kind).
 	stop := context.AfterFunc(ctx, func() { proc.Stop(time.Second) })
-	err = s.send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
+	if !spec.Standby {
+		err = s.send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
+	}
 	if !stop() {
 		return fail(ctx.Err())
 	}

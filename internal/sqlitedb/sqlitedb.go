@@ -180,6 +180,7 @@ func StartCheckpointer(path string, writer *sql.DB, interval time.Duration, obse
 		t := time.NewTimer(wait)
 		defer t.Stop()
 		var last [2]int64
+		var lastStamp [12]byte
 		for {
 			select {
 			case <-c.stop:
@@ -195,19 +196,36 @@ func StartCheckpointer(path string, writer *sql.DB, interval time.Duration, obse
 			var busy int
 			var frames [2]int64 // in the WAL, and checkpointed
 			err := db.QueryRow("PRAGMA wal_checkpoint("+mode+")").Scan(&busy, &frames[0], &frames[1])
+			stamp := walStamp(path + "-wal")
 			if observe != nil {
 				observe(time.Since(start))
 			}
-			if err == nil && busy == 0 && frames == last && frames[0] == frames[1] {
+			if err == nil && busy == 0 && frames == last && stamp == lastStamp && frames[0] == frames[1] {
 				wait = min(2*wait, max(interval, idleCheckpoint))
 			} else {
 				wait = interval
 			}
 			last = frames
+			lastStamp = stamp
 			t.Reset(wait)
 		}
 	}()
 	return c, nil
+}
+
+// walStamp returns bytes 12..24 of the SQLite WAL header (checkpoint sequence
+// number plus salt-1 and salt-2). SQLite changes these whenever a new write
+// restarts the WAL from frame 1 after a full checkpoint, so two consecutive
+// cycles with identical frame counts are never mistaken for idle (工单 #253).
+func walStamp(walPath string) [12]byte {
+	var b [12]byte
+	f, err := os.Open(walPath)
+	if err != nil {
+		return b
+	}
+	defer f.Close()
+	_, _ = f.ReadAt(b[:], 12)
+	return b
 }
 
 // idleCheckpoint: the longest wait between checkpoints of a database that

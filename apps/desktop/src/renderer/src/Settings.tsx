@@ -16,6 +16,7 @@ import { Grants } from "./settings/Grants";
 import { Machines } from "./settings/Machines";
 import { OpsLog } from "./settings/OpsLog";
 import "./settings/settings.css";
+import "./workspaces.css";
 
 const pages = [
   { id: "general", icon: "gear" },

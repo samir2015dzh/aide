@@ -125,6 +125,21 @@ const (
 	// SessionServiceGetSessionStatsProcedure is the fully-qualified name of the SessionService's
 	// GetSessionStats RPC.
 	SessionServiceGetSessionStatsProcedure = "/aide.session.v1.SessionService/GetSessionStats"
+	// SessionServiceRestartSessionProcedure is the fully-qualified name of the SessionService's
+	// RestartSession RPC.
+	SessionServiceRestartSessionProcedure = "/aide.session.v1.SessionService/RestartSession"
+	// SessionServiceHandoffSessionProcedure is the fully-qualified name of the SessionService's
+	// HandoffSession RPC.
+	SessionServiceHandoffSessionProcedure = "/aide.session.v1.SessionService/HandoffSession"
+	// SessionServiceListAgentTodosProcedure is the fully-qualified name of the SessionService's
+	// ListAgentTodos RPC.
+	SessionServiceListAgentTodosProcedure = "/aide.session.v1.SessionService/ListAgentTodos"
+	// SessionServiceUpsertAgentTodoProcedure is the fully-qualified name of the SessionService's
+	// UpsertAgentTodo RPC.
+	SessionServiceUpsertAgentTodoProcedure = "/aide.session.v1.SessionService/UpsertAgentTodo"
+	// SessionServiceDeleteAgentTodoProcedure is the fully-qualified name of the SessionService's
+	// DeleteAgentTodo RPC.
+	SessionServiceDeleteAgentTodoProcedure = "/aide.session.v1.SessionService/DeleteAgentTodo"
 )
 
 // SessionServiceClient is a client for the aide.session.v1.SessionService service.
@@ -256,6 +271,16 @@ type SessionServiceClient interface {
 	// GetSessionStats returns detailed per-turn and session-level token, cache,
 	// latency, compaction and cost statistics (工单 #208).
 	GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error)
+	// RestartSession terminates the session's engine process and relaunches it with
+	// the same session context, history and workspace intact (工单 #258).
+	RestartSession(context.Context, *v1.RestartSessionRequest) (*v1.RestartSessionResponse, error)
+	// HandoffSession transfers an existing session to another coding engine on this
+	// machine with a structured handoff summary, leaving the source read-only (工单 #266).
+	HandoffSession(context.Context, *v1.HandoffSessionRequest) (*v1.HandoffSessionResponse, error)
+	// Agent follow-up todos associated with sessions on this machine (工单 #268).
+	ListAgentTodos(context.Context, *v1.ListAgentTodosRequest) (*v1.ListAgentTodosResponse, error)
+	UpsertAgentTodo(context.Context, *v1.UpsertAgentTodoRequest) (*v1.UpsertAgentTodoResponse, error)
+	DeleteAgentTodo(context.Context, *v1.DeleteAgentTodoRequest) (*v1.DeleteAgentTodoResponse, error)
 }
 
 // NewSessionServiceClient constructs a client for the aide.session.v1.SessionService service. By
@@ -455,6 +480,36 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("GetSessionStats")),
 			connect.WithClientOptions(opts...),
 		),
+		restartSession: connect.NewClient[v1.RestartSessionRequest, v1.RestartSessionResponse](
+			httpClient,
+			baseURL+SessionServiceRestartSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("RestartSession")),
+			connect.WithClientOptions(opts...),
+		),
+		handoffSession: connect.NewClient[v1.HandoffSessionRequest, v1.HandoffSessionResponse](
+			httpClient,
+			baseURL+SessionServiceHandoffSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("HandoffSession")),
+			connect.WithClientOptions(opts...),
+		),
+		listAgentTodos: connect.NewClient[v1.ListAgentTodosRequest, v1.ListAgentTodosResponse](
+			httpClient,
+			baseURL+SessionServiceListAgentTodosProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ListAgentTodos")),
+			connect.WithClientOptions(opts...),
+		),
+		upsertAgentTodo: connect.NewClient[v1.UpsertAgentTodoRequest, v1.UpsertAgentTodoResponse](
+			httpClient,
+			baseURL+SessionServiceUpsertAgentTodoProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("UpsertAgentTodo")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAgentTodo: connect.NewClient[v1.DeleteAgentTodoRequest, v1.DeleteAgentTodoResponse](
+			httpClient,
+			baseURL+SessionServiceDeleteAgentTodoProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("DeleteAgentTodo")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -491,6 +546,11 @@ type sessionServiceClient struct {
 	warmSessionCache      *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
 	setSessionAutoWarmup  *connect.Client[v1.SetSessionAutoWarmupRequest, v1.Session]
 	getSessionStats       *connect.Client[v1.GetSessionStatsRequest, v1.AntigravitySessionStats]
+	restartSession        *connect.Client[v1.RestartSessionRequest, v1.RestartSessionResponse]
+	handoffSession        *connect.Client[v1.HandoffSessionRequest, v1.HandoffSessionResponse]
+	listAgentTodos        *connect.Client[v1.ListAgentTodosRequest, v1.ListAgentTodosResponse]
+	upsertAgentTodo       *connect.Client[v1.UpsertAgentTodoRequest, v1.UpsertAgentTodoResponse]
+	deleteAgentTodo       *connect.Client[v1.DeleteAgentTodoRequest, v1.DeleteAgentTodoResponse]
 }
 
 // StartSession calls aide.session.v1.SessionService.StartSession.
@@ -760,6 +820,51 @@ func (c *sessionServiceClient) GetSessionStats(ctx context.Context, req *v1.GetS
 	return nil, err
 }
 
+// RestartSession calls aide.session.v1.SessionService.RestartSession.
+func (c *sessionServiceClient) RestartSession(ctx context.Context, req *v1.RestartSessionRequest) (*v1.RestartSessionResponse, error) {
+	response, err := c.restartSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// HandoffSession calls aide.session.v1.SessionService.HandoffSession.
+func (c *sessionServiceClient) HandoffSession(ctx context.Context, req *v1.HandoffSessionRequest) (*v1.HandoffSessionResponse, error) {
+	response, err := c.handoffSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListAgentTodos calls aide.session.v1.SessionService.ListAgentTodos.
+func (c *sessionServiceClient) ListAgentTodos(ctx context.Context, req *v1.ListAgentTodosRequest) (*v1.ListAgentTodosResponse, error) {
+	response, err := c.listAgentTodos.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpsertAgentTodo calls aide.session.v1.SessionService.UpsertAgentTodo.
+func (c *sessionServiceClient) UpsertAgentTodo(ctx context.Context, req *v1.UpsertAgentTodoRequest) (*v1.UpsertAgentTodoResponse, error) {
+	response, err := c.upsertAgentTodo.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteAgentTodo calls aide.session.v1.SessionService.DeleteAgentTodo.
+func (c *sessionServiceClient) DeleteAgentTodo(ctx context.Context, req *v1.DeleteAgentTodoRequest) (*v1.DeleteAgentTodoResponse, error) {
+	response, err := c.deleteAgentTodo.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SessionServiceHandler is an implementation of the aide.session.v1.SessionService service.
 type SessionServiceHandler interface {
 	StartSession(context.Context, *v1.StartSessionRequest) (*v1.StartSessionResponse, error)
@@ -889,6 +994,16 @@ type SessionServiceHandler interface {
 	// GetSessionStats returns detailed per-turn and session-level token, cache,
 	// latency, compaction and cost statistics (工单 #208).
 	GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error)
+	// RestartSession terminates the session's engine process and relaunches it with
+	// the same session context, history and workspace intact (工单 #258).
+	RestartSession(context.Context, *v1.RestartSessionRequest) (*v1.RestartSessionResponse, error)
+	// HandoffSession transfers an existing session to another coding engine on this
+	// machine with a structured handoff summary, leaving the source read-only (工单 #266).
+	HandoffSession(context.Context, *v1.HandoffSessionRequest) (*v1.HandoffSessionResponse, error)
+	// Agent follow-up todos associated with sessions on this machine (工单 #268).
+	ListAgentTodos(context.Context, *v1.ListAgentTodosRequest) (*v1.ListAgentTodosResponse, error)
+	UpsertAgentTodo(context.Context, *v1.UpsertAgentTodoRequest) (*v1.UpsertAgentTodoResponse, error)
+	DeleteAgentTodo(context.Context, *v1.DeleteAgentTodoRequest) (*v1.DeleteAgentTodoResponse, error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1084,6 +1199,36 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("GetSessionStats")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceRestartSessionHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceRestartSessionProcedure,
+		svc.RestartSession,
+		connect.WithSchema(sessionServiceMethods.ByName("RestartSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceHandoffSessionHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceHandoffSessionProcedure,
+		svc.HandoffSession,
+		connect.WithSchema(sessionServiceMethods.ByName("HandoffSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceListAgentTodosHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceListAgentTodosProcedure,
+		svc.ListAgentTodos,
+		connect.WithSchema(sessionServiceMethods.ByName("ListAgentTodos")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceUpsertAgentTodoHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceUpsertAgentTodoProcedure,
+		svc.UpsertAgentTodo,
+		connect.WithSchema(sessionServiceMethods.ByName("UpsertAgentTodo")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceDeleteAgentTodoHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceDeleteAgentTodoProcedure,
+		svc.DeleteAgentTodo,
+		connect.WithSchema(sessionServiceMethods.ByName("DeleteAgentTodo")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.session.v1.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceStartSessionProcedure:
@@ -1148,6 +1293,16 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceSetSessionAutoWarmupHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionStatsProcedure:
 			sessionServiceGetSessionStatsHandler.ServeHTTP(w, r)
+		case SessionServiceRestartSessionProcedure:
+			sessionServiceRestartSessionHandler.ServeHTTP(w, r)
+		case SessionServiceHandoffSessionProcedure:
+			sessionServiceHandoffSessionHandler.ServeHTTP(w, r)
+		case SessionServiceListAgentTodosProcedure:
+			sessionServiceListAgentTodosHandler.ServeHTTP(w, r)
+		case SessionServiceUpsertAgentTodoProcedure:
+			sessionServiceUpsertAgentTodoHandler.ServeHTTP(w, r)
+		case SessionServiceDeleteAgentTodoProcedure:
+			sessionServiceDeleteAgentTodoHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1279,4 +1434,24 @@ func (UnimplementedSessionServiceHandler) SetSessionAutoWarmup(context.Context, 
 
 func (UnimplementedSessionServiceHandler) GetSessionStats(context.Context, *v1.GetSessionStatsRequest) (*v1.AntigravitySessionStats, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.GetSessionStats is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) RestartSession(context.Context, *v1.RestartSessionRequest) (*v1.RestartSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.RestartSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) HandoffSession(context.Context, *v1.HandoffSessionRequest) (*v1.HandoffSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.HandoffSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ListAgentTodos(context.Context, *v1.ListAgentTodosRequest) (*v1.ListAgentTodosResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.ListAgentTodos is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) UpsertAgentTodo(context.Context, *v1.UpsertAgentTodoRequest) (*v1.UpsertAgentTodoResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.UpsertAgentTodo is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) DeleteAgentTodo(context.Context, *v1.DeleteAgentTodoRequest) (*v1.DeleteAgentTodoResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.DeleteAgentTodo is not implemented"))
 }

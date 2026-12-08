@@ -101,14 +101,31 @@ type contactBook struct {
 	boundary  *relayv1.Boundary
 	checker   *boundary.Checker
 	checkerOf *relayv1.Boundary
+	// botDirs is the owner's bot-to-bot directional permission policy (#257).
+	botDirs   *relayv1.BotDirections
+	botDirPol *identityv1.BotDirectionPolicy
 }
 
 // keep remembers the owner's contacts as the post office gave them.
 func (b *contactBook) keep(res *relayv1.ContactsResponse) {
-	b.list, b.at, b.woken, b.boundary = res.Contacts, time.Now(), map[string][]string{}, res.Boundary
+	b.list, b.at, b.woken, b.boundary, b.botDirs = res.Contacts, time.Now(), map[string][]string{}, res.Boundary, res.BotDirections
+	b.botDirPol = nil
 	for _, w := range res.Woken {
 		b.woken[w.Inbox] = w.Names
 	}
+}
+
+// botDirectionAllowed reports whether fromBotKey -> toBotKey is enabled under
+// the owner's latest BotDirectionPolicy (#257). Default is allow all.
+func (n *Machine) botDirectionAllowed(fromBotKey, toBotKey string) bool {
+	n.contacts.mu.Lock()
+	defer n.contacts.mu.Unlock()
+	if n.contacts.botDirPol == nil && n.contacts.botDirs != nil && n.trust != nil {
+		if pol, err := n.trust.VerifyBotDirections(n.contacts.botDirs.Policy, n.contacts.botDirs.DeviceCert); err == nil {
+			n.contacts.botDirPol = pol
+		}
+	}
+	return identity.IsBotDirectionAllowed(n.contacts.botDirPol, fromBotKey, toBotKey)
 }
 
 // isWoken reports whether a message to an address rings a doorbell: its

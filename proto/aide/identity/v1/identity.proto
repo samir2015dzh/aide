@@ -426,6 +426,14 @@ message Persona {
   // what its sessions start with changed.
   string session_id = 11;
   google.protobuf.Timestamp updated_at = 12;
+  // Saved Agent recipe fields (工单 #267): role instructions, skills, MCP servers,
+  // default workspace and pinning. Account-scoped on the relay.
+  string description = 13;
+  string role_prompt = 14;
+  repeated string skills = 15;
+  repeated string mcp_servers = 16;
+  bool pinned = 17;
+  string default_workspace = 18;
 }
 
 enum AgentSpeed {
@@ -560,3 +568,20 @@ message RoomCharterMember {
   string agent = 2;
   string project_id = 3;
 }
+
+// BotDirection names one directed bot-to-bot messaging channel (工单 #257).
+message BotDirection {
+  // Bot key: "c:<client_id>", "c:<client_id>/<name>", or "m:<machine_id>/<agent>".
+  string from_bot_key = 1;
+  string to_bot_key = 2;
+}
+
+// BotDirectionPolicy is the owner's bot-to-bot directional permission matrix (工单 #257).
+// Default behavior keeps existing open messaging (allow all); disabled lists only
+// the directed pairs the owner explicitly turned off.
+message BotDirectionPolicy {
+  string owner_id = 1;
+  repeated BotDirection disabled = 2;
+  google.protobuf.Timestamp issued_at = 3;
+}
+

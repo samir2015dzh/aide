@@ -55,6 +55,13 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const [notes, setNotes] = useState<DiffNote[]>(() => loadNotes(s.sessionId));
   const [shown, setShown] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Editing>();
+  // Turn selector & step-by-file review mode (工单 #255).
+  const [turns, setTurns] = useState<number[]>([]);
+  const [selectedTurn, setSelectedTurn] = useState<number>(0); // 0 = all cumulative changes
+  const [stepMode, setStepMode] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [sendStatus, setSendStatus] = useState<"" | "sending" | "delivered" | "failed">("");
+  const [sendError, setSendError] = useState("");
   // Directories folded by the owner; the file asked for, shown, and the one asked for that is not among them.
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState("");
@@ -65,9 +72,40 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
 
   useEffect(() => saveNotes(s.sessionId, notes), [s.sessionId, notes]);
 
+  // Reload notes if the composer attached and delivered them externally (#255).
+  useEffect(() => {
+    const onChanged = (ev: Event) => {
+      if ((ev as CustomEvent).detail !== s.sessionId) return;
+      setNotes((prev) => {
+        const next = loadNotes(s.sessionId);
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+    };
+    window.addEventListener("aide-diffnotes-changed", onChanged);
+    return () => window.removeEventListener("aide-diffnotes-changed", onChanged);
+  }, [s.sessionId]);
+
+  // Load turn checkpoints so owner can review changes by individual turn (#255).
+  useEffect(() => {
+    if (inPlace) return;
+    let live = true;
+    local.listSessionCheckpoints({ sessionId: s.sessionId }).then(
+      (res) => {
+        if (!live) return;
+        const list = res.checkpoints.map((c) => c.turn).filter((n) => n > 0).sort((a, b) => a - b);
+        setTurns(list);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [s.sessionId, inPlace, s.progress?.turnCount]);
+
   const take = useCallback((d: Loaded) => {
     setData(d);
     setError("");
+    setStepIndex((idx) => (d.files.length === 0 ? 0 : Math.min(idx, d.files.length - 1)));
     setNotes((n) => reanchor(n, d.files, !d.truncated));
     if (!loaded.current) {
       loaded.current = true;
@@ -80,23 +118,22 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     if (inPlace) return;
     const mine = ++seq.current;
     setBusy(true);
-    local.getDiff({ sessionId: s.sessionId }).then(
+    local.getDiff({ sessionId: s.sessionId, turn: selectedTurn }).then(
       (r) => mine === seq.current && take({ text: r.diff, files: parseDiff(r.diff), truncated: r.truncated, next: r.nextOffset, stat: r.stat, base: r.baseCommit, head: r.headCommit }),
       (e) => mine === seq.current && setError(errorText(e)),
     ).finally(() => mine === seq.current && setBusy(false));
-  }, [s.sessionId, inPlace, take]);
+  }, [s.sessionId, inPlace, selectedTurn, take]);
 
-  // Read again as a turn ends: the diff is the last turn's snapshot.
+  // Read again as a turn ends or when switching turn view (#255).
   useEffect(load, [load, s.status, s.progress?.turnCount]);
 
   const more = () => {
     if (!data) return;
     const mine = ++seq.current;
     setBusy(true);
-    local.getDiff({ sessionId: s.sessionId, offset: data.next }).then(
+    local.getDiff({ sessionId: s.sessionId, turn: selectedTurn, offset: data.next }).then(
       (r) => {
         if (mine !== seq.current) return;
-        // A turn ended since the first page: the offset is into another diff, so read the new one from its start.
         if (r.baseCommit !== data.base || r.headCommit !== data.head) return load();
         const text = data.text + r.diff;
         take({ ...data, text, files: parseDiff(text), truncated: r.truncated, next: r.nextOffset });
@@ -113,6 +150,10 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     setMissing(f ? "" : focus.path);
     setFocused(f ? f.path : "");
     if (!f) return;
+    if (data) {
+      const idx = data.files.findIndex((x) => x.path === f.path);
+      if (idx >= 0) setStepIndex(idx);
+    }
     setShown((x) => new Set(x).add(f.path));
     setFolded((x) => {
       const y = new Set(x);
@@ -124,18 +165,38 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     if (focused !== "") document.querySelector(`.chg-file[data-path="${CSS.escape(focused)}"]`)?.scrollIntoView({ block: "start" });
   }, [focused]);
   const groups = useMemo(() => (data ? groupByDir(data.files) : []), [data]);
+  const flatFiles = useMemo(() => data?.files ?? [], [data]);
+  const activeStepFile = stepMode ? flatFiles[stepIndex] : undefined;
 
-  const open = openNotes(notes);
-  const stale = notes.filter((n) => n.stale);
-  // As the message box: only a session the owner started takes the owner's messages, and not once archived; while a
-  // turn runs, the message joins it or runs next, as the agent takes it.
+  const activeTurn = selectedTurn || (s.progress?.turnCount ?? 0);
+  const turnNotes = useMemo(
+    () => (selectedTurn > 0 ? notes.filter((n) => !n.turn || n.turn === selectedTurn) : notes),
+    [notes, selectedTurn],
+  );
+  const open = openNotes(turnNotes);
+  const stale = turnNotes.filter((n) => n.stale);
   const why = s.createdBy !== "owner" ? t("changes.notYours") : s.status === SessionStatus.ARCHIVED ? t("changes.archived") : "";
   const running = [SessionStatus.QUEUED, SessionStatus.PREPARING, SessionStatus.RUNNING, SessionStatus.WAITING_INPUT].includes(s.status);
-  const where = (n: DiffNote) => t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "new" ? "changes.sideNew" : "changes.sideOld") });
-  const send = () => {
-    if (open.length === 0 || why !== "") return;
-    desktopOutbox().enqueue(s.sessionId, notesMessage(notes, t("changes.intro", { count: open.length }), where), [], s.progress?.lastEventSeq);
-    st.show(t("changes.sent", { count: open.length }));
+  const where = (n: DiffNote) =>
+    t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "new" ? "changes.sideNew" : "changes.sideOld") });
+  const send = async () => {
+    if (open.length === 0 || why !== "" || sendStatus === "sending") return;
+    const ids = new Set(open.map((n) => n.id));
+    setSendStatus("sending");
+    setSendError("");
+    setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "sending" } : n)));
+    try {
+      const payload = notesMessage(open, t("changes.intro", { count: open.length }), where);
+      desktopOutbox().enqueue(s.sessionId, payload, [], s.progress?.lastEventSeq);
+      setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "delivered" } : n)));
+      setSendStatus("delivered");
+      st.show(t("changes.sent", { count: open.length }));
+    } catch (e) {
+      const msg = errorText(e);
+      setSendStatus("failed");
+      setSendError(msg);
+      setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "failed" } : n)));
+    }
   };
 
   const save = () => {
@@ -143,9 +204,10 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     const body = editing.body.trim();
     if (body === "") return setEditing(undefined);
     const { id, at } = editing;
-    if (id) setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, body } : n)));
-    else if (at) setNotes((ns) => [...ns, { id: crypto.randomUUID(), ...at, body, resolved: false, stale: false, at: Date.now() }]);
+    if (id) setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, body, delivery: "pending" } : n)));
+    else if (at) setNotes((ns) => [...ns, { id: crypto.randomUUID(), ...at, body, resolved: false, stale: false, at: Date.now(), turn: activeTurn || undefined, delivery: "pending" }]);
     setEditing(undefined);
+    setSendStatus("");
   };
   const actions: NoteActions = {
     edit: (n) => setEditing({ id: n.id, body: n.body }),
@@ -164,21 +226,62 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             {t("changes.stat", { files: stat.filesChanged })} <span className="chg-plus">+{stat.insertions}</span> <span className="chg-minus">−{stat.deletions}</span>
           </span>
         )}
+        {!inPlace && turns.length > 0 && (
+          <select
+            className="field sm"
+            aria-label={t("changes.turnSelect")}
+            value={selectedTurn}
+            onChange={(e) => {
+              setSelectedTurn(Number(e.target.value));
+              setStepIndex(0);
+            }}
+          >
+            <option value={0}>{t("changes.allTurns")}</option>
+            {turns.map((tn) => (
+              <option key={tn} value={tn}>{t("changes.turnOption", { turn: tn })}</option>
+            ))}
+          </select>
+        )}
+        {!inPlace && flatFiles.length > 0 && (
+          <button
+            type="button"
+            className={`btn sm ${stepMode ? "primary" : ""}`}
+            aria-pressed={stepMode}
+            onClick={() => setStepMode((m) => !m)}
+          >
+            {t("changes.stepMode")}
+          </button>
+        )}
         {!inPlace && (
           <button className="tb" title={t("changes.refresh")} aria-label={t("changes.refresh")} disabled={busy} onClick={load}>
             {busy ? <span className="mini-spin" /> : <Icon name="retry" />}
           </button>
         )}
         <span className="chg-gap" />
+        {sendStatus === "delivered" && <span className="chip" role="status">{t("changes.deliveredInPlace")}</span>}
+        {sendStatus === "failed" && <span className="chip chg-stale-chip" role="alert" title={sendError}>{t("changes.sendFailed")}</span>}
         {why !== "" ? (
           <span className="dim chg-why">{why}</span>
         ) : (
           running && open.length > 0 && <span className="dim chg-why">{t("changes.running")}</span>
         )}
-        <button className="btn sm primary" disabled={open.length === 0 || why !== ""} title={open.length === 0 ? t("changes.sendNone") : undefined} onClick={send}>
-          {t("changes.send", { count: open.length })}
+        <button className="btn sm primary" disabled={open.length === 0 || why !== "" || sendStatus === "sending"} title={open.length === 0 ? t("changes.sendNone") : undefined} onClick={() => void send()}>
+          {sendStatus === "sending" ? t("changes.sending") : t("changes.send", { count: open.length })}
         </button>
       </div>
+      {stepMode && flatFiles.length > 0 && (
+        <div className="chg-step-bar" role="navigation" aria-label={t("changes.stepMode")}>
+          <button type="button" className="btn sm" disabled={stepIndex <= 0} onClick={() => setStepIndex((i) => Math.max(0, i - 1))}>
+            ← {t("changes.prevFile")}
+          </button>
+          <span className="mono dim">
+            {stepIndex + 1} / {flatFiles.length} · {activeStepFile?.path}
+          </span>
+          <button type="button" className="btn sm" disabled={stepIndex >= flatFiles.length - 1} onClick={() => setStepIndex((i) => Math.min(flatFiles.length - 1, i + 1))}>
+            {t("changes.nextFile")} →
+          </button>
+        </div>
+      )}
       <div className="chg-scroll">
         {inPlace ? (
           <p className="chg-empty">{t("changes.inPlace")}</p>
@@ -209,46 +312,59 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             ))}
           </div>
         )}
-        {groups.map((g) => {
-          const closed = folded.has(g.dir);
-          const name = g.dir === "" ? t("changes.top") : g.dir;
-          return (
-            <div key={g.dir} className="chg-dir" role="group" aria-label={t("changes.dirLabel", { dir: name })}>
-              <button
-                className="chg-dh"
-                aria-expanded={!closed}
-                onClick={() => setFolded((x) => {
-                  const y = new Set(x);
-                  if (!y.delete(g.dir)) y.add(g.dir);
-                  return y;
-                })}
-              >
-                <Icon name={closed ? "chevR" : "chevD"} className="sm" />
-                <Icon name="folder" className="sm" />
-                <span className="chg-dpath" title={name}>{name}</span>
-                <span className="dim chg-dn">{t("changes.dirFiles", { count: g.files.length })}</span>
-                <span className="chg-gap" />
-                <span className="chg-n"><span className="chg-plus">+{g.adds}</span> <span className="chg-minus">−{g.dels}</span></span>
-              </button>
-              {!closed && g.files.map((f) => (
-                <FileDiff
-                  key={f.path}
-                  f={f}
-                  open={shown.has(f.path)}
-                  focused={f.path === focused}
-                  toggle={() => setShown((x) => {
+        {stepMode && activeStepFile ? (
+          <FileDiff
+            key={activeStepFile.path}
+            f={activeStepFile}
+            open={true}
+            focused={true}
+            toggle={() => {}}
+            notes={turnNotes.filter((n) => n.path === activeStepFile.path || n.path === activeStepFile.oldPath)}
+            actions={actions}
+            editor={editor}
+          />
+        ) : (
+          groups.map((g) => {
+            const closed = folded.has(g.dir);
+            const name = g.dir === "" ? t("changes.top") : g.dir;
+            return (
+              <div key={g.dir} className="chg-dir" role="group" aria-label={t("changes.dirLabel", { dir: name })}>
+                <button
+                  className="chg-dh"
+                  aria-expanded={!closed}
+                  onClick={() => setFolded((x) => {
                     const y = new Set(x);
-                    if (!y.delete(f.path)) y.add(f.path);
+                    if (!y.delete(g.dir)) y.add(g.dir);
                     return y;
                   })}
-                  notes={notes.filter((n) => n.path === f.path || n.path === f.oldPath)}
-                  actions={actions}
-                  editor={editor}
-                />
-              ))}
-            </div>
-          );
-        })}
+                >
+                  <Icon name={closed ? "chevR" : "chevD"} className="sm" />
+                  <Icon name="folder" className="sm" />
+                  <span className="chg-dpath" title={name}>{name}</span>
+                  <span className="dim chg-dn">{t("changes.dirFiles", { count: g.files.length })}</span>
+                  <span className="chg-gap" />
+                  <span className="chg-n"><span className="chg-plus">+{g.adds}</span> <span className="chg-minus">−{g.dels}</span></span>
+                </button>
+                {!closed && g.files.map((f) => (
+                  <FileDiff
+                    key={f.path}
+                    f={f}
+                    open={shown.has(f.path)}
+                    focused={f.path === focused}
+                    toggle={() => setShown((x) => {
+                      const y = new Set(x);
+                      if (!y.delete(f.path)) y.add(f.path);
+                      return y;
+                    })}
+                    notes={turnNotes.filter((n) => n.path === f.path || n.path === f.oldPath)}
+                    actions={actions}
+                    editor={editor}
+                  />
+                ))}
+              </div>
+            );
+          })
+        )}
         {data?.truncated && (
           <div className="chg-more">
             <span className="dim">{t("changes.truncated")}</span>

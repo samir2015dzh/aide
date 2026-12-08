@@ -179,6 +179,8 @@ fun SessionPage(
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
+    var showChanges by remember { mutableStateOf(false) }
+    var showForward by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var statsData by remember(id) { mutableStateOf<AntigravitySessionStats?>(null) }
     var statsLoading by remember(id) { mutableStateOf(false) }
@@ -307,7 +309,24 @@ fun SessionPage(
         },
     ) { pad ->
         if (s != null && switching) SwitchSheet(model, s, open) { switching = false }
-        if (s != null && settings) SettingsSheet(model, s, onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null) { settings = false }
+        if (s != null && settings) SettingsSheet(
+            model,
+            s,
+            onOpenStats = if (s.agent == "antigravity") ({ settings = false; loadStats(s.sessionId) }) else null,
+            onOpenChanges = { settings = false; showChanges = true },
+            onForward = { settings = false; showForward = true },
+            onRestart = {
+                settings = false
+                scope.launch {
+                    val res = model.restartSession(s.sessionId)
+                    if (res != null) {
+                        model.say(t("Engine restarted (PID ${res.previousPid} → ${res.newPid})", "底层引擎已重启（PID ${res.previousPid} → ${res.newPid}）"))
+                    }
+                }
+            },
+        ) { settings = false }
+        if (s != null && showChanges) ChangesSheet(model, s) { showChanges = false }
+        if (s != null && showForward) ForwardMessageSheet(model, s, items) { showForward = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
@@ -677,6 +696,14 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
         commands = listOfNotNull(
             SlashCommand("plan", t("Plan only: no changes until you say so", "只做计划：你点头前不改任何东西")) { text = "!plan " },
             SlashCommand("implement", t("Implement it, run the tests, and sum up", "直接实现，跑测试，最后小结")) { text = "!implement " },
+            SlashCommand("restart", t("Restart engine process (keeps history and draft)", "原地重启编码引擎进程（保留历史与草稿）")) {
+                scope.launch {
+                    val res = model.restartSession(s.sessionId)
+                    if (res != null) {
+                        model.say(t("Engine restarted (PID ${res.previousPid} → ${res.newPid})", "底层引擎已重启（PID ${res.previousPid} → ${res.newPid}）"))
+                    }
+                }
+            },
             if (isLive(s)) SlashCommand("stop", t("Interrupt this turn", "打断这一轮")) { scope.launch { model.interrupt(s) } } else null,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
@@ -830,7 +857,15 @@ private fun SwitchSheet(model: AppModel, s: Session, open: (String) -> Unit, clo
 
 /** The session's settings (工单 #90, #208, #210): who started it, which agent on which machine, in which project, with what. */
 @Composable
-private fun SettingsSheet(model: AppModel, s: Session, onOpenStats: (() -> Unit)? = null, close: () -> Unit) {
+private fun SettingsSheet(
+    model: AppModel,
+    s: Session,
+    onOpenStats: (() -> Unit)? = null,
+    onOpenChanges: (() -> Unit)? = null,
+    onForward: (() -> Unit)? = null,
+    onRestart: (() -> Unit)? = null,
+    close: () -> Unit,
+) {
     val world by model.world.collectAsState()
     IosSheet(onDismissRequest = close, title = t("Session settings", "会话设置")) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -847,6 +882,39 @@ private fun SettingsSheet(model: AppModel, s: Session, onOpenStats: (() -> Unit)
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
                     Text(k, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.bodyLarge)
                     Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (onOpenChanges != null) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().aideCard().rowPress(onOpenChanges).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t("Changes (Read-only)", "查看变更（只读）"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Chevron()
+                    }
+                }
+            }
+            if (onForward != null) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().aideCard().rowPress(onForward).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t("Forward message", "转发消息"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Chevron()
+                    }
+                }
+            }
+            if (onRestart != null && s.status != SessionStatus.ARCHIVED) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().aideCard().rowPress(onRestart).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t("Restart engine process", "重启引擎进程"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Chevron()
+                    }
                 }
             }
             if (onOpenStats != null) {

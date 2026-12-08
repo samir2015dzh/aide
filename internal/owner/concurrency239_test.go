@@ -418,6 +418,30 @@ func TestOL04DroppedAtOnceWaitsBeforeDialing(t *testing.T) {
 	}
 }
 
+// 工单 #253: the post-connect helpers (fetchMCPOn, refreshCardsOn) spawned by
+// relay() must use the connection that just opened and must never trigger a
+// fresh dial if that connection has already dropped (bypassing stayConnected's
+// backoff and causing dial amplification on relayCut).
+func TestStartupHelpersOnDroppedConnDoNotRedial(t *testing.T) {
+	rl := newFakeRelay(t, relayCut, nil)
+	_, o, _ := identOwner(t, rl.URL)
+	c, err := o.relay(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("relayCut connection did not drop")
+	}
+	before := rl.dials.Load()
+	o.fetchMCPOn(c)
+	o.refreshCardsOn(c)
+	if got := rl.dials.Load(); got != before {
+		t.Fatalf("post-connect helpers dialed %d extra times on a dropped connection", got-before)
+	}
+}
+
 // #239 O-L05: a list the relay answered as this device left its owner
 // (Leave cleared the trust) is not checked against a nil trust.
 func TestOL05ListAfterLeaveDoesNotPanic(t *testing.T) {

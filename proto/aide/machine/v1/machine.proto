@@ -463,6 +463,8 @@ message AgentStatus {
   // Claude Code names none signed in with an API key. Never read from a
   // credential. The owner's devices only.
   string signed_in_as = 41;
+  // Quota exhaustion recovery policy for this agent (工单 #265).
+  QuotaRecoveryPolicy quota_recovery = 42;
 }
 
 // QuotaWarmup is a coding agent's automatic quota warm-up on a machine (工单
@@ -614,6 +616,8 @@ message AgentCapabilities {
   // from Aide whose server offers ACP's logout (its initialize's
   // agentCapabilities.auth.logout).
   bool relogin = 13;
+  // Supports killing and relaunching the session's engine process in place (工单 #258).
+  bool restart = 14;
 }
 // AgentLogin is a sign-in of a coding agent's command line that Aide
 // started on the machine (工单 #51).
@@ -755,6 +759,14 @@ message UsageWindow {
   // ("Gemini Models", "Claude and GPT models": Antigravity, 工单 #185); ""
   // when one limit covers all.
   string label = 4;
+  // Percentage points consumed per hour; <= 0 when idle or not enough history (工单 #265).
+  double burn_rate_per_hour = 5;
+  // Projected timestamp when utilization reaches 100%; unset when idle or unknown (工单 #265).
+  google.protobuf.Timestamp estimated_exhaustion_at = 6;
+  // True when estimated_exhaustion_at falls before resets_at (工单 #265).
+  bool exhausts_before_reset = 7;
+  // Pace classification: "ok", "tight", "exhausted", "early", "idle" (工单 #265).
+  string pace_status = 8;
 }
 
 message AgentModelCatalog {
@@ -1226,6 +1238,44 @@ service MachineAdminService {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
   rpc AbortContinue(AbortContinueRequest) returns (AbortContinueResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Room discussion mode controls (工单 #256): pause/resume roundtable and force reveal blind review.
+  rpc PauseRoom(PauseRoomRequest) returns (Room) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc ResumeRoom(ResumeRoomRequest) returns (Room) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc RevealIndependentRound(RevealIndependentRoundRequest) returns (Room) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Quota exhaustion recovery policy & account switch audit log (工单 #265).
+  rpc GetQuotaRecoveryPolicy(GetQuotaRecoveryPolicyRequest) returns (GetQuotaRecoveryPolicyResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc SetQuotaRecoveryPolicy(SetQuotaRecoveryPolicyRequest) returns (SetQuotaRecoveryPolicyResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc ListAccountSwitchLog(ListAccountSwitchLogRequest) returns (ListAccountSwitchLogResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc TriggerQuotaRecovery(TriggerQuotaRecoveryRequest) returns (TriggerQuotaRecoveryResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Terminal CLI session discovery & import (Claude Code + Codex; 工单 #266).
+  rpc ListCLISessions(ListCLISessionsRequest) returns (ListCLISessionsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc ImportCLISession(ImportCLISessionRequest) returns (ImportCLISessionResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Discovered skills and MCP servers on this machine for Saved Agents validation (工单 #267).
+  rpc ListMachineResources(ListMachineResourcesRequest) returns (ListMachineResourcesResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  // Out-of-band Mini Assistant explain/translate call that never mutates a session (工单 #268).
+  rpc RunMiniAssistant(RunMiniAssistantRequest) returns (RunMiniAssistantResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
 }
@@ -1749,6 +1799,8 @@ message AutomationSchedule {
     KIND_WEEKDAYS = 3;
     // On weekday at hour:minute.
     KIND_WEEKLY = 4;
+    // One-shot scheduled dispatch at run_at (工单 #265).
+    KIND_ONCE = 5;
   }
   Kind kind = 1;
   // 0 to 59.
@@ -1757,6 +1809,8 @@ message AutomationSchedule {
   uint32 hour = 3;
   // 0 (Sunday) to 6 (Saturday); weekly only.
   uint32 weekday = 4;
+  // Exact fire time for KIND_ONCE (工单 #265).
+  google.protobuf.Timestamp run_at = 5;
 }
 
 // AutomationRun is what became of an automation's run.
@@ -1774,6 +1828,9 @@ message AutomationRun {
     // It was due while the session of its run before was still at work
     // (one run at a time): error says so.
     OUTCOME_SKIPPED = 4;
+    // It was due while the machine was offline and executed as a deferred
+    // catch-up run once back online (工单 #265).
+    OUTCOME_DEFERRED = 5;
   }
   // When it ran; for a missed run, when it was due.
   google.protobuf.Timestamp at = 1;
@@ -1782,6 +1839,8 @@ message AutomationRun {
   string error = 4;
   // Run now by the owner, not by its schedule.
   bool manual = 5;
+  // Original scheduled due time when outcome is OUTCOME_DEFERRED (工单 #265).
+  google.protobuf.Timestamp scheduled_for = 6;
 }
 
 // Automation is a prompt a machine starts as a new session of the owner's
@@ -1809,6 +1868,12 @@ message Automation {
   // The session of its last run that started (kept when later runs are
   // missed, failed or skipped): a run is skipped while it is at work.
   string last_session_id = 15;
+  // Optional existing session to send the scheduled message into (工单 #265).
+  string target_session_id = 16;
+  // Defer and run once the machine comes back online if missed while offline (工单 #265).
+  bool defer_when_offline = 17;
+  // Saved agent recipe id when scheduled for a saved agent (工单 #267).
+  string saved_agent_id = 18;
 }
 
 message ListAutomationsRequest {}
@@ -1886,6 +1951,8 @@ message ListFoldersResponse {
   repeated string branches = 6;
   // Its full path, links resolved, as a project made of it records it.
   string full_path = 7;
+  // Names of bots/personas/saved agents already using this folder (工单 #263).
+  repeated string used_by = 8;
 }
 
 message Folder {
@@ -1898,6 +1965,8 @@ message Folder {
   // A folder macOS asks the person about before an app reads it (Desktop,
   // Documents…): opening it shows that question on the Mac.
   bool protected = 5;
+  // Names of bots/personas/saved agents already using this folder (工单 #263).
+  repeated string used_by = 6;
 }
 
 message TestAgentRequest {
@@ -2020,6 +2089,14 @@ message Room {
   // in a line, worked out by the host; empty before the owner writes. Its
   // conversations are told apart by it (its name is the agent's).
   string title = 22;
+  // Default speaker bot_key for ROOM_MODE_DESIGNATED (工单 #256).
+  string default_speaker = 23;
+  // Explicit speaking order for ROOM_MODE_ROUNDTABLE (工单 #256).
+  repeated string speaker_order = 24;
+  // Parent room id when this room is a topic sharing members/charter with an independent history (工单 #256).
+  string parent_room_id = 25;
+  // Short topic label when parent_room_id is set (工单 #256).
+  string topic_title = 26;
 }
 
 enum RoomMode {
@@ -2027,11 +2104,18 @@ enum RoomMode {
   ROOM_MODE_UNSPECIFIED = 0;
   // Only the bots the owner names (@) are woken.
   ROOM_MODE_MANUAL = 1;
-  // Bots hand on to each other by naming one (@), up to the round limit.
+  // Bots hand on to each other by naming one (@) or following speaker_order, up to the round limit.
   ROOM_MODE_ROUNDTABLE = 2;
   // Lightweight casual chat: tiny bounded context and direct replies without
   // heavy task scaffolding (工单 #123).
   ROOM_MODE_LIGHT = 3;
+  // Designated default speaker responds unless the owner explicitly @mentions others (工单 #256).
+  ROOM_MODE_DESIGNATED = 4;
+  // Parallel replies: all room members respond independently in parallel (工单 #256).
+  ROOM_MODE_PARALLEL = 5;
+  // Independent blind review: each member replies without seeing peer answers until
+  // all participants settle, then answers are revealed together with a summary (工单 #256).
+  ROOM_MODE_INDEPENDENT = 6;
 }
 
 enum RoomRun {
@@ -2043,6 +2127,8 @@ enum RoomRun {
   ROOM_RUN_STOPPED_LIMIT = 2;
   // The owner stopped it.
   ROOM_RUN_STOPPED_OWNER = 3;
+  // Paused by the owner; can be resumed or stopped (工单 #256).
+  ROOM_RUN_PAUSED = 4;
 }
 
 message RoomMember {
@@ -2058,6 +2144,8 @@ message RoomMember {
   string project_id = 5;
   string session_id = 6;
   string machine_id = 7;
+  // Optional saved agent recipe id (工单 #267).
+  string saved_agent_id = 8;
 }
 
 enum RoomDeliveryState {
@@ -2136,6 +2224,10 @@ message RoomMessage {
   // (工单 #163). Only for reference: at is when the post office took it,
   // the relay's own time, and the conversation is in that order.
   google.protobuf.Timestamp claimed_at = 25;
+  // Blind independent review state: true while collecting answers from peers (工单 #256).
+  bool hidden_blind = 26;
+  string blind_round_id = 27;
+  bool blind_summary = 28;
 }
 
 message ListRoomsRequest {}
@@ -2188,6 +2280,8 @@ message CreateRoomMember {
   string project_id = 2;
   // Its name as the roster shows it ("DSH · work-pc").
   string name = 3;
+  // Optional saved agent recipe id (工单 #267).
+  string saved_agent_id = 4;
 }
 
 message CreateRoomRequest {
@@ -2199,6 +2293,13 @@ message CreateRoomRequest {
   // device certificate.
   aide.identity.v1.Signed charter = 5;
   aide.identity.v1.Signed charter_device_cert = 6;
+  // Default speaker bot_key for ROOM_MODE_DESIGNATED (工单 #256).
+  string default_speaker = 7;
+  // Explicit speaking order for ROOM_MODE_ROUNDTABLE (工单 #256).
+  repeated string speaker_order = 8;
+  // Parent room id to create a topic sharing members & charter (工单 #256).
+  string parent_room_id = 9;
+  string topic_title = 10;
 }
 
 message UpdateRoomRequest {
@@ -2210,6 +2311,9 @@ message UpdateRoomRequest {
   // Archive (true) or bring back (false) a conversation (工单 #202); not
   // activity, so the room keeps its updated_at.
   optional bool archived = 5;
+  optional string default_speaker = 6;
+  repeated string speaker_order = 7;
+  bool set_speaker_order = 8;
 }
 
 message StopRoomRequest {
@@ -2481,6 +2585,10 @@ message ContinueHeader {
   // How many events follow.
   uint64 events = 16;
   int32 question_timeout = 17;
+  // Optional cross-engine handoff overlay when combining #250 + #266 across machines.
+  string target_agent = 18;
+  string target_model = 19;
+  aide.session.v1.HandoffSummary handoff = 20;
 }
 
 message ContinueTurn {
@@ -2517,3 +2625,158 @@ message AbortContinueResponse {
   // finish): this one.
   string session_id = 1;
 }
+
+// Room discussion controls (工单 #256).
+message PauseRoomRequest {
+  string room_id = 1;
+}
+
+message ResumeRoomRequest {
+  string room_id = 1;
+}
+
+message RevealIndependentRoundRequest {
+  string room_id = 1;
+}
+
+// Quota exhaustion recovery policy & account switch audit log (工单 #265).
+message QuotaRecoveryPolicy {
+  string agent = 1;
+  // Path 1: Wait for reset and automatically resume interrupted sessions.
+  bool auto_resume_on_reset = 2;
+  // Path 2: Ordered fallback agents when quota is exhausted.
+  repeated string fallback_agents = 3;
+  bool auto_handoff_fallback = 4;
+  // Path 3: Multi-account auto-switch (owner ruling 2026-12-08: DEFAULT OFF).
+  // Turning on requires explicit risk acknowledgement.
+  bool auto_switch_account = 5;
+  bool auto_switch_risk_acknowledged = 6;
+  google.protobuf.Timestamp auto_switch_enabled_at = 7;
+}
+
+message AccountSwitchRecord {
+  string record_id = 1;
+  google.protobuf.Timestamp at = 2;
+  string agent = 3;
+  string session_id = 4;
+  string from_account = 5;
+  string to_account = 6;
+  string reason = 7;
+  bool ok = 8;
+  string error = 9;
+}
+
+message GetQuotaRecoveryPolicyRequest {
+  string agent = 1;
+}
+
+message GetQuotaRecoveryPolicyResponse {
+  repeated QuotaRecoveryPolicy policies = 1;
+}
+
+message SetQuotaRecoveryPolicyRequest {
+  QuotaRecoveryPolicy policy = 1;
+}
+
+message SetQuotaRecoveryPolicyResponse {
+  QuotaRecoveryPolicy policy = 1;
+}
+
+message ListAccountSwitchLogRequest {
+  string agent = 1;
+  uint32 limit = 2;
+}
+
+message ListAccountSwitchLogResponse {
+  repeated AccountSwitchRecord records = 1;
+}
+
+message TriggerQuotaRecoveryRequest {
+  string session_id = 1;
+  // "wait_reset" | "handoff" | "switch_account".
+  string mode = 2;
+  string fallback_agent = 3;
+  string target_account = 4;
+}
+
+message TriggerQuotaRecoveryResponse {
+  // "scheduled_resume" | "handed_off" | "switched_account" | "no_action".
+  string outcome = 1;
+  string detail = 2;
+  aide.session.v1.Session session = 3;
+  google.protobuf.Timestamp resume_at = 4;
+  AccountSwitchRecord switch_record = 5;
+}
+
+// Terminal CLI session discovery & import (工单 #266).
+message CLISession {
+  string session_id = 1;
+  // "claude" | "codex".
+  string agent = 2;
+  string title = 3;
+  string cwd = 4;
+  string project_id = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  uint32 turn_count = 7;
+  string source_path = 8;
+  string imported_session_id = 9;
+}
+
+message ListCLISessionsRequest {
+  // Optional filter: "claude" | "codex" | "" (all).
+  string agent = 1;
+}
+
+message ListCLISessionsResponse {
+  repeated CLISession sessions = 1;
+}
+
+message ImportCLISessionRequest {
+  string agent = 1;
+  string session_id = 2;
+  string project_id = 3;
+  string prompt = 4;
+  string idempotency_key = 5;
+}
+
+message ImportCLISessionResponse {
+  aide.session.v1.Session session = 1;
+  bool existed = 2;
+}
+
+// Discovered skills and MCP servers on a machine (工单 #267).
+message MachineSkill {
+  string name = 1;
+  string description = 2;
+  string path = 3;
+}
+
+message MachineMCPServer {
+  string name = 1;
+  string source = 2;
+}
+
+message ListMachineResourcesRequest {}
+
+message ListMachineResourcesResponse {
+  repeated MachineSkill skills = 1;
+  repeated MachineMCPServer mcp_servers = 2;
+}
+
+// Out-of-band Mini Assistant explain/translate (工单 #268).
+message RunMiniAssistantRequest {
+  string session_id = 1;
+  // "explain" | "translate".
+  string action = 2;
+  string selected_text = 3;
+  string target_language = 4;
+  string context_excerpt = 5;
+}
+
+message RunMiniAssistantResponse {
+  string result = 1;
+  string agent = 2;
+  string model = 3;
+  uint32 millis = 4;
+}
+

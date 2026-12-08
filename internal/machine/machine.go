@@ -40,6 +40,9 @@ import (
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 	"github.com/samir2015dzh/aide/internal/provider/claude"
 	"github.com/samir2015dzh/aide/internal/provider/codex"
+	"github.com/samir2015dzh/aide/internal/provider/omp"
+	"github.com/samir2015dzh/aide/internal/provider/pi"
+	"github.com/samir2015dzh/aide/internal/provider/zcode"
 	"github.com/samir2015dzh/aide/internal/resident"
 	"github.com/samir2015dzh/aide/internal/shellenv"
 	"github.com/samir2015dzh/aide/pkg/identity"
@@ -84,6 +87,9 @@ func DefaultProviders() map[string]provider.Provider {
 	ps := map[string]provider.Provider{
 		"claude": &claude.Provider{},
 		"codex":  &codex.Provider{},
+		"pi":     &pi.Provider{},
+		"omp":    &omp.Provider{},
+		"zcode":  &zcode.Provider{},
 	}
 	for _, p := range acp.Providers("") {
 		ps[p.Name()] = p
@@ -91,10 +97,10 @@ func DefaultProviders() map[string]provider.Provider {
 	return ps
 }
 
-// AgentNames lists the agents in display order: Claude Code and Codex,
-// then the ACP agents.
+// AgentNames lists the agents in display order: Claude Code, Codex, native
+// coding agents (Pi, oh-my-pi, ZCode), then the ACP agents.
 func AgentNames() []string {
-	names := []string{"claude", "codex"}
+	names := []string{"claude", "codex", "pi", "omp", "zcode"}
 	for _, a := range acp.Agents {
 		names = append(names, a.Name)
 	}
@@ -228,6 +234,7 @@ type Machine struct {
 
 	kickoffPacks       map[string]bool
 	qw                 quotaWarmer // automatic quota warm-up (工单 #222, quotawarm.go)
+	qr                 quotaRecoveryState
 	burnMon            burnMonitor
 	eventUsageAt       map[string]time.Time
 	eventUsageTimers   map[string]*time.Timer
@@ -330,6 +337,8 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.w = newWriter(st, n.log, n.sessions.deliver, n.sessions.changed)
 	n.sessions.mcp = n.mcpServers
 	n.sessions.gone = n.forgetSession
+	n.sessions.discoverResources = n.discoverResources
+	n.sessions.onQuotaFailure = n.onQuotaFailure
 	n.sessions.kickoffEnabled = n.kickoffEnabled
 	n.sessions.quotaWarming = n.quotaWarming
 	n.sessions.agyFolders = n.agyFoldersForAccount
@@ -838,6 +847,13 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	kickUsage := n.usageDue()
 	n.mu.Unlock()
 	n.quotaWarmInStatus(st.Agents)
+	now := time.Now()
+	for _, a := range st.Agents {
+		a.QuotaRecovery = n.quotaRecoveryPolicy(a.Name)
+		if a.Usage != nil {
+			a.Usage = n.observeAndAnnotateUsage(a.Name, a.ActiveAccount, a.Usage, now)
+		}
+	}
 	if kickUsage {
 		go n.refreshUsage()
 	}

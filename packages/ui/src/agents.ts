@@ -13,9 +13,14 @@ export const codingAgentIds: readonly string[] = [
   "kimi",
   "kiro",
   "qoder",
+  "qodercn",
   "deepseek",
   "codebuddy",
   "grok",
+  "pi",
+  "omp",
+  "zcode",
+  "mcode",
 ];
 
 const titles = new Map([
@@ -23,18 +28,23 @@ const titles = new Map([
   ["codex", "Codex"],
   ["gemini", "Gemini CLI"],
   ["antigravity", "Antigravity"],
-  ["cursor", "Cursor"],
+  ["cursor", "Cursor CLI"],
   ["copilot", "Copilot CLI"],
   ["opencode", "OpenCode"],
   ["qwen", "Qwen Code"],
   ["goose", "Goose"],
   ["auggie", "Augment"],
-  ["kimi", "Kimi"],
-  ["kiro", "Kiro"],
+  ["kimi", "Kimi Code"],
+  ["kiro", "Kiro CLI"],
   ["qoder", "Qoder"],
+  ["qodercn", "Qoder (CN)"],
   ["deepseek", "DSH"],
   ["codebuddy", "CodeBuddy Code"],
   ["grok", "Grok"],
+  ["pi", "Pi"],
+  ["omp", "oh-my-pi"],
+  ["zcode", "ZCode"],
+  ["mcode", "MiniMax Code"],
 ]);
 
 const shortTitles = new Map([
@@ -42,6 +52,11 @@ const shortTitles = new Map([
   ["copilot", "Copilot"],
   ["codebuddy", "CodeBuddy"],
   ["gemini", "Gemini"],
+  ["cursor", "Cursor"],
+  ["kimi", "Kimi"],
+  ["kiro", "Kiro"],
+  ["qodercn", "Qoder CN"],
+  ["mcode", "MiniMax"],
 ]);
 
 /** A coding agent's name, by the id a grant names; an unknown id as it is. */

@@ -356,5 +356,38 @@
       "5": "周五",
       "6": "周六"
     }
+  },
+  "quota": {
+    "title": "配额耗尽恢复策略",
+    "switchStatusOff": "多账号自动切号：默认关闭",
+    "switchStatusOn": "多账号自动切号：已开启（存在风控风险）",
+    "machine": "目标机器",
+    "machineDesc": "按机器与编码引擎配置配额耗尽后的自动恢复路径。",
+    "agent": "编码引擎",
+    "burnRate": "当前用量与消耗速率",
+    "eta": "预计耗尽 {{when}}",
+    "resets": "重置于 {{when}}",
+    "waitReset": "等待配额重置后自动恢复",
+    "waitResetDesc": "因配额中断的会话在窗口重置后自动续跑。",
+    "fallback": "耗尽后自动切换备选引擎",
+    "fallbackDesc": "配额耗尽时按顺位交接给备选编码引擎继续执行。",
+    "fallbackOrder": "备选引擎顺位",
+    "fallbackOrderDesc": "逗号分隔的引擎 ID（如 codex, opencode）。",
+    "save": "保存",
+    "saved": "配额恢复策略已保存",
+    "autoSwitch": "多账号自动切换",
+    "autoSwitchRisk": "风险提示：多账号自动切号可能违反上游服务条款并带来封号风险，默认关闭。",
+    "autoSwitchAck": "我已知晓并自愿承担多账号自动切换的条款与封号风险",
+    "auditLog": "切号审计日志"
+  },
+  "cliImport": {
+    "title": "终端 CLI 会话导入",
+    "scan": "重新扫描",
+    "empty": "未在该机器发现可导入的 Claude Code 或 Codex 终端会话。",
+    "turns": "{{count}} 轮对话",
+    "importBtn": "导入",
+    "importing": "导入中…",
+    "imported": "已导入终端会话「{{title}}」",
+    "openImported": "打开会话"
   }
 }

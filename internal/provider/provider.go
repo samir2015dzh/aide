@@ -97,6 +97,8 @@ type Capabilities struct {
 	Audio                bool `json:"audio,omitempty"`
 	// Relogin: Aide can sign it out and in afresh (工单 #238).
 	Relogin bool `json:"relogin,omitempty"`
+	// Restart: Aide can terminate and relaunch the engine process preserving session context (工单 #258).
+	Restart bool `json:"restart,omitempty"`
 }
 
 // CapabilitiesProvider optionally exposes live negotiated capabilities discovered
@@ -419,6 +421,9 @@ type StartSpec struct {
 	// closes. Codex, which lists every thread, has it archived by its
 	// caller.
 	Ephemeral bool
+	// Standby launches and initializes/resumes the engine process without
+	// sending an initial turn prompt (used by /restart, 工单 #258).
+	Standby bool
 }
 
 // MCPServer is a stdio MCP server the agent starts.

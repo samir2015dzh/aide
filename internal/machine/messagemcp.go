@@ -108,6 +108,54 @@ func serveMessageMCPTransport(ctx context.Context, tr mcp.Transport) error {
 			b, _ := json.MarshalIndent(list, "", "  ")
 			return replyText("message_contacts", string(b)), nil
 		})
+	s.AddTool(&mcp.Tool{Name: "agent_todo_add", Title: "Record a follow-up todo",
+		Description: "Create a follow-up todo item for the owner in this session and in the global overview. Use when you spot follow-up work, manual verification steps, or deferred actions the owner should track.",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"title"}, "properties": map[string]any{
+			"title": map[string]any{"type": "string", "description": "Short actionable todo title"},
+			"note":  map[string]any{"type": "string", "description": "Optional context or details"},
+		}}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var args struct {
+				Title string `json:"title"`
+				Note  string `json:"note"`
+			}
+			json.Unmarshal(req.Params.Arguments, &args)
+			var todo ToolTodo
+			if err := call(ctx, "/todos/upsert", ToolRequest{Title: args.Title, Note: args.Note}, &todo); err != nil {
+				return toolError(err), nil
+			}
+			return replyText("agent_todo_add", fmt.Sprintf("Created todo %s: %s", todo.TodoID, todo.Title)), nil
+		})
+	s.AddTool(&mcp.Tool{Name: "agent_todo_list", Title: "List session todos",
+		Description: "List all follow-up todo items recorded for this session.",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{}}},
+		func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var list []ToolTodo
+			if err := call(ctx, "/todos/list", ToolRequest{}, &list); err != nil {
+				return toolError(err), nil
+			}
+			b, _ := json.MarshalIndent(list, "", "  ")
+			return replyText("agent_todo_list", string(b)), nil
+		})
+	s.AddTool(&mcp.Tool{Name: "agent_todo_check", Title: "Mark a todo done or open",
+		Description: "Update the completion state of an existing todo item in this session.",
+		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"todo_id", "done"}, "properties": map[string]any{
+			"todo_id": map[string]any{"type": "string", "description": "The todo_id returned by agent_todo_add or agent_todo_list"},
+			"done":    map[string]any{"type": "boolean", "description": "True to mark done, false to reopen"},
+		}}},
+		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var args struct {
+				TodoID string `json:"todo_id"`
+				Done   bool   `json:"done"`
+			}
+			json.Unmarshal(req.Params.Arguments, &args)
+			done := args.Done
+			var todo ToolTodo
+			if err := call(ctx, "/todos/upsert", ToolRequest{TodoID: args.TodoID, Done: &done}, &todo); err != nil {
+				return toolError(err), nil
+			}
+			return replyText("agent_todo_check", fmt.Sprintf("Todo %s done=%v: %s", todo.TodoID, todo.Done, todo.Title)), nil
+		})
 	if who.Channel {
 		addWorkspaceTools(s, call, replyText)
 	}

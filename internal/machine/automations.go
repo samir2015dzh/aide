@@ -208,6 +208,21 @@ func (n *Machine) checkAutomation(a *machinev1.Automation) error {
 	if err := checkSchedule(a.Schedule); err != nil {
 		return err
 	}
+	if a.TargetSessionId != "" {
+		r, err := n.st.Session(a.TargetSessionId)
+		if err != nil {
+			return err
+		}
+		if r == nil {
+			return cerr(connect.CodeNotFound, "target session %q does not exist on this machine", a.TargetSessionId)
+		}
+		if a.ProjectId == "" {
+			a.ProjectId = r.ProjectID
+		}
+		if a.Agent == "" {
+			a.Agent = r.Agent
+		}
+	}
 	if n.provider(a.Agent) == nil {
 		return cerr(connect.CodeInvalidArgument, "unknown agent %q (one of: %s)", a.Agent, strings.Join(AgentNames(), ", "))
 	}
@@ -238,10 +253,16 @@ func (n *Machine) checkAutomation(a *machinev1.Automation) error {
 
 func checkSchedule(s *machinev1.AutomationSchedule) error {
 	if s == nil || s.Kind == machinev1.AutomationSchedule_KIND_UNSPECIFIED {
-		return cerr(connect.CodeInvalidArgument, "give a schedule: hourly, daily, weekdays or weekly")
+		return cerr(connect.CodeInvalidArgument, "give a schedule: hourly, daily, weekdays, weekly or once")
 	}
 	if _, ok := machinev1.AutomationSchedule_Kind_name[int32(s.Kind)]; !ok {
 		return cerr(connect.CodeInvalidArgument, "unknown schedule kind %d", s.Kind)
+	}
+	if s.Kind == machinev1.AutomationSchedule_KIND_ONCE {
+		if s.RunAt == nil || s.RunAt.AsTime().IsZero() {
+			return cerr(connect.CodeInvalidArgument, "a one-shot scheduled task needs run_at")
+		}
+		return nil
 	}
 	if s.Minute > 59 {
 		return cerr(connect.CodeInvalidArgument, "the minute is 0 to 59, not %d", s.Minute)
@@ -268,6 +289,12 @@ func checkSchedule(s *machinev1.AutomationSchedule) error {
 // spring-forward skips runs once that day, as late as the gap is long, and
 // one a fall-back repeats runs once.
 func nextAutomationRun(s *machinev1.AutomationSchedule, t time.Time, loc *time.Location) time.Time {
+	if s.Kind == machinev1.AutomationSchedule_KIND_ONCE {
+		if s.RunAt == nil {
+			return time.Time{}
+		}
+		return s.RunAt.AsTime()
+	}
 	if s.Kind == machinev1.AutomationSchedule_KIND_HOURLY {
 		c := t.Truncate(time.Minute).Add(time.Minute)
 		for i := 0; i < 48*60; i++ { // an offset change moves a local minute by at most a few hours
@@ -318,7 +345,8 @@ func (n *Machine) SaveAutomation(in *machinev1.Automation) (*machinev1.Automatio
 	}
 	a := &machinev1.Automation{AutomationId: in.AutomationId, Name: in.Name, ProjectId: in.ProjectId, Agent: in.Agent,
 		Model: strings.TrimSpace(in.Model), Effort: strings.TrimSpace(in.Effort), Mode: strings.TrimSpace(in.Mode), Prompt: in.Prompt,
-		Schedule: proto.CloneOf(in.Schedule), Enabled: in.Enabled}
+		Schedule: proto.CloneOf(in.Schedule), Enabled: in.Enabled,
+		TargetSessionId: strings.TrimSpace(in.TargetSessionId), DeferWhenOffline: in.DeferWhenOffline, SavedAgentId: strings.TrimSpace(in.SavedAgentId)}
 	if err := n.checkAutomation(a); err != nil {
 		return nil, err
 	}
@@ -336,7 +364,11 @@ func (n *Machine) SaveAutomation(in *machinev1.Automation) (*machinev1.Automatio
 		}
 		action = "create"
 		a.AutomationId = "au_" + strings.ToLower(ulid.Make().String())
-		a.Enabled = false
+		// One-shot scheduled messages may start enabled immediately (#265);
+		// recurring automations keep the existing default-off create rule.
+		if a.Schedule.GetKind() != machinev1.AutomationSchedule_KIND_ONCE {
+			a.Enabled = false
+		}
 		a.CreatedAt = timestamppb.New(now)
 		list = append(list, a)
 	} else {
@@ -353,7 +385,9 @@ func (n *Machine) SaveAutomation(in *machinev1.Automation) (*machinev1.Automatio
 	}
 	a.UpdatedAt = timestamppb.New(now)
 	if a.Enabled && a.NextRunAt == nil {
-		a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, n.autos.zone()))
+		if nr := nextAutomationRun(a.Schedule, now, n.autos.zone()); !nr.IsZero() {
+			a.NextRunAt = timestamppb.New(nr)
+		}
 	}
 	if !a.Enabled {
 		a.NextRunAt = nil
@@ -442,7 +476,7 @@ func (n *Machine) RunAutomation(ctx context.Context, id string) (*machinev1.RunA
 	n.autos.mu.Unlock()
 	defer n.kickAutomations() // a scheduled run that came due meanwhile is judged now
 	defer n.markBusy(id, false)
-	s, run, err := n.startAutomation(ctx, a, n.autos.clock(), true)
+	s, run, err := n.startAutomation(ctx, a, n.autos.clock(), true, time.Time{})
 	saved := n.recordRun(id, run)
 	if err != nil { // as the start said it: unavailable, refused, …
 		return &machinev1.RunAutomationResponse{Automation: saved}, err
@@ -473,19 +507,34 @@ func (n *Machine) markBusy(id string, on bool) {
 	n.autos.busy[id] = true
 }
 
-// startAutomation starts a's session as the owner would, and says how it
-// went, with the start's error when it failed.
-func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, at time.Time, manual bool) (*sessionv1.Session, *machinev1.AutomationRun, error) {
+// startAutomation starts a's session (or sends into target_session_id) as the
+// owner would, and says how it went, with the start's error when it failed.
+func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, at time.Time, manual bool, deferredFrom time.Time) (*sessionv1.Session, *machinev1.AutomationRun, error) {
 	run := &machinev1.AutomationRun{At: timestamppb.New(at), Manual: manual}
-	req := &sessionv1.StartSessionRequest{ProjectId: a.ProjectId, Agent: a.Agent, Model: a.Model, Effort: a.Effort, Mode: a.Mode,
-		Prompt: a.Prompt, Title: automationTitlePrefix + a.Name}
-	if !manual { // a scheduled run starts once, should it be tried again
-		req.IdempotencyKey = fmt.Sprintf("automation/%s/%d", a.AutomationId, at.Truncate(time.Minute).Unix())
+	prompt := a.Prompt
+	if !deferredFrom.IsZero() {
+		run.ScheduledFor = timestamppb.New(deferredFrom)
+		prompt = fmt.Sprintf("[定时任务顺延执行：原定 %s，机器恢复在线后自动补发]\n\n%s", deferredFrom.Format(time.RFC3339), a.Prompt)
 	}
-	s, err := n.sessions.start(ctx, &Principal{Kind: PrincipalOwner}, req, startOpts{})
+	var (
+		s   *sessionv1.Session
+		err error
+	)
+	if a.TargetSessionId != "" {
+		s, err = n.sessions.Send(ctx, &Principal{Kind: PrincipalOwner}, a.TargetSessionId, prompt, nil)
+	} else {
+		req := &sessionv1.StartSessionRequest{ProjectId: a.ProjectId, Agent: a.Agent, Model: a.Model, Effort: a.Effort, Mode: a.Mode,
+			Prompt: prompt, Title: automationTitlePrefix + a.Name, SavedAgentId: a.SavedAgentId}
+		if !manual { // a scheduled run starts once, should it be tried again
+			req.IdempotencyKey = fmt.Sprintf("automation/%s/%d", a.AutomationId, at.Truncate(time.Minute).Unix())
+		}
+		s, err = n.sessions.start(ctx, &Principal{Kind: PrincipalOwner}, req, startOpts{})
+	}
 	how := "scheduled"
 	if manual {
 		how = "run now"
+	} else if !deferredFrom.IsZero() {
+		how = "deferred"
 	}
 	if err != nil {
 		run.Outcome = machinev1.AutomationRun_OUTCOME_FAILED
@@ -494,7 +543,12 @@ func (n *Machine) startAutomation(ctx context.Context, a *machinev1.Automation, 
 		n.log.Warn("an automation's session did not start", "automation", a.AutomationId, "err", err)
 		return nil, run, err
 	}
-	run.Outcome, run.SessionId = machinev1.AutomationRun_OUTCOME_STARTED, s.SessionId
+	if !deferredFrom.IsZero() {
+		run.Outcome = machinev1.AutomationRun_OUTCOME_DEFERRED
+	} else {
+		run.Outcome = machinev1.AutomationRun_OUTCOME_STARTED
+	}
+	run.SessionId = s.SessionId
 	n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Session: s.SessionId, Action: a.AutomationId, Decision: "allow", Detail: fmt.Sprintf("%s name=%q", how, a.Name)})
 	return s, run, nil
 }
@@ -513,7 +567,7 @@ func (n *Machine) recordRun(id string, run *machinev1.AutomationRun) *machinev1.
 		return nil
 	}
 	list[i].LastRun = run
-	if run.Outcome == machinev1.AutomationRun_OUTCOME_STARTED {
+	if run.Outcome == machinev1.AutomationRun_OUTCOME_STARTED || run.Outcome == machinev1.AutomationRun_OUTCOME_DEFERRED {
 		list[i].LastSessionId = run.SessionId
 	}
 	if err := n.keepAutomations(list); err != nil {
@@ -533,8 +587,10 @@ func (n *Machine) automationTick(ctx context.Context, now time.Time) {
 
 // dueRun is a run the scheduler found due, and the next it planned then.
 type dueRun struct {
-	id   string
-	next *timestamppb.Timestamp
+	id           string
+	next         *timestamppb.Timestamp
+	once         bool
+	deferredFrom time.Time
 }
 
 // dueAutomations records the runs missed or skipped at now, plans the
@@ -554,31 +610,53 @@ func (n *Machine) dueAutomations(now time.Time) []dueRun {
 		if !a.Enabled {
 			continue
 		}
+		isOnce := a.Schedule.GetKind() == machinev1.AutomationSchedule_KIND_ONCE
 		next := a.NextRunAt.AsTime()
 		switch {
 		case a.NextRunAt == nil:
-			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			if nr := nextAutomationRun(a.Schedule, now, loc); !nr.IsZero() {
+				a.NextRunAt = timestamppb.New(nr)
+			}
 		case now.Before(next):
 			continue
-		case now.Sub(next) > automationGrace:
+		case now.Sub(next) > automationGrace && !a.DeferWhenOffline:
 			a.LastRun = &machinev1.AutomationRun{At: a.NextRunAt, Outcome: machinev1.AutomationRun_OUTCOME_MISSED,
 				Error: "it was due while aided was not running here (or the computer slept); it is not caught up"}
-			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			if isOnce {
+				a.Enabled = false
+				a.NextRunAt = nil
+			} else {
+				a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			}
 			n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Action: a.AutomationId, Decision: "missed", Detail: fmt.Sprintf("due=%s", next.Format(time.RFC3339))})
 		case n.autos.busy[a.AutomationId]:
 			// A run now is starting its session: this one waits for it (its
 			// end kicks the scheduler), to be skipped for that session, not
 			// recorded with the session before's and then over by that run.
 			continue
-		case n.sessionAtWork(a.LastSessionId):
+		case a.TargetSessionId == "" && n.sessionAtWork(a.LastSessionId):
 			a.LastRun = &machinev1.AutomationRun{At: timestamppb.New(now), Outcome: machinev1.AutomationRun_OUTCOME_SKIPPED, SessionId: a.LastSessionId,
 				Error: "the session of its run before was still at work: one run at a time"}
-			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			if isOnce {
+				a.Enabled = false
+				a.NextRunAt = nil
+			} else {
+				a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			}
 			n.audit.Log(AuditRecord{Kind: "automation.run", Subject: "owner", Session: a.LastSessionId, Action: a.AutomationId, Decision: "skip", Reason: a.LastRun.Error})
 		default:
-			a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			var deferredFrom time.Time
+			if now.Sub(next) > automationGrace && a.DeferWhenOffline {
+				deferredFrom = next
+			}
+			if isOnce {
+				a.Enabled = false
+				a.NextRunAt = nil
+			} else {
+				a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
+			}
 			n.markBusy(a.AutomationId, true)
-			due = append(due, dueRun{a.AutomationId, a.NextRunAt})
+			due = append(due, dueRun{id: a.AutomationId, next: a.NextRunAt, once: isOnce, deferredFrom: deferredFrom})
 		}
 		changed = true
 	}
@@ -597,14 +675,14 @@ func (n *Machine) startDue(ctx context.Context, d dueRun, now time.Time) {
 	n.autos.mu.Lock()
 	list, err := n.loadAutomations()
 	var a *machinev1.Automation
-	if i := findAutomation(list, d.id); err == nil && i >= 0 && list[i].Enabled && proto.Equal(list[i].NextRunAt, d.next) {
+	if i := findAutomation(list, d.id); err == nil && i >= 0 && (list[i].Enabled || d.once) && proto.Equal(list[i].NextRunAt, d.next) {
 		a = list[i]
 	}
 	n.autos.mu.Unlock()
 	if a == nil {
 		return
 	}
-	_, run, _ := n.startAutomation(ctx, a, now, false)
+	_, run, _ := n.startAutomation(ctx, a, now, false, d.deferredFrom)
 	n.recordRun(d.id, run)
 }
 

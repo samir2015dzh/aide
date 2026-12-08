@@ -47,8 +47,15 @@ private val pictures = mapOf(
     "gemini" to R.drawable.agent_gemini, "grok" to R.drawable.agent_grok, "grokbot" to R.drawable.agent_grokbot,
     "kimi" to R.drawable.agent_kimi, "kiro" to R.drawable.agent_kiro, "muse" to R.drawable.agent_muse,
     "openclaw" to R.drawable.agent_openclaw, "opencode" to R.drawable.agent_opencode, "qoder" to R.drawable.agent_qoder,
+    "qodercn" to R.drawable.agent_qoder,
 )
 private val logos = mapOf("copilot" to R.drawable.agent_copilot, "qwen" to R.drawable.agent_qwen, "goose" to R.drawable.agent_goose, "auggie" to R.drawable.agent_auggie)
+private val fallbackTints = mapOf(
+    "pi" to Color(0xFF0EA5E9),
+    "omp" to Color(0xFF8B5CF6),
+    "zcode" to Color(0xFF10B981),
+    "mcode" to Color(0xFFF59E0B),
+)
 
 /** A personal agent's app by the name its grant has (as packages/ui personal.ts: a hosted one by its app's own name). */
 fun personalApp(label: String): String? = when (Regex("^(.+) \\(([^()\\s]+)\\)$").find(label)?.groupValues?.get(1) ?: label) {
@@ -72,7 +79,7 @@ private val robot: ImageVector by lazy {
         .build()
 }
 
-/** An app's face in a circle: its icon edge to edge, a drawn logo on white, or the robot on grey for an app without one. */
+/** An app's face in a circle: its icon edge to edge, a drawn logo on white, or the robot on a tinted badge for an app without one. */
 @Composable
 fun AppFace(app: String, size: Int) {
     val m = Modifier.size(size.dp).clip(CircleShape)
@@ -86,12 +93,11 @@ fun AppFace(app: String, size: Int) {
         }
         return
     }
-    RobotFace(size)
+    RobotFace(size, fallbackTints[app] ?: Color(0xFF8E8E93))
 }
 
 @Composable
-private fun RobotFace(size: Int) {
-    val color = Color(0xFF8E8E93)
+private fun RobotFace(size: Int, color: Color = Color(0xFF8E8E93)) {
     Box(Modifier.size(size.dp).background(color, CircleShape), contentAlignment = Alignment.Center) {
         Image(rememberVectorPainter(robot), null, Modifier.size((size * 0.7).dp))
     }

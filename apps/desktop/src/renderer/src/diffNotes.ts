@@ -212,6 +212,10 @@ export type DiffNote = {
   /** Its line is no longer in the diff (工单 #188 「已过期」): kept and listed, never dropped. */
   stale: boolean;
   at: number;
+  /** Turn checkpoint this note was written against (工单 #255). */
+  turn?: number;
+  /** Delivery state when sent back to the agent (工单 #255). */
+  delivery?: "pending" | "sending" | "delivered" | "failed";
 };
 
 /** Where a note on this line goes: a removed line's old number, any other line's new one. */
@@ -303,7 +307,26 @@ export function saveNotes(sessionId: string, notes: DiffNote[]) {
   try {
     if (notes.length === 0) localStorage.removeItem(key(sessionId));
     else localStorage.setItem(key(sessionId), JSON.stringify(notes));
+    window.dispatchEvent(new CustomEvent("aide-diffnotes-changed", { detail: sessionId }));
   } catch {
     // Without storage the notes last as long as the page.
   }
 }
+
+/**
+ * Formats open, undelivered diff notes for a session and marks them delivered so
+ * they ride along with the owner's next message to the Bot (工单 #255).
+ */
+export function takePendingNotesForMessage(sessionId: string, intro: (count: number) => string, where: (n: DiffNote) => string): string {
+  const all = loadNotes(sessionId);
+  const pending = openNotes(all).filter((n) => n.delivery !== "delivered");
+  if (pending.length === 0) return "";
+  const formatted = notesMessage(pending, intro(pending.length), where);
+  const ids = new Set(pending.map((n) => n.id));
+  saveNotes(
+    sessionId,
+    all.map((n) => (ids.has(n.id) ? { ...n, delivery: "delivered" as const } : n)),
+  );
+  return formatted;
+}
+

@@ -122,6 +122,8 @@ export function roomLine(t: TFunction<"common">, r: Room): string {
       // A round is a hand-on from bot to bot: none yet while the first ones answer the owner.
       if (r.mode !== RoomMode.ROUNDTABLE) return t("rooms.run.waiting");
       return r.round === 0 ? t("rooms.run.tableStart", { max: r.maxRounds }) : t("rooms.run.table", { round: r.round, max: r.maxRounds });
+    case RoomRun.PAUSED:
+      return t("rooms.run.paused");
     case RoomRun.STOPPED_LIMIT:
       return t("rooms.run.limit");
     case RoomRun.STOPPED_OWNER:
@@ -308,6 +310,8 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
                     {room.shadow && atDate && <Claimed at={atDate} claimed={dateOf(m.claimedAt)} />}
                     {m.late && <em>{t("rooms.late")}</em>}
                     {light && <span className="room-ro-tag">{t("rooms.light")}</span>}
+                    {m.hiddenBlind && <span className="room-ro-tag">{t("rooms.blindWithheld")}</span>}
+                    {m.blindSummary && <span className="room-ro-tag">{t("rooms.blindSummary")}</span>}
                   </span>
                   {!room.shadow && atDate && <span className="chat-time">{listTime(atDate, now)}</span>}
                 </div>
@@ -443,6 +447,15 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
       </span>
     </div>
   );
+  const allRooms = useRooms();
+  const [newTopic, setNewTopic] = useState("");
+  const [creatingTopic, setCreatingTopic] = useState(false);
+  const [addingTopic, setAddingTopic] = useState(false);
+  const rootId = room?.parentRoomId || room?.roomId || roomId;
+  const topics = useMemo(
+    () => allRooms.filter((r) => !r.shadow && (r.roomId === rootId || r.parentRoomId === rootId)),
+    [allRooms, rootId],
+  );
   if (!room)
     return (
       <div className="bot-page">
@@ -453,9 +466,45 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const shadow = !!room.shadow;
   const table = room.mode === RoomMode.ROUNDTABLE;
   const light = room.mode === RoomMode.LIGHT;
-  const update = (patch: { name?: string; mode?: RoomMode; maxRounds?: number }) => {
+  const designated = room.mode === RoomMode.DESIGNATED;
+  const parallel = room.mode === RoomMode.PARALLEL;
+  const independent = room.mode === RoomMode.INDEPENDENT;
+  const update = (patch: { name?: string; mode?: RoomMode; maxRounds?: number; defaultSpeaker?: string; speakerOrder?: string[]; setSpeakerOrder?: boolean }) => {
     mutVersion.current++;
     return local.updateRoom({ machineId, room: { roomId, ...patch } }).then(setRoom, (e) => setState({ kind: "error", text: errorText(e) }));
+  };
+  const createTopic = async (e: FormEvent) => {
+    e.preventDefault();
+    const title = newTopic.trim();
+    if (!title || creatingTopic) return;
+    setCreatingTopic(true);
+    try {
+      const rootRoom = topics.find((r) => r.roomId === rootId) ?? room;
+      const created = await local.createRoom({
+        name: `${rootRoom.name} · ${title}`,
+        mode: room.mode,
+        maxRounds: room.maxRounds,
+        defaultSpeaker: room.defaultSpeaker,
+        speakerOrder: room.speakerOrder,
+        parentRoomId: rootId,
+        topicTitle: title,
+        hostMachineId: room.hostMachineId,
+        members: room.members.map((m) => ({ botKey: m.botKey, projectId: m.projectId, name: m.name, savedAgentId: m.savedAgentId })),
+      });
+      setNewTopic("");
+      setAddingTopic(false);
+      st.set({ selection: { kind: "room", machineId: created.hostMachineId, roomId: created.roomId } });
+    } catch (err) {
+      setState({ kind: "error", text: errorText(err) });
+    } finally {
+      setCreatingTopic(false);
+    }
+  };
+  const rotateSpeakerOrder = () => {
+    const cur = room.speakerOrder.length > 0 ? room.speakerOrder : room.members.map((m) => m.botKey);
+    if (cur.length < 2) return;
+    const rotated = [...cur.slice(1), cur[0]];
+    void update({ speakerOrder: rotated, setSpeakerOrder: true });
   };
   const send = async (override?: { text: string; mentions: string[] }, overrideKey?: string) => {
     const body = override?.text ?? text;
@@ -512,7 +561,17 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
         },
       },
     });
-  const woken = mentions.length > 0 ? mentions : table && room.members[0] ? [room.members[0].botKey] : [];
+  const firstSpeaker = room.speakerOrder[0] || room.members[0]?.botKey;
+  const woken =
+    mentions.length > 0
+      ? mentions
+      : parallel || independent
+        ? room.members.map((m) => m.botKey)
+        : designated && (room.defaultSpeaker || room.members[0]?.botKey)
+          ? [room.defaultSpeaker || room.members[0].botKey]
+          : table && firstSpeaker
+            ? [firstSpeaker]
+            : [];
   const names = (keys: string[]) => keys.map((k) => room.members.find((x) => x.botKey === k)?.name ?? k).join("、");
   const finishRename = (keep: boolean) => {
     const n = renaming?.trim();
@@ -548,11 +607,17 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
           <div className="room-members" role="list" aria-label={t("rooms.members")}>
             {room.members.map((m) => {
               const b = bots.find((x) => x.key === m.botKey);
+              const mach = m.machineId ? st.machines.find((x) => x.machineId === m.machineId) : undefined;
+              const offline = (mach && !mach.online && !mach.local) || (b ? b.state.usable === "no" : false);
               return (
-                <span key={m.botKey} className="room-member" role="listitem" title={b?.state.line}>
+                <span key={m.botKey} className={`room-member ${offline ? "offline" : ""}`} role="listitem" title={b?.state.line}>
                   {b ? <BotFace b={b} size={20} /> : <span className="bav" style={{ width: 20, height: 20 }}><span className="bav-in" style={{ background: "#8E8E93" }} /></span>}
                   {m.name}
-                  {b && <em data-usable={b.state.usable}>{b.state.word}</em>}
+                  {offline ? (
+                    <span className="room-ro-tag warn" data-testid="room-member-offline">{t("rooms.memberOffline")}</span>
+                  ) : (
+                    b && <em data-usable={b.state.usable}>{b.state.word}</em>
+                  )}
                 </span>
               );
             })}
@@ -561,16 +626,46 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
         {!shadow && (
           <div className="room-ctl">
             <div className="seg" role="group" aria-label={t("rooms.mode")}>
-              <button className={!table && !light ? "on" : ""} aria-pressed={!table && !light} onClick={() => update({ mode: RoomMode.MANUAL })}>{t("rooms.manual")}</button>
+              <button className={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED ? "on" : ""} aria-pressed={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED} onClick={() => update({ mode: RoomMode.MANUAL })}>{t("rooms.manual")}</button>
+              <button className={designated ? "on" : ""} aria-pressed={designated} onClick={() => update({ mode: RoomMode.DESIGNATED, defaultSpeaker: room.defaultSpeaker || room.members[0]?.botKey || "" })}>{t("rooms.designated")}</button>
+              <button className={parallel ? "on" : ""} aria-pressed={parallel} onClick={() => update({ mode: RoomMode.PARALLEL })}>{t("rooms.parallel")}</button>
               <button className={table ? "on" : ""} aria-pressed={table} onClick={() => update({ mode: RoomMode.ROUNDTABLE })}>{t("rooms.table")}</button>
+              <button className={independent ? "on" : ""} aria-pressed={independent} onClick={() => update({ mode: RoomMode.INDEPENDENT })}>{t("rooms.independent")}</button>
               <button className={light ? "on" : ""} aria-pressed={light} onClick={() => update({ mode: RoomMode.LIGHT })}>{t("rooms.light")}</button>
             </div>
+            {designated && room.members.length > 0 && (
+              <Picker
+                size="sm"
+                label={t("rooms.defaultSpeaker")}
+                value={room.defaultSpeaker || room.members[0].botKey}
+                onChange={(v) => update({ defaultSpeaker: v })}
+                options={room.members.map((m) => ({ value: m.botKey, label: m.name }))}
+              />
+            )}
             {table && (
-              <Picker size="sm" label={t("rooms.maxRounds")} value={room.maxRounds} onChange={(v) => update({ maxRounds: v })}
-                options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />
+              <>
+                <Picker size="sm" label={t("rooms.maxRounds")} value={room.maxRounds} onChange={(v) => update({ maxRounds: v })}
+                  options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />
+                {room.members.length > 1 && (
+                  <button className="btn sm" title={t("rooms.rotateOrder")} onClick={rotateSpeakerOrder}>
+                    {t("rooms.speakerOrder")}: {names(room.speakerOrder.length ? room.speakerOrder : room.members.map((m) => m.botKey))}
+                  </button>
+                )}
+              </>
             )}
             {room.run === RoomRun.RUNNING && (
-              <button className="btn sm" onClick={() => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.stop")}</button>
+              <>
+                {table && (
+                  <button className="btn sm" onClick={() => local.pauseRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.pause")}</button>
+                )}
+                <button className="btn sm" onClick={() => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.stop")}</button>
+              </>
+            )}
+            {room.run === RoomRun.PAUSED && (
+              <button className="btn sm primary" onClick={() => local.resumeRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.resume")}</button>
+            )}
+            {independent && (
+              <button className="btn sm primary" onClick={() => local.revealIndependentRound(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.revealBlind")}</button>
             )}
             <button className="btn sm" onClick={() => st.set({ sheet: { kind: "newRoom" } })}>
               <Icon name="plus" className="sm" />
@@ -582,10 +677,48 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
           </div>
         )}
       </header>
+      {!shadow && (
+        <div className="room-topics-bar" role="tablist" aria-label={t("rooms.topics")}>
+          {topics.map((tp) => {
+            const active = tp.roomId === room.roomId;
+            return (
+              <button
+                key={tp.roomId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`chip sm ${active ? "on" : ""}`}
+                onClick={() => st.set({ selection: { kind: "room", machineId: tp.hostMachineId, roomId: tp.roomId } })}
+              >
+                {tp.parentRoomId ? (tp.topicTitle || tp.name) : t("rooms.mainTopic")}
+              </button>
+            );
+          })}
+          {addingTopic ? (
+            <form onSubmit={createTopic} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+              <input
+                className="field"
+                style={{ height: 24, width: 150, fontSize: 12 }}
+                autoFocus
+                value={newTopic}
+                onChange={(e) => setNewTopic(e.target.value)}
+                placeholder={t("rooms.topicPlaceholder")}
+              />
+              <button type="submit" className="btn sm primary" disabled={!newTopic.trim() || creatingTopic}>{t("rooms.createTopic")}</button>
+              <button type="button" className="btn sm" onClick={() => (setAddingTopic(false), setNewTopic(""))}>{t("rooms.cancel")}</button>
+            </form>
+          ) : (
+            <button type="button" className="chip sm ghost" onClick={() => setAddingTopic(true)}>
+              <Icon name="plus" className="sm" />
+              {t("rooms.newTopic")}
+            </button>
+          )}
+        </div>
+      )}
       {awayBanner}
       <main className="bot-main bot-chat">
         <div className="bot-stream chat-log" role="log" aria-label={t("rooms.timeline")}>
-          {msgs.length === 0 && <div className="bot-empty">{t(shadow ? "rooms.shadowEmpty" : table ? "rooms.emptyTable" : light ? "rooms.emptyLight" : "rooms.emptyManual")}</div>}
+          {msgs.length === 0 && <div className="bot-empty">{t(shadow ? "rooms.shadowEmpty" : table ? "rooms.emptyTable" : light ? "rooms.emptyLight" : independent ? "rooms.emptyIndependent" : parallel ? "rooms.emptyParallel" : designated ? "rooms.emptyDesignated" : "rooms.emptyManual")}</div>}
           <RoomTimeline
             room={room}
             msgs={msgs}
@@ -763,7 +896,14 @@ export function NewRoomSheet() {
         setBusy(false);
         return;
       }
-      const r = await local.createRoom({ name: name.trim(), mode, maxRounds, members });
+      const r = await local.createRoom({
+        name: name.trim(),
+        mode,
+        maxRounds,
+        defaultSpeaker: mode === RoomMode.DESIGNATED ? keys[0] ?? "" : "",
+        speakerOrder: mode === RoomMode.ROUNDTABLE ? keys : [],
+        members,
+      });
       st.set({ sheet: null, selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } });
     } catch (err) {
       setError(errorText(err));
@@ -784,7 +924,10 @@ export function NewRoomSheet() {
           <span className="fv room-mode">
             <div className="seg" role="group" aria-label={t("rooms.mode")}>
               <button type="button" className={mode === RoomMode.MANUAL ? "on" : ""} aria-pressed={mode === RoomMode.MANUAL} onClick={() => setMode(RoomMode.MANUAL)}>{t("rooms.manual")}</button>
+              <button type="button" className={mode === RoomMode.DESIGNATED ? "on" : ""} aria-pressed={mode === RoomMode.DESIGNATED} onClick={() => setMode(RoomMode.DESIGNATED)}>{t("rooms.designated")}</button>
+              <button type="button" className={mode === RoomMode.PARALLEL ? "on" : ""} aria-pressed={mode === RoomMode.PARALLEL} onClick={() => setMode(RoomMode.PARALLEL)}>{t("rooms.parallel")}</button>
               <button type="button" className={mode === RoomMode.ROUNDTABLE ? "on" : ""} aria-pressed={mode === RoomMode.ROUNDTABLE} onClick={() => setMode(RoomMode.ROUNDTABLE)}>{t("rooms.table")}</button>
+              <button type="button" className={mode === RoomMode.INDEPENDENT ? "on" : ""} aria-pressed={mode === RoomMode.INDEPENDENT} onClick={() => setMode(RoomMode.INDEPENDENT)}>{t("rooms.independent")}</button>
             </div>
             {mode === RoomMode.ROUNDTABLE && (
               <Picker size="sm" label={t("rooms.maxRounds")} value={maxRounds} onChange={setMaxRounds}
@@ -793,7 +936,19 @@ export function NewRoomSheet() {
           </span>
         </div>
       </div>
-      <p className="sheet-note muted">{t(mode === RoomMode.ROUNDTABLE ? "rooms.tableNote" : "rooms.manualNote")}</p>
+      <p className="sheet-note muted">
+        {t(
+          mode === RoomMode.ROUNDTABLE
+            ? "rooms.tableNote"
+            : mode === RoomMode.DESIGNATED
+              ? "rooms.designatedNote"
+              : mode === RoomMode.PARALLEL
+                ? "rooms.parallelNote"
+                : mode === RoomMode.INDEPENDENT
+                  ? "rooms.independentNote"
+                  : "rooms.manualNote",
+        )}
+      </p>
       <div className="fhead">{t("rooms.pick")}</div>
       <div className="fgroup room-pick" role="group" aria-label={t("rooms.pick")}>
         {bots.map((b) => {

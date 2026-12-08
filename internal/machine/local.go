@@ -676,3 +676,74 @@ func (l *Local) DeleteRoom(id string) error { return l.n.DeleteRoom(id) }
 func (l *Local) DeleteRoomMessage(roomID, messageID string) error {
 	return l.n.DeleteRoomMessage(roomID, messageID)
 }
+
+func (l *Local) PauseRoom(ctx context.Context, id string) (*machinev1.Room, error) {
+	return l.n.PauseRoom(ctx, id)
+}
+
+func (l *Local) ResumeRoom(ctx context.Context, id string) (*machinev1.Room, error) {
+	return l.n.ResumeRoom(ctx, id)
+}
+
+func (l *Local) RevealIndependentRound(ctx context.Context, id string) (*machinev1.Room, error) {
+	return l.n.RevealIndependentRound(ctx, id)
+}
+
+func (l *Local) RestartSession(ctx context.Context, id string) (*sessionv1.RestartSessionResponse, error) {
+	return l.n.sessions.Restart(ctx, l.p, id)
+}
+
+func (l *Local) SendWithRequest(ctx context.Context, req *sessionv1.SendMessageRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.SendWithRequest(ctx, l.p, req)
+}
+
+func (l *Local) HandoffSession(ctx context.Context, req *sessionv1.HandoffSessionRequest) (*sessionv1.HandoffSessionResponse, error) {
+	return l.n.sessions.Handoff(ctx, l.p, req)
+}
+
+func (l *Local) ListAgentTodos(req *sessionv1.ListAgentTodosRequest) (*sessionv1.ListAgentTodosResponse, error) {
+	return l.n.sessions.ListAgentTodos(l.p, req)
+}
+
+func (l *Local) UpsertAgentTodo(req *sessionv1.UpsertAgentTodoRequest) (*sessionv1.UpsertAgentTodoResponse, error) {
+	return l.n.sessions.UpsertAgentTodo(l.p, req)
+}
+
+func (l *Local) DeleteAgentTodo(id string) (*sessionv1.DeleteAgentTodoResponse, error) {
+	if err := l.n.sessions.DeleteAgentTodo(l.p, id); err != nil {
+		return nil, err
+	}
+	return &sessionv1.DeleteAgentTodoResponse{}, nil
+}
+
+func (l *Local) GetQuotaRecoveryPolicy(req *machinev1.GetQuotaRecoveryPolicyRequest) (*machinev1.GetQuotaRecoveryPolicyResponse, error) {
+	return l.n.GetQuotaRecoveryPolicy(req)
+}
+
+func (l *Local) SetQuotaRecoveryPolicy(req *machinev1.SetQuotaRecoveryPolicyRequest) (*machinev1.SetQuotaRecoveryPolicyResponse, error) {
+	return l.n.SetQuotaRecoveryPolicy(req)
+}
+
+func (l *Local) ListAccountSwitchLog(req *machinev1.ListAccountSwitchLogRequest) (*machinev1.ListAccountSwitchLogResponse, error) {
+	return l.n.ListAccountSwitchLog(req)
+}
+
+func (l *Local) TriggerQuotaRecovery(ctx context.Context, req *machinev1.TriggerQuotaRecoveryRequest) (*machinev1.TriggerQuotaRecoveryResponse, error) {
+	return l.n.TriggerQuotaRecovery(ctx, l.p, req)
+}
+
+func (l *Local) ListCLISessions(req *machinev1.ListCLISessionsRequest) (*machinev1.ListCLISessionsResponse, error) {
+	return l.n.ListCLISessions(req)
+}
+
+func (l *Local) ImportCLISession(ctx context.Context, req *machinev1.ImportCLISessionRequest) (*machinev1.ImportCLISessionResponse, error) {
+	return l.n.ImportCLISession(ctx, l.p, req)
+}
+
+func (l *Local) ListMachineResources() *machinev1.ListMachineResourcesResponse {
+	return l.n.ListMachineResources()
+}
+
+func (l *Local) RunMiniAssistant(ctx context.Context, req *machinev1.RunMiniAssistantRequest) (*machinev1.RunMiniAssistantResponse, error) {
+	return l.n.RunMiniAssistant(ctx, req)
+}

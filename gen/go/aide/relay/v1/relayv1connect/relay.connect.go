@@ -164,6 +164,15 @@ const (
 	// OwnerControlServiceBindPersonaSessionProcedure is the fully-qualified name of the
 	// OwnerControlService's BindPersonaSession RPC.
 	OwnerControlServiceBindPersonaSessionProcedure = "/aide.relay.v1.OwnerControlService/BindPersonaSession"
+	// OwnerControlServiceGetBotDirectionsProcedure is the fully-qualified name of the
+	// OwnerControlService's GetBotDirections RPC.
+	OwnerControlServiceGetBotDirectionsProcedure = "/aide.relay.v1.OwnerControlService/GetBotDirections"
+	// OwnerControlServicePublishBotDirectionsProcedure is the fully-qualified name of the
+	// OwnerControlService's PublishBotDirections RPC.
+	OwnerControlServicePublishBotDirectionsProcedure = "/aide.relay.v1.OwnerControlService/PublishBotDirections"
+	// OwnerControlServiceMessageStatusProcedure is the fully-qualified name of the
+	// OwnerControlService's MessageStatus RPC.
+	OwnerControlServiceMessageStatusProcedure = "/aide.relay.v1.OwnerControlService/MessageStatus"
 	// MessageServiceRegisterProcedure is the fully-qualified name of the MessageService's Register RPC.
 	MessageServiceRegisterProcedure = "/aide.relay.v1.MessageService/Register"
 	// MessageServiceContactsProcedure is the fully-qualified name of the MessageService's Contacts RPC.
@@ -784,6 +793,12 @@ type OwnerControlServiceClient interface {
 	DeletePersona(context.Context, *v1.DeletePersonaRequest) (*v1.DeletePersonaResponse, error)
 	// Records the session a contact talks in now.
 	BindPersonaSession(context.Context, *v1.BindPersonaSessionRequest) (*v1.BindPersonaSessionResponse, error)
+	// Bot-to-bot directional permission policy (工单 #257). Default is open (allow all);
+	// disabled lists only pairs the owner turned off.
+	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
+	PublishBotDirections(context.Context, *v1.PublishBotDirectionsRequest) (*v1.PublishBotDirectionsResponse, error)
+	// Delivery status for message ids on the post office, for the owner's comms ledger (工单 #257).
+	MessageStatus(context.Context, *v1.MessageStatusRequest) (*v1.MessageStatusResponse, error)
 }
 
 // NewOwnerControlServiceClient constructs a client for the aide.relay.v1.OwnerControlService
@@ -971,6 +986,24 @@ func NewOwnerControlServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(ownerControlServiceMethods.ByName("BindPersonaSession")),
 			connect.WithClientOptions(opts...),
 		),
+		getBotDirections: connect.NewClient[v1.GetBotDirectionsRequest, v1.GetBotDirectionsResponse](
+			httpClient,
+			baseURL+OwnerControlServiceGetBotDirectionsProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("GetBotDirections")),
+			connect.WithClientOptions(opts...),
+		),
+		publishBotDirections: connect.NewClient[v1.PublishBotDirectionsRequest, v1.PublishBotDirectionsResponse](
+			httpClient,
+			baseURL+OwnerControlServicePublishBotDirectionsProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("PublishBotDirections")),
+			connect.WithClientOptions(opts...),
+		),
+		messageStatus: connect.NewClient[v1.MessageStatusRequest, v1.MessageStatusResponse](
+			httpClient,
+			baseURL+OwnerControlServiceMessageStatusProcedure,
+			connect.WithSchema(ownerControlServiceMethods.ByName("MessageStatus")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1005,6 +1038,9 @@ type ownerControlServiceClient struct {
 	savePersona           *connect.Client[v1.SavePersonaRequest, v1.SavePersonaResponse]
 	deletePersona         *connect.Client[v1.DeletePersonaRequest, v1.DeletePersonaResponse]
 	bindPersonaSession    *connect.Client[v1.BindPersonaSessionRequest, v1.BindPersonaSessionResponse]
+	getBotDirections      *connect.Client[v1.GetBotDirectionsRequest, v1.GetBotDirectionsResponse]
+	publishBotDirections  *connect.Client[v1.PublishBotDirectionsRequest, v1.PublishBotDirectionsResponse]
+	messageStatus         *connect.Client[v1.MessageStatusRequest, v1.MessageStatusResponse]
 }
 
 // RoomWaiting calls aide.relay.v1.OwnerControlService.RoomWaiting.
@@ -1264,6 +1300,33 @@ func (c *ownerControlServiceClient) BindPersonaSession(ctx context.Context, req 
 	return nil, err
 }
 
+// GetBotDirections calls aide.relay.v1.OwnerControlService.GetBotDirections.
+func (c *ownerControlServiceClient) GetBotDirections(ctx context.Context, req *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error) {
+	response, err := c.getBotDirections.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PublishBotDirections calls aide.relay.v1.OwnerControlService.PublishBotDirections.
+func (c *ownerControlServiceClient) PublishBotDirections(ctx context.Context, req *v1.PublishBotDirectionsRequest) (*v1.PublishBotDirectionsResponse, error) {
+	response, err := c.publishBotDirections.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// MessageStatus calls aide.relay.v1.OwnerControlService.MessageStatus.
+func (c *ownerControlServiceClient) MessageStatus(ctx context.Context, req *v1.MessageStatusRequest) (*v1.MessageStatusResponse, error) {
+	response, err := c.messageStatus.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // OwnerControlServiceHandler is an implementation of the aide.relay.v1.OwnerControlService service.
 type OwnerControlServiceHandler interface {
 	// What waits at the post office for an inbox (a room's host), by the room
@@ -1346,6 +1409,12 @@ type OwnerControlServiceHandler interface {
 	DeletePersona(context.Context, *v1.DeletePersonaRequest) (*v1.DeletePersonaResponse, error)
 	// Records the session a contact talks in now.
 	BindPersonaSession(context.Context, *v1.BindPersonaSessionRequest) (*v1.BindPersonaSessionResponse, error)
+	// Bot-to-bot directional permission policy (工单 #257). Default is open (allow all);
+	// disabled lists only pairs the owner turned off.
+	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
+	PublishBotDirections(context.Context, *v1.PublishBotDirectionsRequest) (*v1.PublishBotDirectionsResponse, error)
+	// Delivery status for message ids on the post office, for the owner's comms ledger (工单 #257).
+	MessageStatus(context.Context, *v1.MessageStatusRequest) (*v1.MessageStatusResponse, error)
 }
 
 // NewOwnerControlServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -1529,6 +1598,24 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 		connect.WithSchema(ownerControlServiceMethods.ByName("BindPersonaSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ownerControlServiceGetBotDirectionsHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceGetBotDirectionsProcedure,
+		svc.GetBotDirections,
+		connect.WithSchema(ownerControlServiceMethods.ByName("GetBotDirections")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServicePublishBotDirectionsHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServicePublishBotDirectionsProcedure,
+		svc.PublishBotDirections,
+		connect.WithSchema(ownerControlServiceMethods.ByName("PublishBotDirections")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ownerControlServiceMessageStatusHandler := connect.NewUnaryHandlerSimple(
+		OwnerControlServiceMessageStatusProcedure,
+		svc.MessageStatus,
+		connect.WithSchema(ownerControlServiceMethods.ByName("MessageStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/aide.relay.v1.OwnerControlService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OwnerControlServiceRoomWaitingProcedure:
@@ -1589,6 +1676,12 @@ func NewOwnerControlServiceHandler(svc OwnerControlServiceHandler, opts ...conne
 			ownerControlServiceDeletePersonaHandler.ServeHTTP(w, r)
 		case OwnerControlServiceBindPersonaSessionProcedure:
 			ownerControlServiceBindPersonaSessionHandler.ServeHTTP(w, r)
+		case OwnerControlServiceGetBotDirectionsProcedure:
+			ownerControlServiceGetBotDirectionsHandler.ServeHTTP(w, r)
+		case OwnerControlServicePublishBotDirectionsProcedure:
+			ownerControlServicePublishBotDirectionsHandler.ServeHTTP(w, r)
+		case OwnerControlServiceMessageStatusProcedure:
+			ownerControlServiceMessageStatusHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1712,6 +1805,18 @@ func (UnimplementedOwnerControlServiceHandler) DeletePersona(context.Context, *v
 
 func (UnimplementedOwnerControlServiceHandler) BindPersonaSession(context.Context, *v1.BindPersonaSessionRequest) (*v1.BindPersonaSessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.BindPersonaSession is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.GetBotDirections is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) PublishBotDirections(context.Context, *v1.PublishBotDirectionsRequest) (*v1.PublishBotDirectionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.PublishBotDirections is not implemented"))
+}
+
+func (UnimplementedOwnerControlServiceHandler) MessageStatus(context.Context, *v1.MessageStatusRequest) (*v1.MessageStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.OwnerControlService.MessageStatus is not implemented"))
 }
 
 // MessageServiceClient is a client for the aide.relay.v1.MessageService service.

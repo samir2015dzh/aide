@@ -729,9 +729,17 @@ class AppModel(private val context: Context) {
     suspend fun checkRoomMembers(members: List<io.aide.android.api.CreateRoomMember>): List<io.aide.android.api.RoomMemberCheck>? = report { api!!.checkRoomMembers(members).members }
     suspend fun updateRoom(machineId: String, patch: io.aide.android.api.RoomPatch): io.aide.android.api.Room? = report { api!!.updateRoom(machineId, patch) }
     suspend fun stopRoom(machineId: String, roomId: String): io.aide.android.api.Room? = report { api!!.stopRoom(machineId, roomId) }
+    suspend fun pauseRoom(machineId: String, roomId: String): io.aide.android.api.Room? = report { api!!.pauseRoom(machineId, roomId) }
+    suspend fun resumeRoom(machineId: String, roomId: String): io.aide.android.api.Room? = report { api!!.resumeRoom(machineId, roomId) }
+    suspend fun revealIndependentRound(machineId: String, roomId: String): io.aide.android.api.Room? = report { api!!.revealIndependentRound(machineId, roomId) }
     suspend fun markRoomSeen(machineId: String, roomId: String) {
         runCatching { api!!.markRoomSeen(machineId, roomId) }
     }
+    suspend fun restartSession(sessionId: String): io.aide.android.api.RestartSessionResponse? = report { api!!.restartSession(sessionId) }
+    suspend fun forwardSessionMessage(req: io.aide.android.api.ForwardSessionMessageRequest): io.aide.android.api.ForwardSessionMessageResponse? = report { api!!.forwardSessionMessage(req) }
+    suspend fun getDiff(sessionId: String, turn: Int = 0, offset: Long = 0): io.aide.android.api.GetDiffResponse? = report { api!!.getDiff(sessionId, turn, offset) }
+    suspend fun listSessionCheckpoints(sessionId: String): List<io.aide.android.api.SessionCheckpoint> =
+        runCatching { api!!.listSessionCheckpoints(sessionId).checkpoints }.getOrDefault(emptyList())
 
     /** Hands installing the DSH bridge plugin to DSH there (工单 #59); the bridge's row follows by itself. */
     suspend fun installDSHBridge(machineId: String): Boolean = report { api!!.installDSHBridge(machineId) } != null

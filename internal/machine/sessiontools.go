@@ -68,6 +68,8 @@ func (n *Machine) serveSessionTools(ctx context.Context) {
 	mux.HandleFunc("POST /workspace/confirm", n.toolHandler(func(_ context.Context, session string, req ToolRequest) (any, error) {
 		return n.workspaceConfirm(session, req.RequestID, req.Text)
 	}))
+	mux.HandleFunc("POST /todos/list", n.toolHandler(n.toolTodosList))
+	mux.HandleFunc("POST /todos/upsert", n.toolHandler(n.toolTodosUpsert))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -152,6 +154,11 @@ type ToolRequest struct {
 	RequestID string `json:"request_id,omitempty"`
 	Tool      string `json:"tool,omitempty"`
 	Path      string `json:"path,omitempty"`
+	// Agent Todos (#268).
+	TodoID string `json:"todo_id,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Note   string `json:"note,omitempty"`
+	Done   *bool  `json:"done,omitempty"`
 }
 
 // ToolContact is one of the owner's agents a session can write to.
@@ -426,10 +433,68 @@ func (n *Machine) toolSend(ctx context.Context, session string, req ToolRequest)
 	}
 	m := &inboxv1.Message{MessageId: "msg_" + strings.ToLower(ulid.Make().String()), From: &inboxv1.Address{Inbox: n.machineID, Session: session},
 		To: &inboxv1.Address{Inbox: c.Inbox, Session: conv}, SentAt: timestamppb.Now(), InReplyTo: req.ReplyTo, Subject: req.Subject, Text: req.Text}
+	if row, err := n.st.Session(session); err == nil && row != nil {
+		fromKey := "m:" + n.machineID + "/" + row.Agent
+		toKey := "c:" + c.Inbox
+		if conv != "" {
+			toKey += "/" + conv
+		}
+		if !n.botDirectionAllowed(fromKey, toKey) {
+			return nil, fmt.Errorf("direction_disabled: messaging from %s to %s is turned off by the owner", fromKey, toKey)
+		}
+	}
 	if err := n.sendMessage(m); err != nil {
 		return nil, err
 	}
 	n.sessions.record(session, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_MessageSent{MessageSent: &sessionv1.MessageSent{
 		MessageId: m.MessageId, To: inboxAddress(m.To), ToName: who, Text: m.Text, InReplyTo: m.InReplyTo}}})
 	return ToolSent{MessageID: m.MessageId, To: inboxAddress(m.To), Name: who}, nil
+}
+
+type ToolTodo struct {
+	TodoID string `json:"todo_id"`
+	Title  string `json:"title"`
+	Note   string `json:"note,omitempty"`
+	Done   bool   `json:"done"`
+}
+
+func (n *Machine) toolTodosList(_ context.Context, session string, _ ToolRequest) (any, error) {
+	if n.sessions == nil {
+		return []ToolTodo{}, nil
+	}
+	res, err := n.sessions.ListAgentTodos(nil, &sessionv1.ListAgentTodosRequest{
+		SessionId:   session,
+		IncludeDone: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ToolTodo, 0, len(res.Todos))
+	for _, t := range res.Todos {
+		out = append(out, ToolTodo{TodoID: t.TodoId, Title: t.Title, Note: t.Note, Done: t.Done})
+	}
+	return out, nil
+}
+
+func (n *Machine) toolTodosUpsert(_ context.Context, session string, req ToolRequest) (any, error) {
+	if n.sessions == nil {
+		return nil, errors.New("sessions unavailable")
+	}
+	createdBy := "agent"
+	if r, err := n.st.Session(session); err == nil && r != nil && r.Agent != "" {
+		createdBy = r.Agent
+	}
+	res, err := n.sessions.UpsertAgentTodo(nil, &sessionv1.UpsertAgentTodoRequest{
+		TodoId:    req.TodoID,
+		SessionId: session,
+		Title:     req.Title,
+		Note:      req.Note,
+		Done:      req.Done,
+		CreatedBy: createdBy,
+	})
+	if err != nil {
+		return nil, err
+	}
+	t := res.GetTodo()
+	return ToolTodo{TodoID: t.GetTodoId(), Title: t.GetTitle(), Note: t.GetNote(), Done: t.GetDone()}, nil
 }

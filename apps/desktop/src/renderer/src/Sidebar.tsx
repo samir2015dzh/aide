@@ -255,7 +255,15 @@ function SideNav() {
   const marks = overviewMarks(st, useNow(30_000));
   const items = [
     { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: marks.waits },
-    ...(st.status?.machineOnly ? [] : [{ id: "tasks" as const, icon: "persons", shortcut: "", count: taskLook }]),
+    { id: "adhd" as const, icon: "expand", shortcut: "", count: 0 },
+    ...(st.status?.machineOnly
+      ? []
+      : [
+          { id: "tasks" as const, icon: "persons", shortcut: "", count: taskLook },
+          { id: "teamwork" as const, icon: "branch", shortcut: "", count: 0 },
+          { id: "chancellor" as const, icon: "bolt", shortcut: "", count: 0 },
+          { id: "botcomms" as const, icon: "mail", shortcut: "", count: 0 },
+        ]),
   ];
   return (
     <nav className="side-nav" aria-label={t("sidebar.nav")}>

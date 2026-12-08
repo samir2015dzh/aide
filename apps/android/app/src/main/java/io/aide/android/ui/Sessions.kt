@@ -95,6 +95,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val world by model.world.collectAsState()
     // Several machines: the list of one, or all (the owner's rule, 2026-11-21); the buckets stay as they are.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var byMachine by rememberSaveable { mutableStateOf(false) }
     val ids = world.machines.map { it.machineId }
     val all = world.buckets
     val on = { l: List<Session> -> onMachine(l, { it.machineId }, picked, ids) }
@@ -126,31 +127,45 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
             item(key = "overview") { Column {
-                SectionHeader(t("Overview", "概览"))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionHeader(t("Overview", "概览")) }
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterCapsule(t("Status", "按状态"), null, !byMachine) { byMachine = false }
+                        FilterCapsule(t("Machines", "按机器"), null, byMachine) { byMachine = true }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
                         t("Need you", "等你处理"), "${b.needsYou.size}", Modifier.weight(1f),
                         tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn,
-                        onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
+                        onClick = if (b.needsYou.isNotEmpty() && !byMachine) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
                     )
                     StatTile(
                         t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f),
                         tone = if (b.inProgress.isEmpty()) Tone.Quiet else Tone.Live,
-                        onClick = if (b.inProgress.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(inProgStart) } }) else null,
+                        onClick = if (b.inProgress.isNotEmpty() && !byMachine) ({ scope.launch { list.animateScrollToItem(inProgStart) } }) else null,
                     )
                     StatTile(
                         t("New results", "新结果"), "${b.unseen.size}", Modifier.weight(1f),
-                        onClick = if (b.unseen.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(unseenStart) } }) else null,
+                        onClick = if (b.unseen.isNotEmpty() && !byMachine) ({ scope.launch { list.animateScrollToItem(unseenStart) } }) else null,
                     )
                 }
                 SilentBurnAlerts(model, machineFilter = picked, openSession = open)
                 if (picked == null) DoorbellAlerts(model)
                 BulkBar(model, b.unseen + b.recent)
             } }
-            section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
-            section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
-            section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
-            section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
+            if (byMachine) {
+                val active = b.needsYou + b.inProgress + b.unseen + b.recent
+                val grouped = active.groupBy { it.machineId }.entries.sortedBy { world.machineName(it.key).lowercase() }
+                grouped.forEach { (mid, sessList) ->
+                    section(world.machineName(mid), sessList, world, open, Tone.Live, model::archiveFromList, quick)
+                }
+            } else {
+                section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
+                section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
+                section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
+                section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
+            }
             if (archived.isNotEmpty()) {
                 item(key = "archived-toggle") {
                     Text(
@@ -190,7 +205,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
 fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
     val world by model.world.collectAsState()
     val doorbells by model.doorbells.collectAsState()
-    val sessions = world.buckets.needsYou
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val ids = world.machines.map { it.machineId }
+    val sessions = onMachine(world.buckets.needsYou, { it.machineId }, picked, ids)
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val quick: (Session, QuestionItem, String) -> Job = { s, item, label ->
@@ -199,11 +216,12 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageTitle(t("Needs you", "需要你"), if (sessions.isEmpty()) null else t("${sessions.size} waiting for an answer", "${sessions.size} 个在等你回答"), collapsed = list.collapsed())
         SyncLine(model)
+        MachineFilter(world, picked) { picked = it }
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             // Doorbells first (工单 #228, #229): one to approve, one that doesn't get through.
-            if (doorbells.count > 0) item(key = "doorbells") { DoorbellAlerts(model) }
-            if (sessions.isEmpty() && doorbells.count == 0) {
+            if (doorbells.count > 0 && picked == null) item(key = "doorbells") { DoorbellAlerts(model) }
+            if (sessions.isEmpty() && (doorbells.count == 0 || picked != null)) {
                 item { Text(t("Nothing waits for you.", "没有等你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else if (sessions.isNotEmpty()) {
                 section(t("Tasks waiting for you", "等你处理的任务"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)

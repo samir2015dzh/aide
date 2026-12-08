@@ -8,6 +8,8 @@ import (
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
+	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
+	"github.com/samir2015dzh/aide/internal/peer"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
@@ -25,6 +27,22 @@ func (o *Owner) refreshCards() {
 	if err != nil {
 		return
 	}
+	o.refreshCardsWith(ctx, ctl)
+}
+
+// refreshCardsOn refreshes cards over the connection c that just opened,
+// without redialing if c has already dropped (工单 #253).
+func (o *Owner) refreshCardsOn(c *peer.Client) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ctl, err := o.controlOn(c)
+	if err != nil {
+		return
+	}
+	o.refreshCardsWith(ctx, ctl)
+}
+
+func (o *Owner) refreshCardsWith(ctx context.Context, ctl relayv1connect.OwnerControlServiceClient) {
 	res, err := ctl.ListClients(ctx, &relayv1.ListClientsRequest{})
 	if err != nil {
 		return

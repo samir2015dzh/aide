@@ -28,7 +28,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/oklog/ulid/v2"
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
@@ -132,6 +131,14 @@ type Owner struct {
 	dshSeen map[string]dshSeen
 	// claudeSeen: the same for the Claude desktop app's sessions.
 	claudeSeen map[string]claudeSeen
+
+	// Feature coordination locks & active workflow run cancel handles (#257/#260/#261/#268).
+	botDirMu  sync.Mutex
+	wfMu      sync.Mutex
+	wfRuns    map[string]context.CancelFunc
+	wfWatchMu sync.Mutex
+	chMu      sync.Mutex
+	cmdMu     sync.Mutex
 }
 
 // claudeSeen is a machine's Claude sessions, and when they were read.
@@ -274,6 +281,7 @@ func (o *Owner) Run(ctx context.Context) {
 	}
 	go o.namePending(ctx)
 	go o.settleContinues(ctx)
+	go o.watchWorkflowsLoop(ctx)
 	o.stayConnected(ctx)
 	o.mu.Lock()
 	o.stopped = true
@@ -470,8 +478,8 @@ func (o *Owner) relay(ctx context.Context) (*peer.Client, error) {
 		if c == kept {
 			return c, nil
 		}
-		go o.fetchMCP()
-		go o.refreshCards()
+		go o.fetchMCPOn(c)
+		go o.refreshCardsOn(c)
 		go func() { // admitted: not removed (with admission pipelined, only once the relay said so)
 			actx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
@@ -602,12 +610,12 @@ func (o *Owner) reconnect() {
 	}()
 }
 
-// fetchMCP learns the relay's MCP address, which it tells only the owner's
-// devices (for Status).
-func (o *Owner) fetchMCP() {
+// fetchMCPOn learns the relay's MCP address over the connection c that just
+// opened, without redialing if c has already dropped (工单 #253).
+func (o *Owner) fetchMCPOn(c *peer.Client) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	ctl, _, err := o.control(ctx)
+	ctl, err := o.controlOn(c)
 	if err != nil {
 		return
 	}
@@ -632,6 +640,14 @@ func mcpAnswer(res *relayv1.GetMCPResponse, err error) (url string, older, ok bo
 		return "", true, true
 	}
 	return "", false, false
+}
+
+func (o *Owner) controlOn(c *peer.Client) (relayv1connect.OwnerControlServiceClient, error) {
+	hc, err := c.ControlNoDial()
+	if err != nil {
+		return nil, err
+	}
+	return relayv1connect.NewOwnerControlServiceClient(hc, "http://relay", transport.ClientNoCompression), nil
 }
 
 func (o *Owner) control(ctx context.Context) (relayv1connect.OwnerControlServiceClient, *peer.Client, error) {
@@ -1366,14 +1382,22 @@ func (o *Owner) MachineRepos(ctx context.Context, machineID string) ([]*machinev
 // MachineFolders lists the folders in one of a machine's folders, for Add a
 // Project; this device's own machine is read in process.
 func (o *Owner) MachineFolders(ctx context.Context, machineID, path string, hidden bool) (*machinev1.ListFoldersResponse, error) {
+	var res *machinev1.ListFoldersResponse
+	var err error
 	if l := o.local(); l != nil && l.MachineID() == machineID {
-		return l.ListFolders(path, hidden)
+		res, err = l.ListFolders(path, hidden)
+	} else {
+		n, merr := o.machineClient(ctx, machineID)
+		if merr != nil {
+			return nil, merr
+		}
+		res, err = n.Admin.ListFolders(ctx, &machinev1.ListFoldersRequest{Path: path, Hidden: hidden})
 	}
-	n, err := o.machineClient(ctx, machineID)
 	if err != nil {
 		return nil, err
 	}
-	return n.Admin.ListFolders(ctx, &machinev1.ListFoldersRequest{Path: path, Hidden: hidden})
+	o.enrichFoldersWithOccupancy(ctx, machineID, res)
+	return res, nil
 }
 
 // StartMachineAgentLogin signs a coding agent in on a machine (工单 #51), or
@@ -2286,26 +2310,9 @@ func (o *Owner) CreateRoom(ctx context.Context, req *localv1.CreateRoomRequest) 
 	if len(machines) == 0 {
 		return nil, reason.New(connect.CodeUnavailable, "no_room_host_online", "no machine of yours is online to keep the room: start Aide on one")
 	}
-	host := machines[0]
-	r := &machinev1.CreateRoomRequest{Name: req.Name, Members: req.Members, Mode: req.Mode, MaxRounds: req.MaxRounds}
-	c := &identityv1.RoomCharter{OwnerId: o.ownerID, RoomId: "room_" + strings.ToLower(ulid.Make().String()), HostMachineId: host.MachineId, IssuedAt: timestamppb.Now()}
-	for _, m := range req.Members {
-		if mid, agent, ok := strings.Cut(strings.TrimPrefix(m.BotKey, "m:"), "/"); ok && strings.HasPrefix(m.BotKey, "m:") {
-			c.Members = append(c.Members, &identityv1.RoomCharterMember{MachineId: mid, Agent: agent, ProjectId: m.ProjectId})
-		}
-	}
-	if len(c.Members) > 0 {
-		o.mu.Lock()
-		dev, cert := o.device, o.deviceCert
-		o.mu.Unlock()
-		if dev == nil {
-			return nil, reason.New(connect.CodeFailedPrecondition, "cannot_sign_charter", "this device can't sign a room's charter: it is not one of the owner's devices")
-		}
-		signed, err := identity.Sign(c, dev)
-		if err != nil {
-			return nil, err
-		}
-		r.Charter, r.CharterDeviceCert = signed, cert
+	host, r, err := o.prepareCreateRoom(ctx, req, machines)
+	if err != nil {
+		return nil, err
 	}
 	return onDSHMachine(ctx, o, host.MachineId, func(l *machine.Local) (*machinev1.Room, error) { return l.CreateRoom(r) },
 		func(n *peer.Machine) (*machinev1.Room, error) { return n.Admin.CreateRoom(ctx, r) })

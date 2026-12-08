@@ -359,5 +359,38 @@
       "5": "Friday",
       "6": "Saturday"
     }
+  },
+  "quota": {
+    "title": "Quota Exhaustion Recovery",
+    "switchStatusOff": "Multi-account switch: OFF (default)",
+    "switchStatusOn": "Multi-account switch: ON (ToS risk)",
+    "machine": "Machine",
+    "machineDesc": "Configure quota recovery policies per machine and coding engine.",
+    "agent": "Coding agent",
+    "burnRate": "Current usage & burn rate",
+    "eta": "ETA {{when}}",
+    "resets": "resets {{when}}",
+    "waitReset": "Wait for reset & auto-resume",
+    "waitResetDesc": "Automatically resume quota-paused sessions once the quota window resets.",
+    "fallback": "Fallback engine handoff",
+    "fallbackDesc": "Hand off work to a fallback coding engine when quota is exhausted.",
+    "fallbackOrder": "Fallback engine order",
+    "fallbackOrderDesc": "Comma-separated engine ids (e.g. codex, opencode).",
+    "save": "Save",
+    "saved": "Quota recovery policy saved",
+    "autoSwitch": "Auto-switch accounts on exhaustion",
+    "autoSwitchRisk": "Warning: Automatic multi-account switching may violate provider Terms of Service and carries account ban risk. Default is OFF.",
+    "autoSwitchAck": "I understand the ToS and ban risk of automatic multi-account switching.",
+    "auditLog": "Account switch audit log"
+  },
+  "cliImport": {
+    "title": "Terminal CLI Session Import",
+    "scan": "Scan",
+    "empty": "No local Claude Code or Codex terminal sessions found on this machine.",
+    "turns": "{{count}} turns",
+    "importBtn": "Import",
+    "importing": "Importing…",
+    "imported": "Imported CLI session “{{title}}”",
+    "openImported": "Open session"
   }
 }

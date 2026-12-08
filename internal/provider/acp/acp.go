@@ -466,6 +466,14 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 			info.SomeEfforts = slices.ContainsFunc(o.Models, func(m provider.Model) bool { return len(m.Efforts) > 0 })
 		}
 	}
+	if p.Name() == "kimi" && len(info.Models) == 0 {
+		if models, defModel := discoverKimiModels(); len(models) > 0 {
+			info.Models = models
+			if defModel != "" {
+				info.Own.Model = defModel
+			}
+		}
+	}
 	return info
 }
 
@@ -693,7 +701,9 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	// ctx: an ended ctx stops the agent, which ends the write (工单 #239,
 	// P-01's kind).
 	stop := context.AfterFunc(ctx, func() { proc.Stop(time.Second) })
-	err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files})
+	if !spec.Standby {
+		err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files})
+	}
 	if !stop() {
 		return fail(ctx.Err())
 	}

@@ -4,7 +4,7 @@ import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
 import {
   FailureKind, SessionLink, SessionStatus,
-  type AttachmentInfo, type CacheWarmupEvent, type Failure, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
 } from "@aide/proto/session";
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
@@ -21,6 +21,7 @@ import { consumeSessionJump, peekSessionJump, subscribeSessionJump } from "../ag
 import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
 import { formatCompactTokens } from "../composerTelemetry";
+import { loadNotes, openNotes, takePendingNotesForMessage } from "../diffNotes";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
@@ -34,6 +35,7 @@ import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SessionParams, sessionCommands } from "./compose";
+import { ChatCommandsBar, useChatCommands } from "./SessionExtras";
 import { confirmFork, confirmRollback, interrupt } from "./actions";
 import { OpenInChanges } from "./Changes";
 import { copyText } from "./content";
@@ -704,7 +706,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
           : it.from === "owner"
             ? t("chat.fromYou")
             : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} />;
+      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} forwarded={it.forwarded} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -920,6 +922,7 @@ export function UserBubble({
   fork,
   editResend,
   files = [],
+  forwarded,
 }: {
   text: string;
   at?: Date;
@@ -929,6 +932,7 @@ export function UserBubble({
   fork?: () => void;
   editResend?: (edited: string) => Promise<void>;
   files?: AttachmentInfo[];
+  forwarded?: ForwardedInfo;
 }) {
   const { t } = useTranslation("session");
   const [editing, setEditing] = useState(false);
@@ -951,6 +955,18 @@ export function UserBubble({
   return (
     <div className={`um ${editing ? "editing" : ""}`} data-message-seq={seq === undefined ? undefined : String(seq)}>
       {by && <div className="um-by">{by}</div>}
+      {forwarded && (forwarded.sourceSessionTitle || forwarded.sourceMachineName || forwarded.sourceSessionId) && (
+        <div className="um-fwd" data-testid="forwarded-attribution">
+          <Icon name="reply" className="sm" />
+          <span>
+            {t("chat.forwardedFrom", {
+              machine: forwarded.sourceMachineName || forwarded.sourceMachineId,
+              session: forwarded.sourceSessionTitle || forwarded.sourceSessionId.slice(0, 8),
+            })}
+            {forwarded.expectReply ? ` · ${t("chat.expectReply")}` : ""}
+          </span>
+        </div>
+      )}
       {files.length > 0 && <SentFiles files={files} />}
       {editing ? (
         <div className="um-edit">
@@ -1611,10 +1627,29 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     }
   };
 
-  const send = async () => {
+  const [pendingNotesCount, setPendingNotesCount] = useState(() => openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+  useEffect(() => {
+    const sync = () => setPendingNotesCount(openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+    sync();
+    const onChange = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === s.sessionId) sync();
+    };
+    window.addEventListener("aide-diffnotes-changed", onChange);
+    return () => window.removeEventListener("aide-diffnotes-changed", onChange);
+  }, [s.sessionId]);
+  const { commands: chatCommands, reload: reloadCommands } = useChatCommands(s.projectId);
+
+  const send = async (overrideText?: string) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
     try {
+      const baseText = overrideText ?? text;
+      const notesChunk = takePendingNotesForMessage(
+        s.sessionId,
+        (count) => t("changes.intro", { count }),
+        (n) => t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "old" ? "changes.sideOld" : "changes.sideNew") }),
+      );
+      const finalText = notesChunk ? (baseText.trim() ? `${baseText}\n\n${notesChunk}` : notesChunk) : baseText;
       const attachments = await attachmentsOf(attach.files);
       await rememberSent(attachments);
       if (other) {
@@ -1625,7 +1660,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
               idempotencyKey: key,
               agent: s.agent,
               projectId: s.projectId,
-              prompt: text,
+              prompt: finalText,
               model,
               effort,
               mode: effectiveMode,
@@ -1645,18 +1680,31 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
           st.select(to.sessionId, to);
         }
       } else {
-        desktopOutbox().enqueue(s.sessionId, text, attachments, s.progress?.lastEventSeq);
+        desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
       }
-      setText("");
+      if (overrideText === undefined) setText("");
       attach.clear();
       setState({ kind: "idle" });
     } catch (e) {
-      setState({ kind: "error", text: errorText(e), retry: () => void send() });
+      setState({ kind: "error", text: errorText(e), retry: () => void send(overrideText) });
     }
   };
   return (
     <div className="mbox" ref={ref}>
       <WritesTo machineId={s.machineId} />
+      {pendingNotesCount > 0 && (
+        <div className="mbox-diff-notes" data-testid="pending-diff-notes">
+          <Icon name="diff" className="sm" />
+          <span>{t("changes.attachedOnSend", { count: pendingNotesCount })}</span>
+        </div>
+      )}
+      <ChatCommandsBar
+        projectId={s.projectId}
+        commands={chatCommands}
+        reload={reloadCommands}
+        onFill={(p) => setText((cur) => (cur ? `${cur}\n${p}` : p))}
+        onSendDirect={(p) => void send(p)}
+      />
       <Composer
         value={text}
         onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
@@ -1665,7 +1713,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
         state={state}
         attach={attach}
         images={a?.capabilities?.images ?? true}
-        commands={sessionCommands(st, s, setText)}
+        commands={sessionCommands(st, s, setText, chatCommands, (p) => void send(p))}
         why={
           permission.above
             ? { text: permission.above, tone: "warn" }

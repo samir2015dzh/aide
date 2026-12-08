@@ -211,6 +211,16 @@ type Sessions struct {
 	burnAck        func(sessionID string)
 	// cont: the moves to or from another machine (continue.go).
 	cont continues
+	// todos: agent follow-up todos store (工单 #268, todos.go).
+	todos agentTodoStore
+	// discoverResources lists installed skills and MCP servers for Saved Agent validation (工单 #267).
+	discoverResources func(projectPath string) ([]discoveredSkill, []discoveredMCP)
+	// onQuotaFailure triggers automatic quota recovery when configured (工单 #265).
+	onQuotaFailure func(sessionID, agent string)
+	// closing stops in-flight prepare() goroutines on shutdown and waits for
+	// them to exit before closing the store so restarts cannot race worktrees.
+	closing atomic.Bool
+	prepWG  sync.WaitGroup
 }
 
 // agentBusy: a session of agent runs a turn, starts, or warms its prompt
@@ -439,6 +449,14 @@ func unavailable(agent string, i provider.Info) string {
 
 func cerr(code connect.Code, format string, a ...any) error {
 	return connect.NewError(code, fmt.Errorf(format, a...))
+}
+
+func cerrReason(code connect.Code, reasonCode string, meta map[string]string, format string, a ...any) error {
+	args := make([]string, 0, len(meta)*2)
+	for k, v := range meta {
+		args = append(args, k, v)
+	}
+	return reason.New(code, reasonCode, fmt.Sprintf(format, a...), args...)
 }
 
 func newUUID() string {
@@ -714,6 +732,12 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if err != nil {
 		return nil, err
 	}
+	// Saved Agent recipe validation (#267): fail explicitly when any referenced
+	// skill or MCP server is missing rather than silently downgrading.
+	recipePrompt, recipeMCP, err := s.resolveSavedAgentRecipe(proj.Path, req.SystemPrompt, req.Skills, req.McpServers)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
 		return nil, cerr(connect.CodeInvalidArgument, "prompt is empty")
 	}
@@ -759,6 +783,18 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	meta.AcpAutoAllow = acpAutoAllow
 	if req.AutoWarmup {
 		meta.AutoWarmup = true
+	}
+	if req.SavedAgentId != "" {
+		meta.SavedAgentID = req.SavedAgentId
+	}
+	if recipePrompt != "" {
+		meta.SystemPrompt = recipePrompt
+	}
+	if len(req.Skills) > 0 {
+		meta.Skills = slices.Clone(req.Skills)
+	}
+	if len(recipeMCP) > 0 {
+		meta.MCPServers = recipeMCP
 	}
 	r := &sessionRow{ID: id, ProjectID: req.ProjectId, Agent: req.Agent,
 		Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED, CreatedBy: p.ID(), GrantID: g.GetGrantId(), Model: set.Model, Effort: set.Effort, Speed: set.Speed, Mode: set.Mode,
@@ -822,7 +858,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		s.count(st, -1)
 		return nil, err
 	}
-	if meta != (sessionMeta{}) {
+	if !meta.isZero() {
 		s.saveSessionMeta(id, meta)
 	}
 	var ns noticeSession
@@ -1018,7 +1054,20 @@ const maxClientMessageID = 128
 // resends that carry the same non-empty clientMsgID (工单 #115): a resend
 // of one already taken saves nothing and starts nothing, and one that
 // comes while the first is still being delivered waits for its outcome.
+// SendWithRequest delivers a SendMessageRequest, preserving ForwardedInfo
+// provenance and honoring expect_reply=false (record-only forward, 工单 #263).
+func (s *Sessions) SendWithRequest(ctx context.Context, p *Principal, req *sessionv1.SendMessageRequest) (*sessionv1.Session, error) {
+	if req.GetForwarded() == nil {
+		return s.SendWithID(ctx, p, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq)
+	}
+	return s.sendWithOptions(ctx, p, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq, req.Forwarded, req.ExpectReply)
+}
+
 func (s *Sessions) SendWithID(ctx context.Context, p *Principal, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64) (*sessionv1.Session, error) {
+	return s.sendWithOptions(ctx, p, id, text, atts, clientMsgID, clientSeq, nil, nil)
+}
+
+func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64, forwarded *sessionv1.ForwardedInfo, expectReply *bool) (*sessionv1.Session, error) {
 	if len(clientMsgID) > maxClientMessageID {
 		return nil, cerr(connect.CodeInvalidArgument, "client_message_id is %d bytes; at most %d", len(clientMsgID), maxClientMessageID)
 	}
@@ -1069,6 +1118,19 @@ func (s *Sessions) SendWithID(ctx context.Context, p *Principal, id, text string
 	}
 	if clientMsgID != "" {
 		m.clientIDs = []string{clientMsgID}
+	}
+	m.forwarded = forwarded
+	// Record-only forward (expect_reply=false, 工单 #263): persist the forwarded
+	// UserMessage event and attachments in the target session without waking the bot.
+	if forwarded != nil && expectReply != nil && !*expectReply {
+		s.emitUser(l, m)
+		l.mu.Lock()
+		l.row.UpdatedAt = time.Now()
+		sess := s.toProto(l.row)
+		l.mu.Unlock()
+		s.storeRow(l, false)
+		s.audit.Log(AuditRecord{Kind: "session.forward", Subject: p.ID(), Session: id, Decision: "allow", Detail: "record_only=true" + filesDetail(m.files)})
+		return sess, nil
 	}
 	delivered, err := s.take(ctx, l, m)
 	if err != nil {
@@ -2723,9 +2785,15 @@ func (s *Sessions) dispatch() {
 	if s.holdForMemory(queued) {
 		return
 	}
+	if s.closing.Load() {
+		return
+	}
 	// Out of power saving before anything starts (internal/resident).
 	resident.Wake("a session starts")
 	for _, l := range queued {
+		if s.closing.Load() {
+			return
+		}
 		if limited && running >= s.limits.MaxConcurrent {
 			return
 		}
@@ -2742,7 +2810,11 @@ func (s *Sessions) dispatch() {
 		l.mu.Unlock()
 		s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, "")
 		running++
-		go s.prepare(l)
+		s.prepWG.Add(1)
+		go func(l *live) {
+			defer s.prepWG.Done()
+			s.prepare(l)
+		}(l)
 	}
 }
 
@@ -2795,6 +2867,11 @@ func (s *Sessions) prepare(l *live) {
 	// the agent is up: the agent's session keeps it.
 	ctx, cancel := context.WithCancelCause(context.Background())
 	l.mu.Lock()
+	if s.closing.Load() {
+		l.mu.Unlock()
+		cancel(nil)
+		return
+	}
 	l.prepCancel, l.prepStarted = cancel, time.Now()
 	id, projectID, prompt, resume, restarting := l.row.ID, l.row.ProjectID, l.pending, l.resume, l.restarting
 	needWorktree := l.row.Worktree == "" || !s.ws.Exists(id)
@@ -2806,6 +2883,10 @@ func (s *Sessions) prepare(l *live) {
 		cancel(nil)
 		l.mu.Lock()
 		l.prepCancel = nil
+		if s.closing.Load() {
+			l.mu.Unlock()
+			return
+		}
 		stop := l.stop
 		l.stop = nil
 		var dropped []message
@@ -2827,6 +2908,13 @@ func (s *Sessions) prepare(l *live) {
 		s.interruptStart(l, f)
 	}
 	fail := func(err error) {
+		if s.closing.Load() {
+			cancel(nil)
+			l.mu.Lock()
+			l.prepCancel = nil
+			l.mu.Unlock()
+			return
+		}
 		if c := context.Cause(ctx); c != nil {
 			err = c // why it was stopped
 		}
@@ -2869,6 +2957,9 @@ func (s *Sessions) prepare(l *live) {
 			// turns. Restore that work without changing the session's base.
 			err = s.ws.Restore(ctx, proj.Path, id)
 		} else if err = s.fetchRepo(ctx, l, proj.Path); err == nil {
+			// An earlier PREPARING start interrupted before Branch was persisted
+			// may have left an unrecorded worktree/branch behind; clean it first.
+			s.ws.CleanupStale(ctx, proj.Path, id)
 			base, branch, err = s.ws.Create(ctx, proj.Path, baseRef, id)
 			if errors.As(err, new(*baseRefError)) {
 				// Missing here may only mean not fetched yet (a tag CI pushed, a
@@ -2934,9 +3025,12 @@ func (s *Sessions) prepare(l *live) {
 		ACPAutoAllow: l.row.meta.AcpAutoAllow,
 		Effort:       l.row.Effort, Speed: l.row.Speed, Mode: l.row.Mode, Title: l.row.Title, Env: env, Gate: gate}
 	if s.mcp != nil {
-		spec.MCPServers = s.mcp(l.id)
+		spec.MCPServers = append(spec.MCPServers, s.mcp(l.id)...)
 	}
-	spec.Instructions = workspacePrompt(proj.Path)
+	if len(l.row.meta.MCPServers) > 0 {
+		spec.MCPServers = append(spec.MCPServers, l.row.meta.MCPServers...)
+	}
+	spec.Instructions = combineInstructions(workspacePrompt(proj.Path), l.row.meta.SystemPrompt)
 	spec.Project = proj.ID
 	// Held to its project's preset as it is now (工单 #200), resumed too.
 	spec.Ceiling = claudeCeiling(l.row.Agent, proj)
@@ -3037,6 +3131,11 @@ func (s *Sessions) prepare(l *live) {
 	pgStart := provider.ProcStart(ps.Pgid())
 	l.mu.Lock()
 	l.prepCancel = nil
+	if s.closing.Load() {
+		l.mu.Unlock()
+		ps.Close()
+		return
+	}
 	if f := l.stop; f != nil { // interrupted while preparing
 		l.stop = nil
 		var dropped []message
@@ -3784,7 +3883,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	}
 	l.idleSince = now
 	l.mu.Unlock()
-	if saveMeta != nil && *saveMeta != (sessionMeta{}) {
+	if saveMeta != nil && !saveMeta.isZero() {
 		s.saveSessionMeta(id, *saveMeta)
 	}
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnCompleted{TurnCompleted: tc}})
@@ -3828,6 +3927,12 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		}
 	}
 	s.dispatch()
+	if tc.IsError && tc.Failure != nil && tc.Failure.Kind == sessionv1.FailureKind_FAILURE_KIND_QUOTA && s.onQuotaFailure != nil {
+		l.mu.Lock()
+		ag := l.row.Agent
+		l.mu.Unlock()
+		s.onQuotaFailure(l.id, ag)
+	}
 	switch {
 	case tc.DiffStat == nil || tc.DiffStat.FilesChanged == 0:
 	case turn == 1:
@@ -4244,7 +4349,10 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		ForkedFromSessionId: meta.ForkedFromSessionID, ForkedFromTurn: meta.ForkedFromTurn, ForkNative: meta.ForkNative,
 		RescuedFromSessionId: meta.RescuedFromSessionID, AcpAutoAllow: meta.AcpAutoAllow, CacheStatus: cacheStatus,
 		ContinuedFromSessionId: meta.ContinuedFromSessionID, ContinuedFromMachineId: meta.ContinuedFromMachineID,
-		ContinuedToSessionId: meta.ContinuedToSessionID, ContinuedToMachineId: meta.ContinuedToMachineID}
+		ContinuedToSessionId: meta.ContinuedToSessionID, ContinuedToMachineId: meta.ContinuedToMachineID,
+		HandedOffFromSessionId: meta.HandedOffFromSessionID, HandedOffFromAgent: meta.HandedOffFromAgent,
+		HandedOffToSessionId: meta.HandedOffToSessionID, HandedOffToAgent: meta.HandedOffToAgent,
+		SavedAgentId: meta.SavedAgentID}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as
@@ -4349,6 +4457,9 @@ func (s *Sessions) closeProcesses() {
 	if s == nil {
 		return
 	}
+	s.dispatchMu.Lock()
+	s.closing.Store(true)
+	s.dispatchMu.Unlock()
 	s.mu.Lock()
 	ls := make([]*live, 0, len(s.live))
 	for _, l := range s.live {
@@ -4383,6 +4494,7 @@ func (s *Sessions) closeProcesses() {
 		}
 	}
 	wg.Wait()
+	s.prepWG.Wait()
 	// Stored forgotten before the store closes: the next start kills
 	// nothing by the numbers of these ended agents (工单 #239 S-01).
 	for _, l := range stopped {

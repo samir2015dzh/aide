@@ -355,4 +355,24 @@ class LocalApi(port: Long, token: String) {
     suspend fun revokeClient(grantId: String) {
         call<RevokeClientRequest, JsonElement>("RevokeClient", RevokeClientRequest(grantId), timeoutSeconds = 60)
     }
+
+    /** Session diff and checkpoints for read-only step-by-file review (#255). */
+    suspend fun getDiff(sessionId: String, turn: Int = 0, offset: Long = 0): GetDiffResponse =
+        call("GetDiff", GetDiffRequest(sessionId, turn, offset), timeoutSeconds = 60)
+
+    suspend fun listSessionCheckpoints(sessionId: String): ListSessionCheckpointsResponse =
+        call("ListSessionCheckpoints", SessionIdRequest(sessionId), timeoutSeconds = 30)
+
+    /** Room discussion controls (#256): pause/resume roundtable and reveal blind review. */
+    suspend fun pauseRoom(machineId: String, roomId: String): Room = call("PauseRoom", RoomRef(machineId, roomId))
+    suspend fun resumeRoom(machineId: String, roomId: String): Room = call("ResumeRoom", RoomRef(machineId, roomId))
+    suspend fun revealIndependentRound(machineId: String, roomId: String): Room = call("RevealIndependentRound", RoomRef(machineId, roomId))
+
+    /** In-place engine process restart preserving history and draft (#258). */
+    suspend fun restartSession(sessionId: String): RestartSessionResponse =
+        call("RestartSession", SessionIdRequest(sessionId), timeoutSeconds = 60)
+
+    /** Cross-machine session message + attachment forwarding over relay (#263). */
+    suspend fun forwardSessionMessage(req: ForwardSessionMessageRequest): ForwardSessionMessageResponse =
+        call("ForwardSessionMessage", req, timeoutSeconds = 60)
 }

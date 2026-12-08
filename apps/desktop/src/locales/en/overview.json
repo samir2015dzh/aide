@@ -151,5 +151,18 @@
     "safetyTitle": "Safety Monitor · {{title}}",
     "stopNow": "Stop Now",
     "stopped": "Stopped “{{title}}”"
+  },
+  "board": {
+    "title": "Global Status Board",
+    "subtitle": "Sessions grouped by machine across working, done-unread, and idle lanes.",
+    "expandMain": "Expand",
+    "collapseMain": "Compact",
+    "empty": "No active sessions yet.",
+    "todosTitle": "Agent Todos",
+    "lane": {
+      "working": "Working",
+      "doneUnread": "Done · Unread",
+      "idle": "Idle"
+    }
   }
 }

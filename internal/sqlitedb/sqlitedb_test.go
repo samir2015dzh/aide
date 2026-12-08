@@ -18,27 +18,39 @@ func TestCheckpointerBacksOffWhileIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	type ckptEvent struct {
+		end time.Time
+		dur time.Duration
+	}
 	var mu sync.Mutex
-	var at []time.Time // when each checkpoint ran
-	since := func(i int) []time.Time {
+	var events []ckptEvent
+	since := func(i int) []ckptEvent {
 		mu.Lock()
 		defer mu.Unlock()
-		return slices.Clone(at[i:])
+		return slices.Clone(events[i:])
 	}
 	// 25 ms: well above Windows timer resolution (~15.6 ms), which at a
 	// smaller interval blurs writing and idle together.
-	c, err := StartCheckpointer(path, db, 25*time.Millisecond, func(time.Duration) {
+	c, err := StartCheckpointer(path, db, 25*time.Millisecond, func(d time.Duration) {
 		mu.Lock()
-		at = append(at, time.Now())
+		events = append(events, ckptEvent{end: time.Now(), dur: d})
 		mu.Unlock()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
+	// Wait for the first checkpoint so lazy sql.Open / cold disk I/O on a
+	// busy runner does not masquerade as zero idle checkpoints (工单 #253).
+	for deadline := time.Now().Add(10 * time.Second); len(since(0)) < 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no initial checkpoint within 10 s")
+		}
+	}
+	idleStart := len(since(0))
 	time.Sleep(time.Second)
 	// At 25 ms it would be ~40; backing off (25, 50, 100, … ms) it is ~5.
-	idle := len(since(0))
+	idle := len(since(idleStart))
 	if idle > 10 {
 		t.Fatalf("%d checkpoints in 1 s of nothing written", idle)
 	}
@@ -62,19 +74,84 @@ func TestCheckpointerBacksOffWhileIdle(t *testing.T) {
 		write(50 * time.Millisecond)
 	}
 	before := len(since(0))
-	write(time.Second)
-	// The gap between checkpoints, not their count: a slow runner (Windows:
-	// the timer rounds 25 ms up, a checkpoint takes longer) runs fewer in a
-	// second, but still about one an interval apart, where backed off they
-	// are 800 ms apart or more.
-	busy := since(before)
-	var gaps []time.Duration
-	for i := 1; i < len(busy); i++ {
-		gaps = append(gaps, busy[i].Sub(busy[i-1]))
+	// Collect at least 5 busy checkpoints rather than fixing 1 s of wall clock,
+	// so slow disk flushes on Windows CI never starve the sample count.
+	for deadline := time.Now().Add(10 * time.Second); len(since(before)) < 5; {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d checkpoints in 10 s of writes (%d in 1 s of nothing)", len(since(before)), idle)
+		}
+		write(50 * time.Millisecond)
 	}
-	slices.Sort(gaps)
-	if len(gaps) < 4 || gaps[len(gaps)/2] > 200*time.Millisecond {
-		t.Fatalf("%d checkpoints in 1 s of writes, gaps %v (%d in 1 s of nothing)", len(busy), gaps, idle)
+	busy := since(before)
+	// Measure the timer sleep between checkpoints (start[i] - end[i-1]), not
+	// end-to-end wall time, so slow PRAGMA wal_checkpoint I/O is excluded.
+	var waits []time.Duration
+	for i := 1; i < len(busy); i++ {
+		w := busy[i].end.Add(-busy[i].dur).Sub(busy[i-1].end)
+		if w < 0 {
+			w = 0
+		}
+		waits = append(waits, w)
+	}
+	slices.Sort(waits)
+	if len(waits) < 4 || waits[len(waits)/2] > 200*time.Millisecond {
+		t.Fatalf("%d checkpoints during writes, timer waits %v (%d in 1 s of nothing)", len(busy), waits, idle)
+	}
+}
+
+// 工单 #253: consecutive WAL cycles that each write the exact same number of
+// frames must still reset the checkpointer wait to interval (via WAL header
+// checkpoint sequence / salts), never falsely backing off.
+func TestCheckpointerDoesNotBackOffOnSameFrameCountCycle(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(path, []string{"CREATE TABLE t (v INTEGER)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ch := make(chan time.Duration, 64)
+	var mu sync.Mutex
+	var ends []time.Time
+	var durs []time.Duration
+	c, err := StartCheckpointer(path, db, 25*time.Millisecond, func(d time.Duration) {
+		mu.Lock()
+		ends = append(ends, time.Now())
+		durs = append(durs, d)
+		mu.Unlock()
+		select {
+		case ch <- d:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	// Wait for the initial checkpoint, then perform 6 single-row writes, one
+	// after each checkpoint completes. Every cycle resets the WAL to frame 1
+	// with the same frame count.
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for initial checkpoint")
+	}
+	for i := 0; i < 6; i++ {
+		if _, err := db.Exec("INSERT INTO t VALUES (?)", i); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for checkpoint after write %d", i)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// After 6 identical-frame-count cycles, wait must still be near interval
+	// (25 ms), nowhere near backed-off 25*2^5 = 800 ms.
+	lastWait := ends[len(ends)-1].Add(-durs[len(durs)-1]).Sub(ends[len(ends)-2])
+	if lastWait > 250*time.Millisecond {
+		t.Fatalf("checkpointer backed off despite writes in identical-frame cycles: last wait %v", lastWait)
 	}
 }
 

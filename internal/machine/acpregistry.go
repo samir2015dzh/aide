@@ -210,6 +210,7 @@ func capabilitiesProto(c provider.Capabilities) *machinev1.AgentCapabilities {
 		Images:               c.Images,
 		Audio:                c.Audio,
 		Relogin:              c.Relogin,
+		Restart:              c.Restart,
 	}
 }
 
@@ -239,7 +240,7 @@ func (n *Machine) truthfulCapabilities(name string, p provider.Provider, info pr
 
 	// An ACP agent's efforts and modes are known once a session (or its
 	// presets) showed them: what it offers here, not a fixed claim.
-	if _, isACP := p.(*acp.Provider); isACP || !slices.Contains([]string{"claude", "codex", "fake"}, name) {
+	if _, isACP := p.(*acp.Provider); isACP || !slices.Contains([]string{"claude", "codex", "fake", "pi", "omp", "zcode"}, name) {
 		caps.SelectMode = caps.SelectMode || len(info.Modes) > 0
 		caps.SelectEffort = caps.SelectEffort || slices.ContainsFunc(info.Models, func(m provider.Model) bool { return len(m.Efforts) > 0 })
 	}
@@ -253,6 +254,13 @@ func (n *Machine) truthfulCapabilities(name string, p provider.Provider, info pr
 	if rc, ok := p.(interface{ CanRollbackConversation() (bool, string) }); ok {
 		canRB, _ := rc.CanRollbackConversation()
 		caps.Rollback = canRB
+	}
+	// Restart is supported whenever the provider can resume a conversation unless it opts out (#258).
+	if rs, ok := p.(interface{ CanRestart() (bool, string) }); ok {
+		canRestart, _ := rs.CanRestart()
+		caps.Restart = canRestart
+	} else if !caps.Restart {
+		caps.Restart = caps.Resume
 	}
 	return capabilitiesProto(caps), protoVer
 }
@@ -274,6 +282,7 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			Resume:               true,
 			Images:               true,
 			Audio:                false,
+			Restart:              true,
 		}
 	case "codex":
 		return provider.Capabilities{
@@ -289,6 +298,23 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			Resume:               true,
 			Images:               true,
 			Audio:                false,
+			Restart:              true,
+		}
+	case "pi", "omp", "zcode":
+		return provider.Capabilities{
+			SelectModel:          true,
+			SwitchModelInSession: true,
+			SelectEffort:         false,
+			SelectMode:           false,
+			LoginInAide:          false,
+			Usage:                false,
+			Fork:                 false,
+			Rollback:             true,
+			Steer:                false,
+			Resume:               true,
+			Images:               false,
+			Audio:                false,
+			Restart:              true,
 		}
 	case "fake":
 		return provider.Capabilities{
@@ -304,6 +330,7 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			Resume:               true,
 			Images:               true,
 			Audio:                false,
+			Restart:              true,
 		}
 	default:
 		// Generic ACP (and built-in ACP providers before live initialize
@@ -323,6 +350,7 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			Resume:               true,
 			Images:               false,
 			Audio:                false,
+			Restart:              p != nil,
 		}
 	}
 }

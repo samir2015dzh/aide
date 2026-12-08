@@ -228,11 +228,39 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
   const [id, setId] = useState("");
   const [worktree, setWorktree] = useState(true);
   const [base, setBase] = useState("");
+  const [browsing, setBrowsing] = useState(false);
+  const [browsePath, setBrowsePath] = useState("");
+  const [browseParent, setBrowseParent] = useState("");
+  const [browseFolders, setBrowseFolders] = useState<{ name: string; path: string; repo: boolean; branch: string; usedBy: string[] }[]>([]);
+  const [browseUsedBy, setBrowseUsedBy] = useState<string[]>([]);
+  const [browseErr, setBrowseErr] = useState("");
   const act = useAction();
   const machine = online.find((m) => m.machineId === mid);
   const here = machine?.local ?? false;
   const platform = machine?.status?.platform ?? "";
   const taken = new Set(st.projects.filter((p) => p.machineId === mid).map((p) => p.projectId));
+
+  useEffect(() => {
+    if (!browsing || !mid) return;
+    let alive = true;
+    setBrowseErr("");
+    local.listMachineFolders({ machineId: mid, path: browsePath, hidden: false }).then(
+      (res) => {
+        if (!alive) return;
+        const cur = res.path || browsePath;
+        const clean = cur.replace(/[\\/]+$/, "");
+        const sepIdx = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
+        setBrowseParent(sepIdx > 0 ? clean.slice(0, sepIdx) : sepIdx === 0 ? "/" : "");
+        setBrowseUsedBy(res.usedBy ?? []);
+        setBrowseFolders(res.folders.map((f) => ({ name: f.name, path: f.path, repo: f.repo, branch: f.branch, usedBy: f.usedBy ?? [] })));
+        if (!browsePath && res.path) setBrowsePath(res.path);
+      },
+      (e) => alive && setBrowseErr(String(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [browsing, mid, browsePath]);
 
   const choosePath = (p: string) => {
     setPath(p);
@@ -275,7 +303,7 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
               <Choice
                 label={t("addProject.machine")}
                 value={mid}
-                onChange={setMid}
+                onChange={(v) => (setMid(v), setBrowsePath(""))}
                 options={online.map((m) => ({ value: m.machineId, label: m.machineName }))}
               />
             ) : (
@@ -286,10 +314,59 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
         <div className="frow">
           <label className="fl" htmlFor="pj-path">{t("addProject.folder")}</label>
           <span className="fv">
-            <input id="pj-path" className="field mono" style={{ width: "min(260px, 100%)" }} autoFocus placeholder={here ? t("addProject.folderPlaceholder") : platform.startsWith("windows/") ? "C:\\code\\my-app" : "/home/me/code/my-app"} value={path} onChange={(e) => choosePath(e.target.value)} />
+            <input id="pj-path" className="field mono" style={{ width: "min(220px, 100%)" }} autoFocus placeholder={here ? t("addProject.folderPlaceholder") : platform.startsWith("windows/") ? "C:\\code\\my-app" : "/home/me/code/my-app"} value={path} onChange={(e) => choosePath(e.target.value)} />
           </span>
           {here && <button type="button" className="btn sm" onClick={pick}>{t("addProject.choose")}</button>}
+          {mid && (
+            <button type="button" className={`btn sm ${browsing ? "on" : ""}`} onClick={() => setBrowsing((v) => !v)}>
+              {t("addProject.browse")}
+            </button>
+          )}
         </div>
+        {browsing && (
+          <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12 }}>
+              <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{browsePath || "/"}</span>
+              <div style={{ display: "flex", gap: 4 }}>
+                {browseParent && (
+                  <button type="button" className="btn sm" onClick={() => setBrowsePath(browseParent)}>
+                    ..
+                  </button>
+                )}
+                {browsePath && (
+                  <button type="button" className="btn sm primary" onClick={() => (choosePath(browsePath), setBrowsing(false))}>
+                    {t("addProject.selectThis")}
+                  </button>
+                )}
+              </div>
+            </div>
+            {browseUsedBy.length > 0 && (
+              <div className="fdesc" style={{ color: "var(--accent, #2563eb)" }}>
+                {t("addProject.usedByBots", { bots: browseUsedBy.join(", ") })}
+              </div>
+            )}
+            {browseErr && <div className="warn" style={{ fontSize: 12 }}>{browseErr}</div>}
+            <div style={{ maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+              {browseFolders.map((f) => (
+                <div key={f.path} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 6px", borderRadius: 6, background: "var(--surface, rgba(128,128,128,.08))" }}>
+                  <button type="button" className="link mono" style={{ textAlign: "left" }} onClick={() => setBrowsePath(f.path)}>
+                    {f.name}{f.repo && f.branch ? ` (${f.branch})` : ""}
+                  </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    {f.usedBy.length > 0 && (
+                      <span className="tag" data-testid="folder-used-by" title={f.usedBy.join(", ")}>
+                        {t("addProject.usedByBots", { bots: f.usedBy.join(", ") })}
+                      </span>
+                    )}
+                    <button type="button" className="btn sm" onClick={() => (choosePath(f.path), setBrowsing(false))}>
+                      {t("addProject.select")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="frow">
           <label className="fl" htmlFor="pj-id">{t("addProject.name")}</label>
           <span className="fv">

@@ -137,6 +137,10 @@ func (o *Owner) TalkToPersona(ctx context.Context, req *localv1.TalkToPersonaReq
 		Mode:           p.Mode,
 		Prompt:         req.Text,
 		Attachments:    req.Attachments,
+		SavedAgentId:   p.PersonaId,
+		SystemPrompt:   p.RolePrompt,
+		Skills:         p.Skills,
+		McpServers:     p.McpServers,
 	})
 	if err != nil {
 		return nil, err

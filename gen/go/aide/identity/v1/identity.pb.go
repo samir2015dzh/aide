@@ -2476,10 +2476,18 @@ type Persona struct {
 	Mode      string `protobuf:"bytes,10,opt,name=mode,proto3" json:"mode,omitempty"`
 	// The session it talks in now; "" before its first message, or once
 	// what its sessions start with changed.
-	SessionId     string                 `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SessionId string                 `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Saved Agent recipe fields (工单 #267): role instructions, skills, MCP servers,
+	// default workspace and pinning. Account-scoped on the relay.
+	Description      string   `protobuf:"bytes,13,opt,name=description,proto3" json:"description,omitempty"`
+	RolePrompt       string   `protobuf:"bytes,14,opt,name=role_prompt,json=rolePrompt,proto3" json:"role_prompt,omitempty"`
+	Skills           []string `protobuf:"bytes,15,rep,name=skills,proto3" json:"skills,omitempty"`
+	McpServers       []string `protobuf:"bytes,16,rep,name=mcp_servers,json=mcpServers,proto3" json:"mcp_servers,omitempty"`
+	Pinned           bool     `protobuf:"varint,17,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	DefaultWorkspace string   `protobuf:"bytes,18,opt,name=default_workspace,json=defaultWorkspace,proto3" json:"default_workspace,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Persona) Reset() {
@@ -2594,6 +2602,48 @@ func (x *Persona) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Persona) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Persona) GetRolePrompt() string {
+	if x != nil {
+		return x.RolePrompt
+	}
+	return ""
+}
+
+func (x *Persona) GetSkills() []string {
+	if x != nil {
+		return x.Skills
+	}
+	return nil
+}
+
+func (x *Persona) GetMcpServers() []string {
+	if x != nil {
+		return x.McpServers
+	}
+	return nil
+}
+
+func (x *Persona) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *Persona) GetDefaultWorkspace() string {
+	if x != nil {
+		return x.DefaultWorkspace
+	}
+	return ""
 }
 
 // RevocationList only ever reduces permissions, so machines accept it from the
@@ -3346,6 +3396,123 @@ func (x *RoomCharterMember) GetProjectId() string {
 	return ""
 }
 
+// BotDirection names one directed bot-to-bot messaging channel (工单 #257).
+type BotDirection struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Bot key: "c:<client_id>", "c:<client_id>/<name>", or "m:<machine_id>/<agent>".
+	FromBotKey    string `protobuf:"bytes,1,opt,name=from_bot_key,json=fromBotKey,proto3" json:"from_bot_key,omitempty"`
+	ToBotKey      string `protobuf:"bytes,2,opt,name=to_bot_key,json=toBotKey,proto3" json:"to_bot_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotDirection) Reset() {
+	*x = BotDirection{}
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotDirection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotDirection) ProtoMessage() {}
+
+func (x *BotDirection) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotDirection.ProtoReflect.Descriptor instead.
+func (*BotDirection) Descriptor() ([]byte, []int) {
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *BotDirection) GetFromBotKey() string {
+	if x != nil {
+		return x.FromBotKey
+	}
+	return ""
+}
+
+func (x *BotDirection) GetToBotKey() string {
+	if x != nil {
+		return x.ToBotKey
+	}
+	return ""
+}
+
+// BotDirectionPolicy is the owner's bot-to-bot directional permission matrix (工单 #257).
+// Default behavior keeps existing open messaging (allow all); disabled lists only
+// the directed pairs the owner explicitly turned off.
+type BotDirectionPolicy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	Disabled      []*BotDirection        `protobuf:"bytes,2,rep,name=disabled,proto3" json:"disabled,omitempty"`
+	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BotDirectionPolicy) Reset() {
+	*x = BotDirectionPolicy{}
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BotDirectionPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BotDirectionPolicy) ProtoMessage() {}
+
+func (x *BotDirectionPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_identity_v1_identity_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BotDirectionPolicy.ProtoReflect.Descriptor instead.
+func (*BotDirectionPolicy) Descriptor() ([]byte, []int) {
+	return file_aide_identity_v1_identity_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *BotDirectionPolicy) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *BotDirectionPolicy) GetDisabled() []*BotDirection {
+	if x != nil {
+		return x.Disabled
+	}
+	return nil
+}
+
+func (x *BotDirectionPolicy) GetIssuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return nil
+}
+
 var File_aide_identity_v1_identity_proto protoreflect.FileDescriptor
 
 const file_aide_identity_v1_identity_proto_rawDesc = "" +
@@ -3522,7 +3689,7 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\x06effort\x18\x03 \x01(\tR\x06effort\x122\n" +
 	"\x05speed\x18\x04 \x01(\x0e2\x1c.aide.identity.v1.AgentSpeedR\x05speed\x12\x12\n" +
 	"\x04mode\x18\x05 \x01(\tR\x04mode\x12\x18\n" +
-	"\aproject\x18\x06 \x01(\tR\aproject\"\xd6\x02\n" +
+	"\aproject\x18\x06 \x01(\tR\aproject\"\x97\x04\n" +
 	"\aPersona\x12\x1d\n" +
 	"\n" +
 	"persona_id\x18\x01 \x01(\tR\tpersonaId\x12\x12\n" +
@@ -3541,7 +3708,15 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\v \x01(\tR\tsessionId\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xe2\x02\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12 \n" +
+	"\vdescription\x18\r \x01(\tR\vdescription\x12\x1f\n" +
+	"\vrole_prompt\x18\x0e \x01(\tR\n" +
+	"rolePrompt\x12\x16\n" +
+	"\x06skills\x18\x0f \x03(\tR\x06skills\x12\x1f\n" +
+	"\vmcp_servers\x18\x10 \x03(\tR\n" +
+	"mcpServers\x12\x16\n" +
+	"\x06pinned\x18\x11 \x01(\bR\x06pinned\x12+\n" +
+	"\x11default_workspace\x18\x12 \x01(\tR\x10defaultWorkspace\"\xe2\x02\n" +
 	"\x0eRevocationList\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12*\n" +
 	"\x11revoked_grant_ids\x18\x02 \x03(\tR\x0frevokedGrantIds\x12.\n" +
@@ -3601,7 +3776,16 @@ const file_aide_identity_v1_identity_proto_rawDesc = "" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x14\n" +
 	"\x05agent\x18\x02 \x01(\tR\x05agent\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\tR\tprojectId*d\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectId\"N\n" +
+	"\fBotDirection\x12 \n" +
+	"\ffrom_bot_key\x18\x01 \x01(\tR\n" +
+	"fromBotKey\x12\x1c\n" +
+	"\n" +
+	"to_bot_key\x18\x02 \x01(\tR\btoBotKey\"\xa4\x01\n" +
+	"\x12BotDirectionPolicy\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12:\n" +
+	"\bdisabled\x18\x02 \x03(\v2\x1e.aide.identity.v1.BotDirectionR\bdisabled\x127\n" +
+	"\tissued_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt*d\n" +
 	"\x12SignatureAlgorithm\x12#\n" +
 	"\x1fSIGNATURE_ALGORITHM_UNSPECIFIED\x10\x00\x12)\n" +
 	"%SIGNATURE_ALGORITHM_ECDSA_P256_SHA256\x10\x01*V\n" +
@@ -3633,7 +3817,7 @@ func file_aide_identity_v1_identity_proto_rawDescGZIP() []byte {
 }
 
 var file_aide_identity_v1_identity_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_aide_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_aide_identity_v1_identity_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_aide_identity_v1_identity_proto_goTypes = []any{
 	(SignatureAlgorithm)(0),       // 0: aide.identity.v1.SignatureAlgorithm
 	(Workspace)(0),                // 1: aide.identity.v1.Workspace
@@ -3676,24 +3860,26 @@ var file_aide_identity_v1_identity_proto_goTypes = []any{
 	(*BoundaryRule)(nil),          // 38: aide.identity.v1.BoundaryRule
 	(*RoomCharter)(nil),           // 39: aide.identity.v1.RoomCharter
 	(*RoomCharterMember)(nil),     // 40: aide.identity.v1.RoomCharterMember
-	nil,                           // 41: aide.identity.v1.RevocationList.MinGrantVersionsEntry
-	(*timestamppb.Timestamp)(nil), // 42: google.protobuf.Timestamp
+	(*BotDirection)(nil),          // 41: aide.identity.v1.BotDirection
+	(*BotDirectionPolicy)(nil),    // 42: aide.identity.v1.BotDirectionPolicy
+	nil,                           // 43: aide.identity.v1.RevocationList.MinGrantVersionsEntry
+	(*timestamppb.Timestamp)(nil), // 44: google.protobuf.Timestamp
 }
 var file_aide_identity_v1_identity_proto_depIdxs = []int32{
 	0,  // 0: aide.identity.v1.Signed.alg:type_name -> aide.identity.v1.SignatureAlgorithm
 	5,  // 1: aide.identity.v1.RootCert.root_keys:type_name -> aide.identity.v1.RootKey
-	42, // 2: aide.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 2: aide.identity.v1.RootCert.issued_at:type_name -> google.protobuf.Timestamp
 	4,  // 3: aide.identity.v1.RootChain.certs:type_name -> aide.identity.v1.Signed
-	42, // 4: aide.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
-	42, // 5: aide.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
-	42, // 6: aide.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 4: aide.identity.v1.OwnerDeviceCert.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 5: aide.identity.v1.PushRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 6: aide.identity.v1.MachineCert.issued_at:type_name -> google.protobuf.Timestamp
 	2,  // 7: aide.identity.v1.Grant.task_visibility:type_name -> aide.identity.v1.TaskVisibility
-	42, // 8: aide.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
-	42, // 9: aide.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
-	42, // 10: aide.identity.v1.Grant.first_issued_at:type_name -> google.protobuf.Timestamp
-	42, // 11: aide.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 8: aide.identity.v1.Grant.not_before:type_name -> google.protobuf.Timestamp
+	44, // 9: aide.identity.v1.Grant.expires_at:type_name -> google.protobuf.Timestamp
+	44, // 10: aide.identity.v1.Grant.first_issued_at:type_name -> google.protobuf.Timestamp
+	44, // 11: aide.identity.v1.EraseOrder.issued_at:type_name -> google.protobuf.Timestamp
 	4,  // 12: aide.identity.v1.EraseAck.device_cert:type_name -> aide.identity.v1.Signed
-	42, // 13: aide.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
+	44, // 13: aide.identity.v1.AdminCommand.expires_at:type_name -> google.protobuf.Timestamp
 	15, // 14: aide.identity.v1.AdminCommand.add_project:type_name -> aide.identity.v1.AddProject
 	16, // 15: aide.identity.v1.AdminCommand.remove_project:type_name -> aide.identity.v1.RemoveProject
 	28, // 16: aide.identity.v1.AdminCommand.set_paused:type_name -> aide.identity.v1.SetPaused
@@ -3711,29 +3897,31 @@ var file_aide_identity_v1_identity_proto_depIdxs = []int32{
 	25, // 28: aide.identity.v1.AdminCommand.set_project_auto_allow:type_name -> aide.identity.v1.SetProjectAutoAllow
 	21, // 29: aide.identity.v1.AdminCommand.set_agent_quota_warmup:type_name -> aide.identity.v1.SetAgentQuotaWarmup
 	1,  // 30: aide.identity.v1.AddProject.workspace:type_name -> aide.identity.v1.Workspace
-	42, // 31: aide.identity.v1.SetAgentPaused.resume_at:type_name -> google.protobuf.Timestamp
+	44, // 31: aide.identity.v1.SetAgentPaused.resume_at:type_name -> google.protobuf.Timestamp
 	3,  // 32: aide.identity.v1.AgentDefaults.speed:type_name -> aide.identity.v1.AgentSpeed
-	42, // 33: aide.identity.v1.Persona.updated_at:type_name -> google.protobuf.Timestamp
-	41, // 34: aide.identity.v1.RevocationList.min_grant_versions:type_name -> aide.identity.v1.RevocationList.MinGrantVersionsEntry
+	44, // 33: aide.identity.v1.Persona.updated_at:type_name -> google.protobuf.Timestamp
+	43, // 34: aide.identity.v1.RevocationList.min_grant_versions:type_name -> aide.identity.v1.RevocationList.MinGrantVersionsEntry
 	7,  // 35: aide.identity.v1.Credentials.root_chain:type_name -> aide.identity.v1.RootChain
 	4,  // 36: aide.identity.v1.Credentials.machine_cert:type_name -> aide.identity.v1.Signed
 	4,  // 37: aide.identity.v1.Credentials.grant:type_name -> aide.identity.v1.Signed
 	4,  // 38: aide.identity.v1.Credentials.device_cert:type_name -> aide.identity.v1.Signed
-	42, // 39: aide.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
-	42, // 40: aide.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 39: aide.identity.v1.ContactCard.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 40: aide.identity.v1.InboxRegistration.issued_at:type_name -> google.protobuf.Timestamp
 	4,  // 41: aide.identity.v1.Contact.card:type_name -> aide.identity.v1.Signed
 	4,  // 42: aide.identity.v1.Contact.device_cert:type_name -> aide.identity.v1.Signed
 	4,  // 43: aide.identity.v1.Contact.machine_cert:type_name -> aide.identity.v1.Signed
 	4,  // 44: aide.identity.v1.Contact.registration:type_name -> aide.identity.v1.Signed
 	38, // 45: aide.identity.v1.BoundaryPolicy.rules:type_name -> aide.identity.v1.BoundaryRule
-	42, // 46: aide.identity.v1.BoundaryPolicy.issued_at:type_name -> google.protobuf.Timestamp
+	44, // 46: aide.identity.v1.BoundaryPolicy.issued_at:type_name -> google.protobuf.Timestamp
 	40, // 47: aide.identity.v1.RoomCharter.members:type_name -> aide.identity.v1.RoomCharterMember
-	42, // 48: aide.identity.v1.RoomCharter.issued_at:type_name -> google.protobuf.Timestamp
-	49, // [49:49] is the sub-list for method output_type
-	49, // [49:49] is the sub-list for method input_type
-	49, // [49:49] is the sub-list for extension type_name
-	49, // [49:49] is the sub-list for extension extendee
-	0,  // [0:49] is the sub-list for field type_name
+	44, // 48: aide.identity.v1.RoomCharter.issued_at:type_name -> google.protobuf.Timestamp
+	41, // 49: aide.identity.v1.BotDirectionPolicy.disabled:type_name -> aide.identity.v1.BotDirection
+	44, // 50: aide.identity.v1.BotDirectionPolicy.issued_at:type_name -> google.protobuf.Timestamp
+	51, // [51:51] is the sub-list for method output_type
+	51, // [51:51] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_aide_identity_v1_identity_proto_init() }
@@ -3770,7 +3958,7 @@ func file_aide_identity_v1_identity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_identity_v1_identity_proto_rawDesc), len(file_aide_identity_v1_identity_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   38,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
