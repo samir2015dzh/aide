@@ -144,6 +144,10 @@ export class StartSessionRequest {
   repo: string = "";
   acpAutoAllow: string = "";
   autoWarmup: boolean = false;
+  savedAgentId: string = "";
+  systemPrompt: string = "";
+  skills: string[] = [];
+  mcpServers: string[] = [];
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -163,6 +167,10 @@ export class StartSessionRequest {
     if (!(this.repo === "")) w.bytes(20, utf8(this.repo), true);
     if (!(this.acpAutoAllow === "")) w.bytes(21, utf8(this.acpAutoAllow), true);
     if (!(!this.autoWarmup)) w.tagged(22, WIRE_VARINT).varint(this.autoWarmup ? 1 : 0);
+    if (!(this.savedAgentId === "")) w.bytes(23, utf8(this.savedAgentId), true);
+    if (!(this.systemPrompt === "")) w.bytes(24, utf8(this.systemPrompt), true);
+    for (const x of this.skills) w.bytes(25, utf8(x), true);
+    for (const x of this.mcpServers) w.bytes(26, utf8(x), true);
     return w.finish();
   }
 
@@ -244,6 +252,24 @@ export class StartSessionRequest {
           if (r.wire === WIRE_VARINT) {
             m.autoWarmup = r.varint() !== 0;
           } else r.skip();
+          break;
+        case 23:
+          if (r.wire === WIRE_BYTES) {
+            m.savedAgentId = r.string();
+          } else r.skip();
+          break;
+        case 24:
+          if (r.wire === WIRE_BYTES) {
+            m.systemPrompt = r.string();
+          } else r.skip();
+          break;
+        case 25:
+          if (r.wire === WIRE_BYTES) m.skills.push(r.string());
+          else r.skip();
+          break;
+        case 26:
+          if (r.wire === WIRE_BYTES) m.mcpServers.push(r.string());
+          else r.skip();
           break;
         default:
           r.skip();
@@ -938,6 +964,11 @@ export class Session {
   continuedFromMachineId: string = "";
   continuedToSessionId: string = "";
   continuedToMachineId: string = "";
+  handedOffFromSessionId: string = "";
+  handedOffFromAgent: string = "";
+  handedOffToSessionId: string = "";
+  handedOffToAgent: string = "";
+  savedAgentId: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -979,6 +1010,11 @@ export class Session {
     if (!(this.continuedFromMachineId === "")) w.bytes(37, utf8(this.continuedFromMachineId), true);
     if (!(this.continuedToSessionId === "")) w.bytes(38, utf8(this.continuedToSessionId), true);
     if (!(this.continuedToMachineId === "")) w.bytes(39, utf8(this.continuedToMachineId), true);
+    if (!(this.handedOffFromSessionId === "")) w.bytes(40, utf8(this.handedOffFromSessionId), true);
+    if (!(this.handedOffFromAgent === "")) w.bytes(41, utf8(this.handedOffFromAgent), true);
+    if (!(this.handedOffToSessionId === "")) w.bytes(42, utf8(this.handedOffToSessionId), true);
+    if (!(this.handedOffToAgent === "")) w.bytes(43, utf8(this.handedOffToAgent), true);
+    if (!(this.savedAgentId === "")) w.bytes(44, utf8(this.savedAgentId), true);
     return w.finish();
   }
 
@@ -1150,6 +1186,31 @@ export class Session {
         case 39:
           if (r.wire === WIRE_BYTES) {
             m.continuedToMachineId = r.string();
+          } else r.skip();
+          break;
+        case 40:
+          if (r.wire === WIRE_BYTES) {
+            m.handedOffFromSessionId = r.string();
+          } else r.skip();
+          break;
+        case 41:
+          if (r.wire === WIRE_BYTES) {
+            m.handedOffFromAgent = r.string();
+          } else r.skip();
+          break;
+        case 42:
+          if (r.wire === WIRE_BYTES) {
+            m.handedOffToSessionId = r.string();
+          } else r.skip();
+          break;
+        case 43:
+          if (r.wire === WIRE_BYTES) {
+            m.handedOffToAgent = r.string();
+          } else r.skip();
+          break;
+        case 44:
+          if (r.wire === WIRE_BYTES) {
+            m.savedAgentId = r.string();
           } else r.skip();
           break;
         default:
@@ -1462,6 +1523,8 @@ export class SessionEvent {
   workspaceRequest: WorkspaceRequest | null = null;
   sessionRescued: SessionRescued | null = null;
   cacheWarmup: CacheWarmupEvent | null = null;
+  sessionRestarted: SessionRestarted | null = null;
+  agentTodo: AgentTodoEvent | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1503,6 +1566,10 @@ export class SessionEvent {
     if (f25 !== null) w.message(25, f25.encode());
     const f26 = this.cacheWarmup;
     if (f26 !== null) w.message(26, f26.encode());
+    const f27 = this.sessionRestarted;
+    if (f27 !== null) w.message(27, f27.encode());
+    const f28 = this.agentTodo;
+    if (f28 !== null) w.message(28, f28.encode());
     return w.finish();
   }
 
@@ -1545,6 +1612,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 11:
@@ -1566,6 +1635,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 12:
@@ -1587,6 +1658,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 13:
@@ -1608,6 +1681,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 14:
@@ -1629,6 +1704,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 15:
@@ -1650,6 +1727,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 16:
@@ -1671,6 +1750,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 17:
@@ -1692,6 +1773,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 18:
@@ -1713,6 +1796,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 19:
@@ -1734,6 +1819,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 20:
@@ -1755,6 +1842,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 21:
@@ -1776,6 +1865,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 22:
@@ -1797,6 +1888,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 23:
@@ -1818,6 +1911,8 @@ export class SessionEvent {
             m.workspaceRequest = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 24:
@@ -1839,6 +1934,8 @@ export class SessionEvent {
             m.rolledBack = null;
             m.sessionRescued = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 25:
@@ -1860,6 +1957,8 @@ export class SessionEvent {
             m.rolledBack = null;
             m.workspaceRequest = null;
             m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
           } else r.skip();
           break;
         case 26:
@@ -1881,6 +1980,54 @@ export class SessionEvent {
             m.rolledBack = null;
             m.workspaceRequest = null;
             m.sessionRescued = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
+          } else r.skip();
+          break;
+        case 27:
+          if (r.wire === WIRE_BYTES) {
+            m.sessionRestarted = SessionRestarted.decode(r.bytes());
+            m.status = null;
+            m.turnStarted = null;
+            m.userMessage = null;
+            m.agentMessage = null;
+            m.toolCall = null;
+            m.toolResult = null;
+            m.turnCompleted = null;
+            m.error = null;
+            m.questionAsked = null;
+            m.questionResolved = null;
+            m.agentDraft = null;
+            m.messageReceived = null;
+            m.messageSent = null;
+            m.rolledBack = null;
+            m.workspaceRequest = null;
+            m.sessionRescued = null;
+            m.cacheWarmup = null;
+            m.agentTodo = null;
+          } else r.skip();
+          break;
+        case 28:
+          if (r.wire === WIRE_BYTES) {
+            m.agentTodo = AgentTodoEvent.decode(r.bytes());
+            m.status = null;
+            m.turnStarted = null;
+            m.userMessage = null;
+            m.agentMessage = null;
+            m.toolCall = null;
+            m.toolResult = null;
+            m.turnCompleted = null;
+            m.error = null;
+            m.questionAsked = null;
+            m.questionResolved = null;
+            m.agentDraft = null;
+            m.messageReceived = null;
+            m.messageSent = null;
+            m.rolledBack = null;
+            m.workspaceRequest = null;
+            m.sessionRescued = null;
+            m.cacheWarmup = null;
+            m.sessionRestarted = null;
           } else r.skip();
           break;
         default:
@@ -2275,6 +2422,7 @@ export class UserMessage {
   from: string = "";
   fromName: string = "";
   clientMessageIds: string[] = [];
+  forwarded: ForwardedInfo | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2283,6 +2431,8 @@ export class UserMessage {
     if (!(this.from === "")) w.bytes(3, utf8(this.from), true);
     if (!(this.fromName === "")) w.bytes(4, utf8(this.fromName), true);
     for (const x of this.clientMessageIds) w.bytes(5, utf8(x), true);
+    const f6 = this.forwarded;
+    if (f6 !== null) w.message(6, f6.encode());
     return w.finish();
   }
 
@@ -2313,6 +2463,11 @@ export class UserMessage {
         case 5:
           if (r.wire === WIRE_BYTES) m.clientMessageIds.push(r.string());
           else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.forwarded = ForwardedInfo.decode(r.bytes());
+          } else r.skip();
           break;
         default:
           r.skip();
@@ -2633,6 +2788,8 @@ export class SendMessageRequest {
   attachments: Attachment[] = [];
   clientMessageId: string = "";
   clientSeq: number = 0;
+  forwarded: ForwardedInfo | null = null;
+  expectReply: boolean | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2641,6 +2798,10 @@ export class SendMessageRequest {
     for (const x of this.attachments) w.message(3, x.encode());
     if (!(this.clientMessageId === "")) w.bytes(4, utf8(this.clientMessageId), true);
     if (!(this.clientSeq === 0)) w.tagged(5, WIRE_VARINT).varint(this.clientSeq);
+    const f6 = this.forwarded;
+    if (f6 !== null) w.message(6, f6.encode());
+    const f7 = this.expectReply;
+    if (f7 !== null) w.tagged(7, WIRE_VARINT).varint(f7 ? 1 : 0);
     return w.finish();
   }
 
@@ -2671,6 +2832,16 @@ export class SendMessageRequest {
         case 5:
           if (r.wire === WIRE_VARINT) {
             m.clientSeq = r.varint();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.forwarded = ForwardedInfo.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.expectReply = r.varint() !== 0;
           } else r.skip();
           break;
         default:
@@ -3042,6 +3213,243 @@ export class SessionCacheStatus {
         case 12:
           if (r.wire === WIRE_VARINT) {
             m.lastDropWastedTokens = r.varint();
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SessionRestarted {
+  previousPid: number = 0;
+  newPid: number = 0;
+  by: string = "";
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.previousPid === 0)) w.tagged(1, WIRE_VARINT).int64(this.previousPid);
+    if (!(this.newPid === 0)) w.tagged(2, WIRE_VARINT).int64(this.newPid);
+    if (!(this.by === "")) w.bytes(3, utf8(this.by), true);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SessionRestarted {
+    const m = new SessionRestarted();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_VARINT) {
+            m.previousPid = r.int32();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_VARINT) {
+            m.newPid = r.int32();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.by = r.string();
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class ForwardedInfo {
+  sourceSessionId: string = "";
+  sourceSessionTitle: string = "";
+  sourceMachineId: string = "";
+  sourceMachineName: string = "";
+  sourceEventSeq: number = 0;
+  sourceAuthor: string = "";
+  expectReply: boolean = false;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.sourceSessionId === "")) w.bytes(1, utf8(this.sourceSessionId), true);
+    if (!(this.sourceSessionTitle === "")) w.bytes(2, utf8(this.sourceSessionTitle), true);
+    if (!(this.sourceMachineId === "")) w.bytes(3, utf8(this.sourceMachineId), true);
+    if (!(this.sourceMachineName === "")) w.bytes(4, utf8(this.sourceMachineName), true);
+    if (!(this.sourceEventSeq === 0)) w.tagged(5, WIRE_VARINT).varint(this.sourceEventSeq);
+    if (!(this.sourceAuthor === "")) w.bytes(6, utf8(this.sourceAuthor), true);
+    if (!(!this.expectReply)) w.tagged(7, WIRE_VARINT).varint(this.expectReply ? 1 : 0);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): ForwardedInfo {
+    const m = new ForwardedInfo();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.sourceSessionId = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.sourceSessionTitle = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.sourceMachineId = r.string();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.sourceMachineName = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_VARINT) {
+            m.sourceEventSeq = r.varint();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.sourceAuthor = r.string();
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.expectReply = r.varint() !== 0;
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class AgentTodo {
+  todoId: string = "";
+  sessionId: string = "";
+  machineId: string = "";
+  sessionTitle: string = "";
+  title: string = "";
+  note: string = "";
+  done: boolean = false;
+  createdBy: string = "";
+  createdAt: Timestamp | null = null;
+  doneAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.todoId === "")) w.bytes(1, utf8(this.todoId), true);
+    if (!(this.sessionId === "")) w.bytes(2, utf8(this.sessionId), true);
+    if (!(this.machineId === "")) w.bytes(3, utf8(this.machineId), true);
+    if (!(this.sessionTitle === "")) w.bytes(4, utf8(this.sessionTitle), true);
+    if (!(this.title === "")) w.bytes(5, utf8(this.title), true);
+    if (!(this.note === "")) w.bytes(6, utf8(this.note), true);
+    if (!(!this.done)) w.tagged(7, WIRE_VARINT).varint(this.done ? 1 : 0);
+    if (!(this.createdBy === "")) w.bytes(8, utf8(this.createdBy), true);
+    const f9 = this.createdAt;
+    if (f9 !== null) w.message(9, f9.encode());
+    const f10 = this.doneAt;
+    if (f10 !== null) w.message(10, f10.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): AgentTodo {
+    const m = new AgentTodo();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.todoId = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.sessionId = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.machineId = r.string();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.sessionTitle = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_BYTES) {
+            m.title = r.string();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.note = r.string();
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.done = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.createdBy = r.string();
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_BYTES) {
+            m.createdAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 10:
+          if (r.wire === WIRE_BYTES) {
+            m.doneAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class AgentTodoEvent {
+  action: string = "";
+  todo: AgentTodo | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.action === "")) w.bytes(1, utf8(this.action), true);
+    const f2 = this.todo;
+    if (f2 !== null) w.message(2, f2.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): AgentTodoEvent {
+    const m = new AgentTodoEvent();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.action = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.todo = AgentTodo.decode(r.bytes());
           } else r.skip();
           break;
         default:

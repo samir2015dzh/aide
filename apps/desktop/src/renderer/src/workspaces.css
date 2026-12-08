@@ -734,3 +734,44 @@
   background: var(--surface);
 }
 
+.session-more-menu {
+  position: absolute;
+  top: 6px;
+  right: 54px;
+  z-index: 40;
+  min-width: 196px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-more-item:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.session-more-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+

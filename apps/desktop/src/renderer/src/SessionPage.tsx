@@ -48,8 +48,24 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const [showForward, setShowForward] = useState(false);
   const [showHandoff, setShowHandoff] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const dmainRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as Element;
+      if (!moreRef.current?.contains(el) && !el.closest?.("[data-more-toggle]")) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
   // The file a deliverable's tag asked the changes to show (工单 #248).
   const [focus, setFocus] = useState<ChangesFocus>();
   const openInChanges = useCallback(
@@ -125,50 +141,15 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           {files > 0 && <span className="chg-tb-n">{files}</span>}
         </button>
         <button
-          className={`tb ${showTodos ? "on" : ""}`}
-          title={t("extras.todosTitle")}
-          aria-label={t("extras.todosTitle")}
-          aria-pressed={showTodos}
-          onClick={() => {
-            setChangesOf("");
-            setStatsOf("");
-            setTodosOf(showTodos ? "" : s.sessionId);
-          }}
+          className={`tb ${moreOpen || showTodos ? "on" : ""}`}
+          title={t("inspector.more")}
+          aria-label={t("inspector.more")}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          data-more-toggle
+          onClick={() => setMoreOpen((v) => !v)}
         >
-          <Icon name="checklist" />
-        </button>
-        <button
-          className="tb"
-          disabled={restarting}
-          title={t("extras.restartTitle")}
-          aria-label={t("extras.restartTitle")}
-          onClick={() => void onRestart()}
-        >
-          <Icon name="retry" />
-        </button>
-        <button
-          className="tb"
-          title={t("extras.forwardTitle")}
-          aria-label={t("extras.forwardTitle")}
-          onClick={() => setShowForward(true)}
-        >
-          <Icon name="reply" />
-        </button>
-        <button
-          className="tb"
-          title={t("extras.handoffTitle")}
-          aria-label={t("extras.handoffTitle")}
-          onClick={() => setShowHandoff(true)}
-        >
-          <Icon name="branch" />
-        </button>
-        <button
-          className="tb"
-          title={t("extras.scheduleTitle")}
-          aria-label={t("extras.scheduleTitle")}
-          onClick={() => setShowSchedule(true)}
-        >
-          <Icon name="clock" />
+          <Icon name="more" />
         </button>
         {/* Continue On (工单 #250): the machines it can go on on, in a menu under the button. */}
         {continuable(st, s) && (
@@ -219,6 +200,73 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           {showTodos && <SessionTodosDrawer key={s.sessionId} s={s} onClose={() => setTodosOf("")} />}
         </div>
         {info && <SessionList s={s} />}
+        {moreOpen && (
+          <div className="session-more-menu" role="menu" aria-label={t("inspector.more")} ref={moreRef}>
+            <button
+              type="button"
+              role="menuitem"
+              className="session-more-item"
+              onClick={() => {
+                setMoreOpen(false);
+                setChangesOf("");
+                setStatsOf("");
+                setTodosOf(showTodos ? "" : s.sessionId);
+              }}
+            >
+              <Icon name="checklist" className="sm" />
+              <span>{t("extras.todosTitle")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="session-more-item"
+              disabled={restarting}
+              onClick={() => {
+                setMoreOpen(false);
+                void onRestart();
+              }}
+            >
+              <Icon name="retry" className="sm" />
+              <span>{t("extras.restartTitle")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="session-more-item"
+              onClick={() => {
+                setMoreOpen(false);
+                setShowForward(true);
+              }}
+            >
+              <Icon name="reply" className="sm" />
+              <span>{t("extras.forwardTitle")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="session-more-item"
+              onClick={() => {
+                setMoreOpen(false);
+                setShowHandoff(true);
+              }}
+            >
+              <Icon name="branch" className="sm" />
+              <span>{t("extras.handoffTitle")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="session-more-item"
+              onClick={() => {
+                setMoreOpen(false);
+                setShowSchedule(true);
+              }}
+            >
+              <Icon name="clock" className="sm" />
+              <span>{t("extras.scheduleTitle")}</span>
+            </button>
+          </div>
+        )}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
       {showForward && <ForwardDialog s={s} events={events} onClose={() => setShowForward(false)} />}

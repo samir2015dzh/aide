@@ -75,7 +75,11 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   // Reload notes if the composer attached and delivered them externally (#255).
   useEffect(() => {
     const onChanged = (ev: Event) => {
-      if ((ev as CustomEvent).detail === s.sessionId) setNotes(loadNotes(s.sessionId));
+      if ((ev as CustomEvent).detail !== s.sessionId) return;
+      setNotes((prev) => {
+        const next = loadNotes(s.sessionId);
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
     };
     window.addEventListener("aide-diffnotes-changed", onChanged);
     return () => window.removeEventListener("aide-diffnotes-changed", onChanged);
@@ -173,10 +177,8 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const stale = turnNotes.filter((n) => n.stale);
   const why = s.createdBy !== "owner" ? t("changes.notYours") : s.status === SessionStatus.ARCHIVED ? t("changes.archived") : "";
   const running = [SessionStatus.QUEUED, SessionStatus.PREPARING, SessionStatus.RUNNING, SessionStatus.WAITING_INPUT].includes(s.status);
-  const where = (n: DiffNote) => {
-    const base = t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "new" ? "changes.sideNew" : "changes.sideOld") });
-    return n.turn ? `${base} [Turn #${n.turn}]` : base;
-  };
+  const where = (n: DiffNote) =>
+    t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "new" ? "changes.sideNew" : "changes.sideOld") });
   const send = async () => {
     if (open.length === 0 || why !== "" || sendStatus === "sending") return;
     const ids = new Set(open.map((n) => n.id));

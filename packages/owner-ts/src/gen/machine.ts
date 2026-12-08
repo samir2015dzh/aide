@@ -68,6 +68,9 @@ export class RoomMode {
   static readonly ROOM_MODE_MANUAL: number = 1;
   static readonly ROOM_MODE_ROUNDTABLE: number = 2;
   static readonly ROOM_MODE_LIGHT: number = 3;
+  static readonly ROOM_MODE_DESIGNATED: number = 4;
+  static readonly ROOM_MODE_PARALLEL: number = 5;
+  static readonly ROOM_MODE_INDEPENDENT: number = 6;
 }
 
 export class RoomRun {
@@ -75,6 +78,7 @@ export class RoomRun {
   static readonly ROOM_RUN_RUNNING: number = 1;
   static readonly ROOM_RUN_STOPPED_LIMIT: number = 2;
   static readonly ROOM_RUN_STOPPED_OWNER: number = 3;
+  static readonly ROOM_RUN_PAUSED: number = 4;
 }
 
 export class RoomDeliveryState {
@@ -813,6 +817,7 @@ export class AgentStatus {
   kickoffGuidance: string = "";
   quotaWarmup: QuotaWarmup | null = null;
   signedInAs: string = "";
+  quotaRecovery: QuotaRecoveryPolicy | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -870,6 +875,8 @@ export class AgentStatus {
     const f40 = this.quotaWarmup;
     if (f40 !== null) w.message(40, f40.encode());
     if (!(this.signedInAs === "")) w.bytes(41, utf8(this.signedInAs), true);
+    const f42 = this.quotaRecovery;
+    if (f42 !== null) w.message(42, f42.encode());
     return w.finish();
   }
 
@@ -1072,6 +1079,11 @@ export class AgentStatus {
         case 41:
           if (r.wire === WIRE_BYTES) {
             m.signedInAs = r.string();
+          } else r.skip();
+          break;
+        case 42:
+          if (r.wire === WIRE_BYTES) {
+            m.quotaRecovery = QuotaRecoveryPolicy.decode(r.bytes());
           } else r.skip();
           break;
         default:
@@ -1416,6 +1428,7 @@ export class AgentCapabilities {
   images: boolean = false;
   audio: boolean = false;
   relogin: boolean = false;
+  restart: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1432,6 +1445,7 @@ export class AgentCapabilities {
     if (!(!this.images)) w.tagged(11, WIRE_VARINT).varint(this.images ? 1 : 0);
     if (!(!this.audio)) w.tagged(12, WIRE_VARINT).varint(this.audio ? 1 : 0);
     if (!(!this.relogin)) w.tagged(13, WIRE_VARINT).varint(this.relogin ? 1 : 0);
+    if (!(!this.restart)) w.tagged(14, WIRE_VARINT).varint(this.restart ? 1 : 0);
     return w.finish();
   }
 
@@ -1503,6 +1517,11 @@ export class AgentCapabilities {
         case 13:
           if (r.wire === WIRE_VARINT) {
             m.relogin = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 14:
+          if (r.wire === WIRE_VARINT) {
+            m.restart = r.varint() !== 0;
           } else r.skip();
           break;
         default:
@@ -1771,6 +1790,10 @@ export class UsageWindow {
   utilization: number = 0;
   resetsAt: Timestamp | null = null;
   label: string = "";
+  burnRatePerHour: number = 0;
+  estimatedExhaustionAt: Timestamp | null = null;
+  exhaustsBeforeReset: boolean = false;
+  paceStatus: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1779,6 +1802,11 @@ export class UsageWindow {
     const f3 = this.resetsAt;
     if (f3 !== null) w.message(3, f3.encode());
     if (!(this.label === "")) w.bytes(4, utf8(this.label), true);
+    if (!(this.burnRatePerHour === 0 && 1 / this.burnRatePerHour > 0)) w.tagged(5, WIRE_FIXED64).double(this.burnRatePerHour);
+    const f6 = this.estimatedExhaustionAt;
+    if (f6 !== null) w.message(6, f6.encode());
+    if (!(!this.exhaustsBeforeReset)) w.tagged(7, WIRE_VARINT).varint(this.exhaustsBeforeReset ? 1 : 0);
+    if (!(this.paceStatus === "")) w.bytes(8, utf8(this.paceStatus), true);
     return w.finish();
   }
 
@@ -1805,6 +1833,26 @@ export class UsageWindow {
         case 4:
           if (r.wire === WIRE_BYTES) {
             m.label = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_FIXED64) {
+            m.burnRatePerHour = r.double();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.estimatedExhaustionAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.exhaustsBeforeReset = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.paceStatus = r.string();
           } else r.skip();
           break;
         default:
@@ -2304,6 +2352,10 @@ export class Room {
   shadow: boolean = false;
   archived: boolean = false;
   title: string = "";
+  defaultSpeaker: string = "";
+  speakerOrder: string[] = [];
+  parentRoomId: string = "";
+  topicTitle: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2334,6 +2386,10 @@ export class Room {
     if (!(!this.shadow)) w.tagged(20, WIRE_VARINT).varint(this.shadow ? 1 : 0);
     if (!(!this.archived)) w.tagged(21, WIRE_VARINT).varint(this.archived ? 1 : 0);
     if (!(this.title === "")) w.bytes(22, utf8(this.title), true);
+    if (!(this.defaultSpeaker === "")) w.bytes(23, utf8(this.defaultSpeaker), true);
+    for (const x of this.speakerOrder) w.bytes(24, utf8(x), true);
+    if (!(this.parentRoomId === "")) w.bytes(25, utf8(this.parentRoomId), true);
+    if (!(this.topicTitle === "")) w.bytes(26, utf8(this.topicTitle), true);
     return w.finish();
   }
 
@@ -2451,6 +2507,25 @@ export class Room {
             m.title = r.string();
           } else r.skip();
           break;
+        case 23:
+          if (r.wire === WIRE_BYTES) {
+            m.defaultSpeaker = r.string();
+          } else r.skip();
+          break;
+        case 24:
+          if (r.wire === WIRE_BYTES) m.speakerOrder.push(r.string());
+          else r.skip();
+          break;
+        case 25:
+          if (r.wire === WIRE_BYTES) {
+            m.parentRoomId = r.string();
+          } else r.skip();
+          break;
+        case 26:
+          if (r.wire === WIRE_BYTES) {
+            m.topicTitle = r.string();
+          } else r.skip();
+          break;
         default:
           r.skip();
       }
@@ -2467,6 +2542,7 @@ export class RoomMember {
   projectId: string = "";
   sessionId: string = "";
   machineId: string = "";
+  savedAgentId: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2477,6 +2553,7 @@ export class RoomMember {
     if (!(this.projectId === "")) w.bytes(5, utf8(this.projectId), true);
     if (!(this.sessionId === "")) w.bytes(6, utf8(this.sessionId), true);
     if (!(this.machineId === "")) w.bytes(7, utf8(this.machineId), true);
+    if (!(this.savedAgentId === "")) w.bytes(8, utf8(this.savedAgentId), true);
     return w.finish();
   }
 
@@ -2518,6 +2595,11 @@ export class RoomMember {
         case 7:
           if (r.wire === WIRE_BYTES) {
             m.machineId = r.string();
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.savedAgentId = r.string();
           } else r.skip();
           break;
         default:
@@ -2610,6 +2692,9 @@ export class RoomMessage {
   subject: string = "";
   lightChat: boolean = false;
   claimedAt: Timestamp | null = null;
+  hiddenBlind: boolean = false;
+  blindRoundId: string = "";
+  blindSummary: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2634,6 +2719,9 @@ export class RoomMessage {
     if (!(!this.lightChat)) w.tagged(18, WIRE_VARINT).varint(this.lightChat ? 1 : 0);
     const f25 = this.claimedAt;
     if (f25 !== null) w.message(25, f25.encode());
+    if (!(!this.hiddenBlind)) w.tagged(26, WIRE_VARINT).varint(this.hiddenBlind ? 1 : 0);
+    if (!(this.blindRoundId === "")) w.bytes(27, utf8(this.blindRoundId), true);
+    if (!(!this.blindSummary)) w.tagged(28, WIRE_VARINT).varint(this.blindSummary ? 1 : 0);
     return w.finish();
   }
 
@@ -2732,6 +2820,21 @@ export class RoomMessage {
         case 25:
           if (r.wire === WIRE_BYTES) {
             m.claimedAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 26:
+          if (r.wire === WIRE_VARINT) {
+            m.hiddenBlind = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 27:
+          if (r.wire === WIRE_BYTES) {
+            m.blindRoundId = r.string();
+          } else r.skip();
+          break;
+        case 28:
+          if (r.wire === WIRE_VARINT) {
+            m.blindSummary = r.varint() !== 0;
           } else r.skip();
           break;
         default:
@@ -3184,6 +3287,75 @@ export class SilentBurnAlert {
         case 16:
           if (r.wire === WIRE_VARINT) {
             m.agentProcess = r.varint() !== 0;
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class QuotaRecoveryPolicy {
+  agent: string = "";
+  autoResumeOnReset: boolean = false;
+  fallbackAgents: string[] = [];
+  autoHandoffFallback: boolean = false;
+  autoSwitchAccount: boolean = false;
+  autoSwitchRiskAcknowledged: boolean = false;
+  autoSwitchEnabledAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.agent === "")) w.bytes(1, utf8(this.agent), true);
+    if (!(!this.autoResumeOnReset)) w.tagged(2, WIRE_VARINT).varint(this.autoResumeOnReset ? 1 : 0);
+    for (const x of this.fallbackAgents) w.bytes(3, utf8(x), true);
+    if (!(!this.autoHandoffFallback)) w.tagged(4, WIRE_VARINT).varint(this.autoHandoffFallback ? 1 : 0);
+    if (!(!this.autoSwitchAccount)) w.tagged(5, WIRE_VARINT).varint(this.autoSwitchAccount ? 1 : 0);
+    if (!(!this.autoSwitchRiskAcknowledged)) w.tagged(6, WIRE_VARINT).varint(this.autoSwitchRiskAcknowledged ? 1 : 0);
+    const f7 = this.autoSwitchEnabledAt;
+    if (f7 !== null) w.message(7, f7.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): QuotaRecoveryPolicy {
+    const m = new QuotaRecoveryPolicy();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.agent = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_VARINT) {
+            m.autoResumeOnReset = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) m.fallbackAgents.push(r.string());
+          else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_VARINT) {
+            m.autoHandoffFallback = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_VARINT) {
+            m.autoSwitchAccount = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_VARINT) {
+            m.autoSwitchRiskAcknowledged = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_BYTES) {
+            m.autoSwitchEnabledAt = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

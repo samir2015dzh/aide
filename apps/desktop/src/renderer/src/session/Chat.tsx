@@ -1647,7 +1647,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
       const notesChunk = takePendingNotesForMessage(
         s.sessionId,
         (count) => t("changes.intro", { count }),
-        (n) => t("changes.where", { path: n.path, line: n.line, side: t(n.side === "old" ? "changes.sideOld" : "changes.sideNew") }) + (n.turn ? ` (T${n.turn})` : ""),
+        (n) => t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "old" ? "changes.sideOld" : "changes.sideNew") }),
       );
       const finalText = notesChunk ? (baseText.trim() ? `${baseText}\n\n${notesChunk}` : notesChunk) : baseText;
       const attachments = await attachmentsOf(attach.files);
