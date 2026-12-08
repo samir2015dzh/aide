@@ -173,7 +173,6 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .ov-tile:hover {

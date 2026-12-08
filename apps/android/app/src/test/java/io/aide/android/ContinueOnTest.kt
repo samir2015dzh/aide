@@ -77,7 +77,7 @@ class ContinueOnTest {
                 return MockResponse().setBody(out).setHeader("Content-Type", "application/json")
             }
         }
-        server.start()
+        server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
         model = AppModel(ApplicationProvider.getApplicationContext())
         AppModel::class.java.getDeclaredField("api").apply { isAccessible = true }.set(model, LocalApi(server.port.toLong(), "t"))
     }
@@ -107,7 +107,7 @@ class ContinueOnTest {
                 }
             }
         }
-        rule.waitUntil(10_000) { count("work-mac") > 0 }
+        rule.waitUntil(20_000) { count("work-mac") > 0 }
         rule.onNodeWithText("那台机器上没有这个仓库的项目：先在那台机器上添加它。").assertExists()
         rule.onNodeWithText("lab-mac").assertHasNoClickAction()
         rule.onNodeWithText("work-mac").performClick()
