@@ -1,4 +1,20 @@
 {
+  "0.2.27": {
+      "improvements": [
+          "Overview status board: on Desktop, every session grouped by machine — working, done-but-unread and idle in separate lanes, click any tile to jump straight in. Plus a parallel session board: up to 12 sessions side by side, each with its own composer, and moving a tile never stops its session.",
+          "Room discussion modes and topics: rooms can run in five modes — manual, a designated default speaker, parallel answers, roundtable (fixed order with a round cap), and independent review (answers hidden from each other until the reveal) — and a room can hold separate topics with isolated history.",
+          "Team work workflow canvas: wire bots and sessions into a flowchart — handoff, broadcast, merge and review loops, run manually or fired by watch triggers; plus the Superagent ticket system, where a coordinator bot decomposes work into tickets and dispatches them, with pace and concurrency under your control.",
+          "Quota running out no longer kills the work: see burn rate and predicted exhaustion time in the session; when it hits, wait-and-auto-resume, hand over to another agent, or auto-switch accounts (off by default, with an explicit terms-risk acknowledgement and an audit trail). Dispatch can also be scheduled — once, daily or weekly — with offline deferral clearly marked.",
+          "Cross-engine handoff and saved agents: unfinished work moves to another engine with a history summary and workspace state, the source session turning read-only; role prompts, model, skill sets, MCP sets and a default workspace can be saved as named recipes and dispatched, @-mentioned, added to rooms and used in workflows.",
+          "A big engine expansion: Pi, oh-my-pi, Kimi Code, Cursor CLI, OpenCode, Gemini CLI, ZCode, Kiro CLI, Qoder (international and CN) and MiniMax Code all join at full first-class support — presence detection, sessions, dispatch and model choice. New /restart command: restart the engine process while keeping session context, history and your unsent draft.",
+          "Change review: step through a turn's diff line by line on Desktop and comment inline; comments ride along automatically with your next message, with delivery state shown in place. Android gets a read-only step-through viewer.",
+          "Bot-to-bot messaging is now visible: a full delivery ledger — delivered, read, replied, offline, blocked — and per-direction switches for who may message whom.",
+          "A pack of small things: cross-machine session forwarding (with an expect-reply choice), Android inbox filtering by host, workspace pickers that show which bots already use a folder, and Desktop updates that download in the background for a one-click restart-to-install; agent todos roll up into Overview, selected text can be explained or translated by a mini assistant, and frequent inputs can be saved as chat commands pinned above the composer."
+      ],
+      "fixes": [
+          "Four intermittent faults fixed at the root: a race between in-flight session preparation and database close, dropped connections being silently redialled, a SQLite checkpointer misjudging WAL headers, and stale worktrees and branches left behind by interrupted starts — each with regression tests, on Windows and Linux alike."
+      ]
+  },
   "0.2.26": {
       "improvements": [
           "Change the account a coding agent runs under without leaving Aide: start the switch in the app, sign in with the new account when the prompt appears, and the agent carries on under the new account.",
