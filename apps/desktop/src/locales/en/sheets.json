@@ -49,7 +49,11 @@
     "worktreeHint": "Git repository: each task works on its own branch and worktree, leaving the files you’re editing alone.",
     "inPlaceHint": "Agents make changes right in this folder, as if you ran Claude Code here yourself; there is no separate branch or change history.",
     "adding": "Adding…",
-    "add": "Add"
+    "add": "Add",
+    "browse": "Browse…",
+    "select": "Select",
+    "selectThis": "Use current folder",
+    "usedByBots": "In use: {{bots}}"
   },
   "scope": {
     "allAgents": "All coding agents (including ones installed later)",
@@ -135,7 +139,12 @@
     "reasonFailed": "Request failed ({{status}}): try again shortly",
     "reasonUnreachable": "Aide’s relay can’t reach this webhook",
     "reasonStatus": "It answered {{status}} and didn’t take the ring: check the address and how it is set up",
-    "problemOther": {"url": "Check the webhook address", "signing_secret": "Check the signing secret", "authorization": "Check the key (Authorization)", "any": "Check what was filled in"},
+    "problemOther": {
+      "url": "Check the webhook address",
+      "signing_secret": "Check the signing secret",
+      "authorization": "Check the key (Authorization)",
+      "any": "Check what was filled in"
+    },
     "failing": "Not getting through",
     "approveTitle": "Approve {{name}}’s doorbell",
     "approveSub": "{{agent}} asks Aide to call this endpoint when messages wait for it. Check the address and the key’s fingerprint; once you approve, Aide’s relay rings it once to try, the way it will ring for messages.",
@@ -254,7 +263,18 @@
     "color": "Colour",
     "presetsNote": "Changing the machine, project, agent, model, effort or mode starts a new task with the next message; a new name or avatar keeps the task. Deleting a contact keeps its tasks.",
     "delete": "Delete Contact",
-    "save": "Save"
+    "save": "Save",
+    "description": "Description",
+    "descriptionPlaceholder": "What this saved agent specializes in…",
+    "rolePrompt": "Role prompt",
+    "rolePromptPlaceholder": "System role instructions applied whenever this agent is dispatched…",
+    "defaultWorkspace": "Default workspace",
+    "defaultWorkspacePlaceholder": "Optional default directory or branch",
+    "skills": "Skills",
+    "mcpServers": "MCP servers",
+    "missingSkills": "Not installed on target machine: {{items}}",
+    "missingMcps": "Not configured on target machine: {{items}}",
+    "pinned": "Pin to quick-pick"
   },
   "working": "Working…",
   "agentScope": {

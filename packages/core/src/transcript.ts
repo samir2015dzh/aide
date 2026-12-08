@@ -5,6 +5,7 @@ import {
   type CacheWarmupEvent,
   type ErrorEvent,
   type Failure,
+  type ForwardedInfo,
   type Question,
   type QuestionResolved,
   type SessionEvent,
@@ -25,7 +26,7 @@ export type TranscriptItem =
   | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string }
   /** from: who wrote it ("owner", an agent's client id, or "" when not known); fromName: an agent's name. */
   /** attachments: the files that went with it (工单 #143), its text the words alone, without the list the agent reads. */
-  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; from: string; fromName: string; attachments?: AttachmentInfo[] }
+  | { kind: "user"; seq: bigint; text: string; at: Date | undefined; from: string; fromName: string; attachments?: AttachmentInfo[]; forwarded?: ForwardedInfo }
   | { kind: "agent"; seq: bigint; text: string; at: Date | undefined }
   /** A tool call with its result, once there is one; running: the agent is still in it. */
   /** resultSeq: its result's event, when it has one; decision/reason preserved even when "allow" for auto-allow trace badges (工单 #210). */
@@ -90,7 +91,7 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
         items.push({ kind: "turn", seq, turn: e.kind.value.turn, at, asker: e.kind.value.asker });
         break;
       case "userMessage":
-        items.push({ kind: "user", seq, text: userWords(e.kind.value.text, e.kind.value.attachments.length), at, from: e.kind.value.from, fromName: e.kind.value.fromName, attachments: e.kind.value.attachments });
+        items.push({ kind: "user", seq, text: userWords(e.kind.value.text, e.kind.value.attachments.length), at, from: e.kind.value.from, fromName: e.kind.value.fromName, attachments: e.kind.value.attachments, forwarded: e.kind.value.forwarded });
         break;
       case "agentMessage":
         items.push({ kind: "agent", seq, text: e.kind.value.text, at });

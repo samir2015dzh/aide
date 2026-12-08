@@ -17,20 +17,35 @@ export function useUpdate(): UpdateInfo | undefined {
   return info;
 }
 
-/** Quiet, version-scoped reminder above the account; opening it never restarts. */
+/** Quiet, version-scoped reminder above the account; downloading happens silently in the background and never interrupts active sessions (#263). */
 export function UpdateReminder() {
   const { t } = useTranslation("updates");
   const info = useUpdate();
   const now = useNow(60_000).getTime();
   const u = info?.update;
-  if (!info || !u || (u.state !== "ready" && u.state !== "available")) return null;
-  if (info.snoozedVersion === u.version && info.snoozedUntil > now) return null;
+  if (!info || !u || (u.state !== "ready" && u.state !== "available" && u.state !== "downloading")) return null;
+  if (u.state !== "downloading" && info.snoozedVersion === u.version && info.snoozedUntil > now) return null;
+  if (u.state === "downloading") {
+    return (
+      <button className="update-reminder downloading" onClick={() => window.aide?.openUpdates()}>
+        <span className="mini-spin" aria-hidden="true" />
+        <span><b>{t("downloading", { version: u.version })}</b><small>{t("background")}</small></span>
+      </button>
+    );
+  }
   return (
-    <button className="update-reminder" onClick={() => window.aide?.openUpdates()}>
-      <Icon name="arrowD" />
-      <span><b>{t(u.state === "ready" ? "ready" : "available")}</b><small>{t("version", { version: u.version })}</small></span>
-      <Icon name="chevR" />
-    </button>
+    <div className="update-reminder-row">
+      <button className="update-reminder" onClick={() => window.aide?.openUpdates()}>
+        <Icon name="arrowD" />
+        <span><b>{t(u.state === "ready" ? "ready" : "available")}</b><small>{t("version", { version: u.version })}</small></span>
+        <Icon name="chevR" />
+      </button>
+      {u.state === "ready" && (
+        <button className="btn sm primary update-install-now" onClick={() => window.aide?.installUpdate()}>
+          {t("restart")}
+        </button>
+      )}
+    </div>
   );
 }
 

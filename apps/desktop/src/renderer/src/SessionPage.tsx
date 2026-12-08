@@ -16,6 +16,15 @@ import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
+import {
+  ForwardDialog,
+  HandoffDialog,
+  MiniAssistantPopover,
+  QuotaBadge,
+  restartSessionEngine,
+  ScheduleMessageDialog,
+  SessionTodosDrawer,
+} from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
 import "./session/markdown/markdown.css";
 import "./session/session.css";
@@ -35,11 +44,18 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
   const [changesOf, setChangesOf] = useState("");
   const [statsOf, setStatsOf] = useState("");
+  const [todosOf, setTodosOf] = useState("");
+  const [showForward, setShowForward] = useState(false);
+  const [showHandoff, setShowHandoff] = useState(false);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const dmainRef = useRef<HTMLDivElement>(null);
   // The file a deliverable's tag asked the changes to show (工单 #248).
   const [focus, setFocus] = useState<ChangesFocus>();
   const openInChanges = useCallback(
     (path: string) => {
       setStatsOf("");
+      setTodosOf("");
       setChangesOf(s.sessionId);
       setFocus((f) => ({ path, n: (f?.n ?? 0) + 1 }));
     },
@@ -47,9 +63,19 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   );
   const changes = changesOf === s.sessionId;
   const showStats = statsOf === s.sessionId;
+  const showTodos = todosOf === s.sessionId;
   const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
   useMarkSeen(s);
+  const onRestart = async () => {
+    if (restarting) return;
+    setRestarting(true);
+    try {
+      await restartSessionEngine(st, s);
+    } finally {
+      setRestarting(false);
+    }
+  };
   return (
     <>
       <div className="ctool drag">
@@ -65,6 +91,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             {s.projectId ? ` · ${s.projectId}` : ""}
           </span>
           <MachineTag machineId={s.machineId} />
+          <QuotaBadge s={s} />
         </div>
         {s.agent === "antigravity" && (
           <button
@@ -74,6 +101,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             aria-pressed={showStats}
             onClick={() => {
               setChangesOf("");
+              setTodosOf("");
               setStatsOf(showStats ? "" : s.sessionId);
             }}
           >
@@ -87,6 +115,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           aria-pressed={changes}
           onClick={() => {
             setStatsOf("");
+            setTodosOf("");
             setFocus(undefined);
             setChangesOf(changes ? "" : s.sessionId);
           }}
@@ -94,6 +123,52 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           <Icon name="diff" />
           {t("page.changes")}
           {files > 0 && <span className="chg-tb-n">{files}</span>}
+        </button>
+        <button
+          className={`tb ${showTodos ? "on" : ""}`}
+          title={t("extras.todosTitle")}
+          aria-label={t("extras.todosTitle")}
+          aria-pressed={showTodos}
+          onClick={() => {
+            setChangesOf("");
+            setStatsOf("");
+            setTodosOf(showTodos ? "" : s.sessionId);
+          }}
+        >
+          <Icon name="checklist" />
+        </button>
+        <button
+          className="tb"
+          disabled={restarting}
+          title={t("extras.restartTitle")}
+          aria-label={t("extras.restartTitle")}
+          onClick={() => void onRestart()}
+        >
+          <Icon name="retry" />
+        </button>
+        <button
+          className="tb"
+          title={t("extras.forwardTitle")}
+          aria-label={t("extras.forwardTitle")}
+          onClick={() => setShowForward(true)}
+        >
+          <Icon name="reply" />
+        </button>
+        <button
+          className="tb"
+          title={t("extras.handoffTitle")}
+          aria-label={t("extras.handoffTitle")}
+          onClick={() => setShowHandoff(true)}
+        >
+          <Icon name="branch" />
+        </button>
+        <button
+          className="tb"
+          title={t("extras.scheduleTitle")}
+          aria-label={t("extras.scheduleTitle")}
+          onClick={() => setShowSchedule(true)}
+        >
+          <Icon name="clock" />
         </button>
         {/* Continue On (工单 #250): the machines it can go on on, in a menu under the button. */}
         {continuable(st, s) && (
@@ -134,16 +209,21 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         </button>}
       </div>
       <div className={`dwrap ${info && card === "docked" ? "dock" : ""}`}>
-        <div className="dmain">
+        <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
             <Chat key={s.sessionId} s={s} events={events} draft={draft} />
           </OpenInChanges.Provider>
+          <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}
           {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
+          {showTodos && <SessionTodosDrawer key={s.sessionId} s={s} onClose={() => setTodosOf("")} />}
         </div>
         {info && <SessionList s={s} />}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
+      {showForward && <ForwardDialog s={s} events={events} onClose={() => setShowForward(false)} />}
+      {showHandoff && <HandoffDialog s={s} onClose={() => setShowHandoff(false)} />}
+      {showSchedule && <ScheduleMessageDialog s={s} onClose={() => setShowSchedule(false)} />}
     </>
   );
 }

@@ -7,6 +7,7 @@ import type { Appearance, LoginItem, Preferences } from "../../../shared/bridge"
 import { languages, resolveLanguage, type LanguageChoice } from "../../../shared/i18n";
 import { useUpdate } from "../update";
 import { SRow, Switch } from "./common";
+import { QuotaAndCliSection } from "./QuotaAndCliSection";
 
 /** The preferences that are switches. */
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
@@ -79,6 +80,7 @@ export function General() {
           {pref("menuBadge", t("general.menuBadge"))}
         </div>
       </div>
+      <QuotaAndCliSection />
     </div>
   );
 }

@@ -49,7 +49,11 @@
     "worktreeHint": "git 仓库：每个任务在自己的一份副本（它的分支和 git worktree）里干活，不碰你正在改的文件，干完再合回来。",
     "inPlaceHint": "Agent 直接在这个目录里改动，就像你自己在这里运行 Claude Code；没有单独的分支和改动记录。",
     "adding": "正在添加…",
-    "add": "添加"
+    "add": "添加",
+    "browse": "浏览目录…",
+    "select": "选择",
+    "selectThis": "使用当前目录",
+    "usedByBots": "占用中：{{bots}}"
   },
   "scope": {
     "allAgents": "所有编码 Agent（包括以后安装的）",
@@ -132,7 +136,12 @@
     "reasonFailed": "对方出错了（{{status}}）：过一会儿再试",
     "reasonUnreachable": "Aide 的中继连不上这个 webhook",
     "reasonStatus": "对方回复 {{status}}，没接下这次叫醒：检查一下地址和它那边的设置",
-    "problemOther": {"url": "请检查 webhook 地址", "signing_secret": "请检查签名密钥", "authorization": "请检查密钥（Authorization）", "any": "请检查填写的内容"},
+    "problemOther": {
+      "url": "请检查 webhook 地址",
+      "signing_secret": "请检查签名密钥",
+      "authorization": "请检查密钥（Authorization）",
+      "any": "请检查填写的内容"
+    },
     "failing": "失效中",
     "approveTitle": "批准 {{name}} 的门铃",
     "approveSub": "{{agent}} 请 Aide 在有消息等它时调用下面这个端点。核对地址和密钥指纹，没问题就批准；批准后由 Aide 的中继先试叫一次，和以后有消息时走同一条路。",
@@ -251,7 +260,18 @@
     "color": "颜色",
     "presetsNote": "改机器、项目、Agent、模型、推理强度或模式后，下一条消息会新开任务；只改名字或头像会接着用原来的任务。删除联系人不会删除它的任务。",
     "delete": "删除联系人",
-    "save": "保存"
+    "save": "保存",
+    "description": "简介",
+    "descriptionPlaceholder": "说明这个预设智能体擅长什么…",
+    "rolePrompt": "角色设定 Prompt",
+    "rolePromptPlaceholder": "每次派单、拉群或编排时自动注入的角色说明…",
+    "defaultWorkspace": "默认工作区",
+    "defaultWorkspacePlaceholder": "可选默认目录或分支",
+    "skills": "绑定 Skills",
+    "mcpServers": "绑定 MCP 服务",
+    "missingSkills": "目标机器未找到以下 Skill：{{items}}",
+    "missingMcps": "目标机器未配置以下 MCP：{{items}}",
+    "pinned": "置顶到常用"
   },
   "working": "正在处理…",
   "agentScope": {

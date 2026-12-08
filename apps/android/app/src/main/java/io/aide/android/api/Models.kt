@@ -1016,6 +1016,11 @@ data class TalkToPersonaResponse(
     val archived: Boolean = false,
     /** A direct conversation's own title (工单 #202): the owner's first message in it, worked out by its host; "" before. */
     val title: String = "",
+    /** Room discussion mode extensions (#256). */
+    val defaultSpeaker: String = "",
+    val speakerOrder: List<String> = emptyList(),
+    val parentRoomId: String = "",
+    val topicTitle: String = "",
 )
 @Serializable data class RoomDelivery(val botKey: String = "", val state: String = "", val reason: String = "", val copyId: String = "", val reminded: Boolean = false, val untaken: Boolean = false)
 @Serializable data class RoomMessage(
@@ -1025,6 +1030,10 @@ data class TalkToPersonaResponse(
     val toName: String = "", val subject: String = "", val lightChat: Boolean = false,
     /** A shadow letter's sender's own word of when it sent it (工单 #163); at is the post office's. */
     val claimedAt: String = "",
+    /** Blind independent review flags (#256). */
+    val hiddenBlind: Boolean = false,
+    val blindRoundId: String = "",
+    val blindSummary: Boolean = false,
 )
 @Serializable data class OpenDirectRoomRequest(val clientId: String)
 @Serializable data class OpenDirectRoomResponse(val room: Room? = null)
@@ -1034,12 +1043,31 @@ data class TalkToPersonaResponse(
 // resendOf: the owner's earlier message sent again in its place (工单 #233); a machine from before it posts the text as a new one.
 @Serializable data class PostRoomMessageRequest(val machineId: String, val roomId: String, val text: String, val idempotencyKey: String, val mentions: List<String> = emptyList(), val lightChat: Boolean = false, val resendOf: String = "")
 @Serializable data class CreateRoomMember(val botKey: String, val projectId: String = "", val name: String = "")
-@Serializable data class CreateRoomRequest(val name: String, val members: List<CreateRoomMember>, val mode: String, val maxRounds: Int)
+@Serializable data class CreateRoomRequest(
+    val name: String,
+    val members: List<CreateRoomMember>,
+    val mode: String,
+    val maxRounds: Int,
+    val defaultSpeaker: String = "",
+    val speakerOrder: List<String> = emptyList(),
+    val parentRoomId: String = "",
+    val topicTitle: String = "",
+    val hostMachineId: String = "",
+)
 // Whether the members picked for a room can be reached now, asked for real (工单 #159).
 @Serializable data class CheckRoomMembersRequest(val members: List<CreateRoomMember>)
 @Serializable data class RoomMemberCheck(val botKey: String = "", val problem: String = "", val detail: String = "", val lastSeen: String = "")
 @Serializable data class CheckRoomMembersResponse(val members: List<RoomMemberCheck> = emptyList())
-@Serializable data class RoomPatch(val roomId: String, val name: String? = null, val mode: String? = null, val maxRounds: Int? = null, val archived: Boolean? = null)
+@Serializable data class RoomPatch(
+    val roomId: String,
+    val name: String? = null,
+    val mode: String? = null,
+    val maxRounds: Int? = null,
+    val archived: Boolean? = null,
+    val defaultSpeaker: String? = null,
+    val speakerOrder: List<String> = emptyList(),
+    val setSpeakerOrder: Boolean = false,
+)
 @Serializable data class UpdateRoomRequest(val machineId: String, val room: RoomPatch)
 @Serializable data class RoomRef(val machineId: String, val roomId: String)
 @Serializable data class RoomMessageRef(val machineId: String, val roomId: String, val messageId: String)
@@ -1223,4 +1251,63 @@ data class TalkToPersonaResponse(
 @Serializable data class SearchAntigravitySessionsResponse(
     val hits: List<AntigravitySearchHitEntry> = emptyList(),
     val unreachable: List<DSHUnreachable> = emptyList(),
+)
+
+// Batch #255 / #258 / #263 models.
+@Serializable data class GetDiffRequest(
+    val sessionId: String,
+    val turn: Int = 0,
+    @Serializable(with = Int64::class) val offset: Long = 0,
+)
+
+@Serializable data class GetDiffResponse(
+    val diff: String = "",
+    val stat: DiffStat? = null,
+    val truncated: Boolean = false,
+    @Serializable(with = Int64::class) val nextOffset: Long = 0,
+    val available: Boolean = true,
+)
+
+@Serializable data class SessionCheckpoint(
+    val turn: Int = 0,
+    val prompt: String = "",
+    val commit: String = "",
+    val stat: DiffStat? = null,
+    val at: String = "",
+)
+
+@Serializable data class ListSessionCheckpointsResponse(
+    val checkpoints: List<SessionCheckpoint> = emptyList(),
+)
+
+@Serializable data class RestartSessionResponse(
+    val session: Session? = null,
+    val previousPid: Int = 0,
+    val newPid: Int = 0,
+)
+
+@Serializable data class ForwardedInfo(
+    val sourceSessionId: String = "",
+    val sourceSessionTitle: String = "",
+    val sourceMachineId: String = "",
+    val sourceMachineName: String = "",
+    @Serializable(with = Int64::class) val sourceEventSeq: Long = 0,
+    val sourceAuthor: String = "",
+    val expectReply: Boolean = false,
+)
+
+@Serializable data class ForwardSessionMessageRequest(
+    val sourceSessionId: String,
+    @Serializable(with = Int64::class) val sourceEventSeq: Long = 0,
+    val text: String = "",
+    val targetSessionId: String,
+    val expectReply: Boolean = true,
+    val includeAttachments: Boolean = true,
+    val note: String = "",
+)
+
+@Serializable data class ForwardSessionMessageResponse(
+    val targetSession: Session? = null,
+    val forwardedText: String = "",
+    val attachmentCount: Int = 0,
 )

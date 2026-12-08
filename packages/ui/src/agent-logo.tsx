@@ -7,10 +7,17 @@ export function AgentLogo({ agent, size = 16 }: { agent: string; size?: number }
   if (picture) return <img src={picture} width={size} height={size} alt="" aria-hidden="true" style={{ flex: "none", display: "block" }} />;
   const logo = agentLogos[agent];
   if (!logo) {
+    const tint: Record<string, string> = {
+      pi: "#4F46E5",
+      omp: "#7C3AED",
+      zcode: "#0F766E",
+      qodercn: "#2563EB",
+      mcode: "#E11D48",
+    };
     return (
       <span
         aria-hidden="true"
-        style={{ width: size, height: size, borderRadius: size * 0.25, background: "#8E8E93", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}
+        style={{ width: size, height: size, borderRadius: size * 0.25, background: tint[agent] ?? "#8E8E93", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none" }}
       >
         <BotGlyph size={Math.round(size * 0.74)} />
       </span>

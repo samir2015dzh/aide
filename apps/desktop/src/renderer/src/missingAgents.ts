@@ -25,8 +25,13 @@ export const missingAgents: Record<string, MissingAgent> = {
   kimi: { command: "kimi", site: "https://moonshotai.github.io/kimi-cli/", registryId: "kimi" },
   kiro: { command: "kiro-cli", app: "Kiro", site: "https://kiro.dev/docs/cli/acp/", registryId: "kiro" },
   qoder: { command: "qodercli", app: "Qoder", site: "https://qoder.com", registryId: "qoder" },
+  qodercn: { command: "qoderclicn", app: "Qoder", site: "https://qoder.com", registryId: "qodercn" },
   codebuddy: { command: "codebuddy", site: "https://www.codebuddy.cn/cli/", registryId: "codebuddy-code" },
   grok: { command: "grok", site: "https://x.ai/cli", registryId: "grok-build" },
+  pi: { command: "pi", site: "https://github.com/badlogic/pi-mono", registryId: "pi" },
+  omp: { command: "omp", site: "https://github.com/can1357/oh-my-pi", registryId: "omp" },
+  zcode: { command: "zcode", app: "ZCode", site: "https://zcode.dev", registryId: "zcode" },
+  mcode: { command: "mcode", site: "https://platform.minimaxi.com", registryId: "mcode" },
 };
 
 /** What clicking a not-installed agent does: open its Connect guide line (one of guideLines), or say in place what to do. */

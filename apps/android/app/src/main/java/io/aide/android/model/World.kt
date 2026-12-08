@@ -224,10 +224,21 @@ fun agentTitle(id: String): String = when (id) {
     "gemini" -> "Gemini CLI"
     // DSH is the tool; DeepSeek is the account in it (工单 #53), said on its own line, never as the agent's name.
     "deepseek" -> "DSH"
-    "cursor" -> "Cursor"
+    "antigravity" -> "Antigravity"
+    "codebuddy" -> "CodeBuddy"
+    "cursor" -> "Cursor CLI"
     "copilot" -> "Copilot"
     "opencode" -> "OpenCode"
     "qwen" -> "Qwen Code"
-    "kimi" -> "Kimi"
+    "kimi" -> "Kimi Code"
+    "kiro" -> "Kiro CLI"
+    "qoder" -> "Qoder"
+    "qodercn" -> "Qoder CN"
+    "pi" -> "Pi"
+    "omp" -> "oh-my-pi"
+    "zcode" -> "ZCode"
+    "mcode" -> "MiniMax Code"
+    "goose" -> "Goose"
+    "auggie" -> "Auggie"
     else -> id.replaceFirstChar { it.uppercase() }
 }

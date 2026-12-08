@@ -190,4 +190,35 @@ describe("ACP auto-allow trace, rescued sessions, and cache warmups (#210, #211,
     expect(autoAllowTrace({ decision: "deny", reason: "auto-allow:read" })).toBeUndefined();
     expect(items[2].kind === "cacheWarmup" && items[2].warmup.hit).toBe(true);
   });
+
+  test("preserves forwarded source attribution on userMessage (#263)", () => {
+    const items = transcript(
+      [
+        ev(1, {
+          case: "userMessage",
+          value: {
+            text: "Please inspect this log",
+            attachments: [],
+            from: "owner",
+            fromName: "",
+            forwarded: {
+              sourceSessionId: "s_src",
+              sourceSessionTitle: "Backend API",
+              sourceMachineId: "m_1",
+              sourceMachineName: "vps-1",
+              expectReply: true,
+            },
+          },
+        }),
+      ],
+      false,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("user");
+    if (items[0].kind === "user") {
+      expect(items[0].forwarded?.sourceMachineName).toBe("vps-1");
+      expect(items[0].forwarded?.sourceSessionTitle).toBe("Backend API");
+      expect(items[0].forwarded?.expectReply).toBe(true);
+    }
+  });
 });

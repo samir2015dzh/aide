@@ -137,5 +137,18 @@
     "safetyTitle": "安全守护升级预警 · {{title}}",
     "stopNow": "立即停止",
     "stopped": "已停止「{{title}}」"
+  },
+  "board": {
+    "title": "全局状态看板",
+    "subtitle": "按机器分组，一眼查看工作中、已完成未读与空闲会话。",
+    "expandMain": "展开主视图",
+    "collapseMain": "收起",
+    "empty": "当前没有活跃会话。",
+    "todosTitle": "智能体待办",
+    "lane": {
+      "working": "工作中",
+      "doneUnread": "已完成未读",
+      "idle": "空闲"
+    }
   }
 }
