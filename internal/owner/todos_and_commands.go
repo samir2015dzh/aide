@@ -23,8 +23,8 @@ import (
 )
 
 const (
-	kChatCommands  = "chat_commands_v1"
-	maxPinnedCmds  = 3
+	kChatCommands = "chat_commands_v1"
+	maxPinnedCmds = 3
 )
 
 // ListAgentTodos aggregates follow-up todos across all online machines (or a specific
@@ -172,8 +172,12 @@ func (o *Owner) RunMiniAssistant(ctx context.Context, req *localv1.RunMiniAssist
 		ContextExcerpt: req.GetContextExcerpt(),
 	}
 	return onDSHMachine(ctx, o, mid,
-		func(l *machine.Local) (*machinev1.RunMiniAssistantResponse, error) { return l.RunMiniAssistant(ctx, ask) },
-		func(n *peer.Machine) (*machinev1.RunMiniAssistantResponse, error) { return n.Admin.RunMiniAssistant(ctx, ask) })
+		func(l *machine.Local) (*machinev1.RunMiniAssistantResponse, error) {
+			return l.RunMiniAssistant(ctx, ask)
+		},
+		func(n *peer.Machine) (*machinev1.RunMiniAssistantResponse, error) {
+			return n.Admin.RunMiniAssistant(ctx, ask)
+		})
 }
 
 // Chat Commands: named prompt presets searchable in the composer, with up to 3 pinned (工单 #268).

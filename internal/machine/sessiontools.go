@@ -498,4 +498,3 @@ func (n *Machine) toolTodosUpsert(_ context.Context, session string, req ToolReq
 	t := res.GetTodo()
 	return ToolTodo{TodoID: t.GetTodoId(), Title: t.GetTitle(), Note: t.GetNote(), Done: t.GetDone()}, nil
 }
-

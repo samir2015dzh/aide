@@ -747,4 +747,3 @@ func (l *Local) ListMachineResources() *machinev1.ListMachineResourcesResponse {
 func (l *Local) RunMiniAssistant(ctx context.Context, req *machinev1.RunMiniAssistantRequest) (*machinev1.RunMiniAssistantResponse, error) {
 	return l.n.RunMiniAssistant(ctx, req)
 }
-

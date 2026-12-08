@@ -863,6 +863,40 @@ func (w *Workspace) Remove(ctx context.Context, repo, sessionID string) error {
 	return os.RemoveAll(safeAdmin)
 }
 
+// CleanupStale removes a leftover worktree or branch from an interrupted
+// Create whose result was never persisted (before any turn ran).
+func (w *Workspace) CleanupStale(ctx context.Context, repo, sessionID string) {
+	branch := sessionBranchPrefix + sessionID
+	hasWT := w.Exists(sessionID)
+	var adminPath string
+	hasAdmin := false
+	if !w.none {
+		if common := plainGitDir(repo); common != "" {
+			adminPath = filepath.Join(common, "worktrees", sessionID)
+			if _, err := os.Stat(adminPath); err == nil {
+				hasAdmin = true
+			}
+		}
+	}
+	hasBranch := !w.none && readRef(repo, "refs/heads/"+branch) != ""
+	if !hasWT && !hasAdmin && !hasBranch {
+		return
+	}
+	if hasWT {
+		_ = w.Remove(ctx, repo, sessionID)
+		_ = os.RemoveAll(w.Path(sessionID))
+	}
+	if hasAdmin {
+		_ = os.RemoveAll(adminPath)
+	}
+	if !w.none {
+		w.Prune(ctx, repo)
+		if _, err := resolveRef(ctx, repo, "refs/heads/"+branch); err == nil {
+			_, _ = git(ctx, repo, "branch", "-D", branch)
+		}
+	}
+}
+
 // Unsaved lists what the session's worktree holds that its last snapshot
 // does not: the paths a snapshot would commit now (tracked and untracked
 // files, not ignored ones: what Snapshot takes and Reset puts back), and

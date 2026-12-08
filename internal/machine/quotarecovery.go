@@ -177,10 +177,10 @@ func inferredWindowDuration(key string) time.Duration {
 // multi-account auto-switch is STRICTLY OFF by default (owner ruling 2026-12-08, 工单 #265).
 func DefaultQuotaRecoveryPolicy(agent string) *machinev1.QuotaRecoveryPolicy {
 	return &machinev1.QuotaRecoveryPolicy{
-		Agent:              agent,
-		AutoResumeOnReset:  false,
+		Agent:               agent,
+		AutoResumeOnReset:   false,
 		AutoHandoffFallback: false,
-		AutoSwitchAccount:  false,
+		AutoSwitchAccount:   false,
 	}
 }
 

@@ -228,3 +228,50 @@ func TestS02MessageJoiningARetryResendableAfterRestart(t *testing.T) {
 		t.Fatalf("said %q, notice %v", said, notice)
 	}
 }
+
+// If aided stops or crashes after Workspace.Create creates the worktree and
+// branch on disk but before l.row.Branch is persisted to SQLite, Recover must
+// clean the stale unrecorded worktree/branch and start cleanly instead of
+// failing with "file exists" (工单 #253).
+func TestS02RecoverCleansStaleUnrecordedWorktree(t *testing.T) {
+	dir := t.TempDir()
+	repo := testRepo(t)
+	n := openAt(t, dir, DefaultLimits(), &startTrouble{})
+	n.sessions.memoryLow = func() (bool, string) { return true, "test" } // hold queued so branch stays empty
+	if err := n.st.PutProject(Project{ID: "demo", Path: repo, DefaultBaseRef: "HEAD"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	sess, err := n.sessions.Start(ctx, testClient, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "fake", Prompt: "say ok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sess.SessionId
+	waitFor(t, "queued", func() bool { return statusOf(t, n, id) == sessionv1.SessionStatus_SESSION_STATUS_QUEUED })
+	// Simulate an interrupted PREPARING start: worktree + branch exist on disk
+	// while SQLite still has Branch == "" and Worktree == "".
+	if _, _, err := n.sessions.ws.Create(ctx, repo, "HEAD", id); err != nil {
+		t.Fatal(err)
+	}
+	n.Close()
+
+	n = openAt(t, dir, DefaultLimits(), &startTrouble{})
+	defer n.Close()
+	if err := n.sessions.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	waitFor(t, "turn after stale worktree cleanup", func() bool {
+		said = nil
+		_ = n.sessions.Stream(ctx, testClient, &sessionv1.StreamEventsRequest{SessionId: id}, func(e *sessionv1.SessionEvent) error {
+			if m := e.GetAgentMessage(); m != nil {
+				said = append(said, m.Text)
+			}
+			return nil
+		})
+		return statusOf(t, n, id) == idle && len(said) > 0
+	})
+	if got := strings.Join(said, ","); got != "ok" {
+		t.Fatalf("agent said %q, want ok", got)
+	}
+}

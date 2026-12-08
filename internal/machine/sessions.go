@@ -217,6 +217,10 @@ type Sessions struct {
 	discoverResources func(projectPath string) ([]discoveredSkill, []discoveredMCP)
 	// onQuotaFailure triggers automatic quota recovery when configured (工单 #265).
 	onQuotaFailure func(sessionID, agent string)
+	// closing stops in-flight prepare() goroutines on shutdown and waits for
+	// them to exit before closing the store so restarts cannot race worktrees.
+	closing atomic.Bool
+	prepWG  sync.WaitGroup
 }
 
 // agentBusy: a session of agent runs a turn, starts, or warms its prompt
@@ -2781,9 +2785,15 @@ func (s *Sessions) dispatch() {
 	if s.holdForMemory(queued) {
 		return
 	}
+	if s.closing.Load() {
+		return
+	}
 	// Out of power saving before anything starts (internal/resident).
 	resident.Wake("a session starts")
 	for _, l := range queued {
+		if s.closing.Load() {
+			return
+		}
 		if limited && running >= s.limits.MaxConcurrent {
 			return
 		}
@@ -2800,7 +2810,11 @@ func (s *Sessions) dispatch() {
 		l.mu.Unlock()
 		s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, "")
 		running++
-		go s.prepare(l)
+		s.prepWG.Add(1)
+		go func(l *live) {
+			defer s.prepWG.Done()
+			s.prepare(l)
+		}(l)
 	}
 }
 
@@ -2853,6 +2867,11 @@ func (s *Sessions) prepare(l *live) {
 	// the agent is up: the agent's session keeps it.
 	ctx, cancel := context.WithCancelCause(context.Background())
 	l.mu.Lock()
+	if s.closing.Load() {
+		l.mu.Unlock()
+		cancel(nil)
+		return
+	}
 	l.prepCancel, l.prepStarted = cancel, time.Now()
 	id, projectID, prompt, resume, restarting := l.row.ID, l.row.ProjectID, l.pending, l.resume, l.restarting
 	needWorktree := l.row.Worktree == "" || !s.ws.Exists(id)
@@ -2864,6 +2883,10 @@ func (s *Sessions) prepare(l *live) {
 		cancel(nil)
 		l.mu.Lock()
 		l.prepCancel = nil
+		if s.closing.Load() {
+			l.mu.Unlock()
+			return
+		}
 		stop := l.stop
 		l.stop = nil
 		var dropped []message
@@ -2885,6 +2908,13 @@ func (s *Sessions) prepare(l *live) {
 		s.interruptStart(l, f)
 	}
 	fail := func(err error) {
+		if s.closing.Load() {
+			cancel(nil)
+			l.mu.Lock()
+			l.prepCancel = nil
+			l.mu.Unlock()
+			return
+		}
 		if c := context.Cause(ctx); c != nil {
 			err = c // why it was stopped
 		}
@@ -2927,6 +2957,9 @@ func (s *Sessions) prepare(l *live) {
 			// turns. Restore that work without changing the session's base.
 			err = s.ws.Restore(ctx, proj.Path, id)
 		} else if err = s.fetchRepo(ctx, l, proj.Path); err == nil {
+			// An earlier PREPARING start interrupted before Branch was persisted
+			// may have left an unrecorded worktree/branch behind; clean it first.
+			s.ws.CleanupStale(ctx, proj.Path, id)
 			base, branch, err = s.ws.Create(ctx, proj.Path, baseRef, id)
 			if errors.As(err, new(*baseRefError)) {
 				// Missing here may only mean not fetched yet (a tag CI pushed, a
@@ -3098,6 +3131,11 @@ func (s *Sessions) prepare(l *live) {
 	pgStart := provider.ProcStart(ps.Pgid())
 	l.mu.Lock()
 	l.prepCancel = nil
+	if s.closing.Load() {
+		l.mu.Unlock()
+		ps.Close()
+		return
+	}
 	if f := l.stop; f != nil { // interrupted while preparing
 		l.stop = nil
 		var dropped []message
@@ -4419,6 +4457,9 @@ func (s *Sessions) closeProcesses() {
 	if s == nil {
 		return
 	}
+	s.dispatchMu.Lock()
+	s.closing.Store(true)
+	s.dispatchMu.Unlock()
 	s.mu.Lock()
 	ls := make([]*live, 0, len(s.live))
 	for _, l := range s.live {
@@ -4453,6 +4494,7 @@ func (s *Sessions) closeProcesses() {
 		}
 	}
 	wg.Wait()
+	s.prepWG.Wait()
 	// Stored forgotten before the store closes: the next start kills
 	// nothing by the numbers of these ended agents (工单 #239 S-01).
 	for _, l := range stopped {

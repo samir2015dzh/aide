@@ -855,4 +855,3 @@ func (s *adminService) RunMiniAssistant(ctx context.Context, req *machinev1.RunM
 	}
 	return s.n.RunMiniAssistant(ctx, req)
 }
-

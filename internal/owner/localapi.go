@@ -1687,4 +1687,3 @@ func (l *localService) SaveChatCommand(_ context.Context, req *localv1.SaveChatC
 func (l *localService) DeleteChatCommand(_ context.Context, req *localv1.DeleteChatCommandRequest) (*localv1.DeleteChatCommandResponse, error) {
 	return &localv1.DeleteChatCommandResponse{}, l.o().DeleteChatCommand(req.CommandId)
 }
-

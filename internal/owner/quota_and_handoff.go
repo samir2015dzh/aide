@@ -406,7 +406,9 @@ func (o *Owner) ListCLISessions(ctx context.Context, req *localv1.ListCLISession
 		}
 		res, err := onDSHMachine(ctx, o, m.MachineId,
 			func(l *machine.Local) (*machinev1.ListCLISessionsResponse, error) { return l.ListCLISessions(ask) },
-			func(n *peer.Machine) (*machinev1.ListCLISessionsResponse, error) { return n.Admin.ListCLISessions(ctx, ask) })
+			func(n *peer.Machine) (*machinev1.ListCLISessionsResponse, error) {
+				return n.Admin.ListCLISessions(ctx, ask)
+			})
 		if err != nil {
 			return &localv1.ListCLISessionsResponse{
 				Unreachable: []*localv1.Unreachable{{MachineId: m.MachineId, MachineName: m.MachineName, Error: err.Error()}},
@@ -436,7 +438,9 @@ func (o *Owner) ListCLISessions(ctx context.Context, req *localv1.ListCLISession
 			defer wg.Done()
 			res, err := onDSHMachine(ctx, o, m.MachineId,
 				func(l *machine.Local) (*machinev1.ListCLISessionsResponse, error) { return l.ListCLISessions(ask) },
-				func(n *peer.Machine) (*machinev1.ListCLISessionsResponse, error) { return n.Admin.ListCLISessions(ctx, ask) })
+				func(n *peer.Machine) (*machinev1.ListCLISessionsResponse, error) {
+					return n.Admin.ListCLISessions(ctx, ask)
+				})
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -468,8 +472,12 @@ func (o *Owner) ImportCLISession(ctx context.Context, req *localv1.ImportCLISess
 		IdempotencyKey: req.IdempotencyKey,
 	}
 	res, err := onDSHMachine(ctx, o, req.MachineId,
-		func(l *machine.Local) (*machinev1.ImportCLISessionResponse, error) { return l.ImportCLISession(ctx, ask) },
-		func(n *peer.Machine) (*machinev1.ImportCLISessionResponse, error) { return n.Admin.ImportCLISession(ctx, ask) })
+		func(l *machine.Local) (*machinev1.ImportCLISessionResponse, error) {
+			return l.ImportCLISession(ctx, ask)
+		},
+		func(n *peer.Machine) (*machinev1.ImportCLISessionResponse, error) {
+			return n.Admin.ImportCLISession(ctx, ask)
+		})
 	if err != nil {
 		return nil, err
 	}

@@ -124,8 +124,10 @@ done
 
 type noRestartProvider struct{ fake.Provider }
 
-func (noRestartProvider) Name() string               { return "norestart" }
-func (noRestartProvider) CanRestart() (bool, string) { return false, "norestart does not support restart" }
+func (noRestartProvider) Name() string { return "norestart" }
+func (noRestartProvider) CanRestart() (bool, string) {
+	return false, "norestart does not support restart"
+}
 
 // TestRoomDiscussionModesAndTopics (工单 #256):
 // Verifies all 5 discussion modes (normal, designated, parallel, roundtable w/ pause/resume,
