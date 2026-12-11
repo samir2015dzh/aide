@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dispatchers, doingOf, rankOf, taskRows } from "./tasks.ts";
+import { doingOf, rankOf, taskRows } from "./tasks.ts";
 
 // session.proto's values (no TypeScript enums under node --test).
 const IDLE = 4,
@@ -64,10 +64,6 @@ test("taskRows: the work agents gave out, needing a look first, then at work, th
   );
   assert.equal(rows[1].dispatcher, "Grok Bot");
   assert.deepEqual(rows[4].doing, { kind: "tool", text: "Bash" });
-  assert.deepEqual(dispatchers(rows), [
-    { id: "c_muse", name: "Muse", count: 5 },
-    { id: "c_grok", name: "Grok Bot", count: 1 },
-  ]);
 });
 
 test("taskRows: an agent no longer listed is named by its id", () => {

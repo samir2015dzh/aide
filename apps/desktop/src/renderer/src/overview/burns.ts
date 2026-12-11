@@ -17,7 +17,7 @@ export type BurnRow = SilentBurnEntry & {
 type Held = { entry: SilentBurnEntry; state: "stopping" | "stopped"; note: string; until: number };
 
 /**
- * The silent burn alerts as every screen shows them (the task feed, Needs You, usage), each in words (core
+ * The silent burn alerts as every screen shows them (Needs You, usage), each in words (core
  * silentBurnText), with 立即停止: while it runs the row says so, and once it took the row stays a moment saying what
  * became of it (the turn interrupted, or the agent process let go) though the machine has dropped the alert.
  */

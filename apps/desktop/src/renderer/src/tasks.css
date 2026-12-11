@@ -1,5 +1,4 @@
-/* The tasks page (TasksPage.tsx): rows as the held messages', each one button to its session. */
-.tasks-who { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+/* A task on a bot's task board (TaskItem.tsx): rows as the held messages', each one button to its session. */
 .task-row { padding: 0; }
 /* A row of the grouped list: the title in the label colour (a row, not a link), its facts secondary under it. */
 .link.task-open { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; text-align: start; color: var(--l1); text-decoration: none; border-radius: inherit; }
@@ -13,12 +12,3 @@
 .task-state { flex: none; font-size: 12px; white-space: nowrap; }
 .task-state.warn { color: var(--orange-t); font-weight: 600; }
 .task-state.busy { color: var(--accent-t); font-weight: 600; }
-.tasks-burns { margin: 8px 0 14px; }
-.task-burn-row { background: color-mix(in srgb, var(--orange-bg) 55%, var(--win2)); }
-.task-burn-row.stopped { background: color-mix(in srgb, var(--green) 10%, var(--win2)); }
-.task-burn-row .task-burn-evidence { color: var(--l2); font-size: 12px; }
-.task-burn-row .task-burn-turns { color: var(--l3); font-size: 12px; }
-.tasks-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.tasks-sum .dsh-note { margin: 0; }
-.bulk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-

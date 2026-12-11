@@ -132,13 +132,9 @@ type Owner struct {
 	// claudeSeen: the same for the Claude desktop app's sessions.
 	claudeSeen map[string]claudeSeen
 
-	// Feature coordination locks & active workflow run cancel handles (#257/#260/#261/#268).
-	botDirMu  sync.Mutex
-	wfMu      sync.Mutex
-	wfRuns    map[string]context.CancelFunc
-	wfWatchMu sync.Mutex
-	chMu      sync.Mutex
-	cmdMu     sync.Mutex
+	// Feature coordination locks (#257/#268).
+	botDirMu sync.Mutex
+	cmdMu    sync.Mutex
 }
 
 // claudeSeen is a machine's Claude sessions, and when they were read.
@@ -198,7 +194,15 @@ func openProfile(cfg Config) (*Owner, error) {
 	return o, nil
 }
 
+// retiredKeys are what 团队协作画布 (工单 #260) and 主控工单 (#261) kept. They went with their pages (#270 ④: never
+// really used, so no migration): a profile that still has them forgets them when it opens.
+var retiredKeys = []string{
+	"workflows_v1", "workflow_runs_v1", "workflow_watch_fires_v1",
+	"chancellor_config_v1", "chancellor_goals_v1", "chancellor_tickets_v1",
+}
+
 func (o *Owner) load() error {
+	_ = o.st.del(retiredKeys...)
 	account, _ := o.st.get(kAccount)
 	o.account = string(account)
 	seen, _ := o.st.get(kSeenOnline)
@@ -281,7 +285,6 @@ func (o *Owner) Run(ctx context.Context) {
 	}
 	go o.namePending(ctx)
 	go o.settleContinues(ctx)
-	go o.watchWorkflowsLoop(ctx)
 	o.stayConnected(ctx)
 	o.mu.Lock()
 	o.stopped = true

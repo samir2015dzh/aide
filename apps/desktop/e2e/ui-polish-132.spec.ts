@@ -12,7 +12,7 @@ import { ids, titles } from "../perf/world";
 import { launch, navTo, sessionList, snap } from "./app";
 
 // 工单 #132（含补充 P28）+ 工单 #134（含补充一/二）+ 工单 #135（P03/P04/P08/P02/P17/P25/P33）+ 工单 #138（P14/P15）+ Fluent 2 视觉与动效回归：
-// 1. #134 侧栏展开/收起图标位置守恒（切换钮/概览/任务动态/搜索/账号）、左上角菜单不重复、概览/任务动态无空顶栏、会话页顶栏带 agent 上下文且按钮贴齐右缘；
+// 1. #134 侧栏展开/收起图标位置守恒（切换钮/概览/搜索/账号）、左上角菜单不重复、概览无空顶栏、会话页顶栏带 agent 上下文且按钮贴齐右缘；
 // 2. #135 状态口径统一（P03/P04/P08/P02/P17/P25/P33）：已完成对话不报「正在聊」且绿点、归档对话顶条/卡片口径一致、离线设备显示「工作机器 · 离线」、收起态三态点色分离、DSH 未确认统一口径、全部对话计数透明、失败消息视觉隔离；
 // 3. #132 会话页与个人 agent 主页（Muse）统一居中阅读列、无边框 Markdown 回复流、真实 700 加粗、行内代码、代码块、GFM 表格与时间戳；
 // 4. #138 执行记录摘要层（多行 PowerShell 折叠与查看详情、退出码并入摘要行）与连接记录同源去重（不重复显示窗口发现/应用后台发现与右侧已恢复）；
@@ -260,7 +260,7 @@ test.afterAll(async () => {
 
 test("工单 #134: 侧栏两态图标位置守恒、左上角不重复、清掉死空间顶栏与会话顶栏上下文", async () => {
   await expect(page.locator(".ov-tile").first()).toBeVisible({ timeout: 15_000 });
-  // 1. 概览页与任务动态页不许出现空 .ctool 死空间行（#134 补充二）
+  // 1. 概览页不许出现空 .ctool 死空间行（#134 补充二；任务动态页已随工单 #270 下线）
   await expect(page.locator(".content .ctool")).toHaveCount(0);
 
   // 侧栏只剩显示与隐藏两态（工单 #141 取代 #134 的窄栏口径）：切换钮与搜索框在两态下位置守恒（#134 正文）
@@ -287,12 +287,6 @@ test("工单 #134: 侧栏两态图标位置守恒、左上角不重复、清掉�
   await page.getByRole("button", { name: "显示边栏" }).click();
   await expect(page.getByRole("complementary", { name: "边栏" })).toBeVisible();
   await expect.poll(async () => Math.round((await page.locator(".side").boundingBox())!.width)).toBe(280);
-
-  // 4. 任务动态页也不许有空 .ctool
-  await navTo(page, /^任务动态/);
-  await expect(page.getByRole("heading", { name: "任务动态" })).toBeVisible();
-  await expect(page.locator(".content .ctool")).toHaveCount(0);
-  await navTo(page, /^概览/);
 });
 
 test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码、表格渲染与顶栏上下文（浅/深双色）", async () => {

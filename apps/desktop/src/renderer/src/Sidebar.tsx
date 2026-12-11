@@ -1,5 +1,4 @@
 import { useHeldCount } from "./held/HeldMessages";
-import { useTaskLook } from "./TasksPage";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
@@ -107,7 +106,7 @@ export function Sidebar() {
     <aside className="side" aria-label={t("sidebar.label")}>
       <SideNav />
       {/*
-        The owner's sidebar is the overview and the task feed at its top (工单 #102), then bots alone (工单 #63): the
+        The owner's sidebar is the overview and Bot 通信 at its top (工单 #102, #257), then bots alone (工单 #63): the
         roster, then settings and the account at the foot. Every session, the devices and the Connect guide are in the
         account menu there; each bot's sessions are on its own page. A machine only (no roster) keeps its own sessions here.
       */}
@@ -244,24 +243,19 @@ export function Sessions({ now }: { now: Date }) {
 }
 
 /**
- * The pages opened every day, first in the sidebar (工单 #102): the overview (⌘1, said on hover) and the task feed, each
- * one click from opening the app, never in a menu; what needs the owner counted beside each. A machine only has its
- * overview alone.
+ * The pages opened every day, first in the sidebar (工单 #102): the overview (⌘1, said on hover) and the Bot 通信 page,
+ * each one click from opening the app, never in a menu; what needs the owner counted beside each. A machine only has its
+ * overview alone. (任务动态, 并排看板, 团队协作 and 主控工单 went, 工单 #270.)
  */
 function SideNav() {
   const st = useStore();
   const { t } = useTranslation("common");
-  const taskLook = useTaskLook();
   const marks = overviewMarks(st, useNow(30_000));
   const items = [
     { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: marks.waits },
-    { id: "adhd" as const, icon: "expand", shortcut: "", count: 0 },
     ...(st.status?.machineOnly
       ? []
       : [
-          { id: "tasks" as const, icon: "persons", shortcut: "", count: taskLook },
-          { id: "teamwork" as const, icon: "branch", shortcut: "", count: 0 },
-          { id: "chancellor" as const, icon: "bolt", shortcut: "", count: 0 },
           { id: "botcomms" as const, icon: "mail", shortcut: "", count: 0 },
         ]),
   ];
@@ -297,7 +291,7 @@ export function AccountMenu() {
   const foot = useRef<HTMLButtonElement>(null);
   const held = useHeldCount(!!st.status && !st.reconnecting);
   // The pages that left the sidebar (工单 #63) are here, beside settings and the account (BotArk: at the foot) — but the
-  // overview and the task feed, at the sidebar's top (工单 #102). A machine only has settings and the account (null: a separator).
+  // overview, at the sidebar's top (工单 #102). A machine only has settings and the account (null: a separator).
   const items: AccountItem[] = st.status?.machineOnly
     ? [
         { id: "settings", icon: "gear", shortcut: keys("CmdOrCtrl+,") },

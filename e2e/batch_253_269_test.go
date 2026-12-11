@@ -23,8 +23,8 @@ func TestBatch253To269EndToEnd(t *testing.T) {
 	w, vpsID, _ := continueWorld(t, 0)
 	ctx := context.Background()
 
-	// Add the same repo project on vps-1 so cross-machine workflows, handoffs,
-	// chancellor tickets, and forwarding run on BOTH machines over the relay.
+	// Add the same repo project on vps-1 so cross-machine handoffs and
+	// forwarding run on BOTH machines over the relay.
 	vpsRepo := filepath.Join(w.tmp, "vps-demo")
 	if out, err := exec.Command("git", "clone", "-q", w.repo, vpsRepo).CombinedOutput(); err != nil {
 		t.Fatalf("clone for vps-1: %v %s", err, out)
@@ -170,141 +170,6 @@ func TestBatch253To269EndToEnd(t *testing.T) {
 		if !sawFwd {
 			t.Fatal("expected ForwardedInfo attribution recorded in target session")
 		}
-	})
-
-	// --- #257 & #260: Cross-machine Team Work workflow (4 sessions: broadcast + merge + review loop) ---
-	t.Run("257_260_TeamWorkCrossMachineWorkflow", func(t *testing.T) {
-		wf, err := w.app.client.SaveWorkflow(ctx, &localv1.SaveWorkflowRequest{
-			Workflow: &localv1.Workflow{
-				Name: "4-Node Cross-Machine Review Pipeline",
-				Nodes: []*localv1.WorkflowNode{
-					{NodeId: "lead", Label: "Lead", MachineId: macID, Agent: "claude", ProjectId: "demo"},
-					{NodeId: "worker_a", Label: "Worker A", MachineId: macID, Agent: "claude", ProjectId: "demo"},
-					{NodeId: "worker_b", Label: "Worker B", MachineId: vpsID, Agent: "claude", ProjectId: "demo"},
-					{NodeId: "reviewer", Label: "Reviewer", MachineId: vpsID, Agent: "claude", ProjectId: "demo"},
-				},
-				Edges: []*localv1.WorkflowEdge{
-					{EdgeId: "e_b1", FromNodeId: "lead", ToNodeId: "worker_a", Kind: localv1.WorkflowEdgeKind_WORKFLOW_EDGE_KIND_BROADCAST},
-					{EdgeId: "e_b2", FromNodeId: "lead", ToNodeId: "worker_b", Kind: localv1.WorkflowEdgeKind_WORKFLOW_EDGE_KIND_BROADCAST},
-					{EdgeId: "e_m1", FromNodeId: "worker_a", ToNodeId: "reviewer", Kind: localv1.WorkflowEdgeKind_WORKFLOW_EDGE_KIND_MERGE, MergePolicy: localv1.WorkflowMergePolicy_WORKFLOW_MERGE_POLICY_ALL},
-					{EdgeId: "e_m2", FromNodeId: "worker_b", ToNodeId: "reviewer", Kind: localv1.WorkflowEdgeKind_WORKFLOW_EDGE_KIND_MERGE, MergePolicy: localv1.WorkflowMergePolicy_WORKFLOW_MERGE_POLICY_ALL},
-					{EdgeId: "e_rev", FromNodeId: "reviewer", ToNodeId: "worker_a", Kind: localv1.WorkflowEdgeKind_WORKFLOW_EDGE_KIND_REVIEW_LOOP, MaxIterations: 1, PassKeyword: "APPROVED"},
-				},
-			},
-		})
-		if err != nil {
-			t.Fatalf("SaveWorkflow: %v", err)
-		}
-
-		// Disable lead -> worker_b and verify CheckWorkflowPermissions detects it!
-		if _, err := w.app.client.SetBotDirections(ctx, &localv1.SetBotDirectionsRequest{
-			Disable: []*identityv1.BotDirection{{
-				FromBotKey: "m:" + macID + "/claude",
-				ToBotKey:   "m:" + vpsID + "/claude",
-			}},
-		}); err != nil {
-			t.Fatalf("SetBotDirections disable: %v", err)
-		}
-		perm, err := w.app.client.CheckWorkflowPermissions(ctx, &localv1.CheckWorkflowPermissionsRequest{WorkflowId: wf.WorkflowId})
-		if err != nil || len(perm.Missing) == 0 {
-			t.Fatalf("expected CheckWorkflowPermissions to catch disabled cross-machine edge, got %+v err=%v", perm, err)
-		}
-		// Re-enable via 1-click SetBotDirections enable, then run!
-		if _, err := w.app.client.SetBotDirections(ctx, &localv1.SetBotDirectionsRequest{
-			Enable: []*identityv1.BotDirection{{
-				FromBotKey: "m:" + macID + "/claude",
-				ToBotKey:   "m:" + vpsID + "/claude",
-			}},
-		}); err != nil {
-			t.Fatalf("SetBotDirections enable: %v", err)
-		}
-
-		run, err := w.app.client.StartWorkflowRun(ctx, &localv1.StartWorkflowRunRequest{
-			WorkflowId: wf.WorkflowId,
-			Brief:      "Ship cross-machine feature",
-		})
-		if err != nil {
-			t.Fatalf("StartWorkflowRun: %v", err)
-		}
-		var finalRun *localv1.WorkflowRun
-		eventually(t, 90*time.Second, "workflow run completes", func() bool {
-			runs, err := w.app.client.ListWorkflowRuns(ctx, &localv1.ListWorkflowRunsRequest{WorkflowId: wf.WorkflowId})
-			if err != nil {
-				return false
-			}
-			for _, r := range runs.Runs {
-				if r.RunId == run.RunId {
-					finalRun = r
-					return r.State == localv1.WorkflowRunState_WORKFLOW_RUN_STATE_DONE ||
-						r.State == localv1.WorkflowRunState_WORKFLOW_RUN_STATE_FAILED
-				}
-			}
-			return false
-		})
-		if finalRun == nil || finalRun.State != localv1.WorkflowRunState_WORKFLOW_RUN_STATE_DONE {
-			t.Fatalf("expected workflow run DONE, got %+v", finalRun)
-		}
-		for _, nr := range finalRun.Nodes {
-			if nr.SessionId == "" || nr.State != localv1.WorkflowNodeState_WORKFLOW_NODE_STATE_DONE {
-				t.Fatalf("node %s did not complete cleanly: %+v", nr.NodeId, nr)
-			}
-		}
-	})
-
-	// --- #261: Chancellor dispatches 3 tickets across 2 machines with ASK approval & context injection ---
-	t.Run("261_ChancellorCrossMachineTickets", func(t *testing.T) {
-		if _, err := w.app.client.SaveChancellorConfig(ctx, &localv1.SaveChancellorConfigRequest{
-			Config: &localv1.ChancellorConfig{
-				Mode:           localv1.ChancellorMode_CHANCELLOR_MODE_ASK,
-				AllowedEngines: []string{"claude"},
-				MaxConcurrent:  2,
-			},
-		}); err != nil {
-			t.Fatal(err)
-		}
-		gRes, err := w.app.client.StartChancellorGoal(ctx, &localv1.StartChancellorGoalRequest{
-			Title: "Cross-Machine Release",
-			Brief: "Split into 3 tickets across owner-mac and vps-1",
-			InitialTickets: []*localv1.CreateChancellorTicketRequest{
-				{Title: "T1 Mac", Description: "Do part 1", AssigneeMachineId: macID, AssigneeAgent: "claude", AssigneeProjectId: "demo"},
-				{Title: "T2 VPS", Description: "Do part 2", AssigneeMachineId: vpsID, AssigneeAgent: "claude", AssigneeProjectId: "demo"},
-				{Title: "T3 Cancel", Description: "Will be cancelled", AssigneeMachineId: vpsID, AssigneeAgent: "claude", AssigneeProjectId: "demo"},
-			},
-		})
-		if err != nil || len(gRes.Tickets) != 3 {
-			t.Fatalf("StartChancellorGoal: %+v err=%v", gRes, err)
-		}
-		// Approve T1 & T2; cancel T3.
-		if _, err := w.app.client.ApproveChancellorTicket(ctx, &localv1.ApproveChancellorTicketRequest{TicketId: gRes.Tickets[0].TicketId}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.app.client.ApproveChancellorTicket(ctx, &localv1.ApproveChancellorTicketRequest{TicketId: gRes.Tickets[1].TicketId}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.app.client.UpdateChancellorTicket(ctx, &localv1.UpdateChancellorTicketRequest{TicketId: gRes.Tickets[2].TicketId, Action: "cancel"}); err != nil {
-			t.Fatal(err)
-		}
-		// Inject extra context into the goal.
-		if _, err := w.app.client.InjectChancellorContext(ctx, &localv1.InjectChancellorContextRequest{
-			GoalId:  gRes.Goal.GoalId,
-			Context: "Remember to keep backwards compatibility",
-		}); err != nil {
-			t.Fatal(err)
-		}
-		// Wait for T1 and T2 to reach PENDING_REVIEW (ASK mode).
-		eventually(t, 60*time.Second, "chancellor tickets pending review", func() bool {
-			res, err := w.app.client.ListChancellorTickets(ctx, &localv1.ListChancellorTicketsRequest{GoalId: gRes.Goal.GoalId})
-			if err != nil {
-				return false
-			}
-			pending := 0
-			for _, tk := range res.Tickets {
-				if tk.State == localv1.TicketState_TICKET_STATE_PENDING_REVIEW && tk.WorkerSessionId != "" {
-					pending++
-				}
-			}
-			return pending == 2
-		})
 	})
 
 	// --- #265, #266, #267, #268: Quota policy, cross-machine handoff, Saved Agents, Todos & Chat Commands ---

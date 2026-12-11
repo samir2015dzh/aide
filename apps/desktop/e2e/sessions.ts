@@ -9,7 +9,7 @@ export async function showSidebar(page: Page): Promise<void> {
 }
 
 /**
- * Opens a page: the overview and the task feed from the sidebar's top (工单 #102); the others (every session, the
+ * Opens a page: the overview and Bot 通信 from the sidebar's top (工单 #102); the others (every session, the
  * devices and the rest) from the account menu at the sidebar's foot (工单 #63). A hidden sidebar is shown first.
  */
 export async function navTo(page: Page, name: RegExp): Promise<void> {
