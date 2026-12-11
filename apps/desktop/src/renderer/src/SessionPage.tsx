@@ -16,15 +16,7 @@ import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
-import {
-  ForwardDialog,
-  HandoffDialog,
-  MiniAssistantPopover,
-  QuotaBadge,
-  restartSessionEngine,
-  ScheduleMessageDialog,
-  SessionTodosDrawer,
-} from "./session/SessionExtras";
+import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
 import "./session/markdown/markdown.css";
 import "./session/session.css";
@@ -44,10 +36,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // The session's changes, over its conversation while asked for (工单 #188); another session opens on its conversation.
   const [changesOf, setChangesOf] = useState("");
   const [statsOf, setStatsOf] = useState("");
+  // The session's todos, in the right column instead of its sessions (工单 #270).
   const [todosOf, setTodosOf] = useState("");
-  const [showForward, setShowForward] = useState(false);
-  const [showHandoff, setShowHandoff] = useState(false);
-  const [showSchedule, setShowSchedule] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const dmainRef = useRef<HTMLDivElement>(null);
@@ -80,6 +70,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const changes = changesOf === s.sessionId;
   const showStats = statsOf === s.sessionId;
   const showTodos = todosOf === s.sessionId;
+  // The right column: the todos when open, else the sessions to switch to; docked beside the conversation when there is room.
+  const docked = (showTodos || info) && card === "docked";
   const files = s.progress?.diffStat?.filesChanged ?? 0;
   const settingsAnim = useLeaving(settings ? true : null);
   useMarkSeen(s);
@@ -184,12 +176,15 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           title={t(info ? "page.hideInfo" : "page.showInfo", { keys: keys(ownKeys.toggleInspector) })}
           aria-label={t("page.info")}
           aria-pressed={info}
-          onClick={() => setCard(st, !info, listed)}
+          onClick={() => {
+            if (info) setTodosOf("");
+            setCard(st, !info, listed);
+          }}
         >
           <Icon name="sidebar" className="flip" />
         </button>}
       </div>
-      <div className={`dwrap ${info && card === "docked" ? "dock" : ""}`}>
+      <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
             <Chat key={s.sessionId} s={s} events={events} draft={draft} />
@@ -197,9 +192,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}
           {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
-          {showTodos && <SessionTodosDrawer key={s.sessionId} s={s} onClose={() => setTodosOf("")} />}
         </div>
-        {info && <SessionList s={s} />}
+        {showTodos ? <SessionTodos key={s.sessionId} s={s} onClose={() => setTodosOf("")} /> : info && <SessionList s={s} />}
         {moreOpen && (
           <div className="session-more-menu" role="menu" aria-label={t("inspector.more")} ref={moreRef}>
             <button
@@ -210,6 +204,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
                 setMoreOpen(false);
                 setChangesOf("");
                 setStatsOf("");
+                // Opened, the right column shows it: docked as drawn when it was not shown (工单 #270).
+                if (!showTodos && card === "hidden") setCard(st, true, listed);
                 setTodosOf(showTodos ? "" : s.sessionId);
               }}
             >
@@ -235,7 +231,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
               className="session-more-item"
               onClick={() => {
                 setMoreOpen(false);
-                setShowForward(true);
+                st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } });
               }}
             >
               <Icon name="reply" className="sm" />
@@ -247,7 +243,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
               className="session-more-item"
               onClick={() => {
                 setMoreOpen(false);
-                setShowHandoff(true);
+                st.set({ sheet: { kind: "handoff", s } });
               }}
             >
               <Icon name="branch" className="sm" />
@@ -259,7 +255,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
               className="session-more-item"
               onClick={() => {
                 setMoreOpen(false);
-                setShowSchedule(true);
+                st.set({ sheet: { kind: "schedule", s } });
               }}
             >
               <Icon name="clock" className="sm" />
@@ -269,9 +265,6 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         )}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
-      {showForward && <ForwardDialog s={s} events={events} onClose={() => setShowForward(false)} />}
-      {showHandoff && <HandoffDialog s={s} onClose={() => setShowHandoff(false)} />}
-      {showSchedule && <ScheduleMessageDialog s={s} onClose={() => setShowSchedule(false)} />}
     </>
   );
 }

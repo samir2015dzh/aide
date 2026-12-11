@@ -9,8 +9,11 @@ import type { AgentTodo, Session, SessionEvent } from "@aide/proto/session";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Check, Picker } from "../Picker";
+import { SRow, Switch } from "../settings/common";
+import { ErrorLine, useAction } from "../sheets/common";
 import { machineName } from "../Sidebar";
-import { errorText, useStore, type Store } from "../store";
+import { errorText, useStore, type Sheet, type Store } from "../store";
 
 /** Restarts the underlying coding-agent process in place without clearing session history or unsent draft (#258). */
 export async function restartSessionEngine(st: Store, s: Session): Promise<boolean> {
@@ -59,119 +62,99 @@ export function QuotaBadge({ s }: { s: Session }) {
   );
 }
 
-/** Cross-machine session message + attachment forwarding dialog (#263). */
-export function ForwardDialog({
-  s,
-  events,
-  onClose,
-}: {
-  s: Session;
-  events: SessionEvent[];
-  onClose: () => void;
-}) {
+/** The latest message of a session's conversation, its own or its agent's: what Forward sends on (#263). */
+export function latestMessage(events: SessionEvent[]): { seq: bigint; text: string } {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if ((ev.kind.case === "agentMessage" || ev.kind.case === "userMessage") && ev.kind.value.text.trim()) {
+      return { seq: ev.seq, text: ev.kind.value.text };
+    }
+  }
+  return { seq: 0n, text: "" };
+}
+
+/** Cross-machine session message + attachment forwarding, a sheet (#263, #270). */
+export function ForwardSheet({ sheet }: { sheet: Extract<Sheet, { kind: "forward" }> }) {
   const { t } = useTranslation("session");
   const st = useStore();
+  const { s } = sheet;
   const targets = useMemo(
     () => st.sessions.filter((x) => x.sessionId !== s.sessionId),
     [st.sessions, s.sessionId],
   );
-  const latestReply = useMemo(() => {
-    for (let i = events.length - 1; i >= 0; i--) {
-      const ev = events[i];
-      if (ev.kind.case === "agentMessage" && ev.kind.value.text.trim()) {
-        return { seq: ev.seq, text: ev.kind.value.text };
-      }
-      if (ev.kind.case === "userMessage" && ev.kind.value.text.trim()) {
-        return { seq: ev.seq, text: ev.kind.value.text };
-      }
-    }
-    return { seq: 0n, text: "" };
-  }, [events]);
-
   const [targetId, setTargetId] = useState(targets[0]?.sessionId ?? "");
-  const [text, setText] = useState(latestReply.text);
+  const [text, setText] = useState(sheet.text);
   const [note, setNote] = useState("");
   const [expectReply, setExpectReply] = useState(true);
   const [includeAttachments, setIncludeAttachments] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const act = useAction();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!targetId || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
+    if (!targetId || act.busy) return;
+    await act.go(async () => {
       const res = await local.forwardSessionMessage({
         sourceSessionId: s.sessionId,
-        sourceEventSeq: latestReply.seq,
-        text: text.trim() === latestReply.text.trim() ? "" : text.trim(),
+        sourceEventSeq: sheet.seq,
+        text: text.trim() === sheet.text.trim() ? "" : text.trim(),
         targetSessionId: targetId,
         expectReply,
         includeAttachments,
         note: note.trim(),
       });
       st.show(t("extras.forwarded", { count: res.attachmentCount }));
-      onClose();
-    } catch (e2) {
-      setErr(errorText(e2));
-    } finally {
-      setBusy(false);
-    }
+      st.set({ sheet: null });
+    });
   };
 
   return (
-    <div className="ws-modal-backdrop" role="dialog" aria-modal="true" aria-label={t("extras.forwardTitle")}>
-      <form className="ws-modal" onSubmit={submit}>
-        <div className="ws-modal-head">
-          <h3>{t("extras.forwardTitle")}</h3>
-          <button type="button" className="tb" onClick={onClose} aria-label={t("extras.close")}>
-            <Icon name="x" />
-          </button>
+    <form onSubmit={submit}>
+      <h3 id="sheet-title">{t("extras.forwardTitle")}</h3>
+      <p className="sub">{t("extras.forwardSub")}</p>
+      <div className="fgroup">
+        <div className="frow">
+          <span className="fl">{t("extras.forwardTarget")}</span>
+          <span className="fv">
+            {targets.length ? (
+              <Picker
+                className="extras-pick wide"
+                label={t("extras.forwardTarget")}
+                value={targetId}
+                onChange={setTargetId}
+                options={targets.map((x) => ({
+                  value: x.sessionId,
+                  label: `${machineName(st, x.machineId)} · ${displayTitle(x)} (${codingAgentTitle(x.agent)})`,
+                }))}
+              />
+            ) : (
+              t("extras.forwardNoTargets")
+            )}
+          </span>
         </div>
-        <div className="ws-modal-body">
-          <label className="ws-field">
-            <span>{t("extras.forwardTarget")}</span>
-            <select className="field" value={targetId} onChange={(e) => setTargetId(e.target.value)} required>
-              {targets.length === 0 && <option value="">{t("extras.forwardNoTargets")}</option>}
-              {targets.map((x) => (
-                <option key={x.sessionId} value={x.sessionId}>
-                  {machineName(st, x.machineId)} · {displayTitle(x)} ({codingAgentTitle(x.agent)})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ws-field">
-            <span>{t("extras.forwardText")}</span>
-            <textarea className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <label className="ws-field">
-            <span>{t("extras.forwardNote")}</span>
-            <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("extras.forwardNotePlaceholder")} />
-          </label>
-          <label className="ws-check">
-            <input type="checkbox" checked={expectReply} onChange={(e) => setExpectReply(e.target.checked)} />
-            <span>{t("extras.forwardExpectReply")}</span>
-          </label>
-          <label className="ws-check">
-            <input type="checkbox" checked={includeAttachments} onChange={(e) => setIncludeAttachments(e.target.checked)} />
-            <span>{t("extras.forwardIncludeAttachments")}</span>
-          </label>
-          {err && <div className="ws-err" role="alert">{err}</div>}
-        </div>
-        <div className="ws-modal-foot">
-          <button type="button" className="btn" onClick={onClose}>{t("extras.cancel")}</button>
-          <button type="submit" className="btn primary" disabled={!targetId || busy}>
-            {busy ? t("extras.sending") : t("extras.forwardSubmit")}
-          </button>
-        </div>
-      </form>
-    </div>
+        <SRow title={t("extras.forwardExpectReply")}>
+          <Switch on={expectReply} label={t("extras.forwardExpectReply")} set={setExpectReply} />
+        </SRow>
+        <SRow title={t("extras.forwardIncludeAttachments")}>
+          <Switch on={includeAttachments} label={t("extras.forwardIncludeAttachments")} set={setIncludeAttachments} />
+        </SRow>
+      </div>
+      <label className="wk-lab" htmlFor="fwd-text">{t("extras.forwardText")}</label>
+      <textarea id="fwd-text" className="field" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+      <label className="wk-lab" htmlFor="fwd-note">{t("extras.forwardNote")}</label>
+      <input id="fwd-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("extras.forwardNotePlaceholder")} />
+      <ErrorLine text={act.error} />
+      <div className="sheet-foot">
+        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("extras.cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!targetId || act.busy}>
+          {act.busy ? t("extras.sending") : t("extras.forwardSubmit")}
+        </button>
+      </div>
+    </form>
   );
 }
 
-/** Cross-engine (and optional cross-machine) handoff dialog (#266 + #250 + #267). */
-export function HandoffDialog({ s, onClose }: { s: Session; onClose: () => void }) {
+/** Cross-engine (and optional cross-machine) handoff, a sheet (#266 + #250 + #267, #270). */
+export function HandoffSheet({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const onlineMachines = useMemo(
@@ -194,8 +177,7 @@ export function HandoffDialog({ s, onClose }: { s: Session; onClose: () => void 
   const [remaining, setRemaining] = useState("");
   const [keyFiles, setKeyFiles] = useState("");
   const [userNote, setUserNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const act = useAction();
 
   useEffect(() => {
     local.listPersonas({}).then((r) => setSavedAgents(r.personas), () => {});
@@ -211,10 +193,8 @@ export function HandoffDialog({ s, onClose }: { s: Session; onClose: () => void 
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!targetAgent || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
+    if (!targetAgent || act.busy) return;
+    await act.go(async () => {
       const res = await local.handoffSession({
         sessionId: s.sessionId,
         targetMachineId: targetMachineId === s.machineId ? "" : targetMachineId,
@@ -233,52 +213,50 @@ export function HandoffDialog({ s, onClose }: { s: Session; onClose: () => void 
         },
       });
       st.show(t("extras.handoffDone", { agent: codingAgentTitle(targetAgent) }));
-      onClose();
+      st.set({ sheet: null });
       if (res.targetSession) st.select(res.targetSession.sessionId, res.targetSession);
-    } catch (e2) {
-      setErr(errorText(e2));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
-    <div className="ws-modal-backdrop" role="dialog" aria-modal="true" aria-label={t("extras.handoffTitle")}>
-      <form className="ws-modal" onSubmit={submit}>
-        <div className="ws-modal-head">
-          <h3>{t("extras.handoffTitle")}</h3>
-          <button type="button" className="tb" onClick={onClose} aria-label={t("extras.close")}>
-            <Icon name="x" />
-          </button>
+    <form onSubmit={submit}>
+      <h3 id="sheet-title">{t("extras.handoffTitle")}</h3>
+      <p className="sub">{t("extras.handoffHint")}</p>
+      <div className="fgroup">
+        <div className="frow">
+          <span className="fl">{t("extras.handoffMachine")}</span>
+          <span className="fv">
+            <Picker
+              className="extras-pick"
+              label={t("extras.handoffMachine")}
+              value={targetMachineId}
+              onChange={setTargetMachineId}
+              options={onlineMachines.map((m) => ({ value: m.machineId, label: m.machineName }))}
+            />
+          </span>
         </div>
-        <div className="ws-modal-body">
-          <p className="ws-hint">{t("extras.handoffHint")}</p>
-          <div className="ws-grid2">
-            <label className="ws-field">
-              <span>{t("extras.handoffMachine")}</span>
-              <select className="field" value={targetMachineId} onChange={(e) => setTargetMachineId(e.target.value)}>
-                {onlineMachines.map((m) => (
-                  <option key={m.machineId} value={m.machineId}>{m.machineName}</option>
-                ))}
-              </select>
-            </label>
-            <label className="ws-field">
-              <span>{t("extras.handoffEngine")}</span>
-              <select className="field" value={targetAgent} onChange={(e) => setTargetAgent(e.target.value)} required>
-                {availableAgents.map((a) => (
-                  <option key={a.name} value={a.name}>{codingAgentTitle(a.name)}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {savedAgents.length > 0 && (
-            <label className="ws-field">
-              <span>{t("extras.handoffSavedAgent")}</span>
-              <select
-                className="field"
+        <div className="frow">
+          <span className="fl">{t("extras.handoffEngine")}</span>
+          <span className="fv">
+            <Picker
+              className="extras-pick"
+              label={t("extras.handoffEngine")}
+              value={targetAgent}
+              onChange={setTargetAgent}
+              disabled={availableAgents.length === 0}
+              options={availableAgents.map((a) => ({ value: a.name, label: codingAgentTitle(a.name) }))}
+            />
+          </span>
+        </div>
+        {savedAgents.length > 0 && (
+          <div className="frow">
+            <span className="fl">{t("extras.handoffSavedAgent")}</span>
+            <span className="fv">
+              <Picker
+                className="extras-pick"
+                label={t("extras.handoffSavedAgent")}
                 value={savedAgentId}
-                onChange={(e) => {
-                  const id = e.target.value;
+                onChange={(id) => {
                   setSavedAgentId(id);
                   const p = savedAgents.find((x) => x.personaId === id);
                   if (p) {
@@ -286,53 +264,44 @@ export function HandoffDialog({ s, onClose }: { s: Session; onClose: () => void 
                     if (p.agent) setTargetAgent(p.agent);
                   }
                 }}
-              >
-                <option value="">{t("extras.handoffNoSavedAgent")}</option>
-                {savedAgents.map((p) => (
-                  <option key={p.personaId} value={p.personaId}>
-                    {p.name} ({codingAgentTitle(p.agent)})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="ws-field">
-            <span>{t("extras.handoffGoal")}</span>
-            <input className="field" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          </label>
-          <div className="ws-grid2">
-            <label className="ws-field">
-              <span>{t("extras.handoffCompleted")}</span>
-              <textarea className="field" rows={3} value={completed} onChange={(e) => setCompleted(e.target.value)} placeholder={t("extras.onePerLine")} />
-            </label>
-            <label className="ws-field">
-              <span>{t("extras.handoffRemaining")}</span>
-              <textarea className="field" rows={3} value={remaining} onChange={(e) => setRemaining(e.target.value)} placeholder={t("extras.onePerLine")} />
-            </label>
+                options={[
+                  { value: "", label: t("extras.handoffNoSavedAgent") },
+                  ...savedAgents.map((p) => ({ value: p.personaId, label: `${p.name} (${codingAgentTitle(p.agent)})` })),
+                ]}
+              />
+            </span>
           </div>
-          <label className="ws-field">
-            <span>{t("extras.handoffKeyFiles")}</span>
-            <input className="field mono" value={keyFiles} onChange={(e) => setKeyFiles(e.target.value)} placeholder="src/app.ts" />
-          </label>
-          <label className="ws-field">
-            <span>{t("extras.handoffNote")}</span>
-            <textarea className="field" rows={2} value={userNote} onChange={(e) => setUserNote(e.target.value)} />
-          </label>
-          {err && <div className="ws-err" role="alert">{err}</div>}
+        )}
+      </div>
+      <label className="wk-lab" htmlFor="hof-goal">{t("extras.handoffGoal")}</label>
+      <input id="hof-goal" className="field" value={goal} onChange={(e) => setGoal(e.target.value)} />
+      <div className="sheet-2col">
+        <div>
+          <label className="wk-lab" htmlFor="hof-done">{t("extras.handoffCompleted")}</label>
+          <textarea id="hof-done" className="field" rows={3} value={completed} onChange={(e) => setCompleted(e.target.value)} placeholder={t("extras.onePerLine")} />
         </div>
-        <div className="ws-modal-foot">
-          <button type="button" className="btn" onClick={onClose}>{t("extras.cancel")}</button>
-          <button type="submit" className="btn primary" disabled={!targetAgent || busy}>
-            {busy ? t("extras.handoffRunning") : t("extras.handoffSubmit")}
-          </button>
+        <div>
+          <label className="wk-lab" htmlFor="hof-left">{t("extras.handoffRemaining")}</label>
+          <textarea id="hof-left" className="field" rows={3} value={remaining} onChange={(e) => setRemaining(e.target.value)} placeholder={t("extras.onePerLine")} />
         </div>
-      </form>
-    </div>
+      </div>
+      <label className="wk-lab" htmlFor="hof-files">{t("extras.handoffKeyFiles")}</label>
+      <input id="hof-files" className="field mono" value={keyFiles} onChange={(e) => setKeyFiles(e.target.value)} placeholder="src/app.ts" />
+      <label className="wk-lab" htmlFor="hof-note">{t("extras.handoffNote")}</label>
+      <textarea id="hof-note" className="field" rows={2} value={userNote} onChange={(e) => setUserNote(e.target.value)} />
+      <ErrorLine text={act.error} />
+      <div className="sheet-foot">
+        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("extras.cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!targetAgent || act.busy}>
+          {act.busy ? t("extras.handoffRunning") : t("extras.handoffSubmit")}
+        </button>
+      </div>
+    </form>
   );
 }
 
-/** Session-scoped Agent Todos panel (#268a). */
-export function SessionTodosDrawer({ s, onClose }: { s: Session; onClose: () => void }) {
+/** Session-scoped Agent Todos, in the page's right column where its sessions list otherwise is (#268a, #270). */
+export function SessionTodos({ s, onClose }: { s: Session; onClose: () => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const [todos, setTodos] = useState<AgentTodo[]>([]);
@@ -390,43 +359,69 @@ export function SessionTodosDrawer({ s, onClose }: { s: Session; onClose: () => 
     }
   };
 
-  return (
-    <div className="ws-drawer" role="region" aria-label={t("extras.todosTitle")}>
-      <div className="ws-modal-head">
-        <h3>{t("extras.todosTitle")}</h3>
-        <div className="ws-row-actions">
-          <button type="button" className="btn sm" onClick={load} disabled={loading}>{t("extras.refresh")}</button>
-          <button type="button" className="tb" onClick={onClose} aria-label={t("extras.close")}><Icon name="x" /></button>
-        </div>
+  const row = (item: AgentTodo) => (
+    <div key={item.todoId} className={`todo-row ${item.done ? "done" : ""}`}>
+      <Check on={item.done} label={item.title} set={() => void toggle(item)} />
+      <div className="tx">
+        <span className="t">{item.title}</span>
+        {item.note && <span className="nt">{item.note}</span>}
+        <span className="mt">{item.createdBy === "agent" ? t("extras.todoByAgent") : t("extras.todoByOwner")}</span>
       </div>
-      <form className="ws-todo-form" onSubmit={add}>
-        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("extras.todoAddPlaceholder")} />
-        <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("extras.todoNotePlaceholder")} />
-        <button type="submit" className="btn sm primary" disabled={!title.trim()}>{t("extras.add")}</button>
-      </form>
-      {err && <div className="ws-err" role="alert">{err}</div>}
-      <div className="ws-todo-list">
-        {todos.length === 0 && !loading && <div className="ws-empty">{t("extras.todosEmpty")}</div>}
-        {todos.map((item) => (
-          <div key={item.todoId} className={`ws-todo-row ${item.done ? "done" : ""}`}>
-            <input type="checkbox" checked={item.done} onChange={() => void toggle(item)} aria-label={item.title} />
-            <div className="ws-todo-body">
-              <div className="ws-todo-title">{item.title}</div>
-              {item.note && <div className="ws-todo-note">{item.note}</div>}
-              <div className="ws-todo-meta">{item.createdBy === "agent" ? t("extras.todoByAgent") : t("extras.todoByOwner")}</div>
-            </div>
-            <button type="button" className="tb" onClick={() => void remove(item.todoId)} aria-label={t("extras.delete")}>
-              <Icon name="trash" className="sm" />
-            </button>
-          </div>
-        ))}
-      </div>
+      <button type="button" className="tb del" onClick={() => void remove(item.todoId)} title={t("extras.delete")} aria-label={t("extras.delete")}>
+        <Icon name="trash" className="sm" />
+      </button>
     </div>
+  );
+  const open = todos.filter((x) => !x.done);
+  const done = todos.filter((x) => x.done);
+
+  return (
+    <aside className="insp-col todo-col" aria-label={t("extras.todosTitle")}>
+      <div className="todo-top">
+        <b>{t("extras.todosTitle")}</b>
+        <span className="n">{todos.length}</span>
+        <span className="gap" />
+        <button type="button" className="tb" onClick={load} disabled={loading} title={t("extras.refresh")} aria-label={t("extras.refresh")}>
+          <Icon name="retry" className="sm" />
+        </button>
+        <button type="button" className="tb" onClick={onClose} title={t("extras.close")} aria-label={t("extras.close")}>
+          <Icon name="x" className="sm" />
+        </button>
+      </div>
+      <form className="todo-add" onSubmit={add}>
+        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("extras.todoAddPlaceholder")} aria-label={t("extras.todoAddPlaceholder")} />
+        <input className="field sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("extras.todoNotePlaceholder")} aria-label={t("extras.todoNotePlaceholder")} />
+        <div className="r">
+          <button type="submit" className="btn sm primary" disabled={!title.trim()}>{t("extras.add")}</button>
+        </div>
+      </form>
+      {err && <p className="todo-err" role="alert">{err}</p>}
+      {open.length > 0 && (
+        <div role="group" aria-label={t("extras.todosOpen")}>
+          <div className="todo-h">{t("extras.todosOpen")}</div>
+          {open.map(row)}
+        </div>
+      )}
+      {done.length > 0 && (
+        <div role="group" aria-label={t("extras.todosDone")}>
+          <div className="todo-h">{t("extras.todosDone")}</div>
+          {done.map(row)}
+        </div>
+      )}
+      {todos.length === 0 && !loading && <div className="todo-empty">{t("extras.todosEmpty")}</div>}
+    </aside>
   );
 }
 
-/** One-shot or recurring scheduled dispatch to current session (#265). */
-export function ScheduleMessageDialog({ s, onClose }: { s: Session; onClose: () => void }) {
+const scheduleKinds = [
+  [AutomationSchedule_Kind.ONCE, "scheduleOnce"],
+  [AutomationSchedule_Kind.DAILY, "scheduleDaily"],
+  [AutomationSchedule_Kind.WEEKDAYS, "scheduleWeekdays"],
+  [AutomationSchedule_Kind.HOURLY, "scheduleHourly"],
+] as const;
+
+/** One-shot or recurring scheduled dispatch to the current session, a sheet (#265, #270). */
+export function ScheduleSheet({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const defaultLocalIso = () => {
@@ -438,22 +433,31 @@ export function ScheduleMessageDialog({ s, onClose }: { s: Session; onClose: () 
   const [prompt, setPrompt] = useState("");
   const [kind, setKind] = useState<AutomationSchedule_Kind>(AutomationSchedule_Kind.ONCE);
   const [runAt, setRunAt] = useState(defaultLocalIso);
-  const [hour, setHour] = useState(9);
-  const [minute, setMinute] = useState(0);
+  const [time, setTime] = useState("09:00");
+  const [minute, setMinute] = useState("0");
   const [deferWhenOffline, setDeferWhenOffline] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const act = useAction();
+
+  const [hh, mm] = time.split(":").map((x) => Number.parseInt(x, 10));
+  const min = Number.parseInt(minute, 10);
+  const timeOK =
+    kind === AutomationSchedule_Kind.ONCE
+      ? runAt !== ""
+      : kind === AutomationSchedule_Kind.HOURLY
+        ? min >= 0 && min <= 59
+        : hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+  const ready = prompt.trim() !== "" && timeOK;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!prompt.trim() || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      const schedule =
-        kind === AutomationSchedule_Kind.ONCE
-          ? { kind, minute: 0, hour: 0, weekday: 0, runAt: timestampFromDate(new Date(runAt)) }
-          : { kind, minute, hour, weekday: 1 };
+    if (!ready || act.busy) return;
+    const schedule =
+      kind === AutomationSchedule_Kind.ONCE
+        ? { kind, minute: 0, hour: 0, weekday: 0, runAt: timestampFromDate(new Date(runAt)) }
+        : kind === AutomationSchedule_Kind.HOURLY
+          ? { kind, minute: min, hour: 0, weekday: 1 }
+          : { kind, minute: mm, hour: hh, weekday: 1 };
+    await act.go(async () => {
       await local.scheduleSessionMessage({
         machineId: s.machineId,
         sessionId: s.sessionId,
@@ -466,70 +470,61 @@ export function ScheduleMessageDialog({ s, onClose }: { s: Session; onClose: () 
         savedAgentId: "",
       });
       st.show(t("extras.scheduled"));
-      onClose();
-    } catch (e2) {
-      setErr(errorText(e2));
-    } finally {
-      setBusy(false);
-    }
+      st.set({ sheet: null });
+    });
   };
 
   return (
-    <div className="ws-modal-backdrop" role="dialog" aria-modal="true" aria-label={t("extras.scheduleTitle")}>
-      <form className="ws-modal" onSubmit={submit}>
-        <div className="ws-modal-head">
-          <h3>{t("extras.scheduleTitle")}</h3>
-          <button type="button" className="tb" onClick={onClose} aria-label={t("extras.close")}><Icon name="x" /></button>
+    <form onSubmit={submit}>
+      <h3 id="sheet-title">{t("extras.scheduleTitle")}</h3>
+      <p className="sub">{t("extras.scheduleSub")}</p>
+      <div className="fgroup">
+        <div className="frow">
+          <label className="fl" htmlFor="sch-name">{t("extras.scheduleName")}</label>
+          <span className="fv">
+            <input id="sch-name" className="field" style={{ width: "min(260px, 100%)" }} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("extras.scheduleNamePlaceholder")} />
+          </span>
         </div>
-        <div className="ws-modal-body">
-          <label className="ws-field">
-            <span>{t("extras.scheduleName")}</span>
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("extras.scheduleNamePlaceholder")} />
+        <div className="frow">
+          <span className="fl">{t("extras.scheduleKind")}</span>
+          <span className="fv">
+            <div className="seg" role="group" aria-label={t("extras.scheduleKind")}>
+              {scheduleKinds.map(([k, key]) => (
+                <button type="button" key={k} className={k === kind ? "on" : ""} aria-pressed={k === kind} onClick={() => setKind(k)}>
+                  {t(`extras.${key}`)}
+                </button>
+              ))}
+            </div>
+          </span>
+        </div>
+        <div className="frow">
+          <label className="fl" htmlFor="sch-time">
+            {kind === AutomationSchedule_Kind.ONCE ? t("extras.scheduleRunAt") : kind === AutomationSchedule_Kind.HOURLY ? t("extras.scheduleMinute") : t("extras.scheduleTime")}
           </label>
-          <label className="ws-field">
-            <span>{t("extras.schedulePrompt")}</span>
-            <textarea className="field" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} required />
-          </label>
-          <div className="ws-grid2">
-            <label className="ws-field">
-              <span>{t("extras.scheduleKind")}</span>
-              <select className="field" value={kind} onChange={(e) => setKind(Number(e.target.value) as AutomationSchedule_Kind)}>
-                <option value={AutomationSchedule_Kind.ONCE}>{t("extras.scheduleOnce")}</option>
-                <option value={AutomationSchedule_Kind.DAILY}>{t("extras.scheduleDaily")}</option>
-                <option value={AutomationSchedule_Kind.WEEKDAYS}>{t("extras.scheduleWeekdays")}</option>
-                <option value={AutomationSchedule_Kind.HOURLY}>{t("extras.scheduleHourly")}</option>
-              </select>
-            </label>
+          <span className="fv">
             {kind === AutomationSchedule_Kind.ONCE ? (
-              <label className="ws-field">
-                <span>{t("extras.scheduleRunAt")}</span>
-                <input className="field" type="datetime-local" value={runAt} onChange={(e) => setRunAt(e.target.value)} required />
-              </label>
+              <input id="sch-time" className="field mono" type="datetime-local" style={{ width: 220 }} value={runAt} onChange={(e) => setRunAt(e.target.value)} required />
+            ) : kind === AutomationSchedule_Kind.HOURLY ? (
+              <input id="sch-time" className="field mono" type="number" min={0} max={59} style={{ width: 80 }} value={minute} onChange={(e) => setMinute(e.target.value)} />
             ) : (
-              <label className="ws-field">
-                <span>{t("extras.scheduleTime")}</span>
-                <div className="ws-row-actions">
-                  <input className="field" type="number" min={0} max={23} value={hour} onChange={(e) => setHour(Number(e.target.value))} style={{ width: 64 }} />
-                  <span>:</span>
-                  <input className="field" type="number" min={0} max={59} value={minute} onChange={(e) => setMinute(Number(e.target.value))} style={{ width: 64 }} />
-                </div>
-              </label>
+              <input id="sch-time" className="field mono" type="time" style={{ width: 120 }} value={time} onChange={(e) => setTime(e.target.value)} />
             )}
-          </div>
-          <label className="ws-check">
-            <input type="checkbox" checked={deferWhenOffline} onChange={(e) => setDeferWhenOffline(e.target.checked)} />
-            <span>{t("extras.scheduleDeferOffline")}</span>
-          </label>
-          {err && <div className="ws-err" role="alert">{err}</div>}
+          </span>
         </div>
-        <div className="ws-modal-foot">
-          <button type="button" className="btn" onClick={onClose}>{t("extras.cancel")}</button>
-          <button type="submit" className="btn primary" disabled={!prompt.trim() || busy}>
-            {busy ? t("extras.sending") : t("extras.scheduleSubmit")}
-          </button>
-        </div>
-      </form>
-    </div>
+        <SRow title={t("extras.scheduleDeferOffline")}>
+          <Switch on={deferWhenOffline} label={t("extras.scheduleDeferOffline")} set={setDeferWhenOffline} />
+        </SRow>
+      </div>
+      <label className="wk-lab" htmlFor="sch-prompt">{t("extras.schedulePrompt")}</label>
+      <textarea id="sch-prompt" className="field" rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("extras.schedulePromptPlaceholder")} required />
+      <ErrorLine text={act.error} />
+      <div className="sheet-foot">
+        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("extras.cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!ready || act.busy}>
+          {act.busy ? t("extras.sending") : t("extras.scheduleSubmit")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -614,7 +609,7 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
       )}
       {panel && (
         <aside className="mini-assist-pop" role="dialog" aria-label={t("extras.miniTitle")}>
-          <div className="ws-modal-head">
+          <div className="mini-assist-head">
             <b>
               <Icon name="sparkle" className="sm" />{" "}
               {panel.action === "explain" ? t("extras.miniExplain") : t("extras.miniTranslate")}
@@ -625,7 +620,7 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
           </div>
           <div className="mini-assist-quote">{panel.selected}</div>
           <div className="mini-assist-body">
-            {busy ? <span className="dim">{t("extras.miniLoading")}</span> : panel.err ? <span className="ws-err">{panel.err}</span> : panel.result}
+            {busy ? <span className="dim">{t("extras.miniLoading")}</span> : panel.err ? <span className="mini-assist-err">{panel.err}</span> : panel.result}
           </div>
           <div className="mini-assist-foot">
             <span className="dim">{panel.meta || t("extras.miniNoHistory")}</span>
@@ -653,7 +648,7 @@ export function useChatCommands(projectId: string): { commands: ChatCommand[]; r
   return { commands, reload };
 }
 
-/** Up to 3 pinned chat command chips above the composer + compact manager dialog (#268c). */
+/** Up to 3 pinned chat command chips above the composer, and the way to the commands' sheet (#268c, #270). */
 export function ChatCommandsBar({
   projectId,
   commands,
@@ -669,18 +664,52 @@ export function ChatCommandsBar({
 }) {
   const { t } = useTranslation("session");
   const st = useStore();
-  const [open, setOpen] = useState(false);
+  const pinnedList = useMemo(() => pinnedCommands(commands), [commands]);
+
+  return (
+    <div className="chat-cmds-bar">
+      {pinnedList.map((cmd) => (
+        <button
+          key={cmd.commandId}
+          type="button"
+          className="chip"
+          title={cmd.description || cmd.prompt}
+          onClick={() => (cmd.sendDirectly ? onSendDirect(cmd.prompt) : onFill(cmd.prompt))}
+        >
+          <Icon name={cmd.sendDirectly ? "bolt" : "sparkle"} className="sm" />
+          /{cmd.name}
+        </button>
+      ))}
+      <button type="button" className="chip ghost" onClick={() => st.set({ sheet: { kind: "chatCommands", projectId, reload } })} title={t("extras.commandsManage")}>
+        <Icon name="plus" className="sm" />
+        {t("extras.commandsBtn")}
+      </button>
+    </div>
+  );
+}
+
+/** The pinned commands, as the composer shows them: up to 3, in their order. */
+function pinnedCommands(commands: ChatCommand[]): ChatCommand[] {
+  return commands.filter((c) => c.pinned).sort((a, b) => a.pinOrder - b.pinOrder).slice(0, 3);
+}
+
+/** The owner's chat commands, a sheet (#268c, #270): a new one on top, those there are under it. */
+export function ChatCommandsSheet({ projectId, reload }: { projectId: string; reload: () => void }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const own = useChatCommands(projectId);
+  const commands = own.commands;
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [prompt, setPrompt] = useState("");
   const [sendDirectly, setSendDirectly] = useState(false);
   const [pinned, setPinned] = useState(true);
   const [busy, setBusy] = useState(false);
-
-  const pinnedList = useMemo(
-    () => commands.filter((c) => c.pinned).sort((a, b) => a.pinOrder - b.pinOrder).slice(0, 3),
-    [commands],
-  );
+  // The sheet's own list, and the composer's chips under it.
+  const changed = () => {
+    own.reload();
+    reload();
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -695,14 +724,14 @@ export function ChatCommandsBar({
           prompt: prompt.trim(),
           sendDirectly,
           pinned,
-          pinOrder: pinnedList.length + 1,
+          pinOrder: pinnedCommands(commands).length + 1,
           projectId,
         },
       });
       setName("");
       setDescription("");
       setPrompt("");
-      reload();
+      changed();
     } catch (e2) {
       st.show(errorText(e2));
     } finally {
@@ -713,7 +742,7 @@ export function ChatCommandsBar({
   const remove = async (commandId: string) => {
     try {
       await local.deleteChatCommand({ commandId });
-      reload();
+      changed();
     } catch (e2) {
       st.show(errorText(e2));
     }
@@ -724,77 +753,66 @@ export function ChatCommandsBar({
       await local.saveChatCommand({
         command: { ...cmd, pinned: !cmd.pinned },
       });
-      reload();
+      changed();
     } catch (e2) {
       st.show(errorText(e2));
     }
   };
 
   return (
-    <div className="chat-cmds-bar">
-      {pinnedList.map((cmd) => (
-        <button
-          key={cmd.commandId}
-          type="button"
-          className="chip sm"
-          title={cmd.description || cmd.prompt}
-          onClick={() => (cmd.sendDirectly ? onSendDirect(cmd.prompt) : onFill(cmd.prompt))}
-        >
-          <Icon name={cmd.sendDirectly ? "bolt" : "sparkle"} className="sm" />
-          /{cmd.name}
-        </button>
-      ))}
-      <button type="button" className="chip sm ghost" onClick={() => setOpen(true)} title={t("extras.commandsManage")}>
-        <Icon name="plus" className="sm" />
-        {t("extras.commandsBtn")}
-      </button>
-      {open && (
-        <div className="ws-modal-backdrop" role="dialog" aria-modal="true" aria-label={t("extras.commandsManage")}>
-          <div className="ws-modal">
-            <div className="ws-modal-head">
-              <h3>{t("extras.commandsManage")}</h3>
-              <button type="button" className="tb" onClick={() => setOpen(false)} aria-label={t("extras.close")}><Icon name="x" /></button>
-            </div>
-            <div className="ws-modal-body">
-              <form className="ws-cmd-form" onSubmit={save}>
-                <div className="ws-grid2">
-                  <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("extras.commandName")} required />
-                  <input className="field" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("extras.commandDesc")} />
-                </div>
-                <textarea className="field" rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("extras.commandPrompt")} required />
-                <div className="ws-row-actions">
-                  <label className="ws-check">
-                    <input type="checkbox" checked={sendDirectly} onChange={(e) => setSendDirectly(e.target.checked)} />
-                    <span>{t("extras.commandSendDirectly")}</span>
-                  </label>
-                  <label className="ws-check">
-                    <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-                    <span>{t("extras.commandPin")}</span>
-                  </label>
-                  <button type="submit" className="btn sm primary" disabled={busy}>{t("extras.add")}</button>
-                </div>
-              </form>
-              <div className="ws-cmd-list">
-                {commands.length === 0 && <div className="ws-empty">{t("extras.commandsEmpty")}</div>}
-                {commands.map((cmd) => (
-                  <div key={cmd.commandId} className="ws-cmd-row">
-                    <div className="ws-todo-body">
-                      <b>/{cmd.name}</b> {cmd.description && <span className="dim">· {cmd.description}</span>}
-                      <div className="ws-todo-note">{cmd.prompt}</div>
-                    </div>
-                    <button type="button" className="btn sm" onClick={() => void togglePin(cmd)}>
-                      {cmd.pinned ? t("extras.commandUnpin") : t("extras.commandPin")}
-                    </button>
-                    <button type="button" className="tb" onClick={() => void remove(cmd.commandId)} aria-label={t("extras.delete")}>
-                      <Icon name="trash" className="sm" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+    <>
+      <form onSubmit={save}>
+        <h3 id="sheet-title">{t("extras.commandsManage")}</h3>
+        <div className="sheet-2col">
+          <div>
+            <label className="wk-lab" htmlFor="cmd-name">{t("extras.commandNameLabel")}</label>
+            <input id="cmd-name" className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("extras.commandName")} required />
+          </div>
+          <div>
+            <label className="wk-lab" htmlFor="cmd-desc">{t("extras.commandDesc")}</label>
+            <input id="cmd-desc" className="field" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t("extras.commandDesc")} />
           </div>
         </div>
+        <label className="wk-lab" htmlFor="cmd-prompt">{t("extras.commandPromptLabel")}</label>
+        <textarea id="cmd-prompt" className="field" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("extras.commandPrompt")} required />
+        <div className="fgroup cmd-opts">
+          <SRow title={t("extras.commandSendDirectly")}>
+            <Switch on={sendDirectly} label={t("extras.commandSendDirectly")} set={setSendDirectly} />
+          </SRow>
+          <SRow title={t("extras.commandPin")}>
+            <Switch on={pinned} label={t("extras.commandPin")} set={setPinned} />
+          </SRow>
+        </div>
+        <div className="sheet-foot cmd-add">
+          <button type="submit" className="btn primary" disabled={busy}>{t("extras.add")}</button>
+        </div>
+      </form>
+      <div className="fhead cmd-head">{t("extras.commandsExisting")}</div>
+      {commands.length === 0 ? (
+        <p className="sheet-note muted cmd-empty">{t("extras.commandsEmpty")}</p>
+      ) : (
+        <div className="fgroup" role="list" aria-label={t("extras.commandsExisting")}>
+          {commands.map((cmd) => (
+            <div key={cmd.commandId} className="frow" role="listitem" aria-label={`/${cmd.name}`}>
+              <div className="ft">
+                <div>
+                  <b>/{cmd.name}</b> {cmd.description && <span className="dim">· {cmd.description}</span>}
+                </div>
+                <div className="fdesc">{cmd.prompt}</div>
+              </div>
+              <button type="button" className="btn sm" onClick={() => void togglePin(cmd)}>
+                {cmd.pinned ? t("extras.commandUnpin") : t("extras.commandPin")}
+              </button>
+              <button type="button" className="tb" onClick={() => void remove(cmd.commandId)} title={t("extras.delete")} aria-label={t("extras.delete")}>
+                <Icon name="trash" className="sm" />
+              </button>
+            </div>
+          ))}
+        </div>
       )}
-    </div>
+      <div className="sheet-foot">
+        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("extras.done")}</button>
+      </div>
+    </>
   );
 }
