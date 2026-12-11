@@ -227,7 +227,17 @@
     "autoAllowSession": "自动放行只读 + 本会话同类",
     "autoAllowChanged": "只读自动放行已设为「{{value}}」",
     "cacheTitle": "提示词缓存",
-    "more": "更多"
+    "more": "更多",
+    "outputs": {
+      "title": "产出核对",
+      "pending": "待核对",
+      "missing": "缺 {{n}} / {{total}}",
+      "complete": "齐备 {{total}} / {{total}}",
+      "isMissing": "{{path}}：缺失",
+      "isThere": "{{path}}：在",
+      "checkedAt": "第 {{turn}} 轮结束时核对 · 只看文件在不在，不看内容",
+      "atTurnEnd": "这一轮结束时核对"
+    }
   },
   "insights": {
     "title": "复盘",

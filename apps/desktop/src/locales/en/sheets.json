@@ -317,6 +317,36 @@
     "created": "Made {{name}}, turned off.",
     "saved": "Saved {{name}}."
   },
+  "automationRuns": {
+    "title": "Run History of “{{name}}”",
+    "sub": "The last 90 days, at most 200 runs · times on {{machine}}’s clock ({{zone}})",
+    "zoneUnknown": "time zone unknown",
+    "loading": "Reading…",
+    "none": "It hasn’t run yet.",
+    "due": "Due",
+    "started": "Started",
+    "result": "Result",
+    "note": "Details",
+    "session": "Session",
+    "manual": "Run once",
+    "open": "Open ›",
+    "gone": "Session deleted",
+    "deferred": "Deferred: due while offline, run once back",
+    "missedWhy": "Aide wasn’t running (or the computer slept) when it was due; not caught up",
+    "missedTimes": "Missed ×{{n}}",
+    "failedNoWhy": "The turn failed",
+    "interruptedWhy": "Someone interrupted the turn",
+    "ended": "Ended {{when}}",
+    "results": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "interrupted": "Interrupted",
+      "running": "Running",
+      "startFailed": "Didn’t start",
+      "missed": "Missed",
+      "skipped": "Skipped"
+    }
+  },
   "projectIgnore": {
     "title": "Context Ignore List · {{name}}",
     "sub": "Files and folders matching these rules are excluded from Antigravity’s workspace context and snapshots.",

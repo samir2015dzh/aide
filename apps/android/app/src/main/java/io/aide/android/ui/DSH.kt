@@ -179,8 +179,8 @@ internal fun DSHDot(s: DSHSession, lost: Boolean) {
         return
     }
     val color = when (s.state) {
-        "DSH_SESSION_STATE_RUNNING" -> Positive
-        "DSH_SESSION_STATE_IDLE" -> Warning
+        "DSH_SESSION_STATE_RUNNING" -> aide.accent
+        "DSH_SESSION_STATE_IDLE" -> aide.green
         else -> MaterialTheme.colorScheme.outlineVariant
     }
     Box(Modifier.size(8.dp).background(color, CircleShape))
@@ -265,8 +265,9 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                 SessionLead(DSH_AGENT) {
                     CornerDot(
                         when (session.state) {
-                            // Running is the accent, as an Aide session's; its turn over, quiet (orange is only "asks you").
+                            // Running is the accent, as an Aide session's; its turn over and open, green (orange is only "asks you").
                             "DSH_SESSION_STATE_RUNNING" -> aide.accent
+                            "DSH_SESSION_STATE_IDLE" -> aide.green
                             else -> aide.disabled
                         },
                         ring = entry.lost,

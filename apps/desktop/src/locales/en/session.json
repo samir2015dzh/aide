@@ -229,7 +229,17 @@
     "autoAllowSession": "Auto-allow read-only + same kind in session",
     "autoAllowChanged": "Auto-allow set to {{value}}",
     "cacheTitle": "Prompt Cache",
-    "more": "More"
+    "more": "More",
+    "outputs": {
+      "title": "Expected Outputs",
+      "pending": "Not checked",
+      "missing": "{{n}} of {{total}} missing",
+      "complete": "All {{total}} there",
+      "isMissing": "{{path}}: missing",
+      "isThere": "{{path}}: there",
+      "checkedAt": "Checked at the end of turn {{turn}} · whether each file exists, not what it says",
+      "atTurnEnd": "Checked when this turn ends"
+    }
   },
   "insights": {
     "title": "Session Insights",

@@ -314,6 +314,36 @@
     "created": "已新建「{{name}}」（关着）。",
     "saved": "已保存「{{name}}」。"
   },
+  "automationRuns": {
+    "title": "「{{name}}」运行记录",
+    "sub": "最近 90 天，最多 200 条 · 时间按 {{machine}} 的时钟（{{zone}}）",
+    "zoneUnknown": "时区不详",
+    "loading": "正在读…",
+    "none": "还没有运行过。",
+    "due": "计划时间",
+    "started": "实际开始",
+    "result": "结果",
+    "note": "说明",
+    "session": "会话",
+    "manual": "试跑",
+    "open": "打开 ›",
+    "gone": "会话已删除",
+    "deferred": "顺延：离线时到点，回来后补跑一次",
+    "missedWhy": "到点时 Aide 没在运行（或电脑在睡眠），不补跑",
+    "missedTimes": "错过 ×{{n}}",
+    "failedNoWhy": "这一轮出错了",
+    "interruptedWhy": "有人打断了这一轮",
+    "ended": "{{when}} 结束",
+    "results": {
+      "succeeded": "成功",
+      "failed": "失败",
+      "interrupted": "已打断",
+      "running": "运行中",
+      "startFailed": "没能开始",
+      "missed": "错过",
+      "skipped": "跳过"
+    }
+  },
   "projectIgnore": {
     "title": "上下文忽略清单 · {{name}}",
     "sub": "匹配这些规则的文件和目录不会进入 Antigravity 的工作区上下文与启动快照。",

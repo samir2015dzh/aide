@@ -71,3 +71,18 @@
 .chip-row .chip{height:24px;border:1px solid var(--sep);border-radius:var(--radius-pill);background:none;padding:0 10px;font:inherit;font-size:12px;color:var(--l2)}
 .chip-row .chip:hover{background:var(--surface-hover);color:var(--l1)}
 .chip-row .chip.on{background:var(--accent-bg);color:var(--accent-t);border-color:transparent;font-weight:600}
+
+/* An automation's run history (工单 #275). */
+.au-runs{border:1px solid var(--sep);border-radius:10px;overflow:hidden;max-height:min(60vh,520px);overflow-y:auto}
+.au-run{display:grid;grid-template-columns:128px 128px 92px minmax(0,1fr) 92px;align-items:center;gap:10px;min-height:38px;padding:4px 14px;border-top:1px solid var(--sep);font-size:12px}
+.au-run:first-child{border-top:0}
+.au-run.head{min-height:30px;font-size:11px;font-weight:600;color:var(--l2);background:var(--fill);position:sticky;top:0}
+.au-run .dim{color:var(--l3)}
+.au-note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--l2)}
+.au-gone{color:var(--l3);white-space:nowrap;cursor:default}
+.au-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap}
+.au-badge.green{background:var(--green-bg);color:var(--green)}
+.au-badge.red{background:var(--red-bg);color:var(--red-t)}
+.au-badge.orange{background:var(--orange-bg);color:var(--orange-t)}
+.au-badge.accent{background:var(--accent-bg);color:var(--accent-t)}
+.au-badge.gray{background:var(--fill2);color:var(--l2)}
