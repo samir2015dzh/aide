@@ -476,7 +476,7 @@ private fun parseInline(text: String, depth: Int): List<MdInline> {
                     // Any other destination (a path on the agent's machine such as D:\资料\x.pdf, a
                     // mailto:, a relative file) cannot be opened here: show the label alone, never the
                     // raw "[label](destination)" with its long path (工单 #271; the desktop's Link does
-                    // the same). A picture that is not one here ("![x](notes.txt)") stays as written.
+                    // the same). An image this app does not show ("![x](mailto:…)") stays as written.
                     if (url.isNotEmpty() && label.isNotBlank() && !(i > 0 && text[i - 1] == '!')) {
                         flush()
                         out.addAll(parseInline(label, depth + 1))

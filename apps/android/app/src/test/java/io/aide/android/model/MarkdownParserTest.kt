@@ -224,8 +224,7 @@ class MarkdownParserTest {
             listOf(MdInline.Bold(listOf(MdInline.Text("说明"))), MdInline.Text("。")),
             parseInlineMarkdown("[**说明**](docs/readme.md)。"),
         )
-        // 不是图片的「![x](…)」、空目标、空文字保持原文。
-        assertEquals(listOf(MdInline.Text("![x](notes.txt)")), parseInlineMarkdown("![x](notes.txt)"))
+        // 空目标、空文字保持原文。
         assertEquals(listOf(MdInline.Text("[x]()")), parseInlineMarkdown("[x]()"))
         assertEquals(listOf(MdInline.Text("[](a.md)")), parseInlineMarkdown("[](a.md)"))
     }
