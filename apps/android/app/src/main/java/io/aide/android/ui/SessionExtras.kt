@@ -1,7 +1,6 @@
 package io.aide.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.ForwardSessionMessageRequest
@@ -171,9 +169,9 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                 ) {
                     cur.lines.take(400).forEach { line ->
                         val bg = when {
-                            line.startsWith("+") && !line.startsWith("+++") -> Color(0x221FA85B)
-                            line.startsWith("-") && !line.startsWith("---") -> Color(0x22C1353B)
-                            line.startsWith("@@") -> Color(0x1E3478F6)
+                            line.startsWith("+") && !line.startsWith("+++") -> aide.green.copy(alpha = 0.14f)
+                            line.startsWith("-") && !line.startsWith("---") -> aide.red.copy(alpha = 0.14f)
+                            line.startsWith("@@") -> aide.accent.copy(alpha = 0.12f)
                             else -> Color.Transparent
                         }
                         Text(
@@ -218,55 +216,39 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(t("Target session", "目标会话"), style = MaterialTheme.typography.labelLarge)
+            // The design system's own pieces (UI 统一): a grouped list to pick from, its fields, its switches.
+            SectionHeader(t("Target session", "目标会话"))
             if (targets.isEmpty()) {
-                Text(t("No other sessions available.", "暂无其他可转发的会话。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t("No other sessions available.", "暂无其他可转发的会话。"), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    targets.take(10).forEach { target ->
-                        val picked = target.sessionId == targetId
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (picked) aide.accent.copy(alpha = 0.14f) else aide.card)
-                                .clickable { targetId = target.sessionId }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(displayTitle(target), style = MaterialTheme.typography.bodyMedium, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${world.machineName(target.machineId)} · ${agentTitle(target.agent)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (picked) Text("✓", color = aide.accent, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                GroupRows(targets.take(10)) { target ->
+                    CheckRow(
+                        displayTitle(target),
+                        target.sessionId == targetId,
+                        sub = "${world.machineName(target.machineId)} · ${agentTitle(target.agent)}",
+                    ) { targetId = target.sessionId }
                 }
             }
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(t("Content", "转发内容")) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 6,
-            )
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text(t("Optional note", "补充说明（可选）")) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { expectReply = !expectReply }) {
-                Checkbox(checked = expectReply, onCheckedChange = { expectReply = it })
-                Text(t("Ask target Bot to reply", "让目标 Bot 回复"), style = MaterialTheme.typography.bodyMedium)
+            IosField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 6.dp), label = t("Content", "转发内容"), singleLine = false, minLines = 3, maxLines = 6)
+            IosField(note, { note = it }, Modifier.fillMaxWidth(), label = t("Optional note", "补充说明（可选）"))
+            GroupRows(
+                listOf(
+                    Triple(t("Ask target Bot to reply", "让目标 Bot 回复"), expectReply) { v: Boolean -> expectReply = v },
+                    Triple(t("Include attachments", "包含原消息附件"), includeAttachments) { v: Boolean -> includeAttachments = v },
+                ),
+            ) { (label, on, set) ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch) { set(it) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, Modifier.weight(1f), style = IosType.Body)
+                    IosSwitch(checked = on, onCheckedChange = null)
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { includeAttachments = !includeAttachments }) {
-                Checkbox(checked = includeAttachments, onCheckedChange = { includeAttachments = it })
-                Text(t("Include attachments", "包含原消息附件"), style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
-                TintedButton(
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
+                FilledButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    large = true,
                     enabled = targetId.isNotEmpty() && text.isNotBlank() && !busy,
                     onClick = {
                         busy = true
