@@ -34,8 +34,8 @@
 .pr-comment{display:flex;flex-direction:column;gap:4px;padding:8px 2px;border-top:1px solid var(--sep);font-size:12.5px}
 .pr-comment-h{display:flex;align-items:center;gap:8px;cursor:pointer}
 .pr-comment-h .dim{overflow-wrap:anywhere}
-.pr-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;padding-left:24px;color:var(--l1)}
-.pr-comment .link{align-self:flex-start;margin-left:24px;font-size:12px}
+.pr-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;padding-left:28px;color:var(--l1)}
+.pr-comment .link{align-self:flex-start;margin-left:28px;font-size:12px}
 .pr-compose{width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;line-height:1.5;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-input);color:var(--l1);resize:vertical}
 .pr-actions{display:flex;justify-content:flex-end;gap:8px}
 .pr-panel .dim{color:var(--l2)}

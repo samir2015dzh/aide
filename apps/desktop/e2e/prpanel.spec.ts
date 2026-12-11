@@ -72,7 +72,12 @@ test("the pull request's failed checks first and its review comments, each hande
   // The comment chosen, quoted with its file:line and link.
   await (await settings(page)).getByRole("complementary", { name: "更多" }).getByRole("button", { name: /#7 Fix the login page/ }).click();
   const again = page.getByRole("dialog", { name: "拉取请求 #7" });
-  await again.getByRole("checkbox").check();
+  // Picked with the app's round check (工单 #270 §0.2), never a native checkbox; its words pick it too.
+  await expect(again.locator("input[type=checkbox]")).toHaveCount(0);
+  const pickIt = again.getByRole("checkbox", { name: "alice login.go:12" });
+  await expect(pickIt).toHaveAttribute("aria-checked", "false");
+  await again.getByText("login.go:12", { exact: true }).click();
+  await expect(pickIt).toHaveAttribute("aria-checked", "true");
   await again.getByRole("button", { name: "把选中的意见交给 agent（1）" }).click();
   await page.keyboard.press("Escape");
   const review = sent(page, "login.go:12");

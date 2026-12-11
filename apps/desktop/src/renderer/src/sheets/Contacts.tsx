@@ -8,6 +8,7 @@ import { colorHex, personaLook, type BotLook } from "@aide/core/avatar";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { LookEditor } from "../components";
+import { SRow, Switch } from "../settings/common";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 import { freshModels } from "../agents";
@@ -220,7 +221,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
         <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
           <span className="fl">{t("contacts.skills")}</span>
           {availableSkills.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            <div className="chip-row">
               {availableSkills.map((sk) => (
                 <button key={sk} type="button" className={`chip sm ${d.skills.includes(sk) ? "on" : ""}`} onClick={() => put({ skills: toggleItem(d.skills, sk) })}>
                   {sk}
@@ -241,7 +242,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
         <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
           <span className="fl">{t("contacts.mcpServers")}</span>
           {availableMcps.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            <div className="chip-row">
               {availableMcps.map((mc) => (
                 <button key={mc} type="button" className={`chip sm ${d.mcpServers.includes(mc) ? "on" : ""}`} onClick={() => put({ mcpServers: toggleItem(d.mcpServers, mc) })}>
                   {mc}
@@ -259,12 +260,9 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
             <span className="warn" style={{ fontSize: 12 }}>{t("contacts.missingMcps", { items: missingMcps.join(", ") })}</span>
           )}
         </div>
-        <div className="frow">
-          <label className="fl" htmlFor="ct-pinned">{t("contacts.pinned")}</label>
-          <span className="fv">
-            <input id="ct-pinned" type="checkbox" checked={d.pinned} onChange={(e) => put({ pinned: e.target.checked })} />
-          </span>
-        </div>
+        <SRow title={t("contacts.pinned")}>
+          <Switch label={t("contacts.pinned")} on={d.pinned} set={(on) => put({ pinned: on })} />
+        </SRow>
       </div>
       <p className="sheet-note muted">{t("contacts.presetsNote")}</p>
       <ErrorLine text={act.error} />

@@ -325,7 +325,7 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
         </div>
         {browsing && (
           <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: 12 }}>
+            <div className="dir-cur">
               <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{browsePath || "/"}</span>
               <div style={{ display: "flex", gap: 4 }}>
                 {browseParent && (
@@ -334,7 +334,7 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
                   </button>
                 )}
                 {browsePath && (
-                  <button type="button" className="btn sm primary" onClick={() => (choosePath(browsePath), setBrowsing(false))}>
+                  <button type="button" className="btn sm" onClick={() => (choosePath(browsePath), setBrowsing(false))}>
                     {t("addProject.selectThis")}
                   </button>
                 )}
@@ -346,22 +346,21 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
               </div>
             )}
             {browseErr && <div className="warn" style={{ fontSize: 12 }}>{browseErr}</div>}
-            <div style={{ maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+            <div className="dir-list">
               {browseFolders.map((f) => (
-                <div key={f.path} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 6px", borderRadius: 6, background: "var(--surface, rgba(128,128,128,.08))" }}>
-                  <button type="button" className="link mono" style={{ textAlign: "left" }} onClick={() => setBrowsePath(f.path)}>
+                <div key={f.path} className="dir-row">
+                  <Icon name="folder" className="sm" />
+                  <button type="button" className="dn" onClick={() => setBrowsePath(f.path)}>
                     {f.name}{f.repo && f.branch ? ` (${f.branch})` : ""}
                   </button>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    {f.usedBy.length > 0 && (
-                      <span className="tag" data-testid="folder-used-by" title={f.usedBy.join(", ")}>
-                        {t("addProject.usedByBots", { bots: f.usedBy.join(", ") })}
-                      </span>
-                    )}
-                    <button type="button" className="btn sm" onClick={() => (choosePath(f.path), setBrowsing(false))}>
-                      {t("addProject.select")}
-                    </button>
-                  </div>
+                  {f.usedBy.length > 0 && (
+                    <span className="tag" data-testid="folder-used-by" title={f.usedBy.join(", ")}>
+                      {t("addProject.usedByBots", { bots: f.usedBy.join(", ") })}
+                    </span>
+                  )}
+                  <button type="button" className="btn sm" onClick={() => (choosePath(f.path), setBrowsing(false))}>
+                    {t("addProject.select")}
+                  </button>
                 </div>
               ))}
             </div>

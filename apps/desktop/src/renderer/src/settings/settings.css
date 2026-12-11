@@ -73,7 +73,9 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .settings .frow.about-said[data-state=error]{color:var(--red-t)}
 
 /* OpsLog 摘要层与展开详情（#138 P14/P15） */
-.ops-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:-12px}
+.ops-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+/* As a page's first head, in the form's 20px gap: the same 8px to what it heads as .fhead (工单 #270 §7). */
+.form>.ops-bar{margin-bottom:-12px}
 .ops-bar .fhead{margin:0 0 0 2px}
 .settings .frow.ops-row{flex-direction:column;align-items:stretch;gap:8px;padding-top:11px;padding-bottom:11px}
 .ops-head{display:flex;align-items:flex-start;gap:12px;width:100%}
@@ -100,3 +102,9 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .au-last.warn{color:var(--red-t)}
 .au-next{color:var(--l2)}
 .au-acts{display:flex;align-items:center;gap:6px;flex:none}
+
+/* 配额耗尽恢复策略 (QuotaAndCliSection, 工单 #270 §3): its pickers a fixed width, not the full row that squeezed their
+   titles to a character a line; the risk in the app's orange; the acknowledgement a round check on a line of its own. */
+.quota-pick{width:200px;flex:none}
+.frow .fdesc.quota-warn{color:var(--orange-t)}
+.frow>.quota-ack{width:auto;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:400;color:var(--l1)}

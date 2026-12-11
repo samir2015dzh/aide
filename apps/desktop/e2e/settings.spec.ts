@@ -562,3 +562,53 @@ test("通用's 外观 follows the system, or keeps every window light or dark, a
   await expect.poll(source).toBe("system");
   await app.close();
 });
+
+test("通用's 配额耗尽恢复策略: its machine and agent in the app's pickers, the risk in orange, the acknowledgement a round check on a line of its own; the CLI import's head clear of its list", async () => {
+  // 工单 #270 §3: full-width native selects squeezed their titles to a character a line; §7: 重新扫描 sat on the list.
+  const { app, page } = await launch();
+  try {
+    const settings = await openSettings(app, page, "general");
+    const general = page_(settings, "通用");
+    await expect(general.locator("select, input[type=checkbox]")).toHaveCount(0);
+    const machine = general.getByRole("button", { name: "目标机器" });
+    await machine.scrollIntoViewIfNeeded();
+    for (const p of [machine, general.getByRole("button", { name: "编码引擎" })]) {
+      await expect(p).toHaveAttribute("aria-haspopup", "menu");
+      expect(Math.round((await p.boundingBox())!.width)).toBe(200);
+    }
+    expect((await general.getByText("目标机器", { exact: true }).boundingBox())!.height).toBeLessThan(24);
+
+    const risk = general.getByText("风险提示：多账号自动切号可能违反上游服务条款并带来封号风险，默认关闭。");
+    const [color, orange] = await risk.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--orange-t)";
+      el.after(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(el).color, want];
+    });
+    expect(color).toBe(orange);
+
+    // Acknowledged, by its words or its check, the switch may be turned on; not, it may not.
+    const ack = general.getByRole("checkbox", { name: "我已知晓并自愿承担多账号自动切换的条款与封号风险" });
+    const autoSwitch = general.getByRole("switch", { name: "多账号自动切换" });
+    await expect(ack).toHaveAttribute("aria-checked", "false");
+    await expect(autoSwitch).toBeDisabled();
+    const words = general.getByText("我已知晓并自愿承担多账号自动切换的条款与封号风险", { exact: true });
+    expect((await words.boundingBox())!.height).toBeLessThan(24);
+    await words.click();
+    await expect(ack).toHaveAttribute("aria-checked", "true");
+    await expect(autoSwitch).toBeEnabled();
+    await ack.click();
+    await expect(ack).toHaveAttribute("aria-checked", "false");
+    await expect(autoSwitch).toBeDisabled();
+
+    const cliBar = general.locator(".ops-bar").filter({ hasText: "终端 CLI 会话导入" });
+    await cliBar.scrollIntoViewIfNeeded();
+    const [bar, list] = await Promise.all([cliBar.boundingBox(), cliBar.locator("xpath=following-sibling::div[1]").boundingBox()]);
+    expect(Math.round(list!.y - (bar!.y + bar!.height))).toBe(8);
+    await snap(settings, "270-quota");
+  } finally {
+    await app.close();
+  }
+});

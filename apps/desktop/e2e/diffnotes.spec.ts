@@ -31,6 +31,18 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
     await expect(changes).toContainText("2 个文件");
     await expect(changes.getByRole("group", { name: "src/app.js" })).toContainText("新文件");
     await expect(changes.getByRole("group", { name: "README.md" })).toContainText("更多说明");
+    // Its head on one line (工单 #270 §6): the turns in the app's own small picker, each with the files it changed.
+    const bar = changes.locator(".chg-bar");
+    expect((await bar.locator("b").boundingBox())!.height).toBeLessThan(24);
+    expect((await bar.getByText("2 个文件").boundingBox())!.height).toBeLessThan(24);
+    await expect(bar.locator("select")).toHaveCount(0);
+    const turns = bar.getByRole("button", { name: "选择轮次变更" });
+    await expect(turns).toHaveText("全部轮次");
+    await turns.click();
+    await expect(page.getByRole("menu", { name: "选择轮次变更" }).getByRole("menuitemradio")).toHaveText(["全部轮次", "第 1 轮（2 个文件）"]);
+    await turns.click();
+    await expect(page.getByRole("menu", { name: "选择轮次变更" })).toBeHidden();
+    await expect(changes.locator(".chg-hint")).toHaveCount(0);
 
     await note(page, changes, "src/app.js", "const b = 2;", "改成从配置读取");
     await note(page, changes, "README.md", "更多说明", "写具体一点：\n说明怎么启动", "188-note-editor");
@@ -88,6 +100,9 @@ test("an in-place session says it has no changes of its own to show", async () =
     await (await sessionList(page)).getByText("就地", { exact: true }).click();
     const changes = await openChanges(page);
     await expect(changes).toContainText("这个任务直接在项目目录里工作，没有自己的改动记录可看");
+    // Not the owner's (started from the CLI): why, one grey line under the head, not squeezed beside its buttons (工单 #270 §6).
+    await expect(changes.locator(".chg-hint")).toHaveText("这个任务不是你开的，不能从这里给它发消息。");
+    await expect(changes.locator(".chg-bar")).not.toContainText("这个任务不是你开的");
     await expect(changes.getByRole("button", { name: "发给 agent（0）" })).toBeDisabled();
   } finally {
     await app.close();
