@@ -53,6 +53,14 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   // table's rules are on the sheet as the room runs them.
   await expect(sheet.locator(".room-pick-row.on .room-reach:not(.checking)")).toHaveCount(2, { timeout: 30_000 });
   await expect(sheet).toContainText("没 @ 任何成员（或 @ 的 bot 不在房间里）就按成员顺序交给下一位");
+  // A member's row never shrinks in the capped list (工单 #270 §8): its reach line wraps inside the row, not over the
+  // next one, and the row's tick and face stand at its top.
+  const pickRows = sheet.locator(".room-pick-row");
+  expect(await pickRows.evaluateAll((rows) => rows.every((r) => r.scrollHeight <= r.clientHeight + 1))).toBe(true);
+  for (const tops of await sheet.locator(".room-pick-row.on").evaluateAll((rows) => rows.map((r) => [".chk", ".bav"].map((q) => r.querySelector(q)!.getBoundingClientRect().top - r.getBoundingClientRect().top)))) {
+    expect(Math.abs(tops[0] - tops[1])).toBeLessThan(1.5);
+    expect(tops[0]).toBeLessThan(16);
+  }
   await snap(page, "rooms-new");
   await sheet.getByRole("button", { name: "建房间" }).click();
 
@@ -68,6 +76,24 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   await expect(room.getByRole("list", { name: "成员" })).toContainText("Gemini CLI");
   await expect(room.getByRole("list", { name: "成员" })).toContainText("bot");
   await expect(rooms.getByRole("button", { name: /发版评审/ })).toBeVisible();
+  // The head in two rows (工单 #270 §4): the name, state and members beside 新对话 and delete; below, the round
+  // table's way and its own options. The name is never squeezed to a character a line.
+  const head = room.locator(".bot-head");
+  const acts = head.locator(".room-acts");
+  await expect(acts.getByRole("button", { name: "新对话" })).toBeVisible();
+  await expect(acts.getByRole("button", { name: "删除房间…" })).toBeVisible();
+  const ctl = head.locator(".room-ctl");
+  await expect(ctl.getByRole("group", { name: "调度" }).getByRole("button", { name: "自主圆桌" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ctl.getByRole("button", { name: "轮次上限" })).toContainText("最多 6 轮");
+  await expect(ctl.locator(".room-order")).toHaveText(/^发言顺序 .*Gemini CLI/);
+  const [title, actsBox, ctlBox] = await Promise.all([head.locator("h1").boundingBox(), acts.boundingBox(), ctl.boundingBox()]);
+  expect(title!.height).toBeLessThan(40);
+  expect(ctlBox!.y).toBeGreaterThan(title!.y + title!.height);
+  expect(actsBox!.y).toBeLessThan(ctlBox!.y);
+  // The topics as the composer's @member chips (工单 #270 §7): the open one chosen, 新话题 with a dashed edge.
+  const topics = room.getByRole("tablist", { name: "房间话题" });
+  await expect(topics.getByRole("tab", { name: "主话题" })).toHaveAttribute("aria-selected", "true");
+  await expect(topics.getByRole("button", { name: "新话题" })).toHaveCSS("border-top-style", "dashed");
   // Round table, no one named: the first member is woken.
   await expect(room.locator(".composer-why")).toHaveText("将叫醒：Gemini CLI");
   await room.getByRole("group", { name: "点名" }).getByRole("button", { name: "@bot" }).click();

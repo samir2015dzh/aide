@@ -624,6 +624,18 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
           </div>
         </div>
         {!shadow && (
+          <div className="room-acts">
+            <button className="btn sm" onClick={() => st.set({ sheet: { kind: "newRoom" } })}>
+              <Icon name="plus" className="sm" />
+              {t("rooms.newChat")}
+            </button>
+            <button className="tb" title={t("rooms.delete")} aria-label={t("rooms.delete")} onClick={() => st.set({ sheet: { kind: "deleteRoom", machineId, roomId, name: room.name, members: room.members.filter((m) => m.sessionId).map((m) => ({ name: m.name, sessionId: m.sessionId })) } })}>
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+        {/* Second row (工单 #270 §4): how the room runs, and that way's own options. */}
+        {!shadow && (
           <div className="room-ctl">
             <div className="seg" role="group" aria-label={t("rooms.mode")}>
               <button className={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED ? "on" : ""} aria-pressed={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED} onClick={() => update({ mode: RoomMode.MANUAL })}>{t("rooms.manual")}</button>
@@ -647,8 +659,8 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
                 <Picker size="sm" label={t("rooms.maxRounds")} value={room.maxRounds} onChange={(v) => update({ maxRounds: v })}
                   options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />
                 {room.members.length > 1 && (
-                  <button className="btn sm" title={t("rooms.rotateOrder")} onClick={rotateSpeakerOrder}>
-                    {t("rooms.speakerOrder")}: {names(room.speakerOrder.length ? room.speakerOrder : room.members.map((m) => m.botKey))}
+                  <button className="btn sm room-order" title={t("rooms.rotateOrder")} onClick={rotateSpeakerOrder}>
+                    <b>{t("rooms.speakerOrder")}</b> {names(room.speakerOrder.length ? room.speakerOrder : room.members.map((m) => m.botKey))}
                   </button>
                 )}
               </>
@@ -667,13 +679,6 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             {independent && (
               <button className="btn sm primary" onClick={() => local.revealIndependentRound(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.revealBlind")}</button>
             )}
-            <button className="btn sm" onClick={() => st.set({ sheet: { kind: "newRoom" } })}>
-              <Icon name="plus" className="sm" />
-              {t("rooms.newChat")}
-            </button>
-            <button className="tb" title={t("rooms.delete")} aria-label={t("rooms.delete")} onClick={() => st.set({ sheet: { kind: "deleteRoom", machineId, roomId, name: room.name, members: room.members.filter((m) => m.sessionId).map((m) => ({ name: m.name, sessionId: m.sessionId })) } })}>
-              <Icon name="x" />
-            </button>
           </div>
         )}
       </header>
