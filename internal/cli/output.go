@@ -326,6 +326,9 @@ type sessionJSON struct {
 	// turn's end (工单 #274); left out for a session that expects nothing.
 	ExpectedOutputs []string         `json:"expected_outputs,omitempty"`
 	OutputCheck     *outputCheckJSON `json:"output_check,omitempty"`
+	// What its agent left running in the background between turns, that
+	// wakes the session when it ends (工单 #276); empty: nothing.
+	BackgroundTasks []string `json:"background_tasks"`
 }
 
 // outputCheckJSON is a session's check of its expected outputs: state
@@ -360,7 +363,7 @@ func sessionView(s *sessionv1.Session, machine string) *sessionJSON {
 		Turns: p.GetTurnCount(), CurrentTool: p.GetCurrentTool(), LastMessage: last, Result: s.Result,
 		Question: questionView(p.GetPendingQuestion()), LastFailure: failureView(p.GetLastFailure()), DiffStat: diffStatView(p.GetDiffStat()),
 		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt),
-		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck)}
+		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck), BackgroundTasks: append([]string{}, s.BackgroundTasks...)}
 	// Read from its machine just now: that answer is its heartbeat.
 	now := time.Now()
 	v.withState(s, sessionstate.Machine{Known: true}, true, now, now, now)
@@ -418,7 +421,9 @@ func eventView(e *sessionv1.SessionEvent) object {
 	case *sessionv1.SessionEvent_Status:
 		return typed("status", field{"status", statusName(k.Status.Status)}, field{"reason", k.Status.Reason})
 	case *sessionv1.SessionEvent_TurnStarted:
-		return typed("turn_started", field{"asker", k.TurnStarted.Asker})
+		return typed("turn_started", field{"asker", k.TurnStarted.Asker}, field{"woken", k.TurnStarted.Woken}, field{"woken_by", k.TurnStarted.WokenBy})
+	case *sessionv1.SessionEvent_BackgroundStopped:
+		return typed("background_stopped", field{"tasks", append([]string{}, k.BackgroundStopped.Tasks...)}, field{"reason", k.BackgroundStopped.Reason})
 	case *sessionv1.SessionEvent_MessageReceived:
 		m := k.MessageReceived
 		return typed("message_received", field{"message_id", m.MessageId}, field{"from", m.From}, field{"from_name", m.FromName}, field{"text", m.Text},

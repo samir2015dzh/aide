@@ -115,6 +115,7 @@ Note the two kinds of failure: `session get` itself succeeds (`ok: true`) but th
 | `heartbeat_at`, `heartbeat_age_seconds` | string, number | When its machine was last heard from (now, for a session just read) |
 | `last_event_at`, `last_event_age_seconds` | string, number | Its last event (null when not known) |
 | `stalled_seconds` | number | How long a stalled turn has been quiet (`AIDE_STALL_AFTER`, default 5 min); 0 otherwise |
+| `background_tasks` | string[] | What the coding agent left running in the background between turns (a Claude Code background command, Monitor or subagent), as it described each; when one ends the agent goes on by itself in a new turn (`turn_started` with `woken`). Empty: nothing, or its agent process is not running (工单 #276) |
 
 **Failure**: `kind` (same as the session failure kinds and retryable kinds of Error), `message`, `hint`, `retryable`, `retry_after_seconds`.
 
@@ -168,7 +169,8 @@ Common fields: `seq` (number), `ts`, `turn` (number, 0 when not part of a turn),
 | `type` | Fields |
 |---|---|
 | `status` | `status`, `reason` |
-| `turn_started` | `asker` (the client id whose session start or message began the turn) |
+| `turn_started` | `asker` (the client id whose session start or message began the turn; `""` for a turn the agent began by itself), `woken` (true: the agent began it by itself as work it left in the background ended), `woken_by` (what ended, as the agent was told; may be `""`) |
+| `background_stopped` | `tasks` (what the agent had left running in the background), `reason` (`idle`: its idle process was let go after the longest it is kept with work in the background, 2 hours; `released`: the owner stopped what the idle session did; `exited`: the agent process ended): that work stopped with the process and will not wake the session |
 | `message_received` | `message_id`, `from`, `from_name`, `text`, `in_reply_to`, `delivered` (`turn`, `joined`, `answer`, `queued`), `attachments` (as `user_message`'s) |
 | `message_sent` | `message_id`, `to`, `to_name`, `text`, `in_reply_to` (the session's coding agent wrote it) |
 | `workspace_request` | `workspace_request`: a managed workspace's request as it stands after one change ([workspace-requests.md](workspace-requests.md)): `request_id`, `kind`, `status`, `from`, `from_name`, `item`, `version`, `source`, `repo`, `purpose`, `scope`, `rollback`, `note`, `coordinator`, `provisioner`, `message_id` |
