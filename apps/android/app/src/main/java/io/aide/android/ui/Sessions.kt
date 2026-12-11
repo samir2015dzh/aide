@@ -407,10 +407,11 @@ fun statusText(s: Session): String = when (s.status) {
     SessionStatus.RUNNING -> s.progress?.currentTool?.takeIf { it.isNotEmpty() }?.let { t("running $it", "正在运行 $it") } ?: t("working", "工作中")
     SessionStatus.PREPARING -> t("preparing", "准备中")
     SessionStatus.QUEUED -> t("queued", "排队中")
-    SessionStatus.CRASHED -> t("stopped", "已中断")
+    // As the desktop words them (UI 普查): crashed is not interrupted, which is the owner's own stop.
+    SessionStatus.CRASHED -> t("crashed", "已崩溃")
     SessionStatus.ARCHIVED -> if (s.workspaceKept) t("archived · worktree kept", "已归档 · 工作区已保留") else t("archived", "已归档")
     SessionStatus.IDLE -> when {
-        io.aide.android.push.LiveNotices.failed(s) -> t("failed", "失败")
+        io.aide.android.push.LiveNotices.failed(s) -> t("failed", "出错")
         s.progress?.lastFailure?.kind == "FAILURE_KIND_INTERRUPTED" -> t("interrupted", "已中断")
         else -> t("done", "完成")
     }
