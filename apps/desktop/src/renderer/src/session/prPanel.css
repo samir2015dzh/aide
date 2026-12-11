@@ -27,7 +27,7 @@
 .pr-check .ic{width:14px;height:14px;flex:none}
 .pr-check.pr-failed .ic{color:var(--red-t)}
 .pr-check.pr-passed .ic{color:var(--ok)}
-.pr-check.pr-pending .ic{color:var(--warn)}
+.pr-check.pr-pending .ic{color:var(--orange-t)}
 .pr-check.pr-skipped .ic{color:var(--l2)}
 .pr-check-name{font-weight:600;overflow-wrap:anywhere}
 .pr-check-state{margin-left:auto}

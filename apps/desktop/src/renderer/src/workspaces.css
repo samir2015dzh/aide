@@ -4,7 +4,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--win);
 }
 
 .ws-head {
@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sep);
   flex: none;
 }
 
@@ -28,7 +28,7 @@
 
 .ws-head-sub {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--l2);
 }
 
 .ws-head-acts {
@@ -43,14 +43,14 @@
   gap: 4px;
   padding: 3px;
   border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--win2);
+  border: 1px solid var(--sep);
 }
 
 .ws-tab {
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--l2);
   font-size: 12px;
   font-weight: 500;
   padding: 5px 10px;
@@ -59,8 +59,8 @@
 }
 
 .ws-tab.on {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--surface-dialog);
+  color: var(--l1);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
@@ -75,10 +75,10 @@
 }
 
 .ws-card {
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: 10px;
   padding: 12px 14px;
-  background: var(--card, var(--surface));
+  background: var(--win2);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -99,8 +99,8 @@
   font-weight: 500;
   padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--sep);
+  background: var(--win2);
 }
 
 .ws-badge.ok, .ws-badge.delivered, .ws-badge.done { background: rgba(31, 168, 91, 0.14); color: #19874a; border-color: transparent; }
@@ -110,7 +110,7 @@
 
 .ws-matrix-wrap {
   overflow: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: 10px;
 }
 
@@ -122,20 +122,20 @@
 
 .ws-matrix th,
 .ws-matrix td {
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   padding: 6px 8px;
   text-align: center;
 }
 
 .ws-matrix th {
-  background: var(--surface);
+  background: var(--win2);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .ws-matrix td.self {
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--win2);
+  color: var(--l2);
 }
 
 .chg-step-bar {
@@ -144,8 +144,8 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  border-bottom: 1px solid var(--sep);
+  background: var(--win2);
   font-size: 12px;
 }
 
@@ -168,8 +168,8 @@
 .mini-pop {
   position: fixed;
   z-index: 60;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface-dialog);
+  border: 1px solid var(--sep);
   border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
   padding: 8px 10px;
@@ -194,14 +194,14 @@
   font-size: 11.5px;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--sep);
+  background: var(--win2);
   color: inherit;
   cursor: pointer;
 }
 
 .cmd-chip:hover {
-  border-color: var(--accent, #3478f6);
+  border-color: var(--accent);
 }
 
 /* Session Extras (#255, #256, #258, #263, #265, #266, #268) */
@@ -219,8 +219,8 @@
 .ws-modal {
   width: min(560px, 95vw);
   max-height: 85vh;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface-dialog);
+  border: 1px solid var(--sep);
   border-radius: 12px;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
   display: flex;
@@ -234,7 +234,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sep);
 }
 
 .ws-modal-head h3 {
@@ -255,7 +255,7 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 14px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sep);
 }
 
 .ws-field {
@@ -289,7 +289,7 @@
 .ws-hint {
   margin: 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--l2);
 }
 
 .ws-err {
@@ -299,7 +299,7 @@
 
 .ws-empty {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--l2);
   padding: 12px 0;
   text-align: center;
 }
@@ -308,7 +308,7 @@
   position: absolute;
   inset: 0;
   z-index: 30;
-  background: var(--bg);
+  background: var(--surface-dialog);
   display: flex;
   flex-direction: column;
 }
@@ -318,7 +318,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sep);
 }
 
 .ws-todo-list, .ws-cmd-list {
@@ -335,14 +335,14 @@
   align-items: flex-start;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--win2);
 }
 
 .ws-todo-row.done .ws-todo-title {
   text-decoration: line-through;
-  color: var(--muted);
+  color: var(--l2);
 }
 
 .ws-todo-body {
@@ -353,7 +353,7 @@
 
 .ws-todo-note, .ws-todo-meta {
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--l2);
   margin-top: 2px;
 }
 
@@ -364,8 +364,8 @@
   gap: 4px;
   padding: 4px;
   border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface-dialog);
+  border: 1px solid var(--sep);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
 }
 
@@ -376,8 +376,8 @@
   z-index: 56;
   width: min(360px, 90%);
   max-height: 65%;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface-dialog);
+  border: 1px solid var(--sep);
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
   display: flex;
@@ -388,9 +388,9 @@
 .mini-assist-quote {
   padding: 8px 12px;
   font-size: 11.5px;
-  color: var(--muted);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  color: var(--l2);
+  background: var(--win2);
+  border-bottom: 1px solid var(--sep);
   max-height: 72px;
   overflow: auto;
 }
@@ -409,7 +409,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sep);
   font-size: 11px;
 }
 
@@ -426,7 +426,7 @@
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: var(--accent, #2563eb);
+  color: var(--accent-t);
   padding: 3px 8px;
   margin-bottom: 4px;
   border-radius: 6px;
@@ -438,7 +438,7 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--l2);
   margin-bottom: 4px;
 }
 
@@ -452,8 +452,8 @@
 }
 
 .quota-badge.warn {
-  color: #b45309;
-  background: rgba(245, 158, 11, 0.14);
+  color: var(--orange-t);
+  background: var(--orange-bg);
 }
 
 .quota-switch-pill {
@@ -465,8 +465,8 @@
 }
 
 .quota-switch-pill.off {
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--win2);
+  color: var(--l2);
 }
 
 .quota-switch-pill.on {
@@ -480,8 +480,8 @@
   gap: 6px;
   flex-wrap: wrap;
   padding: 6px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  border-bottom: 1px solid var(--sep);
+  background: var(--win2);
 }
 
 .session-more-menu {
@@ -492,8 +492,8 @@
   min-width: 196px;
   padding: 4px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  border: 1px solid var(--sep);
+  background: var(--surface-dialog);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   display: flex;
   flex-direction: column;
@@ -509,14 +509,14 @@
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--text);
+  color: var(--l1);
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
 }
 
 .session-more-item:hover:not(:disabled) {
-  background: var(--surface);
+  background: var(--win2);
 }
 
 .session-more-item:disabled {

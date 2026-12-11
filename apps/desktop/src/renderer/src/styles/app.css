@@ -148,6 +148,10 @@ button{font:inherit;color:inherit}
 /* Fluent 输入框：白底 1px 描边 + 底部 1px 强调线（3:1），聚焦主蓝描边 + 焦点环 */
 .field{height:var(--size-control);border-radius:var(--radius-control);border:1px solid var(--color-border);border-bottom-color:var(--color-border-strong);background:var(--surface-input);padding:0 10px;font-size:var(--fs-text);color:var(--l1);outline:none;width:100%;transition:border-color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-fast) var(--ease-fluent)}
 .field:focus{border-color:var(--color-fluent-blue);border-bottom-color:var(--color-fluent-blue);box-shadow:inset 0 -1px 0 var(--color-fluent-blue),var(--focus-ring)}
+/* #270 共用底子：小号输入（28 高，宽度随内容）；多行输入高度跟 rows；等宽框的占位提示用正文字体 */
+.field.sm{height:28px;font-size:12.5px;padding:0 8px;width:auto}
+textarea.field{height:auto;padding:7px 9px;line-height:1.5;resize:vertical}
+.field.mono::placeholder{font-family:var(--font)}
 .kbd{font-size:11.5px;color:var(--l2);letter-spacing:.04em}
 .dotc{width:8px;height:8px;border-radius:50%;background:var(--color-presence-off);flex:none;display:inline-block}
 .dotc.on{background:var(--green-fill)}
@@ -606,6 +610,8 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .frow>.fv{flex:1;min-width:0;display:flex;align-items:center;gap:8px;justify-content:flex-end;color:var(--l2);text-align:right;flex-wrap:wrap}
 .frow>.fv.left{justify-content:flex-start;text-align:left}
 .frow .fdesc{font-size:12px;color:var(--l2);margin-top:2px;line-height:1.45}
+/* #270：设置页 SRow 的「标题 + 说明 + 右侧控件」行推广到单里（.ft 原只在 .settings 下生效） */
+.frow>.ft{flex:1;min-width:0}
 .fhead{font-size:13px;font-weight:600;color:var(--l1);margin:0 0 8px 2px}
 /* palette */
 /* Behind a dialog, the window goes dim and soft: 12px of blur costs no frames even under a streaming reply (measured 2026-11-12; 40px begins to show). */
