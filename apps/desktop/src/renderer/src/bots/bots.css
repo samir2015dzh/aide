@@ -133,7 +133,8 @@
 .room-pick{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
 /* A row never shrinks in the capped list (工单 #270 §8): a long reach line wraps and the list scrolls, not overlaps. */
 .room-pick>.frow{flex:none}
-.room-pick-row{gap:10px;align-items:flex-start}
+.room-pick-row{gap:10px}
+.room-pick>.room-pick-row{align-items:flex-start} /* over .frow{align-items:center} */
 .room-pick-row>.bav{margin-top:2px}
 .room-pick-row>.chk{margin-top:4px} /* centred on the 24px face */
 .room-pick-row .ft{flex:1;min-width:0;cursor:default;display:flex;flex-direction:column}

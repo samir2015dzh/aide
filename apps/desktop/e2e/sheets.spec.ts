@@ -85,10 +85,9 @@ test("adding a project: a folder on this Mac becomes a project", async () => {
   await expect(sheet.getByRole("group", { name: "机器" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");
   await expect(sheet.getByRole("button", { name: "选择…" })).toBeVisible(); // this Mac: the folder can be picked
   // 浏览目录 (工单 #270 §7): its folders as list rows, a folder and its name, 选择 shown on the first (and the row under the
-  // pointer); 使用当前目录 a plain button, 添加 the sheet's one primary. One up from the home folder, there is a row.
+  // pointer); 使用当前目录 a plain button, 添加 the sheet's one primary. The home folder it opens on has a folder in it.
   await sheet.getByRole("button", { name: "浏览目录…" }).click();
   await expect(sheet.getByRole("button", { name: "使用当前目录" })).not.toHaveClass(/primary/);
-  await sheet.getByRole("button", { name: "..", exact: true }).click();
   const first = sheet.locator(".dir-row").first();
   await expect(first.locator("svg.ic")).toBeVisible();
   await expect(first.getByRole("button", { name: "选择", exact: true })).toHaveCSS("opacity", "1");

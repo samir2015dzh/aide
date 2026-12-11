@@ -59,7 +59,7 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   expect(await pickRows.evaluateAll((rows) => rows.every((r) => r.scrollHeight <= r.clientHeight + 1))).toBe(true);
   for (const mids of await sheet.locator(".room-pick-row.on").evaluateAll((rows) => rows.map((r) => [".chk", ".bav"].map((q) => { const b = r.querySelector(q)!.getBoundingClientRect(); return b.top + b.height / 2 - r.getBoundingClientRect().top; })))) {
     expect(Math.abs(mids[0] - mids[1])).toBeLessThan(1.5); // the tick centred on the face
-    expect(mids[0]).toBeLessThan(24); // both at the row's top, not its middle
+    expect(mids[0]).toBeLessThan(32); // at the row's top (12px padding, 2px, half the face), not its middle
   }
   await snap(page, "rooms-new");
   await sheet.getByRole("button", { name: "建房间" }).click();

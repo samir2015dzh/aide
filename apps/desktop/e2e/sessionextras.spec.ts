@@ -14,6 +14,19 @@ async function openOwn(page: Page, title: string) {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
+// Started from the app itself (as the owner does), so its composer is there: a session the CLI started can't be written to here.
+async function startOwn(page: Page, title: string) {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.evaluate(async (title) => {
+    const call = async (method: string, body: object) =>
+      (await fetch(`app://aide/api/aide.local.v1.LocalService/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+    const st = await call("GetStatus", {});
+    await call("StartSession", { machineId: st.localMachineId, session: { idempotencyKey: title, agent: "gemini", projectId: "demo", title, prompt: "say 好了" } });
+  }, title);
+  await openFromSearch(page, title);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+}
+
 async function more(page: Page, item: string) {
   await page.locator(".ctool").getByRole("button", { name: "更多" }).click();
   await page.getByRole("menu", { name: "更多" }).getByRole("menuitem", { name: item }).click();
@@ -128,7 +141,7 @@ test("the agent's todos take the right column, docking it when hidden; closed, t
 test("the + 指令 chip sits on the composer's left edge and opens the chat commands as a sheet", async () => {
   const { app, page } = await launch();
   try {
-    await openOwn(page, "聊天指令");
+    await startOwn(page, "聊天指令");
     const mbox = page.locator(".mbox");
     const chip = mbox.getByRole("button", { name: "指令", exact: true });
     const chipBox = (await chip.boundingBox())!;
