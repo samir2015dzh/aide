@@ -209,6 +209,27 @@ class MarkdownParserTest {
         )
     }
 
+    // 工单 #271：指向本机路径等打不开的链接只显示链接文字，不露出「[文字](D:\\…)」原文和长路径。
+    @Test
+    fun linksThatCannotOpenShowTheirLabel() {
+        assertEquals(
+            listOf(MdInline.Text("安全工作专题学习资料.pdf"), MdInline.Text(" 第 9—10 页")),
+            parseInlineMarkdown("[安全工作专题学习资料.pdf](D:\\党务\\2026年度\\资料\\安全工作专题学习资料.pdf) 第 9—10 页"),
+        )
+        assertEquals(
+            listOf(MdInline.Text("汇编（第一期）"), MdInline.Text(" 第 23 页")),
+            parseInlineMarkdown("[汇编（第一期）](D:\\党务\\汇编（第一期）.pdf) 第 23 页"),
+        )
+        assertEquals(
+            listOf(MdInline.Bold(listOf(MdInline.Text("说明"))), MdInline.Text("。")),
+            parseInlineMarkdown("[**说明**](docs/readme.md)。"),
+        )
+        // 不是图片的「![x](…)」、空目标、空文字保持原文。
+        assertEquals(listOf(MdInline.Text("![x](notes.txt)")), parseInlineMarkdown("![x](notes.txt)"))
+        assertEquals(listOf(MdInline.Text("[x]()")), parseInlineMarkdown("[x]()"))
+        assertEquals(listOf(MdInline.Text("[](a.md)")), parseInlineMarkdown("[](a.md)"))
+    }
+
     // 审计 A：4 空格缩进是下一层，不是跳到第二层；层级按祖先缩进算。
     @Test
     fun fourSpaceIndentNestsOneLevel() {
