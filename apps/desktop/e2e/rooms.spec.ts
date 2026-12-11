@@ -57,9 +57,9 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   // next one, and the row's tick and face stand at its top.
   const pickRows = sheet.locator(".room-pick-row");
   expect(await pickRows.evaluateAll((rows) => rows.every((r) => r.scrollHeight <= r.clientHeight + 1))).toBe(true);
-  for (const tops of await sheet.locator(".room-pick-row.on").evaluateAll((rows) => rows.map((r) => [".chk", ".bav"].map((q) => r.querySelector(q)!.getBoundingClientRect().top - r.getBoundingClientRect().top)))) {
-    expect(Math.abs(tops[0] - tops[1])).toBeLessThan(1.5);
-    expect(tops[0]).toBeLessThan(16);
+  for (const mids of await sheet.locator(".room-pick-row.on").evaluateAll((rows) => rows.map((r) => [".chk", ".bav"].map((q) => { const b = r.querySelector(q)!.getBoundingClientRect(); return b.top + b.height / 2 - r.getBoundingClientRect().top; })))) {
+    expect(Math.abs(mids[0] - mids[1])).toBeLessThan(1.5); // the tick centred on the face
+    expect(mids[0]).toBeLessThan(24); // both at the row's top, not its middle
   }
   await snap(page, "rooms-new");
   await sheet.getByRole("button", { name: "建房间" }).click();
