@@ -63,7 +63,7 @@
     "transient": "暂时性问题，请稍后重新发送消息。",
     "newContext": "再次发送消息将在新上下文中继续，工作区中的代码改动将会保留。",
     "modelUnavailable": "请更换模型并开启新任务。",
-    "limitReached": "发送“继续”即可接着执行。",
+    "limitReached": "发送「继续」即可接着执行。",
     "resume": "再次发送消息即可恢复任务。",
     "startFailed": "请在 Aide 设置中打开该机器的详情页，排查无法启动 Agent 的原因。",
     "baseRefUnavailable": "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（机器会从那里拉取），再在这个任务里发一条消息，重试原来的请求。",

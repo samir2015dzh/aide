@@ -71,8 +71,8 @@
     "days_other": "{{count}} 天",
     "longLived": "长期",
     "ttlLongLived": "长期有效，随时可以断开",
-    "needProject": "至少选一个项目，或选“所有项目”。",
-    "needAgent": "至少选一个编码 Agent，或选“所有编码 Agent”。",
+    "needProject": "至少选一个项目，或选「所有项目」。",
+    "needAgent": "至少选一个编码 Agent，或选「所有编码 Agent」。",
     "worktree": "每个任务一份副本",
     "inPlace": "现有文件夹"
   },

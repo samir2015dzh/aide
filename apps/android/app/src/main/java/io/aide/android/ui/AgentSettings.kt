@@ -393,7 +393,7 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
         }
         Text(
             t("The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan.",
-                "额度窗口一能开，这台机器就用最便宜的模型给它发一句 “hi”（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度。"),
+                "额度窗口一能开，这台机器就用最便宜的模型给它发一句「hi」（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度。"),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
         if (w.enabled) {

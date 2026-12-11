@@ -111,3 +111,7 @@ test("Chinese says 「进行中」 for counts and headings, 「运行中」 for 
     assert.doesNotMatch(s, /工作中|正在工作/, where);
   }
 });
+
+test("Chinese quotes in 「」, not “” (所有者 2026-12-11)", () => {
+  for (const [where, s] of chinese()) assert.doesNotMatch(s, /[“”]/, where);
+});

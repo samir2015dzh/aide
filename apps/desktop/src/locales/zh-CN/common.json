@@ -1,7 +1,7 @@
 {
   "daemon": {
     "connecting": "正在连接后台服务…",
-    "needsApproval": "Aide 的后台服务需要你在“系统设置 › 登录项”里允许后才能运行。",
+    "needsApproval": "Aide 的后台服务需要你在「系统设置 › 登录项」里允许后才能运行。",
     "openLoginItems": "打开登录项设置",
     "noResponse": "Aide 的后台服务没有响应，可以立即原地重启。",
     "restart": "重启后台服务",
@@ -702,7 +702,7 @@
     "cannot_sign_charter": "这台设备不能给这个房间发许可：它不是你的设备。",
     "her_access_whole": "Her 的授权是完整且不过期的：要结束它，请关掉 Her。",
     "name_length": "名字要在 1 到 64 个字节之间。",
-    "icon_needs_picture": "选了“图片”做图标，需要先选一张图片。",
+    "icon_needs_picture": "选了「图片」做图标，需要先选一张图片。",
     "bad_session_id": "会话编号不对。",
     "session_no_machine": "找不到保存这个会话的机器。",
     "claude_not_set_up": "这台机器上还没有设置 Claude Code。",
@@ -997,7 +997,7 @@
   },
   "quotaWarmup": {
     "title": "自动预热",
-    "means": "额度窗口一能开，这台机器就用最便宜的模型给它发一句 “hi”（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度，记录见下方。",
+    "means": "额度窗口一能开，这台机器就用最便宜的模型给它发一句「hi」（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度，记录见下方。",
     "on": "已开启自动预热",
     "off": "已关闭自动预热",
     "saved": "预热设置已保存",

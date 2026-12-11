@@ -1415,7 +1415,7 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "cannot_sign_charter" -> t("This device can’t give this room its permissions: it is not one of your devices.", "这台设备不能给这个房间发许可：它不是你的设备。")
         "her_access_whole" -> t("Her’s access is whole and doesn’t expire: turn Her off to end it.", "Her 的授权是完整且不过期的：要结束它，请关掉 Her。")
         "name_length" -> t("A name is 1 to 64 bytes.", "名字要在 1 到 64 个字节之间。")
-        "icon_needs_picture" -> t("The “picture” icon needs a picture.", "选了“图片”做图标，需要先选一张图片。")
+        "icon_needs_picture" -> t("The “picture” icon needs a picture.", "选了「图片」做图标，需要先选一张图片。")
         "bad_session_id" -> t("That session id is not right.", "会话编号不对。")
         "session_no_machine" -> t("No machine keeps this session.", "找不到保存这个会话的机器。")
         "claude_not_set_up" -> t("Claude Code is not set up on this machine.", "这台机器上还没有设置 Claude Code。")

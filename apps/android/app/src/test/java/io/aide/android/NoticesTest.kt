@@ -41,8 +41,10 @@ class NoticesTest {
     @Test fun inChinese() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         val s = show(parseNotice("""{"kind":"failure","sessionId":"s_2","title":"限流","grant":"Muse","project":"demo","failure":"FAILURE_KIND_RATE_LIMIT"}"""))
-        assertEquals("“限流”失败了", s.title)
+        // Chinese quotes its title in 「」, as everywhere else (所有者 2026-12-11).
+        assertEquals("「限流」失败了", s.title)
         assertEquals("被限流 · Muse · demo", s.body)
+        assertEquals("「修构建」：第 2 轮完成", show(parseNotice("""{"kind":"turn_done","sessionId":"s_3","title":"修构建","turn":2}""")).title)
     }
 
     @Test fun otherKinds() {

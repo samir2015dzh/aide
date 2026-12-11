@@ -45,12 +45,12 @@ fun show(n: Notice): Shown = when (n.kind) {
         n.sessionId, NoticeTarget(session = n.sessionId), urgent = true,
     )
     "failure" -> Shown(
-        t("“${n.title}” failed", "“${n.title}”失败了"),
+        t("“${n.title}” failed", "「${n.title}」失败了"),
         listOf(failureTitle(n.failure), n.grant, n.project).filter { it.isNotEmpty() }.joinToString(" · "),
         n.sessionId, NoticeTarget(session = n.sessionId), urgent = false,
     )
     "turn_done" -> Shown(
-        t("“${n.title}”: turn ${n.turn} done", "“${n.title}”：第 ${n.turn} 轮完成"),
+        t("“${n.title}”: turn ${n.turn} done", "「${n.title}」：第 ${n.turn} 轮完成"),
         n.diffStat?.takeIf { it.filesChanged > 0 }?.let { t("${it.filesChanged} files +${it.insertions} −${it.deletions}", "${it.filesChanged} 个文件 +${it.insertions} −${it.deletions}") }
             ?: t("No file changes", "没有文件改动"),
         n.sessionId, NoticeTarget(session = n.sessionId), urgent = false,
