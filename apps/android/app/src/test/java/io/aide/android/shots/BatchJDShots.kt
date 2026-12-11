@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -21,6 +20,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.aide.android.BuildConfig
 import io.aide.android.api.Device
 import io.aide.android.api.LocalApi
+import io.aide.android.createMainThreadComposeRule
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
@@ -55,7 +55,7 @@ import java.util.Locale
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-night-xxhdpi")
 class BatchJDShots {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
 
     // Every kind a device or machine reports: a phone, a tablet, the three computers, an iPhone, one saying nothing known.
