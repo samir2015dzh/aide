@@ -6,14 +6,14 @@ import { cli, launch, openFromSearch, snap } from "./app";
 // columns cannot fit even at their narrowest scrolls sideways and says so under it.
 
 const owners = [
-  "有出处，而且不止一处，学习资料里现成的：",
+  "有出处，而且不止一处，资料里现成的：",
   "",
   "| 出处 | 原文 |",
   "| --- | --- |",
-  "| [安全工作专题学习资料.pdf](D:\\党务\\2026年度\\资料\\安全工作专题学习资料.pdf) 第 9—10 页 | “要坚持全国一盘棋、上下一条心、拧成一股绳，通过抓好一地一域的安全为国家整体安全创造条件，通过及时有效解决一个个具体问题为国家长治久安筑牢根基。” |",
-  "| [学习材料汇编（第一期）](D:\\党务\\2026年度\\资料\\2026年度党支部学习材料汇编（第一期）.pdf) 第 23 页 | “各地区各部门要坚持全国一盘棋，自觉在大局下行动，下好全国一盘棋。要善于‘弹钢琴’，不能忘记整体……防止本位主义、地方保护主义。” |",
-  "| [学习材料汇编（第三期）](D:\\党务\\2026年度\\资料\\2026年度党支部学习材料汇编（第三期）.pdf)（未来产业部分） | “引导各地牢固树立和践行正确政绩观，坚持全国一盘棋，因地制宜、错位发展。” |",
-  "| [形势任务教育宣传提纲](D:\\党务\\2026年度\\资料\\长动集团2026年形式任务教育宣传提纲.pdf) | “形成全院‘一盘棋’的强大合力。” |",
+  "| [产品手册.pdf](D:\\Docs\\2026\\Reports\\产品手册.pdf) 第 9—10 页 | “发版前要把单元测试、端到端测试和人工走查都跑一遍，任何一项没过都不发；发版说明写清楚改了什么、为什么改、怎么回滚，值班的人拿到就能接手处理问题。” |",
+  "| [季度复盘汇编（第一期）](D:\\Docs\\2026\\Reports\\季度复盘汇编（第一期）.pdf) 第 23 页 | “各小组先对齐目标再分工，跨组的问题当天说清楚，不要各自为战。要善于‘排优先级’，不能只顾眼前……防止重复劳动、互相等待。” |",
+  "| [季度复盘汇编（第三期）](D:\\Docs\\2026\\Reports\\季度复盘汇编（第三期）.pdf)（性能部分） | “先量再改，用数据说话，挑最值得做的那一项，因地制宜、分步推进。” |",
+  "| [新人上手指南](D:\\Docs\\2026\\Reports\\新人上手指南.pdf) | “形成全组‘一起推’的强大合力。” |",
 ];
 const wide = [
   "| " + Array.from({ length: 12 }, (_, i) => `第${i + 1}列`).join(" | ") + " |",
@@ -38,7 +38,7 @@ test("a reply's table fits the conversation: no column cut off, file links show 
     await reply(page, "表格适配", owners);
     expect(await spill(page), "the last column is cut off").toBeLessThanOrEqual(1);
     const md = page.locator(".md").filter({ has: page.locator("table") }).first();
-    await expect(md).toContainText("安全工作专题学习资料.pdf 第 9—10 页");
+    await expect(md).toContainText("产品手册.pdf 第 9—10 页");
     await expect(md).not.toContainText("D:\\");
     await expect(page.locator(".md-table-more")).toHaveCount(0);
     await snap(page, "271-desktop");

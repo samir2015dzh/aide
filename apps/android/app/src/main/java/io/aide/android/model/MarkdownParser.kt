@@ -473,7 +473,7 @@ private fun parseInline(text: String, depth: Int): List<MdInline> {
                         i = closeParen + 1
                         continue
                     }
-                    // Any other destination (a path on the agent's machine such as D:\资料\x.pdf, a
+                    // Any other destination (a path on the agent's machine such as D:\Reports\x.pdf, a
                     // mailto:, a relative file) cannot be opened here: show the label alone, never the
                     // raw "[label](destination)" with its long path (工单 #271; the desktop's Link does
                     // the same). An image this app does not show ("![x](mailto:…)") stays as written.

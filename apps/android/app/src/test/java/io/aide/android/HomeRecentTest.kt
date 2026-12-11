@@ -60,11 +60,11 @@ class HomeRecentTest {
         world.value = World(
             status = GetStatusResponse(initialized = true, relayConnected = true, version = "0.2.27", account = "owner"),
             machines = listOf(
-                Machine(machineId = "m1", machineName = "alexwork", online = true, status = MachineStatus(platform = "windows/amd64")),
-                Machine(machineId = "m2", machineName = "bigalex", online = true, status = MachineStatus(platform = "linux/amd64")),
+                Machine(machineId = "m1", machineName = "workstation-1", online = true, status = MachineStatus(platform = "windows/amd64")),
+                Machine(machineId = "m2", machineName = "laptop-1", online = true, status = MachineStatus(platform = "linux/amd64")),
             ),
             projects = listOf(Project("m1", "aide", name = "Aide"), Project("m2", "aide", name = "Aide")),
-            // 25 on alexwork (as in the owner's screenshot), 7 on bigalex.
+            // 25 on workstation-1 (as many as the owner reported), 7 on laptop-1.
             sessions = ((1..25).map { s(it, "m1") } + (26..32).map { s(it, "m2") }).associateBy { it.sessionId },
             watched = true,
         )
@@ -90,7 +90,7 @@ class HomeRecentTest {
     }
 
     @Test fun aPickedMachineKeepsTheSameLimit() {
-        rule.onNodeWithText("bigalex", substring = true).performClick()
+        rule.onNodeWithText("laptop-1", substring = true).performClick()
         rule.waitForIdle()
         scrollTo("查看全部 7 个")
         assertEquals(RECENT_PREVIEW, shown())

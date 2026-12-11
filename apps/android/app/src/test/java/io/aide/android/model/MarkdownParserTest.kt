@@ -213,12 +213,12 @@ class MarkdownParserTest {
     @Test
     fun linksThatCannotOpenShowTheirLabel() {
         assertEquals(
-            listOf(MdInline.Text("安全工作专题学习资料.pdf"), MdInline.Text(" 第 9—10 页")),
-            parseInlineMarkdown("[安全工作专题学习资料.pdf](D:\\党务\\2026年度\\资料\\安全工作专题学习资料.pdf) 第 9—10 页"),
+            listOf(MdInline.Text("产品手册.pdf"), MdInline.Text(" 第 9—10 页")),
+            parseInlineMarkdown("[产品手册.pdf](D:\\Docs\\2026\\Reports\\产品手册.pdf) 第 9—10 页"),
         )
         assertEquals(
             listOf(MdInline.Text("汇编（第一期）"), MdInline.Text(" 第 23 页")),
-            parseInlineMarkdown("[汇编（第一期）](D:\\党务\\汇编（第一期）.pdf) 第 23 页"),
+            parseInlineMarkdown("[汇编（第一期）](D:\\Docs\\汇编（第一期）.pdf) 第 23 页"),
         )
         assertEquals(
             listOf(MdInline.Bold(listOf(MdInline.Text("说明"))), MdInline.Text("。")),

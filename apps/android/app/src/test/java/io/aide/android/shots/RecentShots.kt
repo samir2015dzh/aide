@@ -40,7 +40,7 @@ import java.util.Locale
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class RecentShots {
     @get:Rule val rule = createComposeRule()
-    private val titles = listOf("点检电子化 #4：口径裁定", "点检电子化 #3 收尾：rebase", "点检电子化 #2 #3：异步上传", "PRM 第14轮：公开化脱敏", "润色 Upwork 本地化 QA 提案")
+    private val titles = listOf("支付页改版 #4：口径确认", "支付页改版 #3 收尾：rebase", "支付页改版 #2：异步上传", "日志脱敏第 14 轮", "整理英文版发版说明")
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
@@ -52,10 +52,10 @@ class RecentShots {
         world.value = World(
             status = GetStatusResponse(initialized = true, relayConnected = true, version = "0.2.27", account = "owner"),
             machines = listOf(
-                Machine(machineId = "m1", machineName = "alexwork", online = true, status = MachineStatus(platform = "windows/amd64")),
-                Machine(machineId = "m2", machineName = "bigalex", online = true, status = MachineStatus(platform = "linux/amd64")),
+                Machine(machineId = "m1", machineName = "workstation-1", online = true, status = MachineStatus(platform = "windows/amd64")),
+                Machine(machineId = "m2", machineName = "laptop-1", online = true, status = MachineStatus(platform = "linux/amd64")),
             ),
-            projects = listOf(Project("m1", "aide", name = "claudews")),
+            projects = listOf(Project("m1", "aide", name = "demo")),
             sessions = (1..25).map { i ->
                 Session(
                     sessionId = "s$i", machineId = "m1", projectId = "aide", agent = "claude", status = SessionStatus.IDLE, createdBy = "owner",
