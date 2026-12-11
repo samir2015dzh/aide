@@ -391,7 +391,7 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   await expect(row("新的名字")).toBeVisible();
   menu = await more("新的名字");
   await menu.getByRole("menuitem", { name: "删除…" }).click();
-  await dialog.getByRole("button", { name: "删除" }).click();
+  await dialog.getByRole("button", { name: "删除任务" }).click();
   await expect(page.getByText("已删除「新的名字」")).toBeVisible();
   await expect(row("新的名字")).toHaveCount(0);
 
@@ -402,7 +402,7 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
   await menu.getByRole("menuitem", { name: "删除…" }).click();
   const running = page.getByRole("dialog", { name: "删除「还在跑的」？" });
   await expect(running).toContainText("这一轮还在进行，会先被打断。");
-  await running.getByRole("button", { name: "删除" }).click();
+  await running.getByRole("button", { name: "删除任务" }).click();
   await expect(row("还在跑的")).toHaveCount(0, { timeout: 30_000 });
   expect(await cli("session", "list")).not.toContain("还在跑的");
   await app.close();

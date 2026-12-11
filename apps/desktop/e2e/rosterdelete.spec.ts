@@ -26,7 +26,7 @@ test("deleting a personal agent that isn't connected: asked first, then gone fro
 
   // Then delete it.
   await muse.click({ button: "right" });
-  await sheet.getByRole("button", { name: "删除", exact: true }).click();
+  await sheet.getByRole("button", { name: "删除 Bot", exact: true }).click();
   await expect(page.getByText("已删除 Muse")).toBeVisible({ timeout: 30_000 });
   await expect(muse).toHaveCount(0, { timeout: 30_000 });
   await expect(roster.getByRole("button", { name: /^bot/ })).toBeVisible();

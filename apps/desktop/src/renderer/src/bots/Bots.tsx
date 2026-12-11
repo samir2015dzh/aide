@@ -415,9 +415,9 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
             <Icon name="infoCard" />
           </button>
         )}
-        <button className={`btn sm ${hasBoard ? "" : "bot-settings"}`} onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
-          <Icon name="gear" className="sm" />
-          {t("bots.settings")}
+        {/* 统一稿 A：顶栏右侧只放纯图标按钮，提示与读屏「设置」。 */}
+        <button className={`tb ${hasBoard ? "" : "bot-settings"}`} title={t("bots.settings")} aria-label={t("bots.settings")} onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
+          <Icon name="gear" />
         </button>
         <button className={`tb bot-pin ${pinned ? "on" : ""}`} aria-pressed={pinned} title={t(pinned ? "bots.unpin" : "bots.pin")} aria-label={t(pinned ? "bots.unpin" : "bots.pin")} onClick={() => pin(b.key, !pinned)}>
           <Icon name="pin" />
@@ -1201,7 +1201,7 @@ function DirectChat({ b }: { b: Bot }) {
         kind: "confirm",
         title: t("rooms.deleteChatTitle", { title }),
         message: t("rooms.deleteChatMessage"),
-        button: t("sessionMenu.deleteButton"),
+        button: t("conv.deleteButton"),
         run: () =>
           local.deleteRoom({ machineId: r.hostMachineId, roomId: r.roomId }).then(
             () => {

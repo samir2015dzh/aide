@@ -756,7 +756,7 @@ test("another device's machine is marked in 设置 › 机器 and signed out wit
   await pcRow.getByRole("button", { name: "登出" }).click();
   const dialog = settings.getByRole("dialog", { name: "登出设备「work-pc」？" });
   await expect(dialog).toContainText("它会马上被登出：服务器断开它，你的机器也不再接受它的连接；它自己的执行机器也一并移除。");
-  await dialog.getByRole("button", { name: "移除" }).click();
+  await dialog.getByRole("button", { name: "登出设备" }).click();
   await expect(settings.getByRole("status").filter({ hasText: "已移除「work-pc」" })).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await first.listDevices({})).devices.map((d) => d.label), { timeout: 30_000 }).toEqual(["first-mac"]);
   await expect.poll(async () => (await pc.getStatus({})).removed, { timeout: 30_000 }).toBe(true);

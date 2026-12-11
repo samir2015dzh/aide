@@ -158,7 +158,7 @@ function MachineDetail({ m, ask, open }: { m: Machine; ask: (a: Ask) => void; op
         kind: "confirm",
         title: t("removeMachineTitle", { name: m.machineName }),
         message: t("machines.removeMessage"),
-        button: t("removeButton"),
+        button: t("removeMachineButton"),
         run: (eraseHer) => local.removeMachine({ machineId: m.machineId, eraseHer }),
         done: t("removed", { name: m.machineName }),
         // Data Her left there, from before Aide dropped her, can go too while the machine answers.

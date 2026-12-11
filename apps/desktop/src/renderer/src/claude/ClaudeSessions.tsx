@@ -3,13 +3,13 @@ import { ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema } from "@aide/proto/local";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
-import { MachineTag } from "../MachineTag";
+import { ContextStrip, ReadOnlyFoot, SessionHead } from "../SessionHead";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { AgentText, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
 import { useTranslation } from "react-i18next";
-import { agoText, dateOf, lostLine, projectIdFromFolder, transcript } from "@aide/core";
+import { agoText, dateOf, lostLine, modelTitle, projectIdFromFolder, transcript } from "@aide/core";
 import type { ClaudeSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
@@ -24,25 +24,36 @@ import "../dsh/dsh.css";
 
 const pageSize = 200;
 
+/** A Claude session's state in the app's word after its last turn; lost: that word as last known (docs/session-states.md). */
+function useClaudeState(): (e: ClaudeSessionEntry) => string {
+  const { t } = useTranslation("common");
+  const now = useNow(30_000);
+  const statusText = (status: string) => (status === "completed" ? t("claude.completed") : status === "blocked" ? t("claude.blocked") : status ? status : "");
+  return (e) => {
+    const s = e.session!;
+    const read = dateOf(e.readAt);
+    return e.lost ? lostLine(statusText(s.status) || t("dsh.unknown"), read ? now.getTime() - read.getTime() : 0) : statusText(s.status);
+  };
+}
+
 /** A Claude session's line: the app's word after its last turn (lost: as last known), when, the folder or repository. */
 export function useClaudeLine(): (e: ClaudeSessionEntry, withTime: boolean) => string {
   const { t } = useTranslation("common");
   const now = useNow(30_000);
-  const statusText = (status: string) => (status === "completed" ? t("claude.completed") : status === "blocked" ? t("claude.blocked") : status ? status : "");
+  const state = useClaudeState();
   return (e, withTime) => {
     const s = e.session!;
     const at = dateOf(s.lastActivityAt);
-    const read = dateOf(e.readAt);
-    return [
-      e.lost ? lostLine(statusText(s.status) || t("dsh.unknown"), read ? now.getTime() - read.getTime() : 0) : statusText(s.status),
-      withTime && at ? agoText(at, now) : "",
-      s.repo || baseName(s.cwd),
-      s.archived ? t("dsh.archived") : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    return [state(e), withTime && at ? agoText(at, now) : "", s.repo || baseName(s.cwd), s.archived ? t("dsh.archived") : ""].filter(Boolean).join(" · ");
   };
 }
+
+/**
+ * The dot of a Claude session's state, in the one palette (统一稿 B): waiting on the owner (blocked) orange, its turn
+ * done green, nothing to read grey, lost a ring.
+ */
+export const claudeDot = (e: ClaudeSessionEntry) =>
+  e.lost ? "lost" : e.session!.status === "blocked" ? "waiting" : e.session!.status === "completed" ? "idle" : "ended";
 
 function baseName(p: string): string {
   const parts = p.split(/[\\/]/).filter(Boolean);
@@ -126,25 +137,25 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
     if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
     void page(events[0].seq);
   };
+  const state = useClaudeState()(entry);
+  const headLine = [state, s.model ? modelTitle(s.model) : "", s.repo || baseName(s.cwd)].filter(Boolean).join(" · ");
   const fullMeta = [line, s.model, s.cwd].filter(Boolean).join(" · ");
-  const shortMeta = [line, s.model].filter(Boolean).join(" · ");
+  // Going on with it in Aide (工单 #181), from the read-only line at its foot (统一稿 B).
+  const [goOn, setGoOn] = useState(false);
+  const canGoOn = !entry.lost && !s.error && !s.continuedIn;
   return (
     <>
-      <div className="conv-head dsh-head">
-        {onBack && (
-          <>
-            <button type="button" className="link own-back" onClick={onBack}>
-              <Icon name="chevL" className="sm" />
-              {t("own.back")}
-            </button>
-            <span className="dsh-head-sep" aria-hidden="true" />
-          </>
-        )}
-        <i className={`dsh-dot ${entry.lost ? "lost" : "ended"}`} aria-hidden="true" />
-        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
-        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
-        <MachineTag machineId={entry.machineId} />
-      </div>
+      <SessionHead
+        className="conv-head dsh-head"
+        agent="claude"
+        dot={<i className={`dsh-dot ${claudeDot(entry)}`} role="img" aria-label={state || t("dsh.unknown")} />}
+        title={s.title || s.sessionId}
+        line={headLine}
+        lineTitle={fullMeta}
+        machineId={entry.machineId}
+        back={onBack && { to: t("own.back"), onClick: onBack }}
+      />
+      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
       <div className="dsh-scroll" ref={scrollRef}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}
@@ -206,7 +217,17 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
         </div>
         <ToBottomStick follow={follow} />
       </div>
-      {!entry.lost && !s.error && !s.continuedIn && <ContinueInAide entry={entry} />}
+      {canGoOn && goOn ? (
+        <ContinueInAide entry={entry} />
+      ) : (
+        <ReadOnlyFoot text={t("readOnly.claude")}>
+          {canGoOn && (
+            <button type="button" className="link" onClick={() => setGoOn(true)}>
+              {t("claude.continueOpen")}
+            </button>
+          )}
+        </ReadOnlyFoot>
+      )}
     </>
   );
 }
@@ -240,6 +261,9 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; folder?: string }>();
   const [key, setKey] = useState(() => crypto.randomUUID());
+  // Opened from the read-only line: where to write, at once.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => ref.current?.querySelector<HTMLElement>("textarea")?.focus(), []);
   const go = async (addFolder?: string) => {
     if (!text.trim() || busy) return;
     setBusy(true);
@@ -271,7 +295,7 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
         }
       : { kind: "idle" };
   return (
-    <section className="dsh-dock" aria-label={t("claude.continueTitle")}>
+    <section className="dsh-dock" aria-label={t("claude.continueTitle")} ref={ref}>
       <ChatComposer
         value={text}
         onChange={(v) => (setText(v), error && setError(undefined))}

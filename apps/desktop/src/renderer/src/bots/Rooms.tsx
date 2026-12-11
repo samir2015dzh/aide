@@ -6,7 +6,7 @@ import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, typ
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { forgetNotes } from "../diffNotes";
-import { StateText } from "../components";
+import { PopMenu, StateText, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -391,6 +391,8 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const activeTarget = useRef({ machineId, roomId });
   activeTarget.current = { machineId, roomId };
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The room's 更多 menu (统一稿 A): renaming, stopping its round table, and deleting it, apart in red.
+  const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const ref = { machineId, roomId };
   // What was read last stays shown while the host can't be read (工单 #74): the room is not gone, its host is away.
   const read = () => {
@@ -578,6 +580,19 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     setRenaming(null);
     if (keep && n && n !== room.name) void update({ name: n });
   };
+  const stopRoom = () => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }));
+  const roomMenu: MenuEntry[] = [
+    { id: "rename", label: t("rooms.renameMenu"), icon: "edit", run: () => setRenaming(room.name) },
+    ...(table && room.run === RoomRun.RUNNING ? [{ id: "stop", label: t("rooms.stopTable"), icon: "stop", run: () => void stopRoom() }] : []),
+    {
+      id: "delete",
+      label: t("rooms.delete"),
+      icon: "trash",
+      danger: true,
+      sep: true,
+      run: () => st.set({ sheet: { kind: "deleteRoom", machineId, roomId, name: room.name, members: room.members.filter((m) => m.sessionId).map((m) => ({ name: m.name, sessionId: m.sessionId })) } }),
+    },
+  ];
   return (
     <div className="bot-page room-page" role="region" aria-label={room.name}>
       <header className="bot-head drag">
@@ -597,7 +612,6 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             ) : (
               <>
                 <h1>{room.name}</h1>
-                {!shadow && <button className="tb" title={t("rooms.rename")} aria-label={t("rooms.rename")} onClick={() => setRenaming(room.name)}><Icon name="edit" /></button>}
               </>
             )}
             <span className="bot-pill" data-usable={room.run === RoomRun.RUNNING ? "yes" : ""}>
@@ -629,9 +643,17 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
               <Icon name="plus" className="sm" />
               {t("rooms.newChat")}
             </button>
-            <button className="tb" title={t("rooms.delete")} aria-label={t("rooms.delete")} onClick={() => st.set({ sheet: { kind: "deleteRoom", machineId, roomId, name: room.name, members: room.members.filter((m) => m.sessionId).map((m) => ({ name: m.name, sessionId: m.sessionId })) } })}>
-              <Icon name="x" />
+            <button
+              className={`tb ${more ? "on" : ""}`}
+              title={t("rooms.more")}
+              aria-label={t("rooms.more")}
+              aria-haspopup="menu"
+              aria-expanded={!!more}
+              onClick={(e) => setMore(more ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+            >
+              <Icon name="more" />
             </button>
+            {more && <PopMenu label={t("rooms.more")} items={roomMenu} anchor={more.anchor} keyboard={more.keyboard} align="right" onClose={() => setMore(null)} />}
           </div>
         )}
         {/* Second row (工单 #270 §4): how the room runs, and that way's own options. */}
@@ -670,7 +692,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
                 {table && (
                   <button className="btn sm" onClick={() => local.pauseRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.pause")}</button>
                 )}
-                <button className="btn sm" onClick={() => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.stop")}</button>
+                <button className="btn sm" onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
               </>
             )}
             {room.run === RoomRun.PAUSED && (
@@ -832,7 +854,7 @@ export function DeleteRoomSheet({ machineId, roomId, name, members }: { machineI
       {error && <p className="err" role="alert">{error}</p>}
       <div className="sheet-foot">
         <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("rooms.cancel")}</button>
-        <button type="button" className="btn danger" disabled={busy} onClick={() => void go()}>{busy ? t("rooms.deleting") : t(withSessions ? "rooms.deleteWithButton" : "rooms.deleteButton")}</button>
+        <button type="button" className="btn primary destructive" disabled={busy} onClick={() => void go()}>{busy ? t("rooms.deleting") : t(withSessions ? "rooms.deleteWithButton" : "rooms.deleteButton")}</button>
       </div>
     </>
   );

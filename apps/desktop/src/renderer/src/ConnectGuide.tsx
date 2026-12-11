@@ -500,7 +500,7 @@ function Customs({ m, place }: { m: Machine; place: Place }) {
                 {removing === a.name ? (
                   <>
                     <button className="btn sm" onClick={() => setRemoving(undefined)}>{t("custom.cancel")}</button>
-                    <button className="btn sm danger" onClick={() => remove(a.name)}>{t("custom.removeConfirm")}</button>
+                    <button className="btn sm primary destructive" onClick={() => remove(a.name)}>{t("custom.removeConfirm")}</button>
                   </>
                 ) : (
                   <>

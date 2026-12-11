@@ -6,7 +6,8 @@ import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
-import { MachineTag, WritesTo } from "../MachineTag";
+import { WritesTo } from "../MachineTag";
+import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
 import { useTranslation } from "react-i18next";
 import { dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
@@ -59,6 +60,24 @@ export function useDSHStateText(): (e: DSHSessionEntry) => string {
 /** The dot of a DSH session's state. */
 export const dshDot = (e: DSHSessionEntry) => (e.lost ? "lost" : stateClass[e.session!.state]);
 
+/** A DSH session's header (统一稿 B): the way back, DSH's face with the state's dot, the title, its line, the machine. */
+function DSHHead({ entry, state, line, lineTitle, onBack }: { entry: DSHSessionEntry; state: string; line: string; lineTitle: string; onBack?: () => void }) {
+  const { t } = useTranslation("common");
+  const s = entry.session!;
+  return (
+    <SessionHead
+      className="conv-head dsh-head"
+      agent="deepseek"
+      dot={<i className={`dsh-dot ${dshDot(entry)}`} role="img" aria-label={state} />}
+      title={s.title || s.sessionId}
+      line={line}
+      lineTitle={lineTitle}
+      machineId={entry.machineId}
+      back={onBack && { to: t("own.back"), onClick: onBack }}
+    />
+  );
+}
+
 /** A session whose machine can't be reached: what was last read of it, and that its content waits for the machine. */
 export function LostSession({ entry, stateText, onBack }: { entry: DSHSessionEntry; stateText: string; onBack?: () => void }) {
   const { t } = useTranslation("common");
@@ -67,21 +86,8 @@ export function LostSession({ entry, stateText, onBack }: { entry: DSHSessionEnt
   const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="conv-head dsh-head">
-        {onBack && (
-          <>
-            <button type="button" className="link own-back" onClick={onBack}>
-              <Icon name="chevL" className="sm" />
-              {t("own.back")}
-            </button>
-            <span className="dsh-head-sep" aria-hidden="true" />
-          </>
-        )}
-        <i className={`dsh-dot ${dshDot(entry)}`} aria-hidden="true" />
-        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
-        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
-        <MachineTag machineId={entry.machineId} />
-      </div>
+      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} onBack={onBack} />
+      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
       <div className="dsh-scroll">
         <div className="dsh-col">
           <p className="dsh-empty">{t("dsh.lostNote", { name: entry.machineName || entry.machineId })}</p>
@@ -184,21 +190,8 @@ export function DSHTranscript({
   const shortMeta = [stateText, baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="conv-head dsh-head">
-        {onBack && (
-          <>
-            <button type="button" className="link own-back" onClick={onBack}>
-              <Icon name="chevL" className="sm" />
-              {t("own.back")}
-            </button>
-            <span className="dsh-head-sep" aria-hidden="true" />
-          </>
-        )}
-        <i className={`dsh-dot ${dshDot(entry)}`} aria-hidden="true" />
-        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
-        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
-        <MachineTag machineId={entry.machineId} />
-      </div>
+      <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} onBack={onBack} />
+      <ContextStrip path={s.cwd} tag={t(takeover ? "readOnly.takenOver" : "readOnly.tag")} tone={takeover ? "accent" : ""} />
       <div className="dsh-scroll" ref={scrollRef}>
         <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
           {error && <p className="dsh-msg end err">{error}</p>}
@@ -510,6 +503,8 @@ function DSHComposer({
           </div>
         </div>
       )}
+      {/* 运行条（统一稿 B）：接管时说新消息排在这一轮之后，可以打断；未接管只说状态。 */}
+      {running && <RunBar text={t(takeover ? "dsh.runBarQueued" : "dsh.runBar")} onStop={takeover ? interrupt : undefined} disabled={!b.ok} />}
       <ChatComposer
         value={text}
         onChange={(v) => ((reqId.current = ""), setText(v), error && setError(""), notice && setNotice(""))}
@@ -577,14 +572,6 @@ function DSHComposer({
               />
             )}
           </>
-        }
-        actions={
-          takeover && running ? (
-            <button type="button" className="dsh-stop-btn" onClick={interrupt} disabled={!b.ok} title={t("dsh.interrupt")}>
-              <Icon name="stop" className="sm" />
-              <span>{t("dsh.interrupt")}</span>
-            </button>
-          ) : undefined
         }
         telemetry={<WritesTo machineId={entry.machineId} />}
       />
