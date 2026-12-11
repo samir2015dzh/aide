@@ -241,11 +241,8 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         topBar = {
             NavBar(back, actions = {
                 // Its settings, one tap away and seen at once (工单 #97): the same place on every bot's page.
-                if (b != null) Row(Modifier.heightIn(min = 44.dp).dimPress(onClick = openSettings).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(AideIcons.Settings, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                    HSpace(4)
-                    Text(t("Settings", "设置"), style = IosType.Body, color = MaterialTheme.colorScheme.primary)
-                }
+                // Only icons on the right, as on every page (统一稿 A): the gear, read out as 设置.
+                if (b != null) BarButton(onClick = openSettings) { Icon(AideIcons.Settings, t("Settings", "设置")) }
             }) { Text(b?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
     ) { pad ->

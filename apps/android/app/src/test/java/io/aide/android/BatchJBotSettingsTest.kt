@@ -132,7 +132,7 @@ class BatchJBotSettingsTest {
 
     @Test fun aBotPageSetsNothingAndHasItsSettingsEntry() {
         show { BotPage(model, "m:m1/deepseek", openSession = {}, edit = {}) {} }
-        rule.onNodeWithText("设置").assertIsDisplayed()
+        rule.onNodeWithContentDescription("设置").assertIsDisplayed()
         rule.onNodeWithText("任务动态").assertIsDisplayed()
         for (gone in listOf("它的设置", "机器", "项目", "类别", "自动判断 · 本机编码 Agent", "名字和头像", "名字与头像", "给它起名字、换头像", "暂停", "从列表中隐藏…", "接入凭据")) {
             assertEquals("「$gone」is not on the bot page", 0, count(gone))
@@ -141,7 +141,7 @@ class BatchJBotSettingsTest {
 
     @Test fun aPersonalAgentsPageHasNoGrantCard() {
         show { BotPage(model, "c:c1", openSession = {}, edit = {}) {} }
-        rule.onNodeWithText("设置").assertIsDisplayed()
+        rule.onNodeWithContentDescription("设置").assertIsDisplayed()
         rule.onNodeWithText("任务动态").assertIsDisplayed()
         assertEquals(0, count("接入凭据"))
         assertEquals(0, count("它派出的任务"))
@@ -195,7 +195,7 @@ class BatchJBotSettingsTest {
         rule.waitForIdle()
         rule.onNodeWithText("DSH").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("设置").performClick()
+        rule.onNodeWithContentDescription("设置").performClick()
         rule.waitForIdle()
 
         // Its kind: personal, asked of its machine; once the machine says so, picked here and filed so in the roster.
@@ -246,7 +246,7 @@ class BatchJBotSettingsTest {
         rule.waitForIdle()
         rule.onNodeWithText("DSH").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("设置").performClick()
+        rule.onNodeWithContentDescription("设置").performClick()
         rule.waitForIdle()
         scrollTo("从列表中隐藏…")
         rule.onNodeWithText("从列表中隐藏…").performClick()
