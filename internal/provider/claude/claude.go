@@ -583,6 +583,16 @@ type session struct {
 	perms map[string]permRequest
 	ref   string
 
+	// The work the main conversation left running in the background, as
+	// Claude Code last listed it (bgListed: it lists it), what of it ended
+	// between turns since a turn last ran, and Aide's own wake for that
+	// should Claude Code begin no turn (background.go, 工单 #276).
+	bg           []bgTask
+	bgListed     bool
+	ended        []string
+	wakeTimer    *time.Timer
+	wakeGraceDur time.Duration
+
 	// closing is closed by Close: events are not read any more. The events
 	// read and not handed to the reader of events yet (forward), and
 	// whether read ended.
@@ -661,6 +671,12 @@ func (s *session) LastActivity() time.Time       { return s.proc.LastOutput() }
 func (s *session) Diagnose() provider.Diagnosis  { return s.proc.Diagnose() }
 func (s *session) Close() error {
 	s.closeOnce.Do(func() { close(s.closing) })
+	s.mu.Lock()
+	if s.wakeTimer != nil {
+		s.wakeTimer.Stop()
+		s.wakeTimer = nil
+	}
+	s.mu.Unlock()
 	s.proc.Stop(3 * time.Second)
 	if s.mcpConfigPath != "" {
 		os.Remove(s.mcpConfigPath)
@@ -851,7 +867,19 @@ func (s *session) read() {
 			return
 		}
 		switch l.Type {
+		case "stream_event", "assistant":
+			// Output between turns: a turn Claude Code began by itself.
+			s.wake()
+		case "user":
+			if !l.IsReplay {
+				s.wake()
+			}
+		}
+		switch l.Type {
 		case "system":
+			if s.background(l.Subtype, b) {
+				return
+			}
 			if l.Subtype == "init" && l.SessionID != "" {
 				s.listInDesktop(l.SessionID)
 				s.mu.Lock()

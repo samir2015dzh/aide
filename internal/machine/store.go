@@ -463,6 +463,9 @@ type sessionRow struct {
 	PgidStart int64
 	// Result is the agent's full reply in the last turn that finished.
 	Result string
+	// Background is the work its agent process leaves running in the
+	// background now (工单 #276): while that process runs, never stored.
+	Background []string
 	// Title is the first line of the starting prompt, for lists.
 	Title                string
 	CreatedAt, UpdatedAt time.Time

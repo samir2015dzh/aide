@@ -688,6 +688,11 @@ message Session {
   // started expecting nothing (工单 #274).
   repeated string expected_outputs = 45;
   OutputCheck output_check = 46;
+  // The work its agent left running in the background between turns, that
+  // goes on and wakes the session when it ends (a Claude Code background
+  // command, Monitor or subagent; 工单 #276): what each is, as the agent
+  // described it. Empty: none, or its agent process is not running.
+  repeated string background_tasks = 47;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by
@@ -829,7 +834,19 @@ message SessionEvent {
     CacheWarmupEvent cache_warmup = 26;
     SessionRestarted session_restarted = 27;
     AgentTodoEvent agent_todo = 28;
+    BackgroundStopped background_stopped = 29;
   }
+}
+
+// Work its agent had left running in the background stopped with its agent
+// process, before it ended, and will not wake the session (工单 #276).
+message BackgroundStopped {
+  // What stopped, as Session.background_tasks said it.
+  repeated string tasks = 1;
+  // Why: "idle" (the idle process was let go after
+  // Limits.BackgroundProcessTTL), "released" (the owner stopped what the
+  // idle session did), "exited" (the agent process ended by itself).
+  string reason = 2;
 }
 
 // The session was rolled back to the end of turn `turn` (0: its base):
@@ -856,6 +873,11 @@ message TurnStarted {
   // Who asked for the turn: the client id of the agent whose session start
   // or message began it (docs/agent-messages.md §7.2).
   string asker = 2;
+  // Set on a turn its agent began by itself, with no message: work it had
+  // left running in the background ended (工单 #276). What ended, as the
+  // agent was told (may be empty when it did not say).
+  bool woken = 3;
+  string woken_by = 4;
 }
 
 // A message an agent wrote to the session (docs/agent-messages.md §7.2).

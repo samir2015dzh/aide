@@ -210,6 +210,14 @@ const (
 	// EventAgentDraft is reply text the agent is still writing (Text: the
 	// next piece). The EventAgentMessage that follows carries all of it.
 	EventAgentDraft
+	// EventWake: the agent began a turn by itself, between turns, as work
+	// it left running in the background ended (Text: what ended, as it was
+	// told; may be empty). The turn's events and its TurnCompleted follow
+	// (工单 #276).
+	EventWake
+	// EventBackground: the work the agent leaves running in the background
+	// changed (Tasks: all of it now, what each is; none: nothing runs).
+	EventBackground
 )
 
 // Question is a question the agent asks mid-turn.
@@ -334,6 +342,9 @@ type Event struct {
 	// one for the same CallID replaces it. It may come from a process the
 	// session has since let go: what became of the call is still so.
 	Background bool
+
+	// Tasks: EventBackground's work running in the background.
+	Tasks []string
 }
 
 // Image is an attached image file to show the agent.
