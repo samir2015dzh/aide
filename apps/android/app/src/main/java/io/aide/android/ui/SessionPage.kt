@@ -235,34 +235,36 @@ fun SessionPage(
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar(
-                back,
-                actions = {
-                    if (s != null) {
-                        BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
-                        BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
-                        if (continuable(world, s)) SessionMoreMenu { continuing = true }
-                    }
-                },
-                lead = s?.let { { AgentFace(it.agent, 34) } },
-            ) {
-                Column {
-                    Text(s?.let(::displayTitle) ?: id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (s != null) {
-                        // Both parts of its state, and when its machine was last out of touch (docs/session-states.md).
-                        val subLine = listOf(statusLine(s, world), lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s)).filter { it.isNotEmpty() }.joinToString(" · ")
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                subLine,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            MachineTag(world, s.machineId)
+            Column {
+                NavBar(
+                    back,
+                    actions = {
+                        if (s != null) {
+                            BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
+                            BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
+                            if (continuable(world, s)) SessionMoreMenu { continuing = true }
                         }
-                    }
+                    },
+                    lead = s?.let { x -> { SessionLead(x.agent) { StatusDot(x) } } },
+                ) {
+                    if (s == null) Text(id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else SessionTitle(
+                        displayTitle(s),
+                        // Both parts of its state, and when its machine was last out of touch (docs/session-states.md);
+                        // then what runs it and the project, as on every session page (统一稿 B).
+                        subLine(
+                            statusLine(s, world),
+                            lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s),
+                            s.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
+                            world.projectTitle(s.machineId, s.projectId),
+                        ),
+                        world,
+                        s.machineId,
+                    )
+                }
+                if (s != null) {
+                    val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
+                    SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
                 }
             }
         },
@@ -276,15 +278,7 @@ fun SessionPage(
                 ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape).sweepBar(aide.accent, true)) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                PulseDot(aide.accent, 8.dp)
-                                HSpace(8)
-                                Text(statusLine(s, world), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                HSpace(8)
-                                TintedButton(onClick = { scope.launch { model.interrupt(s) } }, destructive = true) { Text(t("Interrupt", "打断")) }
-                            }
-                        }
+                        isLive(s) -> RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } })
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
                             Hairline()

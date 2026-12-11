@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -265,7 +266,9 @@ class DSHTakeoverUiTest {
         show { ClaudeSessionPage(model, entry) {} }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已完成桌面端与安卓端接管界面统一。").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText("Sonnet 5.5", substring = true).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithText("只读 · /repo/aide").fetchSemanticsNodes().isNotEmpty())
+        // The strip under the bar (统一稿 B): the path, 只读 as its tag; the footer says where it can go on.
+        assertTrue(rule.onAllNodes(hasText("/repo/aide") and hasText("只读")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("只读：在电脑上的 Claude 里继续").fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, rule.onAllNodesWithText("workstation").fetchSemanticsNodes().size)
     }
 }

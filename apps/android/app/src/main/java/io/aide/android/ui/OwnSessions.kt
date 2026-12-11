@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -407,8 +408,7 @@ fun AntigravitySessionPage(
     LaunchedEffect(entry) { read(0) }
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
     val unreadable = error != null || (session.source.isEmpty() && events.isEmpty())
-    val hasNote = session.cwd.isNotEmpty()
-    val headerCount = (if (hasNote) 1 else 0) + (if (unreadable) 1 else 0) + (if (more) 1 else 0)
+    val headerCount = (if (unreadable) 1 else 0) + (if (more) 1 else 0)
     // Opened at its end, or at a search hit (工单 #241: the end then followed only once the owner is back at it).
     val jumping = initialTurn > 0 || initialSeq > 0
     val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
@@ -427,41 +427,31 @@ fun AntigravitySessionPage(
         AntigravityStatsSheet(stats = stats, loading = loading, error = error) { showStats = false }
     }
 
-    val subLine = listOf(
-        session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
-        if (session.turns > 0) t("${session.turns} turns", "${session.turns} 轮") else "",
-        folder(session.cwd),
-    ).filter { it.isNotEmpty() }.joinToString(" · ")
-
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar(
-                back,
-                actions = {
-                    PlainButton(onClick = { showStats = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text(t("Session Stats", "会话细账"))
-                    }
-                },
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (subLine.isNotEmpty()) {
-                            Text(
-                                subLine,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                        MachineTag(world, entry.machineId)
-                    }
+            Column {
+                NavBar(
+                    back,
+                    actions = { BarButton(onClick = { showStats = true }) { Icon(AideIcons.Chart, t("Session Stats", "会话细账")) } },
+                    // The same frame as every session page (统一稿 B).
+                    lead = { SessionLead("antigravity") { CornerDot(if (unreadable) aide.red else aide.disabled) } },
+                ) {
+                    SessionTitle(
+                        session.title.ifEmpty { session.sessionId },
+                        subLine(
+                            session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
+                            if (session.turns > 0) t("${session.turns} turns", "${session.turns} 轮") else "",
+                            folder(session.cwd),
+                        ),
+                        world,
+                        entry.machineId,
+                    )
                 }
+                SessionContextStrip(session.cwd, t("Read only", "只读"))
             }
         },
+        bottomBar = { ReadOnlyFooter(t("Read only: go on in Antigravity on the computer", "只读：在电脑上的 Antigravity 里继续")) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             if (loading) {
@@ -473,9 +463,6 @@ fun AntigravitySessionPage(
                     contentPadding = PaddingValues(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (hasNote) {
-                        item(key = "cwd-note") { OwnMetaNote("${t("Read only", "只读")} · ${session.cwd}") }
-                    }
                     // #180-B unreadable archive diagnosis card when source/events cannot be decoded or error is reported.
                     if (unreadable) {
                         item(key = "unreadable") {
@@ -693,31 +680,26 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
     val items = remember(events) { Transcript().also { t -> events.forEach(t::add) }.items() }
     // Opened at its end (工单 #241: followed while the owner is there; the button back to it once they scroll up).
     val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) })
-    val subLine = listOf(
-        claudeStatusText(session),
-        session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
-        session.repo.ifEmpty { folder(session.cwd) },
-    ).filter { it.isNotEmpty() }.joinToString(" · ")
     Scaffold(snackbarHost = { PageFeedback(model) }, topBar = {
-        NavBar(back) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (subLine.isNotEmpty()) {
-                        Text(
-                            subLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    MachineTag(world, entry.machineId)
-                }
+        Column {
+            // The same frame as every session page (统一稿 B).
+            NavBar(back, lead = {
+                SessionLead("claude") { CornerDot(if (session.status == "blocked") aide.orange else aide.disabled, ring = entry.lost) }
+            }) {
+                SessionTitle(
+                    session.title.ifEmpty { session.sessionId },
+                    subLine(
+                        claudeStatusText(session),
+                        session.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
+                        session.repo.ifEmpty { folder(session.cwd) },
+                    ),
+                    world,
+                    entry.machineId,
+                )
             }
+            SessionContextStrip(session.cwd, t("Read only", "只读"))
         }
-    }) { pad ->
+    }, bottomBar = { ReadOnlyFooter(t("Read only: go on in Claude on the computer", "只读：在电脑上的 Claude 里继续")) }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             if (loading) {
                 ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
@@ -728,9 +710,6 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                     contentPadding = PaddingValues(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (session.cwd.isNotEmpty()) {
-                        item(key = "cwd-note") { OwnMetaNote("${t("Read only", "只读")} · ${session.cwd}") }
-                    }
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) item(key = "earlier") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

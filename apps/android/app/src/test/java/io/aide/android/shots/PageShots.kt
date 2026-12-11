@@ -220,7 +220,7 @@ class PageShots {
     @Test fun personalBotSettings() = model().let { m -> shot("33-bot-muse-settings") { BotSettingsPage(m, "c:c1", edit = {}) {} } }
     @Test fun accountDialog() = model().let { m -> shot("22-settings-password", waitFor = "修改密码…", act = { rule.onNodeWithText("修改密码…").performClick() }) { SettingsTab(m) } }
     @Test fun signOutDialog() = model().let { m -> shot("23-settings-sign-out", act = { rule.onAllNodesWithText("登出…").onFirst().performClick() }) { SettingsTab(m) } }
-    @Test fun deleteRoom() = model().let { m -> shot("24-room-delete", waitFor = "可以发版", act = { rule.onNodeWithText("删除").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
+    @Test fun deleteRoom() = model().let { m -> shot("24-room-delete", waitFor = "可以发版", act = { rule.onNodeWithContentDescription("更多操作").performClick(); rule.waitForIdle(); rule.onNodeWithText("删除房间…").performClick() }) { RoomPage(m, "m1", "room_2", openSession = {}) {} } }
     @Test fun dshSession() = model().let { m ->
         val e = DSHSessionEntry("m1", "workstation", DSHSession(sessionId = "d1", title = "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", lastActivityAt = ago(5)))
         shot("25-dsh-session", waitFor = "重组") { DSHSessionPage(m, e) {} }
