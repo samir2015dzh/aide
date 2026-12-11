@@ -327,8 +327,8 @@ type sessionJSON struct {
 	ExpectedOutputs []string         `json:"expected_outputs,omitempty"`
 	OutputCheck     *outputCheckJSON `json:"output_check,omitempty"`
 	// What its agent left running in the background between turns, that
-	// wakes the session when it ends (工单 #276); empty: nothing.
-	BackgroundTasks []string `json:"background_tasks"`
+	// wakes the session when it ends (工单 #276); left out when nothing is.
+	BackgroundTasks []string `json:"background_tasks,omitempty"`
 }
 
 // outputCheckJSON is a session's check of its expected outputs: state
@@ -363,7 +363,7 @@ func sessionView(s *sessionv1.Session, machine string) *sessionJSON {
 		Turns: p.GetTurnCount(), CurrentTool: p.GetCurrentTool(), LastMessage: last, Result: s.Result,
 		Question: questionView(p.GetPendingQuestion()), LastFailure: failureView(p.GetLastFailure()), DiffStat: diffStatView(p.GetDiffStat()),
 		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt),
-		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck), BackgroundTasks: append([]string{}, s.BackgroundTasks...)}
+		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck), BackgroundTasks: s.BackgroundTasks}
 	// Read from its machine just now: that answer is its heartbeat.
 	now := time.Now()
 	v.withState(s, sessionstate.Machine{Known: true}, true, now, now, now)

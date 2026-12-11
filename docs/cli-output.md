@@ -115,7 +115,7 @@ Note the two kinds of failure: `session get` itself succeeds (`ok: true`) but th
 | `heartbeat_at`, `heartbeat_age_seconds` | string, number | When its machine was last heard from (now, for a session just read) |
 | `last_event_at`, `last_event_age_seconds` | string, number | Its last event (null when not known) |
 | `stalled_seconds` | number | How long a stalled turn has been quiet (`AIDE_STALL_AFTER`, default 5 min); 0 otherwise |
-| `background_tasks` | string[] | What the coding agent left running in the background between turns (a Claude Code background command, Monitor or subagent), as it described each; when one ends the agent goes on by itself in a new turn (`turn_started` with `woken`). Empty: nothing, or its agent process is not running (工单 #276) |
+| `background_tasks` | string[] | What the coding agent left running in the background between turns (a Claude Code background command, Monitor or subagent), as it described each; when one ends the agent goes on by itself in a new turn (`turn_started` with `woken`). Left out when nothing is, or its agent process is not running (工单 #276) |
 
 **Failure**: `kind` (same as the session failure kinds and retryable kinds of Error), `message`, `hint`, `retryable`, `retry_after_seconds`.
 
