@@ -175,8 +175,8 @@ private fun HandOnChip(text: String) {
 }
 
 /**
- * How a room is run, as one segmented block of 3×2 (安卓重新设计稿 v1): the picked mode a raised card with the accent's
- * words, sliding there as it changes; the others quiet.
+ * How a room is run, as one segmented block of 3×2 (安卓重新设计稿 v1): the picked mode a raised white card, its words
+ * dark and SemiBold as on every Segmented (统一稿 C); the others quiet.
  */
 @Composable
 private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (String) -> Unit) {
@@ -189,18 +189,28 @@ private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (S
                 row.forEach { (id, label) ->
                     val on = id == picked
                     val bg by androidx.compose.animation.animateColorAsState(if (on) aide.segment else androidx.compose.ui.graphics.Color.Transparent, tween(Motion.Medium, easing = Motion.EaseOut), label = "mode")
-                    val fg by androidx.compose.animation.animateColorAsState(if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant, tween(Motion.Medium, easing = Motion.EaseOut), label = "modeFg")
+                    val fg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, tween(Motion.Medium, easing = Motion.EaseOut), label = "modeFg")
                     Box(
                         Modifier.weight(1f).heightIn(min = 38.dp)
                             .then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(Radius.Md)) else Modifier)
                             .clip(RoundedCornerShape(Radius.Md)).background(bg)
                             .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { pick(id) }.padding(horizontal = 4.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** The room page's ⋯ menu, in its bar: "删除房间…" in red, opening the same confirmation as before. */
+@Composable
+private fun RoomMoreMenu(onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        BarButton(onClick = { open = true }) { Icon(AideIcons.More, t("More actions", "更多操作")) }
+        IosMenu(open, { open = false }, listOf(MenuEntry(t("Delete room…", "删除房间…"), destructive = true) { open = false; onDelete() }))
     }
 }
 
@@ -273,7 +283,8 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
             val topBots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
             NavBar(
                 back,
-                actions = { if (room != null && !room!!.shadow) PlainButton(onClick = { deleting = true }) { Text(t("Delete", "删除"), style = IosType.Body, color = MaterialTheme.colorScheme.error) } },
+                // Only icons on the right (统一稿 A): deleting is in the ⋯ menu, red, and asks first as before.
+                actions = { if (room != null && !room!!.shadow) RoomMoreMenu { deleting = true } },
                 lead = room?.let { rm -> { RoomFaces(rm, topBots, 34) } },
             ) {
                 Column {
