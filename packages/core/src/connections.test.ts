@@ -162,6 +162,16 @@ describe("connections", () => {
     expect(old.rows[0].lacks).toContain("之后没再确认");
   });
 
+  // UI 普查: one never checked has no "last checked" to tell: never 「上次检测是从未检测」.
+  test("a finding never checked says so in a sentence of its own, reachable or not", () => {
+    const never = machineConnections(machine([{ name: "codex", available: true, loggedIn: true, checkedAt: undefined }]), now);
+    expect(never.rows[0].state).toBe("unknown");
+    expect(never.rows[0].lacks).toBe("还没检测过：「可以用」没确认过");
+    const away = machineConnections(machine([{ name: "codex", available: true, loggedIn: true, checkedAt: undefined }], { online: false }), now);
+    expect(away.rows[0].lacks).toBe("机器暂时连不上，也还没检测过：「可以用」没确认过");
+    for (const r of [never.rows[0], away.rows[0]]) expect(r.lacks).not.toMatch(/上次检测是|从未检测）|（从未检测/);
+  });
+
   test("hidden and absent agents are left out; one found but signed out is missing", () => {
     const c = machineConnections(
       machine([

@@ -131,14 +131,19 @@ fun machineConnections(m: Machine, now: Instant): MachineConnections {
         if (r.state == ConnState.CHECKING) return@map r
         val old = r.checkedAt == null || Duration.between(r.checkedAt, now) > STALE_AFTER
         if (reachable && !old) return@map r
-        val whenText = r.checkedAt?.let { agoText(it, now) } ?: t("never", "从未检测")
+        // Never checked: no "last checked" to tell, only that what it shows was never confirmed.
+        val whenText = r.checkedAt?.let { agoText(it, now) }
         r.copy(
             state = ConnState.UNKNOWN,
             text = t("Unknown", "状态未知"),
             was = r.text,
             presence = null,
-            lacks = if (!reachable) t("The machine can't be reached now: last known “${r.text}” ($whenText)", "机器暂时连不上：上次知道的是「${r.text}」（$whenText）")
-            else t("Last checked $whenText, not confirmed since (it said “${r.text}”)", "上次检测是${whenText}，之后没再确认（当时是「${r.text}」）"),
+            lacks = when {
+                !reachable && whenText != null -> t("The machine can't be reached now: last known “${r.text}” ($whenText)", "机器暂时连不上：上次知道的是「${r.text}」（$whenText）")
+                !reachable -> t("The machine can't be reached now, and was never checked: “${r.text}” was never confirmed", "机器暂时连不上，也还没检测过：「${r.text}」没确认过")
+                whenText != null -> t("Last checked $whenText, not confirmed since (it said “${r.text}”)", "上次检测是${whenText}，之后没再确认（当时是「${r.text}」）")
+                else -> t("Never checked: “${r.text}” was never confirmed", "还没检测过：「${r.text}」没确认过")
+            },
         )
     }
     val order = listOf(ConnState.MISSING, ConnState.UNKNOWN, ConnState.PARTIAL, ConnState.CHECKING, ConnState.OK)

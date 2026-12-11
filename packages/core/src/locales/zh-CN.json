@@ -197,11 +197,12 @@
     "days": "{{count}} 天"
   },
   "conn": {
-    "never": "从未检测",
     "unknown": "状态未知",
     "checking": "正在检测…",
     "machineAway": "机器暂时连不上：上次知道的是「{{text}}」（{{when}}）",
     "stale": "上次检测是{{when}}，之后没再确认（当时是「{{text}}」）",
+    "machineAwayNever": "机器暂时连不上，也还没检测过：「{{text}}」没确认过",
+    "staleNever": "还没检测过：「{{text}}」没确认过",
     "signedIn": "已登录",
     "signedInVersion": "已登录 · {{version}}",
     "signedOut": "未登录",

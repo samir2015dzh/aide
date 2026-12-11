@@ -168,8 +168,11 @@ export function machineConnections(m: Machine, now: Date): MachineConnections {
     if (r.state === "checking") continue;
     const old = !r.checkedAt || now.getTime() - r.checkedAt.getTime() > STALE_AFTER_MS;
     if (!reachable || old) {
-      const when = r.checkedAt ? agoText(r.checkedAt, now) : t("conn.never");
-      r.lacks = !reachable ? t("conn.machineAway", { text: r.text, when }) : t("conn.stale", { text: r.text, when });
+      // Never checked: no "last checked" to tell, only that what it shows was never confirmed.
+      const when = r.checkedAt ? agoText(r.checkedAt, now) : undefined;
+      r.lacks = !reachable
+        ? when ? t("conn.machineAway", { text: r.text, when }) : t("conn.machineAwayNever", { text: r.text })
+        : when ? t("conn.stale", { text: r.text, when }) : t("conn.staleNever", { text: r.text });
       r.state = "unknown";
       r.text = t("conn.unknown");
       r.fix = undefined;

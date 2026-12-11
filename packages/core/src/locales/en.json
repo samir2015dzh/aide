@@ -206,11 +206,12 @@
     "days": "{{count}} d"
   },
   "conn": {
-    "never": "never",
     "unknown": "Unknown",
     "checking": "Checking…",
     "machineAway": "The machine can't be reached now: last known “{{text}}” ({{when}})",
     "stale": "Last checked {{when}}, not confirmed since (it said “{{text}}”)",
+    "machineAwayNever": "The machine can't be reached now, and was never checked: “{{text}}” was never confirmed",
+    "staleNever": "Never checked: “{{text}}” was never confirmed",
     "signedIn": "Signed in",
     "signedInVersion": "Signed in · {{version}}",
     "signedOut": "Not signed in",
