@@ -260,6 +260,7 @@
     "expand": "Expand",
     "close": "Close",
     "tableOpen": "Table opened · Return",
+    "tableWide": "Wide table: scroll sideways to see every column",
     "details": "Details",
     "diagram": "Diagram",
     "source": "Source",

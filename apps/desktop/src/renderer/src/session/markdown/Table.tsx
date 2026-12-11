@@ -8,7 +8,7 @@ import { Dialog } from "./Dialog";
 
 const tsvCell = (value: string) => /[\t\n"]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-/** A table as wide as its content, from the prose's left edge: columns only grow while it is being written, so finishing moves nothing. */
+/** A table as wide as its content and no wider than the conversation, from the prose's left edge: columns only grow while it is being written, so finishing moves nothing. */
 export function MarkdownTable({ children, source }: { children: ReactNode; source: string }) {
   const { t } = useTranslation("session");
   const st = useStore();
@@ -75,6 +75,6 @@ export function MarkdownTable({ children, source }: { children: ReactNode; sourc
   >
     {expanded
       ? <><button className="md-table-return" onClick={() => setExpanded(false)}>{t("markdown.tableOpen")}</button><Dialog label={t("markdown.table")} width={1100} className="md-expanded" onClose={() => setExpanded(false)}><div className="md">{controls}{table}</div></Dialog></>
-      : <div className="md-table-box">{controls}{table}</div>}
+      : <><div className="md-table-box">{controls}{table}</div>{overflow && <div className="md-table-more">{t("markdown.tableWide")}</div>}</>}
   </div>;
 }

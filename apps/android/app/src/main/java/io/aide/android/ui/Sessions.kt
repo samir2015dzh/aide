@@ -102,6 +102,8 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
     val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    // 最近 is a short preview on Home (工单 #272): its first RECENT_PREVIEW, the rest one tap away, on every machine filter.
+    var showAllRecent by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
@@ -150,7 +152,16 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
             section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
             section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
             section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
-            section(t("Recent", "最近"), b.recent, world, open, Tone.Quiet, model::archiveFromList)
+            section(t("Recent", "最近"), if (showAllRecent) b.recent else b.recent.take(RECENT_PREVIEW), world, open, Tone.Quiet, model::archiveFromList, total = b.recent.size)
+            if (b.recent.size > RECENT_PREVIEW) {
+                item(key = "recent-toggle") {
+                    Text(
+                        if (showAllRecent) t("Show fewer", "收起") else t("Show all ${b.recent.size}", "查看全部 ${b.recent.size} 个"),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.dimPress { showAllRecent = !showAllRecent }.padding(vertical = 10.dp, horizontal = 16.dp),
+                    )
+                }
+            }
             if (archived.isNotEmpty()) {
                 item(key = "archived-toggle") {
                     Text(
@@ -243,7 +254,10 @@ internal fun quickChoiceItem(q: Question): QuestionItem? {
     return item.takeIf { !it.multiSelect && !it.secret && it.options.size in 1..3 && it.options.all { o -> o.label.length <= 18 } }
 }
 
-/** A group of sessions: a heading with its count, then its rows as one card (each row a list item of its own). */
+/** How many of 最近 Home shows before 查看全部 (工单 #272): with the overview above, the section ends on one screen. */
+internal const val RECENT_PREVIEW = 5
+
+/** A group of sessions: a heading with its count (total, when only some are shown), then its rows as one card (each row a list item of its own). */
 private fun androidx.compose.foundation.lazy.LazyListScope.section(
     title: String,
     sessions: List<Session>,
@@ -252,9 +266,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     tone: Tone,
     archive: ((Session) -> Unit)? = null,
     quickAnswer: ((Session, QuestionItem, String) -> Job)? = null,
+    total: Int = sessions.size,
 ) {
     if (sessions.isEmpty()) return
-    item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = sessions.size, tone = tone) }
+    item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
             SessionRow(s, world, archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }) { open(s.sessionId) }

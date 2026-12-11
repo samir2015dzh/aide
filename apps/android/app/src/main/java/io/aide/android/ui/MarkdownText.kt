@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -251,8 +253,12 @@ private fun MarkdownCodeBlock(language: String, code: String) {
 }
 
 /**
- * Horizontally scrollable GFM table with aligned columns, distinct header background,
- * column dividers, and subtle zebra striping (工单 #132 补充).
+ * GFM table with aligned columns, distinct header background, column dividers and subtle zebra
+ * striping (工单 #132 补充). Columns are fitted to the width the conversation gives the table
+ * (工单 #271): it fills that width, and long text wraps inside its column instead of pushing the
+ * right-hand columns off screen. Only a table whose columns cannot fit even at their narrowest
+ * scrolls sideways, and then it says so: the cut edge fades and a line under the table tells to
+ * swipe.
  */
 @Composable
 private fun MarkdownTableView(
@@ -266,146 +272,219 @@ private fun MarkdownTableView(
     val shape = RoundedCornerShape(Radius.Md)
     val allRows = remember(table) { listOf(table.headers) + table.rows }
     val headerBg = aide.fill2
-    val stripeBg = aide.fill.copy(alpha = 0.45f)
+    // Half the quiet fill's own alpha. copy(alpha = …) sets the alpha outright, and the old
+    // aide.fill.copy(alpha = 0.45f) turned a 6% tint into a 45% grey band in light mode (#271).
+    val stripeBg = aide.fill.copy(alpha = aide.fill.alpha * 0.45f)
     val sepColor = aide.separator
     val borderColor = aide.controlBorder
+    val fadeColor = aide.card
+    val scroll = rememberScrollState()
 
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(aide.card)
-            .border(1.dp, borderColor, shape)
-            .horizontalScroll(rememberScrollState()),
-    ) {
-        val totalRows = allRows.size
-        // Children, in order: one background strip per row, then every cell, then the row and
-        // column dividers. Every measurable below is measured exactly once per measure pass —
-        // Compose throws IllegalStateException on a second measure() of the same child, which the
-        // previous "re-measure shorter cells to row height" pass did whenever one cell in a row
-        // wrapped and another did not (审计 A / #132). Row backgrounds are separate strips sized to
-        // the final row height, so cells never need a second measurement to fill their row.
-        Layout(
-            content = {
-                allRows.forEachIndexed { r, _ ->
-                    val rowBg = when {
-                        r == 0 -> headerBg
-                        r % 2 == 0 -> stripeBg
-                        else -> Color.Transparent
-                    }
-                    Box(Modifier.background(rowBg))
-                }
-                allRows.forEachIndexed { r, row ->
-                    val isHeader = r == 0
-                    row.forEachIndexed { c, cell ->
-                        val align = when (table.alignments.getOrElse(c) { MdAlign.Left }) {
-                            MdAlign.Center -> TextAlign.Center
-                            MdAlign.Right -> TextAlign.End
-                            MdAlign.Left -> TextAlign.Start
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(aide.card)
+                .border(1.dp, borderColor, shape),
+        ) {
+            val viewportPx = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+            Box(Modifier.horizontalScroll(scroll)) {
+                val totalRows = allRows.size
+                // Children, in order: one background strip per row, then every cell, then the row and
+                // column dividers. Every measurable below is measured exactly once per measure pass —
+                // Compose throws IllegalStateException on a second measure() of the same child, which the
+                // previous "re-measure shorter cells to row height" pass did whenever one cell in a row
+                // wrapped and another did not (审计 A / #132). Row backgrounds are separate strips sized to
+                // the final row height, so cells never need a second measurement to fill their row.
+                Layout(
+                    content = {
+                        allRows.forEachIndexed { r, _ ->
+                            val rowBg = when {
+                                r == 0 -> headerBg
+                                r % 2 == 0 -> stripeBg
+                                else -> Color.Transparent
+                            }
+                            Box(Modifier.background(rowBg))
                         }
-                        val boxAlign = when (table.alignments.getOrElse(c) { MdAlign.Left }) {
-                            MdAlign.Center -> Alignment.TopCenter
-                            MdAlign.Right -> Alignment.TopEnd
-                            MdAlign.Left -> Alignment.TopStart
+                        allRows.forEachIndexed { r, row ->
+                            val isHeader = r == 0
+                            row.forEachIndexed { c, cell ->
+                                val align = when (table.alignments.getOrElse(c) { MdAlign.Left }) {
+                                    MdAlign.Center -> TextAlign.Center
+                                    MdAlign.Right -> TextAlign.End
+                                    MdAlign.Left -> TextAlign.Start
+                                }
+                                val boxAlign = when (table.alignments.getOrElse(c) { MdAlign.Left }) {
+                                    MdAlign.Center -> Alignment.TopCenter
+                                    MdAlign.Right -> Alignment.TopEnd
+                                    MdAlign.Left -> Alignment.TopStart
+                                }
+                                Box(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    contentAlignment = boxAlign,
+                                ) {
+                                    Text(
+                                        text = buildInlineAnnotated(cell, textColor, inlineCodeBg, linkColor, baseBold = isHeader),
+                                        // The conversation's reading size (paragraphs are 16/25), a touch tighter
+                                        // in a grid so a cell's lines stay together.
+                                        style = TextStyle(
+                                            fontSize = 15.sp,
+                                            lineHeight = 23.sp,
+                                            fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
+                                            textAlign = align,
+                                        ),
+                                        color = textColor,
+                                    )
+                                }
+                            }
                         }
-                        Box(
-                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = boxAlign,
-                        ) {
-                            Text(
-                                text = buildInlineAnnotated(cell, textColor, inlineCodeBg, linkColor, baseBold = isHeader),
-                                style = TextStyle(
-                                    fontSize = 13.5.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-                                    textAlign = align,
-                                ),
-                                color = textColor,
-                            )
+                        // Horizontal row dividers (totalRows - 1)
+                        repeat((totalRows - 1).coerceAtLeast(0)) { r ->
+                            Box(Modifier.background(if (r == 0) borderColor else sepColor))
+                        }
+                        // Vertical column dividers (cols - 1)
+                        repeat((cols - 1).coerceAtLeast(0)) {
+                            Box(Modifier.background(sepColor))
+                        }
+                    },
+                ) { measurables, _ ->
+                    val cellStart = totalRows
+                    val cellCount = totalRows * cols
+                    val hDivStart = cellStart + cellCount
+                    val hDivCount = (totalRows - 1).coerceAtLeast(0)
+                    val vDivStart = hDivStart + hDivCount
+                    val minColPx = 72.dp.roundToPx()
+                    val maxColPx = 360.dp.roundToPx()
+                    val comfortColPx = 160.dp.roundToPx()
+                    val strokePx = 1.dp.roundToPx().coerceAtLeast(1)
+                    val headerStrokePx = 1.5.dp.roundToPx().coerceAtLeast(1)
+
+                    // Pass 1 (intrinsics only, no measure): each column's natural width (its widest cell
+                    // on one line) and its narrowest (its longest unbreakable word), then fit them to the
+                    // viewport.
+                    val natural = IntArray(cols) { minColPx }
+                    val narrowest = IntArray(cols) { minColPx }
+                    for (r in 0 until totalRows) {
+                        for (c in 0 until cols) {
+                            val m = measurables[cellStart + r * cols + c]
+                            val nat = m.maxIntrinsicWidth(Constraints.Infinity).coerceIn(minColPx, maxColPx)
+                            if (nat > natural[c]) natural[c] = nat
+                            val low = m.minIntrinsicWidth(Constraints.Infinity).coerceIn(minColPx, maxColPx)
+                            if (low > narrowest[c]) narrowest[c] = low
+                        }
+                    }
+                    val colWidths = fitTableColumns(natural, narrowest, viewportPx, comfortColPx)
+                    val totalWidth = colWidths.sum()
+
+                    // Pass 2: measure every cell exactly once at its column width; a row is as tall as its
+                    // tallest cell. Shorter cells keep their own height (content is top-aligned anyway) and
+                    // the row background strip below fills the rest.
+                    val rowHeights = IntArray(totalRows)
+                    val cellPlaceables = List(cellCount) { idx ->
+                        val c = idx % cols
+                        val p = measurables[cellStart + idx].measure(Constraints(minWidth = colWidths[c], maxWidth = colWidths[c]))
+                        val r = idx / cols
+                        if (p.height > rowHeights[r]) rowHeights[r] = p.height
+                        p
+                    }
+                    val totalHeight = rowHeights.sum()
+
+                    // Pass 3: row backgrounds and dividers, each measured once at its final size.
+                    val rowBgs = List(totalRows) { r ->
+                        measurables[r].measure(Constraints.fixed(totalWidth, rowHeights[r]))
+                    }
+                    val hDivs = List(hDivCount) { r ->
+                        val h = if (r == 0) headerStrokePx else strokePx
+                        measurables[hDivStart + r].measure(Constraints.fixed(totalWidth, h))
+                    }
+                    val vDivs = List((cols - 1).coerceAtLeast(0)) { c ->
+                        measurables[vDivStart + c].measure(Constraints.fixed(strokePx, totalHeight))
+                    }
+
+                    layout(totalWidth, totalHeight) {
+                        var y = 0
+                        for (r in 0 until totalRows) {
+                            rowBgs[r].placeRelative(0, y)
+                            var x = 0
+                            for (c in 0 until cols) {
+                                cellPlaceables[r * cols + c].placeRelative(x, y)
+                                x += colWidths[c]
+                            }
+                            y += rowHeights[r]
+                        }
+                        y = 0
+                        for (r in 0 until hDivs.size) {
+                            y += rowHeights[r]
+                            hDivs[r].placeRelative(0, y - hDivs[r].height)
+                        }
+                        var vx = 0
+                        for (c in 0 until vDivs.size) {
+                            vx += colWidths[c]
+                            vDivs[c].placeRelative(vx, 0)
                         }
                     }
                 }
-                // Horizontal row dividers (totalRows - 1)
-                repeat((totalRows - 1).coerceAtLeast(0)) { r ->
-                    Box(Modifier.background(if (r == 0) borderColor else sepColor))
-                }
-                // Vertical column dividers (cols - 1)
-                repeat((cols - 1).coerceAtLeast(0)) {
-                    Box(Modifier.background(sepColor))
-                }
-            },
-        ) { measurables, _ ->
-            val cellStart = totalRows
-            val cellCount = totalRows * cols
-            val hDivStart = cellStart + cellCount
-            val hDivCount = (totalRows - 1).coerceAtLeast(0)
-            val vDivStart = hDivStart + hDivCount
-            val minColPx = 72.dp.roundToPx()
-            val maxColPx = 220.dp.roundToPx()
-            val strokePx = 1.dp.roundToPx().coerceAtLeast(1)
-            val headerStrokePx = 1.5.dp.roundToPx().coerceAtLeast(1)
-
-            // Pass 1 (intrinsics only, no measure): each column's width is its widest cell's natural
-            // width, clamped to [minColPx, maxColPx].
-            val colWidths = IntArray(cols) { minColPx }
-            for (r in 0 until totalRows) {
-                for (c in 0 until cols) {
-                    val m = measurables[cellStart + r * cols + c]
-                    val natural = m.maxIntrinsicWidth(Constraints.Infinity).coerceIn(minColPx, maxColPx)
-                    if (natural > colWidths[c]) colWidths[c] = natural
-                }
             }
-            val totalWidth = colWidths.sum()
-
-            // Pass 2: measure every cell exactly once at its column width; a row is as tall as its
-            // tallest cell. Shorter cells keep their own height (content is top-aligned anyway) and
-            // the row background strip below fills the rest.
-            val rowHeights = IntArray(totalRows)
-            val cellPlaceables = List(cellCount) { idx ->
-                val c = idx % cols
-                val p = measurables[cellStart + idx].measure(Constraints(minWidth = colWidths[c], maxWidth = colWidths[c]))
-                val r = idx / cols
-                if (p.height > rowHeights[r]) rowHeights[r] = p.height
-                p
-            }
-            val totalHeight = rowHeights.sum()
-
-            // Pass 3: row backgrounds and dividers, each measured once at its final size.
-            val rowBgs = List(totalRows) { r ->
-                measurables[r].measure(Constraints.fixed(totalWidth, rowHeights[r]))
-            }
-            val hDivs = List(hDivCount) { r ->
-                val h = if (r == 0) headerStrokePx else strokePx
-                measurables[hDivStart + r].measure(Constraints.fixed(totalWidth, h))
-            }
-            val vDivs = List((cols - 1).coerceAtLeast(0)) { c ->
-                measurables[vDivStart + c].measure(Constraints.fixed(strokePx, totalHeight))
-            }
-
-            layout(totalWidth, totalHeight) {
-                var y = 0
-                for (r in 0 until totalRows) {
-                    rowBgs[r].placeRelative(0, y)
-                    var x = 0
-                    for (c in 0 until cols) {
-                        cellPlaceables[r * cols + c].placeRelative(x, y)
-                        x += colWidths[c]
-                    }
-                    y += rowHeights[r]
+            // The cut edges fade while there is more to scroll to that side.
+            val fade = Modifier.width(28.dp).fillMaxHeight()
+            Box(Modifier.matchParentSize()) {
+                if (scroll.canScrollBackward) {
+                    Box(fade.align(Alignment.CenterStart).background(Brush.horizontalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)))))
                 }
-                y = 0
-                for (r in 0 until hDivs.size) {
-                    y += rowHeights[r]
-                    hDivs[r].placeRelative(0, y - hDivs[r].height)
-                }
-                var vx = 0
-                for (c in 0 until vDivs.size) {
-                    vx += colWidths[c]
-                    vDivs[c].placeRelative(vx, 0)
+                if (scroll.canScrollForward) {
+                    Box(fade.align(Alignment.CenterEnd).background(Brush.horizontalGradient(listOf(fadeColor.copy(alpha = 0f), fadeColor))))
                 }
             }
         }
+        if (scroll.maxValue > 0) {
+            Text(
+                t("Wide table: swipe sideways to see every column", "表格较宽，左右滑动查看全部列"),
+                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                color = aide.faint,
+            )
+        }
     }
+}
+
+/**
+ * Column widths for a table that has [viewport] pixels (CSS automatic table layout, simplified):
+ * a table whose natural widths fit is widened to fill the viewport in proportion; one that does
+ * not gets each column its narrowest width plus a share of what is left, in proportion to how
+ * much more it would like. Only when even the narrowest widths overflow does the table get wider
+ * than the viewport (and scroll), and then each column keeps at least [comfort] where its text
+ * wants it, so a many-column table is not a set of slivers. An unbounded viewport keeps the
+ * natural widths.
+ */
+internal fun fitTableColumns(natural: IntArray, narrowest: IntArray, viewport: Int, comfort: Int): IntArray {
+    val cols = natural.size
+    val low = IntArray(cols) { minOf(narrowest[it], natural[it]) }
+    if (viewport == Constraints.Infinity || cols == 0) return natural.copyOf()
+    val naturalSum = natural.sum()
+    if (naturalSum <= viewport) {
+        val out = natural.copyOf()
+        var extra = viewport - naturalSum
+        for (c in 0 until cols) {
+            val add = if (c == cols - 1) extra else (viewport - naturalSum).toLong().times(natural[c]).div(naturalSum).toInt()
+            out[c] += add
+            extra -= add
+        }
+        return out
+    }
+    val lowSum = low.sum()
+    if (lowSum >= viewport) {
+        return IntArray(cols) { maxOf(low[it], minOf(natural[it], comfort)) }
+    }
+    val out = low.copyOf()
+    val want = IntArray(cols) { natural[it] - low[it] }
+    val wantSum = want.sum()
+    var left = viewport - lowSum
+    for (c in 0 until cols) {
+        val add = if (c == cols - 1) left else (viewport - lowSum).toLong().times(want[c]).div(wantSum).toInt()
+        out[c] += add
+        left -= add
+    }
+    return out
 }
 
 @Composable

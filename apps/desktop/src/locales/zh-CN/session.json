@@ -258,6 +258,7 @@
     "expand": "展开",
     "close": "关闭",
     "tableOpen": "表格已展开 · 返回",
+    "tableWide": "表格较宽，左右滚动查看全部列",
     "details": "展开详情",
     "diagram": "图形",
     "source": "源码",

@@ -9,6 +9,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.MarkdownText
+import io.aide.android.ui.fitTableColumns
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.unit.Constraints
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,5 +63,55 @@ class MarkdownTableTest {
         rule.setContent { AideTheme { MarkdownText(table, selectable = false) } }
         rule.waitForIdle()
         rule.onNodeWithText(long).assertIsDisplayed()
+    }
+
+    // 工单 #271：所有者真机截图里的那张「出处 / 原文」表——两列都要在屏内，右列不许被切掉，链接只显示文字。
+    private val evidence = """
+        有出处，而且不止一处，资料里现成的：
+
+        | 出处 | 原文 |
+        | --- | --- |
+        | [产品手册.pdf](D:\\Docs\\2026\\Reports\\产品手册.pdf) 第 9—10 页 | “发版前要把单元测试、端到端测试和人工走查都跑一遍，任何一项没过都不发；发版说明写清楚改了什么、为什么改、怎么回滚，值班的人拿到就能接手处理问题。” |
+        | [季度复盘汇编（第一期）](D:\\Docs\\2026\\Reports\\季度复盘汇编（第一期）.pdf) 第 23 页 | “各小组先对齐目标再分工，跨组的问题当天说清楚，不要各自为战。要善于‘排优先级’，不能只顾眼前……防止重复劳动、互相等待。” |
+        | [季度复盘汇编（第三期）](D:\\Docs\\2026\\Reports\\季度复盘汇编（第三期）.pdf)（性能部分） | “先量再改，用数据说话，挑最值得做的那一项，因地制宜、分步推进。” |
+        | [新人上手指南](D:\\Docs\\2026\\Reports\\新人上手指南.pdf) | “形成全组‘一起推’的强大合力。” |
+    """.trimIndent()
+
+    @Test fun ownersTableFitsTheScreen() {
+        rule.setContent {
+            AideTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { MarkdownText(evidence) } }
+        }
+        rule.waitForIdle()
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val head = rule.onNodeWithText("原文").fetchSemanticsNode().boundsInRoot
+        val quote = rule.onNodeWithText("“形成全组‘一起推’的强大合力。”").fetchSemanticsNode().boundsInRoot
+        assertTrue("right column on screen: ${head.right} / ${screen.right}", head.right <= screen.right && quote.right <= screen.right)
+        assertTrue("left column keeps room: ${head.left}", head.left > screen.width * 0.25f)
+        rule.onAllNodesWithText("D:", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("左右滑动", substring = true).assertCountEquals(0)
+    }
+
+    @Test fun manyColumnsScrollAndSaySo() {
+        val wide = "| " + (1..8).joinToString(" | ") { "第${it}列标题" } + " |\n|" + " --- |".repeat(8) + "\n| " +
+            (1..8).joinToString(" | ") { "内容比较长的一格$it" } + " |"
+        rule.setContent { AideTheme { Surface(Modifier.fillMaxSize()) { MarkdownText(wide) } } }
+        rule.waitForIdle()
+        rule.onNodeWithText("左右滑动", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun columnWidthsFitTheViewport() {
+        // Both want more than half: each gets its narrowest plus an equal share, filling 360.
+        assertArrayEquals(intArrayOf(180, 180), fitTableColumns(intArrayOf(300, 300), intArrayOf(72, 72), 360, 160))
+        // Fits naturally: widened in proportion to fill the viewport.
+        val wide = fitTableColumns(intArrayOf(100, 60), intArrayOf(72, 60), 320, 160)
+        assertEquals(320, wide.sum()); assertEquals(200, wide[0])
+        // A short column keeps what it needs, the long one takes the rest.
+        val mixed = fitTableColumns(intArrayOf(80, 500), intArrayOf(80, 72), 360, 160)
+        assertEquals(360, mixed.sum()); assertEquals(80, mixed[0])
+        // Even the narrowest overflow: comfortable widths, wider than the viewport.
+        val many = fitTableColumns(IntArray(8) { 300 }, IntArray(8) { 72 }, 360, 160)
+        assertArrayEquals(IntArray(8) { 160 }, many)
+        // Unbounded: natural widths.
+        assertArrayEquals(intArrayOf(90, 120), fitTableColumns(intArrayOf(90, 120), intArrayOf(72, 72), Constraints.Infinity, 160))
     }
 }
