@@ -2,7 +2,8 @@ package io.aide.android.shots
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -151,10 +152,11 @@ class PageShots {
     private fun shot(name: String, waitFor: String? = null, act: (() -> Unit)? = null, content: @Composable () -> Unit) {
         // The faces' frames, drawn ahead by the same engine (工单 #83), and the sessions their states come from, as Root has them.
         GrokEngine.source = GrokFixture
-        // A Surface, as the app's Scaffold: the page's colour and the text colour on it.
+        // The page's colour under it, as Root has it: no Surface, whose text colour the app's Scaffold (with no colour
+        // of its own, over the mica) does not give, so a page's text is the colour it is in the app.
         rule.setContent {
             CompositionLocalProvider(LocalSessions provides world().sessions.values) {
-                AideTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() } }
+                AideTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
             }
         }
         rule.waitForIdle()
