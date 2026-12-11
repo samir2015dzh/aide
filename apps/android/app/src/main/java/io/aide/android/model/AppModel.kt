@@ -1431,7 +1431,7 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "project_gone" -> t("The project “${a("project")}” is gone.", "项目「${a("project")}」已经不在了。")
         "session_archived" -> t("This conversation is archived (read-only): unarchive it to go on.", "这条对话已归档（只读）：先取消归档再续聊。")
         "turn_in_progress" -> t("It is still busy with the last turn: wait, or interrupt it first.", "它还在忙上一轮：等它做完，或先打断它。")
-        "room_no_grant" -> t("This agent’s grant hasn’t reached the machine keeping this room yet: try again in a moment.", "这个 agent 的授权还没到负责这个房间的机器：等一会儿再试。")
+        "room_no_grant" -> t("This agent’s grant hasn’t reached the machine keeping this room yet: try again in a moment.", "这个 Agent 的授权还没到负责这个房间的机器：等一会儿再试。")
         "room_needs_name" -> t("A room needs a name.", "房间要有个名字。")
         "room_members_count" -> t("A room has 1 to ${a("max")} members.", "一个房间要有 1 到 ${a("max")} 个成员。")
         "room_not_in_charter" -> t("${a("agent")} (project ${a("project")}) is not on this room’s member list.", "${a("agent")}（项目 ${a("project")}）不在这个房间的成员名单里。")

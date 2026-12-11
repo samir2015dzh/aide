@@ -56,7 +56,7 @@ fun sizeText(n: Long): String = when {
  */
 fun attachmentNote(f: PendingFile, images: Boolean = true): String = when {
     attachKind(f) != AttachKind.IMAGE || (images && f.type in inlineImages && f.size <= MAX_INLINE_IMAGE) -> ""
-    !images -> t("This agent can’t look at pictures: it gets each as a file (read by its path), not the picture", "这个 agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面")
+    !images -> t("This agent can’t look at pictures: it gets each as a file (read by its path), not the picture", "这个 Agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面")
     f.type in inlineImages -> t("Over 3.5 MB: it gets the file, not the picture to look at", "超过 3.5 MB：它会收到这个文件，但不会直接当图片看")
     else -> t("In this format it gets the file, not the picture to look at", "这种格式的图片：它会收到这个文件，但不会直接当图片看")
 }

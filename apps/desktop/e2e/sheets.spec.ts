@@ -123,7 +123,7 @@ test("connecting an assistant: the message to send, it logs in with the account 
   await expect(sheet.getByRole("radio", { name: "Grok Bot" })).toHaveAttribute("aria-checked", "true");
   await expect(sheet).toContainText('--name "Grok Bot"');
   await snap(page, "sheet-new-grant");
-  await sheet.getByRole("radio", { name: "其他 Agent" }).click();
+  await sheet.getByRole("radio", { name: "别的 Agent" }).click();
 
   await sheet.getByLabel("名称").fill(name);
   // The server and the account; the password is for the owner to fill in, never in it.

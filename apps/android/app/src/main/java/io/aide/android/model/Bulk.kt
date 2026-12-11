@@ -36,14 +36,14 @@ fun burnText(a: SilentBurnAlert, now: Instant): BurnText {
     val turnTokens = a.turnInputTokens + a.turnOutputTokens
     val turnUse = if (turnTokens > 0) t("finished turns used ${tokensText(turnTokens)} tokens (not background use)", "已完成回合用量 ${tokensText(turnTokens)} token（不是后台消耗）") +
         (if (a.turnCostUsd > 0) " · ${usd(a.turnCostUsd)}" else "") else ""
-    val process = if (a.agentProcess) t("agent process still running", "agent 进程仍在运行") else ""
+    val process = if (a.agentProcess) t("agent process still running", "Agent 进程仍在运行") else ""
     val since = a.unattendedSince.takeIf { it.isNotEmpty() }?.let { agoText(instant(it), now) }
     return when (a.kind) {
         "background_activity" -> {
             val n = maxOf(1, a.wakes)
             BurnText(
-                t("Between turns the agent went on by itself $n time(s) (woke up, or automatic cache warm-ups)", "回合之外 agent 自己又干了 $n 次活（自行唤醒或自动保温缓存）"),
-                listOf(last, if (used > 0) t("${tokensText(used)} tokens used between turns", "回合外增量 ${tokensText(used)} token") + cost else t("use between turns: not reported by the agent", "回合外增量：agent 未上报用量"))
+                t("Between turns the agent went on by itself $n time(s) (woke up, or automatic cache warm-ups)", "回合之外 Agent 自己又干了 $n 次活（自行唤醒或自动保温缓存）"),
+                listOf(last, if (used > 0) t("${tokensText(used)} tokens used between turns", "回合外增量 ${tokensText(used)} token") + cost else t("use between turns: not reported by the agent", "回合外增量：Agent 未上报用量"))
                     .filter { it.isNotEmpty() }.joinToString(" · "),
                 turnUse, process,
             )

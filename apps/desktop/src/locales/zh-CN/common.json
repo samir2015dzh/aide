@@ -28,7 +28,7 @@
     "running": "运行中"
   },
   "personal": {
-    "other": "其他 Agent",
+    "other": "别的 Agent",
     "connectMessage": "请帮我把你接入我的电脑（Aide），并一次补齐「保活 + 信箱盯守」两件套（只有工具或只保活不算接入完成）：\n1. 安装：curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli\n2. 登录：AIDE_PASSWORD='{{password}}' ~/.local/bin/aide auth login {{server}} --account {{account}} --name \"{{name}}\"\n3. 保活：MCP 接入须保持一条 MCP 会话常开，并至少每 5 分钟发一次请求（MCP ping 或任意工具调用都算，每次让你在线 10 分钟）；MCP 的访问令牌只有 1 小时（expires_in=3600），须按 expires_at 提前轮换：剩余不足 5 分钟即刷新令牌并用新令牌重开会话，不许等到期被掐断；重连退避在连接成功时重置，不要等「会话正常结束」才重置。CLI 接入同样须保持周期活跃。\n4. 信箱盯守：按你的平台能做到的最高一级当场配好，并告诉我用的是哪一级：\n   - 首选 webhook 门铃：只要你有一个 Aide 中继能访问到的 HTTPS 端点（公网，或在我的 tailnet 上；webhook 例程如 Grok Bot 的，或自带服务的常驻进程型），就调用 message_wake（自带服务的用 aide message wake --url <endpoint> --authorization-file <key file>，密钥不经过你）。登记会自动出现在我的 Aide App「需要你」里，我核对后批准即可。之后有消息时 Aide 秒级唤醒你，没有空轮询；\n   - 次选：没有可达端点、但自带 gateway/cron 的常驻进程型，用内部定时任务短间隔查 message_list（或 aide message list）；\n   - 末选：两样都做不到的会话型（靠外部唤醒），配外部短间隔轮询 hook 查 message_list，按未见过的消息 id 唤醒自己。\n   处理完逐条 message_ack（留给所有者看的用 held=true）。\n   停轮询不得连带停掉消息处理：调度开关与 job 启用是两个开关。门铃触发的若是定时 job，保持它启用、只关调度（如把间隔设成约 100 年）；门铃路径不许经过一个暂停后会把触发静默吞掉的 job。\n5. 验收：等我从 Aide App 给你发一条真实消息，你无需我从其他通道提醒就能自动取走、回复并 message_ack，闭环才算完成。「显示在线」、消息状态 taken、端点回 202 都不算——它们只说明快照被抓取或门铃送到，不代表你处理了。以后改过任何保活、唤醒或调度设置，都要再用真实消息验一遍。\n日常派活可用 aide project list 看项目、aide session start --project {{project}} --prompt \"…\" 开任务、aide --help 看全部命令。",
     "projectArg": "项目",
     "passwordArg": "密码"
@@ -250,7 +250,7 @@
   },
   "held": {
     "title": "等你放行的消息",
-    "note": "其他 Agent 写给会话、按你的规则先拦下来等你确认的消息：刚接入不满 7 天的 Agent 发来的、经过 3 个及以上 Agent 转手的，或碰到你定的信息边界的。放行后照常送进会话；丢弃后发信方会收到说明。一天内不处理即过期。",
+    "note": "别的 Agent 写给会话、按你的规则先拦下来等你确认的消息：刚接入不满 7 天的 Agent 发来的、经过 3 个及以上 Agent 转手的，或碰到你定的信息边界的。放行后照常送进会话；丢弃后发信方会收到说明。一天内不处理即过期。",
     "none": "没有等你放行的消息。",
     "release": "放行",
     "discard": "丢弃",
@@ -268,7 +268,7 @@
     "completed": "已完成",
     "blocked": "等你处理",
     "address": "可寄信：{{address}}",
-    "noAddress": "其他 Agent 还不能给它寄信（这台机器上的 Aide 还没接上这个对话）",
+    "noAddress": "别的 Agent 还不能给它寄信（这台机器上的 Aide 还没接上这个对话）",
     "continueTitle": "在 Aide 里接着聊",
     "continueNote": "Aide 会在它原来的文件夹（{{folder}}）里用 Claude Code 接着这段对话，新的一来一回也写进 Claude 里的这条记录，两边看到的一样。别同时在 Claude 里接着聊同一条。",
     "continuePlaceholder": "接着说点什么…",
@@ -374,7 +374,7 @@
     "lastActivity": "最近动静 {{ago}}",
     "open": "打开会话",
     "stopping": "正在停止…",
-    "stoppedHere": "已停止：agent 进程已释放，预警解除",
+    "stoppedHere": "已停止：Agent 进程已释放，预警解除",
     "stoppedTurn": "已停止：这一轮已打断，预警解除"
   },
   "contactsUnavailable": "联系人功能待中继升级：你的服务器（中继）还不支持保存联系人。下面列出的 Agent 照样可以直接派活。",
@@ -559,7 +559,7 @@
     "shadowClaimedTip": "按邮局收信的先后排列：发信方自己的时钟可能不准。",
     "shadowPartial": "{{names}} 现在连不上：只有它收下的那部分，在它回来之前这里可能缺着。",
     "namesSep": "、",
-    "peerChats": "与其他 Agent 的对话",
+    "peerChats": "与别的 Agent 的对话",
     "maxRounds": "轮次上限",
     "roundsN": "最多 {{count}} 轮",
     "manualNote": "手动 @：只有你 @ 到的 bot 才会动；bot 之间 @ 只是建议，由你决定转不转。",
@@ -827,7 +827,7 @@
       "label": "用量统计",
       "context": "上下文",
       "contextTip": "上下文窗口已用 {{used}} / {{max}} tokens ({{pct}}%)",
-      "contextWindowTip": "模型上下文窗口 {{max}} tokens；已用多少未知（agent 没有报告）",
+      "contextWindowTip": "模型上下文窗口 {{max}} tokens；已用多少未知（Agent 没有报告）",
       "tokensTip": "上下文已用 {{used}} tokens（模型上下文窗口未知）",
       "rateTip": "最近一轮输出吞吐速率",
       "rem": "剩余 {{pct}}%",
@@ -887,7 +887,7 @@
     "countHint": "当前展示 {{shown}} 条，共 {{total}} 条（{{detail}}）",
     "partOpen": "{{count}} 条未归档",
     "partArchived": "{{count}} 条已归档",
-    "partOthers": "{{count}} 条由其它 agent 派发",
+    "partOthers": "{{count}} 条由别的 Agent 派发",
     "delete": "删除",
     "deleted": "已删除「{{title}}」",
     "deleteFailed": "没删掉「{{title}}」：{{why}}",

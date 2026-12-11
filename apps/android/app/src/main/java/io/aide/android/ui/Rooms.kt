@@ -451,7 +451,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                     item(key = "timeline-h") { SectionHeader(t("Timeline", "时间线")) }
                     if (msgs.isEmpty()) item(key = "none") {
                         Text(when {
-                            r.shadow -> t("No agent messages recorded yet.", "暂时还没有记录到 agent 之间的消息。")
+                            r.shadow -> t("No agent messages recorded yet.", "暂时还没有记录到 Agent 之间的消息。")
                             mode == LIGHT -> t("Light chat: the bots you name answer; name none and every member answers briefly.", "轻聊：@ 谁谁回；没 @ 时每个成员都简短回一句。")
                             mode == DESIGNATED -> t("Messages without @mentions go to the designated default speaker.", "未 @ 成员时默认唤醒指定发言人。")
                             mode == PARALLEL -> t("Every message is sent to all online members in parallel.", "每条消息同时并发唤醒所有在线成员作答。")
@@ -526,7 +526,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
             }
             if (r.shadow) {
                 Text(
-                    t("Read-only shadow conversation · View messages between your agents here", "只读影子对话 · 仅用于查看 agent 之间的往来消息，不能在此发言"),
+                    t("Read-only shadow conversation · View messages between your agents here", "只读影子对话 · 仅用于查看 Agent 之间的往来消息，不能在此发言"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().background(aide.inset).padding(horizontal = 16.dp, vertical = 12.dp),

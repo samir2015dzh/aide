@@ -108,7 +108,7 @@ fun SilentBurnAlerts(
                         stopping = stopping - sid
                         if (ok) {
                             val note = if (alert.kind == "unattended_session") t("Stopped: the turn interrupted, the alert cleared", "已停止：回合已中断，预警解除")
-                                else t("Stopped: its agent process let go, the alert cleared", "已停止：agent 进程已释放，预警解除")
+                                else t("Stopped: its agent process let go, the alert cleared", "已停止：Agent 进程已释放，预警解除")
                             stopped = stopped + (sid to Triple(machineName, alert, note))
                         }
                     }

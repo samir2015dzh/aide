@@ -51,9 +51,9 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
     await snap(page, "188-changes-notes");
 
     // Sent: one message to the session with both places, each line quoted with its note; the notes stay open.
-    await changes.getByRole("button", { name: "发给 agent 2" }).click();
-    await expect(page.getByText("已把 2 条批注作为一条消息发给 agent")).toBeVisible();
-    await expect(changes.getByRole("button", { name: "发给 agent 2" })).toBeVisible();
+    await changes.getByRole("button", { name: "发给 Agent 2" }).click();
+    await expect(page.getByText("已把 2 条批注作为一条消息发给 Agent")).toBeVisible();
+    await expect(changes.getByRole("button", { name: "发给 Agent 2" })).toBeVisible();
     await page.getByRole("button", { name: /^改动/ }).click();
     await expect(changes).toBeHidden();
     const log = page.getByRole("log", { name: "对话" });
@@ -80,7 +80,7 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
 
     // Resolving one folds it and leaves one to send.
     await stale.getByRole("button", { name: "已解决" }).click();
-    await expect(changes.getByRole("button", { name: "发给 agent 1" })).toBeVisible();
+    await expect(changes.getByRole("button", { name: "发给 Agent 1" })).toBeVisible();
     await expect(stale.getByRole("button", { name: "已解决", pressed: true })).toBeVisible();
     await snap(page, "188-changes-resolved");
 
@@ -103,7 +103,7 @@ test("an in-place session says it has no changes of its own to show", async () =
     // Not the owner's (started from the CLI): why, one grey line under the head, not squeezed beside its buttons (工单 #270 §6).
     await expect(changes.locator(".chg-hint")).toHaveText("这个任务不是你开的，不能从这里给它发消息。");
     await expect(changes.locator(".chg-bar")).not.toContainText("这个任务不是你开的");
-    await expect(changes.getByRole("button", { name: "发给 agent 0" })).toBeDisabled();
+    await expect(changes.getByRole("button", { name: "发给 Agent 0" })).toBeDisabled();
   } finally {
     await app.close();
   }

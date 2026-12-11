@@ -209,7 +209,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                             Chevron()
                         }
                         Text(
-                            if (a.category == "personal") t("Listed with your personal agents; it still runs on its machine.", "列在你的个人 agent 里；它仍在原来的机器上运行。") else t("A coding agent of its machine: work for it goes to that machine.", "本机编码 Agent 归属它所在的机器，派活要先选那台机器。"),
+                            if (a.category == "personal") t("Listed with your personal agents; it still runs on its machine.", "列在你的个人 Agent 里；它仍在原来的机器上运行。") else t("A coding agent of its machine: work for it goes to that machine.", "本机编码 Agent 归属它所在的机器，派活要先选那台机器。"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

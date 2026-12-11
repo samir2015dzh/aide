@@ -1161,7 +1161,7 @@ internal fun ItemView(
         }
         is Item.Workspace -> Column(pad) {
             val r = item.request
-            val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 agent 提出") else r.fromName.ifEmpty { r.from }
+            val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 Agent 提出") else r.fromName.ifEmpty { r.from }
             Text(
                 t("Workspace request: ", "工作区申请：") + workspaceKind(r.kind) + " " + r.item + " · " + workspaceStatus(r.status) + " · " + by,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,

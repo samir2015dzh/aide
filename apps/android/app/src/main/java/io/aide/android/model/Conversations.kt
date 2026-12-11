@@ -50,7 +50,7 @@ fun convCountHint(c: BotConversations, shown: Int): String? {
     val detail = listOfNotNull(
         c.open.size.takeIf { it > 0 }?.let { t("$it open", "$it 条未归档") },
         c.archived.size.takeIf { it > 0 }?.let { t("$it archived", "$it 条已归档") },
-        c.others.size.takeIf { it > 0 }?.let { t("$it handed over", "$it 条由其它 agent 派发") },
+        c.others.size.takeIf { it > 0 }?.let { t("$it handed over", "$it 条由别的 Agent 派发") },
     ).joinToString(" · ")
     return t("Showing $shown of ${c.total} ($detail)", "当前展示 $shown 条，共 ${c.total} 条（$detail）")
 }

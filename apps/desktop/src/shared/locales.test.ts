@@ -91,3 +91,16 @@ test("a Windows variant stands in for a key that exists, and takes its place on 
     n: { files_one: "a PC file", files_other: "files" },
   });
 });
+
+/** Each Chinese text, by namespace and key, but release notes, which stay as they were published. */
+function chinese(): [string, string][] {
+  return namespaces().filter(({ ns }) => ns !== "releases").flatMap(({ ns, file }) => [...texts(file("zh-CN"))].flatMap(([key, forms]) => forms.map((s): [string, string] => [`${ns}: ${key}`, s])));
+}
+
+test("Chinese says 「Agent」 with a capital A, and 「别的 Agent」 for the others (所有者 2026-12-11)", () => {
+  for (const [where, s] of chinese()) {
+    const text = s.replace(/\{\{[^}]*\}\}/g, "").replace(/aide agent \w+/g, ""); // values, and the CLI's own commands
+    assert.doesNotMatch(text, /(?<![\w-])agents?(?![\w-])/, where);
+    assert.doesNotMatch(text, /(其他|其它)\s*(编码 )?Agent/, where);
+  }
+});

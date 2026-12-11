@@ -208,7 +208,7 @@ fun EffortControl(agent: String, efforts: List<String>, value: String, why: Stri
     }
     if (!open) return
     when {
-        onChange == null -> ParamSheet(what, value, listOf(ParamOption(value, shown)), listOf(t("A conversation's effort is chosen as it starts: for another, start a new one from its agent's page", "推理强度在开对话时选定：要换，到它的 agent 页开新对话时选")), null) { open = false }
+        onChange == null -> ParamSheet(what, value, listOf(ParamOption(value, shown)), listOf(t("A conversation's effort is chosen as it starts: for another, start a new one from its agent's page", "推理强度在开对话时选定：要换，到它的 Agent 页开新对话时选")), null) { open = false }
         fixed -> ParamSheet(what, "", listOf(ParamOption("", t("$name's own", "跟随 $name"))), listOf(why ?: notChosenHow(agent, t("reasoning effort", "推理强度"))), null) { open = false }
         else -> ParamSheet(what, value, listOf(ParamOption("", t("Default effort", "默认强度"))) + efforts.map { ParamOption(it, effortLabel(it)) }, emptyList(), onChange) { open = false }
     }

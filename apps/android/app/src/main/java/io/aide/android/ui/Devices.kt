@@ -144,6 +144,6 @@ private fun AideClientRow(a: AsideClient, now: Instant) {
             if (c.online) StatusPill(t("Connected now", "现在连着账号"), Tone.Good)
             else StatusPill(instantOrNull(c.lastSeen)?.let { t("Last ${agoText(it, now)}", "上次 ${agoText(it, now)}") } ?: t("Not yet", "还没连上过"), Tone.Quiet)
         }
-        Text(t("Aide’s command line here, logged in as “${c.label}”: a connection of this device, not an agent.", "这台机器上的 Aide 命令行以「${c.label}」登录你的账号：它是这台设备的连接，不是 agent。"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
+        Text(t("Aide’s command line here, logged in as “${c.label}”: a connection of this device, not an agent.", "这台机器上的 Aide 命令行以「${c.label}」登录你的账号：它是这台设备的连接，不是 Agent。"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
     }
 }

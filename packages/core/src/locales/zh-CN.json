@@ -293,7 +293,7 @@
     "tooBig": "{{kind}}「{{name}}」没加上：一条消息的附件合计最多 {{max}}",
     "imageTooBig": "超过 3.5 MB：它会收到这个文件，但不会直接当图片看",
     "imageFormat": "这种格式的图片：它会收到这个文件，但不会直接当图片看",
-    "agentNoImages": "这个 agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面"
+    "agentNoImages": "这个 Agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面"
   },
   "dshPreset": {
     "read-only": "仅可查看",
@@ -316,10 +316,10 @@
   "silentBurn": {
     "lastActivity": "最近一次活动 {{ago}}",
     "turnUse": "已完成回合用量 {{tokens}} token（不是后台消耗）",
-    "processAlive": "agent 进程仍在运行",
-    "backgroundWhat_other": "回合之外 agent 自己又干了 {{count}} 次活（自行唤醒或自动保温缓存）",
+    "processAlive": "Agent 进程仍在运行",
+    "backgroundWhat_other": "回合之外 Agent 自己又干了 {{count}} 次活（自行唤醒或自动保温缓存）",
     "backgroundUsed": "回合外增量 {{tokens}} token",
-    "backgroundUnreported": "回合外增量：agent 未上报用量",
+    "backgroundUnreported": "回合外增量：Agent 未上报用量",
     "safetyWhat_other": "Antigravity 安全守护升级调用 {{count}} 次",
     "safetySince": "自 {{ago}} 起",
     "runningWhat": "回合一直在跑，{{ago}}起没有人输入",

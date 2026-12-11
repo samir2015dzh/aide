@@ -282,7 +282,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   // One tab: the assistants as icons (Grok Bot chosen), what to send right below; only the name in it differs.
   const kinds = page.getByRole("radiogroup", { name: "选择助手" });
   await expect(kinds.getByRole("radio", { name: "Grok Bot" })).toBeChecked();
-  for (const name of ["Grok Bot", "Muse", "ChatGPT", "Claude", "OpenClaw", "其他 Agent"]) await expect(kinds.getByRole("radio", { name })).toBeEnabled();
+  for (const name of ["Grok Bot", "Muse", "ChatGPT", "Claude", "OpenClaw", "别的 Agent"]) await expect(kinds.getByRole("radio", { name })).toBeEnabled();
   const msg = page.locator(".msgbox");
   // It logs in with the server, the account and a password the owner fills in: never the password itself.
   await expect(msg).toContainText(`aide auth login ${fresh.relayURL} --account ${account} --name "Grok Bot"`);
@@ -290,7 +290,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   await expect(msg).not.toContainText(password);
   await kinds.getByRole("radio", { name: "Muse" }).click();
   await expect(msg).toContainText('--name "Muse"');
-  await kinds.getByRole("radio", { name: "其他 Agent" }).click();
+  await kinds.getByRole("radio", { name: "别的 Agent" }).click();
   await page.getByLabel("名称").fill("Jarvis");
   await expect(msg).toContainText('--name "Jarvis"');
   // ChatGPT connects by the server's MCP address, which this test's server (MCP off, and as new as the app)
