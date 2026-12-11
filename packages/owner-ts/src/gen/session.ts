@@ -1037,6 +1037,7 @@ export class Session {
   savedAgentId: string = "";
   expectedOutputs: string[] = [];
   outputCheck: OutputCheck | null = null;
+  backgroundTasks: string[] = [];
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1086,6 +1087,7 @@ export class Session {
     for (const x of this.expectedOutputs) w.bytes(45, utf8(x), true);
     const f46 = this.outputCheck;
     if (f46 !== null) w.message(46, f46.encode());
+    for (const x of this.backgroundTasks) w.bytes(47, utf8(x), true);
     return w.finish();
   }
 
@@ -1292,6 +1294,10 @@ export class Session {
           if (r.wire === WIRE_BYTES) {
             m.outputCheck = OutputCheck.decode(r.bytes());
           } else r.skip();
+          break;
+        case 47:
+          if (r.wire === WIRE_BYTES) m.backgroundTasks.push(r.string());
+          else r.skip();
           break;
         default:
           r.skip();
@@ -1605,6 +1611,7 @@ export class SessionEvent {
   cacheWarmup: CacheWarmupEvent | null = null;
   sessionRestarted: SessionRestarted | null = null;
   agentTodo: AgentTodoEvent | null = null;
+  backgroundStopped: BackgroundStopped | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1650,6 +1657,8 @@ export class SessionEvent {
     if (f27 !== null) w.message(27, f27.encode());
     const f28 = this.agentTodo;
     if (f28 !== null) w.message(28, f28.encode());
+    const f29 = this.backgroundStopped;
+    if (f29 !== null) w.message(29, f29.encode());
     return w.finish();
   }
 
@@ -1694,6 +1703,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 11:
@@ -1717,6 +1727,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 12:
@@ -1740,6 +1751,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 13:
@@ -1763,6 +1775,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 14:
@@ -1786,6 +1799,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 15:
@@ -1809,6 +1823,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 16:
@@ -1832,6 +1847,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 17:
@@ -1855,6 +1871,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 18:
@@ -1878,6 +1895,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 19:
@@ -1901,6 +1919,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 20:
@@ -1924,6 +1943,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 21:
@@ -1947,6 +1967,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 22:
@@ -1970,6 +1991,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 23:
@@ -1993,6 +2015,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 24:
@@ -2016,6 +2039,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 25:
@@ -2039,6 +2063,7 @@ export class SessionEvent {
             m.cacheWarmup = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 26:
@@ -2062,6 +2087,7 @@ export class SessionEvent {
             m.sessionRescued = null;
             m.sessionRestarted = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 27:
@@ -2085,6 +2111,7 @@ export class SessionEvent {
             m.sessionRescued = null;
             m.cacheWarmup = null;
             m.agentTodo = null;
+            m.backgroundStopped = null;
           } else r.skip();
           break;
         case 28:
@@ -2108,6 +2135,64 @@ export class SessionEvent {
             m.sessionRescued = null;
             m.cacheWarmup = null;
             m.sessionRestarted = null;
+            m.backgroundStopped = null;
+          } else r.skip();
+          break;
+        case 29:
+          if (r.wire === WIRE_BYTES) {
+            m.backgroundStopped = BackgroundStopped.decode(r.bytes());
+            m.status = null;
+            m.turnStarted = null;
+            m.userMessage = null;
+            m.agentMessage = null;
+            m.toolCall = null;
+            m.toolResult = null;
+            m.turnCompleted = null;
+            m.error = null;
+            m.questionAsked = null;
+            m.questionResolved = null;
+            m.agentDraft = null;
+            m.messageReceived = null;
+            m.messageSent = null;
+            m.rolledBack = null;
+            m.workspaceRequest = null;
+            m.sessionRescued = null;
+            m.cacheWarmup = null;
+            m.sessionRestarted = null;
+            m.agentTodo = null;
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class BackgroundStopped {
+  tasks: string[] = [];
+  reason: string = "";
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    for (const x of this.tasks) w.bytes(1, utf8(x), true);
+    if (!(this.reason === "")) w.bytes(2, utf8(this.reason), true);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): BackgroundStopped {
+    const m = new BackgroundStopped();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) m.tasks.push(r.string());
+          else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.reason = r.string();
           } else r.skip();
           break;
         default:
@@ -2210,11 +2295,15 @@ export class StatusChanged {
 export class TurnStarted {
   turn: number = 0;
   asker: string = "";
+  woken: boolean = false;
+  wokenBy: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
     if (!(this.turn === 0)) w.tagged(1, WIRE_VARINT).varint(this.turn);
     if (!(this.asker === "")) w.bytes(2, utf8(this.asker), true);
+    if (!(!this.woken)) w.tagged(3, WIRE_VARINT).varint(this.woken ? 1 : 0);
+    if (!(this.wokenBy === "")) w.bytes(4, utf8(this.wokenBy), true);
     return w.finish();
   }
 
@@ -2231,6 +2320,16 @@ export class TurnStarted {
         case 2:
           if (r.wire === WIRE_BYTES) {
             m.asker = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_VARINT) {
+            m.woken = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.wokenBy = r.string();
           } else r.skip();
           break;
         default:

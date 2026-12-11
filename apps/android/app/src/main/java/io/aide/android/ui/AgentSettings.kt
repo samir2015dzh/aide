@@ -209,7 +209,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                             Chevron()
                         }
                         Text(
-                            if (a.category == "personal") t("Listed with your personal agents; it still runs on its machine.", "列在你的个人 agent 里；它仍在原来的机器上运行。") else t("A coding agent of its machine: work for it goes to that machine.", "本机编码 Agent 归属它所在的机器，派活要先选那台机器。"),
+                            if (a.category == "personal") t("Listed with your personal agents; it still runs on its machine.", "列在你的个人 Agent 里；它仍在原来的机器上运行。") else t("A coding agent of its machine: work for it goes to that machine.", "本机编码 Agent 归属它所在的机器，派活要先选那台机器。"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -393,7 +393,7 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
         }
         Text(
             t("The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan.",
-                "额度窗口一能开，这台机器就用最便宜的模型给它发一句 “hi”（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度。"),
+                "额度窗口一能开，这台机器就用最便宜的模型给它发一句「hi」（无工具、无项目），让新窗口从那一刻起算。每次预热会用掉一点额度。"),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
         if (w.enabled) {

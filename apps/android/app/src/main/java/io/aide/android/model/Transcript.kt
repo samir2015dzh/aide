@@ -1,6 +1,7 @@
 package io.aide.android.model
 
 import io.aide.android.api.AttachmentInfo
+import io.aide.android.api.BackgroundStopped
 import io.aide.android.api.CacheWarmupEvent
 import io.aide.android.api.Question
 import io.aide.android.api.SessionEvent
@@ -41,6 +42,10 @@ sealed interface Item {
     data class Rescued(override val key: String, val info: SessionRescued) : Item
     /** Antigravity prompt-cache warmup ping (工单 #214). */
     data class Warmup(override val key: String, val info: CacheWarmupEvent) : Item
+    /** A turn the session began by itself as work its agent left in the background ended (工单 #276); by: what ended. */
+    data class Woken(override val key: String, val turn: Int, val by: String) : Item
+    /** That work stopped with its agent's process instead, and won't wake the session (工单 #276). */
+    data class Stopped(override val key: String, val info: BackgroundStopped) : Item
 }
 
 data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "") {
@@ -84,6 +89,7 @@ class Transcript {
                         items[lastIdx] = u.copy(turn = currentTurn)
                     }
                 }
+                if (e.turnStarted.woken) items += Item.Woken(key, currentTurn, e.turnStarted.wokenBy)
             }
             e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn)
             e.agentMessage != null -> if (e.agentMessage.text.isNotBlank()) items += Item.Agent(key, e.agentMessage.text, e.turnId)
@@ -115,6 +121,7 @@ class Transcript {
             }
             e.sessionRescued != null -> items += Item.Rescued(key, e.sessionRescued)
             e.cacheWarmup != null -> items += Item.Warmup(key, e.cacheWarmup)
+            e.backgroundStopped != null -> items += Item.Stopped(key, e.backgroundStopped)
             e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty())
             e.turnCompleted != null -> {
                 if (e.turnCompleted.turn > 0) currentTurn = e.turnCompleted.turn

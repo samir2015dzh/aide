@@ -233,7 +233,7 @@ class BatchJBotSettingsTest {
         // Filed personal: in the roster's personal agents.
         rule.onNodeWithContentDescription("返回").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("个人 agent").assertIsDisplayed()
+        rule.onNodeWithText("个人 Agent").assertIsDisplayed()
         assertEquals(1, count("前端助手"))
     }
 

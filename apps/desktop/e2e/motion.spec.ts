@@ -77,7 +77,7 @@ test("the overview's motion is all the compositor's: comets ride the running ses
 
 test("while nothing happens, the page changes only its clocks, all in the same frame", async () => {
   const { app, page } = await launch();
-  const running = page.getByRole("region", { name: "正在运行" }).getByRole("listitem").filter({ hasText: "跑很久" });
+  const running = page.getByRole("region", { name: "进行中" }).getByRole("listitem").filter({ hasText: "跑很久" });
   await expect(running.locator(".wc-time")).toHaveText(/^\d+:\d\d$/);
   await page.waitForTimeout(1500); // the first lists and the usage are in
   let batches = await changes(page, 3200);
@@ -101,7 +101,7 @@ test("while nothing happens, the page changes only its clocks, all in the same f
 
   // The running session's page: its clocks only (the bar's, the card's, the list's).
   await (await sessionList(page)).getByText("跑很久", { exact: true }).click();
-  await expect(page.getByRole("region", { name: "这一轮" })).toContainText("正在工作");
+  await expect(page.getByRole("region", { name: "这一轮" })).toContainText("运行中");
   // The command's colours come from a worker, a moment after its text
   // (Code.tsx): they are in, or the worker has given up (2.5 s), before the
   // page is watched.

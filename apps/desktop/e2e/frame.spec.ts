@@ -10,10 +10,10 @@ test("the sidebar groups sessions by status: needs you, running, done; archived 
   const { app, page } = await launch(fixture.socket, { profile: fs.mkdtempSync(path.join(os.tmpdir(), "hmdesk-")) });
   const list = (await sessionList(page));
   const group = (name: string) => list.getByRole("group", { name });
-  await expect(list.locator(".grp-h")).toHaveText(["需要处理", "进行中", "已结束"]);
-  await expect(group("需要处理")).toContainText("选颜色");
-  await expect(group("需要处理")).toContainText("限流");
-  await expect(group("需要处理")).toContainText("崩溃");
+  await expect(list.locator(".grp-h")).toHaveText(["需要你处理", "进行中", "已结束"]);
+  await expect(group("需要你处理")).toContainText("选颜色");
+  await expect(group("需要你处理")).toContainText("限流");
+  await expect(group("需要你处理")).toContainText("崩溃");
   await expect(group("进行中")).toContainText("跑很久");
   await expect(group("已结束")).toContainText("写 hello");
   // Titles alone: no second line.

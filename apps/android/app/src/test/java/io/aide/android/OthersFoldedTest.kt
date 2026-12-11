@@ -96,11 +96,11 @@ class OthersFoldedTest {
             }
         }
         rule.waitForIdle()
-        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("别的 agent 派给它的 · 2", substring = true))
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("别的 Agent 派给它的 · 2", substring = true))
         // Folded: they show only where its tasks are (任务动态, its own section), not in its conversations.
         val (a0, b0) = count("派来的甲") to count("派来的乙")
         assertEquals("the archived one is in no list yet", 0, count("派来的已归档"))
-        rule.onNodeWithText("别的 agent 派给它的 · 2", substring = true).performClick()
+        rule.onNodeWithText("别的 Agent 派给它的 · 2", substring = true).performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("已归档（1）"))
         assertEquals("opened: each once more", a0 + 1, count("派来的甲"))
@@ -113,7 +113,7 @@ class OthersFoldedTest {
         // One archived (its machine says so): one fewer on the count, one more archived.
         world.value = world(sessions.map { if (it.sessionId == "s2") it.copy(status = SessionStatus.ARCHIVED) else it })
         rule.waitForIdle()
-        assertEquals(1, count("别的 agent 派给它的 · 1"))
+        assertEquals(1, count("别的 Agent 派给它的 · 1"))
         assertEquals(1, count("收起已归档"))
     }
 

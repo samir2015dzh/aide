@@ -206,11 +206,12 @@
     "days": "{{count}} d"
   },
   "conn": {
-    "never": "never",
     "unknown": "Unknown",
     "checking": "Checking…",
     "machineAway": "The machine can't be reached now: last known “{{text}}” ({{when}})",
     "stale": "Last checked {{when}}, not confirmed since (it said “{{text}}”)",
+    "machineAwayNever": "The machine can't be reached now, and was never checked: “{{text}}” was never confirmed",
+    "staleNever": "Never checked: “{{text}}” was never confirmed",
     "signedIn": "Signed in",
     "signedInVersion": "Signed in · {{version}}",
     "signedOut": "Not signed in",
@@ -336,5 +337,20 @@
     "runningWhatPlain": "A turn has been running a long time with no input",
     "runningUsed_one": "{{count}} turn finished unattended · {{tokens}} tokens",
     "runningUsed_other": "{{count}} turns finished unattended · {{tokens}} tokens"
+  },
+  "background": {
+    "chip": "Background · {{count}}",
+    "state_one": "Idle · waiting on {{count}} background task",
+    "state_other": "Idle · waiting on {{count}} background tasks",
+    "and": ", ",
+    "tip": "Still running in the background: {{tasks}}",
+    "tipNote": "When it's done, the session picks up by itself. Its process is kept meanwhile, for up to 2 hours.",
+    "woken": "Background work ended, picked up by itself · turn {{turn}}",
+    "stopped": "Background work stopped with the process; it won't wake the session",
+    "reason": {
+      "idle": "Idle over 2 hours, the process was let go. Send a message to go on.",
+      "released": "The process was stopped. Send a message to go on.",
+      "exited": "The process exited. Send a message to go on."
+    }
   }
 }

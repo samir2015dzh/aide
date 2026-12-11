@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import io.aide.android.model.backgroundWaiting
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -118,11 +119,11 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
                 if (r.all.isEmpty() && world.watched) item {
-                    Text(t("No bot yet: connect a coding agent on a computer (Aide › Settings › Connect), or a personal agent to your account.", "还没有 bot：先在电脑上的 Aide 里连接一个编码 agent（设置 › 连接），或把个人 agent 连到你的账号。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    Text(t("No bot yet: connect a coding agent on a computer (Aide › Settings › Connect), or a personal agent to your account.", "还没有 bot：先在电脑上的 Aide 里连接一个编码 Agent（设置 › 连接），或把个人 Agent 连到你的账号。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 }
                 // Rooms beside the bots, first (ROOMS-DESIGN §2).
                 if (r.all.isNotEmpty()) roomItems(world.rooms, openRoom, newRoom, world.machines.flatMap { it.status?.roomOutbox.orEmpty() }, r.all)
-                botGroup("personal", t("Personal agents", "个人 agent"), r.personal, open, bell = { b ->
+                botGroup("personal", t("Personal agents", "个人 Agent"), r.personal, open, bell = { b ->
                     b.client?.clientId?.let { id -> doorbells.unwell.firstOrNull { it.clientId == id } }?.let { w -> t("Doorbell: ", "门铃：") + wakeStateText(w.state) }
                 }) { removing = it }
                 // The coding agents by machine (工单 #75): the head is the machine's name, so a row names the agent alone.
@@ -196,7 +197,7 @@ fun RemoveBotDialog(model: AppModel, b: Bot, machine: String, close: () -> Unit)
         message = when {
             local -> t(
                 "$name is a coding agent found on $machine. Removed, it is hidden on that machine and leaves the roster; its sessions and the program itself are untouched. To bring it back: on the Machines tab, under that machine's hidden ones, press Show.",
-                "$name 是 $machine 上检测到的编码 agent。移除后它在这台机器上被隐藏，名册里不再显示；它的会话和这台机器上的程序都不受影响。想找回：在机器页这台机器下「已隐藏」处点「显示」。",
+                "$name 是 $machine 上检测到的编码 Agent。移除后它在这台机器上被隐藏，名册里不再显示；它的会话和这台机器上的程序都不受影响。想找回：在机器页这台机器下「已隐藏」处点「显示」。",
             )
             online -> t(
                 "$name is connected now. Deleting it disconnects it first and revokes its access, then clears what the server keeps of it — its record, its contact card and any message it didn't pick up: it can't connect again unless it is connected anew. The work it handed out stays on your machines, as it is.",
@@ -347,11 +348,11 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
         val cur = currentConversation(convs, c.chosen)
         val now = Instant.now()
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Rule 3: which conversation the next message goes on in.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Rule 3: which conversation the next message goes on in. None open and none chosen: no line here, it sat
+            // out of line with the page (所有者 2026-12-11); with none at all, the empty line under 对话 says so.
+            if (cur != null || convs.open.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     val curLabel = when {
-                        cur == null && convs.open.isEmpty() -> t("Write the first message to start", "写第一条，就开始和它的对话")
                         cur == null -> t("The next message starts a new conversation", "下一条会开新对话")
                         cur.status == SessionStatus.ARCHIVED -> t("Archived", "已归档对话")
                         cur.status == SessionStatus.RUNNING || cur.status == SessionStatus.QUEUED || cur.status == SessionStatus.PREPARING || cur.status == SessionStatus.WAITING_INPUT -> t("Talking in", "正在聊")
@@ -405,7 +406,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
             val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
             if (convs.others.isNotEmpty() || handedArchived.isNotEmpty()) {
                 Text(
-                    t("Handed to it by other agents · ${convs.others.size}", "别的 agent 派给它的 · ${convs.others.size}") + if (c.showOthers) " ▾" else " ▸",
+                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}") + if (c.showOthers) " ▾" else " ▸",
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.dimPress { c.showOthers = !c.showOthers }.padding(vertical = 6.dp, horizontal = 16.dp),
                 )
@@ -468,7 +469,12 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
                 Text(displayTitle(s), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
             }
-            Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Waiting on work left in the background (工单 #276): its chip after the state word.
+            if (backgroundWaiting(s).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stateWord(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                BackgroundChip(s, Modifier.padding(horizontal = 6.dp))
+                Text(agoText(instant(s.updatedAt), Instant.now()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         TextLink(t("Open", "打开"), onOpen)
         Box {
@@ -492,12 +498,13 @@ private fun TextLink(text: String, onClick: () -> Unit) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.dimPress(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp))
 }
 
-private fun stateWord(s: Session): String = when {
-    s.status == SessionStatus.RUNNING -> t("Running", "进行中")
+internal fun stateWord(s: Session): String = when {
+    s.status == SessionStatus.RUNNING -> t("Running", "运行中")
     s.status == SessionStatus.PREPARING -> t("Preparing", "准备中")
     s.status == SessionStatus.QUEUED -> t("Queued", "排队中")
     s.status == SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")
     s.status == SessionStatus.ARCHIVED -> if (s.workspaceKept) t("Archived · worktree kept", "已归档 · 工作区已保留") else t("Archived", "已归档")
+    s.status == SessionStatus.CRASHED -> t("Crashed", "已崩溃")
     io.aide.android.push.LiveNotices.failed(s) -> t("Failed", "出错")
     else -> t("Idle", "空闲")
 }
@@ -561,7 +568,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         b.state.usable == Usable.NO -> ComposerWhy(t("${b.state.word}: can't send now", "${b.state.word}：现在派不了"), warn = true)
         stuck == Stuck.ARCHIVED -> ComposerWhy(t("Archived: sending unarchives it first", "这条对话已归档：发消息会先取消归档，再接着聊"))
         stuck != null -> ComposerWhy(
-            if (stuck == Stuck.PROJECT_GONE) t("Its project is gone: read only", "这条对话的项目已经不在了：只能看、不能续") else t("This agent is no longer there: read only", "这台机器上已经没有这个 agent：只能看、不能续"),
+            if (stuck == Stuck.PROJECT_GONE) t("Its project is gone: read only", "这条对话的项目已经不在了：只能看、不能续") else t("This agent is no longer there: read only", "这台机器上已经没有这个 Agent：只能看、不能续"),
             warn = true, action = t("New one with its context", "带着它的上下文开新对话") to { send(cur) },
         )
         projects.isEmpty() -> ComposerWhy(t("No project here for this agent yet: add one in Aide on the computer.", "这台电脑上还没有给它用的项目：在电脑上的 Aide 里添加一个。"))
@@ -611,7 +618,7 @@ internal fun newPersona(b: Bot, m: Machine): Persona {
 
 /** Peer shadow conversations involving this bot (工单 #124), read-only. */
 private fun LazyListScope.peerShadowItems(shadows: List<io.aide.android.api.Room>, openRoom: (io.aide.android.api.Room) -> Unit) {
-    item(key = "peer-h") { SectionHeader(t("Conversations with other agents", "与其他 Agent 的对话"), count = shadows.size) }
+    item(key = "peer-h") { SectionHeader(t("Conversations with other agents", "与别的 Agent 的对话"), count = shadows.size) }
     shadows.forEachIndexed { i, r ->
         item(key = "peer-${r.roomId}") {
             Box(Modifier.groupRow(i, shadows.size, inset = 16.dp)) {

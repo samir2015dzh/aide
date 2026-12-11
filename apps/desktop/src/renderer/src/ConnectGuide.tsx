@@ -328,7 +328,7 @@ function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Li
       setStarted(r.session!.sessionId);
       st.show(t("test.started"));
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setStarting(false);
     }

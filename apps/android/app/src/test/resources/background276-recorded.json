@@ -1,0 +1,296 @@
+{
+ "stoppedEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-11T16:16:20.496191080Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-11T16:16:20.496569673Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-11T16:16:20.508686064Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-11T16:16:20.508692512Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-11T16:16:20.508693930Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say watching it\nbackground 1h watch the build",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-11T16:16:20.509112032Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "watching it"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-11T16:16:20.517013401Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "watching it",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "cd0f4182ee59809b84c7150ac5894fad24c16402"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-11T16:16:20.517034400Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-11T16:16:20.707871740Z",
+   "turnId": "1",
+   "backgroundStopped": {
+    "tasks": [
+     "watch the build"
+    ],
+    "reason": "released"
+   }
+  }
+ ],
+ "stoppedSession": {
+  "sessionId": "s_uz7grukq_01m9jy89ggz53t5c39srbee4jn",
+  "machineId": "m_uz7grukqciwfj75e3eh5th74",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "watching it",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "9",
+   "lastEventAt": "2026-12-11T16:16:20.707871740Z"
+  },
+  "providerSessionRef": "6379c1d5-0208-42f3-b4bb-da7a5b2bb033",
+  "createdAt": "2026-12-11T16:16:20.496043805Z",
+  "updatedAt": "2026-12-11T16:16:20.517034890Z",
+  "branch": "aide/s_uz7grukq_01m9jy89ggz53t5c39srbee4jn",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "watching it",
+  "title": "夜间巡检",
+  "seen": {}
+ },
+ "waiting": {
+  "sessionId": "s_uz7grukq_01m9jy83g1hmgaypjbj1n95nfg",
+  "machineId": "m_uz7grukqciwfj75e3eh5th74",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "set the check up",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "8",
+   "lastEventAt": "2026-12-11T16:16:14.375466770Z"
+  },
+  "providerSessionRef": "60352ee8-308e-485b-90ac-9de6732a066a",
+  "createdAt": "2026-12-11T16:16:14.337388853Z",
+  "updatedAt": "2026-12-11T16:16:14.375468937Z",
+  "branch": "aide/s_uz7grukq_01m9jy83g1hmgaypjbj1n95nfg",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "set the check up",
+  "title": "点检项目工单 #10",
+  "seen": {},
+  "backgroundTasks": [
+   "verify at 21:00"
+  ]
+ },
+ "woken": {
+  "sessionId": "s_uz7grukq_01m9jy83g1hmgaypjbj1n95nfg",
+  "machineId": "m_uz7grukqciwfj75e3eh5th74",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 2,
+   "phase": "idle",
+   "lastMessageExcerpt": "woke: verify at 21:00",
+   "usage": {
+    "inputTokens": "20",
+    "outputTokens": "10"
+   },
+   "lastEventSeq": "13",
+   "lastEventAt": "2026-12-11T16:16:20.389428895Z"
+  },
+  "providerSessionRef": "60352ee8-308e-485b-90ac-9de6732a066a",
+  "createdAt": "2026-12-11T16:16:14.337388853Z",
+  "updatedAt": "2026-12-11T16:16:20.389429382Z",
+  "branch": "aide/s_uz7grukq_01m9jy83g1hmgaypjbj1n95nfg",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "woke: verify at 21:00",
+  "title": "点检项目工单 #10",
+  "seen": {}
+ },
+ "wokenEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-11T16:16:14.337877807Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-11T16:16:14.344187144Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-11T16:16:14.366697763Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-11T16:16:14.366706061Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-11T16:16:14.366707269Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say set the check up\nbackground 6s verify at 21:00",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-11T16:16:14.367169460Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "set the check up"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-11T16:16:14.375276049Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "set the check up",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "cd0f4182ee59809b84c7150ac5894fad24c16402"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-11T16:16:14.375466770Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-11T16:16:20.367937056Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-11T16:16:20.367940541Z",
+   "turnId": "2",
+   "turnStarted": {
+    "turn": 2,
+    "woken": true,
+    "wokenBy": "verify at 21:00 completed"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-11T16:16:20.367943667Z",
+   "turnId": "2",
+   "agentMessage": {
+    "text": "woke: verify at 21:00"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-11T16:16:20.389401666Z",
+   "turnId": "2",
+   "turnCompleted": {
+    "turn": 2,
+    "result": "woke: verify at 21:00",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "cd0f4182ee59809b84c7150ac5894fad24c16402"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-11T16:16:20.389428895Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ]
+}

@@ -7,7 +7,7 @@ import { local } from "../api";
 import { Icon } from "../icons";
 import { Check, Picker, Segmented } from "../Picker";
 import { Switch } from "../settings/common";
-import { errorText, useNow, useStore } from "../store";
+import { useNow, useStore } from "../store";
 import { useRoster } from "./Bots";
 import "../workspaces.css";
 
@@ -42,7 +42,7 @@ export function BotCommsPanel() {
       setEntries(commsRes.entries);
       setDisabled(dirRes.disabled);
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setBusy(false);
     }
@@ -67,7 +67,7 @@ export function BotCommsPanel() {
       setDisabled(res.disabled);
       st.show(t(isOff ? "botComms.directionEnabled" : "botComms.directionDisabled"));
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     }
   };
 
@@ -81,7 +81,7 @@ export function BotCommsPanel() {
       setDisabled(res.disabled);
       st.show(t("botComms.allowedAllLocal"));
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     }
   };
 

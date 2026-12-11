@@ -433,7 +433,7 @@ test("a running session shows what it does, and 打断 stops the turn", async ()
   await open(page, "跑很久");
   await expect(titleLine(page, "跑很久")).toHaveText("跑很久");
   const ctl = page.getByRole("region", { name: "这一轮" });
-  await expect(ctl).toContainText("Gemini CLI 正在工作");
+  await expect(ctl).toContainText("Gemini CLI 运行中");
   // A live one: the card is its environment alone; the bar below says what runs.
   await settings(page);
   const card = page.getByRole("complementary", { name: "任务信息" });

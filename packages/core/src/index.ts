@@ -12,6 +12,7 @@ export * from "./signin";
 export * from "./text";
 export * from "./transcript";
 export * from "./usage";
+export * from "./background";
 export * from "./steps";
 export * from "./deliverables";
 export * from "./team";

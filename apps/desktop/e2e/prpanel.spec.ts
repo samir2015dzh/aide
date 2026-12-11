@@ -56,11 +56,11 @@ test("the pull request's failed checks first and its review comments, each hande
   await expect(comments).toContainText("alice");
   await expect(comments).toContainText("login.go:12");
   await expect(comments).toContainText("This returns before closing the file.");
-  await expect(comments.getByRole("button", { name: /把选中的意见交给 agent/ })).toBeDisabled();
+  await expect(comments.getByRole("button", { name: /把选中的意见交给 Agent/ })).toBeDisabled();
   await snap(page, "190-panel");
 
-  await panel.getByRole("button", { name: "交给 agent 修" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "已交给 agent" })).toBeVisible();
+  await panel.getByRole("button", { name: "交给 Agent 修" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "已交给 Agent" })).toBeVisible();
   await page.keyboard.press("Escape");
   const fix = sent(page, "unit-tests");
   await expect(fix).toHaveCount(1, { timeout: 30_000 });
@@ -78,7 +78,7 @@ test("the pull request's failed checks first and its review comments, each hande
   await expect(pickIt).toHaveAttribute("aria-checked", "false");
   await again.getByText("login.go:12", { exact: true }).click();
   await expect(pickIt).toHaveAttribute("aria-checked", "true");
-  await again.getByRole("button", { name: "把选中的意见交给 agent 1" }).click();
+  await again.getByRole("button", { name: "把选中的意见交给 Agent 1" }).click();
   await page.keyboard.press("Escape");
   const review = sent(page, "login.go:12");
   await expect(review).toHaveCount(1, { timeout: 30_000 });
@@ -93,7 +93,7 @@ test("the pull request's failed checks first and its review comments, each hande
   await app.close();
 });
 
-test("「让 agent 开 PR」: the message shown to edit first; sending pushes the branch, then asks the agent for a draft", async () => {
+test("「让 Agent 开 PR」: the message shown to edit first; sending pushes the branch, then asks the agent for a draft", async () => {
   const { app, page } = await launch();
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "开个 PR");
@@ -110,9 +110,9 @@ test("「让 agent 开 PR」: the message shown to edit first; sending pushes th
   const section = (await settings(page)).getByRole("complementary", { name: "更多" });
   await section.getByRole("button", { name: "查看拉取请求" }).click();
   await expect(section).toContainText("这个分支还没有拉取请求。", { timeout: 30_000 });
-  await section.getByRole("button", { name: "让 agent 开 PR" }).click();
-  const sheet = page.getByRole("dialog", { name: "让 agent 开拉取请求" });
-  const text = sheet.getByRole("textbox", { name: "发给 agent 的消息" });
+  await section.getByRole("button", { name: "让 Agent 开 PR" }).click();
+  const sheet = page.getByRole("dialog", { name: "让 Agent 开拉取请求" });
+  const text = sheet.getByRole("textbox", { name: "发给 Agent 的消息" });
   await expect(text).toHaveValue(new RegExp(`gh pr create --draft --head ${branch} --base main`));
   await text.press("Control+End");
   await text.pressSequentially("\n标题用中文。");

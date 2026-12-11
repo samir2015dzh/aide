@@ -1,6 +1,6 @@
 {
   "bucket": {
-    "attention": "需要处理",
+    "attention": "需要你处理",
     "unseen": "有新结果未看",
     "active": "进行中",
     "done": "已结束",
@@ -63,7 +63,7 @@
     "transient": "暂时性问题，请稍后重新发送消息。",
     "newContext": "再次发送消息将在新上下文中继续，工作区中的代码改动将会保留。",
     "modelUnavailable": "请更换模型并开启新任务。",
-    "limitReached": "发送“继续”即可接着执行。",
+    "limitReached": "发送「继续」即可接着执行。",
     "resume": "再次发送消息即可恢复任务。",
     "startFailed": "请在 Aide 设置中打开该机器的详情页，排查无法启动 Agent 的原因。",
     "baseRefUnavailable": "请确认基准引用名称，以及项目的远端仓库里有这个分支或 tag（机器会从那里拉取），再在这个任务里发一条消息，重试原来的请求。",
@@ -197,11 +197,12 @@
     "days": "{{count}} 天"
   },
   "conn": {
-    "never": "从未检测",
     "unknown": "状态未知",
     "checking": "正在检测…",
     "machineAway": "机器暂时连不上：上次知道的是「{{text}}」（{{when}}）",
     "stale": "上次检测是{{when}}，之后没再确认（当时是「{{text}}」）",
+    "machineAwayNever": "机器暂时连不上，也还没检测过：「{{text}}」没确认过",
+    "staleNever": "还没检测过：「{{text}}」没确认过",
     "signedIn": "已登录",
     "signedInVersion": "已登录 · {{version}}",
     "signedOut": "未登录",
@@ -292,7 +293,7 @@
     "tooBig": "{{kind}}「{{name}}」没加上：一条消息的附件合计最多 {{max}}",
     "imageTooBig": "超过 3.5 MB：它会收到这个文件，但不会直接当图片看",
     "imageFormat": "这种格式的图片：它会收到这个文件，但不会直接当图片看",
-    "agentNoImages": "这个 agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面"
+    "agentNoImages": "这个 Agent 不能直接看图片：图片会作为文件交给它（按路径读取），看不到画面"
   },
   "dshPreset": {
     "read-only": "仅可查看",
@@ -315,14 +316,28 @@
   "silentBurn": {
     "lastActivity": "最近一次活动 {{ago}}",
     "turnUse": "已完成回合用量 {{tokens}} token（不是后台消耗）",
-    "processAlive": "agent 进程仍在运行",
-    "backgroundWhat_other": "回合之外 agent 自己又干了 {{count}} 次活（自行唤醒或自动保温缓存）",
+    "processAlive": "Agent 进程仍在运行",
+    "backgroundWhat_other": "回合之外 Agent 自己又干了 {{count}} 次活（自行唤醒或自动保温缓存）",
     "backgroundUsed": "回合外增量 {{tokens}} token",
-    "backgroundUnreported": "回合外增量：agent 未上报用量",
+    "backgroundUnreported": "回合外增量：Agent 未上报用量",
     "safetyWhat_other": "Antigravity 安全守护升级调用 {{count}} 次",
     "safetySince": "自 {{ago}} 起",
     "runningWhat": "回合一直在跑，{{ago}}起没有人输入",
     "runningWhatPlain": "回合一直在跑，长时间没有人输入",
     "runningUsed_other": "无人值守期间已完成 {{count}} 轮 · {{tokens}} token"
+  },
+  "background": {
+    "chip": "后台 · {{count}}",
+    "state_other": "空闲 · 后台等待 {{count}} 项",
+    "and": "、",
+    "tip": "后台还在跑：{{tasks}}",
+    "tipNote": "跑完会话会自己接着做。这段时间进程保留，最长 2 小时。",
+    "woken": "后台任务结束，自动续跑 · 第 {{turn}} 轮",
+    "stopped": "后台任务随进程停止，不会再唤醒会话",
+    "reason": {
+      "idle": "空闲超过 2 小时，进程已收回。要继续就发一条消息。",
+      "released": "进程已停止。要继续就发一条消息。",
+      "exited": "进程已退出。要继续就发一条消息。"
+    }
   }
 }

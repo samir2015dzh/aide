@@ -20,6 +20,7 @@ import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
 import { errorText, useStore } from "./store";
+import { toastLook } from "./toast";
 import "./workspaces.css";
 
 export function MainWindow() {
@@ -52,7 +53,7 @@ export function MainWindow() {
           local.openWakeLink({ requestId }).then((o) => {
             const cl = clients.current.find((x) => x.clientId === o.clientId);
             set({ sheet: { kind: "wake", clientId: o.clientId, agent: cl ? agentName(cl.label) : o.clientId, requestId, name: o.name } });
-          }, (e) => show(errorText(e)));
+          }, (e) => fail(e));
         }
       }),
     [set],
@@ -60,7 +61,7 @@ export function MainWindow() {
   // An agent's wake link (aide://wake?code=…, docs/agent-names.md §7.2): its setup, at the routine's URL and key.
   const clients = useRef(st.clients);
   clients.current = st.clients;
-  const { show } = st;
+  const { fail } = st;
   useEffect(
     () =>
       window.aide?.onLink((url) => {
@@ -69,9 +70,9 @@ export function MainWindow() {
         local.openWakeLink({ code: l.code }).then((o) => {
           const c = clients.current.find((x) => x.clientId === o.clientId);
           set({ sheet: { kind: "wake", clientId: o.clientId, agent: c ? agentName(c.label) : o.clientId, code: l.code, name: o.name } });
-        }, (e) => show(errorText(e)));
+        }, (e) => fail(e));
       }),
-    [set, show],
+    [set, fail],
   );
   // The page of every session keeps its list beside the session opened from it (工单 #63: no list in the sidebar).
   const [fromList, setFromList] = useState(false);
@@ -188,9 +189,10 @@ export function ToastView({ inSheet = false }: { inSheet?: boolean }) {
   const { t } = useTranslation("common");
   const { shown: toast, leaving } = useLeaving(st.toast);
   if (!toast || (st.sheet !== null) !== inSheet) return null;
+  const look = toastLook(toast.tone);
   return (
-    <div className={`toast ${inSheet ? "in-sheet" : ""} ${leaving ? "leaving" : ""}`} inert={leaving} role="status">
-      <Icon name="check" />
+    <div className={`toast ${look.cls} ${inSheet ? "in-sheet" : ""} ${leaving ? "leaving" : ""}`} inert={leaving} role={look.role}>
+      <Icon name={look.icon} />
       <span>{toast.text}</span>
       {toast.undo && (
         <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.undo?.())}>{t("window.undo")}</button>

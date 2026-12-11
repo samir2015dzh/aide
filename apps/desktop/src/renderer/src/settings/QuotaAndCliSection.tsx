@@ -139,7 +139,7 @@ export function QuotaAndCliSection() {
       loadCli();
       if (res.session) window.aide?.showInMain({ session: res.session.sessionId });
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setImportingId("");
     }

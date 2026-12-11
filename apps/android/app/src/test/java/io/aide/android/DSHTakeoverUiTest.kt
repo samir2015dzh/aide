@@ -207,6 +207,8 @@ class DSHTakeoverUiTest {
             rule.onAllNodesWithContentDescription("模型：", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNode(isToggleable()).assertIsOn()
+        // Its run bar: one session's state, 「运行中」 (所有者 2026-12-11).
+        rule.onNodeWithText("运行中 · 新消息排在这一轮之后").assertExists()
 
         // The effort has its own control (工单 #226): the model's efforts, its default first.
         rule.onNodeWithContentDescription("推理强度：", substring = true).performClick()

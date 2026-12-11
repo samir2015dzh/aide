@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { agoText, codingAgentShort, livenessOf, sessionStateOf, stateLine } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { useNow, useStore } from "./store";
-import { taskRows, type TaskRow } from "./tasks";
+import { taskRows, toneOf, type TaskRow } from "./tasks";
 import "./dsh/dsh.css";
 import "./tasks.css";
 
@@ -27,7 +27,6 @@ export function TaskItem({ r, now }: { r: TaskRow; now: Date }) {
   const s = r.session;
   const machine = st.machines.find((m) => m.machineId === s.machineId)?.machineName || s.machineId;
   const doing = r.doing.kind === "tool" ? t("tasks.usingTool", { tool: r.doing.text }) : r.doing.text;
-  const mark = r.rank === 0 ? "warn" : r.rank === 1 ? "busy" : "";
   return (
     <li className="dsh-row task-row" aria-label={s.title || s.sessionId}>
       <button className="link task-open" onClick={() => st.select(s.sessionId)} title={t("tasks.open")}>
@@ -41,7 +40,7 @@ export function TaskItem({ r, now }: { r: TaskRow; now: Date }) {
           </span>
           <span className="dsh-msg">{doing}</span>
         </span>
-        <span className={`task-state ${mark}`}>{stateLine(r.view)}</span>
+        <span className={`task-state ${toneOf(r.view)}`}>{stateLine(r.view)}</span>
       </button>
     </li>
   );

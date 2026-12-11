@@ -12,7 +12,7 @@ import {
   interrupter, isInterruption, isInterruptible, modeChoice, modeLabel, modelEfforts, pendingQuestion, phaseText, resolutionTitle, statusTitle, stepSummary, toolObject, toolSummary, toolVerb, transcript,
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
   type OutboxMessage, type StageChecklist, type Step, type TurnText, type Deliverable,
-  deliverableFile, replyDeliverables, turnCopyText, turnTexts,
+  deliverableFile, replyDeliverables, turnCopyText, turnTexts, backgroundStoppedLine, backgroundStoppedTitle, wokenTitle,
   modelSwitchHelps, retryableFailure, withContext,
   withCatalogModels,
 } from "@aide/core";
@@ -159,7 +159,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         st.select(forked.sessionId, forked);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
       throw e;
     }
   };
@@ -613,7 +613,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28 };
+const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -639,7 +639,7 @@ function draftRow(seq: bigint, text: string): ChatRow {
 function draws(it: Step, previous: Date | undefined, current: Failure | undefined): boolean {
   switch (it.kind) {
     case "turn":
-      return !!it.at && turnTimeLine(it.at, previous, new Date()) !== null;
+      return !!it.woken || (!!it.at && turnTimeLine(it.at, previous, new Date()) !== null);
     case "question":
       return !!it.resolution;
     case "turnEnd":
@@ -695,6 +695,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
   const { t } = useTranslation("session");
   switch (it.kind) {
     case "turn":
+      if (it.woken) return <><TimeLine at={it.at} previous={previous} /><WokenLine turn={it.turn} by={it.wokenBy ?? ""} /></>;
       return <TimeLine at={it.at} previous={previous} />;
     case "user": {
       // The one who started the session speaks on the right with no name (the card says who); anyone else
@@ -741,6 +742,13 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
       return <CacheWarmupRow warmup={it.warmup} />;
+    case "backgroundStopped":
+      return (
+        <div className="bgstop" role="note">
+          <b>{backgroundStoppedTitle()}</b>
+          <span>{backgroundStoppedLine(it.tasks, it.reason)}</span>
+        </div>
+      );
     case "message":
       // A message between the session and another of the owner's agents: who, and what became of it.
       return (
@@ -1152,6 +1160,18 @@ export function TimeLine({ at, previous }: { at: Date | undefined; previous: Dat
   return text ? <div className="tdiv">{text}</div> : null;
 }
 
+/** A turn the session began by itself as work its agent left in the background ended (工单 #276), and what ended. */
+function WokenLine({ turn, by }: { turn: number; by: string }) {
+  return (
+    <div className="wdiv">
+      <div className="wdiv-l">
+        <span><Icon name="woken" />{wokenTitle(turn)}</span>
+      </div>
+      {by !== "" && <div className="wdiv-by sel-text">{by}</div>}
+    </div>
+  );
+}
+
 /**
  * Under a message on hover: when it was sent, Copy, and for a turn's prompt, rolling back, forking, or editing in place;
  * for a turn's last words, Copy Turn (whole: the question and the reply as one text, 工单 #248). slot "user": a sent
@@ -1366,7 +1386,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
         st.select(to.sessionId, to);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setBusy(false);
     }
@@ -1385,7 +1405,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
         st.select(to.sessionId, to);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setBusy(false);
     }

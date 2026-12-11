@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doingOf, rankOf, taskRows } from "./tasks.ts";
+import { doingOf, rankOf, taskRows, toneOf } from "./tasks.ts";
 
 // session.proto's values (no TypeScript enums under node --test).
 const IDLE = 4,
@@ -77,4 +77,27 @@ test("rankOf and doingOf", () => {
   assert.equal(rankOf({ state: DONE, link: LIVE } as never), 3);
   assert.deepEqual(doingOf({ title: "t", progress: { lastMessageExcerpt: "\n  Done: 3 files changed\nmore" } } as never, { state: DONE } as never), { kind: "said", text: "Done: 3 files changed" });
   assert.deepEqual(doingOf({ title: "", projectId: "web", progress: {} } as never, { state: DONE } as never), { kind: "title", text: "web" });
+});
+
+test("toneOf: each row its own state's colour, not its group's (a failed task among the waiting is red)", () => {
+  const INPUT = 3,
+    APPROVAL = 4,
+    INTERRUPTED = 8,
+    CHECKING = 3;
+  const tone = (state: number, link = LIVE) => toneOf({ state, link } as never);
+  // The first group (rank 0) holds failed, waiting and not-heard rows alike: each says its own.
+  assert.equal(rankOf({ state: FAILED, link: LIVE } as never), rankOf({ state: INPUT, link: LIVE } as never));
+  assert.equal(tone(FAILED), "fail");
+  assert.equal(tone(INPUT), "warn");
+  assert.equal(tone(APPROVAL), "warn");
+  assert.equal(tone(RUNNING), "busy");
+  assert.equal(tone(QUEUED), "busy");
+  assert.equal(tone(DONE_UNSEEN), "done");
+  assert.equal(tone(DONE), "done");
+  assert.equal(tone(INTERRUPTED), "");
+  // What is shown may not be so: its machine lost or checking, or gone quiet.
+  assert.equal(tone(RUNNING, LOST), "warn");
+  assert.equal(tone(FAILED, LOST), "warn");
+  assert.equal(tone(RUNNING, STALLED), "warn");
+  assert.equal(tone(DONE, CHECKING), "warn");
 });

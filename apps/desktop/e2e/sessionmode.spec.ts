@@ -16,7 +16,7 @@ test("a session's mode is changed from its settings while it runs", async () => 
     await page.getByRole("button", { name: "会话设置" }).click();
     const card = page.getByRole("dialog", { name: "会话设置" });
     const row = card.getByRole("button", { name: /^权限档 / });
-    await expect(row).toHaveText("权限档 agent 默认");
+    await expect(row).toHaveText("权限档 Agent 默认");
     await expect(row).toHaveAttribute("title", "会话运行中也能改：下一次工具调用起按新档判");
     await row.click();
     const menu = page.getByRole("menu", { name: "权限档" });

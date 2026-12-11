@@ -73,7 +73,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                         val running = r.all.sumOf { it.running }
                         StatTile(t("Ready", "可以用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = if (counts.ready > 0) Tone.Good else Tone.Quiet, icon = AideIcons.CheckCircle)
                         StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question)
-                        StatTile(t("Running", "运行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = running > 0)
+                        StatTile(t("Running", "进行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = running > 0)
                     }
                 }
                 if (world.machines.isEmpty() && world.watched) item(key = "none") {
@@ -144,6 +144,6 @@ private fun AideClientRow(a: AsideClient, now: Instant) {
             if (c.online) StatusPill(t("Connected now", "现在连着账号"), Tone.Good)
             else StatusPill(instantOrNull(c.lastSeen)?.let { t("Last ${agoText(it, now)}", "上次 ${agoText(it, now)}") } ?: t("Not yet", "还没连上过"), Tone.Quiet)
         }
-        Text(t("Aide’s command line here, logged in as “${c.label}”: a connection of this device, not an agent.", "这台机器上的 Aide 命令行以「${c.label}」登录你的账号：它是这台设备的连接，不是 agent。"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
+        Text(t("Aide’s command line here, logged in as “${c.label}”: a connection of this device, not an agent.", "这台机器上的 Aide 命令行以「${c.label}」登录你的账号：它是这台设备的连接，不是 Agent。"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
     }
 }

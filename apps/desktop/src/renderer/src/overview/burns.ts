@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { silentBurnsOf, silentBurnText, type SilentBurnEntry, type SilentBurnText } from "@aide/core";
 import { local } from "../api";
 import { i18n } from "../../../shared/i18n";
-import { errorText, useStore } from "../store";
+import { useStore } from "../store";
 
 /** How long a stopped alert stays in place, saying so, once its machine has dropped it (工单 #243: feedback in place). */
 const stoppedShownMs = 8_000;
@@ -59,7 +59,7 @@ export function useBurns(now: Date): { rows: BurnRow[]; stop: (entry: SilentBurn
           n.delete(entry.key);
           return n;
         });
-        st.show(errorText(e));
+        st.fail(e);
       });
   };
   return { rows, stop };

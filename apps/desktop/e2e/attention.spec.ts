@@ -21,8 +21,8 @@ test("a new result waits under 有新结果未看 until opened; opened, it is do
   // The fixture's finished sessions were opened before (ownerOpened); an agent's turn ends now.
   const id = JSON.parse(await cli("session", "start", "--project", "demo", "--agent", "gemini", "--title", "新结果", "--prompt", "say 好了", "--wait", "-o", "json")).session.session_id;
   await expect(group("有新结果未看")).toContainText("新结果");
-  await expect(list.locator(".grp-h")).toHaveText(["需要处理", "有新结果未看", "进行中", "已结束"]);
-  await expect(group("需要处理")).toContainText("选颜色");
+  await expect(list.locator(".grp-h")).toHaveText(["需要你处理", "有新结果未看", "进行中", "已结束"]);
+  await expect(group("需要你处理")).toContainText("选颜色");
   await expect(group("已结束")).toContainText("写 hello");
   const state = async () => JSON.parse(await cli("session", "get", id, "-o", "json")).session.state;
   expect(await state()).toBe("done_unseen");

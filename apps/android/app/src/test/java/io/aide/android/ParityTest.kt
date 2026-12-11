@@ -215,7 +215,7 @@ class ParityTest {
         assertNull(convCountHint(BotConversations(listOf(s("1")), emptyList(), emptyList()), 1))
         assertNull(convCountHint(BotConversations(emptyList(), emptyList(), emptyList()), 0))
         assertEquals("当前展示 1 条，共 2 条（1 条未归档 · 1 条已归档）", convCountHint(BotConversations(listOf(s("1")), listOf(s("2", SessionStatus.ARCHIVED)), emptyList()), 1))
-        assertEquals("当前展示 4 条，共 4 条（2 条未归档 · 1 条已归档 · 1 条由其它 agent 派发）", convCountHint(BotConversations(listOf(s("1"), s("2")), listOf(s("3", SessionStatus.ARCHIVED)), listOf(s("4"))), 4))
+        assertEquals("当前展示 4 条，共 4 条（2 条未归档 · 1 条已归档 · 1 条由别的 Agent 派发）", convCountHint(BotConversations(listOf(s("1"), s("2")), listOf(s("3", SessionStatus.ARCHIVED)), listOf(s("4"))), 4))
         Locale.setDefault(Locale.ENGLISH)
         assertEquals("Showing 1 of 2 (1 open · 1 archived)", convCountHint(BotConversations(listOf(s("1")), listOf(s("2", SessionStatus.ARCHIVED)), emptyList()), 1))
     }

@@ -24,7 +24,7 @@ export async function restartSessionEngine(st: Store, s: Session): Promise<boole
     st.show(i18n.t("session:extras.restarted", { prev, next }));
     return true;
   } catch (e) {
-    st.show(errorText(e));
+    st.fail(e);
     return false;
   }
 }
@@ -334,7 +334,7 @@ export function SessionTodos({ s, onClose }: { s: Session; onClose: () => void }
       setNote("");
       load();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     }
   };
 
@@ -346,7 +346,7 @@ export function SessionTodos({ s, onClose }: { s: Session; onClose: () => void }
       });
       load();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     }
   };
 
@@ -355,7 +355,7 @@ export function SessionTodos({ s, onClose }: { s: Session; onClose: () => void }
       await local.deleteAgentTodo({ machineId: s.machineId, todoId });
       load();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     }
   };
 
@@ -727,7 +727,7 @@ export function ChatCommandsSheet({ projectId, reload }: { projectId: string; re
       setPrompt("");
       changed();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     } finally {
       setBusy(false);
     }
@@ -738,7 +738,7 @@ export function ChatCommandsSheet({ projectId, reload }: { projectId: string; re
       await local.deleteChatCommand({ commandId });
       changed();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     }
   };
 
@@ -749,7 +749,7 @@ export function ChatCommandsSheet({ projectId, reload }: { projectId: string; re
       });
       changed();
     } catch (e2) {
-      st.show(errorText(e2));
+      st.fail(e2);
     }
   };
 

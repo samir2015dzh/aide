@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Keybo
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
-  bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
+  backgroundChip, backgroundWaiting, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
   durationText, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
 } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
@@ -413,7 +413,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
       <div className="smain">
         <div className="sl1">
           {renaming ? <RenameField s={s} store={store} /> : <span className="stitle" title={displayTitle(s)}>{displayTitle(s)}</span>}
-          <span className="smeta"><RowMark s={s} /></span>
+          <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /></span>
           <button
             className="rowact"
             title={t("sessionMenu.more")}
@@ -600,6 +600,18 @@ export function RowMark({ s }: { s: Session }) {
   // Its machine cannot be read now: say what was last known, and since when (docs/session-states.md).
   if (s.status === SessionStatus.UNSPECIFIED) return <span className="slost"><StateText s={s} /></span>;
   return null;
+}
+
+/** Between its turns, the work its agent left running in the background, as a chip (工单 #276): 「后台 · 1」. */
+export function BackgroundChip({ s }: { s: Session }) {
+  const tasks = backgroundWaiting(s);
+  if (tasks.length === 0) return null;
+  return (
+    <span className="bgchip" title={tasks.join("\n")}>
+      <Icon name="clock" />
+      {backgroundChip(tasks.length)}
+    </span>
+  );
 }
 
 /** The second line's right end, under the status: how long a running turn has run, else when the session last changed. */

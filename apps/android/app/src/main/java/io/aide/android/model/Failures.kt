@@ -51,7 +51,7 @@ fun failureAdvice(kind: String, agent: String, provider: String = ""): String = 
     "FAILURE_KIND_RATE_LIMIT", "FAILURE_KIND_PROVIDER_ERROR", "FAILURE_KIND_NETWORK" -> t("Temporary issue. Try sending the message again in a moment.", "暂时性问题，请稍后重新发送消息。")
     "FAILURE_KIND_CONTEXT_OVERFLOW", "FAILURE_KIND_RESUME_REJECTED" -> t("Send another message to continue in a fresh context. Your worktree changes are preserved.", "再次发送消息将在新上下文中继续，工作区中的代码改动将会保留。")
     "FAILURE_KIND_MODEL_UNAVAILABLE" -> t("Start a new task with another model.", "请更换模型并开启新任务。")
-    "FAILURE_KIND_LIMIT_REACHED" -> t("Send “continue” to keep going.", "发送“继续”即可接着执行。")
+    "FAILURE_KIND_LIMIT_REACHED" -> t("Send “continue” to keep going.", "发送「继续」即可接着执行。")
     "FAILURE_KIND_AGENT_CRASHED", "FAILURE_KIND_STALLED", "FAILURE_KIND_TIMEOUT" -> t("Send another message to resume the task.", "再次发送消息即可恢复任务。")
     "FAILURE_KIND_START_FAILED" -> t("Open that machine’s page in Aide Settings to check why it can’t start agents.", "请在 Aide 设置中打开该机器的详情页，排查无法启动 Agent 的原因。")
     "FAILURE_KIND_MEMORY_LIMIT" -> t("On that machine, the agent and the programs it ran used more memory than each agent may, so Aide’s memory guard stopped it alone; the machine and your other tasks kept running. Send a message to go on (your worktree changes are kept). If it happens again, ask it to use less memory, for example fewer parallel jobs.",

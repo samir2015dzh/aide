@@ -380,13 +380,17 @@ type live struct {
 
 	// continuing: the id of the move to another machine under way
 	// (Continue On, continue.go): it takes no new turns meanwhile.
-	continuing          string
-	forkRef             string
-	copyDirtyFrom       string
-	kickoffSnapshot     string
-	warming             bool
-	warmDone            chan struct{}
-	warmTurn            *warmupCapture
+	continuing      string
+	forkRef         string
+	copyDirtyFrom   string
+	kickoffSnapshot string
+	warming         bool
+	warmDone        chan struct{}
+	warmTurn        *warmupCapture
+	// bgProc is the agent process row.Background is of; bgStop, why it is
+	// being let go while that work goes on ("idle", "released"; 工单 #276).
+	bgProc              provider.Session
+	bgStop              string
 	lastUserAt          time.Time
 	unattendedSince     time.Time
 	unattendedTurns     uint32
@@ -1718,6 +1722,9 @@ func (s *Sessions) releaseIdle(l *live) bool {
 		return false
 	}
 	l.sess, l.row.Pgid = nil, 0
+	if l.bgProc == ps {
+		l.bgStop = "released"
+	}
 	l.mu.Unlock()
 	s.log.Info("idle agent process let go on request", "session", l.id, "pid", ps.Pgid())
 	s.storeQuietly(l)
@@ -3234,6 +3241,7 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 	}
 	<-ps.Done()
 	mProcs.Add(-1)
+	s.backgroundStopped(l, ps)
 	l.mu.Lock()
 	mine := l.sess == ps
 	if mine {
@@ -3299,6 +3307,16 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	// What became of a call left running in the background is so even from
 	// a process the session has let go (its end, as that process went).
 	if stale && !(e.Kind == provider.EventToolResult && e.Background) {
+		return
+	}
+	switch e.Kind {
+	case provider.EventBackground:
+		s.setBackground(l, ps, e.Tasks)
+		return
+	case provider.EventWake:
+		if wc == nil {
+			s.wake(l, ps, e.Text)
+		}
 		return
 	}
 	if wc == nil && offTurnOutput(e) {
@@ -4360,7 +4378,7 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		HandedOffFromSessionId: meta.HandedOffFromSessionID, HandedOffFromAgent: meta.HandedOffFromAgent,
 		HandedOffToSessionId: meta.HandedOffToSessionID, HandedOffToAgent: meta.HandedOffToAgent,
 		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
-		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck)}
+		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background)}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as
@@ -4444,6 +4462,9 @@ func (s *Sessions) Janitor(ctx context.Context) {
 					reap := !l.warming && l.sess == ps
 					if reap {
 						l.sess, l.row.Pgid = nil, 0
+						if l.bgProc == ps {
+							l.bgStop = "idle"
+						}
 					}
 					l.mu.Unlock()
 					if reap {

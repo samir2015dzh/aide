@@ -71,8 +71,8 @@
     "days_other": "{{count}} 天",
     "longLived": "长期",
     "ttlLongLived": "长期有效，随时可以断开",
-    "needProject": "至少选一个项目，或选“所有项目”。",
-    "needAgent": "至少选一个编码 Agent，或选“所有编码 Agent”。",
+    "needProject": "至少选一个项目，或选「所有项目」。",
+    "needAgent": "至少选一个编码 Agent，或选「所有编码 Agent」。",
     "worktree": "每个任务一份副本",
     "inPlace": "现有文件夹"
   },
@@ -284,7 +284,7 @@
   "automation": {
     "newTitle": "新建定时任务",
     "editTitle": "编辑定时任务",
-    "sub": "机器按时间表用这段提示词开一个你的新会话：在项目自己的工作区里，用机器给这个 agent 的设置。",
+    "sub": "机器按时间表用这段提示词开一个你的新会话：在项目自己的工作区里，用机器给这个 Agent 的设置。",
     "name": "名称",
     "namePlaceholder": "早报",
     "machine": "机器",

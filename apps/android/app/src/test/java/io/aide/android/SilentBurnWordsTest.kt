@@ -76,9 +76,9 @@ class SilentBurnWordsTest {
 
     @Test fun backgroundActivityInWords() {
         val said = burnText(wake, now)
-        assertTrue(said.what, said.what.contains("回合之外 agent 自己又干了 2 次活"))
+        assertTrue(said.what, said.what.contains("回合之外 Agent 自己又干了 2 次活"))
         assertTrue(said.evidence, said.evidence.contains("最近一次活动 3 分钟前"))
-        assertTrue(said.evidence, said.evidence.contains("agent 未上报用量"))
+        assertTrue(said.evidence, said.evidence.contains("Agent 未上报用量"))
         assertEquals("已完成回合用量 69K token（不是后台消耗） · ~$0.21", said.turnUse)
         assertFalse(said.what + said.evidence, (said.what + said.evidence).contains("consuming quota"))
     }
@@ -100,9 +100,9 @@ class SilentBurnWordsTest {
                 }
             }
         }
-        rule.onNodeWithText("回合之外 agent 自己又干了 2 次活（自行唤醒或自动保温缓存）").assertExists()
+        rule.onNodeWithText("回合之外 Agent 自己又干了 2 次活（自行唤醒或自动保温缓存）").assertExists()
         rule.onNodeWithText("立即停止").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("已停止：agent 进程已释放，预警解除").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("已停止：Agent 进程已释放，预警解除").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(listOf("InterruptSession"), synchronized(asked) { asked.toList() })
         assertEquals(0, rule.onAllNodesWithText("立即停止").fetchSemanticsNodes().size)
     }

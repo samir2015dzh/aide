@@ -43,6 +43,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.CompositionLocalProvider
 import io.aide.android.model.manyMachines
+import io.aide.android.model.backgroundChip
+import io.aide.android.model.backgroundWaiting
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -132,7 +135,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
-                        t("Need you", "等你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
+                        t("Need you", "需要你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
                         tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
                         onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
                     )
@@ -220,9 +223,9 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
             // Doorbells first (工单 #228, #229): one to approve, one that doesn't get through.
             if (doorbells.count > 0 && picked == null) item(key = "doorbells") { DoorbellAlerts(model) }
             if (sessions.isEmpty() && (doorbells.count == 0 || picked != null)) {
-                item { Text(t("Nothing waits for you.", "没有等你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(t("Nothing waits for you.", "没有需要你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else if (sessions.isNotEmpty()) {
-                section(t("Tasks waiting for you", "等你处理的任务"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
+                section(t("Tasks waiting for you", "需要你处理"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
             }
         }
         }
@@ -313,6 +316,7 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                 )
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(statusLine(s, world), sessionTone(s), Modifier.weight(1f, fill = false))
+                    BackgroundChip(s, Modifier.padding(start = 8.dp))
                     if (manyMachines(world.machines.size)) {
                         HSpace(8)
                         Text(world.machineName(s.machineId), style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -345,6 +349,21 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                 Box(Modifier.padding(top = 4.dp).width(3.dp).height(32.dp).background(aide.orange, CircleShape))
             }
         }
+    }
+}
+
+/** Between its turns, the work its agent left running in the background, as a chip after its state (工单 #276): 「后台 · 1」. */
+@Composable
+fun BackgroundChip(s: Session, modifier: Modifier = Modifier) {
+    val tasks = backgroundWaiting(s)
+    if (tasks.isEmpty()) return
+    Row(
+        modifier.clip(CircleShape).background(aide.accentSubtle).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(AideIcons.Clock, null, Modifier.size(12.dp), tint = aide.blueOnSubtle)
+        Text(backgroundChip(tasks.size), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1)
     }
 }
 
@@ -404,13 +423,14 @@ fun statusLine(s: Session, world: World): String {
 
 fun statusText(s: Session): String = when (s.status) {
     SessionStatus.WAITING_INPUT -> t("asks you", "在问你")
-    SessionStatus.RUNNING -> s.progress?.currentTool?.takeIf { it.isNotEmpty() }?.let { t("running $it", "正在运行 $it") } ?: t("working", "工作中")
+    SessionStatus.RUNNING -> s.progress?.currentTool?.takeIf { it.isNotEmpty() }?.let { t("running $it", "正在运行 $it") } ?: t("working", "运行中")
     SessionStatus.PREPARING -> t("preparing", "准备中")
     SessionStatus.QUEUED -> t("queued", "排队中")
-    SessionStatus.CRASHED -> t("stopped", "已中断")
+    // As the desktop words them (UI 普查): crashed is not interrupted, which is the owner's own stop.
+    SessionStatus.CRASHED -> t("crashed", "已崩溃")
     SessionStatus.ARCHIVED -> if (s.workspaceKept) t("archived · worktree kept", "已归档 · 工作区已保留") else t("archived", "已归档")
     SessionStatus.IDLE -> when {
-        io.aide.android.push.LiveNotices.failed(s) -> t("failed", "失败")
+        io.aide.android.push.LiveNotices.failed(s) -> t("failed", "出错")
         s.progress?.lastFailure?.kind == "FAILURE_KIND_INTERRUPTED" -> t("interrupted", "已中断")
         else -> t("done", "完成")
     }

@@ -55,6 +55,11 @@
 //	tools               agent message "tools: <names>" (Aide's tools, sorted)
 //	instructions        agent message: what the system prompt was given
 //	                    (StartSpec.Instructions; "instructions: none" when empty)
+//	background <d> <w>  leave work w running in the background (工单 #276):
+//	                    it is listed (EventBackground, Background) until, d
+//	                    later and between turns, it ends and the agent begins
+//	                    a turn by itself (EventWake "<w> completed"), says
+//	                    "woke: <w>" and ends the turn; stopped with the process
 //
 // Steer appends a script to the running turn, run before it completes.
 //
@@ -115,7 +120,7 @@ func (Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Se
 	if ref == "" {
 		ref = spec.NewRef
 	}
-	s := &session{spec: spec, ref: ref, events: make(chan provider.Event, 64), done: make(chan struct{}), inbox: make(chan provider.Input, 4), interrupt: make(chan struct{}, 1)}
+	s := &session{spec: spec, ref: ref, events: make(chan provider.Event, 64), done: make(chan struct{}), inbox: make(chan provider.Input, 4), interrupt: make(chan struct{}, 1), woken: make(chan string, 8)}
 	s.events <- provider.Event{Kind: provider.EventRef, Ref: ref}
 	if !spec.Standby {
 		s.inbox <- provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}
@@ -146,6 +151,18 @@ type session struct {
 	files   []provider.File  // this turn's
 	usage   provider.Usage   // this turn's, from tokens
 	asked   map[string]chan provider.Reply
+	// bg is the work left running in the background; woken, what of it
+	// ended, for run to begin a turn by itself.
+	bg    []string
+	woken chan string
+}
+
+// Background reports whether work left running in the background goes on
+// (provider.Backgrounder).
+func (s *session) Background() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.bg) > 0
 }
 
 func (s *session) Events() <-chan provider.Event { return s.events }
@@ -219,8 +236,33 @@ func (s *session) run(ctx context.Context) {
 			return
 		case in := <-s.inbox:
 			s.turn(ctx, in)
+		case w := <-s.woken:
+			s.wake(w)
 		}
 	}
+}
+
+// wake ends work w left in the background, and begins a turn for it.
+func (s *session) wake(w string) {
+	s.mu.Lock()
+	for i, x := range s.bg {
+		if x == w {
+			s.bg = append(s.bg[:i:i], s.bg[i+1:]...)
+			break
+		}
+	}
+	left := append([]string(nil), s.bg...)
+	s.inTurn = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.inTurn = false
+		s.mu.Unlock()
+	}()
+	s.emit(provider.Event{Kind: provider.EventBackground, Tasks: left})
+	s.emit(provider.Event{Kind: provider.EventWake, Text: w + " completed"})
+	s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: "woke: " + w})
+	s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: "woke: " + w, Usage: provider.Usage{InputTokens: 10, OutputTokens: 5}})
 }
 
 func (s *session) emit(e provider.Event) bool {
@@ -315,6 +357,24 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 		case "Reply": // Test's fixed prompt (machine.TestAgent): answered as a model would
 			last = "ready"
 			s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: last})
+		case "background":
+			ds, w, _ := strings.Cut(arg, " ")
+			d, _ := time.ParseDuration(ds)
+			s.mu.Lock()
+			s.bg = append(s.bg, w)
+			tasks := append([]string(nil), s.bg...)
+			s.mu.Unlock()
+			s.emit(provider.Event{Kind: provider.EventBackground, Tasks: tasks})
+			go func() {
+				select {
+				case <-time.After(d):
+					select {
+					case s.woken <- w:
+					case <-s.done:
+					}
+				case <-s.done:
+				}
+			}()
 		case "say":
 			arg = strings.ReplaceAll(arg, `\n`, "\n")
 			last = arg

@@ -123,6 +123,12 @@ class QuickAnswerTest {
         rule.waitUntil(5_000) { sent().size == 2 }
     }
 
+    @Test fun theTileAndTheSectionBothSayNeedsYou() {
+        // 所有者 2026-12-11: the stat tile and the group heading both 「需要你处理」, no more 「等你处理」.
+        assertEquals(2, count("需要你处理"))
+        assertEquals(0, count("等你处理"))
+    }
+
     @Test fun aQuestionOfMoreItemsIsAnsweredOnItsPage() {
         assertEquals(1, count("迁移数据库"))
         assertEquals(0, count("在线迁移"))

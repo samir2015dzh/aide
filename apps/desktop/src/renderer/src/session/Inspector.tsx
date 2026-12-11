@@ -10,7 +10,7 @@ import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { copy } from "../settings/common";
 import { grantLabel, machineName } from "../Sidebar";
-import { errorText, useStore } from "../store";
+import { useStore } from "../store";
 import { push } from "./actions";
 import { Insights } from "./Insights";
 import { PullRequest } from "./PullRequest";
@@ -48,7 +48,7 @@ export function Inspector({ s }: { s: Session }) {
         if (url) window.aide?.openExternal(url);
         else st.show(t("inspector.openInClaudeNone"));
       },
-      (e) => st.show(errorText(e)),
+      (e) => st.fail(e),
     );
   const agentInfo = m?.status?.agents.find((a) => a.name === s.agent);
   const modes = agentInfo?.modes ?? [];

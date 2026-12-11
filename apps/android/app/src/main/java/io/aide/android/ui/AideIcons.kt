@@ -71,5 +71,8 @@ object AideIcons {
     val Stop = solid("Stop", "M8.5 6h7A2.5 2.5 0 0 1 18 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 15.5v-7A2.5 2.5 0 0 1 8.5 6z")
     val Chat = line("Chat", "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z")
     val Copy = line("Copy", "M9 9h10v11H9z", "M15 9V5H5v11h4")
+    // Work left running in the background (工单 #276): a clock; a turn the session began by itself as it ended: a circular arrow.
+    val Clock = line("Clock", "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M12 7v5l3 2", width = 2f)
+    val Woken = line("Woken", "M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7", width = 2f)
     val Link = line("Link", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")
 }

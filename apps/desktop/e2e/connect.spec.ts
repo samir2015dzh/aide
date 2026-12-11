@@ -77,7 +77,7 @@ test("another ACP agent: a wrong command says why; saved, it is listed, tested a
   const { app, page } = await launch();
   const settings = await openSettings(app, page, "connect");
   const main = settings.getByRole("main", { name: "连接" });
-  await main.getByRole("tab", { name: "其他 Agent" }).click();
+  await main.getByRole("tab", { name: "别的 Agent" }).click();
   await expect(main.getByText("还没有。")).toBeVisible();
   await main.getByRole("button", { name: "添加 Agent" }).click();
   await expect(main.getByText("示例：-y @zed-industries/claude-code-acp")).toBeVisible();
@@ -121,7 +121,7 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
   await settings.waitForLoadState();
   const main = settings.getByRole("main", { name: "连接" });
   await expect(main.getByRole("tab", { name: "DSH", exact: true })).toHaveAttribute("aria-selected", "true");
-  for (const name of ["Claude Desktop", "Codex", "Antigravity", "其他 Agent", "助手"]) await expect(main.getByRole("tab", { name })).toHaveAttribute("aria-selected", "false");
+  for (const name of ["Claude Desktop", "Codex", "Antigravity", "别的 Agent", "助手"]) await expect(main.getByRole("tab", { name })).toHaveAttribute("aria-selected", "false");
 
   // A link names its line (connect/<line>): the same window, on that line.
   await page.evaluate(() => window.aide?.openSettings("connect/antigravity"));
@@ -135,7 +135,7 @@ test("the guide from the sidebar, and opened at a line: the assistants' shows on
   // The assistants': pick one, send it the message; it logs in with the account itself and shows here, nothing to approve.
   const st = await api<{ relayUrl: string; account: string }>(settings, "GetStatus");
   const name = `Helper ${process.pid}`;
-  await main.getByRole("radio", { name: "其他 Agent" }).click();
+  await main.getByRole("radio", { name: "别的 Agent" }).click();
   await main.getByLabel("名称").fill(name);
   await expect(main.locator(".msgbox")).toContainText(`aide auth login ${st.relayUrl} --account ${st.account} --name "${name}"`);
   await expect(main).toContainText(`等待 ${name} 登录…`);
@@ -209,8 +209,8 @@ test("the Connect pages list every known coding agent with its state, and name p
     // (P07's directions are checked over every text in renderer/src/directions.test.ts.)
     const settings = await openSettings(app, page, "connect/custom");
     const main = settings.getByRole("main", { name: "连接" });
-    await expect(main.getByRole("tab", { name: "其他 Agent" })).toHaveAttribute("aria-selected", "true");
-    const known = main.getByRole("region", { name: "Aide 认识的其他编码 Agent" });
+    await expect(main.getByRole("tab", { name: "别的 Agent" })).toHaveAttribute("aria-selected", "true");
+    const known = main.getByRole("region", { name: "Aide 认识的别的编码 Agent" });
     const workbuddy = known.getByRole("group", { name: "CodeBuddy Code（WorkBuddy）" });
     await expect(workbuddy).toBeVisible();
     await expect(workbuddy).toContainText(/owner-mac/, { timeout: 30_000 });

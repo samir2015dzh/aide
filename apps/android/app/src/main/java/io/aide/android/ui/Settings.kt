@@ -305,7 +305,7 @@ private fun SignOutDialog(model: AppModel, d: Device, herDataOnItsMachine: Boole
     val scope = rememberCoroutineScope()
     IosAlert(
         onDismissRequest = { if (!busy) done() },
-        title = t("Sign out “${d.label}”?", "登出“${d.label}”？"),
+        title = t("Sign out “${d.label}”?", "登出「${d.label}」？"),
         message = t(
             "It can no longer connect" + (if (d.machineId.isNotEmpty()) ", and its own machine is removed" else "") + ". It can log in again with the account and password.",
             "它将无法再连接" + (if (d.machineId.isNotEmpty()) "，它自己的机器也会被移除" else "") + "。之后它可以用账号和密码重新登录。",
@@ -316,7 +316,7 @@ private fun SignOutDialog(model: AppModel, d: Device, herDataOnItsMachine: Boole
                 busy = true
                 scope.launch {
                     if (model.removeDevice(d, eraseHer)) {
-                        model.say(t("“${d.label}” signed out", "已登出“${d.label}”"))
+                        model.say(t("“${d.label}” signed out", "已登出「${d.label}」"))
                         done()
                     } else {
                         busy = false

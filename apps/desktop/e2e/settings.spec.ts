@@ -329,7 +329,7 @@ test("settings 机器 opens this Mac: its sharing, its agents each opening a pag
   await snap(settings, "settings-machines");
   await mac.click();
   await expect(panel.getByRole("switch", { name: "安全可信地共享本机 Agent" })).toHaveAttribute("aria-checked", "true");
-  await expect(panel).toContainText(/正在运行 \d+ 个/);
+  await expect(panel).toContainText(/\d+ 个进行中/);
   await expect(panel.locator(".set-acts").getByRole("button", { name: "移除…" })).toHaveCount(0); // not this Mac
 
   // The agents as the first run shows them, each opening its page.
