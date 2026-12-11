@@ -348,27 +348,65 @@ service LocalService {
   rpc GetBotDirections(GetBotDirectionsRequest) returns (GetBotDirectionsResponse);
   rpc SetBotDirections(SetBotDirectionsRequest) returns (SetBotDirectionsResponse);
 
-  // Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
-  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse);
-  rpc GetWorkflow(GetWorkflowRequest) returns (Workflow);
-  rpc SaveWorkflow(SaveWorkflowRequest) returns (Workflow);
-  rpc DeleteWorkflow(DeleteWorkflowRequest) returns (DeleteWorkflowResponse);
-  rpc StartWorkflowRun(StartWorkflowRunRequest) returns (WorkflowRun);
-  rpc StopWorkflowRun(StopWorkflowRunRequest) returns (WorkflowRun);
-  rpc ListWorkflowRuns(ListWorkflowRunsRequest) returns (ListWorkflowRunsResponse);
-  rpc SetWorkflowWatch(SetWorkflowWatchRequest) returns (Workflow);
-  rpc CheckWorkflowPermissions(CheckWorkflowPermissionsRequest) returns (CheckWorkflowPermissionsResponse);
-  rpc AssistWorkflowEdit(AssistWorkflowEditRequest) returns (AssistWorkflowEditResponse);
+  // Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+  // because the contract only grows (buf breaking); aided answers Unimplemented.
+  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse) {
+    option deprecated = true;
+  }
+  rpc GetWorkflow(GetWorkflowRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc SaveWorkflow(SaveWorkflowRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc DeleteWorkflow(DeleteWorkflowRequest) returns (DeleteWorkflowResponse) {
+    option deprecated = true;
+  }
+  rpc StartWorkflowRun(StartWorkflowRunRequest) returns (WorkflowRun) {
+    option deprecated = true;
+  }
+  rpc StopWorkflowRun(StopWorkflowRunRequest) returns (WorkflowRun) {
+    option deprecated = true;
+  }
+  rpc ListWorkflowRuns(ListWorkflowRunsRequest) returns (ListWorkflowRunsResponse) {
+    option deprecated = true;
+  }
+  rpc SetWorkflowWatch(SetWorkflowWatchRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc CheckWorkflowPermissions(CheckWorkflowPermissionsRequest) returns (CheckWorkflowPermissionsResponse) {
+    option deprecated = true;
+  }
+  rpc AssistWorkflowEdit(AssistWorkflowEditRequest) returns (AssistWorkflowEditResponse) {
+    option deprecated = true;
+  }
 
-  // Superagent / Chancellor ticket system (工单 #261).
-  rpc GetChancellor(GetChancellorRequest) returns (GetChancellorResponse);
-  rpc SaveChancellorConfig(SaveChancellorConfigRequest) returns (ChancellorConfig);
-  rpc StartChancellorGoal(StartChancellorGoalRequest) returns (StartChancellorGoalResponse);
-  rpc ListChancellorTickets(ListChancellorTicketsRequest) returns (ListChancellorTicketsResponse);
-  rpc CreateChancellorTicket(CreateChancellorTicketRequest) returns (ChancellorTicket);
-  rpc ApproveChancellorTicket(ApproveChancellorTicketRequest) returns (ChancellorTicket);
-  rpc UpdateChancellorTicket(UpdateChancellorTicketRequest) returns (ChancellorTicket);
-  rpc InjectChancellorContext(InjectChancellorContextRequest) returns (ChancellorGoal);
+  // Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+  // because the contract only grows (buf breaking); aided answers Unimplemented.
+  rpc GetChancellor(GetChancellorRequest) returns (GetChancellorResponse) {
+    option deprecated = true;
+  }
+  rpc SaveChancellorConfig(SaveChancellorConfigRequest) returns (ChancellorConfig) {
+    option deprecated = true;
+  }
+  rpc StartChancellorGoal(StartChancellorGoalRequest) returns (StartChancellorGoalResponse) {
+    option deprecated = true;
+  }
+  rpc ListChancellorTickets(ListChancellorTicketsRequest) returns (ListChancellorTicketsResponse) {
+    option deprecated = true;
+  }
+  rpc CreateChancellorTicket(CreateChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc ApproveChancellorTicket(ApproveChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc UpdateChancellorTicket(UpdateChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc InjectChancellorContext(InjectChancellorContextRequest) returns (ChancellorGoal) {
+    option deprecated = true;
+  }
 
   // Cross-machine session message + attachment forwarding (工单 #263).
   rpc ForwardSessionMessage(ForwardSessionMessageRequest) returns (ForwardSessionMessageResponse);

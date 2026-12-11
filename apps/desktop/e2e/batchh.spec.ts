@@ -12,8 +12,8 @@ test("the sidebar is bots alone; pages that left it are in the account menu, dev
   const side = page.getByRole("complementary", { name: /边栏|Sidebar/ }).first();
   const roster = page.getByRole("region", { name: "Bot" });
   await expect(roster).toBeVisible({ timeout: 30_000 });
-  // No machine group, no task list; the one navigation is the overview and the task feed at the top (工单 #102).
-  await expect(page.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^任务动态/]);
+  // No machine group, no task list; the one navigation is the overview and Bot 通信 at the top (工单 #102, #270).
+  await expect(page.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^Bot 通信/]);
   await expect(page.locator(".side-sessions")).toHaveCount(0);
   await expect(roster.getByRole("group", { name: /这台电脑|这台 Mac/ })).toHaveCount(0);
   await expect(roster.locator(".bot-counts")).toHaveCount(0);

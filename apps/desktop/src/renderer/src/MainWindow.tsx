@@ -5,14 +5,10 @@ import { parseAppLink } from "@aide/core";
 import { agentName } from "@aide/ui";
 import { local } from "./api";
 import { Overview } from "./Overview";
-import { AdhdBoardPage } from "./adhd/AdhdBoardPage";
 import { HeldMessages } from "./held/HeldMessages";
-import { TasksPage } from "./TasksPage";
 import { BotPage } from "./bots/Bots";
 import { BotCommsPanel } from "./bots/BotCommsPanel";
 import { RoomPage } from "./bots/Rooms";
-import { TeamworkPage } from "./teamwork/TeamworkPage";
-import { ChancellorPage } from "./chancellor/ChancellorPage";
 import { SearchPalette } from "./Search";
 import { SessionPage } from "./SessionPage";
 import { SheetHost } from "./Sheets";
@@ -134,14 +130,10 @@ export function MainWindow() {
             st.selection.kind === "sessions" ? "sessions"
               : session ? `session:${session.sessionId}`
                 : st.selection.kind === "held" ? "held"
-                  : st.selection.kind === "adhd" ? "adhd"
-                    : st.selection.kind === "tasks" && !st.status?.machineOnly ? "tasks"
-                      : st.selection.kind === "teamwork" && !st.status?.machineOnly ? "teamwork"
-                        : st.selection.kind === "chancellor" && !st.status?.machineOnly ? "chancellor"
-                          : st.selection.kind === "botcomms" && !st.status?.machineOnly ? "botcomms"
-                            : st.selection.kind === "bot" && !st.status?.machineOnly ? `bot:${st.selection.key}:${st.selection.pane ?? ""}`
-                              : st.selection.kind === "room" && !st.status?.machineOnly ? `room:${st.selection.roomId}`
-                                : "overview"
+                  : st.selection.kind === "botcomms" && !st.status?.machineOnly ? "botcomms"
+                    : st.selection.kind === "bot" && !st.status?.machineOnly ? `bot:${st.selection.key}:${st.selection.pane ?? ""}`
+                      : st.selection.kind === "room" && !st.status?.machineOnly ? `room:${st.selection.roomId}`
+                        : "overview"
           }
           className="page-stage"
         >
@@ -149,14 +141,6 @@ export function MainWindow() {
             <SessionPage s={session} listed={listed} />
           ) : st.selection.kind === "held" ? (
             <HeldMessages />
-          ) : st.selection.kind === "adhd" ? (
-            <AdhdBoardPage />
-          ) : st.selection.kind === "tasks" && !st.status?.machineOnly ? (
-            <TasksPage />
-          ) : st.selection.kind === "teamwork" && !st.status?.machineOnly ? (
-            <TeamworkPage />
-          ) : st.selection.kind === "chancellor" && !st.status?.machineOnly ? (
-            <ChancellorPage />
           ) : st.selection.kind === "botcomms" && !st.status?.machineOnly ? (
             <BotCommsPanel />
           ) : st.selection.kind === "bot" && !st.status?.machineOnly ? (

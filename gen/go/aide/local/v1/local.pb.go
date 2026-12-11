@@ -20547,7 +20547,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x14TICKET_STATE_WAITING\x10\x03\x12\x1f\n" +
 	"\x1bTICKET_STATE_PENDING_REVIEW\x10\x04\x12\x15\n" +
 	"\x11TICKET_STATE_DONE\x10\x05\x12\x1a\n" +
-	"\x16TICKET_STATE_CANCELLED\x10\x062\xb2\x86\x01\n" +
+	"\x16TICKET_STATE_CANCELLED\x10\x062\x8d\x87\x01\n" +
 	"\fLocalService\x12N\n" +
 	"\tGetStatus\x12\x1f.aide.local.v1.GetStatusRequest\x1a .aide.local.v1.GetStatusResponse\x12D\n" +
 	"\x05Watch\x12\x1b.aide.local.v1.WatchRequest\x1a\x1c.aide.local.v1.WatchResponse0\x01\x12W\n" +
@@ -20700,25 +20700,25 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x16RevealIndependentRound\x12\x16.aide.local.v1.RoomRef\x1a\x15.aide.machine.v1.Room\x12W\n" +
 	"\fListBotComms\x12\".aide.local.v1.ListBotCommsRequest\x1a#.aide.local.v1.ListBotCommsResponse\x12c\n" +
 	"\x10GetBotDirections\x12&.aide.local.v1.GetBotDirectionsRequest\x1a'.aide.local.v1.GetBotDirectionsResponse\x12c\n" +
-	"\x10SetBotDirections\x12&.aide.local.v1.SetBotDirectionsRequest\x1a'.aide.local.v1.SetBotDirectionsResponse\x12Z\n" +
-	"\rListWorkflows\x12#.aide.local.v1.ListWorkflowsRequest\x1a$.aide.local.v1.ListWorkflowsResponse\x12I\n" +
-	"\vGetWorkflow\x12!.aide.local.v1.GetWorkflowRequest\x1a\x17.aide.local.v1.Workflow\x12K\n" +
-	"\fSaveWorkflow\x12\".aide.local.v1.SaveWorkflowRequest\x1a\x17.aide.local.v1.Workflow\x12]\n" +
-	"\x0eDeleteWorkflow\x12$.aide.local.v1.DeleteWorkflowRequest\x1a%.aide.local.v1.DeleteWorkflowResponse\x12V\n" +
-	"\x10StartWorkflowRun\x12&.aide.local.v1.StartWorkflowRunRequest\x1a\x1a.aide.local.v1.WorkflowRun\x12T\n" +
-	"\x0fStopWorkflowRun\x12%.aide.local.v1.StopWorkflowRunRequest\x1a\x1a.aide.local.v1.WorkflowRun\x12c\n" +
-	"\x10ListWorkflowRuns\x12&.aide.local.v1.ListWorkflowRunsRequest\x1a'.aide.local.v1.ListWorkflowRunsResponse\x12S\n" +
-	"\x10SetWorkflowWatch\x12&.aide.local.v1.SetWorkflowWatchRequest\x1a\x17.aide.local.v1.Workflow\x12{\n" +
-	"\x18CheckWorkflowPermissions\x12..aide.local.v1.CheckWorkflowPermissionsRequest\x1a/.aide.local.v1.CheckWorkflowPermissionsResponse\x12i\n" +
-	"\x12AssistWorkflowEdit\x12(.aide.local.v1.AssistWorkflowEditRequest\x1a).aide.local.v1.AssistWorkflowEditResponse\x12Z\n" +
-	"\rGetChancellor\x12#.aide.local.v1.GetChancellorRequest\x1a$.aide.local.v1.GetChancellorResponse\x12c\n" +
-	"\x14SaveChancellorConfig\x12*.aide.local.v1.SaveChancellorConfigRequest\x1a\x1f.aide.local.v1.ChancellorConfig\x12l\n" +
-	"\x13StartChancellorGoal\x12).aide.local.v1.StartChancellorGoalRequest\x1a*.aide.local.v1.StartChancellorGoalResponse\x12r\n" +
-	"\x15ListChancellorTickets\x12+.aide.local.v1.ListChancellorTicketsRequest\x1a,.aide.local.v1.ListChancellorTicketsResponse\x12g\n" +
-	"\x16CreateChancellorTicket\x12,.aide.local.v1.CreateChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\x12i\n" +
-	"\x17ApproveChancellorTicket\x12-.aide.local.v1.ApproveChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\x12g\n" +
-	"\x16UpdateChancellorTicket\x12,.aide.local.v1.UpdateChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\x12g\n" +
-	"\x17InjectChancellorContext\x12-.aide.local.v1.InjectChancellorContextRequest\x1a\x1d.aide.local.v1.ChancellorGoal\x12r\n" +
+	"\x10SetBotDirections\x12&.aide.local.v1.SetBotDirectionsRequest\x1a'.aide.local.v1.SetBotDirectionsResponse\x12_\n" +
+	"\rListWorkflows\x12#.aide.local.v1.ListWorkflowsRequest\x1a$.aide.local.v1.ListWorkflowsResponse\"\x03\x88\x02\x01\x12N\n" +
+	"\vGetWorkflow\x12!.aide.local.v1.GetWorkflowRequest\x1a\x17.aide.local.v1.Workflow\"\x03\x88\x02\x01\x12P\n" +
+	"\fSaveWorkflow\x12\".aide.local.v1.SaveWorkflowRequest\x1a\x17.aide.local.v1.Workflow\"\x03\x88\x02\x01\x12b\n" +
+	"\x0eDeleteWorkflow\x12$.aide.local.v1.DeleteWorkflowRequest\x1a%.aide.local.v1.DeleteWorkflowResponse\"\x03\x88\x02\x01\x12[\n" +
+	"\x10StartWorkflowRun\x12&.aide.local.v1.StartWorkflowRunRequest\x1a\x1a.aide.local.v1.WorkflowRun\"\x03\x88\x02\x01\x12Y\n" +
+	"\x0fStopWorkflowRun\x12%.aide.local.v1.StopWorkflowRunRequest\x1a\x1a.aide.local.v1.WorkflowRun\"\x03\x88\x02\x01\x12h\n" +
+	"\x10ListWorkflowRuns\x12&.aide.local.v1.ListWorkflowRunsRequest\x1a'.aide.local.v1.ListWorkflowRunsResponse\"\x03\x88\x02\x01\x12X\n" +
+	"\x10SetWorkflowWatch\x12&.aide.local.v1.SetWorkflowWatchRequest\x1a\x17.aide.local.v1.Workflow\"\x03\x88\x02\x01\x12\x80\x01\n" +
+	"\x18CheckWorkflowPermissions\x12..aide.local.v1.CheckWorkflowPermissionsRequest\x1a/.aide.local.v1.CheckWorkflowPermissionsResponse\"\x03\x88\x02\x01\x12n\n" +
+	"\x12AssistWorkflowEdit\x12(.aide.local.v1.AssistWorkflowEditRequest\x1a).aide.local.v1.AssistWorkflowEditResponse\"\x03\x88\x02\x01\x12_\n" +
+	"\rGetChancellor\x12#.aide.local.v1.GetChancellorRequest\x1a$.aide.local.v1.GetChancellorResponse\"\x03\x88\x02\x01\x12h\n" +
+	"\x14SaveChancellorConfig\x12*.aide.local.v1.SaveChancellorConfigRequest\x1a\x1f.aide.local.v1.ChancellorConfig\"\x03\x88\x02\x01\x12q\n" +
+	"\x13StartChancellorGoal\x12).aide.local.v1.StartChancellorGoalRequest\x1a*.aide.local.v1.StartChancellorGoalResponse\"\x03\x88\x02\x01\x12w\n" +
+	"\x15ListChancellorTickets\x12+.aide.local.v1.ListChancellorTicketsRequest\x1a,.aide.local.v1.ListChancellorTicketsResponse\"\x03\x88\x02\x01\x12l\n" +
+	"\x16CreateChancellorTicket\x12,.aide.local.v1.CreateChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\"\x03\x88\x02\x01\x12n\n" +
+	"\x17ApproveChancellorTicket\x12-.aide.local.v1.ApproveChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\"\x03\x88\x02\x01\x12l\n" +
+	"\x16UpdateChancellorTicket\x12,.aide.local.v1.UpdateChancellorTicketRequest\x1a\x1f.aide.local.v1.ChancellorTicket\"\x03\x88\x02\x01\x12l\n" +
+	"\x17InjectChancellorContext\x12-.aide.local.v1.InjectChancellorContextRequest\x1a\x1d.aide.local.v1.ChancellorGoal\"\x03\x88\x02\x01\x12r\n" +
 	"\x15ForwardSessionMessage\x12+.aide.local.v1.ForwardSessionMessageRequest\x1a,.aide.local.v1.ForwardSessionMessageResponse\x12w\n" +
 	"\x16GetQuotaRecoveryPolicy\x12,.aide.local.v1.GetQuotaRecoveryPolicyRequest\x1a/.aide.machine.v1.GetQuotaRecoveryPolicyResponse\x12w\n" +
 	"\x16SetQuotaRecoveryPolicy\x12,.aide.local.v1.SetQuotaRecoveryPolicyRequest\x1a/.aide.machine.v1.SetQuotaRecoveryPolicyResponse\x12q\n" +

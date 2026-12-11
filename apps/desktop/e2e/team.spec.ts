@@ -27,9 +27,9 @@ test("the sidebar is bots alone; every session is a page of its own, its list be
   await page.setViewportSize({ width: 1240, height: 800 });
   const sidebar = page.getByRole("complementary", { name: "边栏" });
   await expect(sidebar.getByRole("region", { name: "Bot" })).toBeVisible({ timeout: 30_000 });
-  // No session list in the sidebar, no pages but the overview and the task feed at its top (工单 #102); something
+  // No session list in the sidebar, no pages but the overview and Bot 通信 at its top (工单 #102, #270); something
   // waits on the owner: counted on the overview there.
-  await expect(sidebar.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^任务动态/]);
+  await expect(sidebar.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^Bot 通信/]);
   await expect(sidebar.getByRole("list", { name: "任务" })).toHaveCount(0);
   await expect(sidebar.locator(".side-nav .nav-i").first().locator(".nav-count")).toBeVisible();
 

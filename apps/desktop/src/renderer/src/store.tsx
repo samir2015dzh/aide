@@ -36,8 +36,6 @@ export type Selection =
   | { kind: "session"; id: string }
   /** The messages held for the owner before they reach a session (held/HeldMessages.tsx). */
   | { kind: "held" }
-  /** The work the owner's agents handed out, as it goes (TasksPage.tsx, work order #27). */
-  | { kind: "tasks" }
   /** Every session, as the sidebar listed them before 工单 #63: a page of its own, its list beside the one open. */
   | { kind: "sessions" }
   /**
@@ -47,12 +45,6 @@ export type Selection =
   | { kind: "bot"; key: string; native?: string; pane?: "settings" }
   /** A room (ROOMS-DESIGN, G2-b): its host and id. */
   | { kind: "room"; machineId: string; roomId: string }
-  /** Parallel multi-session board (工单 #262): separate from Overview (#254). */
-  | { kind: "adhd" }
-  /** Visual team workflow canvas (工单 #260): separate from Chancellor (#261). */
-  | { kind: "teamwork" }
-  /** Superagent / Chancellor ticket control plane (工单 #261): separate from Teamwork (#260). */
-  | { kind: "chancellor" }
   /** Bot-to-bot communications ledger and directional permission matrix (工单 #257). */
   | { kind: "botcomms" };
 

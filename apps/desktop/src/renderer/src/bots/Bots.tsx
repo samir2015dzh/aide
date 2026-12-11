@@ -29,7 +29,7 @@ import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./C
 import { ComposerTelemetry } from "./ComposerTelemetry";
 import { OwnSession, OwnSessions } from "./OwnSessions";
 import { BotSettings } from "./AgentSettings";
-import { TaskItem, useTaskRows } from "../TasksPage";
+import { TaskItem, useTaskRows } from "../TaskItem";
 import "./bots.css";
 import { freshModels } from "../agents";
 
@@ -435,11 +435,10 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
 /**
  * Its task board (工单 #97 补充二): what it is working on — the work handed to it, or that it handed out (a personal
  * agent's) — waiting on the owner or needing a look first, then in progress, then done lately, each with its state.
- * The rows are 任务动态's own (useTaskRows) narrowed to this bot's sessions as the roster counts them, so the two say
- * the same of a task (工单 #102).
+ * The rows are the work handed out (useTaskRows, TaskItem.tsx) narrowed to this bot's sessions as the roster counts
+ * them, so it says of a task what the roster says (工单 #102).
  */
 function TaskBoard({ rows, over = false }: { rows: ReturnType<typeof useTaskRows>; over?: boolean }) {
-  const st = useStore();
   const { t } = useTranslation("common");
   const now = useNow(5_000);
   const groups = [
@@ -447,14 +446,11 @@ function TaskBoard({ rows, over = false }: { rows: ReturnType<typeof useTaskRows
     { id: "running" as const, rows: rows.filter((r) => r.rank === 1) },
     { id: "done" as const, rows: rows.filter((r) => r.rank >= 2) },
   ].filter((g) => g.rows.length > 0);
-  // Nothing on it: no column of two sentences (工单 #140 P26: 320 × 919 for "none yet"); 任务动态 still has them all.
+  // Nothing on it: no column of two sentences (工单 #140 P26: 320 × 919 for "none yet").
   if (groups.length === 0) return null;
   return (
     <aside className={`bot-bench bot-board ${over ? "over" : ""}`} aria-label={t("bots.board.title")}>
-      <div className="bot-sec-h">
-        {t("bots.board.title")}
-        <button className="link" onClick={() => st.set({ selection: { kind: "tasks" } })}>{t("bots.board.all")}</button>
-      </div>
+      <div className="bot-sec-h">{t("bots.board.title")}</div>
       {groups.map((g) => (
         <section key={g.id} aria-label={t(`bots.board.${g.id}`)}>
           <div className="bot-sec-h">{t(`bots.board.${g.id}`)} · {g.rows.length}</div>

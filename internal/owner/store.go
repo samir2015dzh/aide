@@ -48,6 +48,16 @@ func (s *store) set(key string, v []byte) error {
 	return err
 }
 
+// del forgets the keys; one not there is no error.
+func (s *store) del(keys ...string) error {
+	for _, k := range keys {
+		if _, err := s.db.Exec(`DELETE FROM kv WHERE key=?`, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // setAll sets the keys in one transaction: all of them, or none.
 func (s *store) setAll(kv map[string][]byte) error {
 	tx, err := s.db.Begin()

@@ -4,7 +4,6 @@ import { agoText, dateOf } from "@aide/core";
 import { Icon } from "./icons";
 import { Attention } from "./overview/Attention";
 import { LinkMap } from "./overview/Map";
-import { OverviewBoard } from "./overview/OverviewBoard";
 import { Tiles } from "./overview/Tiles";
 import { dayText, Usage, useUsage } from "./overview/Usage";
 import { Working } from "./overview/Working";
@@ -31,7 +30,6 @@ export function Overview() {
             </div>
           </div>
           <Tiles now={now} />
-          <OverviewBoard now={now} />
           {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
           <Attention now={now} />
           <section aria-label={t("map.title")}>

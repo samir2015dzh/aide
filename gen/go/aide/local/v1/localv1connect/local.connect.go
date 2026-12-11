@@ -876,25 +876,47 @@ type LocalServiceClient interface {
 	ListBotComms(context.Context, *v1.ListBotCommsRequest) (*v1.ListBotCommsResponse, error)
 	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
 	SetBotDirections(context.Context, *v1.SetBotDirectionsRequest) (*v1.SetBotDirectionsResponse, error)
-	// Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+	// Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
 	ListWorkflows(context.Context, *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error)
+	// Deprecated: do not use.
 	GetWorkflow(context.Context, *v1.GetWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	SaveWorkflow(context.Context, *v1.SaveWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	DeleteWorkflow(context.Context, *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error)
+	// Deprecated: do not use.
 	StartWorkflowRun(context.Context, *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
 	StopWorkflowRun(context.Context, *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
 	ListWorkflowRuns(context.Context, *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error)
+	// Deprecated: do not use.
 	SetWorkflowWatch(context.Context, *v1.SetWorkflowWatchRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	CheckWorkflowPermissions(context.Context, *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error)
+	// Deprecated: do not use.
 	AssistWorkflowEdit(context.Context, *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error)
-	// Superagent / Chancellor ticket system (工单 #261).
+	// Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
 	GetChancellor(context.Context, *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error)
+	// Deprecated: do not use.
 	SaveChancellorConfig(context.Context, *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error)
+	// Deprecated: do not use.
 	StartChancellorGoal(context.Context, *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error)
+	// Deprecated: do not use.
 	ListChancellorTickets(context.Context, *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error)
+	// Deprecated: do not use.
 	CreateChancellorTicket(context.Context, *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	ApproveChancellorTicket(context.Context, *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	UpdateChancellorTicket(context.Context, *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	InjectChancellorContext(context.Context, *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error)
 	// Cross-machine session message + attachment forwarding (工单 #263).
 	ForwardSessionMessage(context.Context, *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error)
@@ -3484,6 +3506,8 @@ func (c *localServiceClient) SetBotDirections(ctx context.Context, req *v1.SetBo
 }
 
 // ListWorkflows calls aide.local.v1.LocalService.ListWorkflows.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) ListWorkflows(ctx context.Context, req *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error) {
 	response, err := c.listWorkflows.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3493,6 +3517,8 @@ func (c *localServiceClient) ListWorkflows(ctx context.Context, req *v1.ListWork
 }
 
 // GetWorkflow calls aide.local.v1.LocalService.GetWorkflow.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) GetWorkflow(ctx context.Context, req *v1.GetWorkflowRequest) (*v1.Workflow, error) {
 	response, err := c.getWorkflow.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3502,6 +3528,8 @@ func (c *localServiceClient) GetWorkflow(ctx context.Context, req *v1.GetWorkflo
 }
 
 // SaveWorkflow calls aide.local.v1.LocalService.SaveWorkflow.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) SaveWorkflow(ctx context.Context, req *v1.SaveWorkflowRequest) (*v1.Workflow, error) {
 	response, err := c.saveWorkflow.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3511,6 +3539,8 @@ func (c *localServiceClient) SaveWorkflow(ctx context.Context, req *v1.SaveWorkf
 }
 
 // DeleteWorkflow calls aide.local.v1.LocalService.DeleteWorkflow.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) DeleteWorkflow(ctx context.Context, req *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error) {
 	response, err := c.deleteWorkflow.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3520,6 +3550,8 @@ func (c *localServiceClient) DeleteWorkflow(ctx context.Context, req *v1.DeleteW
 }
 
 // StartWorkflowRun calls aide.local.v1.LocalService.StartWorkflowRun.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) StartWorkflowRun(ctx context.Context, req *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error) {
 	response, err := c.startWorkflowRun.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3529,6 +3561,8 @@ func (c *localServiceClient) StartWorkflowRun(ctx context.Context, req *v1.Start
 }
 
 // StopWorkflowRun calls aide.local.v1.LocalService.StopWorkflowRun.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) StopWorkflowRun(ctx context.Context, req *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error) {
 	response, err := c.stopWorkflowRun.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3538,6 +3572,8 @@ func (c *localServiceClient) StopWorkflowRun(ctx context.Context, req *v1.StopWo
 }
 
 // ListWorkflowRuns calls aide.local.v1.LocalService.ListWorkflowRuns.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) ListWorkflowRuns(ctx context.Context, req *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error) {
 	response, err := c.listWorkflowRuns.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3547,6 +3583,8 @@ func (c *localServiceClient) ListWorkflowRuns(ctx context.Context, req *v1.ListW
 }
 
 // SetWorkflowWatch calls aide.local.v1.LocalService.SetWorkflowWatch.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) SetWorkflowWatch(ctx context.Context, req *v1.SetWorkflowWatchRequest) (*v1.Workflow, error) {
 	response, err := c.setWorkflowWatch.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3556,6 +3594,8 @@ func (c *localServiceClient) SetWorkflowWatch(ctx context.Context, req *v1.SetWo
 }
 
 // CheckWorkflowPermissions calls aide.local.v1.LocalService.CheckWorkflowPermissions.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) CheckWorkflowPermissions(ctx context.Context, req *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error) {
 	response, err := c.checkWorkflowPermissions.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3565,6 +3605,8 @@ func (c *localServiceClient) CheckWorkflowPermissions(ctx context.Context, req *
 }
 
 // AssistWorkflowEdit calls aide.local.v1.LocalService.AssistWorkflowEdit.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) AssistWorkflowEdit(ctx context.Context, req *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error) {
 	response, err := c.assistWorkflowEdit.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3574,6 +3616,8 @@ func (c *localServiceClient) AssistWorkflowEdit(ctx context.Context, req *v1.Ass
 }
 
 // GetChancellor calls aide.local.v1.LocalService.GetChancellor.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) GetChancellor(ctx context.Context, req *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error) {
 	response, err := c.getChancellor.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3583,6 +3627,8 @@ func (c *localServiceClient) GetChancellor(ctx context.Context, req *v1.GetChanc
 }
 
 // SaveChancellorConfig calls aide.local.v1.LocalService.SaveChancellorConfig.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) SaveChancellorConfig(ctx context.Context, req *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error) {
 	response, err := c.saveChancellorConfig.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3592,6 +3638,8 @@ func (c *localServiceClient) SaveChancellorConfig(ctx context.Context, req *v1.S
 }
 
 // StartChancellorGoal calls aide.local.v1.LocalService.StartChancellorGoal.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) StartChancellorGoal(ctx context.Context, req *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error) {
 	response, err := c.startChancellorGoal.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3601,6 +3649,8 @@ func (c *localServiceClient) StartChancellorGoal(ctx context.Context, req *v1.St
 }
 
 // ListChancellorTickets calls aide.local.v1.LocalService.ListChancellorTickets.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) ListChancellorTickets(ctx context.Context, req *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error) {
 	response, err := c.listChancellorTickets.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3610,6 +3660,8 @@ func (c *localServiceClient) ListChancellorTickets(ctx context.Context, req *v1.
 }
 
 // CreateChancellorTicket calls aide.local.v1.LocalService.CreateChancellorTicket.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) CreateChancellorTicket(ctx context.Context, req *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
 	response, err := c.createChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3619,6 +3671,8 @@ func (c *localServiceClient) CreateChancellorTicket(ctx context.Context, req *v1
 }
 
 // ApproveChancellorTicket calls aide.local.v1.LocalService.ApproveChancellorTicket.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) ApproveChancellorTicket(ctx context.Context, req *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error) {
 	response, err := c.approveChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3628,6 +3682,8 @@ func (c *localServiceClient) ApproveChancellorTicket(ctx context.Context, req *v
 }
 
 // UpdateChancellorTicket calls aide.local.v1.LocalService.UpdateChancellorTicket.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) UpdateChancellorTicket(ctx context.Context, req *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
 	response, err := c.updateChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -3637,6 +3693,8 @@ func (c *localServiceClient) UpdateChancellorTicket(ctx context.Context, req *v1
 }
 
 // InjectChancellorContext calls aide.local.v1.LocalService.InjectChancellorContext.
+//
+// Deprecated: do not use.
 func (c *localServiceClient) InjectChancellorContext(ctx context.Context, req *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error) {
 	response, err := c.injectChancellorContext.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
@@ -4122,25 +4180,47 @@ type LocalServiceHandler interface {
 	ListBotComms(context.Context, *v1.ListBotCommsRequest) (*v1.ListBotCommsResponse, error)
 	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
 	SetBotDirections(context.Context, *v1.SetBotDirectionsRequest) (*v1.SetBotDirectionsResponse, error)
-	// Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+	// Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
 	ListWorkflows(context.Context, *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error)
+	// Deprecated: do not use.
 	GetWorkflow(context.Context, *v1.GetWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	SaveWorkflow(context.Context, *v1.SaveWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	DeleteWorkflow(context.Context, *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error)
+	// Deprecated: do not use.
 	StartWorkflowRun(context.Context, *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
 	StopWorkflowRun(context.Context, *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
 	ListWorkflowRuns(context.Context, *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error)
+	// Deprecated: do not use.
 	SetWorkflowWatch(context.Context, *v1.SetWorkflowWatchRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
 	CheckWorkflowPermissions(context.Context, *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error)
+	// Deprecated: do not use.
 	AssistWorkflowEdit(context.Context, *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error)
-	// Superagent / Chancellor ticket system (工单 #261).
+	// Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
 	GetChancellor(context.Context, *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error)
+	// Deprecated: do not use.
 	SaveChancellorConfig(context.Context, *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error)
+	// Deprecated: do not use.
 	StartChancellorGoal(context.Context, *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error)
+	// Deprecated: do not use.
 	ListChancellorTickets(context.Context, *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error)
+	// Deprecated: do not use.
 	CreateChancellorTicket(context.Context, *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	ApproveChancellorTicket(context.Context, *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	UpdateChancellorTicket(context.Context, *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
 	InjectChancellorContext(context.Context, *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error)
 	// Cross-machine session message + attachment forwarding (工单 #263).
 	ForwardSessionMessage(context.Context, *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error)

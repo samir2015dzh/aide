@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codingAgentIds, codingAgentTitle } from "../../../../../packages/ui/src/agents.ts";
-import { classifyOverviewLane } from "./overview/overviewLane.ts";
 import { loadNotes, saveNotes, takePendingNotesForMessage, type DiffNote } from "./diffNotes.ts";
 import { missingAgents } from "./missingAgents.ts";
 
@@ -22,19 +21,6 @@ function mockStorage() {
     });
   }
 }
-
-test("#254 classifies overview sessions into working, doneUnread, and idle lanes", () => {
-  assert.equal(classifyOverviewLane({ status: 3, progress: undefined, seen: undefined } as never), "working");
-  assert.equal(classifyOverviewLane({ status: 9, progress: undefined, seen: undefined } as never), "working");
-  assert.equal(
-    classifyOverviewLane({ status: 4, progress: { turnCount: 3 }, seen: { turns: 2 } } as never),
-    "doneUnread",
-  );
-  assert.equal(
-    classifyOverviewLane({ status: 4, progress: { turnCount: 3 }, seen: { turns: 3 } } as never),
-    "idle",
-  );
-});
 
 test("#255 formats pending turn-bound diff notes once and marks them delivered", () => {
   mockStorage();

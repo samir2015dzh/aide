@@ -2,10 +2,10 @@ import type { StateView } from "@aide/core";
 import type { Client } from "@aide/proto/local";
 import type { Session } from "@aide/proto/session";
 
-// The tasks page (work order #27): the work the owner's agents (Muse first)
-// handed out through Aide, as it goes. What each is doing comes from the
-// session itself (its tool now, its last words, its title), never from what
-// an agent says of it; its state is the one every screen shows
+// The work the owner's agents (Muse first) handed out through Aide, as it
+// goes (work order #27), as each bot's task board shows it (TaskItem.tsx).
+// What each is doing comes from the session itself (its tool now, its last
+// words, its title), never from what an agent says of it; its state is the one every screen shows
 // (docs/session-states.md, worked out by the caller's viewOf). The session
 // list has every session; this has only the work given out, the finished
 // ones for a day.
@@ -85,15 +85,4 @@ export function taskRows(sessions: Session[], clients: Client[], viewOf: (s: Ses
     rows.push({ session: s, dispatcher: c?.label || s.createdBy, dispatcherId: s.createdBy, view, rank, doing: doingOf(s, view), startedAt: dateOf(s.createdAt), lastActivity });
   }
   return rows.sort((a, b) => a.rank - b.rank || (b.lastActivity?.getTime() ?? 0) - (a.lastActivity?.getTime() ?? 0));
-}
-
-/** The agents that gave work out, with how much, the most first. */
-export function dispatchers(rows: TaskRow[]): { id: string; name: string; count: number }[] {
-  const m = new Map<string, { id: string; name: string; count: number }>();
-  for (const r of rows) {
-    const d = m.get(r.dispatcherId) ?? { id: r.dispatcherId, name: r.dispatcher, count: 0 };
-    d.count++;
-    m.set(r.dispatcherId, d);
-  }
-  return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }

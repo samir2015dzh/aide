@@ -35,8 +35,8 @@ test("the sidebar keeps one rhythm, one heading per group and a quiet foot", asy
   const box = async (l: ReturnType<typeof page.locator>) => (await l.boundingBox())!;
   const centre = async (l: ReturnType<typeof page.locator>) => ((b) => b.y + b.height / 2)(await box(l));
   const hide = await centre(page.getByRole("button", { name: "隐藏边栏" }));
-  // No pages in the sidebar but the overview and the task feed at its top (工单 #102): the bots.
-  await expect(page.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^任务动态/]);
+  // No pages in the sidebar but the overview and Bot 通信 at its top (工单 #102, #270): the bots.
+  await expect(page.locator(".side-nav").getByRole("button")).toHaveText([/^概览/, /^Bot 通信/]);
   await expect(page.getByRole("region", { name: "Bot" })).toBeVisible();
   // Search shares the top band with the toggle, at its end.
   const search = page.locator(".side-top").getByRole("button", { name: "搜索" });

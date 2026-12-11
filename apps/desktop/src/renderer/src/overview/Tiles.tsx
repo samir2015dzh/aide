@@ -32,14 +32,14 @@ export function Tiles({ now }: { now: Date }) {
           <span>{t("tiles.needYou")}</span>
         </span>
       </button>
-      <button type="button" className="ov-tile done" onClick={() => goSection("ov-finished", () => st.set({ selection: { kind: "tasks" } }))}>
+      <button type="button" className="ov-tile done" onClick={() => goSection("ov-finished", () => goSection("ov-working"))}>
         <span className="ov-tile-ic" aria-hidden="true"><Icon name="check" /></span>
         <span className="ov-tile-body">
           <b>{team.finished.length}</b>
           <span>{t("tiles.done")}</span>
         </span>
       </button>
-      <button type="button" className={`ov-tile run ${team.running.length > 0 ? "on" : ""}`} onClick={() => goSection("ov-working", () => st.set({ selection: { kind: "tasks" } }))}>
+      <button type="button" className={`ov-tile run ${team.running.length > 0 ? "on" : ""}`} onClick={() => goSection("ov-working")}>
         <span className="ov-tile-ic" aria-hidden="true"><Icon name="bolt" /></span>
         <span className="ov-tile-body">
           <b>{team.running.length}</b>

@@ -6,8 +6,8 @@ import { launch, pick, snap } from "./app";
 // 批 J, a bot's page and its settings (工单 #97) and the sidebar's first pages (工单 #102), as the owner meets them. A
 // bot's page keeps its state, its conversations and, beside them, its task board; a 设置 button in its head opens its
 // settings, a page of their own: every setting there, each once — its name and face among them — and back on its page
-// what was changed there shows. The overview and 任务动态 are at the sidebar's top, one click from opening the app, and
-// a task's state on 任务动态 is the one its bot's board shows. Played on DSH and Gemini CLI (found on this Mac), Muse (a
+// what was changed there shows. The overview is at the sidebar's top, one click from opening the app (任务动态 went,
+// 工单 #270), and a task's state is the same on each of its bots' boards. Played on DSH and Gemini CLI (found on this Mac), Muse (a
 // personal agent that logged in once and isn't connected) and the world's agent "bot". With AIDE_SCREENS the pictures
 // and the pages' heights go to the delivery record.
 
@@ -164,20 +164,20 @@ test("a personal agent's page has no grant card; its settings have its grant, it
   await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
 });
 
-test("the overview and 任务动态 are first in the sidebar; a task's state there is the one on its bots' boards (工单 #102)", async () => {
+test("the overview is first in the sidebar; a task's state is the same on each of its bots' boards (工单 #102, #270)", async () => {
   const { page } = await launch(undefined, { start: true });
   await page.setViewportSize({ width: 1440, height: 900 });
   const nav = page.getByRole("navigation", { name: "导航" });
   const overview = nav.getByRole("button", { name: /^概览/ });
-  const tasks = nav.getByRole("button", { name: /^任务动态/ });
   await expect(overview).toBeVisible({ timeout: 30_000 });
-  await expect(tasks).toBeVisible();
+  // 任务动态 went (工单 #270): the overview and Bot 通信 are the sidebar's top.
+  await expect(nav.getByRole("button")).toHaveText([/^概览/, /^Bot 通信/]);
   // At the top, above the roster, in no menu or folding group.
   const roster = page.getByRole("region", { name: "Bot" });
-  expect((await tasks.boundingBox())!.y).toBeLessThan((await roster.boundingBox())!.y);
+  expect((await overview.boundingBox())!.y).toBeLessThan((await roster.boundingBox())!.y);
   expect(await nav.evaluate((e) => !!e.closest("[role=menu], [role=group]"))).toBe(false);
   await snap(page, "after-sidebar");
-  // The account menu no longer has them.
+  // The account menu doesn't have them.
   await page.getByRole("button", { name: "账号与设置" }).click();
   const menu = page.getByRole("menu", { name: "账号与设置" });
   await expect(menu.getByRole("menuitem", { name: /^全部任务/ })).toBeVisible();
@@ -185,28 +185,21 @@ test("the overview and 任务动态 are first in the sidebar; a task's state the
   await snap(page, "after-sidebar-account-menu");
   await page.keyboard.press("Escape");
 
-  // One click each.
-  await tasks.click();
-  await expect(page.getByRole("heading", { name: "任务动态", level: 1 })).toBeVisible();
-  await expect(tasks).toHaveAttribute("aria-current", "true");
-  const feed = page.getByRole("list", { name: "派出的活" });
-  const row = feed.getByRole("listitem", { name: "选颜色" });
-  await expect(row).toBeVisible({ timeout: 30_000 });
-  const state = (await row.locator(".task-state").innerText()).trim();
-  expect(state).not.toBe("");
-  await snap(page, "after-tasks");
-  await overview.click();
-  await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
-
   // The same task on the board of the bot that handed it out (bot) and of the one doing it (Gemini CLI): the same state.
+  let state = "";
+  const counts: number[] = [];
   for (const [name, re] of [["bot", /^bot/], ["Gemini CLI", /^Gemini CLI/]] as const) {
     await roster.getByRole("button", { name: re }).first().click();
     const board = page.getByRole("region", { name, exact: true }).getByRole("complementary", { name: "任务看板" });
     const same = board.getByRole("listitem", { name: "选颜色" });
-    await expect(same).toBeVisible();
-    await expect(same.locator(".task-state")).toHaveText(state);
-    // Each of its groups as the feed ranks it: waiting / needs a look first.
+    await expect(same).toBeVisible({ timeout: 30_000 });
+    const here = (await same.locator(".task-state").innerText()).trim();
+    expect(here).not.toBe("");
+    if (state === "") state = here;
+    else expect(here).toBe(state);
+    // Waiting / needs a look first.
     await expect(board.getByRole("region").first()).toHaveAccessibleName("等待 / 要看一眼");
+    counts.push(await board.getByRole("listitem").count());
     if (name === "bot") await height("bot-page board", board);
     // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
     if (name === "Gemini CLI") {
@@ -217,9 +210,6 @@ test("the overview and 任务动态 are first in the sidebar; a task's state the
     }
     await snap(page, `after-${name === "bot" ? "bot" : "gemini"}-page`);
   }
-  // Every row on 任务动态 is on one of the boards: Gemini CLI's (the agent doing all the world's work) has them all.
-  await tasks.click();
-  const all = await feed.getByRole("listitem").count();
-  await roster.getByRole("button", { name: /^Gemini CLI/ }).first().click();
-  await expect(page.getByRole("region", { name: "Gemini CLI", exact: true }).getByRole("complementary", { name: "任务看板" }).getByRole("listitem")).toHaveCount(all);
+  // Everything bot handed out is on Gemini CLI's board, the agent doing all the world's work.
+  expect(counts[1]).toBe(counts[0]);
 });

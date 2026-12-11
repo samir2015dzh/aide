@@ -1,9 +1,10 @@
 import type { Session } from "@aide/proto/session";
 
-// 工单 #242: 全部标为已读 and 归档全部已完成, on the task feed and the list of
-// every session. What each takes is worked out here, apart from the screen,
-// so it can be checked: what finished well and nothing else — never a turn
-// at work, a question waiting for an answer or a failure to look at.
+// 工单 #242: 全部标为已读 and 归档全部已完成, on the list of every session
+// (the task feed had them too until it went, 工单 #270). What each takes is
+// worked out here, apart from the screen, so it can be checked: what finished
+// well and nothing else — never a turn at work, a question waiting for an
+// answer or a failure to look at.
 //
 // Plain numbers for the enums: this file is tested under node --test, which
 // takes no TypeScript enums (session.proto's values).
