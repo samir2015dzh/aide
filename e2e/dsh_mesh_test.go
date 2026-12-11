@@ -56,6 +56,20 @@ func startDSHHostIO(t *testing.T, home, log string) *dshHostIO {
 		h.cmd.Wait()
 	}()
 	t.Cleanup(h.stop)
+	// In two steps, as TestDSHBridgePlugin: Node runs (the Host script's
+	// first line, {"node": version}), which on a Windows runner that scans
+	// node.exe before it runs can take longer than the plugin's 15 s
+	// (windows-e2e, 2026-12-11, twice); then the plugin's rendezvous is up.
+	select {
+	case m := <-h.lines:
+		if m["node"] == nil {
+			t.Fatalf("the bridge's Host: %v", m)
+		}
+	case <-h.done:
+		t.Fatal("node ended before it ran the bridge's Host")
+	case <-time.After(2 * time.Minute):
+		t.Fatal("node did not start")
+	}
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if _, err := os.Stat(filepath.Join(dshnative.BridgeDir(home), "bridge.json")); err == nil {
 			return h
