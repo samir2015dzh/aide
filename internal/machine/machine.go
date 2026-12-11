@@ -457,6 +457,7 @@ func (n *Machine) Close() error {
 	n.stopEventUsageTimers()
 	n.sessions.closeProcesses()
 	n.sessions.w.close()
+	n.newsOut.close() // news under way keeps what it must before the store closes
 	err := n.st.Close()
 	n.audit.Close()
 	n.lock.Release()

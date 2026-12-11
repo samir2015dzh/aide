@@ -181,6 +181,11 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     await expect(wake).toHaveCount(0);
     await expect(grants.getByRole("button", { name: "设置…" })).toHaveCount(0);
 
+    // The bot has handled what waits for it (the receipts of the turns it
+    // asked for, 工单 #273), so a ring below is for the new message alone.
+    const waiting: string[] = JSON.parse(await cli("message", "list", "-o", "json")).messages.map((m: { id: string }) => m.id);
+    if (waiting.length) await cli("message", "ack", ...waiting);
+
     await askedLink();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("第 1 步，共 2 步");

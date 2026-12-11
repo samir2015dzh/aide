@@ -184,6 +184,10 @@ func (n *Machine) contact(ctx context.Context, ms relayv1connect.MessageServiceC
 // follows the session, which has it already. oc is the check of the
 // session's expected outputs at that end (工单 #274), nil for none.
 func (n *Machine) sessionNews(s noticeSession, e *sessionv1.SessionEvent, oc *sessionv1.OutputCheck) {
+	if !n.newsOut.begin() { // the machine closes
+		return
+	}
+	defer n.newsOut.work.Done()
 	to := []*inboxv1.Address{{Inbox: s.asker, Session: s.askerConv}}
 	if s.createdBy != s.asker {
 		to = append(to, &inboxv1.Address{Inbox: s.createdBy, Session: s.creatorConv})
@@ -244,6 +248,13 @@ func (n *Machine) receiptFacts(id string) *receiptFacts {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	go func() { // the machine closing stops the lookup, and its git and gh
+		select {
+		case <-n.stopCh:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	if pr, err := n.receiptPR(ctx, id); err == nil {
 		rc.repo = cmp.Or(rc.repo, pr.GetRepo())
 		if !pr.GetNone() {

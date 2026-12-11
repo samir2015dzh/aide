@@ -29,10 +29,13 @@ const (
 )
 
 // newsOutbox is what of the outbox is being sent now, so that one message
-// is handed over by one call at a time.
+// is handed over by one call at a time, and the news work under way, which
+// the machine waits for as it closes.
 type newsOutbox struct {
 	mu      sync.Mutex
 	sending map[string]bool
+	closed  bool
+	work    sync.WaitGroup
 	// send hands one message to the post office (n.sendMessage; a test's
 	// own).
 	send func(*inboxv1.Message) error
@@ -57,6 +60,25 @@ func (o *newsOutbox) release(id string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	delete(o.sending, id)
+}
+
+// begin counts one piece of news work in; false once the machine closes.
+func (o *newsOutbox) begin() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closed {
+		return false
+	}
+	o.work.Add(1)
+	return true
+}
+
+// close lets no new news work start and waits for what is under way.
+func (o *newsOutbox) close() {
+	o.mu.Lock()
+	o.closed = true
+	o.mu.Unlock()
+	o.work.Wait()
 }
 
 func (n *Machine) newsSend(m *inboxv1.Message) error {
@@ -95,7 +117,11 @@ func (n *Machine) sendNews(m *inboxv1.Message, session string) {
 		if n.newsOut.retry != nil {
 			d = n.newsOut.retry(attempt)
 		}
-		time.Sleep(d)
+		select {
+		case <-n.stopCh: // closing: it waits in the outbox for the next start
+			return
+		case <-time.After(d):
+		}
 	}
 	n.log.Info("session news waits for the post office", "session", session, "to", m.GetTo().GetInbox(), "message", m.MessageId)
 }
@@ -172,6 +198,10 @@ func (n *Machine) waitingNews() []*inboxv1.Message {
 // sendWaitingNews hands the post office the news that waited for it,
 // oldest first, until one can't be handed over for now.
 func (n *Machine) sendWaitingNews() {
+	if !n.newsOut.begin() {
+		return
+	}
+	defer n.newsOut.work.Done()
 	for _, m := range n.waitingNews() {
 		if _, err := n.trySendNews(m); err != nil && !newsFatal(err) {
 			if !strings.Contains(err.Error(), "context") {

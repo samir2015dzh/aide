@@ -237,6 +237,47 @@ func TestNewsOutboxSurvivesARestart(t *testing.T) {
 	}
 }
 
+// TestClosingWaitsForTheReceipt (工单 #273): a machine closing stops the
+// pull request lookup of a receipt under way (its git and gh hold the
+// project's folder open on Windows) and waits for the receipt to be kept
+// before its store closes.
+func TestClosingWaitsForTheReceipt(t *testing.T) {
+	h, pb := newsHarness(t)
+	looking := make(chan struct{})
+	var once sync.Once
+	h.n.receiptPR = func(ctx context.Context, _ string) (*sessionv1.SessionPullRequest, error) {
+		once.Do(func() { close(looking) })
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	pb.setDown(true)
+	id := h.start("say done")
+	select {
+	case <-looking:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no pull request lookup for the receipt")
+	}
+	// What Close does first, before its store closes (the harness closes
+	// it at the end).
+	closed := make(chan struct{})
+	go func() {
+		h.n.stopOnce.Do(func() { close(h.n.stopCh) })
+		h.n.newsOut.close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("closing waits for the pull request lookup to time out")
+	}
+	if w := h.n.waitingNews(); len(w) != 1 || w[0].GetSessionNews().GetSessionId() != id {
+		t.Fatalf("the receipt kept for the next start: %v", w)
+	}
+	if h.n.newsOut.begin() {
+		t.Fatal("news work starts after the machine closed")
+	}
+}
+
 // TestExpectedOutputs (工单 #274): a session started expecting files is
 // checked at each turn's end: complete, or missing with those missing, in
 // session get and in the receipt; one expecting nothing has no check.
