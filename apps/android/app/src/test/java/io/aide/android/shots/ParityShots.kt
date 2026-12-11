@@ -6,7 +6,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
@@ -16,6 +15,7 @@ import io.aide.android.api.DSHBridge
 import io.aide.android.api.LocalApi
 import io.aide.android.api.Machine
 import io.aide.android.api.MachineStatus
+import io.aide.android.createMainThreadComposeRule
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
@@ -50,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-night-xxhdpi")
 class ParityShots {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
 
     /** A time today or days back at a clock time, in this computer's zone, as the timeline reads it. */

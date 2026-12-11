@@ -1,7 +1,6 @@
 package io.aide.android
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -38,7 +37,7 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class MachineAideUpdateTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
     private val bodies = mutableListOf<String>()
     private lateinit var model: AppModel
