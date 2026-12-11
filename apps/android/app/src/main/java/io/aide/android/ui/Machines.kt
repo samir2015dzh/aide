@@ -83,7 +83,7 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
             // Its load at a glance (安卓重新设计稿 v1): a ring of the sessions running against its limit.
             s?.takeIf { it.maxSessions > 0 }?.let { LoadRing(it.runningSessions, it.maxSessions); HSpace(10) }
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                s?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个运行中")) }
+                s?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个进行中")) }
                 s?.maxSessions?.takeIf { it > 0 }?.let { FactChip(t("up to $it", "上限 $it 个")) }
                 (s?.version ?: m.version).takeIf { it.isNotEmpty() }?.let { FactChip("v$it") }
                 if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))

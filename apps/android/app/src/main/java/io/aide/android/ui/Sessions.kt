@@ -423,7 +423,7 @@ fun statusLine(s: Session, world: World): String {
 
 fun statusText(s: Session): String = when (s.status) {
     SessionStatus.WAITING_INPUT -> t("asks you", "在问你")
-    SessionStatus.RUNNING -> s.progress?.currentTool?.takeIf { it.isNotEmpty() }?.let { t("running $it", "正在运行 $it") } ?: t("working", "工作中")
+    SessionStatus.RUNNING -> s.progress?.currentTool?.takeIf { it.isNotEmpty() }?.let { t("running $it", "正在运行 $it") } ?: t("working", "运行中")
     SessionStatus.PREPARING -> t("preparing", "准备中")
     SessionStatus.QUEUED -> t("queued", "排队中")
     // As the desktop words them (UI 普查): crashed is not interrupted, which is the owner's own stop.

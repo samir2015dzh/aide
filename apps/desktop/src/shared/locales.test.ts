@@ -104,3 +104,10 @@ test("Chinese says 「Agent」 with a capital A, and 「别的 Agent」 for the 
     assert.doesNotMatch(text, /(其他|其它)\s*(编码 )?Agent/, where);
   }
 });
+
+test("Chinese says 「进行中」 for counts and headings, 「运行中」 for a session, never 「工作中」 (所有者 2026-12-11)", () => {
+  for (const [where, s] of chinese()) {
+    if (where === "connect: test.prompt") continue; // what the test task asks the agent, not a state
+    assert.doesNotMatch(s, /工作中|正在工作/, where);
+  }
+});

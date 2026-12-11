@@ -148,7 +148,7 @@
     "interruptTitle": "打断这一轮 {{keys}}",
     "interrupt": "打断",
     "waitingDetail": "{{grant}} · 第 {{turn}} 轮 · 没人回答它会自行判断",
-    "working": "{{agent}} 正在工作"
+    "working": "{{agent}} 运行中"
   },
   "actions": {
     "interrupted": "已打断「{{title}}」",

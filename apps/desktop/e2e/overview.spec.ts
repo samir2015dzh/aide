@@ -43,9 +43,9 @@ test("map height waits for the first resize delivery after navigation", async ()
 // Work (the overview): what needs the owner, the link map of grants,
 // machines and projects, what runs now (questions and failures first), what
 // finished last and a year of usage, from the fixture's sessions.
-test("正在运行 is a card per running session: status, time worked, who started it and where; questions and failures wait under 需要你处理", async () => {
+test("进行中 is a card per running session: status, time worked, who started it and where; questions and failures wait under 需要你处理", async () => {
   const { app, page } = await launch();
-  const work = page.getByRole("region", { name: "正在运行" });
+  const work = page.getByRole("region", { name: "进行中" });
   const cards = work.getByRole("listitem");
   // A session that asks or failed is said once, under 需要你处理 (工单 #193), not here again.
   await expect(cards).toHaveCount(1);
@@ -114,7 +114,7 @@ test("a node clicked on the link map narrows 正在干活, names the condition a
   await page.mouse.move(0, 0);
   await expect(map.locator(".lm-edge.scope")).toHaveCount(0);
   for (const legend of ["运行中", "等你回答", "出错"]) await expect(map).toContainText(legend);
-  const work = page.getByRole("region", { name: "正在运行" });
+  const work = page.getByRole("region", { name: "进行中" });
   const condition = work.getByRole("status");
   const cards = work.getByRole("listitem");
 

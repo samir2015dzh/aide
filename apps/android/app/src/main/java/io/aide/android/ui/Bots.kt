@@ -499,7 +499,7 @@ private fun TextLink(text: String, onClick: () -> Unit) {
 }
 
 internal fun stateWord(s: Session): String = when {
-    s.status == SessionStatus.RUNNING -> t("Running", "进行中")
+    s.status == SessionStatus.RUNNING -> t("Running", "运行中")
     s.status == SessionStatus.PREPARING -> t("Preparing", "准备中")
     s.status == SessionStatus.QUEUED -> t("Queued", "排队中")
     s.status == SessionStatus.WAITING_INPUT -> t("Waiting for you", "等你回答")

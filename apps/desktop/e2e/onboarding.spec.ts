@@ -377,9 +377,9 @@ test("a new server's first assistant: it logs in with the account itself, shows 
   await navTo(page, /^概览/);
   await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "完成设置" })).toHaveCount(0);
-  // Once the first session is done, 正在运行 rests: the mark, what runs (nothing), and what will show there.
-  const working = page.getByRole("region", { name: "正在运行" });
-  await expect(working.getByRole("status")).toContainText("当前没有运行中的任务", { timeout: 30_000 });
+  // Once the first session is done, 进行中 rests: the mark, what runs (nothing), and what will show there.
+  const working = page.getByRole("region", { name: "进行中" });
+  await expect(working.getByRole("status")).toContainText("当前没有进行中的任务", { timeout: 30_000 });
   await expect(working.getByRole("status")).toContainText("Agent 开始工作后，任务会显示在这里，链路图也会同步点亮。");
   await expect(working.locator(".hm-mark")).toBeVisible();
   await snap(page, "first-13-resting");
@@ -551,9 +551,9 @@ test("a work Mac logs in as a machine only (你的设备 off): its own projects 
   expect(await grok.exit, grok.output()).toBe(0);
   const agent = map.getByRole("button", { name: "Grok Bot", exact: true });
   await expect(agent).toContainText("尚无任务", { timeout: 30_000 });
-  // Nothing has run here yet: 正在运行 rests, with no prompt to send.
-  const working = page.getByRole("region", { name: "正在运行" });
-  await expect(working.getByRole("status")).toContainText("当前没有运行中的任务");
+  // Nothing has run here yet: 进行中 rests, with no prompt to send.
+  const working = page.getByRole("region", { name: "进行中" });
+  await expect(working.getByRole("status")).toContainText("当前没有进行中的任务");
   await expect(working).not.toContainText("发一句试试");
   // No session at all: the sidebar says what will show there (a machine alone has no Her to ask).
   await expect(page.getByRole("list", { name: "任务" })).toHaveText(/^还没有任务\s*Agent 连接后，发起的任务会显示在这里。$/);

@@ -360,8 +360,8 @@
     "toolArgs": "参数",
     "toolResult": "结果",
     "toolFailed": "失败",
-    "runBar": "正在运行",
-    "runBarQueued": "正在运行 · 新消息排在这一轮之后"
+    "runBar": "运行中",
+    "runBarQueued": "运行中 · 新消息排在这一轮之后"
   },
   "machineTag": {
     "here": "{{name}}（本机）",

@@ -459,7 +459,7 @@ private fun DSHComposer(
 
     // While a turn runs, the same run bar as every session page, 打断 in it once taken over (统一稿 B).
     if (running) RunBar(
-        if (takeover) t("Running · new messages wait for this turn", "正在运行 · 新消息排在这一轮之后") else t("Running", "正在运行"),
+        if (takeover) t("Running · new messages wait for this turn", "运行中 · 新消息排在这一轮之后") else t("Running", "运行中"),
         if (takeover) ::interrupt else null,
         enabled = problem == null,
     )
