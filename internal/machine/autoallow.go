@@ -53,10 +53,13 @@ type sessionMeta struct {
 	SystemPrompt string               `json:"system_prompt,omitempty"`
 	Skills       []string             `json:"skills,omitempty"`
 	MCPServers   []provider.MCPServer `json:"mcp_servers,omitempty"`
+	// Expected outputs and their last check (工单 #274, outputs.go).
+	ExpectedOutputs []string         `json:"expected_outputs,omitempty"`
+	OutputCheck     *outputCheckMeta `json:"output_check,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
-	if len(m.Skills) > 0 || len(m.MCPServers) > 0 {
+	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil {
 		return false
 	}
 	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&

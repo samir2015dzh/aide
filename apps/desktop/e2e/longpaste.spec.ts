@@ -14,7 +14,7 @@ async function start(page: Page, prompt: string) {
   await (await sessionList(page)).waitFor();
   await page.locator(".side-h").getByRole("button", { name: "新建任务" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" }).click();
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
   await sheet.getByLabel("消息", { exact: true }).fill(prompt);
   await sheet.getByRole("button", { name: "启动" }).click();
   await expect(sheet).toBeHidden();

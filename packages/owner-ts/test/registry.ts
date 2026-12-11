@@ -20,6 +20,7 @@ export function registerAll(): void {
   REENCODE.set("aide.identity.v1.Credentials", (b: Uint8Array): Uint8Array => identity.Credentials.decode(b).encode());
   REENCODE.set("aide.session.v1.Failure", (b: Uint8Array): Uint8Array => session.Failure.decode(b).encode());
   REENCODE.set("aide.session.v1.StartSessionRequest", (b: Uint8Array): Uint8Array => session.StartSessionRequest.decode(b).encode());
+  REENCODE.set("aide.session.v1.OutputCheck", (b: Uint8Array): Uint8Array => session.OutputCheck.decode(b).encode());
   REENCODE.set("aide.session.v1.Attachment", (b: Uint8Array): Uint8Array => session.Attachment.decode(b).encode());
   REENCODE.set("aide.session.v1.AttachmentInfo", (b: Uint8Array): Uint8Array => session.AttachmentInfo.decode(b).encode());
   REENCODE.set("aide.session.v1.StartSessionResponse", (b: Uint8Array): Uint8Array => session.StartSessionResponse.decode(b).encode());

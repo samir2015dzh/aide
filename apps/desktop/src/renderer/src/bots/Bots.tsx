@@ -19,7 +19,7 @@ import { Face, grantApp, StateText, StatusDot, useLeaving } from "../components"
 import { Icon } from "../icons";
 import { AgentLogo } from "@aide/ui";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
-import { Picker, type PickerOption } from "../Picker";
+import { Picker, Segmented, type PickerOption } from "../Picker";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
@@ -404,20 +404,19 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
           </div>
           {login && <ClaudeLogin m={m!} waiting={claudeLoginWaiting(m!)} />}
         </div>
+        {/* Switching to the task board is a view switch: the one segmented control (C 桌面分段). */}
         {hasBoard && (
-          <button
-            className={`tb bot-board-btn ${boardShown ? "on" : ""}`}
-            aria-pressed={boardShown}
-            title={t("bots.board.title")}
-            aria-label={t("bots.board.title")}
-            onClick={() => (wide ? setBoardPref((v) => !v) : setBoardPeek((v) => !v))}
-          >
-            <Icon name="infoCard" />
-          </button>
+          <Segmented
+            className="bot-board-seg"
+            label={t("bots.view.label")}
+            value={boardShown ? "board" : "chat"}
+            onChange={(v) => (wide ? setBoardPref(v === "board") : setBoardPeek(v === "board"))}
+            options={[{ value: "chat", label: t("bots.view.chat") }, { value: "board", label: t("bots.board.title") }]}
+          />
         )}
-        <button className={`btn sm ${hasBoard ? "" : "bot-settings"}`} onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
-          <Icon name="gear" className="sm" />
-          {t("bots.settings")}
+        {/* 统一稿 A：顶栏右侧只放纯图标按钮，提示与读屏「设置」。 */}
+        <button className={`tb ${hasBoard ? "" : "bot-settings"}`} title={t("bots.settings")} aria-label={t("bots.settings")} onClick={() => set({ selection: { kind: "bot", key: b.key, pane: "settings" } })}>
+          <Icon name="gear" />
         </button>
         <button className={`tb bot-pin ${pinned ? "on" : ""}`} aria-pressed={pinned} title={t(pinned ? "bots.unpin" : "bots.pin")} aria-label={t(pinned ? "bots.unpin" : "bots.pin")} onClick={() => pin(b.key, !pinned)}>
           <Icon name="pin" />
@@ -683,23 +682,17 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const modeLabelText = t(hasPermissionPresets(a?.modes ?? []) ? "composer.permission" : "composer.param.mode");
   const effortChoices = [{ value: "", label: t("composer.defaultEffort") }, ...efforts.map((e) => ({ value: e, label: t(`firstrun:prepare.efforts.${e}`, { defaultValue: e }) }))];
   const effortFooter = efforts.length > 0 ? (
-    <div role="group" aria-label={t("composer.param.effort")}>
-      <div className="picker-eff-h">
+    <div>
+      <div className="picker-eff-h" aria-hidden="true">
         <span>{t("composer.param.effort")}</span>
       </div>
-      <div className="picker-eff-seg">
-        {effortChoices.map((opt) => (
-          <button
-            key={opt.value || "_def"}
-            type="button"
-            className={params.effort === opt.value ? "on" : ""}
-            aria-pressed={params.effort === opt.value}
-            onClick={() => setParams((prev) => ({ ...prev, effort: opt.value }))}
-          >
-            {opt.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="picker-eff-seg"
+        label={t("composer.param.effort")}
+        value={params.effort}
+        onChange={(v) => setParams((prev) => ({ ...prev, effort: v }))}
+        options={effortChoices}
+      />
     </div>
   ) : undefined;
   const isFullAccess = Boolean(permission.above) || params.mode === "danger-full-access" || params.mode === "bypassPermissions";
@@ -1201,7 +1194,7 @@ function DirectChat({ b }: { b: Bot }) {
         kind: "confirm",
         title: t("rooms.deleteChatTitle", { title }),
         message: t("rooms.deleteChatMessage"),
-        button: t("sessionMenu.deleteButton"),
+        button: t("conv.deleteButton"),
         run: () =>
           local.deleteRoom({ machineId: r.hostMachineId, roomId: r.roomId }).then(
             () => {
@@ -1267,11 +1260,13 @@ function DirectChat({ b }: { b: Bot }) {
           >
             {openRooms.length > 0 ? t("bots.allConvsCount", { count: openRooms.length }) : t("bots.allConvs")}
           </button>
-          <div className="seg" role="group" aria-label={t("rooms.chatMode")}>
-            {/* What each mode does, said where it is chosen (工单 #140 P27). */}
-            <button type="button" className={!light ? "on" : ""} aria-pressed={!light} title={t("rooms.taskModeHint")} onClick={() => toggleMode(false)}>{t("rooms.taskMode")}</button>
-            <button type="button" className={light ? "on" : ""} aria-pressed={light} title={t("rooms.lightHint")} onClick={() => toggleMode(true)}>{t("rooms.light")}</button>
-          </div>
+          {/* What each mode does, said where it is chosen (工单 #140 P27). */}
+          <Segmented
+            label={t("rooms.chatMode")}
+            value={light ? "light" : "task"}
+            onChange={(v) => toggleMode(v === "light")}
+            options={[{ value: "task", label: t("rooms.taskMode"), title: t("rooms.taskModeHint") }, { value: "light", label: t("rooms.light"), title: t("rooms.lightHint") }]}
+          />
           <button type="button" className="btn sm" disabled={creating} onClick={() => void startNewChat()}>
             <Icon name="plus" className="sm" />
             {t("rooms.newChat")}

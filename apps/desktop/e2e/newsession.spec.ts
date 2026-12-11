@@ -21,9 +21,9 @@ test("starting a session in a project, then writing to it under the conversation
   await (await sessionList(page)).waitFor();
   await page.locator(".side-h").getByRole("button", { name: "新建任务" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await expect(sheet.getByRole("group", { name: "机器" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" }).click();
-  await expect(sheet.getByRole("group", { name: "工作位置" }).getByRole("button", { name: "项目" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radiogroup", { name: "机器" }).getByRole("radio", { name: "owner-mac" })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
+  await expect(sheet.getByRole("radiogroup", { name: "工作位置" }).getByRole("radio", { name: "项目" })).toHaveAttribute("aria-checked", "true");
   await expect(sheet.locator("button.picker[aria-label=\"项目\"]")).toHaveText("demo");
   // Gemini told this machine its models in an earlier session: they can be picked, the default unset, naming the one
   // its sessions run unless told (工单 #99).
@@ -59,8 +59,8 @@ test("starting in a GitHub repository; what the machine refuses stays in the she
   await page.setViewportSize({ width: 1440, height: 800 });
   await command(app, page, "newSession");
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" }).click();
-  await sheet.getByRole("group", { name: "工作位置" }).getByRole("button", { name: "GitHub 仓库" }).click();
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
+  await sheet.getByRole("radiogroup", { name: "工作位置" }).getByRole("radio", { name: "GitHub 仓库" }).click();
   await sheet.getByLabel("消息", { exact: true }).fill("say 在仓库里");
   const repo = sheet.getByLabel("仓库", { exact: true });
   const branch = sheet.getByLabel("分支", { exact: true });
@@ -96,7 +96,7 @@ test("starting with images and files: picked, seen, taken off, too many refused,
   await (await sessionList(page)).waitFor();
   await page.locator(".side-h").getByRole("button", { name: "新建任务" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" }).click();
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
   // The way in, with the limits said before anything is picked.
   await expect(sheet.getByRole("button", { name: "添加图片或文件" })).toBeVisible();
   await expect(sheet).toContainText("一条最多 20 个，合计不超过 32 MB");

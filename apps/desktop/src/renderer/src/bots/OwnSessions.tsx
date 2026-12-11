@@ -5,10 +5,11 @@ import type { AntigravitySessionEntry, ClaudeSessionEntry, DSHSessionEntry, Mach
 import type { DSHBridge } from "@aide/proto/machine";
 import type { Bot } from "@aide/core";
 import { local } from "../api";
-import { AgyTranscript, useAgyLine } from "../agy/AgySessions";
-import { ClaudeTranscript, useClaudeLine } from "../claude/ClaudeSessions";
+import { agyDot, AgyTranscript, useAgyLine } from "../agy/AgySessions";
+import { claudeDot, ClaudeTranscript, useClaudeLine } from "../claude/ClaudeSessions";
 import { baseName, dshDot, DSHTranscript, LostSession, useDSHStateText } from "../dsh/DSHSessions";
 import { Icon } from "../icons";
+import { BackButton } from "../SessionHead";
 import { errorText, useNow, useStore } from "../store";
 import "../dsh/dsh.css";
 
@@ -101,9 +102,9 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
           return { id: s.sessionId, title: s.title || s.sessionId, line: [dshState(e), at ? listTime(at, now) : "", baseName(s.cwd)].filter(Boolean).join(" · "), dot: dshDot(e), archived: s.archived };
         })
       : own?.kind === "claude"
-        ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: claudeLine(e, true), dot: e.lost ? "lost" : "ended", archived: e.session!.archived }))
+        ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: claudeLine(e, true), dot: claudeDot(e), archived: e.session!.archived }))
         : own?.kind === "agy"
-          ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: agyLine(e, true), dot: "ended", archived: false }))
+          ? own.entries.map((e) => ({ id: e.session!.sessionId, title: e.session!.title || e.session!.sessionId, line: agyLine(e, true), dot: agyDot(e), archived: false }))
           : [];
   const open_ = rows.filter((r) => !r.archived);
   const shut = rows.filter((r) => r.archived);
@@ -180,10 +181,7 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
       ) : (
         <>
           <div className="conv-head dsh-head">
-            <button type="button" className="link own-back" onClick={back}>
-              <Icon name="chevL" className="sm" />
-              {t("own.back")}
-            </button>
+            <BackButton to={t("own.back")} onClick={back} />
           </div>
           <div className="dsh-scroll">
             <div className="dsh-col">

@@ -35,9 +35,9 @@ test("a personal agent's conversations: told apart, archived with an undo, delet
   await expect(page.locator(".toast").getByRole("button", { name: "撤销" })).toBeVisible();
   await expect(flyout.locator(".conv-row")).toHaveCount(1);
   await expect(title).toContainText("正在聊：");
-  const group = flyout.getByRole("button", { name: /^已归档（1）/ });
+  const group = flyout.getByRole("button", { name: /^已归档 · 1/ });
   await expect(group).toBeVisible();
-  // Counted as the list shows them (工单 #221): 全部对话 the open one alone; the archived one says itself under 已归档（1）.
+  // Counted as the list shows them (工单 #221): 全部对话 the open one alone; the archived one says itself under 已归档 · 1.
   await expect(allBtn).toHaveText("全部对话 · 1");
   await expect(flyout.locator(".conv-flyout-h")).toContainText("全部对话 · 1");
 
@@ -48,7 +48,7 @@ test("a personal agent's conversations: told apart, archived with an undo, delet
   await archived.getByRole("button", { name: "删除", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "删除对话「新对话」？" });
   await expect(sheet).toContainText("无法恢复");
-  await sheet.getByRole("button", { name: "删除", exact: true }).click();
+  await sheet.getByRole("button", { name: "删除对话", exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(flyout.locator(".conv-note")).toHaveText("已删除「新对话」", { timeout: 30_000 });
   await expect(flyout.locator(".conv-row")).toHaveCount(1);

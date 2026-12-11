@@ -66,16 +66,39 @@ test("forward, hand off and schedule are sheets: grouped rows, switches and pick
     await more(page, "定时派单");
     const schedule = page.getByRole("dialog", { name: "定时派单" });
     await expect(schedule).toContainText("到点后把下面的指令发进这个会话；时间按会话所在机器的时钟。");
-    const kinds = schedule.getByRole("group", { name: "触发频率" });
-    await expect(kinds.getByRole("button")).toHaveText(["仅一次", "每天", "工作日", "每小时"]);
-    await expect(kinds.getByRole("button", { name: "仅一次" })).toHaveAttribute("aria-pressed", "true");
-    await expect(schedule.getByLabel("执行时间")).toHaveAttribute("type", "datetime-local");
-    await kinds.getByRole("button", { name: "每天" }).click();
-    await expect(schedule.getByLabel("时间", { exact: true })).toHaveAttribute("type", "time");
-    await expect(schedule.getByLabel("时间", { exact: true })).toHaveValue("09:00");
+    // The one segmented control, and the app's own time and number fields, never the browser's (C 桌面分段、勾选).
+    const kinds = schedule.getByRole("radiogroup", { name: "触发频率" });
+    await expect(kinds.getByRole("radio")).toHaveText(["仅一次", "每天", "工作日", "每小时"]);
+    await expect(kinds.getByRole("radio", { name: "仅一次" })).toHaveAttribute("aria-checked", "true");
+    const runAt = schedule.getByLabel("执行时间");
+    await expect(runAt).not.toHaveAttribute("type", "datetime-local");
+    await expect(runAt).toHaveValue(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    // The arrow keys move the choice, as in a native radio group.
+    await kinds.getByRole("radio", { name: "仅一次" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(kinds.getByRole("radio", { name: "每天" })).toHaveAttribute("aria-checked", "true");
+    await expect(kinds.getByRole("radio", { name: "每天" })).toBeFocused();
+    const time = schedule.getByLabel("时间", { exact: true });
+    await expect(time).not.toHaveAttribute("type", "time");
+    await expect(time).toHaveValue("09:00");
+    // ↑ / ↓ step the part under the caret: the hour, then the minute.
+    await time.focus();
+    await time.evaluate((e: HTMLInputElement) => e.setSelectionRange(0, 0));
+    await page.keyboard.press("ArrowUp");
+    await expect(time).toHaveValue("10:00");
+    await time.evaluate((e: HTMLInputElement) => e.setSelectionRange(4, 4));
+    await page.keyboard.press("ArrowDown");
+    await expect(time).toHaveValue("10:59");
+    await time.fill("09:00");
     await snap(page, "270-schedule-daily");
-    await kinds.getByRole("button", { name: "每小时" }).click();
-    await expect(schedule.getByLabel("每小时的第几分")).toHaveAttribute("type", "number");
+    await kinds.getByRole("radio", { name: "每小时" }).click();
+    const minute = schedule.getByRole("spinbutton", { name: "每小时的第几分" });
+    await expect(minute).not.toHaveAttribute("type", "number");
+    await expect(minute).toHaveValue("0");
+    await minute.press("ArrowUp");
+    await expect(minute).toHaveValue("1");
+    await minute.press("End");
+    await expect(minute).toHaveValue("59");
     const defer = schedule.getByRole("switch", { name: "机器离线时延后补发" });
     await expect(defer).toHaveAttribute("aria-checked", "true");
     await defer.click();

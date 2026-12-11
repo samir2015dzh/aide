@@ -267,7 +267,7 @@ function SideNav() {
           <button key={it.id} className={`nav-i ${sel ? "sel" : ""}`} aria-current={sel || undefined} title={[t(`sidebar.${it.id}`), it.shortcut].filter(Boolean).join(" ")} onClick={() => st.set({ selection: { kind: it.id } })}>
             <Icon name={it.icon} />
             <span>{t(`sidebar.${it.id}`)}</span>
-            {it.count > 0 && <span className="nav-count">{it.count}</span>}
+            {it.count > 0 && <span className="nav-count cnt-w">{it.count}</span>}
           </button>
         );
       })}
@@ -350,13 +350,13 @@ export function AccountMenu() {
   return (
     <div className="acct" ref={ref}>
       {open && (
-        <div className="acct-menu" role="menu" aria-label={t("sidebar.account")} tabIndex={-1} ref={menu} onKeyDown={onKeyDown} onMouseLeave={() => menu.current?.focus()}>
+        <div className="vmenu acct-menu" role="menu" aria-label={t("sidebar.account")} tabIndex={-1} ref={menu} onKeyDown={onKeyDown} onMouseLeave={() => menu.current?.focus()}>
           {items.map((it, i) =>
             it ? (
               <button key={it.id} className="mi" role="menuitem" tabIndex={-1} onMouseEnter={(e) => e.currentTarget.focus()} onClick={() => choose(it.id)}>
                 <Icon name={it.icon} />
                 <span>{t(`accountMenu.${it.id}`)}</span>
-                {!!it.count && <span className="nav-count">{it.count}</span>}
+                {!!it.count && <span className="nav-count cnt-w">{it.count}</span>}
                 {it.shortcut && <span className="kbd">{it.shortcut}</span>}
               </button>
             ) : (

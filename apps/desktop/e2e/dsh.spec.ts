@@ -34,6 +34,10 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await expect(box).toBeDisabled();
   await expect(box).toHaveAttribute("placeholder", "开启接管后可向此会话发送消息");
   await expect(page.locator(".dsh-head").getByRole("switch")).toHaveCount(0);
+  // The context strip under the header says it (统一稿 B): its folder, 只读 until taken over; not running, no run bar.
+  const strip = page.locator(".own-session .ctx-strip");
+  await expect(strip.locator(".ctx-tag")).toHaveText("只读");
+  await expect(page.locator(".own-session .runbar")).toHaveCount(0);
 
   // Turning it on asks first; Cancel leaves it off.
   await takeover.click();
@@ -46,6 +50,7 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   await snap(page, "dsh-takeover-ask");
   await ask.getByRole("button", { name: "开启接管" }).click();
   await expect(takeover).toHaveAttribute("aria-checked", "true");
+  await expect(strip.locator(".ctx-tag")).toHaveText("接管中");
 
   // The plugin runs: a message goes, and comes back in the conversation marked as from Aide.
   await expect(box).toBeEnabled();
@@ -130,7 +135,7 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   if (!(await list.isVisible())) await bot.getByRole("button", { name: /全部对话/ }).click();
   await list.getByRole("button", { name: /跑一遍全部测试/ }).click({ timeout: 30_000 });
   await expect(page.getByText("单测都过了。")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".dsh-msg.end").filter({ hasText: "这一轮已停止。" })).toBeVisible();
+  await expect(page.locator(".dsh-msg.end").filter({ hasText: "这一轮已被打断。" })).toBeVisible();
   await expect(page.locator(".dsh-msg.end").filter({ hasText: "DSH 进程在这一轮完成前退出，这一轮已中止" })).toContainText("DSH 重新启动后接着做");
   await expect(page.getByText("出了个内部错误")).toHaveCount(0);
   await snap(page, "dsh-turns-stopped");

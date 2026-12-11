@@ -417,6 +417,9 @@ func (n *Machine) DeleteAutomation(id string) error {
 	if err := n.keepAutomations(slices.Delete(list, i, i+1)); err != nil {
 		return err
 	}
+	if err := n.st.Delete(automationRunsKey(id)); err != nil {
+		n.log.Warn("dropping a deleted automation's run history", "automation", id, "err", err)
+	}
 	n.audit.Log(AuditRecord{Kind: "automation.delete", Subject: "owner", Action: a.AutomationId, Decision: "allow", Detail: fmt.Sprintf("name=%q", a.Name)})
 	return nil
 }
@@ -567,6 +570,7 @@ func (n *Machine) recordRun(id string, run *machinev1.AutomationRun) *machinev1.
 		return nil
 	}
 	list[i].LastRun = run
+	n.addRunLocked(id, run)
 	if run.Outcome == machinev1.AutomationRun_OUTCOME_STARTED || run.Outcome == machinev1.AutomationRun_OUTCOME_DEFERRED {
 		list[i].LastSessionId = run.SessionId
 	}
@@ -591,6 +595,8 @@ type dueRun struct {
 	next         *timestamppb.Timestamp
 	once         bool
 	deferredFrom time.Time
+	// due is when it was due by its schedule.
+	due time.Time
 }
 
 // dueAutomations records the runs missed or skipped at now, plans the
@@ -620,8 +626,10 @@ func (n *Machine) dueAutomations(now time.Time) []dueRun {
 		case now.Before(next):
 			continue
 		case now.Sub(next) > automationGrace && !a.DeferWhenOffline:
-			a.LastRun = &machinev1.AutomationRun{At: a.NextRunAt, Outcome: machinev1.AutomationRun_OUTCOME_MISSED,
-				Error: "it was due while aided was not running here (or the computer slept); it is not caught up"}
+			a.LastRun = &machinev1.AutomationRun{At: a.NextRunAt, ScheduledFor: a.NextRunAt, Outcome: machinev1.AutomationRun_OUTCOME_MISSED,
+				Error:       "it was due while aided was not running here (or the computer slept); it is not caught up",
+				MissedCount: missedRuns(a.Schedule, next, now, loc)}
+			n.addRunLocked(a.AutomationId, a.LastRun)
 			if isOnce {
 				a.Enabled = false
 				a.NextRunAt = nil
@@ -636,7 +644,8 @@ func (n *Machine) dueAutomations(now time.Time) []dueRun {
 			continue
 		case a.TargetSessionId == "" && n.sessionAtWork(a.LastSessionId):
 			a.LastRun = &machinev1.AutomationRun{At: timestamppb.New(now), Outcome: machinev1.AutomationRun_OUTCOME_SKIPPED, SessionId: a.LastSessionId,
-				Error: "the session of its run before was still at work: one run at a time"}
+				Error: "the session of its run before was still at work: one run at a time", ScheduledFor: a.NextRunAt}
+			n.addRunLocked(a.AutomationId, a.LastRun)
 			if isOnce {
 				a.Enabled = false
 				a.NextRunAt = nil
@@ -656,7 +665,7 @@ func (n *Machine) dueAutomations(now time.Time) []dueRun {
 				a.NextRunAt = timestamppb.New(nextAutomationRun(a.Schedule, now, loc))
 			}
 			n.markBusy(a.AutomationId, true)
-			due = append(due, dueRun{id: a.AutomationId, next: a.NextRunAt, once: isOnce, deferredFrom: deferredFrom})
+			due = append(due, dueRun{id: a.AutomationId, next: a.NextRunAt, once: isOnce, deferredFrom: deferredFrom, due: next})
 		}
 		changed = true
 	}
@@ -683,6 +692,9 @@ func (n *Machine) startDue(ctx context.Context, d dueRun, now time.Time) {
 		return
 	}
 	_, run, _ := n.startAutomation(ctx, a, now, false, d.deferredFrom)
+	if run.ScheduledFor == nil && !d.due.IsZero() {
+		run.ScheduledFor = timestamppb.New(d.due) // for its run history (工单 #275)
+	}
 	n.recordRun(d.id, run)
 }
 
@@ -704,4 +716,19 @@ func (n *Machine) automationLoop(ctx context.Context) {
 			t.Stop()
 		}
 	}
+}
+
+// missedRuns counts the times a schedule was due from first, one that was
+// missed, up to now: the runs missed together, as the next is planned from
+// now (at most automationRunsKept).
+func missedRuns(sc *machinev1.AutomationSchedule, first, now time.Time, loc *time.Location) uint32 {
+	c := uint32(1)
+	for t := first; c < automationRunsKept; c++ {
+		next := nextAutomationRun(sc, t, loc)
+		if next.IsZero() || !next.After(t) || next.After(now) {
+			break
+		}
+		t = next
+	}
+	return c
 }

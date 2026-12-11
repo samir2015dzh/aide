@@ -26,6 +26,6 @@ test("a turn ending on a ⚠ network notice fails as a network failure; Retry se
   await expect(card.getByRole("button", { name: "重试" })).toBeVisible();
   await snap(page, "182-banner-failed");
   await card.getByRole("button", { name: "重试" }).click();
-  await expect(log).toContainText("继续刚才中断的任务。", { timeout: 30_000 });
+  await expect(log).toContainText("继续刚才被打断的任务。", { timeout: 30_000 });
   await app.close();
 });

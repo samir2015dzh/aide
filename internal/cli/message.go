@@ -147,6 +147,12 @@ type newsJSON struct {
 	Question        *questionJSON `json:"question"`
 	Failure         *string       `json:"failure"`
 	FailureMessage  string        `json:"failure_message"`
+	// A turn's receipt (kind turn_done, failure or interrupted, 工单 #273).
+	EndedAt        *string          `json:"ended_at,omitempty"`
+	Branch         string           `json:"branch,omitempty"`
+	Repo           string           `json:"repo,omitempty"`
+	PullRequestURL string           `json:"pull_request_url,omitempty"`
+	OutputCheck    *outputCheckJSON `json:"output_check,omitempty"`
 }
 
 type messageJSON struct {
@@ -186,8 +192,9 @@ func newsView(n *inboxv1.SessionNews) *newsJSON {
 		return nil
 	}
 	v := &newsJSON{Kind: n.Kind, SessionID: n.SessionId, Title: n.Title, Turn: n.Turn, Machine: n.Machine, Project: n.Project, Agent: n.Agent,
-		Result: n.Result, ResultTruncated: n.ResultTruncated, DiffStat: diffStatView(n.DiffStat), Question: questionView(n.Question), FailureMessage: n.FailureMessage}
-	if n.Kind == "failure" {
+		Result: n.Result, ResultTruncated: n.ResultTruncated, DiffStat: diffStatView(n.DiffStat), Question: questionView(n.Question), FailureMessage: n.FailureMessage,
+		EndedAt: tsJSON(n.EndedAt), Branch: n.Branch, Repo: n.Repo, PullRequestURL: n.PullRequestUrl, OutputCheck: outputCheckView(n.OutputCheck)}
+	if n.Kind == "failure" || n.Kind == "interrupted" {
 		f := failureName(n.Failure)
 		v.Failure = &f
 	}

@@ -138,7 +138,7 @@ func (a *app) startCmd() *cobra.Command {
 	var project, agent, base, model, effort, mode, prompt, promptFile, title, idem string
 	var repo, branch, machine string
 	var questionTimeout time.Duration
-	var files []string
+	var files, expect []string
 	var wait bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -200,7 +200,7 @@ func (a *app) startCmd() *cobra.Command {
 				// A repository's branch is its base ref (one of them at most is set).
 				res, err := n.Session.StartSession(ctx, &sessionv1.StartSessionRequest{IdempotencyKey: idem, ProjectId: projectID,
 					Agent: agent, Prompt: text, BaseRef: base + branch, Model: model, Effort: effort, Mode: mode, Attachments: atts, QuestionTimeoutSeconds: qt, Title: title,
-					Conversation: a.as, Repo: repo})
+					Conversation: a.as, Repo: repo, ExpectedOutputs: expect})
 				if connect.CodeOf(err) == connect.CodeNotFound && repo == "" {
 					return &exitError{code: exitUsage, kind: "not_found", err: err, hint: "see `aide project list`"}
 				}
@@ -236,6 +236,7 @@ func (a *app) startCmd() *cobra.Command {
 	f.StringVar(&promptFile, "prompt-file", "", "read the prompt from a file (- for stdin)")
 	f.StringVar(&title, "title", "", "a short title for session lists (default: the first line of the prompt)")
 	f.StringArrayVarP(&files, "file", "f", nil, "attach a file (repeatable; images are shown to the agent, other files are saved on the machine and listed by path)")
+	f.StringArrayVar(&expect, "expect", nil, "a file the session should leave in its workspace, relative to it (repeatable): checked at each turn's end, and the check is in session get and in the turn's receipt (only whether it exists)")
 	f.DurationVar(&questionTimeout, "question-timeout", 30*time.Minute, "how long the agent's questions wait for an answer before it goes on alone (0: nobody will answer)")
 	f.StringVar(&idem, "idempotency-key", "", "retrying with the same key returns the same session")
 	f.BoolVar(&wait, "wait", false, waitHelp)

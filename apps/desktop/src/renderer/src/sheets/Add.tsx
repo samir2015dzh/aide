@@ -5,7 +5,7 @@ import { folderName, isAbsolutePath, projectIdFromFolder } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { Choice } from "../Picker";
+import { Choice, Segmented } from "../Picker";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 
@@ -79,13 +79,15 @@ export function AddMachineSheet() {
               </button>
             ))}
           </div>
-          <div className="seg" role="group" aria-label={t("addMachine.how")}>
-            <button type="button" className={viaApp ? "on" : ""} aria-pressed={viaApp} disabled={os === "linux"} onClick={() => setApp(true)}>
-              {t("addMachine.app")}
-              {os === "linux" && <span className="tag">{t("addMachine.noApp")}</span>}
-            </button>
-            <button type="button" className={viaApp ? "" : "on"} aria-pressed={!viaApp} onClick={() => setApp(false)}>{t("addMachine.command")}</button>
-          </div>
+          <Segmented
+            label={t("addMachine.how")}
+            value={viaApp ? "app" : "command"}
+            onChange={(v) => setApp(v === "app")}
+            options={[
+              { value: "app", label: t("addMachine.app"), disabled: os === "linux", tag: os === "linux" && <span className="tag">{t("addMachine.noApp")}</span> },
+              { value: "command", label: t("addMachine.command") },
+            ]}
+          />
           <div className="am-panel">
             {viaApp ? (
               <>
@@ -341,7 +343,7 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
               </div>
             </div>
             {browseUsedBy.length > 0 && (
-              <div className="fdesc" style={{ color: "var(--accent, #2563eb)" }}>
+              <div className="fdesc" style={{ color: "var(--accent-t)" }}>
                 {t("addProject.usedByBots", { bots: browseUsedBy.join(", ") })}
               </div>
             )}
@@ -375,10 +377,12 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
         <div className="frow">
           <span className="fl">{t("addProject.workspace")}</span>
           <span className="fv">
-            <div className="seg" role="group" aria-label={t("addProject.workspace")}>
-              <button type="button" className={worktree ? "on" : ""} aria-pressed={worktree} onClick={() => setWorktree(true)}>{t("addProject.worktree")}</button>
-              <button type="button" className={worktree ? "" : "on"} aria-pressed={!worktree} onClick={() => setWorktree(false)}>{t("addProject.inPlace")}</button>
-            </div>
+            <Segmented
+              label={t("addProject.workspace")}
+              value={worktree ? "worktree" : "inPlace"}
+              onChange={(v) => setWorktree(v === "worktree")}
+              options={[{ value: "worktree", label: t("addProject.worktree") }, { value: "inPlace", label: t("addProject.inPlace") }]}
+            />
           </span>
         </div>
         {worktree && (

@@ -10,6 +10,7 @@ import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { machineLabel } from "../health";
 import { Icon } from "../icons";
+import { Segmented } from "../Picker";
 import { useStore } from "../store";
 import { useBurns } from "./burns";
 
@@ -166,21 +167,12 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
           {y.total > 0 ? (
             <div className="u-mix">
               {/* What the year's tokens are split by (工单 #142): its two ways shown at once, not a filter. */}
-              <div className="seg" role="radiogroup" aria-label={t("usage.group")}>
-                {usageGroups.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    role="radio"
-                    aria-checked={g === group}
-                    className={g === group ? "on" : ""}
-                    title={g === "machine" ? t("usage.byMachineHint") : undefined}
-                    onClick={() => setGroup((lastGroup = g))}
-                  >
-                    {t(g === "agent" ? "usage.byAgent" : "usage.byMachine")}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t("usage.group")}
+                value={group}
+                onChange={(g) => setGroup((lastGroup = g))}
+                options={usageGroups.map((g) => ({ value: g, label: t(g === "agent" ? "usage.byAgent" : "usage.byMachine"), title: g === "machine" ? t("usage.byMachineHint") : undefined }))}
+              />
               {parts.map((p) => (
                 <span key={`${p.other}:${p.id}`} className="u-part">
                   {partIcon(p)}

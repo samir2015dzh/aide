@@ -17,6 +17,7 @@ import (
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/local/v1/localv1connect"
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
 
 // Automations (工单 #189, docs/automations.md): a prompt a machine starts
@@ -29,7 +30,7 @@ import (
 func (a *app) automationCmd() *cobra.Command {
 	cmd := group(&cobra.Command{Use: "automation", Short: "The owner's scheduled automations: a prompt a machine starts as a new session on a schedule (through the Aide app on this computer)"})
 	cmd.AddCommand(a.automationListCmd(), a.automationSaveCmd(true), a.automationSaveCmd(false), a.automationDeleteCmd(),
-		a.automationRunCmd(), a.automationSwitchCmd(true), a.automationSwitchCmd(false))
+		a.automationRunCmd(), a.automationRunsCmd(), a.automationSwitchCmd(true), a.automationSwitchCmd(false))
 	return cmd
 }
 
@@ -565,6 +566,104 @@ func (a *app) automationRunCmd() *cobra.Command {
 				return a.report(cmd.OutOrStdout(), nil, field{"automation", automationView(e, zone)}, field{"session", sessionView(res.Session, e.MachineName)})
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "session %s in %s/%s: %s\n", res.Session.GetSessionId(), e.MachineName, res.Session.GetProjectId(), res.Session.GetTitle())
+			return nil
+		},
+	}
+}
+
+// runJSON is a run of an automation's history (工单 #275).
+type runJSON struct {
+	At             *string `json:"at"`
+	ScheduledFor   *string `json:"scheduled_for"`
+	Outcome        string  `json:"outcome"`
+	SessionID      string  `json:"session_id"`
+	SessionGone    bool    `json:"session_gone"`
+	Error          string  `json:"error"`
+	Manual         bool    `json:"manual"`
+	MissedCount    uint32  `json:"missed_count,omitempty"`
+	EndedAt        *string `json:"ended_at"`
+	Failure        string  `json:"failure"`
+	FailureMessage string  `json:"failure_message"`
+}
+
+// runResult is how a run went in a word: an outcome, or for a started
+// one how its turn ended (running while it has not).
+func runResult(r *machinev1.AutomationRun) string {
+	switch r.Outcome {
+	case machinev1.AutomationRun_OUTCOME_STARTED, machinev1.AutomationRun_OUTCOME_DEFERRED:
+		switch {
+		case r.EndedAt == nil:
+			return "running"
+		case r.Failure == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED:
+			return "interrupted"
+		case r.Failure != sessionv1.FailureKind_FAILURE_KIND_UNSPECIFIED:
+			return "failed"
+		}
+		return "succeeded"
+	}
+	return runOutcome(r.Outcome)
+}
+
+func (a *app) automationRunsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "runs <automation>",
+		Short: "An automation's run history, newest first: each run, started, failed, missed or skipped, and how its session's turn ended (90 days, 200 runs at most)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := ownerApp(ctx)
+			if err != nil {
+				return err
+			}
+			e, zone, err := findAutomation(ctx, c, args[0])
+			if err != nil {
+				return err
+			}
+			res, err := c.ListAutomationRuns(ctx, &localv1.ListAutomationRunsRequest{MachineId: e.MachineId, AutomationId: e.Automation.AutomationId})
+			if err != nil {
+				return a.automationFailed(cmd, err)
+			}
+			runs := []runJSON{}
+			for _, r := range res.Runs {
+				f := ""
+				if r.Failure != sessionv1.FailureKind_FAILURE_KIND_UNSPECIFIED {
+					f = strings.ToLower(strings.TrimPrefix(r.Failure.String(), "FAILURE_KIND_"))
+				}
+				runs = append(runs, runJSON{At: tsJSON(r.At), ScheduledFor: tsJSON(r.ScheduledFor), Outcome: runResult(r), SessionID: r.SessionId,
+					SessionGone: r.SessionGone, Error: r.Error, Manual: r.Manual, MissedCount: r.MissedCount, EndedAt: tsJSON(r.EndedAt),
+					Failure: f, FailureMessage: r.FailureMessage})
+			}
+			if a.output == "json" {
+				return a.report(cmd.OutOrStdout(), nil, field{"automation", automationView(e, zone)}, field{"runs", runs})
+			}
+			out := cmd.OutOrStdout()
+			if len(runs) == 0 {
+				fmt.Fprintln(out, "no runs yet")
+				return nil
+			}
+			for i, r := range res.Runs {
+				at := "-"
+				if r.At != nil {
+					at = r.At.AsTime().In(cmp.Or(zone.loc, time.Local)).Format("2006-01-02 15:04")
+				}
+				line := fmt.Sprintf("%s  %-11s", at, runs[i].Outcome)
+				if r.SessionId != "" {
+					line += "  " + r.SessionId
+					if r.SessionGone {
+						line += " (deleted)"
+					}
+				}
+				if r.Manual {
+					line += "  run now"
+				}
+				if r.MissedCount > 1 {
+					line += fmt.Sprintf("  ×%d", r.MissedCount)
+				}
+				if msg := cmp.Or(r.FailureMessage, r.Error); msg != "" {
+					line += "  " + msg
+				}
+				fmt.Fprintln(out, line)
+			}
 			return nil
 		},
 	}

@@ -250,6 +250,11 @@ func (l *Local) RunAutomation(ctx context.Context, id string) (*machinev1.RunAut
 	return l.n.RunAutomation(ctx, id)
 }
 
+// AutomationRuns is one automation's run history (工单 #275).
+func (l *Local) AutomationRuns(id string) (*machinev1.ListAutomationRunsResponse, error) {
+	return l.n.AutomationRuns(id)
+}
+
 // ContinueClaudeSession goes on with one of them in Aide (工单 #181).
 func (l *Local) ContinueClaudeSession(ctx context.Context, req *machinev1.ContinueClaudeSessionRequest) (*sessionv1.Session, error) {
 	return l.n.ContinueClaudeSession(ctx, l.p, req)

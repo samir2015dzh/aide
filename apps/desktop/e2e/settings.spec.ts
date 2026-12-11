@@ -86,7 +86,7 @@ test("settings opens on 通用; 授权 lists the grants, one opens its scope, an
   await expect(dialog).toBeHidden();
 
   await grants.getByRole("button", { name: "修改范围…" }).click();
-  await expect(settings.getByRole("dialog", { name: "修改「bot」能用什么" })).toBeVisible();
+  await expect(settings.getByRole("dialog", { name: "修改「bot」可以用什么" })).toBeVisible();
   await settings.keyboard.press("Escape");
   await expect(settings.getByRole("dialog")).toHaveCount(0);
 
@@ -173,13 +173,18 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
       await nav(settings, "通用").click();
       await nav(settings, "授权").click();
       await grants.getByRole("list", { name: "授权" }).getByRole("button", { name: /bot/ }).click();
-      await expect(grants.getByText("能用什么")).toBeVisible();
+      await expect(grants.getByText("可以用什么")).toBeVisible();
     };
     await openBot();
     const wake = grants.getByRole("list", { name: "新消息提醒" });
     // Nothing to set up from here: not every agent can be woken.
     await expect(wake).toHaveCount(0);
     await expect(grants.getByRole("button", { name: "设置…" })).toHaveCount(0);
+
+    // The bot has handled what waits for it (the receipts of the turns it
+    // asked for, 工单 #273), so a ring below is for the new message alone.
+    const waiting: string[] = JSON.parse(await cli("message", "list", "-o", "json")).messages.map((m: { id: string }) => m.id);
+    if (waiting.length) await cli("message", "ack", ...waiting);
 
     await askedLink();
     const dialog = page.getByRole("dialog");

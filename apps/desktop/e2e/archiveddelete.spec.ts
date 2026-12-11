@@ -48,7 +48,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await kept.hover();
   await expect(kept.getByRole("button", { name: "归档", exact: true })).toBeVisible();
   await expect(kept.getByRole("button", { name: "删除", exact: true })).toHaveCount(0); // open: archive first, then delete
-  await flyout.getByRole("button", { name: /^已归档（\d+）/ }).click();
+  await flyout.getByRole("button", { name: /^已归档 · \d+/ }).click();
   const gone = flyout.locator(".conv-row", { hasText: goneTitle });
   await gone.hover();
   // The conversation, open, unarchive and delete, in one row.
@@ -72,7 +72,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   // Confirmed: gone from the list at once, and said so there; the open one stays.
   await gone.hover();
   await del.click();
-  await sheet.getByRole("button", { name: "删除", exact: true }).click();
+  await sheet.getByRole("button", { name: "删除任务", exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(flyout).toBeVisible();
   await expect(flyout.locator(".conv-note")).toHaveText(`已删除「${goneTitle}」`, { timeout: 30_000 });
@@ -86,7 +86,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   const g = await geminiPage(again.page);
   await g.allBtn.click();
   await expect(g.flyout.locator(".conv-row", { hasText: keptTitle })).toBeVisible({ timeout: 30_000 });
-  const archived = g.flyout.getByRole("button", { name: /^已归档（\d+）/ });
+  const archived = g.flyout.getByRole("button", { name: /^已归档 · \d+/ });
   if (await archived.count()) await archived.click();
   await expect(g.flyout.locator(".conv-row", { hasText: goneTitle })).toHaveCount(0);
   await expect(g.flyout.locator(".conv-note")).toHaveCount(0);

@@ -9,7 +9,7 @@ import type { AgentTodo, Session, SessionEvent } from "@aide/proto/session";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { Check, Picker } from "../Picker";
+import { Check, ClockField, Picker, Segmented, Stepper, clockValid } from "../Picker";
 import { SRow, Switch } from "../settings/common";
 import { ErrorLine, useAction } from "../sheets/common";
 import { machineName } from "../Sidebar";
@@ -442,10 +442,10 @@ export function ScheduleSheet({ s }: { s: Session }) {
   const min = Number.parseInt(minute, 10);
   const timeOK =
     kind === AutomationSchedule_Kind.ONCE
-      ? runAt !== ""
+      ? clockValid("datetime", runAt)
       : kind === AutomationSchedule_Kind.HOURLY
         ? min >= 0 && min <= 59
-        : hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+        : clockValid("time", time) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
   const ready = prompt.trim() !== "" && timeOK;
 
   const submit = async (e: FormEvent) => {
@@ -488,13 +488,7 @@ export function ScheduleSheet({ s }: { s: Session }) {
         <div className="frow">
           <span className="fl">{t("extras.scheduleKind")}</span>
           <span className="fv">
-            <div className="seg" role="group" aria-label={t("extras.scheduleKind")}>
-              {scheduleKinds.map(([k, key]) => (
-                <button type="button" key={k} className={k === kind ? "on" : ""} aria-pressed={k === kind} onClick={() => setKind(k)}>
-                  {t(`extras.${key}`)}
-                </button>
-              ))}
-            </div>
+            <Segmented label={t("extras.scheduleKind")} value={kind} onChange={setKind} options={scheduleKinds.map(([k, key]) => ({ value: k, label: t(`extras.${key}`) }))} />
           </span>
         </div>
         <div className="frow">
@@ -503,11 +497,11 @@ export function ScheduleSheet({ s }: { s: Session }) {
           </label>
           <span className="fv">
             {kind === AutomationSchedule_Kind.ONCE ? (
-              <input id="sch-time" className="field mono" type="datetime-local" style={{ width: 220 }} value={runAt} onChange={(e) => setRunAt(e.target.value)} required />
+              <ClockField id="sch-time" kind="datetime" width={200} value={runAt} onChange={setRunAt} />
             ) : kind === AutomationSchedule_Kind.HOURLY ? (
-              <input id="sch-time" className="field mono" type="number" min={0} max={59} style={{ width: 80 }} value={minute} onChange={(e) => setMinute(e.target.value)} />
+              <Stepper id="sch-time" min={0} max={59} value={minute} onChange={setMinute} />
             ) : (
-              <input id="sch-time" className="field mono" type="time" style={{ width: 120 }} value={time} onChange={(e) => setTime(e.target.value)} />
+              <ClockField id="sch-time" kind="time" width={96} value={time} onChange={setTime} />
             )}
           </span>
         </div>

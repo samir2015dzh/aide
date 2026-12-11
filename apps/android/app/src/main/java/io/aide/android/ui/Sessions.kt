@@ -368,6 +368,8 @@ fun StatusDot(s: Session) {
         io.aide.android.push.LiveNotices.failed(s) -> aide.red
         needsYou(s) -> aide.orange
         isLive(s) -> aide.accent
+        // Its turn over and nothing waiting: green, on both apps (owner's call, 2026-12-11); an interrupted one stays quiet.
+        sessionTone(s) == Tone.Good -> aide.green
         else -> aide.disabled
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current

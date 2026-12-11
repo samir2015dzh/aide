@@ -54,7 +54,7 @@ describe("one state per agent (工单 #56)", () => {
     );
     const c = botCounts(allBots(r));
     expect(c).toEqual({ ready: 1, unknown: 3, total: 4 });
-    expect(botCountsText(c)).toBe("可用 1 · 未知 3 · 共 4");
+    expect(botCountsText(c)).toBe("可以用 1 · 未知 3 · 共 4");
   });
 });
 

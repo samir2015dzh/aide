@@ -116,7 +116,8 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
             style={{ marginLeft: 6, fontSize: 12 }}
             onClick={() => change({ archived: !filter.archived })}
           >
-            <span className="box"><Icon name="check" /></span>{t("search.includeArchived")}
+            <span className={`chk ${filter.archived ? "on" : ""}`} aria-hidden="true">{filter.archived && <Icon name="check" className="sm" />}</span>
+            {t("search.includeArchived")}
           </button>
         </div>
         <div className="pal-r" ref={list} role="listbox" aria-label={t("search.results")}>

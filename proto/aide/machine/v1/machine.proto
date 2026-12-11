@@ -1116,6 +1116,12 @@ service MachineAdminService {
   rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // An automation's run history (工单 #275): every run, newest first, as
+  // it went (started, failed, missed, skipped or deferred), with how its
+  // session's turn ended; the last 90 days, at most 200 runs.
+  rpc ListAutomationRuns(ListAutomationRunsRequest) returns (ListAutomationRunsResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
   // Messages held for the owner before they reach a session
   // (docs/agent-messages.md §15.5): from an agent let in less than 7 days
   // ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1839,8 +1845,22 @@ message AutomationRun {
   string error = 4;
   // Run now by the owner, not by its schedule.
   bool manual = 5;
-  // Original scheduled due time when outcome is OUTCOME_DEFERRED (工单 #265).
+  // When it was due by its schedule: for a deferred run, its original due
+  // time (工单 #265); in the run history (工单 #275), also for a run on
+  // time. Unset for a run now.
   google.protobuf.Timestamp scheduled_for = 6;
+  // The run history only (ListAutomationRuns, 工单 #275): when the turn its
+  // session ran ended, and why it failed (unset: it finished; set to
+  // FAILURE_KIND_INTERRUPTED when someone stopped it).
+  google.protobuf.Timestamp ended_at = 7;
+  aide.session.v1.FailureKind failure = 8;
+  string failure_message = 9;
+  // ListAutomationRuns only: its session is no longer on the machine
+  // (deleted), so there is none to open.
+  bool session_gone = 10;
+  // A missed run: how many times it was due while it could not run, this
+  // one the first (1 when only once).
+  uint32 missed_count = 11;
 }
 
 // Automation is a prompt a machine starts as a new session of the owner's
@@ -1901,6 +1921,15 @@ message DeleteAutomationRequest {
 }
 
 message DeleteAutomationResponse {}
+
+message ListAutomationRunsRequest {
+  string automation_id = 1;
+}
+
+message ListAutomationRunsResponse {
+  // Newest first.
+  repeated AutomationRun runs = 1;
+}
 
 message RunAutomationRequest {
   string automation_id = 1;

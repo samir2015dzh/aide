@@ -738,6 +738,10 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if err != nil {
 		return nil, err
 	}
+	outputs, err := expectedOutputs(req.ExpectedOutputs)
+	if err != nil {
+		return nil, err
+	}
 	if strings.TrimSpace(req.Prompt) == "" && len(req.Attachments) == 0 {
 		return nil, cerr(connect.CodeInvalidArgument, "prompt is empty")
 	}
@@ -795,6 +799,9 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	}
 	if len(recipeMCP) > 0 {
 		meta.MCPServers = recipeMCP
+	}
+	if len(outputs) > 0 {
+		meta.ExpectedOutputs = outputs
 	}
 	r := &sessionRow{ID: id, ProjectID: req.ProjectId, Agent: req.Agent,
 		Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED, CreatedBy: p.ID(), GrantID: g.GetGrantId(), Model: set.Model, Effort: set.Effort, Speed: set.Speed, Mode: set.Mode,
@@ -4352,7 +4359,8 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		ContinuedToSessionId: meta.ContinuedToSessionID, ContinuedToMachineId: meta.ContinuedToMachineID,
 		HandedOffFromSessionId: meta.HandedOffFromSessionID, HandedOffFromAgent: meta.HandedOffFromAgent,
 		HandedOffToSessionId: meta.HandedOffToSessionID, HandedOffToAgent: meta.HandedOffToAgent,
-		SavedAgentId: meta.SavedAgentID}
+		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
+		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck)}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as

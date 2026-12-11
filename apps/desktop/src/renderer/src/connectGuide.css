@@ -2,11 +2,12 @@
    line's sections stacked, each under a small heading (.fhead), as settings'
    groups are. */
 /* Each tab a chip of its own, all in an even grid, so a wrapped one can't read as the end of the one before (工单 #45). */
-.seg.cg-tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:6px;align-self:stretch;margin:0 0 16px;background:none;padding:0;border-radius:0}
-.seg.cg-tabs button{height:36px;padding:0 12px;justify-content:flex-start;gap:8px;border-radius:10px;background:var(--win2);box-shadow:inset 0 0 0 1px var(--sep);font-weight:500;transition:box-shadow .15s,background .15s}
-.seg.cg-tabs button:hover{box-shadow:inset 0 0 0 1px var(--l3)}
-.seg.cg-tabs button.on{background:var(--accent-bg);color:var(--accent-t);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.seg.cg-tabs button span{overflow:hidden;text-overflow:ellipsis}
+/* Option cards, not a segmented control (C 桌面分段: one way to connect each, a card of its own). */
+.cg-tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:6px;align-self:stretch;margin:0 0 16px}
+.cg-tabs button{border:0;display:flex;align-items:center;white-space:nowrap;font-size:12.5px;color:var(--l1);height:36px;padding:0 12px;justify-content:flex-start;gap:8px;border-radius:10px;background:var(--win2);box-shadow:inset 0 0 0 1px var(--sep);font-weight:500;transition:box-shadow .15s,background .15s}
+.cg-tabs button:hover{box-shadow:inset 0 0 0 1px var(--l3)}
+.cg-tabs button.on{background:var(--accent-bg);color:var(--accent-t);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cg-tabs button span{overflow:hidden;text-overflow:ellipsis}
 .cg-itile{display:inline-flex;flex:none;align-items:center;justify-content:center;background:#fff;color:#1c1c1f;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.08)}
 .cg-itile .ic{width:72%;height:72%}
 .cg{display:flex;flex-direction:column;gap:18px;text-align:left;width:100%}
@@ -53,8 +54,8 @@
 .cg-env{display:flex;gap:6px;align-items:center}
 .cg-env .field{flex:1;min-width:0}
 .cg-secret{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--l2);white-space:nowrap}
-.cg-badge{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:500;background:var(--fill-subtle,rgba(128,128,128,.12));color:var(--l2);vertical-align:middle}
-.cg-badge.ok{background:rgba(16,124,16,.12);color:var(--green)}
+.cg-badge{display:inline-flex;align-items:center;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:500;background:var(--fill2);color:var(--l2);vertical-align:middle}
+.cg-badge.ok{background:var(--green-bg);color:var(--green)}
 .cg-reg-bar{display:flex;gap:8px;align-items:center}
 .cg-reg-bar .field{flex:1;min-width:0}
 .cg-reg-list{max-height:300px;overflow:auto}

@@ -10,6 +10,7 @@ import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, SignedInAccount } from "../Connections";
 import { reloginWaiting } from "../relogin";
 import { Icon } from "../icons";
+import { BackButton } from "../SessionHead";
 import { Check, Picker } from "../Picker";
 import { GrantDetail } from "../settings/Grants";
 import { Row, Switch } from "../settings/common";
@@ -33,10 +34,7 @@ export function BotSettings({ b, m }: { b: Bot; m?: Machine }) {
   return (
     <div className="bot-page" role="region" aria-label={t("bots.settingsOf", { name: b.name })}>
       <header className="bot-head drag">
-        <button className="link own-back" onClick={back} aria-label={t("bots.settingsBack", { name: b.name })} title={t("bots.settingsBack", { name: b.name })}>
-          <Icon name="chevL" className="sm" />
-          {b.name}
-        </button>
+        <BackButton to={t("bots.settingsBack", { name: b.name })} onClick={back} />
         <BotFace b={b} size={44} dot still />
         <div className="bot-head-t">
           <div className="bot-head-l1">
