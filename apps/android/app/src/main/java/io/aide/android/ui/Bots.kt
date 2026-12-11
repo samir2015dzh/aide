@@ -348,11 +348,11 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
         val cur = currentConversation(convs, c.chosen)
         val now = Instant.now()
         Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Rule 3: which conversation the next message goes on in.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Rule 3: which conversation the next message goes on in. None open and none chosen: no line here, it sat
+            // out of line with the page (所有者 2026-12-11); with none at all, the empty line under 对话 says so.
+            if (cur != null || convs.open.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     val curLabel = when {
-                        cur == null && convs.open.isEmpty() -> t("Write the first message to start", "写第一条，就开始和它的对话")
                         cur == null -> t("The next message starts a new conversation", "下一条会开新对话")
                         cur.status == SessionStatus.ARCHIVED -> t("Archived", "已归档对话")
                         cur.status == SessionStatus.RUNNING || cur.status == SessionStatus.QUEUED || cur.status == SessionStatus.PREPARING || cur.status == SessionStatus.WAITING_INPUT -> t("Talking in", "正在聊")
