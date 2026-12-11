@@ -564,6 +564,8 @@ data class Session(
     val continuedFromMachineId: String = "",
     val continuedToSessionId: String = "",
     val continuedToMachineId: String = "",
+    /** The work its agent left running in the background between turns (工单 #276), as the agent described each; empty: none. */
+    val backgroundTasks: List<String> = emptyList(),
 )
 
 // Continue On (工单 #250, docs/continue-on.md): a session moved to another of the owner's machines.
@@ -661,7 +663,8 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 // Session events (aide.session.v1.SessionEvent): one of the kinds is set.
 
 @Serializable data class StatusChanged(val status: String = "", val reason: String = "")
-@Serializable data class TurnStarted(val asker: String = "", val turn: Int = 0)
+/** woken: the session began it by itself, as work its agent left in the background ended (工单 #276); wokenBy: what ended. */
+@Serializable data class TurnStarted(val asker: String = "", val turn: Int = 0, val woken: Boolean = false, val wokenBy: String = "")
 @Serializable data class AttachmentInfo(
     val name: String = "",
     val mediaType: String = "",
@@ -713,6 +716,9 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
     val error: String = "",
 )
 
+/** Work left in the background stopped with its agent's process, and won't wake the session (工单 #276): "idle", "released" or "exited". */
+@Serializable data class BackgroundStopped(val tasks: List<String> = emptyList(), val reason: String = "")
+
 @Serializable
 data class SessionEvent(
     @Serializable(with = Int64::class) val seq: Long = 0,
@@ -735,6 +741,7 @@ data class SessionEvent(
     val rolledBack: RolledBack? = null,
     val sessionRescued: SessionRescued? = null,
     val cacheWarmup: CacheWarmupEvent? = null,
+    val backgroundStopped: BackgroundStopped? = null,
 )
 
 // Requests and the answers the app reads.

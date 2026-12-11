@@ -1,5 +1,11 @@
 package io.aide.android.ui
 
+import io.aide.android.model.backgroundStoppedLine
+import io.aide.android.model.backgroundStoppedTitle
+import io.aide.android.model.backgroundTip
+import io.aide.android.model.backgroundTipNote
+import io.aide.android.model.backgroundWaiting
+import io.aide.android.model.wokenTitle
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -358,6 +365,7 @@ fun SessionPage(
                     )
                 }
             }
+            if (s != null) BackgroundTip(backgroundWaiting(s))
             if (checklist != null) {
                 StageChecklistCard(checklist)
             }
@@ -469,6 +477,33 @@ fun SessionPage(
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
             }
         }
+    }
+}
+
+/** Under the header while the session waits on work its agent left running in the background (工单 #276). */
+@Composable
+internal fun BackgroundTip(tasks: List<String>) {
+    if (tasks.isEmpty()) return
+    Row(Modifier.fillMaxWidth().background(aide.accentSubtle).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(AideIcons.Clock, null, Modifier.padding(top = 2.dp).size(16.dp), tint = aide.blueOnSubtle)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+            Text(backgroundTipNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A turn the session began by itself as work its agent left in the background ended (工单 #276): a divider, and what ended. */
+@Composable
+private fun WokenLine(item: Item.Woken, pad: Modifier) {
+    Column(pad.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
+            Icon(AideIcons.Woken, null, Modifier.size(13.dp), tint = aide.blueOnSubtle)
+            Text(wokenTitle(item.turn), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).height(1.dp).background(aide.separator))
+        }
+        if (item.by.isNotEmpty()) Text(item.by, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
@@ -1173,6 +1208,14 @@ internal fun ItemView(
                     }
                 }
             }
+        }
+        is Item.Woken -> WokenLine(item, pad)
+        is Item.Stopped -> Column(
+            pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Md)).background(aide.orangeSubtle).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(backgroundStoppedTitle(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Warning)
+            Text(backgroundStoppedLine(item.info.tasks, item.info.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
         }
         is Item.Warmup -> {
             val w = item.info

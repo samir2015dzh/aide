@@ -43,6 +43,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.CompositionLocalProvider
 import io.aide.android.model.manyMachines
+import io.aide.android.model.backgroundChip
+import io.aide.android.model.backgroundWaiting
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -313,6 +316,7 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                 )
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(statusLine(s, world), sessionTone(s), Modifier.weight(1f, fill = false))
+                    BackgroundChip(s, Modifier.padding(start = 8.dp))
                     if (manyMachines(world.machines.size)) {
                         HSpace(8)
                         Text(world.machineName(s.machineId), style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -345,6 +349,21 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                 Box(Modifier.padding(top = 4.dp).width(3.dp).height(32.dp).background(aide.orange, CircleShape))
             }
         }
+    }
+}
+
+/** Between its turns, the work its agent left running in the background, as a chip after its state (工单 #276): 「后台 · 1」. */
+@Composable
+fun BackgroundChip(s: Session, modifier: Modifier = Modifier) {
+    val tasks = backgroundWaiting(s)
+    if (tasks.isEmpty()) return
+    Row(
+        modifier.clip(CircleShape).background(aide.accentSubtle).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(AideIcons.Clock, null, Modifier.size(12.dp), tint = aide.blueOnSubtle)
+        Text(backgroundChip(tasks.size), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1)
     }
 }
 
