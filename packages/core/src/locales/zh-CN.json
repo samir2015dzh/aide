@@ -325,5 +325,19 @@
     "runningWhat": "回合一直在跑，{{ago}}起没有人输入",
     "runningWhatPlain": "回合一直在跑，长时间没有人输入",
     "runningUsed_other": "无人值守期间已完成 {{count}} 轮 · {{tokens}} token"
+  },
+  "background": {
+    "chip": "后台 · {{count}}",
+    "state_other": "空闲 · 后台等待 {{count}} 项",
+    "and": "、",
+    "tip": "后台还在跑：{{tasks}}",
+    "tipNote": "跑完会话会自己接着做。这段时间进程保留，最长 2 小时。",
+    "woken": "后台任务结束，自动续跑 · 第 {{turn}} 轮",
+    "stopped": "后台任务随进程停止，不会再唤醒会话",
+    "reason": {
+      "idle": "空闲超过 2 小时，进程已收回。要继续就发一条消息。",
+      "released": "进程已停止。要继续就发一条消息。",
+      "exited": "进程已退出。要继续就发一条消息。"
+    }
   }
 }

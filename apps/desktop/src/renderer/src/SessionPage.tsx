@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AntigravitySessionStats, Session } from "@aide/proto/session";
 import { SessionStatus } from "@aide/proto/session";
-import { codingAgentShort, displayTitle, isFailed, modelTitle, openedNews, statusTitle } from "@aide/core";
+import {
+  backgroundState, backgroundTip, backgroundTipNote, backgroundWaiting, codingAgentShort, displayTitle, isFailed, modelTitle, openedNews, statusTitle,
+} from "@aide/core";
 import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
 import { PopMenu, StatusDot, useLeaving, type MenuEntry } from "./components";
@@ -99,7 +101,10 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const archived = s.status === SessionStatus.ARCHIVED;
   const agentModels = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent)?.models;
   const project = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId);
-  const stateWord = isFailed(s) && s.status !== SessionStatus.CRASHED ? tc("status.failed") : statusTitle(s.status);
+  // Waiting between turns on work its agent left running in the background (工单 #276): 「空闲 · 后台等待 1 项」.
+  const background = backgroundWaiting(s);
+  const stateWord =
+    isFailed(s) && s.status !== SessionStatus.CRASHED ? tc("status.failed") : background.length > 0 && s.status === SessionStatus.IDLE ? backgroundState(background.length) : statusTitle(s.status);
   const line = [stateWord, s.model ? modelTitle(s.model, agentModels) : "", s.projectId].filter(Boolean).join(" · ");
   return (
     <>
@@ -197,6 +202,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         {more && <PopMenu label={t("inspector.more")} items={moreItems} anchor={more.anchor} keyboard={more.keyboard} align="right" onClose={() => setMore(null)} />}
       </div>
       {(project?.path || archived) && <ContextStrip project={s.projectId} path={project?.path ?? ""} tag={archived ? tc("readOnly.tag") : undefined} />}
+      {background.length > 0 && <BackgroundTip tasks={background} />}
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
@@ -210,6 +216,19 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
     </>
+  );
+}
+
+/** Under the header while the session waits on work its agent left running in the background (工单 #276). */
+function BackgroundTip({ tasks }: { tasks: string[] }) {
+  return (
+    <div className="bgtip" role="note">
+      <Icon name="clock" />
+      <div className="bgtip-t">
+        <b>{backgroundTip(tasks)}</b>
+        <span>{backgroundTipNote()}</span>
+      </div>
+    </div>
   );
 }
 

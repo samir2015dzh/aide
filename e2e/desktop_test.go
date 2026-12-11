@@ -245,6 +245,8 @@ esac
 				f = workspaceWorld(t)
 			} else if name == "rollback" || name == "batch248" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too
 				f = rollbackWorld(t)
+			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
+				f = backgroundWorld(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
 				f = diffNotesWorld(t)
 			} else {
@@ -396,6 +398,14 @@ func rollbackWorld(t *testing.T) desktopFixture {
 		CLIEnv:   w.cliEnv,
 		owner:    w,
 	}
+}
+
+// backgroundWorld is an owner Mac running the scripted fake provider as
+// Claude Code, whose script leaves work running in the background between
+// turns (background <d> <w>): the spec starts its sessions as the app does.
+func backgroundWorld(t *testing.T) desktopFixture {
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
+	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
 }
 
 // diffNotesWorld is rollbackWorld (the scripted fake provider, the in-place

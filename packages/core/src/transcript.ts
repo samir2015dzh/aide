@@ -22,8 +22,11 @@ import { dateOf } from "./sessions";
 
 /** One row of the conversation. */
 export type TranscriptItem =
-  /** asker: who asked for the turn (a client id; "" from before messages). */
-  | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string }
+  /**
+   * asker: who asked for the turn (a client id; "" from before messages). woken: the session began it by itself, as
+   * work its agent left running in the background ended (工单 #276), wokenBy what ended, as the agent said it.
+   */
+  | { kind: "turn"; seq: bigint; turn: number; at: Date | undefined; asker: string; woken?: boolean; wokenBy?: string }
   /** from: who wrote it ("owner", an agent's client id, or "" when not known); fromName: an agent's name. */
   /** attachments: the files that went with it (工单 #143), its text the words alone, without the list the agent reads. */
   | { kind: "user"; seq: bigint; text: string; at: Date | undefined; from: string; fromName: string; attachments?: AttachmentInfo[]; forwarded?: ForwardedInfo }
@@ -50,7 +53,9 @@ export type TranscriptItem =
   /** Rescued session lineage summary (工单 #211). */
   | { kind: "rescued"; seq: bigint; rescued: SessionRescued; at: Date | undefined }
   /** Prompt cache keepalive warmup record (工单 #214). */
-  | { kind: "cacheWarmup"; seq: bigint; warmup: CacheWarmupEvent; at: Date | undefined };
+  | { kind: "cacheWarmup"; seq: bigint; warmup: CacheWarmupEvent; at: Date | undefined }
+  /** Work left running in the background stopped with its agent's process, and won't wake the session (工单 #276). */
+  | { kind: "backgroundStopped"; seq: bigint; tasks: string[]; reason: string };
 
 /** Extracts scoped read-only auto-allow trace info when decision === "allow" and reason carries auto-allow / session-allow (工单 #210). */
 export function autoAllowTrace(call: { decision?: string; reason?: string; kind?: string }): { scope: "once" | "session"; category: string } | undefined {
@@ -87,9 +92,11 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
     const at = dateOf(e.ts);
     const seq = e.seq;
     switch (e.kind.case) {
-      case "turnStarted":
-        items.push({ kind: "turn", seq, turn: e.kind.value.turn, at, asker: e.kind.value.asker });
+      case "turnStarted": {
+        const v = e.kind.value;
+        items.push({ kind: "turn", seq, turn: v.turn, at, asker: v.asker, ...(v.woken ? { woken: true, wokenBy: v.wokenBy } : {}) });
         break;
+      }
       case "userMessage":
         items.push({ kind: "user", seq, text: userWords(e.kind.value.text, e.kind.value.attachments.length), at, from: e.kind.value.from, fromName: e.kind.value.fromName, attachments: e.kind.value.attachments, forwarded: e.kind.value.forwarded });
         break;
@@ -143,6 +150,9 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
         break;
       case "cacheWarmup":
         items.push({ kind: "cacheWarmup", seq, warmup: e.kind.value, at });
+        break;
+      case "backgroundStopped":
+        items.push({ kind: "backgroundStopped", seq, tasks: e.kind.value.tasks, reason: e.kind.value.reason });
         break;
     }
   }
