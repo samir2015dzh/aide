@@ -50,7 +50,9 @@
 .md-table{overflow:visible;min-width:0;max-width:100%}
 .md-table-box{position:relative;width:fit-content;max-width:100%}
 .md-table-scroll{overflow:auto;max-height:520px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-card);box-shadow:var(--rim-top);overscroll-behavior-x:contain}
-.md table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;line-height:1.55;font-variant-numeric:tabular-nums}
+/* Columns share the width the conversation gives (工单 #271): long text wraps in its column instead of pushing the
+   last column out of sight; only columns that cannot fit even at their floor scroll, and the line under says so. */
+.md table{width:auto;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;line-height:1.55;font-variant-numeric:tabular-nums}
 .md :is(th,td){box-sizing:border-box;padding:9px 14px;min-width:96px;max-width:420px;border-bottom:1px solid var(--sep);border-right:1px solid var(--sep);vertical-align:top;overflow-wrap:anywhere}
 .md :is(th,td):last-child{border-right:0}
 .md th{position:sticky;top:0;background:var(--surface-table-head);color:var(--l1);z-index:1;font-weight:var(--font-weight-bold);border-bottom:1.5px solid var(--color-border);white-space:nowrap}
@@ -60,6 +62,7 @@
 .md td[align=right],.md td[style*="right"]{white-space:nowrap}
 /* A number's width is its own; only text that wraps needs a floor. */
 .md :is(th,td):is([align=right],[style*="right"]){min-width:64px}
+.md-table-more{margin-top:4px;color:var(--md-muted);font:12px/1.5 var(--font)}
 .md-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:5px 0;color:var(--md-muted);font:12px/1.5 var(--font)}
 .md-tools button,.md-table-return{font:inherit;color:var(--md-link);border:0;border-radius:var(--r-xs);background:none;padding:4px 7px;transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
 .md-tools button:hover{background:var(--fill)}
