@@ -159,7 +159,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         st.select(forked.sessionId, forked);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
       throw e;
     }
   };
@@ -1366,7 +1366,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
         st.select(to.sessionId, to);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setBusy(false);
     }
@@ -1385,7 +1385,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
         st.select(to.sessionId, to);
       }
     } catch (e) {
-      st.show(errorText(e));
+      st.fail(e);
     } finally {
       setBusy(false);
     }

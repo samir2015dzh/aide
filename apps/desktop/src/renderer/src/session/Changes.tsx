@@ -142,7 +142,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
         const text = data.text + r.diff;
         take({ ...data, text, files: parseDiff(text), truncated: r.truncated, next: r.nextOffset });
       },
-      (e) => mine === seq.current && st.show(errorText(e)),
+      (e) => mine === seq.current && st.fail(e),
     ).finally(() => mine === seq.current && setBusy(false));
   };
 

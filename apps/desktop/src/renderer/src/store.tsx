@@ -94,7 +94,8 @@ export type Sheet =
   /** The owner's chat commands (工单 #268); reload: the composer's chips, after a change. */
   | { kind: "chatCommands"; projectId: string; reload: () => void };
 
-export type Toast = { text: string; undo?: () => void; id: number };
+/** What an action said: done (its check), or failed ("error": a warning, not a check). */
+export type Toast = { text: string; undo?: () => void; id: number; tone?: "error" };
 
 /** The list by status, titles alone, until the owner picks a view (docs/her-team.md §16). */
 export const defaultView = () => sessionView({ metadata: false });
@@ -152,6 +153,8 @@ export type Store = Data &
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
     show: (text: string, undo?: () => void) => void;
+    /** Says that an action failed: why, as errorText words it, with a warning, never a check. */
+    fail: (e: unknown) => void;
   };
 
 const Ctx = createContext<Store | null>(null);
@@ -291,12 +294,14 @@ export function AideProvider({ children }: { children: ReactNode }) {
     setUI((u) => ({ ...u, ...patch }));
   }, []);
 
-  const show = useCallback((text: string, undo?: () => void) => {
+  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
     clearTimeout(toastTimer.current);
     const id = Date.now();
-    setUI((u) => ({ ...u, toast: { text, undo, id } }));
+    setUI((u) => ({ ...u, toast: { text, undo, id, tone } }));
     toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), 5200);
   }, []);
+  const show = useCallback((text: string, undo?: () => void) => toast(text, undo), [toast]);
+  const fail = useCallback((e: unknown) => toast(errorText(e), undefined, "error"), [toast]);
 
   const run = useCallback(
     async (action: () => Promise<unknown>, done?: string) => {
@@ -306,11 +311,11 @@ export function AideProvider({ children }: { children: ReactNode }) {
         await refresh();
         return true;
       } catch (e) {
-        show(errorText(e));
+        fail(e);
         return false;
       }
     },
-    [refresh, show],
+    [refresh, show, fail],
   );
 
   const select = useCallback(
@@ -341,8 +346,9 @@ export function AideProvider({ children }: { children: ReactNode }) {
       refresh,
       run,
       show,
+      fail,
     }),
-    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show],
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, fail],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
