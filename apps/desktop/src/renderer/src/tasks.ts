@@ -18,6 +18,7 @@ const STATE_QUEUED = 1,
   STATE_WAITING_INPUT = 3,
   STATE_WAITING_APPROVAL = 4,
   STATE_DONE_UNSEEN = 5,
+  STATE_DONE = 6,
   STATE_FAILED = 7;
 const LINK_STALLED = 2,
   LINK_CHECKING = 3,
@@ -59,6 +60,31 @@ export function rankOf(v: Pick<StateView, "state" | "link">): TaskRow["rank"] {
       return 2;
   }
   return 3;
+}
+
+/**
+ * The colour of a row's own state, as the session list's dot gives it (StatusDot): red failed, orange waits on
+ * you (or its machine isn't heard, or it went quiet: what is shown may not be so), blue at work, green done. Interrupted,
+ * archived and unknown are left in the secondary colour. Each row its own, not its group's: a failed task among
+ * those waiting is red, not orange.
+ */
+export function toneOf(v: Pick<StateView, "state" | "link">): "fail" | "warn" | "busy" | "done" | "" {
+  const link = v.link as number;
+  if (link === LINK_LOST || link === LINK_CHECKING || link === LINK_STALLED) return "warn";
+  switch (v.state as number) {
+    case STATE_FAILED:
+      return "fail";
+    case STATE_WAITING_INPUT:
+    case STATE_WAITING_APPROVAL:
+      return "warn";
+    case STATE_RUNNING:
+    case STATE_QUEUED:
+      return "busy";
+    case STATE_DONE_UNSEEN:
+    case STATE_DONE:
+      return "done";
+  }
+  return "";
 }
 
 export function doingOf(s: Session, v: Pick<StateView, "state">): TaskRow["doing"] {

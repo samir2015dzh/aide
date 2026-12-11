@@ -9,6 +9,9 @@
 .task-open .dsh-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
 /* The hairline between rows starts at the title, past the agent's mark. */
 .held-list > .task-row + .task-row::before { left: 38px; }
-.task-state { flex: none; font-size: 12px; white-space: nowrap; }
+.task-state { flex: none; font-size: 12px; white-space: nowrap; color: var(--l2); }
+/* Each row's own state (tasks.ts toneOf), in the session dot's colours: red failed, orange waits, blue at work, green done. */
+.task-state.fail { color: var(--red-t); font-weight: 600; }
 .task-state.warn { color: var(--orange-t); font-weight: 600; }
 .task-state.busy { color: var(--accent-t); font-weight: 600; }
+.task-state.done { color: var(--green); }

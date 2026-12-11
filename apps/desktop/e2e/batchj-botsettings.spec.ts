@@ -200,6 +200,25 @@ test("the overview is first in the sidebar; a task's state is the same on each o
     // Waiting / needs a look first.
     await expect(board.getByRole("region").first()).toHaveAccessibleName("等待 / 要看一眼");
     counts.push(await board.getByRole("listitem").count());
+    // Each row in its own state's colour, not its group's: a failed task among the waiting is red (the UI audit).
+    const tones = await board.locator(".task-state").evaluateAll((els) => {
+      const probe = document.createElement("i");
+      document.body.append(probe);
+      const of = (v: string) => ((probe.style.color = `var(${v})`), getComputedStyle(probe).color);
+      const want = (s: string) =>
+        /^失联|无新事件|机器未应答/.test(s) ? "--orange-t"
+        : s.startsWith("出错") ? "--red-t"
+        : s.startsWith("等你") ? "--orange-t"
+        : /^(运行中|排队中)/.test(s) ? "--accent-t"
+        : s.startsWith("已完成") ? "--green"
+        : "--l2";
+      const out = els.map((e) => ({ text: e.textContent!.trim(), want: want(e.textContent!.trim()), ok: getComputedStyle(e).color === of(want(e.textContent!.trim())) }));
+      probe.remove();
+      return out;
+    });
+    expect(tones.filter((x) => !x.ok)).toEqual([]);
+    // The world has failed tasks in the first group beside one waiting on you: red beside orange, not one colour for the group.
+    expect(tones.map((x) => x.want)).toEqual(expect.arrayContaining(["--orange-t", "--red-t", "--accent-t", "--green"]));
     if (name === "bot") await height("bot-page board", board);
     // No conversation with it yet, though its board has work: said once, at the top, and true (工单 #193).
     if (name === "Gemini CLI") {
