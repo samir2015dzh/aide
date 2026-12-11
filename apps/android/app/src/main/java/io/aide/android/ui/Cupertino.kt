@@ -345,6 +345,7 @@ fun IosField(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null, placeholder: String? = null,
     enabled: Boolean = true, singleLine: Boolean = true, password: Boolean = false, visualTransformation: VisualTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, supportingText: (@Composable () -> Unit)? = null,
+    minLines: Int = 1, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
 ) {
     val fieldShape = RoundedCornerShape(Radius.Md)
     val dark = isSystemInDarkTheme()
@@ -365,6 +366,7 @@ fun IosField(
         label?.let { Text(it, style = IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)) }
         BasicTextField(
             value, onValueChange, Modifier.fillMaxWidth().semantics { label?.let { contentDescription = it } }, enabled = enabled, singleLine = singleLine,
+            minLines = minLines, maxLines = maxLines,
             textStyle = IosType.Subheadline.copy(color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled),
             visualTransformation = visualTransformation ?: if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = keyboardOptions, interactionSource = interaction, cursorBrush = SolidColor(aide.accent),

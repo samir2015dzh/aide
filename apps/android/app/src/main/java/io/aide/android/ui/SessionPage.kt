@@ -282,7 +282,7 @@ fun SessionPage(
                                 HSpace(8)
                                 Text(statusLine(s, world), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 HSpace(8)
-                                TintedButton(onClick = { scope.launch { model.interrupt(s) } }, destructive = true) { Text(t("Interrupt", "中断")) }
+                                TintedButton(onClick = { scope.launch { model.interrupt(s) } }, destructive = true) { Text(t("Interrupt", "打断")) }
                             }
                         }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.

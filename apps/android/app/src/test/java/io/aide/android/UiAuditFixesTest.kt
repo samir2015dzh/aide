@@ -200,8 +200,9 @@ class UiAuditFixesTest {
         rule.onNodeWithText("laptop  1").assertIsDisplayed()
 
         // Scroll to m1's project block: heading includes total count and >3 projects folds to 2 + toggle.
-        scrollTo("项目（5）")
-        rule.onNodeWithText("项目（5）").assertIsDisplayed()
+        val projects = hasText("项目") and hasText("5") // its heading: the name and a count badge
+        rule.onAllNodes(hasScrollAction().and(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))).onFirst().performScrollToNode(projects)
+        rule.onNode(projects).assertIsDisplayed()
         rule.onNodeWithText("核心项目 1").assertIsDisplayed()
         rule.onNodeWithText("核心项目 2").assertIsDisplayed()
         assertEquals(0, count("核心项目 5"))
@@ -219,7 +220,7 @@ class UiAuditFixesTest {
         rule.waitForIdle()
         scrollTo("笔记本专属项目")
         rule.onNodeWithText("笔记本专属项目").assertIsDisplayed()
-        assertEquals(0, count("项目（5）"))
+        assertEquals(0, rule.onAllNodes(projects).fetchSemanticsNodes().size)
     }
 
     @Test fun navBarAvoidsTitleCrushOnNarrowPhone() {

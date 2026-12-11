@@ -442,12 +442,12 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
     val shown = if (!collapsible || expanded) projects else projects.take(2)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                t("Projects (${projects.size})", "项目（${projects.size}）"),
-                style = MaterialTheme.typography.labelLarge,
-                color = aide.faint,
-                modifier = Modifier.weight(1f),
-            )
+            // How many, as every section's heading gives it: a count badge after the name, not "（n）".
+            Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Projects", "项目"), style = MaterialTheme.typography.labelLarge, color = aide.faint)
+                HSpace(6)
+                CountBadge(projects.size)
+            }
             if (collapsible) {
                 PlainButton(
                     onClick = { expanded = !expanded },
