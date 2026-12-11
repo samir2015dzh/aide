@@ -26,7 +26,6 @@
   "online": "在线",
   "offline": "离线",
   "remove": "移除…",
-  "removeButton": "移除",
   "removeDeviceTitle": "登出设备「{{name}}」？",
   "removeMachineTitle": "移除机器「{{name}}」？",
   "removed": "已移除「{{name}}」",
@@ -390,5 +389,7 @@
     "importing": "导入中…",
     "imported": "已导入终端会话「{{title}}」",
     "openImported": "打开会话"
-  }
+  },
+  "removeDeviceButton": "登出设备",
+  "removeMachineButton": "移除机器"
 }

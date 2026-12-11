@@ -18,7 +18,7 @@ import { local } from "../api";
 import { formatCompactTokens, formatTokPerSec } from "../composerTelemetry";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
-import { MachineTag } from "../MachineTag";
+import { ContextStrip, ReadOnlyFoot, SessionHead } from "../SessionHead";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
@@ -52,6 +52,9 @@ export function useAgyLine(): (e: AntigravitySessionEntry, withTime: boolean) =>
       .join(" · ");
   };
 }
+
+/** The dot of an Antigravity conversation (统一稿 B): ended, grey; one whose format can't be read, red. */
+export const agyDot = (e: AntigravitySessionEntry) => (e.session!.source ? "ended" : "error");
 
 /** What was said in one Antigravity archive conversation, including tool calls, errors, and detailed stats (#207 / #208). */
 export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessionEntry; line: string; onBack?: () => void }) {
@@ -130,29 +133,24 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
 
   const shortMeta = [line, s.source === "transcript" ? t("agy.fromTranscript") : ""].filter(Boolean).join(" · ");
   const fullMeta = [shortMeta, s.cwd].filter(Boolean).join(" · ");
+  // 「状态 · 模型 · 项目」 (统一稿 B): an archive conversation has ended; one it can't read says so, in red.
+  const state = s.source ? t("dsh.ended") : t("agy.unreadable");
+  const headLine = [state, s.model ? modelTitle(s.model) : "", s.source ? t("agy.turns", { count: s.turns }) : "", baseName(s.cwd)].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="conv-head dsh-head">
-        {onBack && (
-          <>
-            <button type="button" className="link own-back" onClick={onBack}>
-              <Icon name="chevL" className="sm" />
-              {t("own.back")}
-            </button>
-            <span className="dsh-head-sep" aria-hidden="true" />
-          </>
-        )}
-        <i className="dsh-dot ended" aria-hidden="true" />
-        <h2 className="dsh-head-title" title={s.title || s.sessionId}>{s.title || s.sessionId}</h2>
-        <span className="dsh-head-meta" title={fullMeta}>{shortMeta}</span>
-        <MachineTag machineId={entry.machineId} />
-      </div>
+      <SessionHead
+        className="conv-head dsh-head"
+        agent="antigravity"
+        dot={<i className={`dsh-dot ${agyDot(entry)}`} role="img" aria-label={state} />}
+        title={s.title || s.sessionId}
+        line={headLine}
+        lineTitle={fullMeta}
+        machineId={entry.machineId}
+        back={onBack && { to: t("own.back"), onClick: onBack }}
+      />
+      <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
       <div className="dsh-scroll" ref={containerRef}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
-          <div className="own-meta-note agy-readonly">
-            <Icon name="info" className="sm" />
-            <span>{t("agy.readOnly")}</span>
-          </div>
           <RemoteControl entry={entry} />
           {stats && <AgySessionStatsPanel stats={stats} />}
           {!s.source ? (
@@ -253,6 +251,8 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
         </div>
         <ToBottomStick follow={follow} />
       </div>
+      {/* Read only (统一稿 B): why, in the message box's place; the whole of it on hover. */}
+      <ReadOnlyFoot text={t("readOnly.agy")} title={t("agy.readOnly")} />
     </>
   );
 }

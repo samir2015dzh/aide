@@ -13,7 +13,9 @@
     "hideChanges": "Back to the conversation",
     "stats": "Stats",
     "showStats": "View token, cache, compaction and per-turn statistics",
-    "hideStats": "Back to the conversation"
+    "hideStats": "Back to the conversation",
+    "changesN_one": "Changes ({{count}} file)",
+    "changesN_other": "Changes ({{count}} files)"
   },
   "chat": {
     "archived": "Archived: read-only. Its copy is released; the changes stay on the branch.",

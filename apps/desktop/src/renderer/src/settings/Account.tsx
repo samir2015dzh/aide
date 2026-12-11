@@ -32,7 +32,7 @@ export function Account({ ask }: { ask: (a: Ask) => void }) {
         kind: "confirm",
         title: t("removeDeviceTitle", { name: d.label }),
         message: t("account.removeDeviceMessage"),
-        button: t("removeButton"),
+        button: t("removeDeviceButton"),
         run: (eraseHer) => local.removeDevice({ keyId: d.keyId, eraseHer }),
         done: t("removed", { name: d.label }),
         herData: m && herDataLeft(m) ? { name: m.machineName, offline: !m.online } : undefined,
@@ -300,7 +300,7 @@ function AccountLogin() {
                 <button type="button" className="btn sm" disabled={busy} onClick={() => setForm(null)}>
                   {t("cancel")}
                 </button>
-                <button type="submit" className={`btn sm ${form.kind === "off" ? "danger" : "primary"}`} disabled={busy || !form.current || (form.kind === "change" && !form.account.trim())}>
+                <button type="submit" className={`btn sm primary ${form.kind === "off" ? "destructive" : ""}`} disabled={busy || !form.current || (form.kind === "change" && !form.account.trim())}>
                   {t(`account.login.${form.kind}Button`)}
                 </button>
               </span>

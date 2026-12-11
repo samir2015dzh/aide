@@ -26,7 +26,6 @@
   "online": "Online",
   "offline": "Offline",
   "remove": "Remove…",
-  "removeButton": "Remove",
   "removeDeviceTitle": "Sign Out the Device “{{name}}”?",
   "removeMachineTitle": "Remove the machine “{{name}}”?",
   "removed": "Removed “{{name}}”",
@@ -393,5 +392,7 @@
     "importing": "Importing…",
     "imported": "Imported CLI session “{{title}}”",
     "openImported": "Open session"
-  }
+  },
+  "removeDeviceButton": "Sign Out Device",
+  "removeMachineButton": "Remove Machine"
 }

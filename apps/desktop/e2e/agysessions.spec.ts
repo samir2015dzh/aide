@@ -30,7 +30,11 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   const opened = page.locator(".own-session");
   await expect(opened.locator(".dsh-msg.user").filter({ hasText: "登录按钮太小了" })).toBeVisible();
   await expect(opened.getByText("已经放大到 44px。")).toBeVisible();
-  await expect(opened).toContainText("没法在 Aide 里直接接着聊");
+  // Read only, as every read-only page says it (统一稿 B): 只读 in the context strip and the line at its foot, why on hover.
+  await expect(opened.locator(".ctx-strip")).toContainText("只读");
+  const foot = opened.getByRole("note").filter({ hasText: "只读：在电脑上的 Antigravity 里继续" });
+  await expect(foot).toHaveAttribute("title", /没法在 Aide 里直接接着聊/);
+  await expect(opened.locator(".shead-line")).toHaveText(/^已结束 · .*2 条消息 · site$/);
   await snap(page, "184-open");
 
   // 工单 #241: it opens at its end; read above, the way back shows, and one click takes it back down. A short window
@@ -79,13 +83,15 @@ test("the Antigravity app's conversations: listed by title, opened read only, th
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /写个周报/ }).click();
   await expect(opened.getByText("周报写好了。")).toBeVisible();
-  await expect(opened).toContainText("读自它的明文记录");
+  await expect(opened.locator(".shead-line")).toHaveAttribute("title", /读自它的明文记录/);
 
   await opened.getByRole("button", { name: "返回对话" }).click();
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /8c3f0c3e/ }).click();
   await expect(opened.locator(".dsh-msg.err")).toContainText("Aide 还读不了");
   await expect(opened.locator(".dsh-msg.user")).toHaveCount(0);
+  // Unreadable: red, in the one palette (统一稿 B), in the list and on the header's face.
+  await expect(opened.locator(".shead-face .dsh-dot.error")).toHaveCount(1);
   await snap(page, "184-unreadable");
   await app.close();
 });

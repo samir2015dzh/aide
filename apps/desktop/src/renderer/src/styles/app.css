@@ -112,6 +112,9 @@ button{font:inherit;color:inherit}
 .btn.soft-accent{background:var(--accent-bg);color:var(--accent-t);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-fluent-blue) 22%,transparent)}
 .btn.soft-accent:hover:not(:disabled){background:color-mix(in srgb,var(--color-fluent-blue) 16%,transparent);transform:translateY(-.5px)}
 .btn.danger{color:var(--red-t)}
+/* 删除确认的按钮（统一稿 A）：一律红底白字实心，字写清删的是什么。 */
+.btn.destructive{background:var(--color-danger-fill);color:var(--color-on-accent);box-shadow:none}
+.btn.destructive:hover:not(:disabled){background:var(--color-danger-hover)}
 .btn.lg{height:36px;padding:0 20px;font-size:14px;border-radius:var(--radius-control)}
 .btn.sm{height:28px;padding:0 12px;font-size:12.5px;border-radius:var(--radius-control)}
 .btn:disabled{background:var(--surface-hover);box-shadow:none;color:var(--color-text-disabled);opacity:1;pointer-events:none}
@@ -299,15 +302,10 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .side-foot[aria-expanded="true"] .chev{transform:none}
 .acct{position:relative;flex:none;border-top:1px solid var(--sep);padding-top:6px}
 /* Fluent 菜单与浮层（DESIGN-107 §15）：12 圆角、亚克力 85% + 30px 模糊、项高 36、8 圆角、左 3px 主蓝条 */
-.acct-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:10;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;transform-origin:50% 100%;animation:menuup var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+/* The account menu (统一稿 A): the app's one menu (.vmenu), opening upward from the sidebar's foot, as wide as it. */
+.vmenu.acct-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:10;min-width:0;transform-origin:50% 100%;animation:menuup var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 @keyframes menuup{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
-.acct-menu .mi{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:var(--size-row);padding:0 10px;border:0;border-radius:var(--radius-menu-item);background:none;text-align:left;outline:none;color:var(--l1)}
-.acct-menu .mi .ic{color:var(--l2)}
-.acct-menu{outline:none}
-.acct-menu .mi:focus,.acct-menu .mi:hover{background:var(--surface-hover);color:var(--l1)}
-.acct-menu .mi:focus::before,.acct-menu .mi:hover::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:var(--radius-pill);background:var(--color-fluent-blue)}
-.acct-menu .mi .kbd{margin-left:auto}
-.acct-menu .msep{height:1px;background:var(--sep);margin:5px 8px}
+.vmenu .mi .kbd{margin-left:auto}
 /* Menus are drawn over sheets (z-index 46): a pop-up button in a sheet opens its menu on top (工单 #189). */
 .vmenu{position:fixed;z-index:47;min-width:184px;background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:6px;outline:none;animation:fadein var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 .vmenu .mi{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:var(--size-row);padding:0 10px;border:0;border-radius:var(--radius-menu-item);background:none;text-align:left;outline:none;white-space:nowrap;color:var(--l1)}
@@ -338,6 +336,30 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .ctool{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px 0 22px}
 .ctitle{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .ctitle h2{margin:0;font-size:var(--fs-headline);font-weight:var(--font-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 顶栏与工具栏（统一稿 A）：右侧只放 32px 纯图标按钮，开着的面板按钮呈按下态，数量用右上角角标。 */
+:is(.ctool,.bot-head,.shead) .tb{height:32px;min-width:32px;position:relative}
+.tb-badge{position:absolute;top:1px;right:0;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:var(--radius-pill);background:var(--color-fluent-blue);color:var(--color-on-accent);font-size:10px;font-weight:700;line-height:15px;text-align:center;pointer-events:none}
+/* 会话页头（统一稿 B，SessionHead.tsx）：头像 26px 带状态角点，标题下一行「状态 · 模型 · 项目」，机器标签紧跟标题块。 */
+.shead{display:flex;align-items:center;gap:10px;min-width:0}
+.shead-face{position:relative;display:inline-flex;flex:none}
+.shead-face>:is(.sdot,.dsh-dot){position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;margin:0;outline:2px solid var(--surface-solid-white)}
+.shead-face>:is(.sdot.p,.sdot.a,.dsh-dot.lost){background:var(--surface-solid-white)}
+.shead-t{flex:0 1 auto;min-width:48px;display:flex;flex-direction:column;align-items:flex-start}
+.shead-t>.ctitle{flex:none;max-width:100%}
+.shead-t h2{line-height:20px;color:var(--l1)}
+.shead-line{max-width:100%;font-size:12px;line-height:16px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 头部下的上下文条：工作的文件夹，只读 / 接管中的标签。 */
+.ctx-strip{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 10px;border-radius:var(--radius-control);background:var(--fill);font-size:12px;color:var(--l2);flex:none;min-width:0}
+.ctool+.ctx-strip{margin:0 14px 8px 22px}
+.ctx-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l1)}
+.ctx-tag{flex:none;margin-left:auto;padding:1px 8px;border-radius:var(--radius-pill);font-size:11px;font-weight:600;background:var(--fill2);color:var(--l1)}
+.ctx-tag.accent{background:var(--accent-bg);color:var(--accent-t)}
+/* 只读页的底部一行：在输入框的位置说为什么只读、能去哪里接着做。 */
+.ro-foot{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;width:100%;max-width:var(--conversation-width);min-height:44px;margin:8px auto 0;padding:8px 12px;box-sizing:border-box;border-radius:var(--radius-card);background:var(--fill);font-size:12.5px;color:var(--l1);flex:none}
+.ro-foot>.ic{color:var(--l2)}
+/* 运行条（统一稿 B）：输入框正上方，状态和红色淡底的「打断」。 */
+.runbar{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 4px 4px 14px;border-radius:var(--radius-pill);background:var(--surface-flyout);box-shadow:inset 0 0 0 1px var(--sep);font-size:12.5px;color:var(--l2)}
+.runbar-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html.blurred .ctitle h2,html.blurred .set-top h1,html.blurred .update-title{color:var(--l2)}
 html.blurred :is(.nav-i.sel,.bot-row.sel,.srow.sel,.sesslist-row.cur,.conv-current-card)::before{background:var(--color-border-strong)}
 html.blurred .nav-i.sel .ic{color:var(--l2)}
@@ -407,6 +429,12 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .ctl-btn{height:32px;border:0;border-radius:var(--radius-control);padding:0 12px 0 10px;display:flex;align-items:center;gap:6px;background:var(--surface-hover);font-size:12.5px;font-weight:600;flex:none;transition:background-color var(--duration-fast) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
 .ctl-btn:hover{background:var(--surface-pressed)}
 .ctl-btn .ic{width:14px;height:14px}
+.ctl-btn.stop{background:var(--red-bg);color:var(--red-t);border-radius:var(--radius-pill)}
+.ctl-btn.stop:hover:not(:disabled){background:color-mix(in srgb,var(--red-bg) 75%,var(--red))}
+.ctl-btn.stop:disabled{opacity:.5}
+.ctl-btn.stop .kbd{color:inherit;font-weight:400;opacity:.8}
+.cbar.run{width:min(var(--conversation-width),calc(100% - 48px))}
+.cbar.run .ctl-btn.stop{margin-left:auto}
 .insp-col{position:absolute;top:var(--sp-3);right:var(--sp-3);z-index:4;width:252px;display:flex;flex-direction:column;gap:8px}
 .insp{display:flex;flex-direction:column;background:var(--surface-flyout);backdrop-filter:var(--material);-webkit-backdrop-filter:var(--material);border-radius:var(--radius-overlay);box-shadow:var(--shadow-pop);padding:12px 16px 10px}
 .dwrap.dock .cscroll{padding-right:288px}
@@ -432,6 +460,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .insp-pop .insp+.insp{border-top:1px solid var(--sep)}
 .ic.flip{transform:scaleX(-1)}
 .dwrap.dock .cbar{left:calc(50% - 144px);max-width:calc(100% - 336px)}
+.dwrap.dock .cbar.run{width:min(var(--conversation-width),calc(100% - 336px))}
 .dwrap.dock .cbar.q{width:min(620px,calc(100% - 336px))}
 .insp-h{margin:0 0 4px;font-size:var(--fs-text);font-weight:600;color:var(--l1)}
 .insp-facts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;font-size:var(--fs-text);color:var(--l1)}
@@ -843,5 +872,5 @@ html.own-scrollbars{scrollbar-color:var(--scrollbar-thumb) transparent}
 /* 高对比度（Windows 对比度主题）：box-shadow 被强制去掉，自带 box-shadow 焦点样式的控件改用系统高亮色 outline 兜底 */
 @media (forced-colors:active){
   :focus-visible{outline:2px solid Highlight;outline-offset:2px}
-  .field:focus,.srename:focus,.picker:focus-visible,.acct-menu .mi:focus-visible,.vmenu .mi:focus-visible,.composer-box:focus-within,.dsh-box:focus-within{outline:2px solid Highlight;outline-offset:1px}
+  .field:focus,.srename:focus,.picker:focus-visible,.vmenu .mi:focus-visible,.composer-box:focus-within,.dsh-box:focus-within{outline:2px solid Highlight;outline-offset:1px}
 }

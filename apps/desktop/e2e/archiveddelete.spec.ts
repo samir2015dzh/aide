@@ -72,7 +72,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   // Confirmed: gone from the list at once, and said so there; the open one stays.
   await gone.hover();
   await del.click();
-  await sheet.getByRole("button", { name: "删除", exact: true }).click();
+  await sheet.getByRole("button", { name: "删除任务", exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(flyout).toBeVisible();
   await expect(flyout.locator(".conv-note")).toHaveText(`已删除「${goneTitle}」`, { timeout: 30_000 });

@@ -135,7 +135,7 @@
     "add": "添加 Agent",
     "edit": "编辑",
     "remove": "移除…",
-    "removeConfirm": "移除",
+    "removeConfirm": "移除 Agent",
     "removeMessage": "它会从 {{machine}} 上移除，为它保存的密钥也一起删除。正在运行的任务会继续，但不会再用它开新任务。",
     "removed": "已移除「{{name}}」",
     "newTitle": "添加 Agent",

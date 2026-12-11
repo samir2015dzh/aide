@@ -128,7 +128,7 @@
     "deleteMessageNoBranch": "任务记录和对话会被永久删除，无法恢复。",
     "deleteRunning": "这一轮还在进行，会先被打断。",
     "deleteKept": "保留着的工作区里有不在分支上的改动，也会一起删掉。",
-    "deleteButton": "删除",
+    "deleteButton": "删除任务",
     "deleted": "已删除「{{title}}」"
   },
   "filter": {
@@ -276,7 +276,8 @@
     "continueSending": "正在接上…",
     "continueAddProject": "把这个文件夹加为项目，再接着聊",
     "continuedNote": "已经在 Aide 里接着聊了：这里是它完整的对话（Claude 里的这条记录），新的一来一回也在 Aide 的那个会话里。",
-    "continuedOpen": "打开 Aide 里的会话"
+    "continuedOpen": "打开 Aide 里的会话",
+    "continueOpen": "在 Aide 里接着做…"
   },
   "dsh": {
     "title": "DSH 会话",
@@ -318,7 +319,6 @@
     "sending": "正在发送…",
     "sent": "已发送。",
     "queued": "已排队：这一轮结束后 DSH 接着处理。",
-    "interrupt": "打断",
     "interrupted": "已打断这一轮。",
     "notRunningHere": "这一轮已经结束，不用再打断：DSH Desktop 里这个会话现在没有在运行的一轮。",
     "bridge": {
@@ -359,7 +359,9 @@
     "takeoverToSend": "开启接管后可向此会话发送消息",
     "toolArgs": "参数",
     "toolResult": "结果",
-    "toolFailed": "失败"
+    "toolFailed": "失败",
+    "runBar": "正在运行",
+    "runBarQueued": "正在运行 · 新消息排在这一轮之后"
   },
   "machineTag": {
     "here": "{{name}}（本机）",
@@ -457,8 +459,8 @@
       "title": "删除 {{name}}？",
       "offlineMessage": "{{name}} 现在没连着。删除会吊销它的授权，并清掉服务器上它的登记、通讯录名片和没取走的信，名册里不再有它。它以后要再用 Aide，得重新接入。它派出过的任务留在各台机器上，照常能看。",
       "onlineMessage": "{{name}} 现在连着。删除会先断开它、吊销它的授权，再清掉服务器上它的登记、通讯录名片和没取走的信：它将无法再连进来，要再用 Aide 得重新接入。它派出过的任务留在各台机器上，照常能看。",
-      "button": "删除",
-      "onlineButton": "断开并删除",
+      "button": "删除 Bot",
+      "onlineButton": "断开并删除 Bot",
       "done": "已删除 {{name}}",
       "localTitle": "从名册移除 {{name}}？",
       "localMessage": "{{name}} 是 {{machine}} 上检测到的编码 Agent。移除后它在这台机器上被隐藏，名册里不再显示；它的会话和这台机器上的程序都不受影响。想找回：在设备页这台机器下「已隐藏」那一行点「显示」。",
@@ -665,7 +667,10 @@
     "independentNote": "成员互不可见他人回答，全部完成或点击揭晓后再统一展示并汇总。",
     "emptyDesignated": "发一条消息唤醒默认发言人，或 @ 指定任意成员。",
     "emptyParallel": "发一条消息，所有在线成员将并行独立作答。",
-    "emptyIndependent": "提出评审问题，回答将先对同侪隐藏，待集齐或手动揭晓后汇总。"
+    "emptyIndependent": "提出评审问题，回答将先对同侪隐藏，待集齐或手动揭晓后汇总。",
+    "more": "更多",
+    "renameMenu": "重命名…",
+    "stopTable": "停止圆桌"
   },
   "errors": {
     "continue_in_place": "它直接在项目目录里工作，没有自己的工作区：不能迁移。",
@@ -881,7 +886,8 @@
     "partOthers": "{{count}} 条由其它 agent 派发",
     "delete": "删除",
     "deleted": "已删除「{{title}}」",
-    "deleteFailed": "没删掉「{{title}}」：{{why}}"
+    "deleteFailed": "没删掉「{{title}}」：{{why}}",
+    "deleteButton": "删除对话"
   },
   "link": {
     "reconnecting": "与这台电脑上 Aide 后台的连接中断，正在重连…"
@@ -1113,5 +1119,11 @@
       "offline": "离线待送",
       "blocked": "已被禁止"
     }
+  },
+  "readOnly": {
+    "tag": "只读",
+    "takenOver": "接管中",
+    "claude": "只读：在电脑上的 Claude 里继续",
+    "agy": "只读：在电脑上的 Antigravity 里继续"
   }
 }

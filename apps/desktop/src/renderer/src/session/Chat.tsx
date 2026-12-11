@@ -28,6 +28,7 @@ import { keys } from "../platform";
 import { archive, grantLabel, machineName, unarchive } from "../Sidebar";
 import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
+import { ReadOnlyFoot, StopButton } from "../SessionHead";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
 import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
@@ -238,13 +239,6 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         head={
           <>
             {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
-            {s.status === SessionStatus.ARCHIVED && s.continuedToSessionId === "" && (
-              <div className="anote">
-                <Icon name="archive" className="sm" />
-                {t(s.workspaceKept ? "chat.archivedKept" : "chat.archived")}
-                <button className="link" onClick={() => unarchive(st, s)}>{t("chat.unarchive")}</button>
-              </div>
-            )}
             {s.forkedFromSessionId !== "" && (
               <div className="anote lineage-note" data-testid="session-lineage">
                 <Icon name="branch" className="sm" />
@@ -290,7 +284,13 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         }
         control={live ? (onHeight, lift, jumpToEnd) => <ControlArea s={s} grant={grant} events={events} onHeight={onHeight} lift={lift} jumpToEnd={jumpToEnd} /> : undefined}
         mergeJump={live && !pendingQuestion(s)}
-        dock={writing ? (onHeight) => <MessageBox s={s} events={events} draft={draft} onHeight={onHeight} /> : undefined}
+        dock={
+          writing
+            ? (onHeight) => <MessageBox s={s} events={events} draft={draft} onHeight={onHeight} />
+            : s.status === SessionStatus.ARCHIVED && s.continuedToSessionId === ""
+              ? (onHeight) => <ArchivedFoot s={s} onHeight={onHeight} />
+              : undefined
+        }
       />
       </PicturesContext.Provider>
     </ContentScope>
@@ -1466,6 +1466,33 @@ export function FailLine({ id, sessionId = "", turn, failure, title, message }: 
   );
 }
 
+/**
+ * An archived session's last line (统一稿 B), in the message box's place: read only, as the other read-only pages say
+ * it, and the way to go on with it (unarchive). Moved to another machine (工单 #250), the note over the conversation says so.
+ */
+function ArchivedFoot({ s, onHeight }: { s: Session; onHeight: (h: number) => void }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => onHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      onHeight(0);
+    };
+  }, [onHeight]);
+  return (
+    <div className="mbox" ref={ref}>
+      <ReadOnlyFoot text={t(s.workspaceKept ? "chat.archivedKept" : "chat.archived")}>
+        <button className="link" onClick={() => unarchive(st, s)}>{t("chat.unarchive")}</button>
+      </ReadOnlyFoot>
+    </div>
+  );
+}
+
 /** The bottom of a live turn: a pending question above, what runs now, merged jump-to-bottom, and Interrupt below. */
 function ControlArea({
   s,
@@ -1495,12 +1522,8 @@ function ControlArea({
           <ToBottomButton on live inDock unread={jumpToEnd!.unread} onClick={jumpToEnd!.toEnd} />
         </>
       )}
-      <span className="ctl-sep" />
-      <button className="ctl-btn" title={t("control.interruptTitle", { keys: keys("CmdOrCtrl+.") })} onClick={() => interrupt(st, s)}>
-        <Icon name="stop" />
-        {t("control.interrupt")}
-        <span className="kbd">{keys("CmdOrCtrl+.")}</span>
-      </button>
+      {/* 运行条（统一稿 B）：红色淡底的「打断」，快捷键照旧。 */}
+      <StopButton onClick={() => interrupt(st, s)} label={t("control.interrupt")} keys={keys("CmdOrCtrl+.")} title={t("control.interruptTitle", { keys: keys("CmdOrCtrl+.") })} />
     </ControlBar>
   );
 }
@@ -1523,7 +1546,7 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
     };
   }, [onHeight]);
   return (
-    <div className={`cbar ${panel ? "q" : ""}`} role="region" aria-label={t("control.label")} ref={ref} style={lift ? { bottom: lift + 8 } : undefined}>
+    <div className={`cbar ${panel ? "q" : "run"}`} role="region" aria-label={t("control.label")} ref={ref} style={lift ? { bottom: lift + 8 } : undefined}>
       {panel}
       <div className="cbar-row">{children}</div>
     </div>

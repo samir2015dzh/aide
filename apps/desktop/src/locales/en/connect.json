@@ -136,7 +136,7 @@
     "add": "Add an Agent",
     "edit": "Edit",
     "remove": "Remove…",
-    "removeConfirm": "Remove",
+    "removeConfirm": "Remove Agent",
     "removeMessage": "It is taken off {{machine}}, with the keys saved for it. A task of it that is running goes on; no new task starts with it.",
     "removed": "“{{name}}” removed",
     "newTitle": "Add an Agent",

@@ -64,6 +64,8 @@ export function SettingsWindow() {
   // An item within an item ("<machine>/<agent>") goes back to the one it is in;
   // a machine only's page is its machine already.
   const up = item.includes("/") && !only ? item.slice(0, item.lastIndexOf("/")) : "";
+  // The way back says where it goes (统一稿 A): "返回 <the page or machine it is in>".
+  const backTo = t("back", { page: up ? (st.machines.find((m) => m.machineId === up)?.machineName ?? label) : label });
   // Grants running out within a week, said once beside Access.
   const soon = st.clients.filter((c) => {
     const d = dateOf(c.expiresAt);
@@ -114,7 +116,7 @@ export function SettingsWindow() {
       <main className="set-main" aria-label={label}>
         <div className="set-top drag">
           {item && (
-            <button className="set-back" aria-label={t("back", { page: up ? (st.machines.find((m) => m.machineId === up)?.machineName ?? label) : label })} onClick={() => setItem(up)}>
+            <button className="set-back" title={backTo} aria-label={backTo} onClick={() => setItem(up)}>
               <Icon name="chevR" />
             </button>
           )}

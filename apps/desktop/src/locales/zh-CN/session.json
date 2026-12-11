@@ -13,7 +13,8 @@
     "hideChanges": "回到对话",
     "stats": "会话细账",
     "showStats": "查看上下文占比、缓存命中、压缩与逐轮细账",
-    "hideStats": "回到对话"
+    "hideStats": "回到对话",
+    "changesN_other": "改动（{{count}} 个文件）"
   },
   "chat": {
     "archived": "已归档：只读，副本已释放，改动还在分支上。",

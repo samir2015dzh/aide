@@ -109,7 +109,7 @@ test("another ACP agent: a wrong command says why; saved, it is listed, tested a
   expect(saved.agents?.[0].env).toEqual([{ name: "FAKE_ACP_STATE", value: expect.any(String) }, { name: "MY_API_KEY", secret: true }]);
 
   await row.getByRole("button", { name: "移除…" }).click();
-  await row.getByRole("button", { name: "移除", exact: true }).click();
+  await row.getByRole("button", { name: "移除 Agent", exact: true }).click();
   await expect(main.getByText("还没有。")).toBeVisible();
   await app.close();
 });

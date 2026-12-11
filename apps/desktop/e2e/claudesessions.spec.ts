@@ -23,7 +23,17 @@ test("the Claude app's sessions: listed by title with their repository, opened r
   // No takeover; but the owner can go on with it in Aide (工单 #181).
   const opened = page.locator(".own-session");
   await expect(opened.getByRole("switch")).toHaveCount(0);
+  // Read only, as every read-only page says it (统一稿 B): 只读 in the context strip, the line at its foot, with the
+  // way to go on in Aide in it; the header: its face with the state's dot, 「状态 · 模型 · 项目」 under the title.
+  await expect(opened.locator(".ctx-strip")).toContainText("只读");
+  await expect(opened.locator(".shead-line")).toHaveText(/^已完成 · .*octo\/site$/);
+  await expect(opened.locator(".shead-face .dsh-dot.idle")).toHaveCount(1);
+  const foot = opened.getByRole("note").filter({ hasText: "只读：在电脑上的 Claude 里继续" });
+  await expect(foot).toBeVisible();
+  await expect(opened.getByRole("region", { name: "在 Aide 里接着聊" })).toHaveCount(0);
+  await foot.getByRole("button", { name: "在 Aide 里接着做…" }).click();
   const goOn = opened.getByRole("region", { name: "在 Aide 里接着聊" });
+  await expect(goOn.getByRole("textbox")).toBeFocused();
   await expect(goOn).toContainText("在它原来的文件夹");
   await snap(page, "claude-sessions");
   // Back on its page: the conversations again, its own sessions under them.
@@ -42,6 +52,7 @@ test("an app's Claude session goes on in Aide: its folder added as a project, th
   const bot = page.getByRole("region", { name: /^Claude Code/ });
   await bot.getByRole("button", { name: /全部对话/ }).click();
   await bot.getByRole("region", { name: "它自己的会话" }).getByRole("button", { name: /改首页/ }).click({ timeout: 30_000 });
+  await page.locator(".own-session").getByRole("button", { name: "在 Aide 里接着做…" }).click();
   const goOn = page.locator(".own-session").getByRole("region", { name: "在 Aide 里接着聊" });
   await goOn.getByRole("textbox").fill("再把副标题也改了");
   await goOn.getByRole("button", { name: "接着聊" }).click();

@@ -301,7 +301,7 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
   await expect(page.locator(".ctitle h2")).toHaveText(titles.bigIdle);
 
   // 会话页顶栏应承载 agent 上下文，且在 Windows 模式下右侧按钮贴齐右缘（不留 146px 死空间）
-  await expect(page.locator(".ctool .ctool-meta")).toBeVisible();
+  await expect(page.locator(".ctool .shead-line")).toBeVisible();
   const ctoolRightGap = await page.evaluate(() => {
     const prev = document.documentElement.getAttribute("data-platform");
     document.documentElement.setAttribute("data-platform", "win");

@@ -130,7 +130,7 @@
     "deleteMessageNoBranch": "Its record and conversation will be permanently deleted.",
     "deleteRunning": "The current turn will be interrupted first.",
     "deleteKept": "Its kept worktree holds changes that are not on the branch; they will be deleted too.",
-    "deleteButton": "Delete",
+    "deleteButton": "Delete Session",
     "deleted": "Deleted “{{title}}”"
   },
   "filter": {
@@ -284,7 +284,8 @@
     "continueSending": "Picking it up…",
     "continueAddProject": "Add This Folder as a Project, Then Go On",
     "continuedNote": "Already going on in Aide: this is its whole conversation (this record in Claude); what follows is in that session of Aide’s too.",
-    "continuedOpen": "Open the Session in Aide"
+    "continuedOpen": "Open the Session in Aide",
+    "continueOpen": "Go On in Aide…"
   },
   "dsh": {
     "title": "DSH sessions",
@@ -327,7 +328,6 @@
     "sending": "Sending…",
     "sent": "Sent.",
     "queued": "Queued: DSH takes it up when this turn ends.",
-    "interrupt": "Stop",
     "interrupted": "Stopped this turn.",
     "notRunningHere": "This turn has already ended, so there is nothing to stop: no turn of this session runs in DSH Desktop now.",
     "bridge": {
@@ -369,7 +369,9 @@
     "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",
     "toolResult": "Result",
-    "toolFailed": "failed"
+    "toolFailed": "failed",
+    "runBar": "Running",
+    "runBarQueued": "Running · new messages wait for this turn"
   },
   "machineTag": {
     "here": "{{name}} (this computer)",
@@ -467,8 +469,8 @@
       "title": "Delete {{name}}?",
       "offlineMessage": "{{name}} isn't connected now. Deleting it revokes its access and clears what the server keeps of it — its record, its contact card and any message it didn't pick up — so it leaves the roster. To use Aide again it has to be connected anew. The work it handed out stays on your machines, as it is.",
       "onlineMessage": "{{name}} is connected now. Deleting it disconnects it first and revokes its access, then clears what the server keeps of it — its record, its contact card and any message it didn't pick up: it can't connect again unless it is connected anew. The work it handed out stays on your machines, as it is.",
-      "button": "Delete",
-      "onlineButton": "Disconnect and delete",
+      "button": "Delete Bot",
+      "onlineButton": "Disconnect and Delete Bot",
       "done": "Deleted {{name}}",
       "localTitle": "Remove {{name}} from the roster?",
       "localMessage": "{{name}} is a coding agent found on {{machine}}. Removed, it is hidden on that machine and leaves the roster; its sessions and the program itself are untouched. To bring it back: on the devices page, in that machine's “hidden” line, choose Show.",
@@ -682,7 +684,10 @@
     "independentNote": "Members answer independently without seeing peer answers until revealed.",
     "emptyDesignated": "Send a message to wake the designated speaker, or @mention anyone.",
     "emptyParallel": "Send a message and every online member will answer in parallel.",
-    "emptyIndependent": "Send a question; replies stay hidden from peers until all answer or you reveal."
+    "emptyIndependent": "Send a question; replies stay hidden from peers until all answer or you reveal.",
+    "more": "More",
+    "renameMenu": "Rename…",
+    "stopTable": "Stop the Round Table"
   },
   "errors": {
     "continue_in_place": "It works right in its project’s folder, with no worktree of its own: it can’t move.",
@@ -899,7 +904,8 @@
     "partOthers": "{{count}} handed over",
     "delete": "Delete",
     "deleted": "Deleted “{{title}}”",
-    "deleteFailed": "Couldn’t delete “{{title}}”: {{why}}"
+    "deleteFailed": "Couldn’t delete “{{title}}”: {{why}}",
+    "deleteButton": "Delete Conversation"
   },
   "link": {
     "reconnecting": "The link to Aide on this computer broke: reconnecting…"
@@ -1140,5 +1146,11 @@
       "offline": "Offline",
       "blocked": "Blocked"
     }
+  },
+  "readOnly": {
+    "tag": "Read only",
+    "takenOver": "Taken over",
+    "claude": "Read only: go on in Claude on the computer",
+    "agy": "Read only: go on in Antigravity on the computer"
   }
 }
