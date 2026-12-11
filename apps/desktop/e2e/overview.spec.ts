@@ -64,6 +64,8 @@ test("进行中 is a card per running session: status, time worked, who started 
   const n = (await needs.locator(".sec-h .n").innerText()).trim();
   expect(Number(n)).toBeGreaterThanOrEqual(3);
   await expect(page.locator(".ov-tile.need b")).toHaveText(n);
+  // The tiles say what the sections say (所有者 2026-12-11): 需要你处理, 进行中.
+  await expect(page.getByRole("group", { name: "一览" }).getByRole("button")).toContainText([/需要你处理$/, /已完成$/, /进行中$/]);
   await expect(page.getByRole("navigation", { name: "导航" }).getByRole("button", { name: /^概览/ }).locator(".nav-count")).toHaveText(n);
   await snap(page, "overview");
   await cards.first().click();

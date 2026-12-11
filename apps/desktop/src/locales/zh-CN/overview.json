@@ -126,7 +126,7 @@
   },
   "tiles": {
     "label": "一览",
-    "needYou": "需要你",
+    "needYou": "需要你处理",
     "done": "已完成",
     "running": "进行中",
     "machines": "机器在线",

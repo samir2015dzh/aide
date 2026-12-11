@@ -38,7 +38,7 @@
     "claude": "Claude 会话",
     "label": "边栏",
     "search": "搜索",
-    "attention_other": "{{count}} 项需要处理",
+    "attention_other": "{{count}} 项需要你处理",
     "sessions": "任务",
     "noneNow": "暂时没有",
     "emptyTitle": "还没有任务",
@@ -170,7 +170,7 @@
     "open": "↩ 打开"
   },
   "tray": {
-    "attention": "需要处理",
+    "attention": "需要你处理",
     "running": "进行中",
     "update": "重新启动以更新到 {{version}}",
     "open": "打开 Aide",

@@ -63,7 +63,7 @@
     "turnDone": "Agent 回复了",
     "menuBar": "菜单栏",
     "menuBar_win": "通知区域",
-    "menuBadge": "有事需要处理时，图标上显示圆点"
+    "menuBadge": "有事需要你处理时，图标上显示圆点"
   },
   "about": {
     "title": "关于 Aide",

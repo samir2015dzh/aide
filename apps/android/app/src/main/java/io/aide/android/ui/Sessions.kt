@@ -135,7 +135,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
-                        t("Need you", "等你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
+                        t("Need you", "需要你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
                         tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
                         onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
                     )
@@ -223,9 +223,9 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
             // Doorbells first (工单 #228, #229): one to approve, one that doesn't get through.
             if (doorbells.count > 0 && picked == null) item(key = "doorbells") { DoorbellAlerts(model) }
             if (sessions.isEmpty() && (doorbells.count == 0 || picked != null)) {
-                item { Text(t("Nothing waits for you.", "没有等你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(t("Nothing waits for you.", "没有需要你处理的事。"), Modifier.padding(top = 16.dp, start = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else if (sessions.isNotEmpty()) {
-                section(t("Tasks waiting for you", "等你处理的任务"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
+                section(t("Tasks waiting for you", "需要你处理"), sessions, world, open, Tone.Warn, model::archiveFromList, quick)
             }
         }
         }
