@@ -348,6 +348,66 @@ service LocalService {
   rpc GetBotDirections(GetBotDirectionsRequest) returns (GetBotDirectionsResponse);
   rpc SetBotDirections(SetBotDirectionsRequest) returns (SetBotDirectionsResponse);
 
+  // Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+  // because the contract only grows (buf breaking); aided answers Unimplemented.
+  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse) {
+    option deprecated = true;
+  }
+  rpc GetWorkflow(GetWorkflowRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc SaveWorkflow(SaveWorkflowRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc DeleteWorkflow(DeleteWorkflowRequest) returns (DeleteWorkflowResponse) {
+    option deprecated = true;
+  }
+  rpc StartWorkflowRun(StartWorkflowRunRequest) returns (WorkflowRun) {
+    option deprecated = true;
+  }
+  rpc StopWorkflowRun(StopWorkflowRunRequest) returns (WorkflowRun) {
+    option deprecated = true;
+  }
+  rpc ListWorkflowRuns(ListWorkflowRunsRequest) returns (ListWorkflowRunsResponse) {
+    option deprecated = true;
+  }
+  rpc SetWorkflowWatch(SetWorkflowWatchRequest) returns (Workflow) {
+    option deprecated = true;
+  }
+  rpc CheckWorkflowPermissions(CheckWorkflowPermissionsRequest) returns (CheckWorkflowPermissionsResponse) {
+    option deprecated = true;
+  }
+  rpc AssistWorkflowEdit(AssistWorkflowEditRequest) returns (AssistWorkflowEditResponse) {
+    option deprecated = true;
+  }
+
+  // Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+  // because the contract only grows (buf breaking); aided answers Unimplemented.
+  rpc GetChancellor(GetChancellorRequest) returns (GetChancellorResponse) {
+    option deprecated = true;
+  }
+  rpc SaveChancellorConfig(SaveChancellorConfigRequest) returns (ChancellorConfig) {
+    option deprecated = true;
+  }
+  rpc StartChancellorGoal(StartChancellorGoalRequest) returns (StartChancellorGoalResponse) {
+    option deprecated = true;
+  }
+  rpc ListChancellorTickets(ListChancellorTicketsRequest) returns (ListChancellorTicketsResponse) {
+    option deprecated = true;
+  }
+  rpc CreateChancellorTicket(CreateChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc ApproveChancellorTicket(ApproveChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc UpdateChancellorTicket(UpdateChancellorTicketRequest) returns (ChancellorTicket) {
+    option deprecated = true;
+  }
+  rpc InjectChancellorContext(InjectChancellorContextRequest) returns (ChancellorGoal) {
+    option deprecated = true;
+  }
+
   // Cross-machine session message + attachment forwarding (工单 #263).
   rpc ForwardSessionMessage(ForwardSessionMessageRequest) returns (ForwardSessionMessageResponse);
 
@@ -2015,6 +2075,332 @@ message SetBotDirectionsRequest {
 message SetBotDirectionsResponse {
   repeated aide.identity.v1.BotDirection disabled = 1;
   google.protobuf.Timestamp updated_at = 2;
+}
+
+// Team work visual workflow canvas (工单 #260 Phase 1 & Phase 2).
+enum WorkflowEdgeKind {
+  WORKFLOW_EDGE_KIND_UNSPECIFIED = 0;
+  WORKFLOW_EDGE_KIND_HANDOFF = 1;
+  WORKFLOW_EDGE_KIND_BROADCAST = 2;
+  WORKFLOW_EDGE_KIND_MERGE = 3;
+  WORKFLOW_EDGE_KIND_REVIEW_LOOP = 4;
+}
+
+enum WorkflowMergePolicy {
+  WORKFLOW_MERGE_POLICY_UNSPECIFIED = 0;
+  WORKFLOW_MERGE_POLICY_ALL = 1;
+  WORKFLOW_MERGE_POLICY_ANY = 2;
+}
+
+enum WorkflowTriggerMode {
+  WORKFLOW_TRIGGER_MODE_UNSPECIFIED = 0;
+  WORKFLOW_TRIGGER_MODE_MANUAL = 1;
+  WORKFLOW_TRIGGER_MODE_WATCH = 2;
+}
+
+enum WorkflowRunState {
+  WORKFLOW_RUN_STATE_UNSPECIFIED = 0;
+  WORKFLOW_RUN_STATE_IDLE = 1;
+  WORKFLOW_RUN_STATE_RUNNING = 2;
+  WORKFLOW_RUN_STATE_DONE = 3;
+  WORKFLOW_RUN_STATE_FAILED = 4;
+  WORKFLOW_RUN_STATE_STOPPED = 5;
+}
+
+enum WorkflowNodeState {
+  WORKFLOW_NODE_STATE_UNSPECIFIED = 0;
+  WORKFLOW_NODE_STATE_IDLE = 1;
+  WORKFLOW_NODE_STATE_WAITING = 2;
+  WORKFLOW_NODE_STATE_RUNNING = 3;
+  WORKFLOW_NODE_STATE_DONE = 4;
+  WORKFLOW_NODE_STATE_FAILED = 5;
+  WORKFLOW_NODE_STATE_DISCONNECTED = 6;
+  WORKFLOW_NODE_STATE_BLOCKED = 7;
+}
+
+message WorkflowNode {
+  string node_id = 1;
+  string label = 2;
+  // Optional role template ("captain", "developer", "reviewer").
+  string role_template = 3;
+  string machine_id = 4;
+  string bot_key = 5;
+  string agent = 6;
+  string model = 7;
+  string project_id = 8;
+  // When set, reuses this existing session's context; empty creates a fresh session on run.
+  string session_id = 9;
+  // Optional saved agent recipe id (工单 #267).
+  string saved_agent_id = 10;
+  string prompt_prefix = 11;
+  double x = 12;
+  double y = 13;
+}
+
+message WorkflowEdge {
+  string edge_id = 1;
+  string from_node_id = 2;
+  string to_node_id = 3;
+  WorkflowEdgeKind kind = 4;
+  WorkflowMergePolicy merge_policy = 5;
+  string handoff_prompt = 6;
+  uint32 max_iterations = 7;
+  WorkflowTriggerMode trigger_mode = 8;
+  string pass_keyword = 9;
+}
+
+message Workflow {
+  string workflow_id = 1;
+  string name = 2;
+  string description = 3;
+  repeated WorkflowNode nodes = 4;
+  repeated WorkflowEdge edges = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  string last_run_id = 8;
+  bool watch_active = 9;
+}
+
+message WorkflowNodeRun {
+  string node_id = 1;
+  string session_id = 2;
+  string machine_id = 3;
+  WorkflowNodeState state = 4;
+  uint32 iteration = 5;
+  string output_excerpt = 6;
+  string error = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp ended_at = 9;
+}
+
+message WorkflowEdgeRun {
+  string edge_id = 1;
+  uint32 triggered_count = 2;
+  // "idle" | "active" | "done" | "blocked" | "failed".
+  string state = 3;
+  bool missing_permission = 4;
+  string from_bot_key = 5;
+  string to_bot_key = 6;
+  google.protobuf.Timestamp last_triggered_at = 7;
+  string error = 8;
+}
+
+message WorkflowRun {
+  string run_id = 1;
+  string workflow_id = 2;
+  string brief = 3;
+  WorkflowRunState state = 4;
+  repeated WorkflowNodeRun nodes = 5;
+  repeated WorkflowEdgeRun edges = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp ended_at = 8;
+  string error = 9;
+}
+
+message ListWorkflowsRequest {}
+
+message ListWorkflowsResponse {
+  repeated Workflow workflows = 1;
+}
+
+message GetWorkflowRequest {
+  string workflow_id = 1;
+}
+
+message SaveWorkflowRequest {
+  Workflow workflow = 1;
+}
+
+message DeleteWorkflowRequest {
+  string workflow_id = 1;
+}
+
+message DeleteWorkflowResponse {}
+
+message StartWorkflowRunRequest {
+  string workflow_id = 1;
+  string brief = 2;
+}
+
+message StopWorkflowRunRequest {
+  string run_id = 1;
+}
+
+message ListWorkflowRunsRequest {
+  string workflow_id = 1;
+  uint32 limit = 2;
+}
+
+message ListWorkflowRunsResponse {
+  repeated WorkflowRun runs = 1;
+}
+
+message SetWorkflowWatchRequest {
+  string workflow_id = 1;
+  bool active = 2;
+}
+
+message WorkflowPermissionIssue {
+  string edge_id = 1;
+  string from_node_id = 2;
+  string to_node_id = 3;
+  string from_bot_key = 4;
+  string to_bot_key = 5;
+}
+
+message CheckWorkflowPermissionsRequest {
+  string workflow_id = 1;
+  Workflow workflow = 2;
+}
+
+message CheckWorkflowPermissionsResponse {
+  repeated WorkflowPermissionIssue missing = 1;
+}
+
+message AssistWorkflowEditRequest {
+  string workflow_id = 1;
+  Workflow current = 2;
+  string instruction = 3;
+  string machine_id = 4;
+  string agent = 5;
+  string project_id = 6;
+}
+
+message AssistWorkflowEditResponse {
+  Workflow proposed = 1;
+  string explanation = 2;
+}
+
+// Superagent / Chancellor ticket system (工单 #261).
+enum ChancellorMode {
+  CHANCELLOR_MODE_UNSPECIFIED = 0;
+  // Owner approves each ticket plan before dispatch.
+  CHANCELLOR_MODE_ASK = 1;
+  // Coordinator dispatches tickets automatically within concurrency & engine whitelist limits.
+  CHANCELLOR_MODE_AUTO = 2;
+}
+
+enum TicketState {
+  TICKET_STATE_UNSPECIFIED = 0;
+  TICKET_STATE_QUEUED = 1;
+  TICKET_STATE_RUNNING = 2;
+  TICKET_STATE_WAITING = 3;
+  TICKET_STATE_PENDING_REVIEW = 4;
+  TICKET_STATE_DONE = 5;
+  TICKET_STATE_CANCELLED = 6;
+}
+
+message RoleTemplate {
+  string role = 1;
+  string label = 2;
+  string agent = 3;
+  string model = 4;
+  string prompt_hint = 5;
+}
+
+message ChancellorConfig {
+  string coordinator_bot_key = 1;
+  string coordinator_machine_id = 2;
+  string coordinator_agent = 3;
+  string coordinator_project_id = 4;
+  string coordinator_saved_agent_id = 5;
+  ChancellorMode mode = 6;
+  repeated string allowed_engines = 7;
+  uint32 max_concurrent = 8;
+  repeated RoleTemplate role_templates = 9;
+}
+
+message ChancellorGoal {
+  string goal_id = 1;
+  string title = 2;
+  string brief = 3;
+  string coordinator_session_id = 4;
+  string state = 5;
+  repeated string extra_context = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message ChancellorTicket {
+  string ticket_id = 1;
+  string goal_id = 2;
+  string title = 3;
+  string description = 4;
+  TicketState state = 5;
+  bool approved = 6;
+  string assignee_bot_key = 7;
+  string assignee_machine_id = 8;
+  string assignee_agent = 9;
+  string assignee_project_id = 10;
+  string assignee_saved_agent_id = 11;
+  string worker_session_id = 12;
+  repeated string depends_on = 13;
+  string result_summary = 14;
+  string wait_reason = 15;
+  string error = 16;
+  bool paused = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Timestamp updated_at = 19;
+}
+
+message GetChancellorRequest {}
+
+message GetChancellorResponse {
+  ChancellorConfig config = 1;
+  repeated ChancellorGoal goals = 2;
+  repeated ChancellorTicket tickets = 3;
+}
+
+message SaveChancellorConfigRequest {
+  ChancellorConfig config = 1;
+}
+
+message StartChancellorGoalRequest {
+  string title = 1;
+  string brief = 2;
+  // Optional pre-seeded tickets or empty to let coordinator plan/split.
+  repeated CreateChancellorTicketRequest initial_tickets = 3;
+}
+
+message StartChancellorGoalResponse {
+  ChancellorGoal goal = 1;
+  repeated ChancellorTicket tickets = 2;
+}
+
+message ListChancellorTicketsRequest {
+  string goal_id = 1;
+}
+
+message ListChancellorTicketsResponse {
+  repeated ChancellorTicket tickets = 1;
+}
+
+message CreateChancellorTicketRequest {
+  string goal_id = 1;
+  string title = 2;
+  string description = 3;
+  string assignee_bot_key = 4;
+  string assignee_machine_id = 5;
+  string assignee_agent = 6;
+  string assignee_project_id = 7;
+  string assignee_saved_agent_id = 8;
+  repeated string depends_on = 9;
+}
+
+message ApproveChancellorTicketRequest {
+  string ticket_id = 1;
+}
+
+message UpdateChancellorTicketRequest {
+  string ticket_id = 1;
+  // "pause" | "resume" | "cancel" | "approve_review" | "request_changes" | "set_waiting" | "complete".
+  string action = 2;
+  string note = 3;
+}
+
+message InjectChancellorContextRequest {
+  string goal_id = 1;
+  string context = 2;
 }
 
 // Cross-machine session message + attachment forwarding (工单 #263).

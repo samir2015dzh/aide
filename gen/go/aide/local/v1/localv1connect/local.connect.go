@@ -445,6 +445,60 @@ const (
 	// LocalServiceSetBotDirectionsProcedure is the fully-qualified name of the LocalService's
 	// SetBotDirections RPC.
 	LocalServiceSetBotDirectionsProcedure = "/aide.local.v1.LocalService/SetBotDirections"
+	// LocalServiceListWorkflowsProcedure is the fully-qualified name of the LocalService's
+	// ListWorkflows RPC.
+	LocalServiceListWorkflowsProcedure = "/aide.local.v1.LocalService/ListWorkflows"
+	// LocalServiceGetWorkflowProcedure is the fully-qualified name of the LocalService's GetWorkflow
+	// RPC.
+	LocalServiceGetWorkflowProcedure = "/aide.local.v1.LocalService/GetWorkflow"
+	// LocalServiceSaveWorkflowProcedure is the fully-qualified name of the LocalService's SaveWorkflow
+	// RPC.
+	LocalServiceSaveWorkflowProcedure = "/aide.local.v1.LocalService/SaveWorkflow"
+	// LocalServiceDeleteWorkflowProcedure is the fully-qualified name of the LocalService's
+	// DeleteWorkflow RPC.
+	LocalServiceDeleteWorkflowProcedure = "/aide.local.v1.LocalService/DeleteWorkflow"
+	// LocalServiceStartWorkflowRunProcedure is the fully-qualified name of the LocalService's
+	// StartWorkflowRun RPC.
+	LocalServiceStartWorkflowRunProcedure = "/aide.local.v1.LocalService/StartWorkflowRun"
+	// LocalServiceStopWorkflowRunProcedure is the fully-qualified name of the LocalService's
+	// StopWorkflowRun RPC.
+	LocalServiceStopWorkflowRunProcedure = "/aide.local.v1.LocalService/StopWorkflowRun"
+	// LocalServiceListWorkflowRunsProcedure is the fully-qualified name of the LocalService's
+	// ListWorkflowRuns RPC.
+	LocalServiceListWorkflowRunsProcedure = "/aide.local.v1.LocalService/ListWorkflowRuns"
+	// LocalServiceSetWorkflowWatchProcedure is the fully-qualified name of the LocalService's
+	// SetWorkflowWatch RPC.
+	LocalServiceSetWorkflowWatchProcedure = "/aide.local.v1.LocalService/SetWorkflowWatch"
+	// LocalServiceCheckWorkflowPermissionsProcedure is the fully-qualified name of the LocalService's
+	// CheckWorkflowPermissions RPC.
+	LocalServiceCheckWorkflowPermissionsProcedure = "/aide.local.v1.LocalService/CheckWorkflowPermissions"
+	// LocalServiceAssistWorkflowEditProcedure is the fully-qualified name of the LocalService's
+	// AssistWorkflowEdit RPC.
+	LocalServiceAssistWorkflowEditProcedure = "/aide.local.v1.LocalService/AssistWorkflowEdit"
+	// LocalServiceGetChancellorProcedure is the fully-qualified name of the LocalService's
+	// GetChancellor RPC.
+	LocalServiceGetChancellorProcedure = "/aide.local.v1.LocalService/GetChancellor"
+	// LocalServiceSaveChancellorConfigProcedure is the fully-qualified name of the LocalService's
+	// SaveChancellorConfig RPC.
+	LocalServiceSaveChancellorConfigProcedure = "/aide.local.v1.LocalService/SaveChancellorConfig"
+	// LocalServiceStartChancellorGoalProcedure is the fully-qualified name of the LocalService's
+	// StartChancellorGoal RPC.
+	LocalServiceStartChancellorGoalProcedure = "/aide.local.v1.LocalService/StartChancellorGoal"
+	// LocalServiceListChancellorTicketsProcedure is the fully-qualified name of the LocalService's
+	// ListChancellorTickets RPC.
+	LocalServiceListChancellorTicketsProcedure = "/aide.local.v1.LocalService/ListChancellorTickets"
+	// LocalServiceCreateChancellorTicketProcedure is the fully-qualified name of the LocalService's
+	// CreateChancellorTicket RPC.
+	LocalServiceCreateChancellorTicketProcedure = "/aide.local.v1.LocalService/CreateChancellorTicket"
+	// LocalServiceApproveChancellorTicketProcedure is the fully-qualified name of the LocalService's
+	// ApproveChancellorTicket RPC.
+	LocalServiceApproveChancellorTicketProcedure = "/aide.local.v1.LocalService/ApproveChancellorTicket"
+	// LocalServiceUpdateChancellorTicketProcedure is the fully-qualified name of the LocalService's
+	// UpdateChancellorTicket RPC.
+	LocalServiceUpdateChancellorTicketProcedure = "/aide.local.v1.LocalService/UpdateChancellorTicket"
+	// LocalServiceInjectChancellorContextProcedure is the fully-qualified name of the LocalService's
+	// InjectChancellorContext RPC.
+	LocalServiceInjectChancellorContextProcedure = "/aide.local.v1.LocalService/InjectChancellorContext"
 	// LocalServiceForwardSessionMessageProcedure is the fully-qualified name of the LocalService's
 	// ForwardSessionMessage RPC.
 	LocalServiceForwardSessionMessageProcedure = "/aide.local.v1.LocalService/ForwardSessionMessage"
@@ -822,6 +876,48 @@ type LocalServiceClient interface {
 	ListBotComms(context.Context, *v1.ListBotCommsRequest) (*v1.ListBotCommsResponse, error)
 	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
 	SetBotDirections(context.Context, *v1.SetBotDirectionsRequest) (*v1.SetBotDirectionsResponse, error)
+	// Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
+	ListWorkflows(context.Context, *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error)
+	// Deprecated: do not use.
+	GetWorkflow(context.Context, *v1.GetWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	SaveWorkflow(context.Context, *v1.SaveWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	DeleteWorkflow(context.Context, *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error)
+	// Deprecated: do not use.
+	StartWorkflowRun(context.Context, *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
+	StopWorkflowRun(context.Context, *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
+	ListWorkflowRuns(context.Context, *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error)
+	// Deprecated: do not use.
+	SetWorkflowWatch(context.Context, *v1.SetWorkflowWatchRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	CheckWorkflowPermissions(context.Context, *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error)
+	// Deprecated: do not use.
+	AssistWorkflowEdit(context.Context, *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error)
+	// Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
+	GetChancellor(context.Context, *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error)
+	// Deprecated: do not use.
+	SaveChancellorConfig(context.Context, *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error)
+	// Deprecated: do not use.
+	StartChancellorGoal(context.Context, *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error)
+	// Deprecated: do not use.
+	ListChancellorTickets(context.Context, *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error)
+	// Deprecated: do not use.
+	CreateChancellorTicket(context.Context, *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	ApproveChancellorTicket(context.Context, *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	UpdateChancellorTicket(context.Context, *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	InjectChancellorContext(context.Context, *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error)
 	// Cross-machine session message + attachment forwarding (工单 #263).
 	ForwardSessionMessage(context.Context, *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error)
 	// Quota exhaustion recovery, account auto-switch audit & scheduled session messages (工单 #265).
@@ -1727,6 +1823,114 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetBotDirections")),
 			connect.WithClientOptions(opts...),
 		),
+		listWorkflows: connect.NewClient[v1.ListWorkflowsRequest, v1.ListWorkflowsResponse](
+			httpClient,
+			baseURL+LocalServiceListWorkflowsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListWorkflows")),
+			connect.WithClientOptions(opts...),
+		),
+		getWorkflow: connect.NewClient[v1.GetWorkflowRequest, v1.Workflow](
+			httpClient,
+			baseURL+LocalServiceGetWorkflowProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		saveWorkflow: connect.NewClient[v1.SaveWorkflowRequest, v1.Workflow](
+			httpClient,
+			baseURL+LocalServiceSaveWorkflowProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SaveWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteWorkflow: connect.NewClient[v1.DeleteWorkflowRequest, v1.DeleteWorkflowResponse](
+			httpClient,
+			baseURL+LocalServiceDeleteWorkflowProcedure,
+			connect.WithSchema(localServiceMethods.ByName("DeleteWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		startWorkflowRun: connect.NewClient[v1.StartWorkflowRunRequest, v1.WorkflowRun](
+			httpClient,
+			baseURL+LocalServiceStartWorkflowRunProcedure,
+			connect.WithSchema(localServiceMethods.ByName("StartWorkflowRun")),
+			connect.WithClientOptions(opts...),
+		),
+		stopWorkflowRun: connect.NewClient[v1.StopWorkflowRunRequest, v1.WorkflowRun](
+			httpClient,
+			baseURL+LocalServiceStopWorkflowRunProcedure,
+			connect.WithSchema(localServiceMethods.ByName("StopWorkflowRun")),
+			connect.WithClientOptions(opts...),
+		),
+		listWorkflowRuns: connect.NewClient[v1.ListWorkflowRunsRequest, v1.ListWorkflowRunsResponse](
+			httpClient,
+			baseURL+LocalServiceListWorkflowRunsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListWorkflowRuns")),
+			connect.WithClientOptions(opts...),
+		),
+		setWorkflowWatch: connect.NewClient[v1.SetWorkflowWatchRequest, v1.Workflow](
+			httpClient,
+			baseURL+LocalServiceSetWorkflowWatchProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetWorkflowWatch")),
+			connect.WithClientOptions(opts...),
+		),
+		checkWorkflowPermissions: connect.NewClient[v1.CheckWorkflowPermissionsRequest, v1.CheckWorkflowPermissionsResponse](
+			httpClient,
+			baseURL+LocalServiceCheckWorkflowPermissionsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("CheckWorkflowPermissions")),
+			connect.WithClientOptions(opts...),
+		),
+		assistWorkflowEdit: connect.NewClient[v1.AssistWorkflowEditRequest, v1.AssistWorkflowEditResponse](
+			httpClient,
+			baseURL+LocalServiceAssistWorkflowEditProcedure,
+			connect.WithSchema(localServiceMethods.ByName("AssistWorkflowEdit")),
+			connect.WithClientOptions(opts...),
+		),
+		getChancellor: connect.NewClient[v1.GetChancellorRequest, v1.GetChancellorResponse](
+			httpClient,
+			baseURL+LocalServiceGetChancellorProcedure,
+			connect.WithSchema(localServiceMethods.ByName("GetChancellor")),
+			connect.WithClientOptions(opts...),
+		),
+		saveChancellorConfig: connect.NewClient[v1.SaveChancellorConfigRequest, v1.ChancellorConfig](
+			httpClient,
+			baseURL+LocalServiceSaveChancellorConfigProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SaveChancellorConfig")),
+			connect.WithClientOptions(opts...),
+		),
+		startChancellorGoal: connect.NewClient[v1.StartChancellorGoalRequest, v1.StartChancellorGoalResponse](
+			httpClient,
+			baseURL+LocalServiceStartChancellorGoalProcedure,
+			connect.WithSchema(localServiceMethods.ByName("StartChancellorGoal")),
+			connect.WithClientOptions(opts...),
+		),
+		listChancellorTickets: connect.NewClient[v1.ListChancellorTicketsRequest, v1.ListChancellorTicketsResponse](
+			httpClient,
+			baseURL+LocalServiceListChancellorTicketsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListChancellorTickets")),
+			connect.WithClientOptions(opts...),
+		),
+		createChancellorTicket: connect.NewClient[v1.CreateChancellorTicketRequest, v1.ChancellorTicket](
+			httpClient,
+			baseURL+LocalServiceCreateChancellorTicketProcedure,
+			connect.WithSchema(localServiceMethods.ByName("CreateChancellorTicket")),
+			connect.WithClientOptions(opts...),
+		),
+		approveChancellorTicket: connect.NewClient[v1.ApproveChancellorTicketRequest, v1.ChancellorTicket](
+			httpClient,
+			baseURL+LocalServiceApproveChancellorTicketProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ApproveChancellorTicket")),
+			connect.WithClientOptions(opts...),
+		),
+		updateChancellorTicket: connect.NewClient[v1.UpdateChancellorTicketRequest, v1.ChancellorTicket](
+			httpClient,
+			baseURL+LocalServiceUpdateChancellorTicketProcedure,
+			connect.WithSchema(localServiceMethods.ByName("UpdateChancellorTicket")),
+			connect.WithClientOptions(opts...),
+		),
+		injectChancellorContext: connect.NewClient[v1.InjectChancellorContextRequest, v1.ChancellorGoal](
+			httpClient,
+			baseURL+LocalServiceInjectChancellorContextProcedure,
+			connect.WithSchema(localServiceMethods.ByName("InjectChancellorContext")),
+			connect.WithClientOptions(opts...),
+		),
 		forwardSessionMessage: connect.NewClient[v1.ForwardSessionMessageRequest, v1.ForwardSessionMessageResponse](
 			httpClient,
 			baseURL+LocalServiceForwardSessionMessageProcedure,
@@ -1979,6 +2183,24 @@ type localServiceClient struct {
 	listBotComms                   *connect.Client[v1.ListBotCommsRequest, v1.ListBotCommsResponse]
 	getBotDirections               *connect.Client[v1.GetBotDirectionsRequest, v1.GetBotDirectionsResponse]
 	setBotDirections               *connect.Client[v1.SetBotDirectionsRequest, v1.SetBotDirectionsResponse]
+	listWorkflows                  *connect.Client[v1.ListWorkflowsRequest, v1.ListWorkflowsResponse]
+	getWorkflow                    *connect.Client[v1.GetWorkflowRequest, v1.Workflow]
+	saveWorkflow                   *connect.Client[v1.SaveWorkflowRequest, v1.Workflow]
+	deleteWorkflow                 *connect.Client[v1.DeleteWorkflowRequest, v1.DeleteWorkflowResponse]
+	startWorkflowRun               *connect.Client[v1.StartWorkflowRunRequest, v1.WorkflowRun]
+	stopWorkflowRun                *connect.Client[v1.StopWorkflowRunRequest, v1.WorkflowRun]
+	listWorkflowRuns               *connect.Client[v1.ListWorkflowRunsRequest, v1.ListWorkflowRunsResponse]
+	setWorkflowWatch               *connect.Client[v1.SetWorkflowWatchRequest, v1.Workflow]
+	checkWorkflowPermissions       *connect.Client[v1.CheckWorkflowPermissionsRequest, v1.CheckWorkflowPermissionsResponse]
+	assistWorkflowEdit             *connect.Client[v1.AssistWorkflowEditRequest, v1.AssistWorkflowEditResponse]
+	getChancellor                  *connect.Client[v1.GetChancellorRequest, v1.GetChancellorResponse]
+	saveChancellorConfig           *connect.Client[v1.SaveChancellorConfigRequest, v1.ChancellorConfig]
+	startChancellorGoal            *connect.Client[v1.StartChancellorGoalRequest, v1.StartChancellorGoalResponse]
+	listChancellorTickets          *connect.Client[v1.ListChancellorTicketsRequest, v1.ListChancellorTicketsResponse]
+	createChancellorTicket         *connect.Client[v1.CreateChancellorTicketRequest, v1.ChancellorTicket]
+	approveChancellorTicket        *connect.Client[v1.ApproveChancellorTicketRequest, v1.ChancellorTicket]
+	updateChancellorTicket         *connect.Client[v1.UpdateChancellorTicketRequest, v1.ChancellorTicket]
+	injectChancellorContext        *connect.Client[v1.InjectChancellorContextRequest, v1.ChancellorGoal]
 	forwardSessionMessage          *connect.Client[v1.ForwardSessionMessageRequest, v1.ForwardSessionMessageResponse]
 	getQuotaRecoveryPolicy         *connect.Client[v1.GetQuotaRecoveryPolicyRequest, v11.GetQuotaRecoveryPolicyResponse]
 	setQuotaRecoveryPolicy         *connect.Client[v1.SetQuotaRecoveryPolicyRequest, v11.SetQuotaRecoveryPolicyResponse]
@@ -3283,6 +3505,204 @@ func (c *localServiceClient) SetBotDirections(ctx context.Context, req *v1.SetBo
 	return nil, err
 }
 
+// ListWorkflows calls aide.local.v1.LocalService.ListWorkflows.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) ListWorkflows(ctx context.Context, req *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error) {
+	response, err := c.listWorkflows.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetWorkflow calls aide.local.v1.LocalService.GetWorkflow.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) GetWorkflow(ctx context.Context, req *v1.GetWorkflowRequest) (*v1.Workflow, error) {
+	response, err := c.getWorkflow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SaveWorkflow calls aide.local.v1.LocalService.SaveWorkflow.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) SaveWorkflow(ctx context.Context, req *v1.SaveWorkflowRequest) (*v1.Workflow, error) {
+	response, err := c.saveWorkflow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteWorkflow calls aide.local.v1.LocalService.DeleteWorkflow.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) DeleteWorkflow(ctx context.Context, req *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error) {
+	response, err := c.deleteWorkflow.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartWorkflowRun calls aide.local.v1.LocalService.StartWorkflowRun.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) StartWorkflowRun(ctx context.Context, req *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error) {
+	response, err := c.startWorkflowRun.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StopWorkflowRun calls aide.local.v1.LocalService.StopWorkflowRun.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) StopWorkflowRun(ctx context.Context, req *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error) {
+	response, err := c.stopWorkflowRun.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListWorkflowRuns calls aide.local.v1.LocalService.ListWorkflowRuns.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) ListWorkflowRuns(ctx context.Context, req *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error) {
+	response, err := c.listWorkflowRuns.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetWorkflowWatch calls aide.local.v1.LocalService.SetWorkflowWatch.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) SetWorkflowWatch(ctx context.Context, req *v1.SetWorkflowWatchRequest) (*v1.Workflow, error) {
+	response, err := c.setWorkflowWatch.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CheckWorkflowPermissions calls aide.local.v1.LocalService.CheckWorkflowPermissions.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) CheckWorkflowPermissions(ctx context.Context, req *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error) {
+	response, err := c.checkWorkflowPermissions.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// AssistWorkflowEdit calls aide.local.v1.LocalService.AssistWorkflowEdit.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) AssistWorkflowEdit(ctx context.Context, req *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error) {
+	response, err := c.assistWorkflowEdit.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// GetChancellor calls aide.local.v1.LocalService.GetChancellor.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) GetChancellor(ctx context.Context, req *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error) {
+	response, err := c.getChancellor.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SaveChancellorConfig calls aide.local.v1.LocalService.SaveChancellorConfig.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) SaveChancellorConfig(ctx context.Context, req *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error) {
+	response, err := c.saveChancellorConfig.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// StartChancellorGoal calls aide.local.v1.LocalService.StartChancellorGoal.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) StartChancellorGoal(ctx context.Context, req *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error) {
+	response, err := c.startChancellorGoal.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListChancellorTickets calls aide.local.v1.LocalService.ListChancellorTickets.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) ListChancellorTickets(ctx context.Context, req *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error) {
+	response, err := c.listChancellorTickets.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CreateChancellorTicket calls aide.local.v1.LocalService.CreateChancellorTicket.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) CreateChancellorTicket(ctx context.Context, req *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	response, err := c.createChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ApproveChancellorTicket calls aide.local.v1.LocalService.ApproveChancellorTicket.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) ApproveChancellorTicket(ctx context.Context, req *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	response, err := c.approveChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// UpdateChancellorTicket calls aide.local.v1.LocalService.UpdateChancellorTicket.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) UpdateChancellorTicket(ctx context.Context, req *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	response, err := c.updateChancellorTicket.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// InjectChancellorContext calls aide.local.v1.LocalService.InjectChancellorContext.
+//
+// Deprecated: do not use.
+func (c *localServiceClient) InjectChancellorContext(ctx context.Context, req *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error) {
+	response, err := c.injectChancellorContext.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ForwardSessionMessage calls aide.local.v1.LocalService.ForwardSessionMessage.
 func (c *localServiceClient) ForwardSessionMessage(ctx context.Context, req *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error) {
 	response, err := c.forwardSessionMessage.CallUnary(ctx, connect.NewRequest(req))
@@ -3760,6 +4180,48 @@ type LocalServiceHandler interface {
 	ListBotComms(context.Context, *v1.ListBotCommsRequest) (*v1.ListBotCommsResponse, error)
 	GetBotDirections(context.Context, *v1.GetBotDirectionsRequest) (*v1.GetBotDirectionsResponse, error)
 	SetBotDirections(context.Context, *v1.SetBotDirectionsRequest) (*v1.SetBotDirectionsResponse, error)
+	// Retired with the team workflow canvas (工单 #260, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
+	ListWorkflows(context.Context, *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error)
+	// Deprecated: do not use.
+	GetWorkflow(context.Context, *v1.GetWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	SaveWorkflow(context.Context, *v1.SaveWorkflowRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	DeleteWorkflow(context.Context, *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error)
+	// Deprecated: do not use.
+	StartWorkflowRun(context.Context, *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
+	StopWorkflowRun(context.Context, *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error)
+	// Deprecated: do not use.
+	ListWorkflowRuns(context.Context, *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error)
+	// Deprecated: do not use.
+	SetWorkflowWatch(context.Context, *v1.SetWorkflowWatchRequest) (*v1.Workflow, error)
+	// Deprecated: do not use.
+	CheckWorkflowPermissions(context.Context, *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error)
+	// Deprecated: do not use.
+	AssistWorkflowEdit(context.Context, *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error)
+	// Retired with the Chancellor ticket system (工单 #261, retired by #270). Kept
+	// because the contract only grows (buf breaking); aided answers Unimplemented.
+	//
+	// Deprecated: do not use.
+	GetChancellor(context.Context, *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error)
+	// Deprecated: do not use.
+	SaveChancellorConfig(context.Context, *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error)
+	// Deprecated: do not use.
+	StartChancellorGoal(context.Context, *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error)
+	// Deprecated: do not use.
+	ListChancellorTickets(context.Context, *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error)
+	// Deprecated: do not use.
+	CreateChancellorTicket(context.Context, *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	ApproveChancellorTicket(context.Context, *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	UpdateChancellorTicket(context.Context, *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error)
+	// Deprecated: do not use.
+	InjectChancellorContext(context.Context, *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error)
 	// Cross-machine session message + attachment forwarding (工单 #263).
 	ForwardSessionMessage(context.Context, *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error)
 	// Quota exhaustion recovery, account auto-switch audit & scheduled session messages (工单 #265).
@@ -4661,6 +5123,114 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetBotDirections")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListWorkflowsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListWorkflowsProcedure,
+		svc.ListWorkflows,
+		connect.WithSchema(localServiceMethods.ByName("ListWorkflows")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceGetWorkflowHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetWorkflowProcedure,
+		svc.GetWorkflow,
+		connect.WithSchema(localServiceMethods.ByName("GetWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSaveWorkflowHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSaveWorkflowProcedure,
+		svc.SaveWorkflow,
+		connect.WithSchema(localServiceMethods.ByName("SaveWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceDeleteWorkflowHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceDeleteWorkflowProcedure,
+		svc.DeleteWorkflow,
+		connect.WithSchema(localServiceMethods.ByName("DeleteWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceStartWorkflowRunHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceStartWorkflowRunProcedure,
+		svc.StartWorkflowRun,
+		connect.WithSchema(localServiceMethods.ByName("StartWorkflowRun")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceStopWorkflowRunHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceStopWorkflowRunProcedure,
+		svc.StopWorkflowRun,
+		connect.WithSchema(localServiceMethods.ByName("StopWorkflowRun")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceListWorkflowRunsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListWorkflowRunsProcedure,
+		svc.ListWorkflowRuns,
+		connect.WithSchema(localServiceMethods.ByName("ListWorkflowRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetWorkflowWatchHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetWorkflowWatchProcedure,
+		svc.SetWorkflowWatch,
+		connect.WithSchema(localServiceMethods.ByName("SetWorkflowWatch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceCheckWorkflowPermissionsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceCheckWorkflowPermissionsProcedure,
+		svc.CheckWorkflowPermissions,
+		connect.WithSchema(localServiceMethods.ByName("CheckWorkflowPermissions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceAssistWorkflowEditHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceAssistWorkflowEditProcedure,
+		svc.AssistWorkflowEdit,
+		connect.WithSchema(localServiceMethods.ByName("AssistWorkflowEdit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceGetChancellorHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceGetChancellorProcedure,
+		svc.GetChancellor,
+		connect.WithSchema(localServiceMethods.ByName("GetChancellor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSaveChancellorConfigHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSaveChancellorConfigProcedure,
+		svc.SaveChancellorConfig,
+		connect.WithSchema(localServiceMethods.ByName("SaveChancellorConfig")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceStartChancellorGoalHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceStartChancellorGoalProcedure,
+		svc.StartChancellorGoal,
+		connect.WithSchema(localServiceMethods.ByName("StartChancellorGoal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceListChancellorTicketsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListChancellorTicketsProcedure,
+		svc.ListChancellorTickets,
+		connect.WithSchema(localServiceMethods.ByName("ListChancellorTickets")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceCreateChancellorTicketHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceCreateChancellorTicketProcedure,
+		svc.CreateChancellorTicket,
+		connect.WithSchema(localServiceMethods.ByName("CreateChancellorTicket")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceApproveChancellorTicketHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceApproveChancellorTicketProcedure,
+		svc.ApproveChancellorTicket,
+		connect.WithSchema(localServiceMethods.ByName("ApproveChancellorTicket")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceUpdateChancellorTicketHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceUpdateChancellorTicketProcedure,
+		svc.UpdateChancellorTicket,
+		connect.WithSchema(localServiceMethods.ByName("UpdateChancellorTicket")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceInjectChancellorContextHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceInjectChancellorContextProcedure,
+		svc.InjectChancellorContext,
+		connect.WithSchema(localServiceMethods.ByName("InjectChancellorContext")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceForwardSessionMessageHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceForwardSessionMessageProcedure,
 		svc.ForwardSessionMessage,
@@ -5055,6 +5625,42 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceGetBotDirectionsHandler.ServeHTTP(w, r)
 		case LocalServiceSetBotDirectionsProcedure:
 			localServiceSetBotDirectionsHandler.ServeHTTP(w, r)
+		case LocalServiceListWorkflowsProcedure:
+			localServiceListWorkflowsHandler.ServeHTTP(w, r)
+		case LocalServiceGetWorkflowProcedure:
+			localServiceGetWorkflowHandler.ServeHTTP(w, r)
+		case LocalServiceSaveWorkflowProcedure:
+			localServiceSaveWorkflowHandler.ServeHTTP(w, r)
+		case LocalServiceDeleteWorkflowProcedure:
+			localServiceDeleteWorkflowHandler.ServeHTTP(w, r)
+		case LocalServiceStartWorkflowRunProcedure:
+			localServiceStartWorkflowRunHandler.ServeHTTP(w, r)
+		case LocalServiceStopWorkflowRunProcedure:
+			localServiceStopWorkflowRunHandler.ServeHTTP(w, r)
+		case LocalServiceListWorkflowRunsProcedure:
+			localServiceListWorkflowRunsHandler.ServeHTTP(w, r)
+		case LocalServiceSetWorkflowWatchProcedure:
+			localServiceSetWorkflowWatchHandler.ServeHTTP(w, r)
+		case LocalServiceCheckWorkflowPermissionsProcedure:
+			localServiceCheckWorkflowPermissionsHandler.ServeHTTP(w, r)
+		case LocalServiceAssistWorkflowEditProcedure:
+			localServiceAssistWorkflowEditHandler.ServeHTTP(w, r)
+		case LocalServiceGetChancellorProcedure:
+			localServiceGetChancellorHandler.ServeHTTP(w, r)
+		case LocalServiceSaveChancellorConfigProcedure:
+			localServiceSaveChancellorConfigHandler.ServeHTTP(w, r)
+		case LocalServiceStartChancellorGoalProcedure:
+			localServiceStartChancellorGoalHandler.ServeHTTP(w, r)
+		case LocalServiceListChancellorTicketsProcedure:
+			localServiceListChancellorTicketsHandler.ServeHTTP(w, r)
+		case LocalServiceCreateChancellorTicketProcedure:
+			localServiceCreateChancellorTicketHandler.ServeHTTP(w, r)
+		case LocalServiceApproveChancellorTicketProcedure:
+			localServiceApproveChancellorTicketHandler.ServeHTTP(w, r)
+		case LocalServiceUpdateChancellorTicketProcedure:
+			localServiceUpdateChancellorTicketHandler.ServeHTTP(w, r)
+		case LocalServiceInjectChancellorContextProcedure:
+			localServiceInjectChancellorContextHandler.ServeHTTP(w, r)
 		case LocalServiceForwardSessionMessageProcedure:
 			localServiceForwardSessionMessageHandler.ServeHTTP(w, r)
 		case LocalServiceGetQuotaRecoveryPolicyProcedure:
@@ -5676,6 +6282,78 @@ func (UnimplementedLocalServiceHandler) GetBotDirections(context.Context, *v1.Ge
 
 func (UnimplementedLocalServiceHandler) SetBotDirections(context.Context, *v1.SetBotDirectionsRequest) (*v1.SetBotDirectionsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetBotDirections is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListWorkflows(context.Context, *v1.ListWorkflowsRequest) (*v1.ListWorkflowsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListWorkflows is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetWorkflow(context.Context, *v1.GetWorkflowRequest) (*v1.Workflow, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetWorkflow is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SaveWorkflow(context.Context, *v1.SaveWorkflowRequest) (*v1.Workflow, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SaveWorkflow is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) DeleteWorkflow(context.Context, *v1.DeleteWorkflowRequest) (*v1.DeleteWorkflowResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DeleteWorkflow is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) StartWorkflowRun(context.Context, *v1.StartWorkflowRunRequest) (*v1.WorkflowRun, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.StartWorkflowRun is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) StopWorkflowRun(context.Context, *v1.StopWorkflowRunRequest) (*v1.WorkflowRun, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.StopWorkflowRun is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListWorkflowRuns(context.Context, *v1.ListWorkflowRunsRequest) (*v1.ListWorkflowRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListWorkflowRuns is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetWorkflowWatch(context.Context, *v1.SetWorkflowWatchRequest) (*v1.Workflow, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetWorkflowWatch is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) CheckWorkflowPermissions(context.Context, *v1.CheckWorkflowPermissionsRequest) (*v1.CheckWorkflowPermissionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.CheckWorkflowPermissions is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) AssistWorkflowEdit(context.Context, *v1.AssistWorkflowEditRequest) (*v1.AssistWorkflowEditResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.AssistWorkflowEdit is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) GetChancellor(context.Context, *v1.GetChancellorRequest) (*v1.GetChancellorResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.GetChancellor is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SaveChancellorConfig(context.Context, *v1.SaveChancellorConfigRequest) (*v1.ChancellorConfig, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SaveChancellorConfig is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) StartChancellorGoal(context.Context, *v1.StartChancellorGoalRequest) (*v1.StartChancellorGoalResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.StartChancellorGoal is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListChancellorTickets(context.Context, *v1.ListChancellorTicketsRequest) (*v1.ListChancellorTicketsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListChancellorTickets is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) CreateChancellorTicket(context.Context, *v1.CreateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.CreateChancellorTicket is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ApproveChancellorTicket(context.Context, *v1.ApproveChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ApproveChancellorTicket is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) UpdateChancellorTicket(context.Context, *v1.UpdateChancellorTicketRequest) (*v1.ChancellorTicket, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.UpdateChancellorTicket is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) InjectChancellorContext(context.Context, *v1.InjectChancellorContextRequest) (*v1.ChancellorGoal, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.InjectChancellorContext is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ForwardSessionMessage(context.Context, *v1.ForwardSessionMessageRequest) (*v1.ForwardSessionMessageResponse, error) {
