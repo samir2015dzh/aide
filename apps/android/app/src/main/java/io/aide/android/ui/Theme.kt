@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -270,7 +271,12 @@ fun AideTheme(content: @Composable () -> Unit) {
     val k = if (dark) DarkTokens else LightTokens
     CompositionLocalProvider(LocalAideTokens provides k) {
         MaterialTheme(colorScheme = scheme(dark, k), typography = AideType) {
-            CompositionLocalProvider(LocalIndication provides Highlight(k.pressed), LocalRippleConfiguration provides null, content = content)
+            // Text with no colour of its own is the page's text colour: the pages sit on the mica, on a Scaffold
+            // with no colour of its own, which gives its content none (else black, also on the dark page).
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                LocalIndication provides Highlight(k.pressed), LocalRippleConfiguration provides null, content = content,
+            )
         }
     }
 }
