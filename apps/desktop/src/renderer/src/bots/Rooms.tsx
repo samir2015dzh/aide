@@ -12,7 +12,7 @@ import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import type { FollowRow } from "../session/followEndLogic";
 import { Markdown } from "../session/Markdown";
-import { Check, Picker } from "../Picker";
+import { Check, Picker, Segmented } from "../Picker";
 import { reachProblem, unreachableKey } from "../roomReach";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { machineName } from "../Sidebar";
@@ -162,7 +162,7 @@ export function SidebarRooms() {
           <span className="room-faces" aria-hidden="true">
             {r.members.slice(0, 3).map((m) => {
               const b = bots.find((x) => x.key === m.botKey);
-              return b ? <BotFace key={m.botKey} b={b} size={18} still /> : <span key={m.botKey} className="bav" style={{ width: 18, height: 18 }}><span className="bav-in" style={{ background: "#8E8E93" }} /></span>;
+              return b ? <BotFace key={m.botKey} b={b} size={18} still /> : <span key={m.botKey} className="bav" style={{ width: 18, height: 18 }}><span className="bav-in" style={{ background: "var(--color-presence-off)" }} /></span>;
             })}
           </span>
           <span className="bot-t">
@@ -625,7 +625,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
               const offline = (mach && !mach.online && !mach.local) || (b ? b.state.usable === "no" : false);
               return (
                 <span key={m.botKey} className={`room-member ${offline ? "offline" : ""}`} role="listitem" title={b?.state.line}>
-                  {b ? <BotFace b={b} size={20} /> : <span className="bav" style={{ width: 20, height: 20 }}><span className="bav-in" style={{ background: "#8E8E93" }} /></span>}
+                  {b ? <BotFace b={b} size={20} /> : <span className="bav" style={{ width: 20, height: 20 }}><span className="bav-in" style={{ background: "var(--color-presence-off)" }} /></span>}
                   {m.name}
                   {offline ? (
                     <span className="room-ro-tag warn" data-testid="room-member-offline">{t("rooms.memberOffline")}</span>
@@ -659,14 +659,19 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
         {/* Second row (工单 #270 §4): how the room runs, and that way's own options. */}
         {!shadow && (
           <div className="room-ctl">
-            <div className="seg" role="group" aria-label={t("rooms.mode")}>
-              <button className={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED ? "on" : ""} aria-pressed={room.mode === RoomMode.MANUAL || room.mode === RoomMode.UNSPECIFIED} onClick={() => update({ mode: RoomMode.MANUAL })}>{t("rooms.manual")}</button>
-              <button className={designated ? "on" : ""} aria-pressed={designated} onClick={() => update({ mode: RoomMode.DESIGNATED, defaultSpeaker: room.defaultSpeaker || room.members[0]?.botKey || "" })}>{t("rooms.designated")}</button>
-              <button className={parallel ? "on" : ""} aria-pressed={parallel} onClick={() => update({ mode: RoomMode.PARALLEL })}>{t("rooms.parallel")}</button>
-              <button className={table ? "on" : ""} aria-pressed={table} onClick={() => update({ mode: RoomMode.ROUNDTABLE })}>{t("rooms.table")}</button>
-              <button className={independent ? "on" : ""} aria-pressed={independent} onClick={() => update({ mode: RoomMode.INDEPENDENT })}>{t("rooms.independent")}</button>
-              <button className={light ? "on" : ""} aria-pressed={light} onClick={() => update({ mode: RoomMode.LIGHT })}>{t("rooms.light")}</button>
-            </div>
+            <Segmented
+              label={t("rooms.mode")}
+              value={room.mode === RoomMode.UNSPECIFIED ? RoomMode.MANUAL : room.mode}
+              onChange={(mode) => update(mode === RoomMode.DESIGNATED ? { mode, defaultSpeaker: room.defaultSpeaker || room.members[0]?.botKey || "" } : { mode })}
+              options={[
+                { value: RoomMode.MANUAL, label: t("rooms.manual") },
+                { value: RoomMode.DESIGNATED, label: t("rooms.designated") },
+                { value: RoomMode.PARALLEL, label: t("rooms.parallel") },
+                { value: RoomMode.ROUNDTABLE, label: t("rooms.table") },
+                { value: RoomMode.INDEPENDENT, label: t("rooms.independent") },
+                { value: RoomMode.LIGHT, label: t("rooms.light") },
+              ]}
+            />
             {designated && room.members.length > 0 && (
               <Picker
                 size="sm"
@@ -949,13 +954,18 @@ export function NewRoomSheet() {
         <div className="frow">
           <span className="fl">{t("rooms.mode")}</span>
           <span className="fv room-mode">
-            <div className="seg" role="group" aria-label={t("rooms.mode")}>
-              <button type="button" className={mode === RoomMode.MANUAL ? "on" : ""} aria-pressed={mode === RoomMode.MANUAL} onClick={() => setMode(RoomMode.MANUAL)}>{t("rooms.manual")}</button>
-              <button type="button" className={mode === RoomMode.DESIGNATED ? "on" : ""} aria-pressed={mode === RoomMode.DESIGNATED} onClick={() => setMode(RoomMode.DESIGNATED)}>{t("rooms.designated")}</button>
-              <button type="button" className={mode === RoomMode.PARALLEL ? "on" : ""} aria-pressed={mode === RoomMode.PARALLEL} onClick={() => setMode(RoomMode.PARALLEL)}>{t("rooms.parallel")}</button>
-              <button type="button" className={mode === RoomMode.ROUNDTABLE ? "on" : ""} aria-pressed={mode === RoomMode.ROUNDTABLE} onClick={() => setMode(RoomMode.ROUNDTABLE)}>{t("rooms.table")}</button>
-              <button type="button" className={mode === RoomMode.INDEPENDENT ? "on" : ""} aria-pressed={mode === RoomMode.INDEPENDENT} onClick={() => setMode(RoomMode.INDEPENDENT)}>{t("rooms.independent")}</button>
-            </div>
+            <Segmented
+              label={t("rooms.mode")}
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: RoomMode.MANUAL, label: t("rooms.manual") },
+                { value: RoomMode.DESIGNATED, label: t("rooms.designated") },
+                { value: RoomMode.PARALLEL, label: t("rooms.parallel") },
+                { value: RoomMode.ROUNDTABLE, label: t("rooms.table") },
+                { value: RoomMode.INDEPENDENT, label: t("rooms.independent") },
+              ]}
+            />
             {mode === RoomMode.ROUNDTABLE && (
               <Picker size="sm" label={t("rooms.maxRounds")} value={maxRounds} onChange={setMaxRounds}
                 options={Array.from({ length: 20 }, (_, i) => ({ value: i + 1, label: t("rooms.roundsN", { count: i + 1 }) }))} />

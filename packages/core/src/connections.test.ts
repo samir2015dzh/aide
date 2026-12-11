@@ -89,7 +89,7 @@ describe("connections", () => {
     // Without its plugin, DSH works only in part, and the gap is said.
     const r = dsh({ state: DSHBridgeState.DSH_BRIDGE_STATE_NOT_INSTALLED });
     expect(r[0].state).toBe("partial");
-    expect(r[1].lacks).toContain("能用：Aide 发起的 DSH 任务");
+    expect(r[1].lacks).toContain("可以用：Aide 发起的 DSH 任务");
     expect(r[1].fix).toBe("prepareBridge");
   });
 
@@ -125,7 +125,7 @@ describe("connections", () => {
     expect(claude.rows.map((r) => r.beyond)).toEqual(["", "2.1.330"]);
     const dsh = agentEntry(c, "deepseek")!;
     expect(dsh.rows.map((r) => r.title)).toEqual(["DSH", "DSH 的 Aide 插件"]);
-    expect(dsh.rows[0].note).toBe("它可用的模型：\nDeepSeek V4");
+    expect(dsh.rows[0].note).toBe("它可以用的模型：\nDeepSeek V4");
     // 工单 #136 P18: a line a provider, its models by their IDs (DSH's ["provider","model"], named "Provider · model"),
     // a long list cut with how many more — not raw IDs in a row.
     const many = machineConnections(
@@ -136,7 +136,7 @@ describe("connections", () => {
       ] }]),
       now,
     );
-    expect(agentEntry(many, "deepseek")!.rows[0].note).toBe("它可用的模型：\nDeepSeek：deepseek-v4-flash、deepseek-v4-pro\nmagpie：m-a、m-b、m-c、m-d 等 1 个");
+    expect(agentEntry(many, "deepseek")!.rows[0].note).toBe("它可以用的模型：\nDeepSeek：deepseek-v4-flash、deepseek-v4-pro\nmagpie：m-a、m-b、m-c、m-d 等 1 个");
     expect([dsh.state, dsh.text]).toEqual(["partial", "已登录 · 1.4.0"]);
     expect(dsh.rows.map((r) => r.beyond)).toEqual(["1.4.0", undefined]);
     // 工单 #135 P17：DSH 登录未确认时不得标成绿点已检测到，须统一报未确认 + partial

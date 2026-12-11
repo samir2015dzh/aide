@@ -1,6 +1,6 @@
 import { ConnectLink } from "../components";
 import { modelOptions } from "../modelOptions";
-import { Choice, Picker } from "../Picker";
+import { Choice, Picker, Segmented } from "../Picker";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import { useTranslation } from "react-i18next";
@@ -164,10 +164,12 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
             <div className="frow">
               <span className="fl">{t("newSession.source")}</span>
               <span className="fv">
-                <div className="seg" role="group" aria-label={t("newSession.source")}>
-                  <button type="button" className={fromRepo ? "" : "on"} aria-pressed={!fromRepo} onClick={() => setFromRepo(false)}>{t("newSession.project")}</button>
-                  <button type="button" className={fromRepo ? "on" : ""} aria-pressed={fromRepo} onClick={() => setFromRepo(true)}>{t("newSession.repo")}</button>
-                </div>
+                <Segmented
+                  label={t("newSession.source")}
+                  value={fromRepo ? "repo" : "project"}
+                  onChange={(v) => setFromRepo(v === "repo")}
+                  options={[{ value: "project", label: t("newSession.project") }, { value: "repo", label: t("newSession.repo") }]}
+                />
               </span>
             </div>
             {!fromRepo ? (

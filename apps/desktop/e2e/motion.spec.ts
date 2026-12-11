@@ -155,7 +155,7 @@ test("what comes in goes the way it came, quicker, and takes no input meanwhile:
   // A sheet's copy brings a toast; it goes on its own after a while.
   await command("addMachine");
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("group", { name: "安装方式" }).getByRole("button", { name: "终端命令" }).click();
+  await sheet.getByRole("radiogroup", { name: "安装方式" }).getByRole("radio", { name: "终端命令" }).click();
   await watchLeaving(page, ".toast");
   await sheet.getByRole("button", { name: "拷贝" }).click();
   await expect(page.locator(".toast")).toHaveText("已拷贝");

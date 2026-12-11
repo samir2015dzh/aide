@@ -136,22 +136,27 @@ button{font:inherit;color:inherit}
 .sw.on:active:not(:disabled)::after{transform:translateX(15px)}
 .sw:disabled{border-color:var(--color-text-disabled);opacity:.55}
 .cb{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;text-align:left}
-.cb .box{width:18px;height:18px;border-radius:var(--radius-small);background:var(--surface-input);box-shadow:inset 0 0 0 1px var(--color-border-strong);display:flex;align-items:center;justify-content:center;flex:none}
-.cb.on .box{background:var(--color-fluent-blue);box-shadow:none;color:var(--color-on-accent)}
-.cb .box .ic{width:12px;height:12px;stroke-width:2.2}
-.cb:not(.on) .box .ic{display:none}
+/* .cb: a labelled row whose tick is the one round 20px check (.chk), single and multi select alike (C 桌面勾选). */
 .cb.dis{opacity:.55}
-/* Fluent 分段控件：胶囊外框与内段 + 物理弹簧切换 */
-.seg{display:inline-flex;background:var(--seg-track);border-radius:var(--radius-pill);padding:3px;gap:2px;flex:none}
-.seg button{border:0;background:transparent;height:26px;padding:0 12px;border-radius:var(--radius-pill);font-size:12.5px;font-weight:var(--font-weight-normal);display:flex;align-items:center;gap:5px;white-space:nowrap;transition:background-color var(--duration-normal) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-normal) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
+/* 分段控件（全应用一种，C 桌面分段）：灰胶囊轨道 + 浮起的白块 + 深色 600 字；读屏为单选组（Picker.tsx Segmented） */
+.seg{display:inline-flex;background:var(--seg-track);border-radius:var(--radius-pill);padding:2px;gap:2px;flex:none}
+.seg button{border:0;background:transparent;color:var(--l1);height:26px;padding:0 12px;border-radius:var(--radius-pill);font-size:12.5px;font-weight:var(--font-weight-normal);display:flex;align-items:center;gap:5px;white-space:nowrap;transition:background-color var(--duration-normal) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-normal) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent))}
 .seg button:hover:not(.on):not(:disabled){background:var(--surface-hover)}
 .seg button.on{background:var(--seg-on);font-weight:var(--font-weight-semibold);box-shadow:var(--seg-sh);animation:seg-pop var(--snappy-dur,var(--duration-normal)) var(--snappy,var(--ease-fluent))}
 @keyframes seg-pop{0%{transform:scale(.96)}100%{transform:none}}
-.seg button .n{color:var(--l2);font-variant-numeric:tabular-nums}
+/* 按钮上的数量：角标（不用括号拼在字里；主按钮上随字色浅一档） */
+.btn .btn-n{min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;font-weight:var(--font-weight-bold);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+/* 分段里的数量：灰角标（不用括号拼在字里） */
+.seg .seg-n{min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:var(--fill3);color:var(--l1);font-size:11px;font-weight:var(--font-weight-bold);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 /* Fluent 输入框：白底 1px 描边 + 底部 1px 强调线（3:1），聚焦主蓝描边 + 焦点环 */
 .field{height:var(--size-control);border-radius:var(--radius-control);border:1px solid var(--color-border);border-bottom-color:var(--color-border-strong);background:var(--surface-input);padding:0 10px;font-size:var(--fs-text);color:var(--l1);outline:none;width:100%;transition:border-color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-fast) var(--ease-fluent)}
 .field:focus{border-color:var(--color-fluent-blue);border-bottom-color:var(--color-fluent-blue);box-shadow:inset 0 -1px 0 var(--color-fluent-blue),var(--focus-ring)}
 /* #270 共用底子：小号输入（28 高，宽度随内容）；多行输入高度跟 rows；等宽框的占位提示用正文字体 */
+/* The app's own number field (Picker.tsx Stepper): the field, then − and + for the pointer. */
+.stepper{display:inline-flex;align-items:center;gap:2px}
+.stepper .field{text-align:center}
+.stepper .tb{height:28px;min-width:28px}
+.stepper .tb:disabled{color:var(--color-text-disabled);background:transparent}
 .field.sm{height:28px;font-size:12.5px;padding:0 8px;width:auto}
 textarea.field{height:auto;padding:7px 9px;line-height:1.5;resize:vertical}
 .field.mono::placeholder{font-family:var(--font)}
@@ -221,7 +226,8 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 /* 主侧栏「概览 / Bot 通信」与下方 bot 名单之间保留 2026-11-24 所有者裁定：不画分隔线，仅靠留白；设置窗口侧栏同样不悬空画底线 */
 .side-nav{padding:8px 8px 6px;display:flex;flex-direction:column;gap:2px;flex:none}
 .nav-i{position:relative;display:flex;align-items:center;gap:10px;height:var(--size-row);padding:0 10px 0 12px;border-radius:var(--radius-control);font-size:14px;font-weight:400;border:0;background:none;width:100%;text-align:left;transition:background-color var(--duration-fast) var(--ease-fluent)}
-.nav-i .nav-count{margin-left:auto;font-size:12px;font-weight:600;min-width:20px;height:20px;line-height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--surface-hover);color:var(--l2);text-align:center}
+/* 「等你」的数量：一律橙色角标深字（.cnt-w），侧栏、账号菜单、bot 行同色（C 桌面计数） */
+.nav-i .nav-count{margin-left:auto}
 .nav-i .ic{width:18px;height:18px;color:var(--l2)}
 .nav-i .kbd{margin-left:auto;opacity:0;transition:opacity var(--duration-fast)}
 .nav-i:hover .kbd,.nav-i:focus-visible .kbd{opacity:1}
@@ -797,8 +803,8 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .picker-menu .picker-l{display:flex;flex-direction:column;padding:4px 0}
 .picker-menu .picker-l small{font-size:12px;color:var(--l2)}
 .picker-menu .mi:disabled{color:var(--color-text-disabled)}
-.chk{flex:none;width:20px;height:20px;padding:0;border-radius:50%;border:1px solid var(--color-border-strong);background:var(--surface-input);display:inline-flex;align-items:center;justify-content:center;color:#ffffff}
-.chk.on{background:var(--color-fluent-blue);border-color:var(--color-fluent-blue);color:#ffffff}
+.chk{flex:none;width:20px;height:20px;padding:0;border-radius:50%;border:1px solid var(--color-border-strong);background:var(--surface-input);display:inline-flex;align-items:center;justify-content:center;color:var(--color-on-accent)}
+.chk.on{background:var(--color-fluent-blue);border-color:var(--color-fluent-blue);color:var(--color-on-accent)}
 .chk .ic{width:12px;height:12px}
 
 .bav{position:relative;display:inline-flex;flex:none;border-radius:50%}

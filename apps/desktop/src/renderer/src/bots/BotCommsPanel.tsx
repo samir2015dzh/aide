@@ -5,7 +5,7 @@ import type { BotDirection } from "@aide/proto/identity";
 import type { BotCommEntry } from "@aide/proto/local";
 import { local } from "../api";
 import { Icon } from "../icons";
-import { Check, Picker } from "../Picker";
+import { Check, Picker, Segmented } from "../Picker";
 import { Switch } from "../settings/common";
 import { errorText, useNow, useStore } from "../store";
 import { useRoster } from "./Bots";
@@ -103,26 +103,16 @@ export function BotCommsPanel() {
           <div className="ws-head-sub">{t("botComms.subtitle")}</div>
         </div>
         <div className="ws-head-acts">
-          <div className="seg" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "ledger"}
-              className={tab === "ledger" ? "on" : ""}
-              onClick={() => setTab("ledger")}
-            >
-              {t("botComms.ledgerTab")} ({entries.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "matrix"}
-              className={tab === "matrix" ? "on" : ""}
-              onClick={() => setTab("matrix")}
-            >
-              {t("botComms.matrixTab")} ({disabled.length} {t("botComms.offCount")})
-            </button>
-          </div>
+          {/* Switching view: the one segmented control, each count a gray badge in its segment (C 桌面分段). */}
+          <Segmented
+            label={t("botComms.view")}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "ledger", label: t("botComms.ledgerTab"), count: entries.length },
+              { value: "matrix", label: t("botComms.matrixTab"), count: disabled.length, title: t("botComms.offCount", { count: disabled.length }) },
+            ]}
+          />
           <button type="button" className="tb" title={t("botComms.refresh")} aria-label={t("botComms.refresh")} disabled={busy} onClick={() => void load()}>
             <Icon name="retry" />
           </button>

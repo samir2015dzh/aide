@@ -78,7 +78,7 @@ test("the pull request's failed checks first and its review comments, each hande
   await expect(pickIt).toHaveAttribute("aria-checked", "false");
   await again.getByText("login.go:12", { exact: true }).click();
   await expect(pickIt).toHaveAttribute("aria-checked", "true");
-  await again.getByRole("button", { name: "把选中的意见交给 agent（1）" }).click();
+  await again.getByRole("button", { name: "把选中的意见交给 agent 1" }).click();
   await page.keyboard.press("Escape");
   const review = sent(page, "login.go:12");
   await expect(review).toHaveCount(1, { timeout: 30_000 });

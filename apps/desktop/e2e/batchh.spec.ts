@@ -113,7 +113,7 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
   await allBtn.click();
   await expect(flyRows).toHaveCount(n + 1, { timeout: 30_000 });
-  await expect(flyout.getByRole("button", { name: /^已归档（\d+）/ })).toBeVisible();
+  await expect(flyout.getByRole("button", { name: /^已归档 · \d+/ })).toBeVisible();
   await snap(page, "batchh-archived");
 });
 
@@ -137,7 +137,7 @@ test("deleting a room says what becomes of its members' sessions, and lets the o
   const del = page.getByRole("dialog");
   await expect(del.getByRole("radio", { name: /只删房间/ })).toHaveAttribute("aria-checked", "true");
   await expect(del.getByRole("radio", { name: /连同成员会话一起删/ })).toBeVisible();
-  await expect(del).toContainText("受影响的会话（1）");
+  await expect(del).toContainText("受影响的会话 · 1");
   await expect(del).toContainText("Gemini CLI");
   await snap(page, "batchh-delete-room");
   await del.getByRole("radio", { name: /连同成员会话一起删/ }).click();

@@ -19,6 +19,7 @@ import { formatCompactTokens, formatTokPerSec } from "../composerTelemetry";
 import { ToolRow } from "../dsh/ToolRow";
 import { Icon } from "../icons";
 import { ContextStrip, ReadOnlyFoot, SessionHead } from "../SessionHead";
+import { Segmented } from "../Picker";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
@@ -529,19 +530,13 @@ export function AgySearchBox({ b, onPicked }: { b: Bot; onPicked?: () => void })
             <Icon name="x" className="sm" />
           </button>
         )}
-        <div className="seg agy-search-seg" role="group">
-          {(["all", "text", "code"] as const).map((sc) => (
-            <button
-              key={sc}
-              type="button"
-              className={scope === sc ? "on" : ""}
-              aria-pressed={scope === sc}
-              onClick={() => setScope(sc)}
-            >
-              {t(`agy.searchScope.${sc}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          className="agy-search-seg"
+          label={t("agy.searchScopeLabel")}
+          value={scope}
+          onChange={setScope}
+          options={(["all", "text", "code"] as const).map((sc) => ({ value: sc, label: t(`agy.searchScope.${sc}`) }))}
+        />
       </div>
       {query.trim() !== "" && (
         <div className="agy-search-res" role="listbox">
