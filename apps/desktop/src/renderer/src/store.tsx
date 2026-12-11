@@ -82,7 +82,15 @@ export type Sheet =
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */
   | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] }
   /** Viewing and editing a project's .antigravityignore context ignore rules (工单 #216). */
-  | { kind: "projectIgnore"; machineId: string; projectId: string; projectName: string };
+  | { kind: "projectIgnore"; machineId: string; projectId: string; projectName: string }
+  /** Forwarding a session's latest message (seq, text), with its attachments, to another session (工单 #263). */
+  | { kind: "forward"; s: Session; seq: bigint; text: string }
+  /** Handing a session off to another engine or machine (工单 #266). */
+  | { kind: "handoff"; s: Session }
+  /** Sending a prompt into a session at a time, once or again (工单 #265). */
+  | { kind: "schedule"; s: Session }
+  /** The owner's chat commands (工单 #268); reload: the composer's chips, after a change. */
+  | { kind: "chatCommands"; projectId: string; reload: () => void };
 
 export type Toast = { text: string; undo?: () => void; id: number };
 

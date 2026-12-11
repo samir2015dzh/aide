@@ -26,6 +26,15 @@ test("handing work to a detected agent from its page; a contact made there, writ
   await page.getByRole("region", { name: "Gemini CLI 的设置" }).getByRole("region", { name: "名字和头像" }).getByRole("button", { name: "给它起名字、换头像" }).click();
   const form = page.getByRole("dialog", { name: "添加联系人" });
   await snap(page, "personas-add-contact");
+  // 工单 #270 §7: 置顶到常用 a switch on a row of its own, never a native checkbox; the role prompt three lines high.
+  await expect(form.locator("input[type=checkbox]")).toHaveCount(0);
+  const pin = form.getByRole("switch", { name: "置顶到常用" });
+  await expect(pin).toHaveAttribute("aria-checked", "false");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-checked", "true");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-checked", "false");
+  expect((await form.getByLabel("角色设定 Prompt").boundingBox())!.height).toBeGreaterThan(60);
   await form.getByLabel("名字", { exact: true }).fill("前端助手");
   await form.getByRole("group", { name: "形状" }).getByRole("button", { name: "爱心" }).click();
   await expect(form.getByRole("group", { name: "机器" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");

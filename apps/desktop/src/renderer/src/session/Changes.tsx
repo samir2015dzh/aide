@@ -4,6 +4,7 @@ import { Workspace } from "@aide/proto/identity";
 import { SessionStatus, type DiffStat, type Session } from "@aide/proto/session";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Picker } from "../Picker";
 import { errorText, useStore } from "../store";
 import {
   anchorOf,
@@ -56,7 +57,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const [shown, setShown] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Editing>();
   // Turn selector & step-by-file review mode (工单 #255).
-  const [turns, setTurns] = useState<number[]>([]);
+  const [turns, setTurns] = useState<{ turn: number; files: number }[]>([]);
   const [selectedTurn, setSelectedTurn] = useState<number>(0); // 0 = all cumulative changes
   const [stepMode, setStepMode] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
@@ -92,7 +93,10 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     local.listSessionCheckpoints({ sessionId: s.sessionId }).then(
       (res) => {
         if (!live) return;
-        const list = res.checkpoints.map((c) => c.turn).filter((n) => n > 0).sort((a, b) => a - b);
+        const list = res.checkpoints
+          .filter((c) => c.turn > 0)
+          .map((c) => ({ turn: c.turn, files: c.diffStat?.filesChanged ?? 0 }))
+          .sort((a, b) => a.turn - b.turn);
         setTurns(list);
       },
       () => {},
@@ -217,6 +221,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const editor = { editing, setEditing, save };
 
   const stat = data?.stat;
+  const hint = why !== "" ? why : running && open.length > 0 ? t("changes.running") : "";
   return (
     <section className="chg" aria-label={t("changes.label")}>
       <div className="chg-bar">
@@ -227,20 +232,19 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
           </span>
         )}
         {!inPlace && turns.length > 0 && (
-          <select
-            className="field sm"
-            aria-label={t("changes.turnSelect")}
+          <Picker
+            size="sm"
+            label={t("changes.turnSelect")}
             value={selectedTurn}
-            onChange={(e) => {
-              setSelectedTurn(Number(e.target.value));
+            onChange={(v) => {
+              setSelectedTurn(v);
               setStepIndex(0);
             }}
-          >
-            <option value={0}>{t("changes.allTurns")}</option>
-            {turns.map((tn) => (
-              <option key={tn} value={tn}>{t("changes.turnOption", { turn: tn })}</option>
-            ))}
-          </select>
+            options={[
+              { value: 0, label: t("changes.allTurns") },
+              ...turns.map((tn) => ({ value: tn.turn, label: t("changes.turnOption", { turn: tn.turn, files: tn.files }) })),
+            ]}
+          />
         )}
         {!inPlace && flatFiles.length > 0 && (
           <button
@@ -260,15 +264,16 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
         <span className="chg-gap" />
         {sendStatus === "delivered" && <span className="chip" role="status">{t("changes.deliveredInPlace")}</span>}
         {sendStatus === "failed" && <span className="chip chg-stale-chip" role="alert" title={sendError}>{t("changes.sendFailed")}</span>}
-        {why !== "" ? (
-          <span className="dim chg-why">{why}</span>
-        ) : (
-          running && open.length > 0 && <span className="dim chg-why">{t("changes.running")}</span>
-        )}
         <button className="btn sm primary" disabled={open.length === 0 || why !== "" || sendStatus === "sending"} title={open.length === 0 ? t("changes.sendNone") : undefined} onClick={() => void send()}>
           {sendStatus === "sending" ? t("changes.sending") : t("changes.send", { count: open.length })}
         </button>
       </div>
+      {hint !== "" && (
+        <div className="chg-hint">
+          <Icon name="info" />
+          <span>{hint}</span>
+        </div>
+      )}
       {stepMode && flatFiles.length > 0 && (
         <div className="chg-step-bar" role="navigation" aria-label={t("changes.stepMode")}>
           <button type="button" className="btn sm" disabled={stepIndex <= 0} onClick={() => setStepIndex((i) => Math.max(0, i - 1))}>

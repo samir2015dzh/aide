@@ -113,7 +113,13 @@
 .room-member{display:inline-flex;align-items:center;gap:5px}
 .room-member em{font-style:normal;font-size:11.5px;color:var(--l2)}
 .room-member em[data-usable=yes]{color:var(--green)}
-.room-ctl{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* A room's head in two rows (工单 #270 §4): its name, state and members, beside 新对话 and delete; below, how the room runs
+   and that way's own options. All in one row, the segments squeezed the name to a character a line. */
+.room-page .bot-head{flex-wrap:wrap;row-gap:10px;align-items:flex-start;padding-bottom:12px}
+.room-acts{display:flex;align-items:center;gap:6px;flex:none}
+.room-ctl{flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.room-ctl .room-order{max-width:340px;display:block;overflow:hidden;text-overflow:ellipsis;line-height:28px}
+.room-ctl .room-order b{font-weight:inherit;color:var(--l2)}
 .room-sys{align-self:center;font-size:12px;color:var(--l2);padding:4px 12px;border-radius:var(--radius-pill);background:var(--surface-hover)}
 .room-final{border:1px solid var(--green-fill);border-radius:var(--radius-card);padding:12px 14px;background:var(--surface-card);box-shadow:var(--rim-top),var(--shadow-card)}
 .room-final-h{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--green)}
@@ -125,7 +131,12 @@
 .room-mentions .chip{border:1px solid var(--sep);border-radius:var(--radius-pill);background:none;padding:2px 10px;font:inherit;font-size:12px;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),border-color var(--duration-fast) var(--ease-fluent)}
 .room-mentions .chip.on{background:var(--accent-bg);color:var(--accent-t);border-color:transparent}
 .room-pick{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
+/* A row never shrinks in the capped list (工单 #270 §8): a long reach line wraps and the list scrolls, not overlaps. */
+.room-pick>.frow{flex:none}
 .room-pick-row{gap:10px}
+.room-pick>.room-pick-row{align-items:flex-start} /* over .frow{align-items:center} */
+.room-pick-row>.bav{margin-top:2px}
+.room-pick-row>.chk{margin-top:4px} /* centred on the 24px face */
 .room-pick-row .ft{flex:1;min-width:0;cursor:default;display:flex;flex-direction:column}
 .room-pick-row+.room-pick-row::before{left:76px}
 .sheet-note+.fhead{margin-top:16px}
@@ -208,7 +219,7 @@
 .shadow-subj { font-weight: 600; font-size: 13px; margin-bottom: 4px; color: var(--l1); }
 .shadow-reply { font-size: 12px; color: var(--l2); padding: 3px 8px; margin-bottom: 6px; border-left: 2px solid var(--color-fluent-blue); background: var(--surface-hover); border-radius: var(--radius-small); }
 .shadow-ro-foot { padding: 10px 16px; font-size: 12.5px; color: var(--l2); text-align: center; border-top: 1px solid var(--sep); background: var(--surface-card); }
-.shadow-partial { margin-bottom: 4px; color: var(--warn, var(--l1)); }
+.shadow-partial { margin-bottom: 4px; color: var(--orange-t); }
 .chat-msg.mine.failed .chat-bubble{background:var(--win2);color:var(--l1);box-shadow:inset 0 0 0 1px var(--red)}
 .chat-msg.mine.failed .chat-bubble :is(p,strong,em,b,li,h1,h2,h3,h4,h5,h6,blockquote,a){color:var(--l1)}
 .chat-state .ic.sm{vertical-align:-2px;margin-right:3px}

@@ -5,6 +5,8 @@ import type { BotDirection } from "@aide/proto/identity";
 import type { BotCommEntry } from "@aide/proto/local";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Check, Picker } from "../Picker";
+import { Switch } from "../settings/common";
 import { errorText, useNow, useStore } from "../store";
 import { useRoster } from "./Bots";
 import "../workspaces.css";
@@ -13,7 +15,8 @@ import "../workspaces.css";
  * Bot-to-bot comms ledger & directional permission matrix (工单 #257).
  * - Ledger: who asked whom, content, delivery states (delivered/read/replied/offline/blocked), reply links.
  * - Matrix: directional sender -> receiver matrix (local + cross-machine), default open allow-all,
- *   1-click allow-all local + per-direction switches.
+ *   1-click allow-all local + per-direction switches (on = allowed, off = forbidden; 工单 #270 §5).
+ * The page's head is the overview's: a large title and a line, the content 980 wide in the middle.
  */
 export function BotCommsPanel() {
   const { t } = useTranslation("common");
@@ -96,19 +99,16 @@ export function BotCommsPanel() {
     <div className="ws-page">
       <header className="ws-head">
         <div>
-          <h1>
-            <Icon name="mail" className="sm" />
-            {t("botComms.title")}
-          </h1>
+          <h1>{t("botComms.title")}</h1>
           <div className="ws-head-sub">{t("botComms.subtitle")}</div>
         </div>
         <div className="ws-head-acts">
-          <div className="ws-tabs" role="tablist">
+          <div className="seg" role="tablist">
             <button
               type="button"
               role="tab"
               aria-selected={tab === "ledger"}
-              className={`ws-tab ${tab === "ledger" ? "on" : ""}`}
+              className={tab === "ledger" ? "on" : ""}
               onClick={() => setTab("ledger")}
             >
               {t("botComms.ledgerTab")} ({entries.length})
@@ -117,15 +117,14 @@ export function BotCommsPanel() {
               type="button"
               role="tab"
               aria-selected={tab === "matrix"}
-              className={`ws-tab ${tab === "matrix" ? "on" : ""}`}
+              className={tab === "matrix" ? "on" : ""}
               onClick={() => setTab("matrix")}
             >
               {t("botComms.matrixTab")} ({disabled.length} {t("botComms.offCount")})
             </button>
           </div>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => void load()}>
-            <Icon name="retry" className="sm" />
-            {t("botComms.refresh")}
+          <button type="button" className="tb" title={t("botComms.refresh")} aria-label={t("botComms.refresh")} disabled={busy} onClick={() => void load()}>
+            <Icon name="retry" />
           </button>
         </div>
       </header>
@@ -134,24 +133,16 @@ export function BotCommsPanel() {
         {tab === "ledger" ? (
           <>
             <div className="ws-row">
-              <select
-                className="field sm"
-                aria-label={t("botComms.filterBot")}
+              <Picker
+                size="sm"
+                label={t("botComms.filterBot")}
                 value={botFilter}
-                onChange={(e) => setBotFilter(e.target.value)}
-              >
-                <option value="">{t("botComms.allBots")}</option>
-                {bots.map((b) => (
-                  <option key={b.key} value={b.key}>{b.name}</option>
-                ))}
-              </select>
-              <label className="ws-row" style={{ fontSize: 12 }}>
-                <input
-                  type="checkbox"
-                  checked={crossOnly}
-                  onChange={(e) => setCrossOnly(e.target.checked)}
-                />
-                {t("botComms.crossMachineOnly")}
+                onChange={setBotFilter}
+                options={[{ value: "", label: t("botComms.allBots") }, ...bots.map((b) => ({ value: b.key, label: b.name }))]}
+              />
+              <label className="cb-line">
+                <Check on={crossOnly} label={t("botComms.crossMachineOnly")} set={setCrossOnly} />
+                <span>{t("botComms.crossMachineOnly")}</span>
               </label>
             </div>
 
@@ -224,7 +215,7 @@ export function BotCommsPanel() {
                   <b>{t("botComms.matrixHeading")}</b>
                   <div className="ws-head-sub">{t("botComms.matrixHint")}</div>
                 </div>
-                <button type="button" className="btn sm primary" onClick={() => void allowAllLocal()}>
+                <button type="button" className="btn sm" onClick={() => void allowAllLocal()}>
                   <Icon name="shield" className="sm" />
                   {t("botComms.allowAllLocal")}
                 </button>
@@ -257,15 +248,7 @@ export function BotCommsPanel() {
                           const allowed = !disabledSet.has(`${row.key}->${col.key}`);
                           return (
                             <td key={col.key}>
-                              <button
-                                type="button"
-                                className={`btn sm ${allowed ? "primary" : ""}`}
-                                aria-pressed={allowed}
-                                title={`${row.name} → ${col.name}`}
-                                onClick={() => void toggleDirection(row.key, col.key)}
-                              >
-                                {allowed ? t("botComms.allowed") : t("botComms.blocked")}
-                              </button>
+                              <Switch on={allowed} label={`${row.name} → ${col.name}`} set={() => void toggleDirection(row.key, col.key)} />
                             </td>
                           );
                         })}

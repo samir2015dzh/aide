@@ -55,3 +55,19 @@
 .sheet .contact.on{background:var(--fill2)}
 .sheet .contact-t{display:flex;flex-direction:column;flex:1;min-width:0;font-size:13px}
 .sheet .contact-t .muted{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Add a project's 浏览目录 (sheets/Add.tsx, 工单 #270 §7): its folders as list rows, a folder and its name, 选择 on the
+   row under the pointer (and the first); 使用当前目录 a plain button, the sheet's 添加 its one primary. */
+.dir-cur{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--l2)}
+.dir-list{display:flex;flex-direction:column;max-height:160px;overflow-y:auto}
+.dir-row{display:flex;align-items:center;gap:8px;height:32px;flex:none;padding:0 6px 0 8px;border-radius:var(--radius-control)}
+.dir-row:hover{background:var(--surface-hover)}
+.dir-row>.ic{color:var(--l2);flex:none}
+.dir-row .dn{flex:1;min-width:0;padding:0;border:0;background:none;font-family:var(--mono);font-size:12.5px;color:var(--l1);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-row .tag{flex:none}
+.dir-row .btn{opacity:0}
+.dir-row:hover .btn,.dir-row:first-child .btn,.dir-row .btn:focus-visible{opacity:1}
+/* A saved agent's skills and MCP servers to pick (sheets/Contacts.tsx, 工单 #270 §7): pills as the room composer's @成员. */
+.chip-row{display:flex;flex-wrap:wrap;gap:4px}
+.chip-row .chip{height:24px;border:1px solid var(--sep);border-radius:var(--radius-pill);background:none;padding:0 10px;font:inherit;font-size:12px;color:var(--l2)}
+.chip-row .chip:hover{background:var(--surface-hover);color:var(--l1)}
+.chip-row .chip.on{background:var(--accent-bg);color:var(--accent-t);border-color:transparent;font-weight:600}

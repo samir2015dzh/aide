@@ -4,6 +4,7 @@ import { Workspace } from "@aide/proto/identity";
 import { GhStatus, PullRequestState, SessionStatus, type PullRequestComment, type Session, type SessionPullRequest } from "@aide/proto/session";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Check } from "../Picker";
 import { errorText, useStore } from "../store";
 import { Dialog } from "./markdown/Dialog";
 import { desktopOutbox } from "./outbox";
@@ -227,7 +228,7 @@ function PullRequestDialog({ s, pr, loading, onRefresh, onClose }: { s: Session;
               {pr.comments.map((c) => (
                 <li key={c.id} className="pr-comment">
                   <label className="pr-comment-h">
-                    <input type="checkbox" checked={chosen.has(c.id)} disabled={!writable} onChange={() => toggle(c)} />
+                    <Check on={chosen.has(c.id)} label={`${c.author || "?"} ${commentPlace(c)}`} disabled={!writable} set={() => toggle(c)} />
                     <b>{c.author || "?"}</b>
                     <span className="dim">{commentPlace(c)}</span>
                   </label>

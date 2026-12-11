@@ -30,7 +30,7 @@
 .md blockquote{padding:8px 14px;border-inline-start:3px solid var(--color-fluent-blue);border-left-width:3px;border-radius:0 var(--radius-control) var(--radius-control) 0;background:var(--surface-hover);color:var(--md-muted)}
 .md blockquote>*{margin:0}.md blockquote>*+*{margin-top:.65em}
 .md .md-callout{padding:12px 16px;border:1px solid var(--sep);border-inline-start:3px solid var(--md-link);border-radius:var(--r-sm);color:var(--md-fg);background:var(--win2)}
-.md .md-callout[data-kind=warning]{border-inline-start-color:var(--warn)}
+.md .md-callout[data-kind=warning]{border-inline-start-color:var(--orange)}
 .md .md-callout[data-kind=caution]{border-inline-start-color:var(--danger)}
 .md .md-callout[data-kind=tip]{border-inline-start-color:var(--ok)}
 .md a{color:var(--md-link);text-underline-offset:3px}

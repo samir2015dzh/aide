@@ -5,6 +5,7 @@ import type { CLISessionEntry } from "@aide/proto/local";
 import type { AccountSwitchRecord, QuotaRecoveryPolicy } from "@aide/proto/machine";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Check, Picker } from "../Picker";
 import { errorText, useNow, useStore } from "../store";
 import { SRow, Switch } from "./common";
 
@@ -157,19 +158,22 @@ export function QuotaAndCliSection() {
         </div>
         <div className="fgroup">
           <SRow title={t("quota.machine")} desc={t("quota.machineDesc")}>
-            <select className="field" value={machineId} onChange={(e) => setMachineId(e.target.value)}>
-              {onlineMachines.map((m) => (
-                <option key={m.machineId} value={m.machineId}>{m.machineName}</option>
-              ))}
-            </select>
+            <Picker
+              className="quota-pick"
+              label={t("quota.machine")}
+              value={machineId}
+              onChange={setMachineId}
+              options={onlineMachines.map((m) => ({ value: m.machineId, label: m.machineName }))}
+            />
           </SRow>
           <SRow title={t("quota.agent")}>
-            <select className="field" value={agent} onChange={(e) => setAgent(e.target.value)}>
-              {agents.length === 0 && <option value="claude">Claude Code</option>}
-              {agents.map((a) => (
-                <option key={a.name} value={a.name}>{codingAgentTitle(a.name)}</option>
-              ))}
-            </select>
+            <Picker
+              className="quota-pick"
+              label={t("quota.agent")}
+              value={agent}
+              onChange={setAgent}
+              options={agents.length === 0 ? [{ value: "claude", label: "Claude Code" }] : agents.map((a) => ({ value: a.name, label: codingAgentTitle(a.name) }))}
+            />
           </SRow>
           {windows.length > 0 && (
             <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
@@ -228,7 +232,7 @@ export function QuotaAndCliSection() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
               <div className="ft">
                 <div className="fn">{t("quota.autoSwitch")}</div>
-                <div className="fdesc" style={{ color: "var(--warn, #b45309)" }}>{t("quota.autoSwitchRisk")}</div>
+                <div className="fdesc quota-warn">{t("quota.autoSwitchRisk")}</div>
               </div>
               <Switch
                 label={t("quota.autoSwitch")}
@@ -237,12 +241,11 @@ export function QuotaAndCliSection() {
                 set={(on) => void savePolicy({ autoSwitchAccount: on, autoSwitchRiskAcknowledged: on ? true : riskAck })}
               />
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-              <input
-                type="checkbox"
-                checked={riskAck}
-                onChange={(e) => {
-                  const nextAck = e.target.checked;
+            <label className="quota-ack">
+              <Check
+                label={t("quota.autoSwitchAck")}
+                on={riskAck}
+                set={(nextAck) => {
                   setRiskAck(nextAck);
                   if (!nextAck && autoSwitchOn) {
                     void savePolicy({ autoSwitchAccount: false, autoSwitchRiskAcknowledged: false });

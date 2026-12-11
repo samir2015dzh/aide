@@ -1104,8 +1104,6 @@
     "allowedAllLocal": "已放行本机全部 Bot 间通信方向",
     "needTwoBots": "至少需要两个 Bot 才能配置定向通信权限。",
     "senderReceiver": "发送方 \\ 接收方",
-    "allowed": "已放行",
-    "blocked": "已禁止",
     "directionEnabled": "已开启该方向通信权限",
     "directionDisabled": "已关闭该方向通信权限",
     "state": {

@@ -1131,8 +1131,6 @@
     "allowedAllLocal": "Enabled all local bot-to-bot directions",
     "needTwoBots": "Connect at least two bots to configure directional permissions.",
     "senderReceiver": "Sender \\ Receiver",
-    "allowed": "Allowed",
-    "blocked": "Blocked",
     "directionEnabled": "Enabled communication for this direction",
     "directionDisabled": "Blocked communication for this direction",
     "state": {

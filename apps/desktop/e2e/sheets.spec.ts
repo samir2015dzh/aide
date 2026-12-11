@@ -84,6 +84,17 @@ test("adding a project: a folder on this Mac becomes a project", async () => {
   await expect(page.locator(".sheet-scrim")).toHaveCSS("backdrop-filter", "blur(8px)");
   await expect(sheet.getByRole("group", { name: "机器" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");
   await expect(sheet.getByRole("button", { name: "选择…" })).toBeVisible(); // this Mac: the folder can be picked
+  // 浏览目录 (工单 #270 §7): its folders as list rows, a folder and its name, 选择 shown on the first (and the row under the
+  // pointer); 使用当前目录 a plain button, 添加 the sheet's one primary. The home folder it opens on has a folder in it.
+  await sheet.getByRole("button", { name: "浏览目录…" }).click();
+  await expect(sheet.getByRole("button", { name: "使用当前目录" })).not.toHaveClass(/primary/);
+  const first = sheet.locator(".dir-row").first();
+  await expect(first.locator("svg.ic")).toBeVisible();
+  await expect(first.getByRole("button", { name: "选择", exact: true })).toHaveCSS("opacity", "1");
+  await expect(sheet.locator(".dir-row[style], .dir-list[style]")).toHaveCount(0);
+  await snap(page, "270-add-project-browse");
+  await sheet.getByRole("button", { name: "浏览目录…" }).click();
+  await expect(sheet.locator(".dir-list")).toHaveCount(0);
   await sheet.getByLabel("目录").fill(dir); // the native folder dialog can't be driven
   await expect(sheet.getByLabel("项目名")).toHaveValue(folder);
   await expect(sheet.getByRole("group", { name: "工作方式" }).getByRole("button", { name: "每个任务一份副本" })).toHaveAttribute("aria-pressed", "true");
