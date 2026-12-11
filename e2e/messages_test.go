@@ -1049,7 +1049,7 @@ func TestMessages(t *testing.T) {
 	}
 	var fromSession messageDoc
 	for _, m := range listMessages(t, w, w.cliEnv).Messages {
-		if m.From.Session == ws.SessionID {
+		if m.From.Session == ws.SessionID && m.News == nil { // not the turn's receipt (工单 #273)
 			fromSession = m
 		}
 	}

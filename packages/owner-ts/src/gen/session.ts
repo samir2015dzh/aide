@@ -148,6 +148,7 @@ export class StartSessionRequest {
   systemPrompt: string = "";
   skills: string[] = [];
   mcpServers: string[] = [];
+  expectedOutputs: string[] = [];
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -171,6 +172,7 @@ export class StartSessionRequest {
     if (!(this.systemPrompt === "")) w.bytes(24, utf8(this.systemPrompt), true);
     for (const x of this.skills) w.bytes(25, utf8(x), true);
     for (const x of this.mcpServers) w.bytes(26, utf8(x), true);
+    for (const x of this.expectedOutputs) w.bytes(27, utf8(x), true);
     return w.finish();
   }
 
@@ -270,6 +272,70 @@ export class StartSessionRequest {
         case 26:
           if (r.wire === WIRE_BYTES) m.mcpServers.push(r.string());
           else r.skip();
+          break;
+        case 27:
+          if (r.wire === WIRE_BYTES) m.expectedOutputs.push(r.string());
+          else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class OutputCheck_State {
+  static readonly STATE_UNSPECIFIED: number = 0;
+  static readonly STATE_COMPLETE: number = 1;
+  static readonly STATE_MISSING: number = 2;
+}
+
+export class OutputCheck {
+  state: number = 0;
+  expected: string[] = [];
+  missing: string[] = [];
+  turn: number = 0;
+  checkedAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.state === 0)) w.tagged(1, WIRE_VARINT).int64(this.state);
+    for (const x of this.expected) w.bytes(2, utf8(x), true);
+    for (const x of this.missing) w.bytes(3, utf8(x), true);
+    if (!(this.turn === 0)) w.tagged(4, WIRE_VARINT).varint(this.turn);
+    const f5 = this.checkedAt;
+    if (f5 !== null) w.message(5, f5.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): OutputCheck {
+    const m = new OutputCheck();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_VARINT) {
+            m.state = r.int64();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) m.expected.push(r.string());
+          else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) m.missing.push(r.string());
+          else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_VARINT) {
+            m.turn = r.uint32();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_BYTES) {
+            m.checkedAt = Timestamp.decode(r.bytes());
+          } else r.skip();
           break;
         default:
           r.skip();
@@ -969,6 +1035,8 @@ export class Session {
   handedOffToSessionId: string = "";
   handedOffToAgent: string = "";
   savedAgentId: string = "";
+  expectedOutputs: string[] = [];
+  outputCheck: OutputCheck | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1015,6 +1083,9 @@ export class Session {
     if (!(this.handedOffToSessionId === "")) w.bytes(42, utf8(this.handedOffToSessionId), true);
     if (!(this.handedOffToAgent === "")) w.bytes(43, utf8(this.handedOffToAgent), true);
     if (!(this.savedAgentId === "")) w.bytes(44, utf8(this.savedAgentId), true);
+    for (const x of this.expectedOutputs) w.bytes(45, utf8(x), true);
+    const f46 = this.outputCheck;
+    if (f46 !== null) w.message(46, f46.encode());
     return w.finish();
   }
 
@@ -1211,6 +1282,15 @@ export class Session {
         case 44:
           if (r.wire === WIRE_BYTES) {
             m.savedAgentId = r.string();
+          } else r.skip();
+          break;
+        case 45:
+          if (r.wire === WIRE_BYTES) m.expectedOutputs.push(r.string());
+          else r.skip();
+          break;
+        case 46:
+          if (r.wire === WIRE_BYTES) {
+            m.outputCheck = OutputCheck.decode(r.bytes());
           } else r.skip();
           break;
         default:
