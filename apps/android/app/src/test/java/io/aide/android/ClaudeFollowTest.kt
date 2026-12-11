@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +25,7 @@ import io.aide.android.ui.LocalSessions
 import io.aide.android.ui.followEvery
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,7 +55,10 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class ClaudeFollowTest {
-    @get:Rule val rule = createComposeRule()
+    // The page's coroutines (and the recomposer) run on the test's thread only, as on the phone's main thread: by
+    // default they go on on whichever thread resumed them (OkHttp's, Dispatchers.IO's), racing the test's clock.
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule val rule = createComposeRule(StandardTestDispatcher())
     private val server = MockWebServer()
     private lateinit var model: AppModel
 
@@ -143,13 +148,37 @@ class ClaudeFollowTest {
     }
 
     private fun readsSoFar() = synchronized(this) { reads.toList() }
-    private fun awaitReads(n: Int) = rule.waitUntil(10_000) { readsSoFar().size >= n }
+    /**
+     * Until [done], for the machine's answers and what the page does with them, the clock moved only by the frames the
+     * page asks for: rule.waitUntil moves it a frame each try (faster than real time), which can bring a read on early.
+     */
+    private fun await(millis: Long = 10_000, done: () -> Boolean): Boolean {
+        val end = System.nanoTime() + millis * 1_000_000
+        while (true) {
+            rule.mainClock.advanceTimeBy(0) // what an answer resumed, run now
+            rule.waitForIdle()
+            if (done()) return true
+            if (System.nanoTime() > end) return false
+            Thread.sleep(10)
+        }
+    }
+    private fun awaitReads(n: Int) = check(await { readsSoFar().size >= n }) { "${readsSoFar().size} reads, not $n" }
     private fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
-    private fun awaitShown(text: String) = rule.waitUntil(10_000) { shown(text) > 0 }
+    private fun awaitShown(text: String) = check(await { shown(text) > 0 }) { "\"$text\" not shown" }
     private fun lastSeq() = synchronized(this) { transcript.last().first }
-    /** The page stays open one more round of reading on. */
+    /**
+     * The page stays open one more round of reading on. It waits followEvery from when it took in the last answer,
+     * which may be after the clock moved (the answer was still on its way): then on, a second at a time, until this
+     * round's read goes out.
+     */
     private fun stay(reads: Int) {
+        val was = readsSoFar().size
         rule.mainClock.advanceTimeBy(followEvery)
+        val end = System.nanoTime() + 10_000_000_000
+        while (!await(100) { readsSoFar().size > was }) {
+            check(System.nanoTime() < end) { "no read in 10 s" }
+            rule.mainClock.advanceTimeBy(1_000)
+        }
         awaitReads(reads)
         rule.waitForIdle()
     }

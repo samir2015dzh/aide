@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,7 +54,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class UpdatesPageTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
     private val files = mutableMapOf<String, MockResponse>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

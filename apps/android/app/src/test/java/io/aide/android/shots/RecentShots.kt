@@ -6,7 +6,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
@@ -19,6 +18,7 @@ import io.aide.android.api.MachineStatus
 import io.aide.android.api.Project
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
+import io.aide.android.createMainThreadComposeRule
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
@@ -39,7 +39,7 @@ import java.util.Locale
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class RecentShots {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createMainThreadComposeRule()
     private val titles = listOf("支付页改版 #4：口径确认", "支付页改版 #3 收尾：rebase", "支付页改版 #2：异步上传", "日志脱敏第 14 轮", "整理英文版发版说明")
 
     @Before fun setUp() {
