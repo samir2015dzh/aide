@@ -1,0 +1,172 @@
+package io.aide.android.ui
+
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// The redesign's motion and its small pieces (安卓重新设计稿 v1, 所有者 2026-12-11 确认): the mica glow behind the tabs,
+// cards rising in once, a pulsing dot for what is running, a light band sweeping a running row, icon tiles, and a
+// state said as a dot and a word. Everything that moves by itself stops while a list scrolls (工单 #55) and is off
+// altogether when the system's "remove animations" is on.
+
+/** Whether the system asks for no animation (Settings › Accessibility › Remove animations: animator scale 0). */
+@Composable
+fun reducedMotion(): Boolean {
+    val forced = LocalReducedMotion.current
+    if (forced != null) return forced
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+    }
+}
+
+/** A test or preview may say whether motion is reduced; null reads the system's setting. */
+val LocalReducedMotion = compositionLocalOf<Boolean?> { null }
+
+/** The keys of the cards that have already risen in, so a card scrolled back into view does not rise again. */
+val LocalRisen = compositionLocalOf<MutableSet<Any>?> { null }
+
+/**
+ * A card's entrance: up 10dp and in, 500ms on the decelerate curve, the [index]th a step of 60ms after the first.
+ * Once per [key] while the page lives; none when motion is reduced.
+ */
+fun Modifier.riseIn(key: Any, index: Int = 0): Modifier = composed {
+    val risen = LocalRisen.current
+    val reduced = reducedMotion()
+    val first = remember(key) { risen == null || risen.add(key) }
+    if (reduced || !first || index > 8) return@composed this
+    val p = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        p.animateTo(1f, tween(500, delayMillis = 60 * index, easing = Motion.EaseOut))
+    }
+    this.graphicsLayer {
+        alpha = p.value
+        translationY = (1f - p.value) * 10.dp.toPx()
+    }
+}
+
+/**
+ * The page's mica: soft blue, violet and teal light pooled at the top of the page, slowly breathing (9s). Drawn behind
+ * the tabs, over the page colour.
+ */
+@Composable
+fun MicaBackdrop(modifier: Modifier = Modifier) {
+    val dark = isSystemInDarkTheme()
+    val still = reducedMotion()
+    val breathe = if (still) 0f else {
+        val tr = rememberInfiniteTransition(label = "mica")
+        val v by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
+        v
+    }
+    val a = if (dark) 0.55f else 1f
+    Canvas(modifier.fillMaxWidth().height(360.dp)) {
+        val w = size.width
+        val s = 1f + 0.04f * breathe
+        fun pool(c: Color, cx: Float, cy: Float, r: Float) = drawCircle(
+            Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(cx, cy), r * s), r * s, Offset(cx, cy),
+        )
+        pool(Color(0xFF78AAFF).copy(alpha = 0.34f * a), w * 0.18f, size.height * 0.20f, w * 0.62f)
+        pool(Color(0xFFAA8CFF).copy(alpha = 0.26f * a), w * 0.88f, size.height * 0.12f, w * 0.55f)
+        pool(Color(0xFF5AD2DC).copy(alpha = 0.16f * a), w * 0.62f, size.height * 0.52f, w * 0.45f)
+    }
+}
+
+/** A dot that pulses outward while what it marks is running (a ring growing and fading, 1.4s). */
+@Composable
+fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsing: Boolean = true) {
+    val still = reducedMotion() || LocalScrolling.current || !pulsing
+    val t = if (still) 0f else {
+        val tr = rememberInfiniteTransition(label = "pulse")
+        val v by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "pulseT")
+        v
+    }
+    Box(
+        modifier.size(size).drawBehind {
+            if (t > 0f) drawCircle(color.copy(alpha = 0.45f * (1f - t)), radius = this.size.minDimension / 2f + t * 7.dp.toPx())
+        }.background(color, CircleShape),
+    )
+}
+
+/** A light band sweeping across while something runs: drawn over the content, along its bottom [thickness]. */
+fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp): Modifier = composed {
+    val still = reducedMotion() || LocalScrolling.current || !running
+    if (!running) return@composed this
+    val t = if (still) 0.3f else {
+        val tr = rememberInfiniteTransition(label = "sweep")
+        val v by tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(1600, easing = Motion.EaseOut)), label = "sweepT")
+        v
+    }
+    this.drawWithContent {
+        drawContent()
+        val h = thickness.toPx()
+        drawRect(color.copy(alpha = 0.12f), Offset(0f, size.height - h), Size(size.width, h))
+        drawRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color, color.copy(alpha = 0f)), startX = size.width * t, endX = size.width * (t + 0.35f)),
+            Offset(size.width * t, size.height - h), Size(size.width * 0.35f, h),
+        )
+    }
+}
+
+/** A line icon on a rounded tinted square: what a tile or row is about, seen before it is read. */
+@Composable
+fun IconTile(icon: ImageVector, fill: Color, tint: Color, size: Dp = 32.dp, iconSize: Dp = 18.dp, corner: Dp = 10.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(fill), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(iconSize), tint = tint)
+    }
+}
+
+/** A state said as a vivid dot and a contrast-safe word, no pill behind it; the dot pulses while it is [live]. */
+@Composable
+fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier, live: Boolean = tone == Tone.Live, ring: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (ring) Box(Modifier.size(7.dp).border(1.5.dp, toneDotColor(tone), CircleShape))
+        else PulseDot(toneDotColor(tone), 7.dp, pulsing = live)
+        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The owner's own bubble: the accent deepening toward its tail, white text on it at >= 4.5:1 throughout. */
+@Composable
+fun bubbleBrush(): Brush = Brush.linearGradient(listOf(aide.bubble, Color(0xFF0058A6)))

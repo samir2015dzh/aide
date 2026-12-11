@@ -444,7 +444,7 @@ fun AntigravitySessionPage(
                     }
                 },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (subLine.isNotEmpty()) {
@@ -700,7 +700,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
     ).filter { it.isNotEmpty() }.joinToString(" · ")
     Scaffold(snackbarHost = { PageFeedback(model) }, topBar = {
         NavBar(back) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (subLine.isNotEmpty()) {

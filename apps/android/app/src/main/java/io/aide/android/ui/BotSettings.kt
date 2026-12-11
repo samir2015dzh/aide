@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -55,7 +52,7 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, back:
         snackbarHost = { PageFeedback(model) },
         topBar = {
             NavBar(back) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column {
                     Text(t("Settings", "设置"), maxLines = 1)
                     b?.let { Text(it.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
@@ -113,12 +110,12 @@ private fun NamesAndFaces(world: io.aide.android.model.World, b: Bot, m: Machine
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Icon(Icons.Filled.Edit, t("Edit ${p.name}", "修改「${p.name}」"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Icon(AideIcons.Edit, t("Edit ${p.name}", "修改「${p.name}」"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 }
                 Hairline(Modifier.padding(start = 58.dp))
             }
             Row(Modifier.fillMaxWidth().rowPress { edit(newPersona(b, m)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Icon(AideIcons.Plus, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 HSpace(8)
                 Text(if (b.personas.isEmpty()) t("Give it a name and a face", "给它起名字、换头像") else t("Another name and face", "再加一个名字和头像"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }

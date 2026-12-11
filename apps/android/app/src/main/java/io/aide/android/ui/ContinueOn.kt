@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +50,7 @@ fun continuable(world: World, s: Session): Boolean =
 fun SessionMoreMenu(onContinue: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BarButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, t("More actions", "更多操作")) }
+        BarButton(onClick = { open = true }) { Icon(AideIcons.More, t("More actions", "更多操作")) }
         IosMenu(open, { open = false }, listOf(MenuEntry(t("Continue on…", "在…上继续…")) { open = false; onContinue() }))
     }
 }

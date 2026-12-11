@@ -261,7 +261,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
     val subLine = listOf(dshEntryStateText(liveEntry), dshFolder(session.cwd)).filter { it.isNotEmpty() }.joinToString(" · ")
     Scaffold(snackbarHost = { PageFeedback(model) }, topBar = {
         NavBar(back) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DSHDot(session, entry.lost)
                     Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)

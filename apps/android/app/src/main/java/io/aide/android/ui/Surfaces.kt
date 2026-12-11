@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -176,13 +178,9 @@ fun toneSubtleFill(t: Tone): Color = when (t) {
 /** A Fluent state pill: subtle tinted capsule, 6dp vivid status dot (a hollow ring for ring), contrast-safe SemiBold label. */
 @Composable
 fun StatusPill(text: String, tone: Tone, modifier: Modifier = Modifier, ring: Boolean = false) {
-    Row(
-        modifier.heightIn(min = 24.dp).clip(CircleShape).background(toneSubtleFill(tone)).padding(start = 8.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(6.dp).then(if (ring) Modifier.border(1.5.dp, toneDotColor(tone), CircleShape) else Modifier.background(toneDotColor(tone), CircleShape)))
-        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    }
+    // The redesign (安卓重新设计稿 v1) says a state as a vivid dot and a contrast-safe word, with no pill behind it;
+    // the dot pulses while the thing is working.
+    StatusLabel(text, tone, modifier.heightIn(min = 20.dp), ring = ring)
 }
 
 /**
@@ -241,22 +239,34 @@ fun HSpace(w: Int) = Spacer(Modifier.width(w.dp))
 
 /** One number of a page's overview: what it counts small above, the count large, on a Fluent card. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: String? = null, tone: Tone = Tone.Quiet, onClick: (() -> Unit)? = null) {
-    // A count that needs the owner: a warm wash over the card and a 3dp amber bar at its leading edge.
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: String? = null, tone: Tone = Tone.Quiet, icon: ImageVector? = null, live: Boolean = false, onClick: (() -> Unit)? = null) {
+    // The redesign's tile: a tinted icon base, the big number, the label under it. A count that needs the owner gets a
+    // warm wash; a live count a light band sweeping along its foot.
     val warn = tone == Tone.Warn
-    val bar = aide.orange
     val wash = aide.orangeSubtle
     val cardMod = modifier
         .aideCard()
         .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
-        .then(if (warn) Modifier.drawBehind { drawRect(wash); drawRect(bar, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
+        .then(if (warn) Modifier.drawBehind { drawRect(wash.copy(alpha = wash.alpha * 0.6f)) } else Modifier)
+        .sweepBar(aide.accent, live)
         .padding(horizontal = 12.dp, vertical = 12.dp)
     androidx.compose.foundation.layout.Column(cardMod) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (icon != null) {
+            val (fill, tint) = when (tone) {
+                Tone.Warn -> aide.orangeSubtle to aide.orangeText
+                Tone.Live -> aide.accentSubtle to aide.blueOnSubtle
+                Tone.Good -> aide.greenSubtle to aide.greenText
+                Tone.Bad -> aide.redSubtle to aide.redText
+                Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            IconTile(icon, fill, tint, size = 30.dp, iconSize = 17.dp, corner = 9.dp)
+            Spacer(Modifier.height(8.dp))
+        }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = IosType.Title1, color = if (tone == Tone.Quiet) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
+            Text(value, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
             of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp)) }
         }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

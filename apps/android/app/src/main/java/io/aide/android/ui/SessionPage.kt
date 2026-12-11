@@ -2,7 +2,6 @@ package io.aide.android.ui
 
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -14,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,8 +97,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.aide.android.api.AntigravitySessionStats
 import io.aide.android.api.ApiError
@@ -243,13 +239,14 @@ fun SessionPage(
                 back,
                 actions = {
                     if (s != null) {
-                        BarButton(onClick = { switching = true }) { Icon(Icons.AutoMirrored.Filled.List, t("Sessions", "会话列表")) }
-                        BarButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, t("Session settings", "会话设置")) }
+                        BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
+                        BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
                         if (continuable(world, s)) SessionMoreMenu { continuing = true }
                     }
                 },
+                lead = s?.let { { AgentFace(it.agent, 34) } },
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column {
                     Text(s?.let(::displayTitle) ?: id.take(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (s != null) {
                         // Both parts of its state, and when its machine was last out of touch (docs/session-states.md).
@@ -279,9 +276,9 @@ fun SessionPage(
                 ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape)) {
+                        isLive(s) -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).aideCard(CircleShape).sweepBar(aide.accent, true)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                StatusDot(s)
+                                PulseDot(aide.accent, 8.dp)
                                 HSpace(8)
                                 Text(statusLine(s, world), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 HSpace(8)
@@ -498,7 +495,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                 Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text(t("Stage Checklist", "阶段清单"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 HSpace(8)
@@ -762,9 +759,9 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
         Surface(
             shape = bubbleShape,
-            color = if (failed) aide.card else aide.bubble,
+            color = if (failed) aide.card else Color.Transparent,
             contentColor = if (failed) MaterialTheme.colorScheme.onSurface else aide.onBubble,
-            modifier = Modifier.widthIn(max = 310.dp),
+            modifier = Modifier.widthIn(max = 310.dp).then(if (failed) Modifier else Modifier.background(bubbleBrush(), bubbleShape)),
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (msg.text.isNotBlank()) {
@@ -1084,7 +1081,7 @@ internal fun ItemView(
                     }
                 }
             } else {
-                if (item.text.isNotEmpty()) Surface(color = aide.bubble, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp)) {
+                if (item.text.isNotEmpty()) Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
                     SelectionContainer { Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble) }
                 }
                 if (!dsh && (onEditAndBranch != null || onBranchHere != null)) {
@@ -1301,7 +1298,7 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
             if (raw.isNotBlank()) {
                 Row(Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Details", "详情"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.primary)
+                    Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.primary)
                 }
                 AnimatedVisibility(
                     open,
@@ -1319,21 +1316,29 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
     }
 }
 
+/** A tool's kind as an icon: a shell, a file, else a wrench. */
+private fun toolIcon(name: String) = when {
+    name.contains("bash", true) || name.contains("shell", true) || name.contains("command", true) -> AideIcons.Terminal
+    listOf("read", "edit", "write", "glob", "grep", "file").any { name.contains(it, true) } -> AideIcons.File
+    else -> AideIcons.Wrench
+}
+
 @Composable
 private fun ToolsView(item: Item.Tools) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, Motion.snappy(), label = "chevron")
     val groupTrace = item.calls.firstNotNullOfOrNull { autoAllowTraceLabel(it.reason) }
     // One quiet row until opened, as on the desktop: a fill a step above the page, the calls folding out under it.
+    // The redesign's tool card (安卓重新设计稿 v1): a card with what kind of tool it was as an icon, folding open.
     Surface(
-        color = aide.fill, shape = RoundedCornerShape(Radius.Lg),
-        modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).clickable { open = !open },
+        color = aide.card, shape = RoundedCornerShape(Radius.Lg),
+        modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg)).clickable { open = !open },
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             val first = item.calls.first()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
+                IconTile(toolIcon(item.calls.last().name), aide.accentSubtle, aide.blueOnSubtle, size = 26.dp, iconSize = 15.dp, corner = 8.dp)
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (item.calls.size == 1 && first.line.isNotEmpty()) {
@@ -1352,6 +1357,8 @@ private fun ToolsView(item: Item.Tools) {
                     HSpace(6)
                     Text(groupTrace, style = MaterialTheme.typography.labelSmall, color = Positive, maxLines = 1)
                 }
+                HSpace(4)
+                Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AnimatedVisibility(
                 open,

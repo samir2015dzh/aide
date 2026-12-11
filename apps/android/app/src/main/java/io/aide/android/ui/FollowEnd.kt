@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -276,7 +274,7 @@ fun ToBottomPill(follow: FollowEndState, modifier: Modifier = Modifier, streamin
                 }
             }
             Icon(
-                Icons.Filled.KeyboardArrowDown,
+                AideIcons.ChevronDown,
                 null,
                 Modifier.size(16.dp),
                 tint = if (streaming) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
