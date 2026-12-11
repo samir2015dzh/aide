@@ -198,6 +198,7 @@ private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (S
                         contentAlignment = Alignment.Center,
                     ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -877,17 +878,16 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
             item(key = "name") { IosField(name, { name = it.take(64) }, Modifier.fillMaxWidth().padding(bottom = 14.dp), label = t("Name", "房间名")) }
             item(key = "mode") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ModeGrid(
                         listOf(
                             MANUAL to t("Manual @", "手动 @"),
                             DESIGNATED to t("Designated", "指定发言"),
                             PARALLEL to t("Parallel", "并行并发"),
                             ROUNDTABLE to t("Round table", "自主圆桌"),
                             INDEPENDENT to t("Blind review", "独立盲审"),
-                        ).forEach { (id, label) ->
-                            FilterCapsule(label, null, mode == id) { mode = id }
-                        }
-                    }
+                        ),
+                        mode,
+                    ) { mode = it }
                     if (mode == ROUNDTABLE) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(t("Round limit: up to $maxRounds", "轮次上限：最多 $maxRounds 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
