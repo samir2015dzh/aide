@@ -27,6 +27,45 @@ export function outcomeName(run: Pick<AutomationRun, "outcome"> | undefined): Ou
   return run ? (["started", "failed", "missed", "skipped"] as const)[run.outcome - 1] : undefined;
 }
 
+/**
+ * How a run in an automation's run history went (工单 #275), in a word: one that did not start says why it did not
+ * (failed to start, missed, skipped); one that started says how its session's turn ended, or that it runs still.
+ */
+export type RunResult = "succeeded" | "failed" | "interrupted" | "running" | "startFailed" | "missed" | "skipped";
+
+/** FailureKind.INTERRUPTED (aide.session.v1). */
+const interrupted = 17;
+
+export function runResult(run: Pick<AutomationRun, "outcome" | "endedAt" | "failure">): RunResult {
+  switch (run.outcome) {
+    case 2:
+      return "startFailed";
+    case 3:
+      return "missed";
+    case 4:
+      return "skipped";
+  }
+  if (!run.endedAt) return "running";
+  if (run.failure === interrupted) return "interrupted";
+  return run.failure ? "failed" : "succeeded";
+}
+
+/** The tone of a run's result: its badge's colour. */
+export function runTone(r: RunResult): "green" | "red" | "orange" | "accent" | "gray" {
+  switch (r) {
+    case "succeeded":
+      return "green";
+    case "failed":
+    case "startFailed":
+      return "red";
+    case "missed":
+      return "orange";
+    case "running":
+      return "accent";
+  }
+  return "gray";
+}
+
 /** A day of the week, 0 (Sunday) to 6, as AutomationSchedule.weekday has it. */
 export type Day = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 

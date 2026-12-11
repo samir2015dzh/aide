@@ -301,7 +301,7 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
   await expect(page.locator(".ctitle h2")).toHaveText(titles.bigIdle);
 
   // 会话页顶栏应承载 agent 上下文，且在 Windows 模式下右侧按钮贴齐右缘（不留 146px 死空间）
-  await expect(page.locator(".ctool .ctool-meta")).toBeVisible();
+  await expect(page.locator(".ctool .shead-line")).toBeVisible();
   const ctoolRightGap = await page.evaluate(() => {
     const prev = document.documentElement.getAttribute("data-platform");
     document.documentElement.setAttribute("data-platform", "win");
@@ -466,7 +466,7 @@ test("工单 #135: 状态口径统一（P03/P04/P08/P17/P25/P33）", async () =>
   const flyout = page.locator(".conv-flyout");
   await expect(flyout).toBeVisible();
   await expect(flyout.getByText("已归档历史对话")).toHaveCount(0);
-  await flyout.getByRole("button", { name: /^已归档（1）/ }).click();
+  await flyout.getByRole("button", { name: /^已归档 · 1/ }).click();
   await expect(flyout.getByText("已归档历史对话")).toBeVisible();
 
   // P04：切换到已归档对话，顶条须报「已归档对话：」而非「正在聊：」，且卡片不再挂「当前」徽标
@@ -597,7 +597,7 @@ test("工单 #138: 执行记录摘要层、折叠详情与连接记录同源去�
     await expect(psRow.locator(".ops-script")).toBeVisible();
     await expect(psRow.locator(".ops-script")).toContainText("Write-Host 'audit complete'");
     await expect(psRow.locator(".ops-detail")).toContainText("目录：/workspace/aide");
-    await expect(psRow.getByRole("button", { name: "复制完整命令" })).toBeVisible();
+    await expect(psRow.getByRole("button", { name: "拷贝完整命令" })).toBeVisible();
     await snap(settings, "desktop-138-ops-expanded");
 
     // 收起详情

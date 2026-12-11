@@ -48,10 +48,10 @@ test("background discovery stays quiet; details, snooze and automatic download s
   expect(await requests(app)).toBe(0);
   await app.evaluate(() => { (globalThis as unknown as Hook).installTest.latest = "1.2.0"; });
   await advance(app, 30_000);
-  await expect(main.getByRole("button", { name: /有可用更新/ })).toBeVisible();
+  await expect(main.getByRole("button", { name: /有新版本/ })).toBeVisible();
   expect(app.windows()).toHaveLength(1);
-  const [updates] = await Promise.all([app.waitForEvent("window"), main.getByRole("button", { name: /有可用更新/ }).click()]);
-  await expect(updates.getByRole("status")).toHaveText("有可用更新");
+  const [updates] = await Promise.all([app.waitForEvent("window"), main.getByRole("button", { name: /有新版本/ }).click()]);
+  await expect(updates.getByRole("status")).toHaveText("有新版本");
   await expect(updates.getByText("在 Aide 中阅读更新摘要。").first()).toBeVisible();
   await expect(updates.locator("summary", { hasText: "跨过版本中的更新" })).toBeVisible();
   await updates.locator("summary", { hasText: "跨过版本中的更新" }).click();
@@ -60,7 +60,7 @@ test("background discovery stays quiet; details, snooze and automatic download s
   await expect.poll(() => requests(app)).toBe(2);
   expect(app.windows().filter((p) => p.url().endsWith("#updates"))).toHaveLength(1);
   await updates.getByRole("button", { name: "稍后", exact: true }).click();
-  await expect(main.getByRole("button", { name: /有可用更新/ })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /有新版本/ })).toHaveCount(0);
 
   const [settings] = await Promise.all([app.waitForEvent("window"), main.evaluate(() => window.aide?.openSettings())]);
   await expect(settings.getByRole("main", { name: "通用" })).toBeVisible();
@@ -309,11 +309,11 @@ test("snooze survives relaunch, a later version reminds again, and missing notes
   main = await app.firstWindow();
   await app.evaluate(() => { (globalThis as unknown as Hook).installTest.latest = "1.2.0"; });
   const again = await open(app, main);
-  await expect(again.getByRole("status")).toHaveText("有可用更新");
-  await expect(main.getByRole("button", { name: /有可用更新/ })).toHaveCount(0);
+  await expect(again.getByRole("status")).toHaveText("有新版本");
+  await expect(main.getByRole("button", { name: /有新版本/ })).toHaveCount(0);
   await app.evaluate(() => { const s = (globalThis as unknown as Hook).installTest; s.latest = "1.3.0"; s.badNotes = true; });
   await again.evaluate(() => window.aide?.checkForUpdates());
-  await expect(main.getByRole("button", { name: /有可用更新/ })).toBeVisible();
+  await expect(main.getByRole("button", { name: /有新版本/ })).toBeVisible();
   await again.getByRole("button", { name: "下载更新" }).click();
   await expect(again.getByRole("status")).toContainText("正在下载 1.3.0");
   await app.evaluate(({ autoUpdater }) => autoUpdater.emit("update-downloaded", {}, "", "1.3.0"));
@@ -355,7 +355,7 @@ test("update windows fit their content with balanced action spacing and scroll l
 
   await app.evaluate(() => { (globalThis as unknown as Hook).installTest.latest = "1.2.0"; });
   await updates.evaluate(() => window.aide?.checkForUpdates());
-  await expect(status).toHaveText("有可用更新");
+  await expect(status).toHaveText("有新版本");
   await compact(460);
   const shortHeight = (await layout()).height;
   await holdWorkArea(app, "#updates");
@@ -376,7 +376,7 @@ test("update windows fit their content with balanced action spacing and scroll l
 
   await app.evaluate(() => { (globalThis as unknown as Hook).installTest.longNotes = false; });
   await updates.evaluate(() => window.aide?.checkForUpdates());
-  await expect(status).toHaveText("有可用更新");
+  await expect(status).toHaveText("有新版本");
   await compact(460);
   await updates.getByRole("button", { name: "下载更新", exact: true }).click();
   await expect(status).toContainText("正在下载 1.2.0");

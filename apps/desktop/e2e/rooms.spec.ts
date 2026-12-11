@@ -45,7 +45,7 @@ test("a round table of a personal agent and a coding agent, handing on to each o
 
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "房间名" }).fill("发版评审");
-  await sheet.getByRole("button", { name: "自主圆桌" }).click();
+  await sheet.getByRole("radio", { name: "自主圆桌" }).click();
   await sheet.getByRole("checkbox", { name: "Gemini CLI" }).click();
   await expect(sheet.getByRole("button", { name: "Gemini CLI 的项目" })).toBeVisible();
   await sheet.getByRole("checkbox", { name: "bot" }).click();
@@ -76,14 +76,25 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   await expect(room.getByRole("list", { name: "成员" })).toContainText("Gemini CLI");
   await expect(room.getByRole("list", { name: "成员" })).toContainText("bot");
   await expect(rooms.getByRole("button", { name: /发版评审/ })).toBeVisible();
-  // The head in two rows (工单 #270 §4): the name, state and members beside 新对话 and delete; below, the round
-  // table's way and its own options. The name is never squeezed to a character a line.
+  // The head in two rows (工单 #270 §4): the name, state and members beside 新对话 and 更多; below, the round
+  // table's way and its own options. The name is never squeezed to a character a line. Deleting is not always in the
+  // head (统一稿 A): it is in 更多, apart, in red, after renaming; the arrows go through the menu, Esc closes it.
   const head = room.locator(".bot-head");
   const acts = head.locator(".room-acts");
   await expect(acts.getByRole("button", { name: "新对话" })).toBeVisible();
-  await expect(acts.getByRole("button", { name: "删除房间…" })).toBeVisible();
+  await expect(acts.getByRole("button", { name: "删除房间…" })).toHaveCount(0);
+  await acts.getByRole("button", { name: "更多" }).click();
+  const menu = page.getByRole("menu", { name: "更多" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["重命名…", "删除房间…"]);
+  await expect(menu.getByRole("menuitem", { name: "删除房间…" })).toHaveClass(/danger/);
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "重命名…" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "删除房间…" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   const ctl = head.locator(".room-ctl");
-  await expect(ctl.getByRole("group", { name: "调度" }).getByRole("button", { name: "自主圆桌" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ctl.getByRole("radiogroup", { name: "调度" }).getByRole("radio", { name: "自主圆桌" })).toHaveAttribute("aria-checked", "true");
   await expect(ctl.getByRole("button", { name: "轮次上限" })).toContainText("最多 6 轮");
   await expect(ctl.locator(".room-order")).toHaveText(/^发言顺序 .*Gemini CLI/);
   const [title, actsBox, ctlBox] = await Promise.all([head.locator("h1").boundingBox(), acts.boundingBox(), ctl.boundingBox()]);

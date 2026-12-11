@@ -200,6 +200,7 @@ export function Inspector({ s }: { s: Session }) {
         </aside>
       )}
       {(s.model !== "" || s.effort !== "") && <Context s={s} models={agentInfo?.models} />}
+      {s.expectedOutputs.length > 0 && <Outputs s={s} />}
       {/* Links and one-line facts are rows under one heading (工单 #193); checkpoints with something to show, their own. */}
       <aside className="insp" aria-label={t("inspector.more")}>
         <h3 className="insp-h">{t("inspector.more")}</h3>
@@ -211,6 +212,44 @@ export function Inspector({ s }: { s: Session }) {
       </aside>
       {checkpoints && !checkpointsLine(checkpoints) && <Checkpoints s={s} data={checkpoints} setData={setCheckpoints} />}
     </div>
+  );
+}
+
+/**
+ * The files the session was started expecting, as checked at its last turn's end (工单 #274): each there or missing,
+ * and in all; before its first turn ends, not checked yet. Only whether each exists, never what it says.
+ */
+function Outputs({ s }: { s: Session }) {
+  const { t } = useTranslation("session");
+  const c = s.outputCheck;
+  const missing = new Set(c?.missing ?? []);
+  const total = s.expectedOutputs.length;
+  const badge = !c ? (
+    <span className="au-badge gray">{t("inspector.outputs.pending")}</span>
+  ) : missing.size > 0 ? (
+    <span className="au-badge red">{t("inspector.outputs.missing", { n: missing.size, total })}</span>
+  ) : (
+    <span className="au-badge green">{t("inspector.outputs.complete", { total })}</span>
+  );
+  return (
+    <aside className="insp" aria-label={t("inspector.outputs.title")}>
+      <h3 className="insp-h insp-h-row">
+        <span>{t("inspector.outputs.title")}</span>
+        {badge}
+      </h3>
+      <ul className="insp-facts">
+        {s.expectedOutputs.map((p) => {
+          const gone = !!c && missing.has(p);
+          return (
+            <li key={p} className={`insp-out ${!c ? "dim" : gone ? "gone" : "there"}`} title={p}>
+              {c && <Icon name={gone ? "x" : "check"} className="sm" />}
+              <span aria-label={c ? t(gone ? "inspector.outputs.isMissing" : "inspector.outputs.isThere", { path: p }) : p}>{p}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="insp-out-note">{c ? t("inspector.outputs.checkedAt", { turn: c.turn }) : t("inspector.outputs.atTurnEnd")}</p>
+    </aside>
   );
 }
 

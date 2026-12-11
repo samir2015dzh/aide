@@ -39,3 +39,10 @@
 .pr-compose{width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;line-height:1.5;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-input);color:var(--l1);resize:vertical}
 .pr-actions{display:flex;justify-content:flex-end;gap:8px}
 .pr-panel .dim{color:var(--l2)}
+/* Expected outputs (工单 #274). */
+.insp-h-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.insp-facts li.insp-out{font-family:var(--font-mono,ui-monospace,monospace);font-size:12px}
+.insp-facts li.insp-out.there .ic{color:var(--green)}
+.insp-facts li.insp-out.gone,.insp-facts li.insp-out.gone .ic{color:var(--red-t)}
+.insp-facts li.insp-out.dim{color:var(--l2)}
+.insp-out-note{margin:4px 0 0;font-size:12px;color:var(--l2)}

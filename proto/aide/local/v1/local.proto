@@ -303,6 +303,8 @@ service LocalService {
   rpc DeleteAutomation(DeleteAutomationRequest) returns (aide.machine.v1.DeleteAutomationResponse);
   // Runs one now, turned on or not.
   rpc RunAutomation(RunAutomationRequest) returns (aide.machine.v1.RunAutomationResponse);
+  // One automation's run history (MachineAdminService.ListAutomationRuns).
+  rpc ListAutomationRuns(ListAutomationRunsRequest) returns (aide.machine.v1.ListAutomationRunsResponse);
   // The messages each machine holds for the owner before they reach a
   // session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
   rpc ListHeldMessages(ListHeldMessagesRequest) returns (ListHeldMessagesResponse);
@@ -1783,6 +1785,11 @@ message DeleteAutomationRequest {
 }
 
 message RunAutomationRequest {
+  string machine_id = 1;
+  string automation_id = 2;
+}
+
+message ListAutomationRunsRequest {
   string machine_id = 1;
   string automation_id = 2;
 }

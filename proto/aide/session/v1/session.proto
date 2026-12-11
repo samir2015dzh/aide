@@ -396,6 +396,34 @@ message StartSessionRequest {
   string system_prompt = 24;
   repeated string skills = 25;
   repeated string mcp_servers = 26;
+  // What the session is expected to leave behind (工单 #274): paths of
+  // files in its workspace, relative to it (at most 50, none absolute or
+  // reaching out of it). At each turn's end the machine checks they are
+  // there (Session.output_check, SessionNews.output_check); only that they
+  // exist, not what they say, and a missing one changes nothing else: the
+  // session is neither run again nor marked failed. Unset: not checked.
+  repeated string expected_outputs = 27;
+}
+
+// OutputCheck is what of a session's expected outputs
+// (StartSessionRequest.expected_outputs) its workspace held when a turn
+// ended (工单 #274).
+message OutputCheck {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // Every expected output is there.
+    STATE_COMPLETE = 1;
+    // Some are not: missing lists them.
+    STATE_MISSING = 2;
+  }
+  State state = 1;
+  // As declared, in order.
+  repeated string expected = 2;
+  // Those not found, in the declared order.
+  repeated string missing = 3;
+  // The turn whose end it was checked at, and when.
+  uint32 turn = 4;
+  google.protobuf.Timestamp checked_at = 5;
 }
 
 // Attachment is a file sent with a message (at most 20 files and 32 MiB
@@ -655,6 +683,11 @@ message Session {
   string handed_off_to_agent = 43;
   // Saved Agent recipe that launched this session (工单 #267).
   string saved_agent_id = 44;
+  // What it was started expecting (StartSessionRequest.expected_outputs),
+  // and the check of them at its last turn's end; both unset for a session
+  // started expecting nothing (工单 #274).
+  repeated string expected_outputs = 45;
+  OutputCheck output_check = 46;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by

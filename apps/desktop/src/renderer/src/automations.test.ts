@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentSettings, clock, kindName, kindNumber, machineTime, outcomeName, scheduleWords, zoneText } from "./automations.ts";
+import { agentSettings, clock, kindName, kindNumber, machineTime, outcomeName, runResult, runTone, scheduleWords, zoneText } from "./automations.ts";
 
 // The Chinese words, as settings.json has them.
 const zh: Record<string, string> = {
@@ -57,4 +57,21 @@ test("agentSettings keeps an automation's model, effort and mode while its agent
   assert.deepEqual(agentSettings(was, "codex"), { model: "gpt-5.5", effort: "high", mode: "full-auto" });
   assert.deepEqual(agentSettings(was, "claude"), { model: "", effort: "", mode: "" });
   assert.deepEqual(agentSettings(undefined, "claude"), { model: "", effort: "", mode: "" });
+});
+
+test("a run in the history says how it went (工单 #275)", () => {
+  const ended = { seconds: 1n, nanos: 0 } as never;
+  assert.equal(runResult({ outcome: 1, endedAt: undefined, failure: 0 }), "running");
+  assert.equal(runResult({ outcome: 1, endedAt: ended, failure: 0 }), "succeeded");
+  assert.equal(runResult({ outcome: 5, endedAt: ended, failure: 0 }), "succeeded"); // deferred, then done
+  assert.equal(runResult({ outcome: 1, endedAt: ended, failure: 17 }), "interrupted");
+  assert.equal(runResult({ outcome: 1, endedAt: ended, failure: 3 }), "failed");
+  assert.equal(runResult({ outcome: 2, endedAt: undefined, failure: 0 }), "startFailed");
+  assert.equal(runResult({ outcome: 3, endedAt: undefined, failure: 0 }), "missed");
+  assert.equal(runResult({ outcome: 4, endedAt: undefined, failure: 0 }), "skipped");
+  assert.equal(runTone("succeeded"), "green");
+  assert.equal(runTone("startFailed"), "red");
+  assert.equal(runTone("missed"), "orange");
+  assert.equal(runTone("running"), "accent");
+  assert.equal(runTone("interrupted"), "gray");
 });

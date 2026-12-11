@@ -684,7 +684,14 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
         Column {
             // The same frame as every session page (统一稿 B).
             NavBar(back, lead = {
-                SessionLead("claude") { CornerDot(if (session.status == "blocked") aide.orange else aide.disabled, ring = entry.lost) }
+                SessionLead("claude") { CornerDot(
+                    when (session.status) {
+                        "blocked" -> aide.orange
+                        "completed" -> aide.green
+                        else -> aide.disabled
+                    },
+                    ring = entry.lost,
+                ) }
             }) {
                 SessionTitle(
                     session.title.ifEmpty { session.sessionId },

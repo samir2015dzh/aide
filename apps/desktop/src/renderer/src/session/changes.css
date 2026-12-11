@@ -57,10 +57,6 @@
 .chg-stale>.dim{margin:0 0 6px;font-size:12px;color:var(--l2)}
 .chg-stale .chg-note{margin:6px 0}
 
-/* The toolbar's button that opens them (SessionPage), with how many files changed. */
-.chg-tb{font-size:12.5px;font-weight:var(--font-weight-semibold);padding:0 8px}
-.chg-tb-n{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--fill2);color:var(--l1);font-size:11px;line-height:16px;text-align:center}
-
 /* By directory (工单 #248, after hermesh #144): a line per directory, folding its files; the files under it by name. */
 .chg-dir{margin-bottom:6px}
 .chg-dh{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;padding:0 6px;border:0;border-radius:var(--radius-control);background:none;font:inherit;color:var(--l1);text-align:left}

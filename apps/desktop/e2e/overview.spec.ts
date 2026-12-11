@@ -366,7 +366,7 @@ test("collapsed sidebar machine group keeps its waiting badge and narrow BotPage
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(760);
     await expect(bot.getByRole("complementary", { name: "任务看板" })).toHaveCount(0);
     // Toggle button opens TaskBoard as an overlay drawer, and Escape dismisses it.
-    await bot.getByRole("button", { name: "任务看板" }).click();
+    await bot.getByRole("radiogroup", { name: "视图" }).getByRole("radio", { name: "任务看板" }).click();
     await expect(bot.locator(".bot-board.over")).toBeVisible();
     await snap(page, "bot-narrow-board-drawer");
     await page.keyboard.press("Escape");

@@ -118,6 +118,9 @@ export function Automations() {
                     <Icon name="play" className="sm" />
                     {t("automations.runNow")}
                   </button>
+                  <button type="button" className="btn sm" onClick={() => st.set({ sheet: { kind: "automationRuns", entry: e, zones } })}>
+                    {t("automations.runs")}
+                  </button>
                   <button type="button" className="btn sm" onClick={() => st.set({ sheet: { kind: "automation", entry: e, zones } })}>
                     {t("automations.edit")}
                   </button>

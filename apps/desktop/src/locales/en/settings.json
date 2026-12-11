@@ -26,7 +26,6 @@
   "online": "Online",
   "offline": "Offline",
   "remove": "Remove…",
-  "removeButton": "Remove",
   "removeDeviceTitle": "Sign Out the Device “{{name}}”?",
   "removeMachineTitle": "Remove the machine “{{name}}”?",
   "removed": "Removed “{{name}}”",
@@ -322,6 +321,7 @@
     "unreachable": "Not listed: {{machines}} can't be reached now.",
     "note": "Each runs on its machine's own local time, as a session of yours titled 「定时：…」. A run due while Aide isn't running on its machine is not caught up; one due while its last session is still at work is skipped.",
     "runNow": "Run Once",
+    "runs": "Run History",
     "edit": "Edit",
     "delete": "Delete",
     "enabled": "{{name}} on",
@@ -392,5 +392,7 @@
     "importing": "Importing…",
     "imported": "Imported CLI session “{{title}}”",
     "openImported": "Open session"
-  }
+  },
+  "removeDeviceButton": "Sign Out Device",
+  "removeMachineButton": "Remove Machine"
 }

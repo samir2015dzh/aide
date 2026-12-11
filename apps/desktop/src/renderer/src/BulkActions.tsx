@@ -55,11 +55,11 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
     <div className="bulk-acts" role="group" aria-label={t("bulk.label")}>
       <button type="button" className="btn sm" data-testid="bulk-read" disabled={busy !== "" || toRead.length === 0} onClick={() => void markRead()}>
         <Icon name="check" className="sm" />
-        {busy === "read" ? t("bulk.reading") : t("bulk.read", { count: toRead.length })}
+        {busy === "read" ? t("bulk.reading") : <>{t("bulk.read")}<span className="btn-n">{toRead.length}</span></>}
       </button>
       <button type="button" className="btn sm" data-testid="bulk-archive" disabled={busy !== "" || toArchive.length === 0} onClick={() => void archiveAll()}>
         <Icon name="archive" className="sm" />
-        {busy === "archive" ? t("bulk.archiving") : t("bulk.archive", { count: toArchive.length })}
+        {busy === "archive" ? t("bulk.archiving") : <>{t("bulk.archive")}<span className="btn-n">{toArchive.length}</span></>}
       </button>
     </div>
   );

@@ -37,6 +37,21 @@ The machine keeps them in its store (`automations`, an
 `aide.machine.v1.ListAutomationsResponse`), with each one's last run and
 its next one; they survive restarts and updates.
 
+Each one's **run history** (工单 #275) is kept beside them
+(`automation_runs/<id>`, an `aide.machine.v1.ListAutomationRunsResponse`,
+newest first): one row per run, whatever became of it, with when it was
+due (`scheduled_for`; unset for a run now), when it ran (`at`), its
+session and outcome (`started`, `failed`, `missed`, `skipped`,
+`deferred`), why where it did not start, and, once the turn its session
+ran ends, when (`ended_at`) and how (`failure`: unset for a turn that
+finished, `FAILURE_KIND_INTERRUPTED` for one someone stopped, else why it
+failed). A missed row says how many times the automation was due while
+it could not run (`missed_count`): one row for all of them. The history
+keeps the last 90 days, at most 200 runs, whichever is fewer; older rows
+go as new ones come. Deleting the automation deletes its history; the
+sessions stay. Before #275 the machine kept only the last run
+(`last_run`) and the last session that started (`last_session_id`).
+
 ## 2. When it runs
 
 aided's scheduler (`internal/machine/automations.go`) wakes at each minute
@@ -55,7 +70,9 @@ and when an automation changes. For each automation turned on:
   session's start starts none.
 - **Due long ago** (aided was not running, or the computer slept): it is
   **not caught up**. The run is recorded once as `missed`, at the time it
-  was due, and the next is planned from now, however many were missed.
+  was due, with how many were missed (`missed_count`), and the next is
+  planned from now. An automation set to `defer_when_offline` (工单 #265)
+  runs once instead, recorded `deferred` with when it was due.
 - **A start that fails** (the project is gone, the agent unavailable or
   paused, the machine paused…) records `failed` with why; it is not tried
   again before its next run.
@@ -91,8 +108,9 @@ the session itself is also logged as `session.start`, as any.
   does not hold. What may change by its run is not: an agent unavailable
   or paused now is not checked, nor an ACP agent's modes and efforts before
   a session of it ran here), `DeleteAutomation` (the sessions it started
-  stay) and `RunAutomation`.
-- **Owner's devices** (`aide.local.v1.LocalService`): the same four; the
+  stay), `RunAutomation` and `ListAutomationRuns` (its run history, each
+  row saying whether its session is still on the machine: `session_gone`).
+- **Owner's devices** (`aide.local.v1.LocalService`): the same five; the
   list goes over every machine that can be reached (`zones` gives each one's
   time zone, `unreachable` those that can't be), the others to the machine
   named. A Mac that is only a machine has its own.
@@ -100,8 +118,11 @@ the session itself is also logged as `session.start`, as any.
   agent, its schedule in words on its machine's clock (「每个工作日
   09:00」, with the zone, or that it is not known), a switch, its last run
   (its session opens from there) and its next, on its machine's clock. A sheet makes and changes one (made turned off, it
-  says so); 试跑一次 runs one; deleting asks first.
-- **CLI**: `aide automation list|create|update|delete|run|enable|disable`
+  says so); 试跑一次 runs one; deleting asks first. 运行记录 opens its run
+  history: each run's planned and actual time, its outcome in a word
+  (成功, 失败, 已中断, 运行中, 错过 ×n, 跳过, 顺延), why, and its session,
+  which opens from the row; a deleted session's row is grey and says so.
+- **CLI**: `aide automation list|create|update|delete|run|runs|enable|disable`
   ([cli.md](cli.md)), through the Aide app on the computer it runs on.
   Its times (last and next run) are on the machine's clock, as the
   schedule is, with the zone's abbreviation. `update --schedule weekly`

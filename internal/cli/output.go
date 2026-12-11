@@ -322,6 +322,27 @@ type sessionJSON struct {
 	LastEventAt   *string `json:"last_event_at"`
 	LastEventAge  *int64  `json:"last_event_age_seconds"`
 	StalledFor    int64   `json:"stalled_seconds"`
+	// What it was started expecting and the check of it at its last
+	// turn's end (工单 #274); left out for a session that expects nothing.
+	ExpectedOutputs []string         `json:"expected_outputs,omitempty"`
+	OutputCheck     *outputCheckJSON `json:"output_check,omitempty"`
+}
+
+// outputCheckJSON is a session's check of its expected outputs: state
+// "complete" or "missing", and those missing.
+type outputCheckJSON struct {
+	State     string   `json:"state"`
+	Missing   []string `json:"missing"`
+	Turn      uint32   `json:"turn"`
+	CheckedAt *string  `json:"checked_at"`
+}
+
+func outputCheckView(c *sessionv1.OutputCheck) *outputCheckJSON {
+	if c == nil {
+		return nil
+	}
+	return &outputCheckJSON{State: strings.ToLower(strings.TrimPrefix(c.State.String(), "STATE_")), Missing: append([]string{}, c.Missing...),
+		Turn: c.Turn, CheckedAt: tsJSON(c.CheckedAt)}
 }
 
 // sessionView is s, on the machine named machine.
@@ -338,7 +359,8 @@ func sessionView(s *sessionv1.Session, machine string) *sessionJSON {
 		Agent: s.Agent, AgentSession: s.ProviderSessionRef, Mode: s.Mode, Workspace: workspaceName(s.Workspace), Branch: s.Branch, Repo: s.Repo, RepoBranch: s.RepoBranch, Status: statusName(s.Status),
 		Turns: p.GetTurnCount(), CurrentTool: p.GetCurrentTool(), LastMessage: last, Result: s.Result,
 		Question: questionView(p.GetPendingQuestion()), LastFailure: failureView(p.GetLastFailure()), DiffStat: diffStatView(p.GetDiffStat()),
-		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt)}
+		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt),
+		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck)}
 	// Read from its machine just now: that answer is its heartbeat.
 	now := time.Now()
 	v.withState(s, sessionstate.Machine{Known: true}, true, now, now, now)

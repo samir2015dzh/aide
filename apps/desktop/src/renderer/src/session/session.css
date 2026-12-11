@@ -16,6 +16,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mbox{background:linear-gradient(to bottom,transparent,#161a24 24px)}}
 :root[data-theme="dark"] .mbox{background:linear-gradient(to bottom,transparent,#161a24 24px)}
 .mbox .composer{pointer-events:auto;max-width:var(--conversation-width);margin:0 auto}
+.mbox .ro-foot{pointer-events:auto;margin:0 auto}
 .dwrap.dock .mbox{right:var(--size-list-pane)}
 /* The session's review (Insights.tsx): its Markdown, then what to copy. */
 .insights{padding:20px 24px}

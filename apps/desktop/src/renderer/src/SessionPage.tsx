@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AntigravitySessionStats, Session } from "@aide/proto/session";
-import { codingAgentShort, displayTitle, openedNews } from "@aide/core";
-import { AgentLogo } from "@aide/ui";
+import { SessionStatus } from "@aide/proto/session";
+import { codingAgentShort, displayTitle, isFailed, modelTitle, openedNews, statusTitle } from "@aide/core";
 import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
-import { useLeaving } from "./components";
+import { PopMenu, StatusDot, useLeaving, type MenuEntry } from "./components";
 import { Icon } from "./icons";
-import { MachineTag } from "./MachineTag";
+import { ContextStrip, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
 import { layoutOf, setCard } from "./layout";
 import { keys, ownKeys } from "./platform";
@@ -26,6 +26,7 @@ import "./session/session.css";
 // are a click away, in a menu from the toolbar.
 export function SessionPage({ s, listed = false }: { s: Session; listed?: boolean }) {
   const { t } = useTranslation("session");
+  const { t: tc } = useTranslation("common");
   const st = useStore();
   const { events, draft } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
@@ -38,24 +39,11 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const [statsOf, setStatsOf] = useState("");
   // The session's todos, in the right column instead of its sessions (工单 #270).
   const [todosOf, setTodosOf] = useState("");
-  const [moreOpen, setMoreOpen] = useState(false);
+  // The 更多 menu, under its button while open (统一稿 A: the app's one menu, PopMenu).
+  const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const moreOpen = more !== null;
   const [restarting, setRestarting] = useState(false);
   const dmainRef = useRef<HTMLDivElement>(null);
-  const moreRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const el = e.target as Element;
-      if (!moreRef.current?.contains(el) && !el.closest?.("[data-more-toggle]")) setMoreOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [moreOpen]);
   // The file a deliverable's tag asked the changes to show (工单 #248).
   const [focus, setFocus] = useState<ChangesFocus>();
   const openInChanges = useCallback(
@@ -84,28 +72,68 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       setRestarting(false);
     }
   };
+  const openChanges = () => {
+    setStatsOf("");
+    setTodosOf("");
+    setFocus(undefined);
+    setChangesOf(changes ? "" : s.sessionId);
+  };
+  const moreItems: MenuEntry[] = [
+    {
+      id: "todos",
+      icon: "checklist",
+      label: t("extras.todosTitle"),
+      run: () => {
+        setChangesOf("");
+        setStatsOf("");
+        // Opened, the right column shows it: docked as drawn when it was not shown (工单 #270).
+        if (!showTodos && card === "hidden") setCard(st, true, listed);
+        setTodosOf(showTodos ? "" : s.sessionId);
+      },
+    },
+    { id: "restart", icon: "retry", label: t("extras.restartTitle"), disabled: restarting, run: () => void onRestart() },
+    { id: "forward", icon: "reply", label: t("extras.forwardTitle"), run: () => st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } }) },
+    { id: "handoff", icon: "branch", label: t("extras.handoffTitle"), run: () => st.set({ sheet: { kind: "handoff", s } }) },
+    { id: "schedule", icon: "clock", label: t("extras.scheduleTitle"), run: () => st.set({ sheet: { kind: "schedule", s } }) },
+  ];
+  const archived = s.status === SessionStatus.ARCHIVED;
+  const agentModels = st.machines.find((m) => m.machineId === s.machineId)?.status?.agents.find((x) => x.name === s.agent)?.models;
+  const project = st.projects.find((p) => p.machineId === s.machineId && p.projectId === s.projectId);
+  const stateWord = isFailed(s) && s.status !== SessionStatus.CRASHED ? tc("status.failed") : statusTitle(s.status);
+  const line = [stateWord, s.model ? modelTitle(s.model, agentModels) : "", s.projectId].filter(Boolean).join(" · ");
   return (
     <>
       <div className="ctool drag">
-        {/* 会话顶栏（#134 补充二）：承载 agent 标识、会话标题、项目与机器上下文，右侧按钮贴齐右缘。
+        {/* 会话顶栏（统一稿 B）：头像带状态角点、标题、「状态 · 模型 · 项目」、机器标签；右侧只放 32px 纯图标按钮（统一稿 A），
+            顺序固定：面板开关（改动 / 统计）→ 在…上继续 → 设置 → 更多 → 侧栏。
             Its empty parts move the window, as the title bar above does (审计 B); its buttons stay buttons (.drag button). */}
-        <div className="ctitle-wrap">
-          <AgentLogo agent={s.agent} size={18} />
-          <div className="ctitle">
-            <h2>{displayTitle(s)}</h2>
-          </div>
-          <span className="ctool-meta">
-            {codingAgentShort(s.agent)}
-            {s.projectId ? ` · ${s.projectId}` : ""}
-          </span>
-          <MachineTag machineId={s.machineId} />
+        <SessionHead
+          className="ctitle-wrap"
+          agent={s.agent}
+          dot={<StatusDot s={s} />}
+          title={displayTitle(s)}
+          line={line}
+          lineTitle={[line, codingAgentShort(s.agent)].join(" · ")}
+          machineId={s.machineId}
+        >
           <QuotaBadge s={s} />
-        </div>
+        </SessionHead>
+        <button
+          className={`tb ${changes ? "on" : ""}`}
+          title={t(changes ? "page.hideChanges" : "page.showChanges")}
+          aria-label={files > 0 ? t("page.changesN", { count: files }) : t("page.changes")}
+          aria-pressed={changes}
+          onClick={openChanges}
+        >
+          <Icon name="diff" />
+          {files > 0 && <span className="tb-badge" aria-hidden="true">{files}</span>}
+        </button>
         {s.agent === "antigravity" && (
           <button
-            className={`tb chg-tb ${showStats ? "on" : ""}`}
+            className={`tb ${showStats ? "on" : ""}`}
             data-testid="session-stats-btn"
             title={t(showStats ? "page.hideStats" : "page.showStats")}
+            aria-label={t("page.stats")}
             aria-pressed={showStats}
             onClick={() => {
               setChangesOf("");
@@ -114,35 +142,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             }}
           >
             <Icon name="pulse" />
-            {t("page.stats")}
           </button>
         )}
-        <button
-          className={`tb chg-tb ${changes ? "on" : ""}`}
-          title={t(changes ? "page.hideChanges" : "page.showChanges")}
-          aria-pressed={changes}
-          onClick={() => {
-            setStatsOf("");
-            setTodosOf("");
-            setFocus(undefined);
-            setChangesOf(changes ? "" : s.sessionId);
-          }}
-        >
-          <Icon name="diff" />
-          {t("page.changes")}
-          {files > 0 && <span className="chg-tb-n">{files}</span>}
-        </button>
-        <button
-          className={`tb ${moreOpen || showTodos ? "on" : ""}`}
-          title={t("inspector.more")}
-          aria-label={t("inspector.more")}
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          data-more-toggle
-          onClick={() => setMoreOpen((v) => !v)}
-        >
-          <Icon name="more" />
-        </button>
         {/* Continue On (工单 #250): the machines it can go on on, in a menu under the button. */}
         {continuable(st, s) && (
           <button
@@ -170,6 +171,16 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         >
           <Icon name="gear" />
         </button>
+        <button
+          className={`tb ${moreOpen || showTodos ? "on" : ""}`}
+          title={t("inspector.more")}
+          aria-label={t("inspector.more")}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          onClick={(e) => setMore(more ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+        >
+          <Icon name="more" />
+        </button>
         {/* A toolbar button as the sidebar's toggle is, highlighted while the list shows. */}
         {!listed && <button
           className={`tb ${info ? "on" : ""}`}
@@ -183,7 +194,9 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         >
           <Icon name="sidebar" className="flip" />
         </button>}
+        {more && <PopMenu label={t("inspector.more")} items={moreItems} anchor={more.anchor} keyboard={more.keyboard} align="right" onClose={() => setMore(null)} />}
       </div>
+      {(project?.path || archived) && <ContextStrip project={s.projectId} path={project?.path ?? ""} tag={archived ? tc("readOnly.tag") : undefined} />}
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
@@ -194,75 +207,6 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
           {showStats && <SessionStatsOverlay key={s.sessionId} s={s} onClose={() => setStatsOf("")} />}
         </div>
         {showTodos ? <SessionTodos key={s.sessionId} s={s} onClose={() => setTodosOf("")} /> : info && <SessionList s={s} />}
-        {moreOpen && (
-          <div className="session-more-menu" role="menu" aria-label={t("inspector.more")} ref={moreRef}>
-            <button
-              type="button"
-              role="menuitem"
-              className="session-more-item"
-              onClick={() => {
-                setMoreOpen(false);
-                setChangesOf("");
-                setStatsOf("");
-                // Opened, the right column shows it: docked as drawn when it was not shown (工单 #270).
-                if (!showTodos && card === "hidden") setCard(st, true, listed);
-                setTodosOf(showTodos ? "" : s.sessionId);
-              }}
-            >
-              <Icon name="checklist" className="sm" />
-              <span>{t("extras.todosTitle")}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="session-more-item"
-              disabled={restarting}
-              onClick={() => {
-                setMoreOpen(false);
-                void onRestart();
-              }}
-            >
-              <Icon name="retry" className="sm" />
-              <span>{t("extras.restartTitle")}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="session-more-item"
-              onClick={() => {
-                setMoreOpen(false);
-                st.set({ sheet: { kind: "forward", s, ...latestMessage(events) } });
-              }}
-            >
-              <Icon name="reply" className="sm" />
-              <span>{t("extras.forwardTitle")}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="session-more-item"
-              onClick={() => {
-                setMoreOpen(false);
-                st.set({ sheet: { kind: "handoff", s } });
-              }}
-            >
-              <Icon name="branch" className="sm" />
-              <span>{t("extras.handoffTitle")}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="session-more-item"
-              onClick={() => {
-                setMoreOpen(false);
-                st.set({ sheet: { kind: "schedule", s } });
-              }}
-            >
-              <Icon name="clock" className="sm" />
-              <span>{t("extras.scheduleTitle")}</span>
-            </button>
-          </div>
-        )}
         {settingsAnim.shown && <SettingsMenu s={s} leaving={settingsAnim.leaving} onClose={() => setSettings(false)} />}
       </div>
     </>

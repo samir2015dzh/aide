@@ -20,8 +20,8 @@ async function height(name: string, scroller: Locator) {
 
 /** What a bot's page must not have any more: no setting of any kind (工单 #97). */
 async function noSettings(bot: Locator) {
-  for (const name of ["名字和头像", "类别", "暂停", "接入凭据", "能用什么", "项目与管理"]) await expect(bot.getByRole("region", { name, exact: true })).toHaveCount(0);
-  for (const name of ["名字和头像", "名字和头像…", "类别", "从列表中隐藏…", "断开…", "修改能用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
+  for (const name of ["名字和头像", "类别", "暂停", "接入凭据", "可以用什么", "项目与管理"]) await expect(bot.getByRole("region", { name, exact: true })).toHaveCount(0);
+  for (const name of ["名字和头像", "名字和头像…", "类别", "从列表中隐藏…", "断开…", "修改可以用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(bot.getByRole("switch")).toHaveCount(0);
 }
 
@@ -52,13 +52,13 @@ test("a coding agent's page has no settings; its settings page has each once, an
   // Its settings: each there once.
   const settings = await openSettings(page, bot, "DSH");
   // Its projects once, in one block with adding and its scope (工单 #193): no 项目 row above, no heading over a heading.
-  for (const name of ["连接", "能用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏…"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
+  for (const name of ["连接", "可以用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏…"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "项目与管理", exact: true })).toHaveCount(0);
-  await expect(settings.getByRole("region", { name: "能用什么" })).not.toContainText("项目");
+  await expect(settings.getByRole("region", { name: "可以用什么" })).not.toContainText("项目");
   await expect(settings.getByText("名字和头像", { exact: true })).toHaveCount(1);
   await expect(settings.getByRole("button", { name: /名字和头像|给它起名字/ })).toHaveCount(1);
-  await expect(settings.getByRole("region", { name: "能用什么" })).toContainText("owner-mac（它在这台上运行）");
-  await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改能用的范围" })).toBeVisible();
+  await expect(settings.getByRole("region", { name: "可以用什么" })).toContainText("owner-mac（它在这台上运行）");
+  await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "修改可以用的范围" })).toBeVisible();
   await expect(settings.getByRole("region", { name: "项目", exact: true }).getByRole("button", { name: "添加项目…" })).toBeVisible();
   // Its kind, the app's own picker (its look waits on the Fluent design, 工单 #107).
   await expect(settings.getByRole("button", { name: "类别" })).toHaveText(/自动判断 · 本机编码 Agent/);
@@ -126,7 +126,7 @@ test("a personal agent's page has no grant card; its settings have its grant, it
   const settings = await openSettings(page, bot, "Muse");
   const grant = settings.getByRole("region", { name: "接入凭据" });
   // Its heading heads the grant's rows: no second heading right under it (工单 #193).
-  await expect(grant.getByText("能用什么", { exact: true })).toHaveCount(0);
+  await expect(grant.getByText("可以用什么", { exact: true })).toHaveCount(0);
   await expect(grant).toContainText("有效期");
   await expect(grant.getByRole("button", { name: "类别" })).toBeVisible();
   await expect(grant.getByRole("switch", { name: "执行命令" })).toBeVisible();

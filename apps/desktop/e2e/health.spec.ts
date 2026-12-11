@@ -42,7 +42,7 @@ test("out of processes: needs-you, the map, this Mac's page and its agents say w
     await expect(codex).toContainText("找到了，但启动不了：这台机器开不了新程序了（进程数已满）。");
     await snap(settings, "health-settings");
     // What to send us, at hand.
-    await panel.getByRole("button", { name: "复制诊断信息" }).click();
+    await panel.getByRole("button", { name: "拷贝诊断信息" }).click();
     await expect(settings.getByRole("status")).toContainText("诊断信息已拷贝");
     const text = await app.evaluate(({ clipboard }) => clipboard.readText());
     expect(text).toMatch(/processes {2}\d+ \/ \d+ · \d+ ended, not reaped, under /);

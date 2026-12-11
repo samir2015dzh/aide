@@ -79,6 +79,8 @@ export type Sheet =
   | { kind: "erase" }
   /** Making an automation (工单 #189), or changing the one given; zones: each machine's time zone, which schedules are in. */
   | { kind: "automation"; entry?: AutomationEntry; zones: AutomationZone[] }
+  /** An automation's run history (工单 #275). */
+  | { kind: "automationRuns"; entry: AutomationEntry; zones: AutomationZone[] }
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */
   | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] }
   /** Viewing and editing a project's .antigravityignore context ignore rules (工单 #216). */

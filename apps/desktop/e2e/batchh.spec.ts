@@ -113,7 +113,7 @@ test("a coding agent's conversations: on in the current one, a new one, back to 
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
   await allBtn.click();
   await expect(flyRows).toHaveCount(n + 1, { timeout: 30_000 });
-  await expect(flyout.getByRole("button", { name: /^已归档（\d+）/ })).toBeVisible();
+  await expect(flyout.getByRole("button", { name: /^已归档 · \d+/ })).toBeVisible();
   await snap(page, "batchh-archived");
 });
 
@@ -132,11 +132,12 @@ test("deleting a room says what becomes of its members' sessions, and lets the o
   await room.getByRole("button", { name: "发送" }).click();
   await expect(room.getByRole("log", { name: "时间线" }).getByText("Gemini CLI 已回复")).toBeVisible({ timeout: 60_000 });
 
-  await room.getByRole("button", { name: "删除房间…" }).click();
+  await room.locator(".bot-head").getByRole("button", { name: "更多" }).click();
+  await page.getByRole("menu", { name: "更多" }).getByRole("menuitem", { name: "删除房间…" }).click();
   const del = page.getByRole("dialog");
   await expect(del.getByRole("radio", { name: /只删房间/ })).toHaveAttribute("aria-checked", "true");
   await expect(del.getByRole("radio", { name: /连同成员会话一起删/ })).toBeVisible();
-  await expect(del).toContainText("受影响的会话（1）");
+  await expect(del).toContainText("受影响的会话 · 1");
   await expect(del).toContainText("Gemini CLI");
   await snap(page, "batchh-delete-room");
   await del.getByRole("radio", { name: /连同成员会话一起删/ }).click();

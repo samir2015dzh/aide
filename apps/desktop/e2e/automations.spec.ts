@@ -22,8 +22,8 @@ test("an automation: made off, run once into its session, turned on and off, cha
   await main.getByRole("button", { name: "新建定时任务" }).click();
   const sheet = settings.getByRole("dialog", { name: "新建定时任务" });
   await sheet.getByLabel("名称").fill("早报");
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: /Gemini/ }).click();
-  await expect(sheet.getByRole("group", { name: "重复" }).getByRole("button", { name: "工作日" })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: /Gemini/ }).click();
+  await expect(sheet.getByRole("radiogroup", { name: "重复" }).getByRole("radio", { name: "工作日" })).toHaveAttribute("aria-checked", "true");
   await sheet.getByLabel("时间").fill("09:00");
   await sheet.getByLabel("提示词").fill("say 早上好");
   await expect(sheet).toContainText("新建的定时任务是关着的");
@@ -61,7 +61,7 @@ test("an automation: made off, run once into its session, turned on and off, cha
   // Changed to once a week.
   await row.getByRole("button", { name: "编辑" }).click();
   const edit = settings.getByRole("dialog", { name: "编辑定时任务" });
-  await edit.getByRole("group", { name: "重复" }).getByRole("button", { name: "每周" }).click();
+  await edit.getByRole("radiogroup", { name: "重复" }).getByRole("radio", { name: "每周" }).click();
   await pick(edit.getByRole("button", { name: "星期" }), "周五");
   await edit.getByLabel("时间").fill("17:30");
   await snap(settings, "189-edit");

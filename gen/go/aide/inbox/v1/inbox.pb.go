@@ -488,7 +488,9 @@ func (x *RoomRef) GetRound() uint32 {
 // asks something, or it failed.
 type SessionNews struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "turn_done", "question" or "failure".
+	// How a turn ended, "turn_done", "failure" or "interrupted" (one message
+	// per turn: its receipt, 工单 #273, docs/agent-messages.md §6.2), or
+	// "question".
 	Kind      string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Title     string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
@@ -505,6 +507,17 @@ type SessionNews struct {
 	// kind "failure".
 	Failure        v1.FailureKind `protobuf:"varint,12,opt,name=failure,proto3,enum=aide.session.v1.FailureKind" json:"failure,omitempty"`
 	FailureMessage string         `protobuf:"bytes,13,opt,name=failure_message,json=failureMessage,proto3" json:"failure_message,omitempty"`
+	// A turn's receipt (kind "turn_done", "failure" or "interrupted",
+	// 工单 #273): when it ended, and what it left: a worktree session's
+	// branch, its GitHub repository ("owner/repo") where it has one, the
+	// pull request of its branch where the machine's gh finds one, and the
+	// check of its expected outputs where it was started expecting some
+	// (工单 #274).
+	EndedAt        *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	Branch         string                 `protobuf:"bytes,15,opt,name=branch,proto3" json:"branch,omitempty"`
+	Repo           string                 `protobuf:"bytes,16,opt,name=repo,proto3" json:"repo,omitempty"`
+	PullRequestUrl string                 `protobuf:"bytes,17,opt,name=pull_request_url,json=pullRequestUrl,proto3" json:"pull_request_url,omitempty"`
+	OutputCheck    *v1.OutputCheck        `protobuf:"bytes,18,opt,name=output_check,json=outputCheck,proto3" json:"output_check,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -630,6 +643,41 @@ func (x *SessionNews) GetFailureMessage() string {
 	return ""
 }
 
+func (x *SessionNews) GetEndedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndedAt
+	}
+	return nil
+}
+
+func (x *SessionNews) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *SessionNews) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *SessionNews) GetPullRequestUrl() string {
+	if x != nil {
+		return x.PullRequestUrl
+	}
+	return ""
+}
+
+func (x *SessionNews) GetOutputCheck() *v1.OutputCheck {
+	if x != nil {
+		return x.OutputCheck
+	}
+	return nil
+}
+
 // SignedMessage is what a recipient opens: the message, signed by its
 // sender's identity key, and who the sender is.
 type SignedMessage struct {
@@ -729,7 +777,7 @@ const file_aide_inbox_v1_inbox_proto_rawDesc = "" +
 	"\aRoomRef\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\troom_name\x18\x02 \x01(\tR\broomName\x12\x14\n" +
-	"\x05round\x18\x03 \x01(\rR\x05round\"\xc7\x03\n" +
+	"\x05round\x18\x03 \x01(\rR\x05round\"\x95\x05\n" +
 	"\vSessionNews\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
@@ -745,7 +793,12 @@ const file_aide_inbox_v1_inbox_proto_rawDesc = "" +
 	" \x01(\v2\x19.aide.session.v1.DiffStatR\bdiffStat\x125\n" +
 	"\bquestion\x18\v \x01(\v2\x19.aide.session.v1.QuestionR\bquestion\x126\n" +
 	"\afailure\x18\f \x01(\x0e2\x1c.aide.session.v1.FailureKindR\afailure\x12'\n" +
-	"\x0ffailure_message\x18\r \x01(\tR\x0efailureMessage\"v\n" +
+	"\x0ffailure_message\x18\r \x01(\tR\x0efailureMessage\x125\n" +
+	"\bended_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x16\n" +
+	"\x06branch\x18\x0f \x01(\tR\x06branch\x12\x12\n" +
+	"\x04repo\x18\x10 \x01(\tR\x04repo\x12(\n" +
+	"\x10pull_request_url\x18\x11 \x01(\tR\x0epullRequestUrl\x12?\n" +
+	"\foutput_check\x18\x12 \x01(\v2\x1c.aide.session.v1.OutputCheckR\voutputCheck\"v\n" +
 	"\rSignedMessage\x122\n" +
 	"\amessage\x18\x01 \x01(\v2\x18.aide.identity.v1.SignedR\amessage\x121\n" +
 	"\x06sender\x18\x02 \x01(\v2\x19.aide.identity.v1.ContactR\x06senderB\xb0\x01\n" +
@@ -779,7 +832,8 @@ var file_aide_inbox_v1_inbox_proto_goTypes = []any{
 	(*v1.DiffStat)(nil),           // 10: aide.session.v1.DiffStat
 	(*v1.Question)(nil),           // 11: aide.session.v1.Question
 	(v1.FailureKind)(0),           // 12: aide.session.v1.FailureKind
-	(*v11.Contact)(nil),           // 13: aide.identity.v1.Contact
+	(*v1.OutputCheck)(nil),        // 13: aide.session.v1.OutputCheck
+	(*v11.Contact)(nil),           // 14: aide.identity.v1.Contact
 }
 var file_aide_inbox_v1_inbox_proto_depIdxs = []int32{
 	0,  // 0: aide.inbox.v1.Message.from:type_name -> aide.inbox.v1.Address
@@ -795,13 +849,15 @@ var file_aide_inbox_v1_inbox_proto_depIdxs = []int32{
 	10, // 10: aide.inbox.v1.SessionNews.diff_stat:type_name -> aide.session.v1.DiffStat
 	11, // 11: aide.inbox.v1.SessionNews.question:type_name -> aide.session.v1.Question
 	12, // 12: aide.inbox.v1.SessionNews.failure:type_name -> aide.session.v1.FailureKind
-	9,  // 13: aide.inbox.v1.SignedMessage.message:type_name -> aide.identity.v1.Signed
-	13, // 14: aide.inbox.v1.SignedMessage.sender:type_name -> aide.identity.v1.Contact
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	7,  // 13: aide.inbox.v1.SessionNews.ended_at:type_name -> google.protobuf.Timestamp
+	13, // 14: aide.inbox.v1.SessionNews.output_check:type_name -> aide.session.v1.OutputCheck
+	9,  // 15: aide.inbox.v1.SignedMessage.message:type_name -> aide.identity.v1.Signed
+	14, // 16: aide.inbox.v1.SignedMessage.sender:type_name -> aide.identity.v1.Contact
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_aide_inbox_v1_inbox_proto_init() }

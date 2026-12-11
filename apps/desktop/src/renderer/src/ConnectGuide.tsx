@@ -28,7 +28,7 @@ export type Tab = Line | "assistants";
 export function LinePicker({ tab, set }: { tab: Tab; set: (t: Tab) => void }) {
   const { t } = useTranslation("connect");
   return (
-    <div className="seg cg-tabs" role="tablist" aria-label={t("title")}>
+    <div className="cg-tabs" role="tablist" aria-label={t("title")}>
       {[...lines, "assistants" as const].map((x) => (
         <button key={x} type="button" role="tab" className={x === tab ? "on" : ""} aria-selected={x === tab} onClick={() => set(x)}>
           {/* Every tab with its icon, the same size and baseline (工单 #45): those without a logo get a generic one. */}
@@ -500,7 +500,7 @@ function Customs({ m, place }: { m: Machine; place: Place }) {
                 {removing === a.name ? (
                   <>
                     <button className="btn sm" onClick={() => setRemoving(undefined)}>{t("custom.cancel")}</button>
-                    <button className="btn sm danger" onClick={() => remove(a.name)}>{t("custom.removeConfirm")}</button>
+                    <button className="btn sm primary destructive" onClick={() => remove(a.name)}>{t("custom.removeConfirm")}</button>
                   </>
                 ) : (
                   <>
