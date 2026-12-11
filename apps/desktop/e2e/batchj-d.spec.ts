@@ -183,7 +183,7 @@ test("工单 #103: Check for Updates on an installed app: up to date, a newer ve
     await snap(settings, "batchj-d-check-available");
     // The newer version is taken on where the menu takes it: the Updates window.
     const [updates] = await Promise.all([app.waitForEvent("window"), said.getByRole("button", { name: "查看并更新…" }).click()]);
-    await expect(updates.getByRole("status")).toHaveText("有可用更新");
+    await expect(updates.getByRole("status")).toHaveText("有新版本");
     await expect(updates.getByRole("button", { name: "下载更新" })).toBeVisible();
     await updates.close();
 

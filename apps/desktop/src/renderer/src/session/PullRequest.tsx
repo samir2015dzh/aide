@@ -217,7 +217,7 @@ function PullRequestDialog({ s, pr, loading, onRefresh, onClose }: { s: Session;
             {pr.comments.length > 0 && (
               <button className="btn sm" disabled={!writable || picked.length === 0}
                 onClick={() => send(reviewCommentsMessage(head, picked))}>
-                {t("pr.sendComments", { count: picked.length })}
+                {t("pr.sendComments")}<span className="btn-n">{picked.length}</span>
               </button>
             )}
           </div>

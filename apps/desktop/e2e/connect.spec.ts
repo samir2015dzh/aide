@@ -67,7 +67,7 @@ test("DeepSeek: detected, a test, a test task, and DSH's own sessions; Claude an
     await expect(main.getByRole("status").filter({ hasText: "在 owner-mac 上找到了，但还没登录" })).toBeVisible({ timeout: 30_000 });
     await expect(main.locator("code").filter({ hasText: /codex" login$/ })).toBeVisible();
     // Not usable yet: the status says what to do; no test section until it can be used (工单 #136 P16, #193).
-    await expect(main.getByRole("region", { name: "确认能用" })).toHaveCount(0);
+    await expect(main.getByRole("region", { name: "确认可以用" })).toHaveCount(0);
     await expect(main.getByRole("button", { name: "运行测试" })).toHaveCount(0);
   }
   await app.close();
@@ -184,7 +184,7 @@ test("Antigravity's line installs its ACP server with one button, and says what 
     expect(await before.innerText()).toBe(prerequisites);
     // Unconfirmed is said once, in the status: not again under it, nor in "before you start"; a test run is offered.
     await expect(main.getByText(/登录状态未确认/)).toHaveCount(1);
-    await expect(main.getByRole("region", { name: "确认能用" })).toBeVisible();
+    await expect(main.getByRole("region", { name: "确认可以用" })).toBeVisible();
     await expect(main.getByRole("button", { name: "在终端运行" })).toHaveCount(0);
     await snap(settings, "connect-133-antigravity-installed");
     // 工单 #183: its sign-in from Aide is one button; here its server (the scripted one) offers no such sign-in, and the
@@ -221,7 +221,7 @@ test("the Connect pages list every known coding agent with its state, and name p
 
     // DSH's line: its projects named with 、, never ", ".
     await main.getByRole("tab", { name: "DSH", exact: true }).click();
-    const verify = main.getByRole("region", { name: "确认能用" });
+    const verify = main.getByRole("region", { name: "确认可以用" });
     await expect(verify).toContainText("可以用", { timeout: 30_000 });
     await expect(verify).not.toContainText(", ");
     // 工单 #137 P17, #193: "detected" once, in the status; what is under it says what it adds.

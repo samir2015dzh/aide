@@ -6,6 +6,7 @@ import { codingAgentIds, codingAgentTitle, defaultScope, scopeComplete, scopeOfC
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { Segmented } from "../Picker";
 import { machineName } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { ErrorLine, Working, useAction } from "./common";
@@ -52,7 +53,7 @@ function projectsText(st: Store, s: ScopeChoice): string {
 function Check({ on, disabled, onClick, children }: { on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button className={`cb ${on ? "on" : ""} ${disabled ? "dis" : ""}`} role="checkbox" aria-checked={on} aria-disabled={disabled} onClick={() => !disabled && onClick()}>
-      <span className="box"><Icon name="check" /></span>
+      <span className={`chk ${on ? "on" : ""}`} aria-hidden="true">{on && <Icon name="check" className="sm" />}</span>
       {children}
     </button>
   );
@@ -128,13 +129,12 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
           <div className="top">
             <span className="k">{t("scope.ttl")}</span>
             <span className="v">{scope.ttlDays ? t("scope.ttlValue", { count: scope.ttlDays }) : t("scope.ttlLongLived")}</span>
-            <div className="seg">
-              {ttlChoices.map((n) => (
-                <button key={n} className={scope.ttlDays === n ? "on" : ""} aria-pressed={scope.ttlDays === n} onClick={() => onChange({ ...scope, ttlDays: n })}>
-                  {n ? t("scope.days", { count: n }) : t("scope.longLived")}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t("scope.ttl")}
+              value={scope.ttlDays}
+              onChange={(n) => onChange({ ...scope, ttlDays: n })}
+              options={ttlChoices.map((n) => ({ value: n, label: n ? t("scope.days", { count: n }) : t("scope.longLived") }))}
+            />
           </div>
         </div>
       </div>

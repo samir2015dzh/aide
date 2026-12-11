@@ -5,7 +5,7 @@
   "transition": "{{current}} → {{version}}",
   "status": "更新状态",
   "ready": "更新已就绪",
-  "available": "有可用更新",
+  "available": "有新版本",
   "checking": "正在检查更新…",
   "downloading": "正在下载 {{version}}…",
   "current": "Aide 已是最新版本",

@@ -265,7 +265,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
         {sendStatus === "delivered" && <span className="chip" role="status">{t("changes.deliveredInPlace")}</span>}
         {sendStatus === "failed" && <span className="chip chg-stale-chip" role="alert" title={sendError}>{t("changes.sendFailed")}</span>}
         <button className="btn sm primary" disabled={open.length === 0 || why !== "" || sendStatus === "sending"} title={open.length === 0 ? t("changes.sendNone") : undefined} onClick={() => void send()}>
-          {sendStatus === "sending" ? t("changes.sending") : t("changes.send", { count: open.length })}
+          {sendStatus === "sending" ? t("changes.sending") : <>{t("changes.send")}<span className="btn-n">{open.length}</span></>}
         </button>
       </div>
       {hint !== "" && (

@@ -112,7 +112,7 @@
     "ownKey": "个人 Agent · 自己保管密钥",
     "custodian": "密钥由 {{host}} 保管",
     "fullAccess": "授权给了它完全权限：在下面这些项目里，它能读写文件、运行命令，和你自己在终端里一样。",
-    "projects": "在这里能用",
+    "projects": "在这里可以用",
     "allProjects": "所有项目",
     "agents": "编码 Agent",
     "allAgents": "所有编码 Agent",

@@ -19,7 +19,7 @@ async function start(page: Page, prompt: string) {
   await (await sessionList(page)).waitFor();
   await page.locator(".side-h").getByRole("button", { name: "新建任务" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" }).click();
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" }).click();
   await sheet.getByLabel("消息", { exact: true }).fill(prompt);
   await sheet.getByRole("button", { name: "启动" }).click();
   await expect(sheet).toBeHidden();
@@ -71,7 +71,7 @@ test("the session page: its sessions by project to switch to, its settings in a 
   // A new session from the list: the sheet, for this machine and agent.
   await list.getByRole("button", { name: "新会话" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await expect(sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Gemini CLI" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Gemini CLI" })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 });
 

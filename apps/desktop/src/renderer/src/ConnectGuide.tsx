@@ -28,7 +28,7 @@ export type Tab = Line | "assistants";
 export function LinePicker({ tab, set }: { tab: Tab; set: (t: Tab) => void }) {
   const { t } = useTranslation("connect");
   return (
-    <div className="seg cg-tabs" role="tablist" aria-label={t("title")}>
+    <div className="cg-tabs" role="tablist" aria-label={t("title")}>
       {[...lines, "assistants" as const].map((x) => (
         <button key={x} type="button" role="tab" className={x === tab ? "on" : ""} aria-selected={x === tab} onClick={() => set(x)}>
           {/* Every tab with its icon, the same size and baseline (工单 #45): those without a logo get a generic one. */}

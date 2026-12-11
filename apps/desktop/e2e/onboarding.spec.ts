@@ -200,7 +200,7 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   release("gemini");
   release("antigravity");
   // Every coding agent Aide supports: the installed ones with their state, the rest greyed.
-  await expect(page.getByRole("heading", { name: "检查和管理可用的 Agent" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "检查和管理可以用的 Agent" })).toBeVisible({ timeout: 30_000 });
   await expect(searching).toHaveCount(0);
   await expect(page.getByRole("list", { name: "设置步骤" })).toHaveCount(0); // no way back, so no steps
   const agents = page.getByRole("list", { name: "编码 Agent" });
@@ -330,7 +330,7 @@ test("a new server's first assistant: it logs in with the account itself, shows 
 
   await setUpHere(page, fresh);
   await page.getByRole("button", { name: "继续" }).click();
-  await expect(page.getByRole("heading", { name: "检查和管理可用的 Agent" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "检查和管理可以用的 Agent" })).toBeVisible({ timeout: 30_000 });
   expect(await browser()).toEqual([]);
 
   // The first task runs on Gemini CLI (the scripted agent), so the project is its.
@@ -405,7 +405,7 @@ test("a Mac with no coding agent: set up later, and an assistant that logs in ma
   await page.getByRole("button", { name: "继续" }).click();
 
   // None found: Claude Code is among the missing ones; set up later.
-  await expect(page.getByRole("heading", { name: "检查和管理可用的 Agent" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "检查和管理可以用的 Agent" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("list", { name: "没有安装的 Agent" }).getByRole("listitem", { name: "Claude Code" })).toBeVisible();
   await expect(page.getByRole("list", { name: "编码 Agent" }).getByRole("listitem")).toHaveCount(0);
   await page.getByRole("button", { name: "稍后设置" }).click();
@@ -449,7 +449,7 @@ test("logging in to a server set up already: a wrong password said, then this co
   await page.getByRole("button", { name: "继续" }).click();
 
   // One of the owner's devices now, and (as allowed) a machine too: no other device approved it, nothing to compare.
-  await expect(page.getByRole("heading", { name: "检查和管理可用的 Agent" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "检查和管理可以用的 Agent" })).toBeVisible({ timeout: 30_000 });
   const devices = async () => (await first.listDevices({})).devices;
   expect((await devices()).map((d) => d.label)).toHaveLength(2);
   const joined = (await devices()).find((d) => !d.thisDevice)!;
@@ -579,7 +579,7 @@ test("a work Mac logs in as a machine only (你的设备 off): its own projects 
   await agent.click();
   await expect(card).toContainText("个人 Agent · 自己保管密钥");
   await expect(card).toContainText("授权给了它完全权限");
-  await expect(card).toContainText("在这里能用所有项目");
+  await expect(card).toContainText("在这里可以用所有项目");
   await expect(card).toContainText("编码 Agent所有编码 Agent");
   await expect(card).toContainText("有效期不会到期");
   await expect(card).toContainText("在这台 Mac今天 1 个任务 · 最近一次");
@@ -609,7 +609,7 @@ test("a work Mac logs in as a machine only (你的设备 off): its own projects 
   await snap(page, "machine-09-upgrade");
   await page.getByRole("button", { name: "继续" }).click();
   // Only this Mac is left to look at: Done, not the connect step.
-  await expect(page.getByRole("heading", { name: "检查和管理可用的 Agent" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "检查和管理可以用的 Agent" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "完成" })).toBeVisible();
   await expect(page.getByRole("button", { name: "下一步：连接你的 Agent" })).toHaveCount(0);
   const upgraded = await workMac.getStatus({});

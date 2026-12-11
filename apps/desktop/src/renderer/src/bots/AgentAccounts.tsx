@@ -118,7 +118,10 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
     <div className="frow acct-row col" role="group" aria-label={t("accounts.rowLabel", { label })} data-active={active || undefined}>
       <div className="acct-head">
         <label className="acct-pick">
-          <input type="radio" name={`acct-${m.machineId}-${a.name}`} checked={active} disabled={busy || !(m.online || m.local)} onChange={choose} aria-label={t("accounts.use", { label })} />
+          {/* The app's one round check, never the browser's radio (C 桌面勾选). */}
+          <button type="button" role="radio" className={`chk ${active ? "on" : ""}`} aria-checked={active} disabled={busy || !(m.online || m.local)} onClick={() => !active && choose()} aria-label={t("accounts.use", { label })}>
+            {active && <Icon name="check" className="sm" />}
+          </button>
           <span className="acct-t">
             <b>{label}</b>
             <span className="muted">

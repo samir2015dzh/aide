@@ -11,7 +11,7 @@ test("an account of Antigravity: added, signed in, selected, and a new session r
   await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click({ timeout: 30_000 });
   await page.getByRole("region", { name: /^Antigravity/ }).getByRole("button", { name: "设置" }).click();
   const accounts = page.getByRole("region", { name: "账号" });
-  await expect(accounts).toContainText("Aide 从不读取、复制或改写任何登录凭据");
+  await expect(accounts).toContainText("Aide 从不读取、拷贝或改写任何登录凭据");
   const system = accounts.getByRole("group", { name: "账号「系统默认」" });
   await expect(system).toContainText("使用中 · 已登录", { timeout: 60_000 });
 
@@ -40,7 +40,7 @@ test("an account of Antigravity: added, signed in, selected, and a new session r
   await (await sessionList(page)).waitFor();
   await page.locator(".side-h").getByRole("button", { name: "新建任务" }).click();
   const sheet = page.getByRole("dialog", { name: "新建任务" });
-  await sheet.getByRole("group", { name: "Agent" }).getByRole("button", { name: "Antigravity" }).click();
+  await sheet.getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name: "Antigravity" }).click();
   await sheet.getByLabel("消息", { exact: true }).fill("env GEMINI_HOME");
   await sheet.getByRole("button", { name: "启动" }).click();
   await expect(sheet).toBeHidden();

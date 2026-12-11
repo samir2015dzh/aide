@@ -45,7 +45,7 @@ test("a round table of a personal agent and a coding agent, handing on to each o
 
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("textbox", { name: "房间名" }).fill("发版评审");
-  await sheet.getByRole("button", { name: "自主圆桌" }).click();
+  await sheet.getByRole("radio", { name: "自主圆桌" }).click();
   await sheet.getByRole("checkbox", { name: "Gemini CLI" }).click();
   await expect(sheet.getByRole("button", { name: "Gemini CLI 的项目" })).toBeVisible();
   await sheet.getByRole("checkbox", { name: "bot" }).click();
@@ -83,7 +83,7 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   await expect(acts.getByRole("button", { name: "新对话" })).toBeVisible();
   await expect(acts.getByRole("button", { name: "删除房间…" })).toBeVisible();
   const ctl = head.locator(".room-ctl");
-  await expect(ctl.getByRole("group", { name: "调度" }).getByRole("button", { name: "自主圆桌" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ctl.getByRole("radiogroup", { name: "调度" }).getByRole("radio", { name: "自主圆桌" })).toHaveAttribute("aria-checked", "true");
   await expect(ctl.getByRole("button", { name: "轮次上限" })).toContainText("最多 6 轮");
   await expect(ctl.locator(".room-order")).toHaveText(/^发言顺序 .*Gemini CLI/);
   const [title, actsBox, ctlBox] = await Promise.all([head.locator("h1").boundingBox(), acts.boundingBox(), ctl.boundingBox()]);

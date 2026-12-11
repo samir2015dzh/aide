@@ -130,7 +130,7 @@ test("taking over a DSH session: off by default, asked, a message through the pl
   if (!(await list.isVisible())) await bot.getByRole("button", { name: /全部对话/ }).click();
   await list.getByRole("button", { name: /跑一遍全部测试/ }).click({ timeout: 30_000 });
   await expect(page.getByText("单测都过了。")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".dsh-msg.end").filter({ hasText: "这一轮已停止。" })).toBeVisible();
+  await expect(page.locator(".dsh-msg.end").filter({ hasText: "这一轮已被打断。" })).toBeVisible();
   await expect(page.locator(".dsh-msg.end").filter({ hasText: "DSH 进程在这一轮完成前退出，这一轮已中止" })).toContainText("DSH 重新启动后接着做");
   await expect(page.getByText("出了个内部错误")).toHaveCount(0);
   await snap(page, "dsh-turns-stopped");

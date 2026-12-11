@@ -34,7 +34,7 @@
   "addProject": {
     "added": "已添加项目「{{name}}」",
     "title": "添加项目",
-    "sub": "项目是 Agent 可以工作的目录。添加以后，再在每个授权里分别勾选它能用哪些。",
+    "sub": "项目是 Agent 可以工作的目录。添加以后，再在每个授权里分别勾选它可以用哪些。",
     "machine": "机器",
     "noMachines": "没有在线的机器",
     "folder": "目录",
@@ -80,7 +80,7 @@
     "goneTitle": "这个授权已经不在了",
     "saved": "「{{name}}」已按新设置工作",
     "titleRenew": "续期「{{name}}」的授权",
-    "titleChange": "修改「{{name}}」能用什么",
+    "titleChange": "修改「{{name}}」可以用什么",
     "sub": "保存后会列出修改前后的对比，确认后「{{name}}」马上按新设置工作，旧设置立即作废。",
     "save": "保存"
   },
@@ -93,7 +93,7 @@
     "linkTitle": "叫醒 {{name}}",
     "linkSub": "{{agent}} 已经建好一个只由 Webhook 触发的定时任务。把它的地址和密钥贴过来，以后它开的任务做完了、或者别的 Agent 找它，Aide 就去叫醒它。",
     "webhookTitle": "把地址和密钥贴过来",
-    "webhookSub": "在 Grok 桌面版里打开 bot 刚建的任务，点 Webhook 里的「POST to」和「key」就会复制。",
+    "webhookSub": "在 Grok 桌面版里打开 bot 刚建的任务，点 Webhook 里的「POST to」和「key」就会拷贝。",
     "url": "地址（POST to）",
     "key": "密钥（key）",
     "keyPlaceholder": "crsr_…",
@@ -105,7 +105,7 @@
     "okSub": "刚才叫醒了一次，它那边会多一次运行。以后有新消息，Aide 都会这样叫醒它。",
     "okCost": "每叫醒一次，bot 就运行一次。",
     "failed": "没叫醒",
-    "savedBroken": "已保存，标记为不能用",
+    "savedBroken": "已保存，标记为用不了",
     "goBack": "返回修改",
     "saveAnyway": "仍然保存",
     "secret": "签名密钥：仅用于自行编写且需校验签名的 Webhook（仅显示一次）",
@@ -113,7 +113,7 @@
     "manageSub": "有新消息时，Aide 调用这个 webhook。",
     "state": "状态",
     "on": "已开",
-    "broken": "不能用",
+    "broken": "用不了",
     "webhook": "Webhook",
     "waiting": "在等的消息",
     "recent": "最近几次",
@@ -221,11 +221,11 @@
   },
   "newSession": {
     "title": "新建任务",
-    "sub": "在你的一台机器上启动一个编程 Agent。它会显示为由你发起，你可以继续给它发消息。",
+    "sub": "在你的一台机器上启动一个编码 Agent。它会显示为由你发起，你可以继续给它发消息。",
     "machine": "机器",
     "noMachines": "没有在线的机器",
     "agent": "Agent",
-    "noAgents": "{{machine}} 上没有可用的编程 Agent",
+    "noAgents": "{{machine}} 上没有可以用的编码 Agent",
     "source": "工作位置",
     "project": "项目",
     "repo": "GitHub 仓库",
@@ -275,11 +275,11 @@
   },
   "working": "正在处理…",
   "agentScope": {
-    "title": "{{name}} 能用什么",
+    "title": "{{name}} 可以用什么",
     "sub": "{{name}} 可以在 {{machine}} 的哪些项目里干活。只给 {{name}} 用的项目在这里去不掉：要删在它的项目列表里删。",
     "none": "这台机器上还没有项目。",
     "save": "保存",
-    "saved": "已保存 {{name}} 能用的范围。"
+    "saved": "已保存 {{name}} 可以用的范围。"
   },
   "automation": {
     "newTitle": "新建定时任务",
@@ -291,7 +291,7 @@
     "project": "项目",
     "agent": "Agent",
     "noProjects": "{{machine}} 上还没有项目。",
-    "noAgents": "{{machine}} 上还没有可用的编码 agent。",
+    "noAgents": "{{machine}} 上还没有可以用的编码 Agent。",
     "noMachines": "没有在线的机器。",
     "repeat": "重复",
     "kinds": {

@@ -17,7 +17,7 @@
 .bot-tile>span:last-child{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l2)}
 .acct-due{position:absolute;left:32px;top:10px;width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px var(--surface-page)}
 .side-foot{position:relative}
-.acct-menu .nav-count{margin-left:auto;font-size:12px;font-weight:600;min-width:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--orange-bg);color:var(--orange-t);text-align:center}
+.acct-menu .nav-count{margin-left:auto}
 .acct-menu .nav-count + .kbd{margin-left:8px}
 .bot-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .bot-l1{display:flex;align-items:center;gap:6px;min-width:0}
@@ -37,8 +37,7 @@
 .bot-page{display:flex;flex-direction:column;flex:1;height:100%;min-height:0}
 .bot-head{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 24px;border-bottom:1px solid var(--sep);background:transparent;--bav-ring:var(--surface-stage)}
 .bot-settings{margin-left:auto}
-.bot-board-btn{margin-left:auto;color:var(--l2)}
-.bot-board-btn.on{color:var(--accent-t)}
+.bot-board-seg{margin-left:auto}
 .bot-pin{color:var(--l2)}
 .bot-pin.on{color:var(--accent-t)}
 .bot-head-t{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}

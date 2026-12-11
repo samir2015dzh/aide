@@ -6,7 +6,7 @@ import { AgentLogo, codingAgentTitle } from "@aide/ui";
 import { agentSettings, clock, kindName, kindNumber, kinds, zoneText, type Day, type KindName } from "../automations";
 import { Icon } from "../icons";
 import { local } from "../api";
-import { Choice, Picker } from "../Picker";
+import { Choice, ClockField, Picker, Segmented, Stepper, clockValid } from "../Picker";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
 
@@ -40,7 +40,7 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
 
   const [hh, mm] = time.split(":").map((x) => Number.parseInt(x, 10));
   const min = Number.parseInt(minute, 10);
-  const timeOK = kind === "hourly" ? min >= 0 && min <= 59 : hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+  const timeOK = kind === "hourly" ? min >= 0 && min <= 59 : clockValid("time", time) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
   const ready = !!mid && !!project && !!agent && name.trim() !== "" && prompt.trim() !== "" && timeOK;
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -134,13 +134,7 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
         <div className="frow">
           <span className="fl">{t("automation.repeat")}</span>
           <span className="fv">
-            <div className="seg" role="group" aria-label={t("automation.repeat")}>
-              {kinds.map((k) => (
-                <button type="button" key={k} className={k === kind ? "on" : ""} aria-pressed={k === kind} onClick={() => setKind(k)}>
-                  {t(`automation.kinds.${k}`)}
-                </button>
-              ))}
-            </div>
+            <Segmented label={t("automation.repeat")} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t(`automation.kinds.${k}`) }))} />
           </span>
         </div>
         {kind === "weekly" && (
@@ -155,9 +149,9 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
           <label className="fl" htmlFor="au-time">{kind === "hourly" ? t("automation.minute") : t("automation.time")}</label>
           <span className="fv">
             {kind === "hourly" ? (
-              <input id="au-time" className="field mono" type="number" min={0} max={59} style={{ width: 80 }} value={minute} onChange={(e) => setMinute(e.target.value)} />
+              <Stepper id="au-time" min={0} max={59} value={minute} onChange={setMinute} />
             ) : (
-              <input id="au-time" className="field mono" type="time" style={{ width: 120 }} value={time} onChange={(e) => setTime(e.target.value)} />
+              <ClockField id="au-time" kind="time" width={96} value={time} onChange={setTime} />
             )}
           </span>
         </div>

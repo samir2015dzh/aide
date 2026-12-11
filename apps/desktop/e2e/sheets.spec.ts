@@ -82,7 +82,7 @@ test("adding a project: a folder on this Mac becomes a project", async () => {
   const sheet = page.getByRole("dialog", { name: "添加项目" });
   // The window behind goes dim and soft, as behind every dialog.
   await expect(page.locator(".sheet-scrim")).toHaveCSS("backdrop-filter", "blur(8px)");
-  await expect(sheet.getByRole("group", { name: "机器" }).getByRole("button", { name: "owner-mac" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radiogroup", { name: "机器" }).getByRole("radio", { name: "owner-mac" })).toHaveAttribute("aria-checked", "true");
   await expect(sheet.getByRole("button", { name: "选择…" })).toBeVisible(); // this Mac: the folder can be picked
   // 浏览目录 (工单 #270 §7): its folders as list rows, a folder and its name, 选择 shown on the first (and the row under the
   // pointer); 使用当前目录 a plain button, 添加 the sheet's one primary. The home folder it opens on has a folder in it.
@@ -97,7 +97,7 @@ test("adding a project: a folder on this Mac becomes a project", async () => {
   await expect(sheet.locator(".dir-list")).toHaveCount(0);
   await sheet.getByLabel("目录").fill(dir); // the native folder dialog can't be driven
   await expect(sheet.getByLabel("项目名")).toHaveValue(folder);
-  await expect(sheet.getByRole("group", { name: "工作方式" }).getByRole("button", { name: "每个任务一份副本" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radiogroup", { name: "工作方式" }).getByRole("radio", { name: "每个任务一份副本" })).toHaveAttribute("aria-checked", "true");
   await snap(page, "sheet-add-project");
   await sheet.getByRole("button", { name: "添加" }).click();
   await expect(page.getByRole("status").filter({ hasText: `已添加项目「${folder}」` })).toBeVisible();
@@ -129,8 +129,8 @@ test("connecting an assistant: the message to send, it logs in with the account 
   // The server and the account; the password is for the owner to fill in, never in it.
   await expect(sheet.locator(".msgbox")).toContainText(`aide auth login ${st.relayUrl} --account ${st.account} --name "${name}"`);
   await expect(sheet.locator(".msgbox")).not.toContainText(password);
-  await sheet.getByRole("button", { name: "复制" }).click();
-  await expect(sheet.getByRole("button", { name: "已复制" })).toBeVisible();
+  await sheet.getByRole("button", { name: "拷贝" }).click();
+  await expect(sheet.getByRole("button", { name: "已拷贝" })).toBeVisible();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain(`--name "${name}"`);
   await expect(sheet).toContainText(`等待 ${name} 登录…`);
   await snap(page, "sheet-connect-copy");
@@ -147,8 +147,8 @@ test("connecting an assistant: the message to send, it logs in with the account 
   expect((await grant()).spec).toMatchObject({ machineIds: ["*"], projectIds: ["*"], agents: ["*"] });
 
   // What it may use, narrowed from there.
-  await sheet.getByRole("button", { name: "调整它能用什么…" }).click();
-  const scope = page.getByRole("dialog", { name: `修改「${name}」能用什么` });
+  await sheet.getByRole("button", { name: "调整它可以用什么…" }).click();
+  const scope = page.getByRole("dialog", { name: `修改「${name}」可以用什么` });
   const projects = scope.getByRole("group", { name: "项目" });
   await projects.getByRole("checkbox", { name: "所有项目（包括以后添加的）" }).setChecked(false);
   for (const box of await projects.getByRole("checkbox").all()) {
@@ -163,7 +163,7 @@ test("connecting an assistant: the message to send, it logs in with the account 
   await allAgents.setChecked(false);
   await agents.getByRole("checkbox", { name: "Gemini CLI" }).setChecked(true);
   await agents.getByRole("button", { name: "好" }).click();
-  await scope.getByRole("group", { name: "有效期" }).getByRole("button", { name: "30 天" }).click();
+  await scope.getByRole("radiogroup", { name: "有效期" }).getByRole("radio", { name: "30 天" }).click();
   await expect(projects).toContainText("owner-mac 上的 demo");
   await expect(agents).toContainText("Gemini CLI");
   await expect(agents).not.toContainText("Codex");
@@ -187,14 +187,14 @@ test("adding a machine: its system, then the app or a command (Linux: the comman
   await command(app, page, "addMachine");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "添加机器" })).toBeVisible();
-  const how = sheet.getByRole("group", { name: "安装方式" });
-  const viaApp = how.getByRole("button", { name: "安装应用" });
-  const viaCommand = how.getByRole("button", { name: "终端命令" });
+  const how = sheet.getByRole("radiogroup", { name: "安装方式" });
+  const viaApp = how.getByRole("radio", { name: "安装应用" });
+  const viaCommand = how.getByRole("radio", { name: "终端命令" });
   const install = `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | AIDE_ACCOUNT='${st.account}' sh -s -- '${st.relayUrl}'`;
 
   // A Mac, by default with the app: opened there, then logged in to this server with the account, as a machine only.
   await expect(sheet.getByRole("button", { name: "Mac", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(viaApp).toHaveAttribute("aria-pressed", "true");
+  await expect(viaApp).toHaveAttribute("aria-checked", "true");
   await expect(sheet).toContainText("在那台 Mac 上打开github.com/samir2015dzh/aide/releases/latest");
   await expect(sheet).toContainText(`服务器填${st.relayUrl}`);
   await expect(sheet).toContainText(`账号填${st.account}`);
@@ -217,7 +217,7 @@ test("adding a machine: its system, then the app or a command (Linux: the comman
   await sheet.getByRole("button", { name: "Linux" }).click();
   await expect(viaApp).toBeDisabled();
   await expect(viaApp).toContainText("暂无");
-  await expect(viaCommand).toHaveAttribute("aria-pressed", "true");
+  await expect(viaCommand).toHaveAttribute("aria-checked", "true");
   await expect(sheet).toContainText(install);
   await snap(page, "sheet-add-machine-linux");
 
@@ -308,16 +308,16 @@ test("changing what an agent may use, and renewing it, from settings", async () 
   await settings.getByRole("list", { name: "授权" }).getByRole("button", { name: new RegExp(name) }).click();
   const panel = settings.getByRole("main", { name: "授权" });
   await panel.getByRole("button", { name: "修改范围…" }).click();
-  const sheet = settings.getByRole("dialog", { name: `修改「${name}」能用什么` });
+  const sheet = settings.getByRole("dialog", { name: `修改「${name}」可以用什么` });
   // As it logged in: everything, long-lived.
   await expect(sheet.getByRole("group", { name: "项目" })).toContainText("所有项目（包括以后添加的）");
-  await expect(sheet.getByRole("group", { name: "有效期" }).getByRole("button", { name: "长期" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByRole("radiogroup", { name: "有效期" }).getByRole("radio", { name: "长期" })).toHaveAttribute("aria-checked", "true");
   await sheet.getByRole("checkbox", { name: "所有项目（包括以后添加的）" }).setChecked(false);
   for (const box of await sheet.getByRole("group", { name: "项目" }).getByRole("checkbox").all()) {
     const text = (await box.textContent()) ?? "";
     if (!text.includes("所有项目")) await box.setChecked(text.includes("/ demo"));
   }
-  await sheet.getByRole("group", { name: "有效期" }).getByRole("button", { name: "30 天" }).click();
+  await sheet.getByRole("radiogroup", { name: "有效期" }).getByRole("radio", { name: "30 天" }).click();
   await snap(settings, "sheet-scope");
   await sheet.getByRole("button", { name: "保存" }).click();
   await expect(settings.getByRole("status").filter({ hasText: `「${name}」已按新设置工作` })).toBeVisible();
@@ -326,7 +326,7 @@ test("changing what an agent may use, and renewing it, from settings", async () 
 
   await panel.getByRole("button", { name: "续期…" }).click();
   const renew = settings.getByRole("dialog", { name: `续期「${name}」的授权` });
-  await renew.getByRole("button", { name: "90 天" }).click();
+  await renew.getByRole("radio", { name: "90 天" }).click();
   await renew.getByRole("button", { name: "保存" }).click();
   await expect(renew).toBeHidden();
   await expect.poll(async () => Math.round((Date.parse((await grant()).expiresAt!) - Date.now()) / 86_400_000)).toBe(90);
