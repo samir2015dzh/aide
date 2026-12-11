@@ -19,11 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -126,7 +121,7 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
                     Text(t("No bot yet: connect a coding agent on a computer (Aide › Settings › Connect), or a personal agent to your account.", "还没有 bot：先在电脑上的 Aide 里连接一个编码 agent（设置 › 连接），或把个人 agent 连到你的账号。"), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 }
                 // Rooms beside the bots, first (ROOMS-DESIGN §2).
-                if (r.all.isNotEmpty()) roomItems(world.rooms, openRoom, newRoom, world.machines.flatMap { it.status?.roomOutbox.orEmpty() })
+                if (r.all.isNotEmpty()) roomItems(world.rooms, openRoom, newRoom, world.machines.flatMap { it.status?.roomOutbox.orEmpty() }, r.all)
                 botGroup("personal", t("Personal agents", "个人 agent"), r.personal, open, bell = { b ->
                     b.client?.clientId?.let { id -> doorbells.unwell.firstOrNull { it.clientId == id } }?.let { w -> t("Doorbell: ", "门铃：") + wakeStateText(w.state) }
                 }) { removing = it }
@@ -247,7 +242,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
             NavBar(back, actions = {
                 // Its settings, one tap away and seen at once (工单 #97): the same place on every bot's page.
                 if (b != null) Row(Modifier.heightIn(min = 44.dp).dimPress(onClick = openSettings).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Settings, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(AideIcons.Settings, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     HSpace(4)
                     Text(t("Settings", "设置"), style = IosType.Body, color = MaterialTheme.colorScheme.primary)
                 }
@@ -373,7 +368,7 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)).pressable { c.chosen = "new"; model.chooseConversation(b.key, "new"); c.state = ComposerState.Idle }.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(AideIcons.Plus, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     HSpace(4)
                     Text(t("New conversation", "开启新对话"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -481,7 +476,7 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
         TextLink(t("Open", "打开"), onOpen)
         Box {
             BarButton({ menuOpen = true }) {
-                Icon(Icons.Filled.MoreVert, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(AideIcons.More, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IosMenu(
                 menuOpen,
@@ -739,7 +734,7 @@ private fun LazyListScope.chatItems(model: AppModel, chat: DirectChat, b: Bot, d
                             }.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(AideIcons.Plus, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                         HSpace(4)
                         Text(t("New conversation", "开启新对话"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
@@ -901,7 +896,7 @@ private fun DirectConvRow(label: String, current: Boolean, archived: Boolean, on
         if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
         Box {
             BarButton({ menuOpen = true }) {
-                Icon(Icons.Filled.MoreVert, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(AideIcons.More, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IosMenu(
                 menuOpen,

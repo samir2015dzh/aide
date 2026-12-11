@@ -212,42 +212,27 @@ fun BarButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boole
  * back chevron on the left, title in 16sp SemiBold, actions on the right.
  */
 @Composable
-fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, title: @Composable () -> Unit) {
+fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, lead: (@Composable () -> Unit)? = null, title: @Composable () -> Unit) {
+    // The redesign's top bar (安卓重新设计稿 v1): a round back icon, then what the page is (a face where there is
+    // one) and its title read from the left like the desktop's, then the page's own actions.
     Column(Modifier.fillMaxWidth().background(aide.bar).windowInsetsPadding(WindowInsets.statusBars)) {
-        Layout(
-            content = {
-                Box {
-                    if (back != null) Row(
-                        Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) { contentDescription = t("Back", "返回") }.dimPress(onClick = back).padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(BackChevron, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(t("Back", "返回"), style = IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-                Box(contentAlignment = Alignment.Center) {
-                    CompositionLocalProvider(LocalTextStyle provides IosType.Headline.copy(textAlign = TextAlign.Center), LocalContentColor provides MaterialTheme.colorScheme.onSurface) { title() }
-                }
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
-        ) { ms, c ->
-            val free = c.copy(minWidth = 0, minHeight = 0)
-            val lead = ms[0].measure(free)
-            val trail = ms[1].measure(free)
-            val gap = 4.dp.roundToPx()
-            val side = maxOf(lead.width, trail.width) + gap
-            val symMax = (c.maxWidth - 2 * side).coerceAtLeast(0)
-            val avail = (c.maxWidth - lead.width - trail.width - 2 * gap).coerceAtLeast(0)
-            val centered = symMax >= 140.dp.roundToPx() || symMax >= avail
-            val title = ms[2].measure(Constraints(maxWidth = if (centered) symMax else avail))
-            val h = maxOf(52.dp.roundToPx(), lead.height, trail.height, title.height + 8.dp.roundToPx())
-            layout(c.maxWidth, h) {
-                lead.place(0, (h - lead.height) / 2)
-                trail.place(c.maxWidth - trail.width, (h - trail.height) / 2)
-                val tx = if (centered) (c.maxWidth - title.width) / 2 else lead.width + gap + ((avail - title.width) / 2).coerceAtLeast(0)
-                title.place(tx, (h - title.height) / 2)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (back != null) Box(
+                Modifier.size(44.dp).clip(CircleShape).semantics(mergeDescendants = true) { contentDescription = t("Back", "返回") }.dimPress(onClick = back),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AideIcons.Back, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface) }
+            else Spacer(Modifier.width(12.dp))
+            if (lead != null) {
+                lead()
+                Spacer(Modifier.width(10.dp))
             }
+            Box(Modifier.weight(1f).padding(vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                CompositionLocalProvider(LocalTextStyle provides IosType.Headline.copy(textAlign = TextAlign.Start), LocalContentColor provides MaterialTheme.colorScheme.onSurface) { title() }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         }
         Hairline()
     }

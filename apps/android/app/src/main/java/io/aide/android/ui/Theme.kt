@@ -104,44 +104,44 @@ data class AideTokens(
 private val DarkTokens = AideTokens(
     accent = Color(0xFF0078D4), accentPressed = Color(0xFF106EBE),
     bubble = Color(0xFF0078D4), onBubble = Color.White,
-    separator = Color(0xFF3B3A39),
-    controlBorder = Color(0xFF484644), controlAccentLine = Color(0xFFA19F9D), controlStrong = Color(0xFFC8C6C4),
+    separator = Color(0xFF2A2F3A),
+    controlBorder = Color(0xFF3A4050), controlAccentLine = Color(0xFF8A93A3), controlStrong = Color(0xFFC3CAD6),
     fill = Color(0x14FFFFFF), fill2 = Color(0x1AFFFFFF),
-    card = Color(0xFF282726), cardEdge = Color(0x14FFFFFF), inset = Color(0xFF201F1E),
-    faint = Color(0xFFC8C6C4), disabled = Color(0xFF797775),
-    grouped = Color(0xFF1B1A19), pressed = Color(0x0FFFFFFF),
-    bar = Color(0xE0323130), menu = Color(0xFF2D2C2B),
-    switchOff = Color.Transparent, segment = Color(0xFF3B3A39),
-    blue = Color(0xFF2899F5), blueOnSubtle = Color(0xFF6CB8F6), accentSubtle = Color(0x380078D4),
-    green = Color(0xFF00CC6A), red = Color(0xFFE81123), orange = Color(0xFFFFB900),
-    greenText = Color(0xFF00CC6A), redText = Color(0xFFF1707B), orangeText = Color(0xFFFFB900),
-    greenSubtle = Color(0x2900CC6A), orangeSubtle = Color(0x29FFB900), redSubtle = Color(0x2EE81123),
-    onCaution = Color(0xFF201F1E), gray = Color(0xFFC8C6C4),
+    card = Color(0xFF1D212B), cardEdge = Color(0x12FFFFFF), inset = Color(0xFF171A22),
+    faint = Color(0xFFA9B1BF), disabled = Color(0xFF6B7383),
+    grouped = Color(0xFF11141C), pressed = Color(0x0FFFFFFF),
+    bar = Color(0xF01F232E), menu = Color(0xFF262A36),
+    switchOff = Color.Transparent, segment = Color(0xFF2E3341),
+    blue = Color(0xFF4CA0E8), blueOnSubtle = Color(0xFF82C0F4), accentSubtle = Color(0x380078D4),
+    green = Color(0xFF13A10E), red = Color(0xFFE81123), orange = Color(0xFFFFB900),
+    greenText = Color(0xFF54C754), redText = Color(0xFFFF8A8F), orangeText = Color(0xFFF2B24D),
+    greenSubtle = Color(0x2913A10E), orangeSubtle = Color(0x29FFB900), redSubtle = Color(0x2EE81123),
+    onCaution = Color(0xFF1B1D22), gray = Color(0xFFA9B1BF),
 )
 
 private val LightTokens = AideTokens(
     accent = Color(0xFF0078D4), accentPressed = Color(0xFF106EBE),
     bubble = Color(0xFF0078D4), onBubble = Color.White,
-    separator = Color(0xFFEDEBE9),
-    controlBorder = Color(0xFFD1D1D1), controlAccentLine = Color(0xFF8A8886), controlStrong = Color(0xFF605E5C),
-    fill = Color(0x0F201F1E), fill2 = Color(0x14201F1E),
-    card = Color(0xFFFBFAFA), cardEdge = Color(0x10000000), inset = Color(0xFFFAF9F8),
-    faint = Color(0xFF605E5C), disabled = Color(0xFFA19F9D),
-    grouped = Color(0xFFF3F2F1), pressed = Color(0x0D000000),
-    bar = Color(0xD9FFFFFF), menu = Color.White,
+    separator = Color(0xFFE4E8EE),
+    controlBorder = Color(0xFFD0D6DF), controlAccentLine = Color(0xFF8A93A3), controlStrong = Color(0xFF4A5160),
+    fill = Color(0x0F1B2340), fill2 = Color(0x141B2340),
+    card = Color(0xFFFCFDFE), cardEdge = Color(0x0F14203C), inset = Color(0xFFF3F6FA),
+    faint = Color(0xFF4A5160), disabled = Color(0xFF9AA3B2),
+    grouped = Color(0xFFEEF2F7), pressed = Color(0x0D14203C),
+    bar = Color(0xF0FFFFFF), menu = Color.White,
     switchOff = Color.Transparent, segment = Color.White,
-    blue = Color(0xFF005A9E), blueOnSubtle = Color(0xFF005A9E), accentSubtle = Color(0x1A0078D4),
-    green = Color(0xFF00CC6A), red = Color(0xFFE81123), orange = Color(0xFFFFB900),
+    blue = Color(0xFF005A9E), blueOnSubtle = Color(0xFF005A9E), accentSubtle = Color(0xFFE3EFFB),
+    green = Color(0xFF13A10E), red = Color(0xFFD13438), orange = Color(0xFFFFB900),
     greenText = Color(0xFF0E700E), redText = Color(0xFFC50F1F), orangeText = Color(0xFF8A5100),
-    greenSubtle = Color(0x2400CC6A), orangeSubtle = Color(0x33FFB900), redSubtle = Color(0x1AE81123),
-    onCaution = Color(0xFF201F1E), gray = Color(0xFF605E5C),
+    greenSubtle = Color(0xFFDFF3DC), orangeSubtle = Color(0xFFFFF1CC), redSubtle = Color(0xFFFDE7E9),
+    onCaution = Color(0xFF1B1D22), gray = Color(0xFF4A5160),
 )
 
 /** Elevated surface tokens for sheets and dialogs (Fluent surface level 2). */
 fun AideTokens.elevated(dark: Boolean): AideTokens = if (!dark) {
-    copy(grouped = Color(0xFFF3F2F1), card = Color.White, inset = Color(0xFFFAF9F8))
+    copy(grouped = Color(0xFFEEF2F7), card = Color.White, inset = Color(0xFFF3F6FA))
 } else {
-    copy(grouped = Color(0xFF282726), card = Color(0xFF2D2C2B), inset = Color(0xFF201F1E))
+    copy(grouped = Color(0xFF1D212B), card = Color(0xFF262A36), inset = Color(0xFF171A22))
 }
 
 val LocalAideTokens = staticCompositionLocalOf { LightTokens }
@@ -185,18 +185,18 @@ private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {
     darkColorScheme(
         primary = k.blue, onPrimary = Color.White,
         primaryContainer = k.accentSubtle, onPrimaryContainer = k.blueOnSubtle,
-        secondary = Color(0xFFC8C6C4), onSecondary = Color(0xFF1B1A19),
-        secondaryContainer = Color(0xFF2D2C2B), onSecondaryContainer = Color(0xFFF3F2F1),
+        secondary = Color(0xFFA9B1BF), onSecondary = Color(0xFF11141C),
+        secondaryContainer = Color(0xFF262A36), onSecondaryContainer = Color(0xFFEEF1F6),
         tertiary = k.orangeText, onTertiary = k.onCaution,
         tertiaryContainer = k.orangeSubtle, onTertiaryContainer = k.orangeText,
-        background = k.grouped, onBackground = Color(0xFFF3F2F1),
-        surface = k.grouped, onSurface = Color(0xFFF3F2F1),
-        surfaceVariant = k.card, onSurfaceVariant = Color(0xFFC8C6C4),
-        surfaceDim = k.grouped, surfaceBright = Color(0xFF323130),
+        background = k.grouped, onBackground = Color(0xFFEEF1F6),
+        surface = k.grouped, onSurface = Color(0xFFEEF1F6),
+        surfaceVariant = k.card, onSurfaceVariant = Color(0xFFA9B1BF),
+        surfaceDim = k.grouped, surfaceBright = Color(0xFF2E3341),
         surfaceContainerLowest = k.grouped, surfaceContainerLow = k.card,
-        surfaceContainer = k.card, surfaceContainerHigh = k.menu, surfaceContainerHighest = Color(0xFF3B3A39),
+        surfaceContainer = k.card, surfaceContainerHigh = k.menu, surfaceContainerHighest = Color(0xFF343A48),
         surfaceTint = Color.Transparent,
-        inverseSurface = Color(0xFFF3F2F1), inverseOnSurface = Color(0xFF201F1E), inversePrimary = Color(0xFF005A9E),
+        inverseSurface = Color(0xFFEEF1F6), inverseOnSurface = Color(0xFF1B1D22), inversePrimary = Color(0xFF005A9E),
         outline = k.controlBorder, outlineVariant = k.separator,
         error = k.redText, onError = Color.White,
         errorContainer = k.redSubtle, onErrorContainer = k.redText,
@@ -206,18 +206,18 @@ private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {
     lightColorScheme(
         primary = k.blue, onPrimary = Color.White,
         primaryContainer = k.accentSubtle, onPrimaryContainer = k.blueOnSubtle,
-        secondary = Color(0xFF605E5C), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFEDEBE9), onSecondaryContainer = Color(0xFF201F1E),
+        secondary = Color(0xFF4A5160), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE4E8EE), onSecondaryContainer = Color(0xFF1B1D22),
         tertiary = k.orangeText, onTertiary = Color.White,
         tertiaryContainer = k.orangeSubtle, onTertiaryContainer = k.orangeText,
-        background = k.grouped, onBackground = Color(0xFF201F1E),
-        surface = k.grouped, onSurface = Color(0xFF201F1E),
-        surfaceVariant = k.card, onSurfaceVariant = Color(0xFF605E5C),
+        background = k.grouped, onBackground = Color(0xFF1B1D22),
+        surface = k.grouped, onSurface = Color(0xFF1B1D22),
+        surfaceVariant = k.card, onSurfaceVariant = Color(0xFF4A5160),
         surfaceDim = k.grouped, surfaceBright = Color.White,
         surfaceContainerLowest = Color.White, surfaceContainerLow = k.card,
-        surfaceContainer = k.card, surfaceContainerHigh = k.inset, surfaceContainerHighest = Color(0xFFEDEBE9),
+        surfaceContainer = k.card, surfaceContainerHigh = k.inset, surfaceContainerHighest = Color(0xFFE4E8EE),
         surfaceTint = Color.Transparent,
-        inverseSurface = Color(0xFF201F1E), inverseOnSurface = Color(0xFFF3F2F1), inversePrimary = Color(0xFF2899F5),
+        inverseSurface = Color(0xFF1B1D22), inverseOnSurface = Color(0xFFEEF1F6), inversePrimary = Color(0xFF4CA0E8),
         outline = k.controlBorder, outlineVariant = k.separator,
         error = k.redText, onError = Color.White,
         errorContainer = k.redSubtle, onErrorContainer = k.redText,
@@ -231,7 +231,7 @@ private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {
  * Body 14/20, Label/Caption 12/16.
  */
 object IosType {
-    val LargeTitle = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
+    val LargeTitle = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
     val Title1 = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold)
     val Title2 = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
     val Title3 = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)

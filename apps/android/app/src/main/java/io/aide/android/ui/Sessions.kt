@@ -128,20 +128,22 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
             item(key = "overview") { Column {
+                if (picked == null) HomeLinkCard(world.machines, b.inProgress, Modifier.padding(top = 6.dp).riseIn("link", 0))
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
-                        t("Need you", "等你处理"), "${b.needsYou.size}", Modifier.weight(1f),
-                        tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn,
+                        t("Need you", "等你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
+                        tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
                         onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
                     )
                     StatTile(
-                        t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f),
-                        tone = if (b.inProgress.isEmpty()) Tone.Quiet else Tone.Live,
+                        t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f).riseIn("tile-work", 2),
+                        tone = if (b.inProgress.isEmpty()) Tone.Quiet else Tone.Live, icon = AideIcons.Bolt, live = b.inProgress.isNotEmpty(),
                         onClick = if (b.inProgress.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(inProgStart) } }) else null,
                     )
                     StatTile(
-                        t("New results", "新结果"), "${b.unseen.size}", Modifier.weight(1f),
+                        t("New results", "新结果"), "${b.unseen.size}", Modifier.weight(1f).riseIn("tile-new", 3),
+                        tone = if (b.unseen.isEmpty()) Tone.Quiet else Tone.Good, icon = AideIcons.CheckCircle,
                         onClick = if (b.unseen.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(unseenStart) } }) else null,
                     )
                 }
@@ -450,8 +452,8 @@ fun PageTitle(text: String, summary: String? = null, collapsed: Boolean = false)
  */
 @Composable
 fun SectionHeader(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, count: Int? = null, tone: Tone = Tone.Quiet) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp), color = color)
         count?.let {
             HSpace(6)
             CountBadge(it, tone)

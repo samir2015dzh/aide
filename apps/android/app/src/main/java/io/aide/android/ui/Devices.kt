@@ -70,9 +70,10 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                 if (r.all.isNotEmpty()) item(key = "counts") {
                     // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart.
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatTile(t("Ready", "可用"), "${counts.ready}", Modifier.weight(1f), of = "${counts.total}", tone = if (counts.ready > 0) Tone.Good else Tone.Quiet)
-                        StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f))
-                        StatTile(t("Running", "运行中"), "${r.all.sumOf { it.running }}", Modifier.weight(1f), tone = Tone.Live)
+                        val running = r.all.sumOf { it.running }
+                        StatTile(t("Ready", "可用"), "${counts.ready}", Modifier.weight(1f).riseIn("tile-ready", 0), of = "${counts.total}", tone = if (counts.ready > 0) Tone.Good else Tone.Quiet, icon = AideIcons.CheckCircle)
+                        StatTile(t("Unknown", "未知"), "${counts.unknown}", Modifier.weight(1f).riseIn("tile-unknown", 1), icon = AideIcons.Question)
+                        StatTile(t("Running", "运行中"), "$running", Modifier.weight(1f).riseIn("tile-running", 2), tone = Tone.Live, icon = AideIcons.Bolt, live = running > 0)
                     }
                 }
                 if (world.machines.isEmpty() && world.watched) item(key = "none") {

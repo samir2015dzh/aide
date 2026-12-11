@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -171,13 +168,13 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                 contentScale = ContentScale.Fit,
             )
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(close) { Icon(Icons.Filled.Close, t("Close", "关闭"), tint = Color.White) }
+                BarButton(close) { Icon(AideIcons.Close, t("Close", "关闭"), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
                 }
                 Box {
-                    BarButton({ menu = true }) { Icon(Icons.Filled.MoreVert, t("More", "更多"), tint = Color.White) }
+                    BarButton({ menu = true }) { Icon(AideIcons.More, t("More", "更多"), tint = Color.White) }
                     IosMenu(
                         menu,
                         { menu = false },

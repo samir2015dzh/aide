@@ -1,5 +1,11 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -73,13 +79,37 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
             }
         }
         val s = m.status
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            s?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个运行中")) }
-            s?.maxSessions?.takeIf { it > 0 }?.let { FactChip(t("up to $it", "上限 $it 个")) }
-            (s?.version ?: m.version).takeIf { it.isNotEmpty() }?.let { FactChip("v$it") }
-            if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Its load at a glance (安卓重新设计稿 v1): a ring of the sessions running against its limit.
+            s?.takeIf { it.maxSessions > 0 }?.let { LoadRing(it.runningSessions, it.maxSessions); HSpace(10) }
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                s?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个运行中")) }
+                s?.maxSessions?.takeIf { it > 0 }?.let { FactChip(t("up to $it", "上限 $it 个")) }
+                (s?.version ?: m.version).takeIf { it.isNotEmpty() }?.let { FactChip("v$it") }
+                if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))
+            }
         }
         if (m.unreachable.isNotEmpty() && m.online) Text(m.unreachable, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** Sessions running of the most a machine takes, as a ring filling as it loads (blue, amber once full). */
+@Composable
+private fun LoadRing(running: Int, max: Int) {
+    val frac by androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), androidx.compose.animation.core.tween(600, easing = Motion.EaseOut), label = "load")
+    val track = aide.fill2
+    val c = if (running >= max) aide.orange else aide.accent
+    Box(Modifier.size(38.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = 3.5.dp.toPx()
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val inset = w / 2f
+            val sz = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+            val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, tl, sz, style = st)
+            if (frac > 0f) drawArc(c, -90f, 360f * frac, false, tl, sz, style = st)
+        }
+        Text("$running/$max", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

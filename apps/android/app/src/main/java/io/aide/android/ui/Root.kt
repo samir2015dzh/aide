@@ -1,5 +1,14 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -18,11 +27,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
@@ -224,19 +228,15 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     }
     val doorbells by model.doorbells.collectAsState()
     val needs = world.buckets.needsYou.size + doorbells.count
+    // The redesign (安卓重新设计稿 v1): the page's cool mica with its slowly breathing glow behind every tab, and a
+    // floating tab bar whose soft blue pill springs to the picked tab.
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    MicaBackdrop()
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { IosSnackbarHost(snackbar) },
         bottomBar = {
-            // Fluent bottom navigation bar (工单 #106): 4 tabs (首页 / Bot / 机器 / 设置), acrylic fill, Win11 indicator bar.
-            Column(Modifier.background(aide.bar)) {
-                Hairline()
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(64.dp)) {
-                    TabItem(t("Home", "首页"), rememberVectorPainter(Icons.Filled.Home), tab == Tab.Home, badge = needs) { tab = Tab.Home }
-                    TabItem("Bot", rememberVectorPainter(Icons.AutoMirrored.Filled.List), tab == Tab.Bots) { tab = Tab.Bots }
-                    TabItem(t("Machines", "机器"), androidx.compose.ui.res.painterResource(io.aide.android.R.drawable.ic_devices), tab == Tab.Devices) { tab = Tab.Devices }
-                    TabItem(t("Settings", "设置"), rememberVectorPainter(Icons.Filled.Settings), tab == Tab.Settings) { tab = Tab.Settings }
-                }
-            }
+            FloatingTabs(tab, needs) { tab = it }
         },
     ) { pad ->
         AnimatedContent(
@@ -257,33 +257,50 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
     }
     }
+    }
 }
 
-/** One Fluent tab: 24dp icon, 12sp label, yellow #ffb900 attention badge with #201f1e text, animated 18×3dp blue bottom indicator. */
+/** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: Painter, picked: Boolean, badge: Int = 0, onClick: () -> Unit) {
-    val tint by animateColorAsState(if (picked) MaterialTheme.colorScheme.primary else aide.gray, tween(Motion.Short, easing = Motion.EaseOut), label = "tabTint")
-    val pillWidth by animateDpAsState(if (picked) 18.dp else 0.dp, Motion.snappy(), label = "tabPillW")
-    val pillAlpha by animateFloatAsState(if (picked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "tabPillA")
+private fun FloatingTabs(tab: Tab, needs: Int, pick: (Tab) -> Unit) {
+    val tabs = listOf(Tab.Home, Tab.Bots, Tab.Devices, Tab.Settings)
+    val at by animateFloatAsState(tabs.indexOf(tab).toFloat(), spring(0.62f, 420f), label = "tabPill")
+    Box(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
+            .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
+            .clip(RoundedCornerShape(22.dp)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(22.dp))
+            .height(64.dp).padding(6.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = maxWidth / tabs.size
+            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(aide.accentSubtle))
+        }
+        Row(Modifier.fillMaxSize()) {
+            TabItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
+            TabItem("Bot", AideIcons.Bot, tab == Tab.Bots) { pick(Tab.Bots) }
+            TabItem(t("Machines", "机器"), AideIcons.Machine, tab == Tab.Devices) { pick(Tab.Devices) }
+            TabItem(t("Settings", "设置"), AideIcons.Settings, tab == Tab.Settings) { pick(Tab.Settings) }
+        }
+    }
+}
+
+/** One tab: a 24dp line icon over an 11sp label, blue when picked; a yellow count when something waits on the owner. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
+    val lift by animateFloatAsState(if (picked) 1f else 0f, spring(0.5f, 500f), label = "tabLift")
     Column(
-        Modifier.weight(1f).fillMaxHeight().selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            Icon(icon, null, Modifier.size(24.dp), tint = tint)
+            Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
             if (badge > 0) Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).background(aide.orange, CircleShape).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("$badge", color = aide.onCaution, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("$badge", color = aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
-        Text(label, color = tint, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(top = 3.dp))
-        Box(
-            Modifier
-                .padding(top = 3.dp)
-                .size(pillWidth, 3.dp)
-                .graphicsLayer { alpha = pillAlpha }
-                .background(aide.accent, CircleShape),
-        )
+        Text(label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -299,12 +316,12 @@ fun Centered(content: @Composable () -> Unit) {
 fun SyncLine(model: AppModel) {
     val world by model.world.collectAsState()
     val link by model.link.collectAsState()
-    val text = when {
-        !world.watched -> t("Connecting to Aide…", "正在连接 Aide…")
-        link == Link.Disconnected -> t("Disconnected: no network", "已断开：没有网络")
-        link == Link.Reconnecting -> t("Can’t reach the relay: reconnecting…", "无法连接中继：重连中…")
-        world.machines.any { it.syncing } -> t("Updating…", "正在更新…")
+    val (text, tone) = when {
+        !world.watched -> t("Connecting to Aide…", "正在连接 Aide…") to Tone.Live
+        link == Link.Disconnected -> t("Disconnected: no network", "已断开：没有网络") to Tone.Bad
+        link == Link.Reconnecting -> t("Can’t reach the relay: reconnecting…", "无法连接中继：重连中…") to Tone.Warn
+        world.machines.any { it.syncing } -> t("Updating…", "正在更新…") to Tone.Live
         else -> return
     }
-    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    SyncChip(text, tone)
 }

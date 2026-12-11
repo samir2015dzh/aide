@@ -45,11 +45,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -410,7 +405,7 @@ fun Composer(
                 if (items.isNotEmpty()) {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        RoundButton(enabled = enabled, filled = false, onClick = { open = true }) { Icon(Icons.Filled.Add, t("More", "更多"), Modifier.size(20.dp)) }
+                        RoundButton(enabled = enabled, filled = false, onClick = { open = true }) { Icon(AideIcons.Plus, t("More", "更多"), Modifier.size(20.dp)) }
                         IosMenu(open, { open = false }, items.map { p -> MenuEntry(p.label, p.enabled) { open = false; p.run() } })
                     }
                 }
@@ -432,7 +427,7 @@ fun Composer(
                 }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
                 RoundButton(enabled = can, filled = true, onClick = onSend) {
                     if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
-                    else Icon(Icons.Filled.KeyboardArrowUp, t("Send", "发送"), Modifier.size(21.dp))
+                    else Icon(AideIcons.Send, t("Send", "发送"), Modifier.size(21.dp))
                 }
             }
         }
@@ -501,7 +496,7 @@ private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: (
         }
         attachmentNote(d.pending, images).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
         Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)).pressable(remove), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
+            Icon(AideIcons.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
         }
     }
 }
@@ -544,7 +539,7 @@ fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, note
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(chip?.invoke(value) ?: options.firstOrNull { it.first == value }?.second ?: label, style = IosType.Caption, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Filled.KeyboardArrowDown, label, Modifier.size(14.dp), tint = fg)
+            Icon(AideIcons.ChevronDown, label, Modifier.size(14.dp), tint = fg)
         }
         IosMenu(open, { open = false }, options.map { (v, l) -> MenuEntry(l, checked = v == value) { open = false; onChange(v) } } + notes.map { MenuEntry(it, enabled = false) {} })
     }

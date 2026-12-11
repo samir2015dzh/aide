@@ -1,5 +1,10 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.shadow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -26,12 +31,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +59,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.aide.android.api.CreateRoomMember
 import io.aide.android.api.CreateRoomRequest
 import io.aide.android.api.Room
@@ -112,7 +112,7 @@ private fun waitingLine(r: Room, outbox: List<io.aide.android.api.RoomOutbox>): 
 }
 
 /** The roster's rooms: a header with a button to make one, a row each. */
-fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () -> Unit, outbox: List<io.aide.android.api.RoomOutbox> = emptyList()) {
+fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () -> Unit, outbox: List<io.aide.android.api.RoomOutbox> = emptyList(), bots: List<Bot> = emptyList()) {
     item(key = "rooms-h") {
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionHeader(t("Rooms", "房间"), count = rooms.size.takeIf { it > 0 }) }
@@ -126,9 +126,7 @@ fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () 
         item(key = "room-${r.roomId}", contentType = "room") {
             Box(Modifier.groupRow(i, rooms.size, inset = 68.dp)) {
                 Row(Modifier.fillMaxWidth().rowPress { open(r) }.padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(aide.inset), contentAlignment = Alignment.Center) {
-                        Text("${r.members.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    }
+                    RoomFaces(r, bots, 40)
                     HSpace(12)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,6 +144,91 @@ fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () 
                 }
             }
         }
+    }
+}
+
+/** A bot handing the turn on (安卓重新设计稿 v1): a soft blue chip whose little arrow's dashes flow toward the next. */
+@Composable
+private fun HandOnChip(text: String) {
+    val still = reducedMotion() || LocalScrolling.current
+    val flow = if (still) 0f else {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "handOn")
+        val v by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
+        v
+    }
+    val c = aide.blueOnSubtle
+    Row(
+        Modifier.clip(CircleShape).background(aide.accentSubtle).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(width = 18.dp, height = 10.dp)) {
+            val y = size.height / 2f
+            val w = 1.5.dp.toPx()
+            drawLine(c, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width - 3.dp.toPx(), y), w, androidx.compose.ui.graphics.StrokeCap.Round,
+                androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), -flow * 6.dp.toPx()))
+            drawLine(c, androidx.compose.ui.geometry.Offset(size.width - 5.dp.toPx(), y - 3.5.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(c, androidx.compose.ui.geometry.Offset(size.width - 5.dp.toPx(), y + 3.5.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        HSpace(6)
+        Text(text, style = MaterialTheme.typography.labelSmall, color = c, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * How a room is run, as one segmented block of 3×2 (安卓重新设计稿 v1): the picked mode a raised card with the accent's
+ * words, sliding there as it changes; the others quiet.
+ */
+@Composable
+private fun ModeGrid(modes: List<Pair<String, String>>, picked: String, pick: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Md + 2.dp)).background(aide.fill).padding(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        modes.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { (id, label) ->
+                    val on = id == picked
+                    val bg by androidx.compose.animation.animateColorAsState(if (on) aide.segment else androidx.compose.ui.graphics.Color.Transparent, tween(Motion.Medium, easing = Motion.EaseOut), label = "mode")
+                    val fg by androidx.compose.animation.animateColorAsState(if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant, tween(Motion.Medium, easing = Motion.EaseOut), label = "modeFg")
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 38.dp)
+                            .then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(Radius.Md)) else Modifier)
+                            .clip(RoundedCornerShape(Radius.Md)).background(bg)
+                            .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { pick(id) }.padding(horizontal = 4.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * A room's face (安卓重新设计稿 v1): its first members' faces overlapping, each ringed in the card's colour, so who is
+ * in it is seen before its name is read; the count when the faces aren't known.
+ */
+@Composable
+fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
+    val faces = r.members.mapNotNull { m -> bots.firstOrNull { it.key == m.botKey } }.take(2)
+    if (faces.isEmpty()) {
+        Box(Modifier.size(size.dp).clip(CircleShape).background(aide.inset), contentAlignment = Alignment.Center) {
+            Text("${r.members.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
+    val small = (size * 0.72f).toInt()
+    Box(Modifier.size(size.dp)) {
+        faces.forEachIndexed { i, b ->
+            Box(
+                Modifier.align(if (i == 0) Alignment.TopStart else Alignment.BottomEnd).size((small + 4).dp)
+                    .background(aide.card, CircleShape).padding(2.dp),
+            ) { BotFace(b, small) }
+        }
+        if (r.members.size > 2) Box(
+            Modifier.align(Alignment.BottomStart).size(16.dp).background(aide.accent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -187,8 +270,21 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar(back, actions = { if (room != null && !room!!.shadow) PlainButton(onClick = { deleting = true }) { Text(t("Delete", "删除"), style = IosType.Body, color = MaterialTheme.colorScheme.error) } }) {
-                Text(room?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val topBots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
+            NavBar(
+                back,
+                actions = { if (room != null && !room!!.shadow) PlainButton(onClick = { deleting = true }) { Text(t("Delete", "删除"), style = IosType.Body, color = MaterialTheme.colorScheme.error) } },
+                lead = room?.let { rm -> { RoomFaces(rm, topBots, 34) } },
+            ) {
+                Column {
+                    Text(room?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    room?.takeIf { it.members.isNotEmpty() }?.let { rm ->
+                        Text(
+                            rm.members.joinToString("、") { it.name },
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         },
     ) { pad ->
@@ -300,7 +396,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                             }
                             if (!r.shadow) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    ModeGrid(
                                         listOf(
                                             MANUAL to t("Manual @", "手动 @"),
                                             DESIGNATED to t("Designated", "指定发言"),
@@ -308,12 +404,11 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                                             ROUNDTABLE to t("Round table", "自主圆桌"),
                                             INDEPENDENT to t("Blind review", "独立盲审"),
                                             LIGHT to t("Light chat", "轻聊"),
-                                        ).forEach { (id, label) ->
-                                            FilterCapsule(label, null, mode == id) {
-                                                val def = if (id == DESIGNATED) r.defaultSpeaker.ifEmpty { r.members.firstOrNull()?.botKey.orEmpty() } else null
-                                                update(RoomPatch(roomId, mode = id, defaultSpeaker = def))
-                                            }
-                                        }
+                                        ),
+                                        mode,
+                                    ) { id ->
+                                        val def = if (id == DESIGNATED) r.defaultSpeaker.ifEmpty { r.members.firstOrNull()?.botKey.orEmpty() } else null
+                                        update(RoomPatch(roomId, mode = id, defaultSpeaker = def))
                                     }
                                     if (designated && r.members.isNotEmpty()) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -446,8 +541,22 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
     }
     if (m.isFinal) {
         val body = m.text.trim().removePrefix("[FINAL]").trim()
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).aideCard().background(Positive.copy(alpha = 0.12f)).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(t("Agreed result · from ${m.fromName}", "共识结果 · 来自 ${m.fromName}"), style = MaterialTheme.typography.labelMedium, color = Positive, fontWeight = FontWeight.SemiBold)
+        // The room's agreed result glows green (安卓重新设计稿 v1): what the table came to, seen first.
+        val glow = aide.green
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp).aideCard().border(1.dp, glow.copy(alpha = 0.45f), RoundedCornerShape(Radius.Lg))
+                .drawBehind {
+                    drawRect(glow.copy(alpha = 0.07f))
+                    drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow.copy(alpha = 0.22f), glow.copy(alpha = 0f)), androidx.compose.ui.geometry.Offset(0f, 0f), size.width * 0.6f), size.width * 0.6f, androidx.compose.ui.geometry.Offset(0f, 0f))
+                }
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(AideIcons.CheckCircle, aide.greenSubtle, aide.greenText, size = 24.dp, iconSize = 15.dp, corner = 7.dp)
+                HSpace(8)
+                Text(t("Agreed result · from ${m.fromName}", "共识结果 · 来自 ${m.fromName}"), style = MaterialTheme.typography.labelMedium, color = Positive, fontWeight = FontWeight.SemiBold)
+            }
             MarkdownText(body, Modifier.padding(end = 8.dp))
             PlainButton(contentPadding = PaddingValues(vertical = 8.dp), onClick = {
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(r.name, "# ${r.name}\n\n$body\n\n— ${m.fromName}\n"))
@@ -509,7 +618,7 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
             MarkdownText(m.text, Modifier.fillMaxWidth().padding(vertical = 2.dp), color = if (m.late) aide.faint else MaterialTheme.colorScheme.onSurface)
         }
         if (mine) OwnDeliveries(m, r.shadow, { nameOf(it) }, { resend(m) }, { delete(m) })
-        if (!mine && !r.shadow && m.deliveries.isNotEmpty()) Text(t("handed on to ${m.deliveries.joinToString(", ") { nameOf(it.botKey) }}", "转交给 ${m.deliveries.joinToString("、") { nameOf(it.botKey) }}"), style = MaterialTheme.typography.labelSmall, color = aide.faint)
+        if (!mine && !r.shadow && m.deliveries.isNotEmpty()) HandOnChip(t("handed on to ${m.deliveries.joinToString(", ") { nameOf(it.botKey) }}", "转交给 ${m.deliveries.joinToString("、") { nameOf(it.botKey) }}"))
         if (!mine && !r.shadow && member?.sessionId?.isNotEmpty() == true) PlainButton(onClick = { openSession(member.sessionId) }) { Text(t("Open its session", "打开它的会话")) }
         if (!r.shadow) m.asks.forEach { k ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -550,7 +659,7 @@ internal fun OwnBubble(text: String, failed: Boolean) {
     val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
     Box(
         Modifier.fillMaxWidth(0.82f).wrapContentWidth(Alignment.End)
-            .then(if (failed) Modifier.background(aide.redSubtle, shape).border(1.dp, aide.red, shape) else Modifier.background(aide.bubble, shape))
+            .then(if (failed) Modifier.background(aide.redSubtle, shape).border(1.dp, aide.red, shape) else Modifier.background(bubbleBrush(), shape))
             .semantics { if (failed) stateDescription = t("Not delivered", "没发出去") }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
@@ -571,7 +680,7 @@ internal fun OwnDeliveries(m: RoomMessage, shadow: Boolean, nameOf: (String) -> 
         val color = if (!bad) aide.faint else if (failed) aide.redText else Warning
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (d.state == DELIVERY_FAILED || d.state == DELIVERY_REFUSED) {
-                Icon(Icons.Filled.Warning, null, Modifier.size(12.dp), tint = color)
+                Icon(AideIcons.Warning, null, Modifier.size(12.dp), tint = color)
                 HSpace(4)
             }
             Text(words, style = MaterialTheme.typography.labelSmall, color = color)
@@ -581,12 +690,12 @@ internal fun OwnDeliveries(m: RoomMessage, shadow: Boolean, nameOf: (String) -> 
     var asking by remember(m.messageId) { mutableStateOf(false) }
     if (resendable(m, shadow) || deletable) Row(verticalAlignment = Alignment.CenterVertically) {
         if (resendable(m, shadow)) PlainButton(onClick = resend, contentPadding = PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
-            Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp))
+            Icon(AideIcons.Refresh, null, Modifier.size(14.dp))
             HSpace(4)
             Text(t("Send again", "重发"))
         }
         if (deletable) PlainButton(onClick = { asking = true }, contentPadding = PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp)) {
-            Icon(Icons.Filled.Delete, null, Modifier.size(14.dp))
+            Icon(AideIcons.Delete, null, Modifier.size(14.dp))
             HSpace(4)
             Text(t("Delete message", "删除消息"))
         }
@@ -769,17 +878,16 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
             item(key = "name") { IosField(name, { name = it.take(64) }, Modifier.fillMaxWidth().padding(bottom = 14.dp), label = t("Name", "房间名")) }
             item(key = "mode") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ModeGrid(
                         listOf(
                             MANUAL to t("Manual @", "手动 @"),
                             DESIGNATED to t("Designated", "指定发言"),
                             PARALLEL to t("Parallel", "并行并发"),
                             ROUNDTABLE to t("Round table", "自主圆桌"),
                             INDEPENDENT to t("Blind review", "独立盲审"),
-                        ).forEach { (id, label) ->
-                            FilterCapsule(label, null, mode == id) { mode = id }
-                        }
-                    }
+                        ),
+                        mode,
+                    ) { mode = it }
                     if (mode == ROUNDTABLE) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(t("Round limit: up to $maxRounds", "轮次上限：最多 $maxRounds 轮"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -225,13 +226,13 @@ class BatchJBotSettingsTest {
         waitFor("再加一个名字和头像")
         assertTrue(count("前端助手") > 0)
 
-        rule.onNodeWithText("返回").performClick()
+        rule.onNodeWithContentDescription("返回").performClick()
         rule.waitForIdle()
         assertTrue("its page has its new name", count("前端助手") > 0)
         assertEquals(0, count("DSH"))
         rule.onNodeWithText("已暂停").assertIsDisplayed()
         // Filed personal: in the roster's personal agents.
-        rule.onNodeWithText("返回").performClick()
+        rule.onNodeWithContentDescription("返回").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("个人 agent").assertIsDisplayed()
         assertEquals(1, count("前端助手"))
@@ -255,7 +256,7 @@ class BatchJBotSettingsTest {
         assertTrue(asked["SetAgentHidden"]!!.single().contains("\"hidden\":true"))
         deepseek { it.copy(hidden = true) }
         rule.onNodeWithText("这个 bot 已经不在了。").assertIsDisplayed()
-        rule.onNodeWithText("返回").performClick()
+        rule.onNodeWithContentDescription("返回").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("这个 bot 已经不在了。").assertIsDisplayed()
     }
