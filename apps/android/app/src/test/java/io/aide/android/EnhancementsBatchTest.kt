@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -299,7 +300,7 @@ class EnhancementsBatchTest {
         show { AntigravitySessionPage(model, entry, initialTurn = 1, back = {}) }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("已定位缓存命中跌落原因。").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText("自动放行 · read-only").fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithText("会话细账").performClick()
+        rule.onNodeWithContentDescription("会话细账").performClick()
         rule.waitForIdle()
         assertTrue(rule.onAllNodesWithText("88%", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("缓存跌落（cleared）", substring = true).fetchSemanticsNodes().isNotEmpty())

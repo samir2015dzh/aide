@@ -241,10 +241,20 @@ func TestIL03ConfirmNotesItRuns(t *testing.T) {
 func TestConfirmReadsTheStateAtItsEnd239(t *testing.T) {
 	data, dir := updated(t)
 	Starting(data, "0.2.0", discard)
-	time.AfterFunc(verifyWithin/4, func() {
-		Edit(data, func(s *State) { s.From, s.To, s.Pending = "0.2.0", "0.3.0", false })
-	})
-	if Confirm(context.Background(), data, "0.2.0", func() bool { return false }, discard) {
+	// Settled once Confirm waits, as it first asks whether it is connected: by
+	// the time verifyWithin is up, however slow the edit (a timer's edit could
+	// still be on its way then on a slow Windows runner).
+	edited := false
+	waiting := func() bool {
+		if !edited {
+			edited = true
+			if err := Edit(data, func(s *State) { s.From, s.To, s.Pending = "0.2.0", "0.3.0", false }); err != nil {
+				t.Errorf("edit: %v", err)
+			}
+		}
+		return false
+	}
+	if Confirm(context.Background(), data, "0.2.0", waiting, discard) {
 		t.Fatal("went back from an update no longer pending")
 	}
 	programsAre(t, dir, "0.2.0")

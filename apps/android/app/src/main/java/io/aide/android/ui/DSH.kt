@@ -258,31 +258,34 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
         }
     }
     val liveEntry = entry.copy(session = session)
-    val subLine = listOf(dshEntryStateText(liveEntry), dshFolder(session.cwd)).filter { it.isNotEmpty() }.joinToString(" · ")
     Scaffold(snackbarHost = { PageFeedback(model) }, topBar = {
-        NavBar(back) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DSHDot(session, entry.lost)
-                    Text(session.title.ifEmpty { session.sessionId }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        subLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+        Column {
+            // The same frame as every session page (统一稿 B): DSH's face, its state's dot on the corner.
+            NavBar(back, lead = {
+                SessionLead(DSH_AGENT) {
+                    CornerDot(
+                        when (session.state) {
+                            // Running is the accent, as an Aide session's; its turn over, quiet (orange is only "asks you").
+                            "DSH_SESSION_STATE_RUNNING" -> aide.accent
+                            else -> aide.disabled
+                        },
+                        ring = entry.lost,
                     )
-                    MachineTag(world, entry.machineId)
                 }
+            }) {
+                SessionTitle(
+                    session.title.ifEmpty { session.sessionId },
+                    subLine(dshEntryStateText(liveEntry), session.agentPreset, dshFolder(session.cwd)),
+                    world,
+                    entry.machineId,
+                )
             }
+            SessionContextStrip(session.cwd, if (takeover) t("Taken over", "接管中") else t("Read only", "只读"), if (takeover) Tone.Live else Tone.Quiet)
         }
     }, bottomBar = {
         // Always there (the owner's ruling, 2026-11-21): read only until taken over, the switch in it, beside sending.
         // Lost: nothing can be sent to it, nor its switch changed, until its machine is back.
-        if (!entry.lost) Box(
+        if (!entry.lost) Column(
             Modifier.windowInsetsPadding(
                 androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
             ),
@@ -309,9 +312,6 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     contentPadding = PaddingValues(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (session.cwd.isNotEmpty()) {
-                        item(key = "cwd-note") { OwnMetaNote(session.cwd) }
-                    }
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) {
                         item(key = "earlier") {
@@ -354,26 +354,6 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
         }
-    }
-}
-
-/** Quiet scrollable metadata strip at the top of native sessions (folder / read-only context). */
-@Composable
-internal fun OwnMetaNote(text: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(Radius.Md)).background(aide.fill)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -476,6 +456,12 @@ private fun DSHComposer(
         else -> t("Message this session", "给这个会话发消息")
     }
 
+    // While a turn runs, the same run bar as every session page, 打断 in it once taken over (统一稿 B).
+    if (running) RunBar(
+        if (takeover) t("Running · new messages wait for this turn", "正在运行 · 新消息排在这一轮之后") else t("Running", "正在运行"),
+        if (takeover) ::interrupt else null,
+        enabled = problem == null,
+    )
     Composer(
         value = text,
         onChange = { text = it; reqId = ""; if (error != null) error = null },
@@ -505,9 +491,6 @@ private fun DSHComposer(
                 ) { permission = it }
             }
         },
-        actions = if (takeover && running) ({
-            DSHStopChip(enabled = problem == null, onClick = ::interrupt)
-        }) else null,
         telemetry = {
             WritesTo(world, entry.machineId, style = MaterialTheme.typography.labelSmall)
         },
@@ -584,19 +567,4 @@ private fun DSHModelControl(
     val options = listOf(ParamOption("", defTitle, current?.sub.orEmpty())) +
         choices.map { ParamOption(it.key, it.label, it.sub) }
     ParamSheet(t("Model", "模型"), value, options, emptyList(), onChange) { open = false }
-}
-
-/** Compact destructive stop pill beside the send button while a taken-over DSH turn runs. */
-@Composable
-private fun DSHStopChip(enabled: Boolean, onClick: () -> Unit) {
-    val bg = if (enabled) aide.redSubtle else aide.fill
-    val fg = if (enabled) aide.redText else aide.disabled
-    Box(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(9.dp)).background(bg)
-            .then(if (enabled) Modifier.pressable(onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(t("Stop", "打断"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
-    }
 }
