@@ -1,5 +1,11 @@
 {
-  "0.2.28": {
+  "0.2.29": {
+      "improvements": [
+      ],
+      "fixes": [
+          "Fixed page text turning black and unreadable in Android dark mode: page text colour now comes from the theme, staying legible in both dark and light modes."
+      ]
+  },  "0.2.28": {
       "improvements": [
           "Dispatch receipts: when a session you dispatched ends — done, failed or interrupted — the relay drops a receipt into your inbox with the title, a result summary and where the outputs are. No more checking sessions one by one.",
           "You can declare expected output files when dispatching; they are checked off one by one at the end, with anything missing listed in the receipt. Scheduled dispatches now keep a run history — planned time, actual start and outcome (success, failure, skipped, missed) — and each row jumps straight to that session.",
