@@ -115,5 +115,5 @@ class LoginShots {
     @Test fun waiting() = shot("batchj-login-3-waiting", claude(false, login = AgentLogin("AGENT_LOGIN_STATE_WAITING"))) { BotPage(it, "m:m1/claude", openSession = {}, edit = {}) {} }
     @Test fun signedIn() = shot("batchj-login-4-signed-in", claude(true, login = AgentLogin("AGENT_LOGIN_STATE_SUCCEEDED"))) { BotPage(it, "m:m1/claude", openSession = {}, edit = {}) {} }
     @Test fun devices() = shot("batchj-login-5-devices", claude(false)) { DevicesTab(it) {} }
-    @Test fun failedSession() = shot("batchj-login-6-session-failed", claude(false), waitFor = "Not logged in") { SessionPage(it, "s1", back = {}) }
+    @Test fun failedSession() = shot("batchj-login-6-session-failed", claude(false), waitFor = "Claude Code 未登录") { SessionPage(it, "s1", back = {}) }
 }
