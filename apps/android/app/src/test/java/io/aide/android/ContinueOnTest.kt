@@ -3,6 +3,7 @@ package io.aide.android
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,7 @@ import io.aide.android.ui.AideTheme
 import io.aide.android.ui.ContinueSheet
 import io.aide.android.ui.ContinueStrip
 import io.aide.android.ui.continuable
+import kotlinx.coroutines.test.StandardTestDispatcher
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -50,7 +52,11 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "zh-rCN-w392dp-h850dp-port-xxhdpi")
 class ContinueOnTest {
-    @get:Rule val rule = createComposeRule()
+    // The sheet's coroutines (and the recomposer) run on the test's thread only, as on the phone's main thread: by
+    // default they go on on whichever thread resumed them, where the recomposer can take the targets' answer in before
+    // the sheet's own composition is known to it, and the sheet stays "looking at your machines" for good.
+    @OptIn(ExperimentalTestApi::class)
+    @get:Rule val rule = createComposeRule(StandardTestDispatcher())
     private val server = MockWebServer()
     private val asked = mutableListOf<String>()
     private var moveAnswer: List<Pair<Int, String>> = emptyList()
