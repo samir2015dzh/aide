@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -177,33 +178,90 @@ func (n *Machine) contact(ctx context.Context, ms relayv1connect.MessageServiceC
 
 // sessionNews writes the agent that asked for a turn how it went, and the
 // session's creator when that's someone else, for the events the owner's
-// iPhone hears of too.
-func (n *Machine) sessionNews(s noticeSession, e *sessionv1.SessionEvent) {
+// iPhone hears of too. A turn's end is its receipt (工单 #273): it goes to
+// their inboxes even while they follow the session, kept here until the
+// post office has it (newsOutbox); a question is not written to one that
+// follows the session, which has it already. oc is the check of the
+// session's expected outputs at that end (工单 #274), nil for none.
+func (n *Machine) sessionNews(s noticeSession, e *sessionv1.SessionEvent, oc *sessionv1.OutputCheck) {
 	to := []*inboxv1.Address{{Inbox: s.asker, Session: s.askerConv}}
 	if s.createdBy != s.asker {
 		to = append(to, &inboxv1.Address{Inbox: s.createdBy, Session: s.creatorConv})
 	}
+	receipt := isReceipt(e)
+	var rc *receiptFacts
 	for _, a := range to {
-		if strings.HasPrefix(a.Inbox, "c_") && !n.sessions.following(s.id, a.Inbox) {
-			n.newsFor(a, s, e)
+		if !strings.HasPrefix(a.Inbox, "c_") || !receipt && n.sessions.following(s.id, a.Inbox) {
+			continue
 		}
+		m := n.newsMessage(a, s, e)
+		if m == nil {
+			continue
+		}
+		if receipt {
+			if rc == nil {
+				rc = n.receiptFacts(s.id)
+			}
+			rc.fill(m.SessionNews, e, oc)
+			m.Text = newsText(m.SessionNews)
+		}
+		n.sendNews(m, s.id)
 	}
 }
 
-// newsFor writes one agent the news of event e.
-func (n *Machine) newsFor(to *inboxv1.Address, s noticeSession, e *sessionv1.SessionEvent) {
-	m := n.newsMessage(to, s, e)
-	if m == nil {
-		return
+// isReceipt: e ends a turn, or a session that could not start one.
+func isReceipt(e *sessionv1.SessionEvent) bool {
+	switch k := e.Kind.(type) {
+	case *sessionv1.SessionEvent_TurnCompleted:
+		return true
+	case *sessionv1.SessionEvent_Status:
+		return k.Status.Status == sessionv1.SessionStatus_SESSION_STATUS_CRASHED
 	}
-	for attempt := range 3 {
-		err := n.sendMessage(m)
-		if err == nil {
-			return
+	return false
+}
+
+// receiptFacts is what a turn's receipt says the session left.
+type receiptFacts struct {
+	branch, repo, pullRequest string
+}
+
+// receiptFacts reads them for session id: its branch and repository, and
+// the pull request the machine's gh finds for its branch (at most 15 s).
+func (n *Machine) receiptFacts(id string) *receiptFacts {
+	rc := &receiptFacts{}
+	n.sessions.mu.Lock()
+	l := n.sessions.live[id]
+	n.sessions.mu.Unlock()
+	if l == nil {
+		return rc
+	}
+	l.mu.Lock()
+	rc.branch, rc.repo = l.row.Branch, l.row.Repo
+	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
+	l.mu.Unlock()
+	if rc.branch == "" || inPlace || n.receiptPR == nil {
+		return rc
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if pr, err := n.receiptPR(ctx, id); err == nil {
+		rc.repo = cmp.Or(rc.repo, pr.GetRepo())
+		if !pr.GetNone() {
+			rc.pullRequest = pr.GetUrl()
 		}
-		n.log.Debug("session news not sent", "session", s.id, "to", to.Inbox, "attempt", attempt, "err", err)
-		time.Sleep(time.Duration(5*(attempt+1)) * time.Second)
 	}
+	return rc
+}
+
+// fill writes them into a receipt, with when its turn ended and the check
+// of its outputs.
+func (rc *receiptFacts) fill(news *inboxv1.SessionNews, e *sessionv1.SessionEvent, oc *sessionv1.OutputCheck) {
+	news.EndedAt = e.Ts
+	if news.EndedAt == nil {
+		news.EndedAt = timestamppb.Now()
+	}
+	news.Branch, news.Repo, news.PullRequestUrl = rc.branch, rc.repo, rc.pullRequest
+	news.OutputCheck = oc
 }
 
 // newsMessage is the news of event e for one agent; nil when e is none.
@@ -215,13 +273,16 @@ func (n *Machine) newsMessage(to *inboxv1.Address, s noticeSession, e *sessionv1
 	case *sessionv1.SessionEvent_TurnCompleted:
 		tc := k.TurnCompleted
 		news.Turn = tc.Turn
-		if f := tc.Failure; f != nil {
-			if f.Kind == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
-				return nil
-			}
+		switch f := tc.Failure; {
+		case f != nil && f.Kind == sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED:
+			// Stopped by someone: a receipt of its own (工单 #273), with
+			// what the agent had said by then.
+			news.Kind, news.Failure, news.DiffStat = "interrupted", f.Kind, tc.DiffStat
+			news.Result, news.ResultTruncated = provider.Truncate(tc.Result, newsResultChars)
+		case f != nil:
 			news.Kind, news.Failure = "failure", f.Kind
 			news.FailureMessage, _ = provider.Truncate(f.Message, 1000)
-		} else {
+		default:
 			news.Kind, news.DiffStat = "turn_done", tc.DiffStat
 			news.Result, news.ResultTruncated = provider.Truncate(tc.Result, newsResultChars)
 		}
@@ -302,6 +363,7 @@ func newsText(n *inboxv1.SessionNews) string {
 				b.WriteString("…")
 			}
 		}
+		receiptText(&b, n)
 		fmt.Fprintf(&b, "\n\nThe whole result: `aide session get %s`.", n.SessionId)
 	case "question":
 		fmt.Fprintf(&b, "Session %s asks:", n.SessionId)
@@ -317,7 +379,39 @@ func newsText(n *inboxv1.SessionNews) string {
 		if n.FailureMessage != "" {
 			b.WriteString(": " + n.FailureMessage)
 		}
+		receiptText(&b, n)
+		fmt.Fprintf(&b, "\n\nSee `aide session get %s`.", n.SessionId)
+	case "interrupted":
+		fmt.Fprintf(&b, "Turn %d of session %s was interrupted before it finished.", n.Turn, n.SessionId)
+		if n.Result != "" {
+			b.WriteString("\n\nWhat it had said by then:\n\n" + n.Result)
+			if n.ResultTruncated {
+				b.WriteString("…")
+			}
+		}
+		receiptText(&b, n)
 		fmt.Fprintf(&b, "\n\nSee `aide session get %s`.", n.SessionId)
 	}
 	return b.String()
+}
+
+// receiptText adds what a receipt says the session left: its branch, pull
+// request and expected outputs.
+func receiptText(b *strings.Builder, n *inboxv1.SessionNews) {
+	if n.Branch != "" {
+		fmt.Fprintf(b, "\n\nBranch: %s", n.Branch)
+		if n.Repo != "" {
+			fmt.Fprintf(b, " (%s)", n.Repo)
+		}
+	}
+	if n.PullRequestUrl != "" {
+		fmt.Fprintf(b, "\nPull request: %s", n.PullRequestUrl)
+	}
+	if oc := n.OutputCheck; oc != nil {
+		if oc.State == sessionv1.OutputCheck_STATE_MISSING {
+			fmt.Fprintf(b, "\nExpected outputs: %d of %d missing: %s", len(oc.Missing), len(oc.Expected), strings.Join(oc.Missing, ", "))
+		} else {
+			fmt.Fprintf(b, "\nExpected outputs: all %d there.", len(oc.Expected))
+		}
+	}
 }

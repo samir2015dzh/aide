@@ -165,6 +165,9 @@ const (
 	// MachineAdminServiceRunAutomationProcedure is the fully-qualified name of the
 	// MachineAdminService's RunAutomation RPC.
 	MachineAdminServiceRunAutomationProcedure = "/aide.machine.v1.MachineAdminService/RunAutomation"
+	// MachineAdminServiceListAutomationRunsProcedure is the fully-qualified name of the
+	// MachineAdminService's ListAutomationRuns RPC.
+	MachineAdminServiceListAutomationRunsProcedure = "/aide.machine.v1.MachineAdminService/ListAutomationRuns"
 	// MachineAdminServiceListHeldMessagesProcedure is the fully-qualified name of the
 	// MachineAdminService's ListHeldMessages RPC.
 	MachineAdminServiceListHeldMessagesProcedure = "/aide.machine.v1.MachineAdminService/ListHeldMessages"
@@ -814,6 +817,10 @@ type MachineAdminServiceClient interface {
 	// scheduled run would, and records the run. FAILED_PRECONDITION while
 	// the session of its last run is still at work.
 	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error)
+	// An automation's run history (工单 #275): every run, newest first, as
+	// it went (started, failed, missed, skipped or deferred), with how its
+	// session's turn ended; the last 90 days, at most 200 runs.
+	ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v1.ListAutomationRunsResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -1130,6 +1137,12 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(machineAdminServiceMethods.ByName("RunAutomation")),
 			connect.WithClientOptions(opts...),
 		),
+		listAutomationRuns: connect.NewClient[v1.ListAutomationRunsRequest, v1.ListAutomationRunsResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListAutomationRunsProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListAutomationRuns")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+MachineAdminServiceListHeldMessagesProcedure,
@@ -1361,6 +1374,7 @@ type machineAdminServiceClient struct {
 	saveAutomation            *connect.Client[v1.SaveAutomationRequest, v1.SaveAutomationResponse]
 	deleteAutomation          *connect.Client[v1.DeleteAutomationRequest, v1.DeleteAutomationResponse]
 	runAutomation             *connect.Client[v1.RunAutomationRequest, v1.RunAutomationResponse]
+	listAutomationRuns        *connect.Client[v1.ListAutomationRunsRequest, v1.ListAutomationRunsResponse]
 	listHeldMessages          *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage        *connect.Client[v1.ReleaseHeldMessageRequest, v1.ReleaseHeldMessageResponse]
 	setDSHTakeover            *connect.Client[v1.SetDSHTakeoverRequest, v1.SetDSHTakeoverResponse]
@@ -1695,6 +1709,15 @@ func (c *machineAdminServiceClient) DeleteAutomation(ctx context.Context, req *v
 // RunAutomation calls aide.machine.v1.MachineAdminService.RunAutomation.
 func (c *machineAdminServiceClient) RunAutomation(ctx context.Context, req *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error) {
 	response, err := c.runAutomation.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListAutomationRuns calls aide.machine.v1.MachineAdminService.ListAutomationRuns.
+func (c *machineAdminServiceClient) ListAutomationRuns(ctx context.Context, req *v1.ListAutomationRunsRequest) (*v1.ListAutomationRunsResponse, error) {
+	response, err := c.listAutomationRuns.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2097,6 +2120,10 @@ type MachineAdminServiceHandler interface {
 	// scheduled run would, and records the run. FAILED_PRECONDITION while
 	// the session of its last run is still at work.
 	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error)
+	// An automation's run history (工单 #275): every run, newest first, as
+	// it went (started, failed, missed, skipped or deferred), with how its
+	// session's turn ended; the last 90 days, at most 200 runs.
+	ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v1.ListAutomationRunsResponse, error)
 	// Messages held for the owner before they reach a session
 	// (docs/agent-messages.md §15.5): from an agent let in less than 7 days
 	// ago, in a chain at hop 3 or more, or matching the owner's information
@@ -2409,6 +2436,12 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		connect.WithSchema(machineAdminServiceMethods.ByName("RunAutomation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	machineAdminServiceListAutomationRunsHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListAutomationRunsProcedure,
+		svc.ListAutomationRuns,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListAutomationRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
 	machineAdminServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		MachineAdminServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -2671,6 +2704,8 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceDeleteAutomationHandler.ServeHTTP(w, r)
 		case MachineAdminServiceRunAutomationProcedure:
 			machineAdminServiceRunAutomationHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListAutomationRunsProcedure:
+			machineAdminServiceListAutomationRunsHandler.ServeHTTP(w, r)
 		case MachineAdminServiceListHeldMessagesProcedure:
 			machineAdminServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case MachineAdminServiceReleaseHeldMessageProcedure:
@@ -2878,6 +2913,10 @@ func (UnimplementedMachineAdminServiceHandler) DeleteAutomation(context.Context,
 
 func (UnimplementedMachineAdminServiceHandler) RunAutomation(context.Context, *v1.RunAutomationRequest) (*v1.RunAutomationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.RunAutomation is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v1.ListAutomationRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListAutomationRuns is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

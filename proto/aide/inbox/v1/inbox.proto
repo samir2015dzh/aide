@@ -91,7 +91,9 @@ message RoomRef {
 // SessionNews tells whoever asked for a turn how it went: it ended, it
 // asks something, or it failed.
 message SessionNews {
-  // "turn_done", "question" or "failure".
+  // How a turn ended, "turn_done", "failure" or "interrupted" (one message
+  // per turn: its receipt, 工单 #273, docs/agent-messages.md §6.2), or
+  // "question".
   string kind = 1;
   string session_id = 2;
   string title = 3;
@@ -108,6 +110,17 @@ message SessionNews {
   // kind "failure".
   aide.session.v1.FailureKind failure = 12;
   string failure_message = 13;
+  // A turn's receipt (kind "turn_done", "failure" or "interrupted",
+  // 工单 #273): when it ended, and what it left: a worktree session's
+  // branch, its GitHub repository ("owner/repo") where it has one, the
+  // pull request of its branch where the machine's gh finds one, and the
+  // check of its expected outputs where it was started expecting some
+  // (工单 #274).
+  google.protobuf.Timestamp ended_at = 14;
+  string branch = 15;
+  string repo = 16;
+  string pull_request_url = 17;
+  aide.session.v1.OutputCheck output_check = 18;
 }
 
 // SignedMessage is what a recipient opens: the message, signed by its

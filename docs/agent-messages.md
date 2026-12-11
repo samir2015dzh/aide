@@ -58,7 +58,7 @@ messages depends on what the recipient can do.**
    owner) answers it.
 7. **News** (§7.3). When a turn ends, asks something or fails, aided
    writes to the turn's asker, and to the session's creator when that's
-   someone else.
+   someone else; a turn's end is its receipt, which always goes.
 8. **Taking messages** (§6): the recipient's Aide software takes its messages
    from the post office and, where the agent has a door for it, puts them
    into the conversation: aided for sessions; Claude Code's session inbox
@@ -412,11 +412,49 @@ it. aided records it (`TurnStarted.asker`) and every message
 When a turn ends, asks a question or fails, aided writes a message from
 the session to the turn's asker, and to the session's creator when that's
 someone else (`session_news`: the kind, title, turn, asker, the result's
-first 2,000 characters, the question and its options, or the failure). It
-doesn't write to one that follows the session at that moment (an open
-`--wait` or events stream): it has the news already. On by default. These
-are the moments the owner's iPhone is told
+first 2,000 characters, the question and its options, or the failure).
+These are the moments the owner's iPhone is told
 ([notify.go](../internal/machine/notify.go)).
+
+**A turn's receipt** (工单 #273). Each turn's end is written once, as one
+message per recipient, whatever it ended as: `kind` `turn_done`,
+`failure` (also a session that could not start a turn: its crash is that
+turn's end, never a second message) or `interrupted` (someone stopped it;
+with what the agent had said by then). Fields, all machine-readable:
+`session_id`, `title`, `turn`, `machine`, `project`, `agent`, `kind`;
+`ended_at`; `result` and `result_truncated` (the turn's reply, its first
+2,000 characters), `diff_stat`; `failure` and `failure_message`;
+`branch` (a worktree session's), `repo` (its GitHub repository,
+`owner/name`, where it has one), `pull_request_url` (the pull request of
+its branch, as the machine's `gh` finds it within 15 seconds; unset when
+there is none or gh can't tell); `output_check` (its expected outputs,
+below; unset for a session that expects none). The granularity is the
+turn: a session that runs three turns writes three receipts, each with
+its own message id, and no turn is written twice. A receipt goes even to
+one that follows the session (an open `--wait` or events stream), so
+that a wait that ends first loses nothing; a question is not written to
+one that follows the session, which has it already.
+
+A receipt is kept in the machine's store (`news_outbox/<message id>`)
+from when it is written until the post office has it: written while the
+machine is offline, or while the post office can't be reached, it goes
+when the machine is connected again, after a restart too (at most 7 days,
+500 waiting). The post office then keeps it in the recipient's inbox
+until taken (at most 30 days); it keeps one message id once, so a
+receipt sent again is never doubled. One the post office can never take
+(the recipient is not among the owner's contacts, has no inbox, or the
+owner's information boundary stops it) is dropped, logged as a warning
+and in the audit log (`session.news`, decision `drop`).
+
+**Expected outputs** (工单 #274). `session start --expect <path>`
+(repeatable; `StartSessionRequest.expected_outputs`) names files the
+session should leave in its workspace, relative to it. At each turn's
+end the machine checks they are there, on its own disk, and keeps the
+check with the session (`Session.output_check`, `session get`): `complete`,
+or `missing` with those missing. It checks only that each exists, not
+what it says, and a missing one changes nothing else: the session is
+neither run again nor marked failed; whether to send it more work is
+its starter's call. A session started expecting nothing has no check.
 
 ### 7.4 Messages from a session
 
@@ -505,8 +543,9 @@ End to end, with real binaries (`e2e/`):
     whose grant doesn't cover the machine is refused;
   - with the machine stopped, a message waits and reaches the session after
     it restarts; a message with files is refused;
-  - news reaches a creator that isn't following, and not one that
-    `--wait`s; a session writes to its creator with `message_send`.
+  - news reaches a creator that isn't following; a turn's receipt also one
+    that `--wait`s, a question not; a session writes to its creator with
+    `message_send`.
 - **Replacing `session send`**: the hidden alias sends a message; the MCP
   `session_send` answers with the hint.
 - **Receipts**: `message status` shows a message waiting, taken, then handled;

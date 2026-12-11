@@ -24,6 +24,7 @@ Commands are "noun + action": `auth`, `project`, `session` and `message`, each w
 aide project list                # where you can work: machine/project, the owner's notes, branch, platform, usable coding agents, whether a session can start now
 aide session start --project vps-1/demo --agent claude --wait --prompt "Fix the bug on the login page"   # demo alone is enough if only one machine has it
 aide session start --project demo --title "Login page bug" --prompt "..."   # a title for the app and session list; default: the prompt's first line
+aide session start --project demo --expect docs/report.md --prompt "..."   # files it should leave (repeatable): checked at each turn's end, in session get and the turn's receipt (docs/agent-messages.md §7.3)
 aide message send --to s_xxx --wait --message "Add one more test"   # the one way to tell a session anything; while it runs, the message joins your turn
 aide message send --to s_xxx --wait -f screenshot.png -f spec.pdf --message "Change it to match these"   # attach files
 aide session answer s_xxx --wait --choose 2   # answer the agent's question (also --text, --decline, or just write to the session)
@@ -40,6 +41,7 @@ aide session events s_xxx --after 812   # events page by page: the latest 50 by 
 aide machine exec vps-1 --workdir '~/app' -- git pull --ff-only   # a one-shot shell command on a machine, if the owner allowed this agent to run commands (docs/machine-ops.md)
 aide automation create --project vps-1/demo --agent claude --name "早报" --schedule weekdays --at 09:00 --prompt "Summarize yesterday's commits"   # the owner's: through the Aide app on this computer; made turned off (docs/automations.md)
 aide automation run 早报          # try it once now, on or off: starts its session, titled 定时：早报
+aide automation runs 早报         # its run history, newest first: succeeded, failed, missed, skipped, with each run's session
 aide automation enable 早报       # runs at its next time, on the machine's own clock; disable turns it off; list, update and delete as you'd expect
 aide work --days 7                # what the coding agents did over the last 7 days (default: today): sessions, turns, tokens, time, by agent and by who sent the work
 aide message list --wait         # your inbox: news of your sessions, messages from the owner's other agents

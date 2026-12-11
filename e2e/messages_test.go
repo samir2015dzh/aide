@@ -62,6 +62,13 @@ type messageDoc struct {
 			} `json:"items"`
 		} `json:"question"`
 		Failure *string `json:"failure"`
+		// A turn's receipt (工单 #273, #274).
+		EndedAt     *string `json:"ended_at"`
+		Branch      string  `json:"branch"`
+		OutputCheck *struct {
+			State   string   `json:"state"`
+			Missing []string `json:"missing"`
+		} `json:"output_check"`
 	} `json:"news"`
 }
 
@@ -98,9 +105,10 @@ func (w *ownerMac) ack(ids ...string) {
 }
 
 // TestSessionNews: a session's news reaches the agent that started it, as a
-// message in its inbox, whenever that agent isn't waiting on the turn; it
-// stays until acknowledged, survives a relay restart, and every command
-// says it waits.
+// message in its inbox; a turn's end (its receipt, 工单 #273) even while
+// that agent waits on the turn, a question only when it doesn't. It stays
+// until acknowledged, survives a relay restart, and every command says it
+// waits.
 func TestSessionNews(t *testing.T) {
 	if testing.Short() {
 		t.Skip("e2e")
@@ -135,7 +143,8 @@ func TestSessionNews(t *testing.T) {
 		t.Fatalf("start: %+v", r)
 	}
 	m := w.waitMessage()
-	if m.News == nil || m.News.Kind != "turn_done" || m.News.SessionID != s.SessionID || m.News.Result != "all done here" || m.News.Machine != "owner-mac" {
+	if m.News == nil || m.News.Kind != "turn_done" || m.News.SessionID != s.SessionID || m.News.Result != "all done here" || m.News.Machine != "owner-mac" ||
+		m.News.EndedAt == nil || m.News.Branch == "" || m.News.OutputCheck != nil {
 		t.Fatalf("news of the turn: %+v", m)
 	}
 	if m.From.Kind != "machine" || m.From.Session != s.SessionID || !strings.HasPrefix(m.From.Inbox, "m_") || m.To != contacts.Contacts[0].Address {
@@ -182,10 +191,16 @@ func TestSessionNews(t *testing.T) {
 		t.Fatalf("status: %+v", status)
 	}
 
-	// Waiting on the turn: no news, the agent has it already.
+	// Waiting on the turn: its receipt comes all the same, kept should the
+	// wait end without it.
 	if _, r := w.startSession(time.Minute, "--wait", "--prompt", "say seen it"); r.code != 0 {
 		t.Fatalf("start --wait: %+v", r)
 	}
+	m = w.waitMessage()
+	if m.News == nil || m.News.Kind != "turn_done" || m.News.Result != "seen it" || m.News.EndedAt == nil {
+		t.Fatalf("receipt of the turn waited on: %+v", m)
+	}
+	w.ack(m.ID)
 	// A question nobody waits on is news; so is the turn it then ends.
 	q, r := w.startSession(30*time.Second, "--prompt", "ask Color|Which color do you prefer?|Red,Blue\nsay done")
 	if q.SessionID == "" {
@@ -212,10 +227,36 @@ func TestSessionNews(t *testing.T) {
 	// A failure is news too.
 	f, _ := w.startSession(30*time.Second, "--prompt", "fail the build broke")
 	m = w.waitMessage()
-	if m.News == nil || m.News.Kind != "failure" || m.News.SessionID != f.SessionID || m.News.Failure == nil {
+	if m.News == nil || m.News.Kind != "failure" || m.News.SessionID != f.SessionID || m.News.Failure == nil || m.News.EndedAt == nil {
 		t.Fatalf("news of the failure: %+v", m)
 	}
 	w.ack(m.ID)
+
+	// Expected outputs (工单 #274): two declared, one left: the receipt and
+	// session get say which is missing.
+	e, r := w.startSession(30*time.Second, "--expect", "out/a.md", "--expect", "out/b.md", "--prompt", "write out/a.md hello")
+	if e.SessionID == "" {
+		t.Fatalf("start --expect: %+v", r)
+	}
+	m = w.waitMessage()
+	if m.News == nil || m.News.SessionID != e.SessionID || m.News.OutputCheck == nil || m.News.OutputCheck.State != "missing" ||
+		len(m.News.OutputCheck.Missing) != 1 || m.News.OutputCheck.Missing[0] != "out/b.md" || !strings.Contains(m.Text, "1 of 2 missing: out/b.md") {
+		t.Fatalf("receipt with outputs missing: %+v", m)
+	}
+	w.ack(m.ID)
+	var got struct {
+		Session struct {
+			ExpectedOutputs []string `json:"expected_outputs"`
+			OutputCheck     *struct {
+				State   string   `json:"state"`
+				Missing []string `json:"missing"`
+			} `json:"output_check"`
+		} `json:"session"`
+	}
+	json.Unmarshal([]byte(w.cli(30*time.Second, "session", "get", e.SessionID, "-o", "json").stdout), &got)
+	if len(got.Session.ExpectedOutputs) != 2 || got.Session.OutputCheck == nil || got.Session.OutputCheck.State != "missing" {
+		t.Fatalf("session get: %+v", got)
+	}
 }
 
 // hook is a webhook that records its rings, as a hosted assistant's.

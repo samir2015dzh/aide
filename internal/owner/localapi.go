@@ -705,6 +705,16 @@ func (l *localService) RunAutomation(ctx context.Context, req *localv1.RunAutoma
 	return l.o().RunAutomation(ctx, req)
 }
 
+func (l *localService) ListAutomationRuns(ctx context.Context, req *localv1.ListAutomationRunsRequest) (*machinev1.ListAutomationRunsResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.AutomationRuns(req.AutomationId)
+	}
+	return l.o().ListAutomationRuns(ctx, req)
+}
+
 // ListHeldMessages and ReleaseHeldMessage: the messages held for the owner
 // before they reach a session (held.go); on a Mac that is only a machine,
 // its own.

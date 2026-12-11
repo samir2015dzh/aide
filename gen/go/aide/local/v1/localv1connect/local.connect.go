@@ -385,6 +385,9 @@ const (
 	// LocalServiceRunAutomationProcedure is the fully-qualified name of the LocalService's
 	// RunAutomation RPC.
 	LocalServiceRunAutomationProcedure = "/aide.local.v1.LocalService/RunAutomation"
+	// LocalServiceListAutomationRunsProcedure is the fully-qualified name of the LocalService's
+	// ListAutomationRuns RPC.
+	LocalServiceListAutomationRunsProcedure = "/aide.local.v1.LocalService/ListAutomationRuns"
 	// LocalServiceListHeldMessagesProcedure is the fully-qualified name of the LocalService's
 	// ListHeldMessages RPC.
 	LocalServiceListHeldMessagesProcedure = "/aide.local.v1.LocalService/ListHeldMessages"
@@ -835,6 +838,8 @@ type LocalServiceClient interface {
 	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error)
 	// Runs one now, turned on or not.
 	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error)
+	// One automation's run history (MachineAdminService.ListAutomationRuns).
+	ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v11.ListAutomationRunsResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -1697,6 +1702,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("RunAutomation")),
 			connect.WithClientOptions(opts...),
 		),
+		listAutomationRuns: connect.NewClient[v1.ListAutomationRunsRequest, v11.ListAutomationRunsResponse](
+			httpClient,
+			baseURL+LocalServiceListAutomationRunsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListAutomationRuns")),
+			connect.WithClientOptions(opts...),
+		),
 		listHeldMessages: connect.NewClient[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse](
 			httpClient,
 			baseURL+LocalServiceListHeldMessagesProcedure,
@@ -2162,6 +2173,7 @@ type localServiceClient struct {
 	saveAutomation                 *connect.Client[v1.SaveAutomationRequest, v11.SaveAutomationResponse]
 	deleteAutomation               *connect.Client[v1.DeleteAutomationRequest, v11.DeleteAutomationResponse]
 	runAutomation                  *connect.Client[v1.RunAutomationRequest, v11.RunAutomationResponse]
+	listAutomationRuns             *connect.Client[v1.ListAutomationRunsRequest, v11.ListAutomationRunsResponse]
 	listHeldMessages               *connect.Client[v1.ListHeldMessagesRequest, v1.ListHeldMessagesResponse]
 	releaseHeldMessage             *connect.Client[v1.ReleaseHeldMessageRequest, v11.ReleaseHeldMessageResponse]
 	listMachineCustomAgents        *connect.Client[v1.ListMachineCustomAgentsRequest, v11.ListCustomAgentsResponse]
@@ -3320,6 +3332,15 @@ func (c *localServiceClient) RunAutomation(ctx context.Context, req *v1.RunAutom
 	return nil, err
 }
 
+// ListAutomationRuns calls aide.local.v1.LocalService.ListAutomationRuns.
+func (c *localServiceClient) ListAutomationRuns(ctx context.Context, req *v1.ListAutomationRunsRequest) (*v11.ListAutomationRunsResponse, error) {
+	response, err := c.listAutomationRuns.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // ListHeldMessages calls aide.local.v1.LocalService.ListHeldMessages.
 func (c *localServiceClient) ListHeldMessages(ctx context.Context, req *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {
 	response, err := c.listHeldMessages.CallUnary(ctx, connect.NewRequest(req))
@@ -4139,6 +4160,8 @@ type LocalServiceHandler interface {
 	DeleteAutomation(context.Context, *v1.DeleteAutomationRequest) (*v11.DeleteAutomationResponse, error)
 	// Runs one now, turned on or not.
 	RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error)
+	// One automation's run history (MachineAdminService.ListAutomationRuns).
+	ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v11.ListAutomationRunsResponse, error)
 	// The messages each machine holds for the owner before they reach a
 	// session, over the machines (aide.machine.v1.MachineAdminService.ListHeldMessages).
 	ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error)
@@ -4997,6 +5020,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("RunAutomation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListAutomationRunsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListAutomationRunsProcedure,
+		svc.ListAutomationRuns,
+		connect.WithSchema(localServiceMethods.ByName("ListAutomationRuns")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceListHeldMessagesHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceListHeldMessagesProcedure,
 		svc.ListHeldMessages,
@@ -5583,6 +5612,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceDeleteAutomationHandler.ServeHTTP(w, r)
 		case LocalServiceRunAutomationProcedure:
 			localServiceRunAutomationHandler.ServeHTTP(w, r)
+		case LocalServiceListAutomationRunsProcedure:
+			localServiceListAutomationRunsHandler.ServeHTTP(w, r)
 		case LocalServiceListHeldMessagesProcedure:
 			localServiceListHeldMessagesHandler.ServeHTTP(w, r)
 		case LocalServiceReleaseHeldMessageProcedure:
@@ -6198,6 +6229,10 @@ func (UnimplementedLocalServiceHandler) DeleteAutomation(context.Context, *v1.De
 
 func (UnimplementedLocalServiceHandler) RunAutomation(context.Context, *v1.RunAutomationRequest) (*v11.RunAutomationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RunAutomation is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListAutomationRuns(context.Context, *v1.ListAutomationRunsRequest) (*v11.ListAutomationRunsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListAutomationRuns is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ListHeldMessages(context.Context, *v1.ListHeldMessagesRequest) (*v1.ListHeldMessagesResponse, error) {

@@ -1942,6 +1942,15 @@ func (o *Owner) RunAutomation(ctx context.Context, req *localv1.RunAutomationReq
 	})
 }
 
+// ListAutomationRuns is one automation's run history on a machine (工单 #275).
+func (o *Owner) ListAutomationRuns(ctx context.Context, req *localv1.ListAutomationRunsRequest) (*machinev1.ListAutomationRunsResponse, error) {
+	return onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.ListAutomationRunsResponse, error) {
+		return l.AutomationRuns(req.AutomationId)
+	}, func(n *peer.Machine) (*machinev1.ListAutomationRunsResponse, error) {
+		return n.Admin.ListAutomationRuns(ctx, &machinev1.ListAutomationRunsRequest{AutomationId: req.AutomationId})
+	})
+}
+
 // ReadAntigravitySession reads one of them on a machine.
 func (o *Owner) ReadAntigravitySession(ctx context.Context, req *localv1.ReadAntigravitySessionRequest) (*machinev1.ReadAntigravitySessionResponse, error) {
 	r := &machinev1.ReadAntigravitySessionRequest{SessionId: req.SessionId, AfterSeq: req.AfterSeq, BeforeSeq: req.BeforeSeq, Limit: req.Limit, View: req.View}

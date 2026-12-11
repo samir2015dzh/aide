@@ -179,6 +179,12 @@ type Machine struct {
 	// conn is the relay connection while there is one (notices go over it).
 	conn    *transport.RelayConn
 	notices notices
+	// newsOut is the session news not handed to the post office yet
+	// (newsoutbox.go, 工单 #273).
+	newsOut newsOutbox
+	// receiptPR reads the pull request of a session's branch for its
+	// turn's receipt (news.go); nil: none is read.
+	receiptPR func(ctx context.Context, session string) (*sessionv1.SessionPullRequest, error)
 	// contacts caches the owner's inboxes, for the news it writes (news.go).
 	contacts contactBook
 	// lettersSeen are the messages delivered to sessions, or being
@@ -358,9 +364,17 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.account = n.activeAccount
 	n.sessions.accountEnv = n.accountEnv
 	n.sessions.estimateCost = n.estimateTurnCost
+	n.receiptPR = func(ctx context.Context, id string) (*sessionv1.SessionPullRequest, error) {
+		return n.sessions.PullRequest(ctx, &Principal{Kind: PrincipalOwner}, &sessionv1.GetSessionPullRequestRequest{SessionId: id})
+	}
 	n.sessions.notice = func(s noticeSession, e *sessionv1.SessionEvent) {
+		var oc *sessionv1.OutputCheck
+		if isReceipt(e) { // the session's expected outputs, checked at its turn's end (工单 #274)
+			oc = n.sessions.checkOutputs(s.id, e.GetTurnCompleted().GetTurn())
+			n.automationRunEnded(s, e) // its automation's run history (工单 #275)
+		}
 		n.sessionNotice(s, e)
-		n.sessionNews(s, e)
+		n.sessionNews(s, e, oc)
 		n.roomTurn(s, e) // a session that talks for a room (rooms.go)
 		if tc, ok := e.Kind.(*sessionv1.SessionEvent_TurnCompleted); ok {
 			n.turnEnded(s.id)

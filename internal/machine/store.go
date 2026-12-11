@@ -293,6 +293,31 @@ func (s *Store) Set(key string, v []byte) error {
 	return err
 }
 
+// Delete removes key (none is no error).
+func (s *Store) Delete(key string) error {
+	_, err := s.db.Exec(`DELETE FROM kv WHERE key=?`, key)
+	return err
+}
+
+// WithPrefix is every key that starts with prefix, and its value.
+func (s *Store) WithPrefix(prefix string) (map[string][]byte, error) {
+	rows, err := s.rdb.Query(`SELECT key, value FROM kv WHERE substr(key, 1, length(?)) = ?`, prefix, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kv := map[string][]byte{}
+	for rows.Next() {
+		var k string
+		var v []byte
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		kv[k] = v
+	}
+	return kv, rows.Err()
+}
+
 func (s *Store) GetProto(key string, m proto.Message) (bool, error) {
 	b, err := s.Get(key)
 	if err != nil || b == nil {
