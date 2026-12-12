@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -57,15 +56,22 @@ func TestConfirmKeepsAnUpdateThatConnects(t *testing.T) {
 	if s := Load(data); !s.Pending || s.Started.IsZero() {
 		t.Fatalf("first start not noted: %+v", s)
 	}
-	var on atomic.Bool
-	time.AfterFunc(50*time.Millisecond, func() { on.Store(true) })
-	if Confirm(context.Background(), data, "0.2.0", on.Load, discard) {
+	// Connected at its second look, once Confirm has waited a tick: not a
+	// timer racing verifyWithin, which a slow state write (lock, fsync and
+	// rename on a Windows runner) used to lose (工单 #253).
+	looks := 0
+	connected := func() bool { looks++; return looks > 1 }
+	verifyWithin = 10 * time.Second // updated restores it
+	if Confirm(context.Background(), data, "0.2.0", connected, discard) {
 		t.Fatal("went back though connected")
+	}
+	if looks != 2 {
+		t.Errorf("asked %d times whether it is connected", looks)
 	}
 	if s := Load(data); s.Pending || s.Failed != "" {
 		t.Errorf("state once connected: %+v", s)
 	}
-	time.Sleep(verifyWithin)
+	shiftState(t, data, 2*verifyWithin) // a later start, long after
 	if Starting(data, "0.2.0", discard) {
 		t.Error("went back at a later start")
 	}
@@ -226,11 +232,17 @@ func TestIL03ConfirmNotesItRuns(t *testing.T) {
 	t.Cleanup(func() { seenEvery = old })
 	Starting(data, "0.2.0", discard)
 	first := Load(data).Seen
-	var on atomic.Bool
-	time.AfterFunc(100*time.Millisecond, func() { on.Store(true) })
-	Confirm(context.Background(), data, "0.2.0", on.Load, discard)
-	if s := Load(data); !s.Seen.After(first) {
-		t.Errorf("not seen running: %v, then %v", first, s.Seen)
+	// Connected as soon as Confirm noted it runs: however slow the start
+	// and each write are, it waits for that, and goes back at verifyWithin
+	// should it never note it (工单 #253: a 100 ms timer fired before
+	// Confirm's first look on a slow Windows runner, and it noted nothing).
+	verifyWithin = 10 * time.Second // updated restores it
+	noted := func() bool { return Load(data).Seen.After(first) }
+	if Confirm(context.Background(), data, "0.2.0", noted, discard) {
+		t.Fatal("went back: never noted it runs")
+	}
+	if s := Load(data); !s.Seen.After(first) || s.Pending {
+		t.Errorf("not seen running: %v, then %+v", first, s)
 	}
 }
 

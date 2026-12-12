@@ -247,6 +247,8 @@ esac
 				f = rollbackWorld(t)
 			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
 				f = backgroundWorld(t)
+			} else if name == "receipts277" { // an agent's session whose turn ended with its work not done (工单 #277)
+				f = receipts277World(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
 				f = diffNotesWorld(t)
 			} else {
@@ -406,6 +408,30 @@ func rollbackWorld(t *testing.T) desktopFixture {
 func backgroundWorld(t *testing.T) desktopFixture {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
+}
+
+// receipts277World is backgroundWorld with an agent's session 点检工单 #18,
+// started by the CLI's agent under the name muse expecting a pull request,
+// whose turn ended saying its branch tasks still run (工单 #277): unfinished,
+// its receipt delivered.
+func receipts277World(t *testing.T) desktopFixture {
+	f := backgroundWorld(t)
+	w := f.owner
+	s, r := w.startSession(30*time.Second, "--as", "muse", "--expect-pr", "--title", "点检工单 #18", "--prompt",
+		"say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。")
+	if s.SessionID == "" {
+		t.Fatalf("start: %+v", r)
+	}
+	eventually(t, time.Minute, "its receipt delivered", func() bool {
+		var g struct {
+			Receipt *struct {
+				Recipients []struct{ State string } `json:"recipients"`
+			} `json:"receipt"`
+		}
+		unmarshalSession(w.cli(30*time.Second, "session", "get", s.SessionID, "-o", "json").stdout, &g)
+		return g.Receipt != nil && len(g.Receipt.Recipients) == 1 && g.Receipt.Recipients[0].State == "sent"
+	})
+	return f
 }
 
 // diffNotesWorld is rollbackWorld (the scripted fake provider, the in-place

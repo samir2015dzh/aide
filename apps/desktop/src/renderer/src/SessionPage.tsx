@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { AntigravitySessionStats, Session } from "@aide/proto/session";
 import { SessionStatus } from "@aide/proto/session";
 import {
-  backgroundState, backgroundTip, backgroundTipNote, backgroundWaiting, codingAgentShort, displayTitle, isFailed, modelTitle, openedNews, statusTitle,
+  backgroundState, backgroundTip, backgroundTipNote, backgroundWaiting, unfinishedLine, unfinishedNote, unfinishedShown, unfinishedTitle, codingAgentShort, displayTitle, isFailed, modelTitle, openedNews, statusTitle,
 } from "@aide/core";
 import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
@@ -203,6 +203,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       </div>
       {(project?.path || archived) && <ContextStrip project={s.projectId} path={project?.path ?? ""} tag={archived ? tc("readOnly.tag") : undefined} />}
       {background.length > 0 && <BackgroundTip tasks={background} />}
+      <UnfinishedTip s={s} />
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
@@ -227,6 +228,27 @@ function BackgroundTip({ tasks }: { tasks: string[] }) {
       <div className="bgtip-t">
         <b>{backgroundTip(tasks)}</b>
         <span>{backgroundTipNote()}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Under the header when its last turn ended without its work done (工单 #277): why, and what to do. In the caution's
+ * tint, so it never looks like a turn done.
+ */
+function UnfinishedTip({ s }: { s: Session }) {
+  const why = unfinishedShown(s);
+  if (why.length === 0) return null;
+  return (
+    <div className="uftip" role="note">
+      <Icon name="warn" />
+      <div className="uftip-t">
+        <b>{unfinishedTitle()}</b>
+        {why.map((r, i) => (
+          <span key={i}>{unfinishedLine(r)}</span>
+        ))}
+        <span className="uftip-n">{unfinishedNote()}</span>
       </div>
     </div>
   );

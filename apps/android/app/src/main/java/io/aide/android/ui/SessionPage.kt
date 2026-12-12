@@ -6,6 +6,19 @@ import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
 import io.aide.android.model.backgroundWaiting
 import io.aide.android.model.wokenTitle
+import io.aide.android.model.receiptRedirected
+import io.aide.android.model.receiptStateTitle
+import io.aide.android.model.receiptTitle
+import io.aide.android.model.receiptTurnLine
+import io.aide.android.model.receiptWorst
+import io.aide.android.model.unfinishedLine
+import io.aide.android.model.unfinishedNote
+import io.aide.android.model.unfinishedShown
+import io.aide.android.model.unfinishedTitle
+import io.aide.android.api.ReceiptDelivery
+import io.aide.android.api.ReceiptRecipient
+import io.aide.android.api.UnfinishedReason
+import io.aide.android.model.World
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
@@ -366,6 +379,7 @@ fun SessionPage(
                 }
             }
             if (s != null) BackgroundTip(backgroundWaiting(s))
+            if (s != null) UnfinishedTip(unfinishedShown(s))
             if (checklist != null) {
                 StageChecklistCard(checklist)
             }
@@ -489,6 +503,23 @@ internal fun BackgroundTip(tasks: List<String>) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(backgroundTip(tasks), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
             Text(backgroundTipNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Under the header while its last turn ended without its work being done (工单 #277): why, and what to do. */
+@Composable
+internal fun UnfinishedTip(reasons: List<UnfinishedReason>) {
+    if (reasons.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().background(aide.orangeSubtle).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(AideIcons.Warning, null, Modifier.padding(top = 2.dp).size(16.dp), tint = Warning)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(unfinishedTitle(), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Warning)
+            reasons.forEach { Text(unfinishedLine(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
+            Text(unfinishedNote(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -954,10 +985,52 @@ private fun SettingsSheet(
                     }
                 }
             }
+            s.receipt?.let { r -> if (r.recipients.isNotEmpty()) ReceiptCard(r, world) }
             if (s.agent != DSH_AGENT) {
                 AutoAllowRow(model, s)
             }
             ModeRow(model, s, world.machines.firstOrNull { it.machineId == s.machineId }?.status?.agents?.firstOrNull { it.name == s.agent }?.modes.orEmpty())
+        }
+    }
+}
+
+/**
+ * Where its last turn's receipt went (工单 #277), as the desktop's inspector card: the worst state as a badge, then
+ * each agent it was for, whether the post office took it, why not, and that it followed the agent to a new connection.
+ */
+@Composable
+private fun ReceiptCard(r: ReceiptDelivery, world: World) {
+    @Composable
+    fun tone(state: String): Color = when (state) {
+        ReceiptRecipient.SENT -> Positive
+        ReceiptRecipient.DROPPED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val worst = receiptWorst(r.recipients)
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+        Column(Modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(receiptTitle(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                StatusPill(receiptStateTitle(worst), when (worst) { ReceiptRecipient.SENT -> Tone.Good; ReceiptRecipient.DROPPED -> Tone.Bad; else -> Tone.Quiet })
+            }
+            r.recipients.forEach { x ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        when (x.state) { ReceiptRecipient.SENT -> AideIcons.Check; ReceiptRecipient.DROPPED -> AideIcons.Close; else -> AideIcons.Clock },
+                        null, Modifier.padding(top = 2.dp).size(14.dp), tint = tone(x.state),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val who = world.clients.firstOrNull { it.clientId == x.inbox }?.label ?: t("Disconnected agent", "已断开的 Agent")
+                        Text(
+                            listOf(who, x.name, receiptStateTitle(x.state)).filter { it.isNotEmpty() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (x.reason.isNotEmpty()) Text(x.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (x.redirectedFrom.isNotEmpty()) Text(receiptRedirected(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Text(receiptTurnLine(r.turn, r.kind), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

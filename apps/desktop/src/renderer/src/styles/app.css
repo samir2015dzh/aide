@@ -288,6 +288,9 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 /* Work left running in the background between turns (工单 #276): a chip in the row, in the accent's tint. */
 .bgchip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 5px;border-radius:var(--radius-pill);background:var(--accent-bg);color:var(--accent-t);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap}
 .bgchip .ic{width:11px;height:11px;stroke-width:1.8}
+/* A turn ended without its work done (工单 #277): the same chip, in the caution's tint. */
+.ufchip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 5px;border-radius:var(--radius-pill);background:var(--orange-bg);color:var(--orange-t);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap}
+.ufchip .ic{width:11px;height:11px;stroke-width:1.8}
 .sl2{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--l2);margin-top:2px}
 .sl2t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stime{flex:none;font-size:11.5px;font-variant-numeric:tabular-nums}
@@ -365,6 +368,13 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .bgtip>.ic{color:var(--accent-t);margin-top:1px}
 .bgtip-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .bgtip-t b{color:var(--accent-t);font-weight:600;overflow-wrap:anywhere}
+/* Its last turn ended without its work done (工单 #277): why, in the caution's tint, so it never reads as done. */
+.uftip{display:flex;align-items:flex-start;gap:10px;margin:0 14px 8px 22px;padding:8px 12px;border-radius:var(--radius-control);background:var(--orange-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 35%,transparent);font-size:12.5px;line-height:18px;color:var(--l1);flex:none;min-width:0}
+.uftip>.ic{color:var(--orange-t);margin-top:1px}
+.uftip-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.uftip-t b{color:var(--orange-t);font-weight:600}
+.uftip-t span{overflow-wrap:anywhere}
+.uftip-t .uftip-n{color:var(--l2)}
 .ctx-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--l1)}
 .ctx-tag{flex:none;margin-left:auto;padding:1px 8px;border-radius:var(--radius-pill);font-size:11px;font-weight:600;background:var(--fill2);color:var(--l1)}
 .ctx-tag.accent{background:var(--accent-bg);color:var(--accent-t)}
@@ -900,3 +910,9 @@ html.own-scrollbars{scrollbar-color:var(--scrollbar-thumb) transparent}
   :focus-visible{outline:2px solid Highlight;outline-offset:2px}
   .field:focus,.srename:focus,.picker:focus-visible,.vmenu .mi:focus-visible,.composer-box:focus-within,.dsh-box:focus-within{outline:2px solid Highlight;outline-offset:1px}
 }
+/* Where a turn's receipt went (工单 #277): each agent, and whether it got there. */
+.insp-rc{align-items:flex-start}
+.insp-rc .ic{margin-top:2px}
+.insp-rc.green>.ic{color:var(--green)}
+.insp-rc.red>.ic{color:var(--red-t)}
+.insp-rc-t{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere}

@@ -241,6 +241,11 @@
       "isThere": "{{path}}: there",
       "checkedAt": "Checked at the end of turn {{turn}} · whether each file exists, not what it says",
       "atTurnEnd": "Checked when this turn ends"
+    },
+    "receipt": {
+      "title": "Receipt",
+      "redirected": "Its dispatcher connected again: sent to where it is now",
+      "turn": "Receipt of turn {{turn}} · {{kind}}"
     }
   },
   "insights": {

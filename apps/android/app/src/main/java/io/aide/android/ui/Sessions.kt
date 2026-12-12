@@ -45,6 +45,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import io.aide.android.model.manyMachines
 import io.aide.android.model.backgroundChip
 import io.aide.android.model.backgroundWaiting
+import io.aide.android.model.unfinishedChip
+import io.aide.android.model.unfinishedShown
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -317,6 +319,7 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(statusLine(s, world), sessionTone(s), Modifier.weight(1f, fill = false))
                     BackgroundChip(s, Modifier.padding(start = 8.dp))
+                    UnfinishedChip(s, Modifier.padding(start = 8.dp))
                     if (manyMachines(world.machines.size)) {
                         HSpace(8)
                         Text(world.machineName(s.machineId), style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -364,6 +367,20 @@ fun BackgroundChip(s: Session, modifier: Modifier = Modifier) {
     ) {
         Icon(AideIcons.Clock, null, Modifier.size(12.dp), tint = aide.blueOnSubtle)
         Text(backgroundChip(tasks.size), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle, maxLines = 1)
+    }
+}
+
+/** Its last turn ended without its work being done (工单 #277), as an orange chip after its state: 「未做完」. */
+@Composable
+fun UnfinishedChip(s: Session, modifier: Modifier = Modifier) {
+    if (unfinishedShown(s).isEmpty()) return
+    Row(
+        modifier.clip(CircleShape).background(aide.orangeSubtle).padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(AideIcons.Warning, null, Modifier.size(12.dp), tint = aide.orangeText)
+        Text(unfinishedChip(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = aide.orangeText, maxLines = 1)
     }
 }
 

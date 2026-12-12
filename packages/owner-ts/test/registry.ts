@@ -34,6 +34,10 @@ export function registerAll(): void {
   REENCODE.set("aide.session.v1.QuestionAsked", (b: Uint8Array): Uint8Array => session.QuestionAsked.decode(b).encode());
   REENCODE.set("aide.session.v1.QuestionResolved", (b: Uint8Array): Uint8Array => session.QuestionResolved.decode(b).encode());
   REENCODE.set("aide.session.v1.Session", (b: Uint8Array): Uint8Array => session.Session.decode(b).encode());
+  REENCODE.set("aide.session.v1.TurnUnfinished", (b: Uint8Array): Uint8Array => session.TurnUnfinished.decode(b).encode());
+  REENCODE.set("aide.session.v1.UnfinishedReason", (b: Uint8Array): Uint8Array => session.UnfinishedReason.decode(b).encode());
+  REENCODE.set("aide.session.v1.ReceiptDelivery", (b: Uint8Array): Uint8Array => session.ReceiptDelivery.decode(b).encode());
+  REENCODE.set("aide.session.v1.ReceiptRecipient", (b: Uint8Array): Uint8Array => session.ReceiptRecipient.decode(b).encode());
   REENCODE.set("aide.session.v1.SessionSeen", (b: Uint8Array): Uint8Array => session.SessionSeen.decode(b).encode());
   REENCODE.set("aide.session.v1.ListSessionsRequest", (b: Uint8Array): Uint8Array => session.ListSessionsRequest.decode(b).encode());
   REENCODE.set("aide.session.v1.SessionCursor", (b: Uint8Array): Uint8Array => session.SessionCursor.decode(b).encode());

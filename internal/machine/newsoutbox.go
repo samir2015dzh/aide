@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	inboxv1 "github.com/samir2015dzh/aide/gen/go/aide/inbox/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
 
 // The news outbox (工单 #273): a session's news is kept in the machine's
@@ -101,8 +102,10 @@ func newsFatal(err error) bool {
 // to connect again (sendWaitingNews).
 func (n *Machine) sendNews(m *inboxv1.Message, session string) {
 	n.keepNews(m)
+	var err error
 	for attempt := range 3 {
-		sent, err := n.trySendNews(m)
+		var sent bool
+		sent, err = n.trySendNews(m)
 		if sent || err == nil {
 			if sent {
 				go n.sendWaitingNews()
@@ -124,6 +127,8 @@ func (n *Machine) sendNews(m *inboxv1.Message, session string) {
 		}
 	}
 	n.log.Info("session news waits for the post office", "session", session, "to", m.GetTo().GetInbox(), "message", m.MessageId)
+	// Kept with the session too (工单 #277): not lost, not there yet.
+	n.newsDelivered(m, sessionv1.ReceiptRecipient_STATE_WAITING, "the post office can't be reached yet: "+err.Error(), "")
 }
 
 // trySendNews hands m over once: sent, it leaves the outbox; refused for
@@ -135,9 +140,21 @@ func (n *Machine) trySendNews(m *inboxv1.Message) (bool, error) {
 	}
 	defer n.newsOut.release(m.MessageId)
 	err := n.newsSend(m)
+	redirected := ""
+	if errors.Is(err, errNotContact) {
+		// Its agent connected again since (a client of its own per
+		// connection): it goes where the agent is now (工单 #277).
+		if redirected = n.redirect(m); redirected != "" {
+			news := m.GetSessionNews()
+			n.log.Info("session news goes to the agent's new connection", "session", news.GetSessionId(), "was", redirected, "to", m.GetTo().GetInbox())
+			n.keepNews(m)
+			err = n.newsSend(m)
+		}
+	}
 	switch {
 	case err == nil:
 		n.dropNews(m.MessageId)
+		n.newsDelivered(m, sessionv1.ReceiptRecipient_STATE_SENT, "", redirected)
 		return true, nil
 	case newsFatal(err):
 		n.dropNews(m.MessageId)
@@ -145,8 +162,23 @@ func (n *Machine) trySendNews(m *inboxv1.Message) (bool, error) {
 		n.log.Warn("session news can't be sent: dropped", "session", news.GetSessionId(), "kind", news.GetKind(), "to", m.GetTo().GetInbox(), "err", err)
 		n.audit.Log(AuditRecord{Kind: "session.news", Subject: m.GetTo().GetInbox(), Session: news.GetSessionId(), Action: news.GetKind(),
 			Decision: "drop", Reason: err.Error()})
+		n.newsDelivered(m, sessionv1.ReceiptRecipient_STATE_DROPPED, deliveryWhy(err), redirected)
 	}
 	return false, err
+}
+
+// deliveryWhy is why news can never be delivered, as the session shows it.
+func deliveryWhy(err error) string {
+	var be *boundaryError
+	switch {
+	case errors.Is(err, errNotContact):
+		return "the agent is not among the owner's contacts any more (disconnected, or removed)"
+	case errors.Is(err, errNoInbox):
+		return "the agent has no inbox yet"
+	case errors.As(err, &be):
+		return "the owner's information boundary stops it: " + be.category
+	}
+	return err.Error()
 }
 
 func (n *Machine) keepNews(m *inboxv1.Message) {
@@ -181,8 +213,13 @@ func (n *Machine) waitingNews() []*inboxv1.Message {
 	var ms []*inboxv1.Message
 	for k, v := range kv {
 		m := &inboxv1.Message{}
-		if proto.Unmarshal(v, m) != nil || time.Since(m.GetSentAt().AsTime()) > newsOutboxKept {
+		if proto.Unmarshal(v, m) != nil {
 			n.st.Delete(k)
+			continue
+		}
+		if time.Since(m.GetSentAt().AsTime()) > newsOutboxKept {
+			n.st.Delete(k)
+			n.newsExpired(m, "not delivered in 7 days")
 			continue
 		}
 		ms = append(ms, m)
@@ -190,6 +227,7 @@ func (n *Machine) waitingNews() []*inboxv1.Message {
 	sort.Slice(ms, func(i, j int) bool { return ms[i].MessageId < ms[j].MessageId }) // ULIDs: by time
 	for len(ms) > newsOutboxMax {
 		n.st.Delete(newsOutboxPrefix + ms[0].MessageId)
+		n.newsExpired(ms[0], "more than 500 waited")
 		ms = ms[1:]
 	}
 	return ms
@@ -210,4 +248,14 @@ func (n *Machine) sendWaitingNews() {
 			return
 		}
 	}
+}
+
+// newsExpired: m waited too long, or among too many, and is dropped; said
+// in the log, the audit log and its session (工单 #277), never silently.
+func (n *Machine) newsExpired(m *inboxv1.Message, why string) {
+	news := m.GetSessionNews()
+	n.log.Warn("session news dropped from the outbox", "session", news.GetSessionId(), "kind", news.GetKind(), "to", m.GetTo().GetInbox(), "why", why)
+	n.audit.Log(AuditRecord{Kind: "session.news", Subject: m.GetTo().GetInbox(), Session: news.GetSessionId(), Action: news.GetKind(),
+		Decision: "drop", Reason: why})
+	n.newsDelivered(m, sessionv1.ReceiptRecipient_STATE_DROPPED, why, "")
 }

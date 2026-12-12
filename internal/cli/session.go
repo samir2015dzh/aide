@@ -139,7 +139,7 @@ func (a *app) startCmd() *cobra.Command {
 	var repo, branch, machine string
 	var questionTimeout time.Duration
 	var files, expect []string
-	var wait bool
+	var wait, expectPR bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use:   "start",
@@ -200,7 +200,7 @@ func (a *app) startCmd() *cobra.Command {
 				// A repository's branch is its base ref (one of them at most is set).
 				res, err := n.Session.StartSession(ctx, &sessionv1.StartSessionRequest{IdempotencyKey: idem, ProjectId: projectID,
 					Agent: agent, Prompt: text, BaseRef: base + branch, Model: model, Effort: effort, Mode: mode, Attachments: atts, QuestionTimeoutSeconds: qt, Title: title,
-					Conversation: a.as, Repo: repo, ExpectedOutputs: expect})
+					Conversation: a.as, Repo: repo, ExpectedOutputs: expect, ExpectPullRequest: expectPR})
 				if connect.CodeOf(err) == connect.CodeNotFound && repo == "" {
 					return &exitError{code: exitUsage, kind: "not_found", err: err, hint: "see `aide project list`"}
 				}
@@ -237,6 +237,7 @@ func (a *app) startCmd() *cobra.Command {
 	f.StringVar(&title, "title", "", "a short title for session lists (default: the first line of the prompt)")
 	f.StringArrayVarP(&files, "file", "f", nil, "attach a file (repeatable; images are shown to the agent, other files are saved on the machine and listed by path)")
 	f.StringArrayVar(&expect, "expect", nil, "a file the session should leave in its workspace, relative to it (repeatable): checked at each turn's end, and the check is in session get and in the turn's receipt (only whether it exists)")
+	f.BoolVar(&expectPR, "expect-pr", false, "the session should leave a pull request of its branch (worktree sessions): a turn that ends without one is marked unfinished, and its receipt says so")
 	f.DurationVar(&questionTimeout, "question-timeout", 30*time.Minute, "how long the agent's questions wait for an answer before it goes on alone (0: nobody will answer)")
 	f.StringVar(&idem, "idempotency-key", "", "retrying with the same key returns the same session")
 	f.BoolVar(&wait, "wait", false, waitHelp)

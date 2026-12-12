@@ -339,5 +339,27 @@
       "released": "进程已停止。要继续就发一条消息。",
       "exited": "进程已退出。要继续就发一条消息。"
     }
+  },
+  "unfinished": {
+    "chip": "未做完",
+    "title": "这一轮结束了，但活没干完",
+    "background": "后台还在跑：{{what}}",
+    "says": "它自己说还没做完：{{what}}",
+    "outputs": "约定的产物缺：{{what}}",
+    "noPr": "约定要开 PR，分支 {{branch}} 上没有",
+    "noPrInPlace": "约定要开 PR，但它在项目目录里干活，没有自己的分支",
+    "stopped": "后台任务随进程停止，不会再唤醒会话：{{what}}",
+    "note": "要它接着做，就发一条消息。"
+  },
+  "receipt": {
+    "sent": "已送达",
+    "waiting": "等待中继",
+    "dropped": "投递失败",
+    "kind": {
+      "turn_done": "完成",
+      "turn_unfinished": "未做完",
+      "failure": "失败",
+      "interrupted": "被打断"
+    }
   }
 }

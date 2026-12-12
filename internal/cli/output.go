@@ -329,6 +329,67 @@ type sessionJSON struct {
 	// What its agent left running in the background between turns, that
 	// wakes the session when it ends (工单 #276); left out when nothing is.
 	BackgroundTasks []string `json:"background_tasks,omitempty"`
+	// Started expecting a pull request; why its last turn is not the end
+	// of its work; where its last receipt went (工单 #277). Each left out
+	// when unset.
+	ExpectPullRequest bool            `json:"expect_pull_request,omitempty"`
+	Unfinished        *unfinishedJSON `json:"unfinished,omitempty"`
+	Receipt           *receiptJSON    `json:"receipt,omitempty"`
+}
+
+// unfinishedJSON is why a turn that ended is not the end of its session's
+// work (工单 #277): reasons, each a kind ("background", "says_unfinished",
+// "outputs_missing", "no_pull_request", "background_stopped") and what.
+type unfinishedJSON struct {
+	Turn    uint32              `json:"turn"`
+	Reasons []unfinishedWhyJSON `json:"reasons"`
+	At      *string             `json:"at"`
+}
+
+type unfinishedWhyJSON struct {
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
+}
+
+func unfinishedView(u *sessionv1.TurnUnfinished) *unfinishedJSON {
+	if u == nil {
+		return nil
+	}
+	v := &unfinishedJSON{Turn: u.Turn, Reasons: []unfinishedWhyJSON{}, At: tsJSON(u.At)}
+	for _, r := range u.Reasons {
+		v.Reasons = append(v.Reasons, unfinishedWhyJSON{strings.ToLower(strings.TrimPrefix(r.Kind.String(), "KIND_")), r.Detail})
+	}
+	return v
+}
+
+// receiptJSON is what became of a session's last receipt (工单 #277): per
+// recipient, state "sent", "waiting" or "dropped", and why.
+type receiptJSON struct {
+	Turn       uint32                 `json:"turn"`
+	Kind       string                 `json:"kind"`
+	Recipients []receiptRecipientJSON `json:"recipients"`
+}
+
+type receiptRecipientJSON struct {
+	Inbox          string  `json:"inbox"`
+	As             string  `json:"as"`
+	State          string  `json:"state"`
+	Reason         string  `json:"reason,omitempty"`
+	At             *string `json:"at"`
+	MessageID      string  `json:"message_id"`
+	RedirectedFrom string  `json:"redirected_from,omitempty"`
+}
+
+func receiptView(r *sessionv1.ReceiptDelivery) *receiptJSON {
+	if r == nil {
+		return nil
+	}
+	v := &receiptJSON{Turn: r.Turn, Kind: r.Kind, Recipients: []receiptRecipientJSON{}}
+	for _, t := range r.Recipients {
+		v.Recipients = append(v.Recipients, receiptRecipientJSON{Inbox: t.Inbox, As: t.Name, State: strings.ToLower(strings.TrimPrefix(t.State.String(), "STATE_")),
+			Reason: t.Reason, At: tsJSON(t.At), MessageID: t.MessageId, RedirectedFrom: t.RedirectedFrom})
+	}
+	return v
 }
 
 // outputCheckJSON is a session's check of its expected outputs: state
@@ -363,7 +424,8 @@ func sessionView(s *sessionv1.Session, machine string) *sessionJSON {
 		Turns: p.GetTurnCount(), CurrentTool: p.GetCurrentTool(), LastMessage: last, Result: s.Result,
 		Question: questionView(p.GetPendingQuestion()), LastFailure: failureView(p.GetLastFailure()), DiffStat: diffStatView(p.GetDiffStat()),
 		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt),
-		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck), BackgroundTasks: s.BackgroundTasks}
+		ExpectedOutputs: s.ExpectedOutputs, OutputCheck: outputCheckView(s.OutputCheck), BackgroundTasks: s.BackgroundTasks,
+		ExpectPullRequest: s.ExpectPullRequest, Unfinished: unfinishedView(s.Unfinished), Receipt: receiptView(s.Receipt)}
 	// Read from its machine just now: that answer is its heartbeat.
 	now := time.Now()
 	v.withState(s, sessionstate.Machine{Known: true}, true, now, now, now)
