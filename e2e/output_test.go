@@ -65,7 +65,24 @@ func TestCLIOutputContract(t *testing.T) {
 		m, _ := s.(map[string]any)
 		var keys []string
 		for k := range m {
+			// Left out when they don't apply (docs/cli-output.md): a session the
+			// CLI's agent started has its last turn's receipt (工单 #277).
+			if slices.Contains([]string{"background_tasks", "expect_pull_request", "unfinished", "receipt"}, k) {
+				continue
+			}
 			keys = append(keys, k)
+		}
+		if r, ok := m["receipt"]; ok {
+			rc, _ := r.(map[string]any)
+			rs, _ := rc["recipients"].([]any)
+			if _, ok := rc["turn"].(float64); !ok || rc["kind"] == "" || len(rs) == 0 {
+				t.Fatalf("%s: receipt %v", what, r)
+			}
+			for _, x := range rs {
+				if st := x.(map[string]any)["state"]; !slices.Contains([]any{"sent", "waiting", "dropped"}, st) {
+					t.Fatalf("%s: receipt state %v", what, st)
+				}
+			}
 		}
 		slices.Sort(keys)
 		want := slices.Clone(sessionKeys)
