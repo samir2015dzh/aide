@@ -1,5 +1,13 @@
 {
-  "0.2.29": {
+  "0.2.30": {
+      "improvements": [
+      ],
+      "fixes": [
+          "Fixed local coding sessions looking stalled after their background subtasks finished: a session is now woken automatically to wrap up as soon as its subtasks end.",
+          "Dispatch receipts are now guaranteed: if a receipt fails to deliver, the failure itself surfaces instead of vanishing silently.",
+          "Session end states are clearer: a session whose last step says work still remains is no longer shown the same as a clean completion."
+      ]
+  },    "0.2.29": {
       "improvements": [
       ],
       "fixes": [
