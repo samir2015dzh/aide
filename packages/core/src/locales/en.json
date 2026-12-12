@@ -352,5 +352,27 @@
       "released": "The process was stopped. Send a message to go on.",
       "exited": "The process exited. Send a message to go on."
     }
+  },
+  "unfinished": {
+    "chip": "Unfinished",
+    "title": "This turn ended, but the work isn't done",
+    "background": "Still running in the background: {{what}}",
+    "says": "It says it isn't done: {{what}}",
+    "outputs": "Expected outputs missing: {{what}}",
+    "noPr": "A pull request was expected; branch {{branch}} has none",
+    "noPrInPlace": "A pull request was expected, but it works in the project's folder, with no branch of its own",
+    "stopped": "Background work stopped with the process and won't wake the session: {{what}}",
+    "note": "Send it a message to have it go on."
+  },
+  "receipt": {
+    "sent": "Delivered",
+    "waiting": "Waiting for the relay",
+    "dropped": "Not delivered",
+    "kind": {
+      "turn_done": "Done",
+      "turn_unfinished": "Unfinished",
+      "failure": "Failed",
+      "interrupted": "Interrupted"
+    }
   }
 }

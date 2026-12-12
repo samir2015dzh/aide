@@ -1,15 +1,15 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { AgentModel } from "@aide/proto/machine";
-import { SessionStatus, type Session } from "@aide/proto/session";
-import { codingAgentTitle, listedModel, modeLabel, modelChoices, modelMetadataSummary, modelTitle } from "@aide/core";
+import { ReceiptRecipient_State, SessionStatus, type Session } from "@aide/proto/session";
+import { codingAgentTitle, listedModel, modeLabel, modelChoices, modelMetadataSummary, modelTitle, receiptKindTitle, receiptStateTitle } from "@aide/core";
 import { AgentLogo } from "@aide/ui";
 import { local } from "../api";
 import { CacheStatusSlot } from "../bots/ComposerTelemetry";
 import { GrantAvatar, PopMenu, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { copy } from "../settings/common";
-import { grantLabel, machineName } from "../Sidebar";
+import { grantLabel, machineName, senderName } from "../Sidebar";
 import { useStore } from "../store";
 import { push } from "./actions";
 import { Insights } from "./Insights";
@@ -201,6 +201,7 @@ export function Inspector({ s }: { s: Session }) {
       )}
       {(s.model !== "" || s.effort !== "") && <Context s={s} models={agentInfo?.models} />}
       {s.expectedOutputs.length > 0 && <Outputs s={s} />}
+      {s.receipt && s.receipt.recipients.length > 0 && <Receipt s={s} />}
       {/* Links and one-line facts are rows under one heading (工单 #193); checkpoints with something to show, their own. */}
       <aside className="insp" aria-label={t("inspector.more")}>
         <h3 className="insp-h">{t("inspector.more")}</h3>
@@ -249,6 +250,47 @@ function Outputs({ s }: { s: Session }) {
         })}
       </ul>
       <p className="insp-out-note">{c ? t("inspector.outputs.checkedAt", { turn: c.turn }) : t("inspector.outputs.atTurnEnd")}</p>
+    </aside>
+  );
+}
+
+/**
+ * Where its last turn's receipt went, and whether it got there (工单 #277): each agent written to, delivered, waiting
+ * for the relay, or not delivered and why; an agent that connected again since was written at its new connection.
+ */
+function Receipt({ s }: { s: Session }) {
+  const { t } = useTranslation("session");
+  const st = useStore();
+  const r = s.receipt!;
+  const tone = (x: ReceiptRecipient_State) => (x === ReceiptRecipient_State.SENT ? "green" : x === ReceiptRecipient_State.DROPPED ? "red" : "gray");
+  const worst = r.recipients.some((x) => x.state === ReceiptRecipient_State.DROPPED)
+    ? ReceiptRecipient_State.DROPPED
+    : r.recipients.some((x) => x.state === ReceiptRecipient_State.WAITING)
+      ? ReceiptRecipient_State.WAITING
+      : ReceiptRecipient_State.SENT;
+  return (
+    <aside className="insp" aria-label={t("inspector.receipt.title")}>
+      <h3 className="insp-h insp-h-row">
+        <span>{t("inspector.receipt.title")}</span>
+        <span className={`au-badge ${tone(worst)}`}>{receiptStateTitle(r.recipients.find((x) => x.state === worst)!)}</span>
+      </h3>
+      <ul className="insp-facts">
+        {r.recipients.map((x) => (
+          <li key={x.messageId} className={`insp-rc ${tone(x.state)}`}>
+            <Icon name={x.state === ReceiptRecipient_State.SENT ? "check" : x.state === ReceiptRecipient_State.DROPPED ? "x" : "clock"} className="sm" />
+            <span className="insp-rc-t">
+              <span>
+                {senderName(st, x.inbox)}
+                {x.name && <span className="dim"> · {x.name}</span>}
+                <span className="dim"> · {receiptStateTitle(x)}</span>
+              </span>
+              {x.reason && <span className="dim">{x.reason}</span>}
+              {x.redirectedFrom && <span className="dim">{t("inspector.receipt.redirected")}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="insp-out-note">{t("inspector.receipt.turn", { turn: r.turn, kind: receiptKindTitle(r.kind) })}</p>
     </aside>
   );
 }

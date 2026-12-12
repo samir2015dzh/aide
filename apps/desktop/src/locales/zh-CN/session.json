@@ -238,6 +238,11 @@
       "isThere": "{{path}}：在",
       "checkedAt": "第 {{turn}} 轮结束时核对 · 只看文件在不在，不看内容",
       "atTurnEnd": "这一轮结束时核对"
+    },
+    "receipt": {
+      "title": "回执",
+      "redirected": "派单方重连过，已转投它现在的连接",
+      "turn": "第 {{turn}} 轮结束时的回执 · {{kind}}"
     }
   },
   "insights": {

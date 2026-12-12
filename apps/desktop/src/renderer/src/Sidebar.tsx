@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Keybo
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
-  backgroundChip, backgroundWaiting, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
+  backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
   durationText, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
 } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
@@ -413,7 +413,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
       <div className="smain">
         <div className="sl1">
           {renaming ? <RenameField s={s} store={store} /> : <span className="stitle" title={displayTitle(s)}>{displayTitle(s)}</span>}
-          <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /></span>
+          <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /><UnfinishedChip s={s} /></span>
           <button
             className="rowact"
             title={t("sessionMenu.more")}
@@ -610,6 +610,21 @@ export function BackgroundChip({ s }: { s: Session }) {
     <span className="bgchip" title={tasks.join("\n")}>
       <Icon name="clock" />
       {backgroundChip(tasks.length)}
+    </span>
+  );
+}
+
+/**
+ * Its last turn ended without its work done (工单 #277), as a chip in the caution's tint: 「未做完」, why in its tooltip.
+ * Not for work still running in the background, which the background chip shows and which ends by itself.
+ */
+export function UnfinishedChip({ s }: { s: Session }) {
+  const why = unfinishedShown(s);
+  if (why.length === 0) return null;
+  return (
+    <span className="ufchip" title={why.map(unfinishedLine).join("\n")}>
+      <Icon name="warn" />
+      {unfinishedChip()}
     </span>
   );
 }
