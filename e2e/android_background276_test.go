@@ -39,25 +39,7 @@ func TestAndroidBackgroundWork(t *testing.T) {
 	}
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
 	ctx := context.Background()
-	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The phone: its data outside t.TempDir, as TestPersonas' (the core has no Close).
-	phoneDir, err := os.MkdirTemp("", "aide-phone-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(phoneDir) })
-	core, err := mobile.Start(phoneDir, slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(core.Pause)
-	phone := localv1connect.NewLocalServiceClient(&http.Client{Transport: &bearer{token: core.Token(), next: http.DefaultTransport}}, fmt.Sprintf("http://127.0.0.1:%d", core.Port()))
-	if _, err := phone.LogIn(ctx, &localv1.LogInRequest{RelayUrl: st.RelayUrl, Account: testAccount, Password: testPassword, Label: "Pixel 9", Platform: "android"}); err != nil {
-		t.Fatalf("phone log in: %v", err)
-	}
+	phone, st := newPhone(t, w)
 
 	start := func(title, prompt string) string {
 		t.Helper()
@@ -164,6 +146,33 @@ func TestAndroidBackgroundWork(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// newPhone is the Android app's core, as TestPersonas' (its data outside
+// t.TempDir: the core has no Close), logged in to w's account as a Pixel 9;
+// and w's status.
+func newPhone(t *testing.T, w *ownerMac) (localv1connect.LocalServiceClient, *localv1.GetStatusResponse) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneDir, err := os.MkdirTemp("", "aide-phone-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(phoneDir) })
+	core, err := mobile.Start(phoneDir, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(core.Pause)
+	phone := localv1connect.NewLocalServiceClient(&http.Client{Transport: &bearer{token: core.Token(), next: http.DefaultTransport}}, fmt.Sprintf("http://127.0.0.1:%d", core.Port()))
+	if _, err := phone.LogIn(ctx, &localv1.LogInRequest{RelayUrl: st.RelayUrl, Account: testAccount, Password: testPassword, Label: "Pixel 9", Platform: "android"}); err != nil {
+		t.Fatalf("phone log in: %v", err)
+	}
+	return phone, st
 }
 
 // appJSON is m as the app's JSON codec has it: protojson, compacted.

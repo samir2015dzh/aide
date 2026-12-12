@@ -1,0 +1,175 @@
+{
+ "done": {
+  "sessionId": "s_qtm2jis7_01m9m7bw045t1qpfwcf0hg4m05",
+  "machineId": "m_qtm2jis7zopiluneyr2oock3",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "c_cljpivfy3mwrmoroxvwcw7xk",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "巡检做完了，没有发现问题。",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "8",
+   "lastEventAt": "2026-12-12T04:14:49.362585231Z"
+  },
+  "providerSessionRef": "e0245813-79de-48de-baf2-b153ef79d0f8",
+  "createdAt": "2026-12-12T04:14:49.348299929Z",
+  "updatedAt": "2026-12-12T04:14:49.362585341Z",
+  "branch": "aide/s_qtm2jis7_01m9m7bw045t1qpfwcf0hg4m05",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "巡检做完了，没有发现问题。",
+  "title": "例行巡检",
+  "createdAs": "muse",
+  "seen": {},
+  "receipt": {
+   "turn": 1,
+   "kind": "turn_done",
+   "recipients": [
+    {
+     "inbox": "c_cljpivfy3mwrmoroxvwcw7xk",
+     "name": "muse",
+     "state": "STATE_SENT",
+     "at": "2026-12-12T04:14:49.365821103Z",
+     "messageId": "msg_01m9m7bw0m62by8jvxtnf943gd"
+    }
+   ]
+  }
+ },
+ "unfinished": {
+  "sessionId": "s_qtm2jis7_01m9m7bvz8hs55sw4df3qyxae6",
+  "machineId": "m_qtm2jis7zopiluneyr2oock3",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "c_cljpivfy3mwrmoroxvwcw7xk",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "8",
+   "lastEventAt": "2026-12-12T04:14:49.334525366Z"
+  },
+  "providerSessionRef": "278eaa1b-5861-4ef1-854d-e936d4092a8d",
+  "createdAt": "2026-12-12T04:14:49.320749627Z",
+  "updatedAt": "2026-12-12T04:14:49.334525895Z",
+  "branch": "aide/s_qtm2jis7_01m9m7bvz8hs55sw4df3qyxae6",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。",
+  "title": "点检工单 #18",
+  "createdAs": "muse",
+  "seen": {},
+  "expectPullRequest": true,
+  "unfinished": {
+   "turn": 1,
+   "reasons": [
+    {
+     "kind": "KIND_SAYS_UNFINISHED",
+     "detail": "采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。"
+    },
+    {
+     "kind": "KIND_NO_PULL_REQUEST",
+     "detail": "aide/s_qtm2jis7_01m9m7bvz8hs55sw4df3qyxae6"
+    }
+   ],
+   "at": "2026-12-12T04:14:49.334474806Z"
+  },
+  "receipt": {
+   "turn": 1,
+   "kind": "turn_unfinished",
+   "recipients": [
+    {
+     "inbox": "c_cljpivfy3mwrmoroxvwcw7xk",
+     "name": "muse",
+     "state": "STATE_SENT",
+     "at": "2026-12-12T04:14:49.339555918Z",
+     "messageId": "msg_01m9m7bvzr54cva2s5sw89yb4d"
+    }
+   ]
+  }
+ },
+ "unfinishedEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-12T04:14:49.320856932Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-12T04:14:49.321555418Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-12T04:14:49.328526196Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-12T04:14:49.328531853Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "c_cljpivfy3mwrmoroxvwcw7xk"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-12T04:14:49.328533012Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。",
+    "from": "c_cljpivfy3mwrmoroxvwcw7xk",
+    "fromName": "bot"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-12T04:14:49.328573687Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-12T04:14:49.334474806Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "5cbb41a2fed7708690806019923d1b9480f1536c"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-12T04:14:49.334525366Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 package io.aide.android.ui
 
 import io.aide.android.model.backgroundWaiting
+import io.aide.android.model.unfinishedShown
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -469,10 +470,12 @@ private fun ConversationRow(s: Session, current: Boolean, world: io.aide.android
                 Text(displayTitle(s), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (current) { HSpace(6); StatusPill(t("Current", "当前"), Tone.Live) }
             }
-            // Waiting on work left in the background (工单 #276): its chip after the state word.
-            if (backgroundWaiting(s).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            // Waiting on work left in the background (工单 #276), or its turn ended unfinished (工单 #277): chips after the state word.
+            if (backgroundWaiting(s).isNotEmpty() || unfinishedShown(s).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stateWord(s), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                BackgroundChip(s, Modifier.padding(horizontal = 6.dp))
+                BackgroundChip(s, Modifier.padding(start = 6.dp))
+                UnfinishedChip(s, Modifier.padding(start = 6.dp))
+                HSpace(6)
                 Text(agoText(instant(s.updatedAt), Instant.now()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else Text("${stateWord(s)} · ${agoText(instant(s.updatedAt), Instant.now())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

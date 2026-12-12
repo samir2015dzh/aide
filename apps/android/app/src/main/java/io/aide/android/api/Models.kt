@@ -566,7 +566,52 @@ data class Session(
     val continuedToMachineId: String = "",
     /** The work its agent left running in the background between turns (工单 #276), as the agent described each; empty: none. */
     val backgroundTasks: List<String> = emptyList(),
+    /** Started by an agent expecting a pull request (工单 #277). */
+    val expectPullRequest: Boolean = false,
+    /** Its last turn ended, but its work is not done (工单 #277): why. Unset once a turn ends done, and while one runs. */
+    val unfinished: TurnUnfinished? = null,
+    /** Where its last turn's receipt went (工单 #277); unset when the turn had no agent to write to. */
+    val receipt: ReceiptDelivery? = null,
 )
+
+/** Why a turn that ended is not the end of its work (工单 #277). */
+@Serializable
+data class TurnUnfinished(val turn: Int = 0, val reasons: List<UnfinishedReason> = emptyList(), val at: String = "")
+
+/** kind: an UnfinishedReason.Kind (KIND_BACKGROUND, KIND_SAYS_UNFINISHED, KIND_OUTPUTS_MISSING, KIND_NO_PULL_REQUEST, KIND_BACKGROUND_STOPPED). */
+@Serializable
+data class UnfinishedReason(val kind: String = "", val detail: String = "") {
+    companion object {
+        const val BACKGROUND = "KIND_BACKGROUND"
+        const val SAYS_UNFINISHED = "KIND_SAYS_UNFINISHED"
+        const val OUTPUTS_MISSING = "KIND_OUTPUTS_MISSING"
+        const val NO_PULL_REQUEST = "KIND_NO_PULL_REQUEST"
+        const val BACKGROUND_STOPPED = "KIND_BACKGROUND_STOPPED"
+    }
+}
+
+/** What became of a turn's receipt (工单 #277); kind: the receipt's (turn_done, turn_unfinished, failure, interrupted). */
+@Serializable
+data class ReceiptDelivery(val turn: Int = 0, val kind: String = "", val recipients: List<ReceiptRecipient> = emptyList())
+
+/** An agent the receipt was for: its inbox and name; state STATE_SENT, STATE_WAITING or STATE_DROPPED, and why. */
+@Serializable
+data class ReceiptRecipient(
+    val inbox: String = "",
+    val name: String = "",
+    val state: String = "",
+    val reason: String = "",
+    val at: String = "",
+    val messageId: String = "",
+    /** The inbox it was for, before the agent connected again. */
+    val redirectedFrom: String = "",
+) {
+    companion object {
+        const val SENT = "STATE_SENT"
+        const val WAITING = "STATE_WAITING"
+        const val DROPPED = "STATE_DROPPED"
+    }
+}
 
 // Continue On (工单 #250, docs/continue-on.md): a session moved to another of the owner's machines.
 
