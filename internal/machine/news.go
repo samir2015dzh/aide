@@ -183,34 +183,83 @@ func (n *Machine) contact(ctx context.Context, ms relayv1connect.MessageServiceC
 // post office has it (newsOutbox); a question is not written to one that
 // follows the session, which has it already. oc is the check of the
 // session's expected outputs at that end (工单 #274), nil for none.
+//
+// An agent that connected again since is written where it is now; a turn
+// that ended with its work not done is a receipt of its own kind, and the
+// session keeps why; work left in the background that stopped with its
+// process is written too; and the session keeps where its last receipt
+// went and what became of it (工单 #277, receipts277.go).
 func (n *Machine) sessionNews(s noticeSession, e *sessionv1.SessionEvent, oc *sessionv1.OutputCheck) {
+	receipt, stopped := isReceipt(e), e.GetBackgroundStopped() != nil
 	if !n.newsOut.begin() { // the machine closes
+		if receipt || stopped {
+			n.log.Warn("session news not written: the machine is closing", "session", s.id)
+		}
 		return
 	}
 	defer n.newsOut.work.Done()
-	to := []*inboxv1.Address{{Inbox: s.asker, Session: s.askerConv}}
-	if s.createdBy != s.asker {
-		to = append(to, &inboxv1.Address{Inbox: s.createdBy, Session: s.creatorConv})
-	}
-	receipt := isReceipt(e)
+	to := newsRecipients(s, n.successors())
 	var rc *receiptFacts
-	for _, a := range to {
-		if !strings.HasPrefix(a.Inbox, "c_") || !receipt && n.sessions.following(s.id, a.Inbox) {
+	var un *sessionv1.TurnUnfinished
+	switch {
+	case receipt:
+		expectPR := n.sessions.expectsPullRequest(s.id)
+		rc = n.receiptFacts(s.id, len(to) > 0 || expectPR)
+		un = turnUnfinished(s, e, oc, rc, expectPR)
+		n.sessions.keepUnfinished(s.id, un)
+	case stopped:
+		bs := e.GetBackgroundStopped()
+		un = &sessionv1.TurnUnfinished{Turn: n.sessions.turnOf(s.id), At: cmpTs(e.Ts), Reasons: []*sessionv1.UnfinishedReason{{
+			Kind: sessionv1.UnfinishedReason_KIND_BACKGROUND_STOPPED, Detail: strings.Join(bs.Tasks, "; ")}}}
+		n.sessions.keepUnfinished(s.id, un)
+	}
+	var note *receiptMeta
+	var out []*inboxv1.Message
+	for _, r := range to {
+		if !receipt && !stopped && n.sessions.following(s.id, r.addr.Inbox) {
 			continue
 		}
-		m := n.newsMessage(a, s, e)
+		m := n.newsMessage(r.addr, s, e)
 		if m == nil {
 			continue
 		}
-		if receipt {
-			if rc == nil {
-				rc = n.receiptFacts(s.id)
+		if receipt || stopped {
+			if rc != nil {
+				rc.fill(m.SessionNews, e, oc)
 			}
-			rc.fill(m.SessionNews, e, oc)
+			if un != nil {
+				m.SessionNews.Unfinished = un
+				if m.SessionNews.Kind == "turn_done" {
+					m.SessionNews.Kind = "turn_unfinished"
+				}
+			}
 			m.Text = newsText(m.SessionNews)
 		}
+		if r.redirectedFrom != "" {
+			n.log.Info("session news goes to the agent's new connection", "session", s.id, "was", r.redirectedFrom, "to", r.addr.Inbox)
+		}
+		if receipt {
+			if note == nil {
+				note = &receiptMeta{Turn: m.SessionNews.Turn, Kind: m.SessionNews.Kind}
+			}
+			note.To = append(note.To, receiptTo{Inbox: r.addr.Inbox, Name: r.addr.Session, State: sessionv1.ReceiptRecipient_STATE_WAITING,
+				At: time.Now(), MessageID: m.MessageId, RedirectedFrom: r.redirectedFrom})
+		}
+		out = append(out, m)
+	}
+	if receipt {
+		n.sessions.noteReceipt(s.id, note)
+	}
+	for _, m := range out {
 		n.sendNews(m, s.id)
 	}
+}
+
+func cmpTs(ts *timestamppb.Timestamp) *timestamppb.Timestamp {
+	if ts == nil {
+		return timestamppb.Now()
+	}
+	return ts
 }
 
 // isReceipt: e ends a turn, or a session that could not start one.
@@ -227,11 +276,14 @@ func isReceipt(e *sessionv1.SessionEvent) bool {
 // receiptFacts is what a turn's receipt says the session left.
 type receiptFacts struct {
 	branch, repo, pullRequest string
+	// inPlace: it works in its project's folder, no branch of its own.
+	inPlace bool
 }
 
-// receiptFacts reads them for session id: its branch and repository, and
-// the pull request the machine's gh finds for its branch (at most 15 s).
-func (n *Machine) receiptFacts(id string) *receiptFacts {
+// receiptFacts reads them for session id: its branch and repository, and,
+// with lookPR, the pull request the machine's gh finds for its branch (at
+// most 15 s).
+func (n *Machine) receiptFacts(id string, lookPR bool) *receiptFacts {
 	rc := &receiptFacts{}
 	n.sessions.mu.Lock()
 	l := n.sessions.live[id]
@@ -241,9 +293,9 @@ func (n *Machine) receiptFacts(id string) *receiptFacts {
 	}
 	l.mu.Lock()
 	rc.branch, rc.repo = l.row.Branch, l.row.Repo
-	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
+	rc.inPlace = l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
 	l.mu.Unlock()
-	if rc.branch == "" || inPlace || n.receiptPR == nil {
+	if !lookPR || rc.branch == "" || rc.inPlace || n.receiptPR == nil {
 		return rc
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -297,6 +349,8 @@ func (n *Machine) newsMessage(to *inboxv1.Address, s noticeSession, e *sessionv1
 			news.Kind, news.DiffStat = "turn_done", tc.DiffStat
 			news.Result, news.ResultTruncated = provider.Truncate(tc.Result, newsResultChars)
 		}
+	case *sessionv1.SessionEvent_BackgroundStopped:
+		news.Kind, news.Turn = "background_stopped", n.sessions.turnOf(s.id) // its unfinished, by the caller (工单 #277)
 	case *sessionv1.SessionEvent_Status:
 		if k.Status.Status != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 			return nil
@@ -376,6 +430,25 @@ func newsText(n *inboxv1.SessionNews) string {
 		}
 		receiptText(&b, n)
 		fmt.Fprintf(&b, "\n\nThe whole result: `aide session get %s`.", n.SessionId)
+	case "turn_unfinished":
+		// Not to be taken for work done (工单 #277): why first.
+		fmt.Fprintf(&b, "Turn %d of session %s ended, but its work is NOT finished:", n.Turn, n.SessionId)
+		unfinishedText(&b, n.Unfinished)
+		if d := n.DiffStat; d.GetFilesChanged() > 0 {
+			fmt.Fprintf(&b, "\n\nSo far: %d files changed, +%d −%d.", d.FilesChanged, d.Insertions, d.Deletions)
+		}
+		if n.Result != "" {
+			b.WriteString("\n\nIts reply:\n\n" + n.Result)
+			if n.ResultTruncated {
+				b.WriteString("…")
+			}
+		}
+		receiptText(&b, n)
+		fmt.Fprintf(&b, "\n\nSee `aide session get %s`; to have it go on, write to it (`aide message send --to %s`).", n.SessionId, n.SessionId)
+	case "background_stopped":
+		fmt.Fprintf(&b, "Session %s will not go on by itself: its work is NOT finished.", n.SessionId)
+		unfinishedText(&b, n.Unfinished)
+		fmt.Fprintf(&b, "\n\nTo have it go on, write to it (`aide message send --to %s`); see `aide session get %s`.", n.SessionId, n.SessionId)
 	case "question":
 		fmt.Fprintf(&b, "Session %s asks:", n.SessionId)
 		for _, it := range n.Question.GetItems() {

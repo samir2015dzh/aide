@@ -807,6 +807,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	if len(outputs) > 0 {
 		meta.ExpectedOutputs = outputs
 	}
+	meta.ExpectPullRequest = req.ExpectPullRequest
 	r := &sessionRow{ID: id, ProjectID: req.ProjectId, Agent: req.Agent,
 		Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED, CreatedBy: p.ID(), GrantID: g.GetGrantId(), Model: set.Model, Effort: set.Effort, Speed: set.Speed, Mode: set.Mode,
 		BaseCommit: baseRef, Workspace: proj.Workspace, QuestionTimeout: -1, Title: title, Conversation: req.Conversation, Progress: &sessionv1.SessionProgress{Phase: "queued"}, CreatedAt: now, UpdatedAt: now,
@@ -875,7 +876,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 	var ns noticeSession
 	if s.notice != nil && !owner {
 		l.mu.Lock()
-		ns = noticeSession{id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil}
+		ns = noticeSession{id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil, nil}
 		l.mu.Unlock()
 	}
 	if opts.beforeDispatch != nil {
@@ -4283,10 +4284,15 @@ func (s *Sessions) emitHeld(l *live, e *sessionv1.SessionEvent, output string) {
 	var ns *noticeSession
 	switch k := e.Kind.(type) {
 	case *sessionv1.SessionEvent_QuestionAsked, *sessionv1.SessionEvent_QuestionResolved, *sessionv1.SessionEvent_TurnCompleted:
-		ns = &noticeSession{l.id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil}
+		ns = &noticeSession{l.id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil, nil}
 		if tc := e.GetTurnCompleted(); tc != nil {
 			l.turnFailed = tc.Failure != nil
+			ns.background = slices.Clone(l.row.Background) // left running as it ended (工单 #277)
 		}
+	case *sessionv1.SessionEvent_BackgroundStopped:
+		// Its work stopped and will not wake it: whoever asked for its last
+		// turn is told (工单 #277).
+		ns = &noticeSession{l.id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, nil, slices.Clone(k.BackgroundStopped.Tasks)}
 	case *sessionv1.SessionEvent_Status:
 		// A crash that ends a failed turn was told with the turn. Any
 		// other is told here: an agent that could not start says why.
@@ -4295,7 +4301,7 @@ func (s *Sessions) emitHeld(l *live, e *sessionv1.SessionEvent, output string) {
 			if f == nil || f.Message != k.Status.Reason { // an earlier turn's
 				f = &sessionv1.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_AGENT_CRASHED, Message: k.Status.Reason}
 			}
-			ns = &noticeSession{l.id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, f}
+			ns = &noticeSession{l.id, l.row.Title, l.row.CreatedBy, l.row.ProjectID, l.row.Agent, l.asker, l.askerConv, l.row.Conversation, f, nil}
 		}
 		l.turnFailed = false
 	}
@@ -4378,7 +4384,8 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		HandedOffFromSessionId: meta.HandedOffFromSessionID, HandedOffFromAgent: meta.HandedOffFromAgent,
 		HandedOffToSessionId: meta.HandedOffToSessionID, HandedOffToAgent: meta.HandedOffToAgent,
 		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
-		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background)}
+		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
+		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto()}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as

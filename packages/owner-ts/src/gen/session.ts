@@ -149,6 +149,7 @@ export class StartSessionRequest {
   skills: string[] = [];
   mcpServers: string[] = [];
   expectedOutputs: string[] = [];
+  expectPullRequest: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -173,6 +174,7 @@ export class StartSessionRequest {
     for (const x of this.skills) w.bytes(25, utf8(x), true);
     for (const x of this.mcpServers) w.bytes(26, utf8(x), true);
     for (const x of this.expectedOutputs) w.bytes(27, utf8(x), true);
+    if (!(!this.expectPullRequest)) w.tagged(28, WIRE_VARINT).varint(this.expectPullRequest ? 1 : 0);
     return w.finish();
   }
 
@@ -276,6 +278,11 @@ export class StartSessionRequest {
         case 27:
           if (r.wire === WIRE_BYTES) m.expectedOutputs.push(r.string());
           else r.skip();
+          break;
+        case 28:
+          if (r.wire === WIRE_VARINT) {
+            m.expectPullRequest = r.varint() !== 0;
+          } else r.skip();
           break;
         default:
           r.skip();
@@ -1038,6 +1045,9 @@ export class Session {
   expectedOutputs: string[] = [];
   outputCheck: OutputCheck | null = null;
   backgroundTasks: string[] = [];
+  expectPullRequest: boolean = false;
+  unfinished: TurnUnfinished | null = null;
+  receipt: ReceiptDelivery | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1088,6 +1098,11 @@ export class Session {
     const f46 = this.outputCheck;
     if (f46 !== null) w.message(46, f46.encode());
     for (const x of this.backgroundTasks) w.bytes(47, utf8(x), true);
+    if (!(!this.expectPullRequest)) w.tagged(48, WIRE_VARINT).varint(this.expectPullRequest ? 1 : 0);
+    const f49 = this.unfinished;
+    if (f49 !== null) w.message(49, f49.encode());
+    const f50 = this.receipt;
+    if (f50 !== null) w.message(50, f50.encode());
     return w.finish();
   }
 
@@ -1298,6 +1313,222 @@ export class Session {
         case 47:
           if (r.wire === WIRE_BYTES) m.backgroundTasks.push(r.string());
           else r.skip();
+          break;
+        case 48:
+          if (r.wire === WIRE_VARINT) {
+            m.expectPullRequest = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 49:
+          if (r.wire === WIRE_BYTES) {
+            m.unfinished = TurnUnfinished.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 50:
+          if (r.wire === WIRE_BYTES) {
+            m.receipt = ReceiptDelivery.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class TurnUnfinished {
+  turn: number = 0;
+  reasons: UnfinishedReason[] = [];
+  at: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.turn === 0)) w.tagged(1, WIRE_VARINT).varint(this.turn);
+    for (const x of this.reasons) w.message(2, x.encode());
+    const f3 = this.at;
+    if (f3 !== null) w.message(3, f3.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): TurnUnfinished {
+    const m = new TurnUnfinished();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_VARINT) {
+            m.turn = r.uint32();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) m.reasons.push(UnfinishedReason.decode(r.bytes()));
+          else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.at = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class UnfinishedReason_Kind {
+  static readonly KIND_UNSPECIFIED: number = 0;
+  static readonly KIND_BACKGROUND: number = 1;
+  static readonly KIND_SAYS_UNFINISHED: number = 2;
+  static readonly KIND_OUTPUTS_MISSING: number = 3;
+  static readonly KIND_NO_PULL_REQUEST: number = 4;
+  static readonly KIND_BACKGROUND_STOPPED: number = 5;
+}
+
+export class UnfinishedReason {
+  kind: number = 0;
+  detail: string = "";
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.kind === 0)) w.tagged(1, WIRE_VARINT).int64(this.kind);
+    if (!(this.detail === "")) w.bytes(2, utf8(this.detail), true);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): UnfinishedReason {
+    const m = new UnfinishedReason();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_VARINT) {
+            m.kind = r.int64();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.detail = r.string();
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class ReceiptDelivery {
+  turn: number = 0;
+  kind: string = "";
+  recipients: ReceiptRecipient[] = [];
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.turn === 0)) w.tagged(1, WIRE_VARINT).varint(this.turn);
+    if (!(this.kind === "")) w.bytes(2, utf8(this.kind), true);
+    for (const x of this.recipients) w.message(3, x.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): ReceiptDelivery {
+    const m = new ReceiptDelivery();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_VARINT) {
+            m.turn = r.uint32();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.kind = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) m.recipients.push(ReceiptRecipient.decode(r.bytes()));
+          else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class ReceiptRecipient_State {
+  static readonly STATE_UNSPECIFIED: number = 0;
+  static readonly STATE_SENT: number = 1;
+  static readonly STATE_WAITING: number = 2;
+  static readonly STATE_DROPPED: number = 3;
+}
+
+export class ReceiptRecipient {
+  inbox: string = "";
+  name: string = "";
+  state: number = 0;
+  reason: string = "";
+  at: Timestamp | null = null;
+  messageId: string = "";
+  redirectedFrom: string = "";
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.inbox === "")) w.bytes(1, utf8(this.inbox), true);
+    if (!(this.name === "")) w.bytes(2, utf8(this.name), true);
+    if (!(this.state === 0)) w.tagged(3, WIRE_VARINT).int64(this.state);
+    if (!(this.reason === "")) w.bytes(4, utf8(this.reason), true);
+    const f5 = this.at;
+    if (f5 !== null) w.message(5, f5.encode());
+    if (!(this.messageId === "")) w.bytes(6, utf8(this.messageId), true);
+    if (!(this.redirectedFrom === "")) w.bytes(7, utf8(this.redirectedFrom), true);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): ReceiptRecipient {
+    const m = new ReceiptRecipient();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.inbox = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.name = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_VARINT) {
+            m.state = r.int64();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.reason = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_BYTES) {
+            m.at = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_BYTES) {
+            m.messageId = r.string();
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_BYTES) {
+            m.redirectedFrom = r.string();
+          } else r.skip();
           break;
         default:
           r.skip();

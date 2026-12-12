@@ -45,6 +45,10 @@ type noticeSession struct {
 	asker, askerConv, creatorConv string
 	// failure is why the session crashed, for the status that says so.
 	failure *sessionv1.Failure
+	// background is the work its agent left running as the turn ended
+	// (Session.background_tasks), or that stopped with its process
+	// (BackgroundStopped): its receipt says the work goes on (工单 #277).
+	background []string
 }
 
 // notices keeps the push targets and the notices the relay has not taken.

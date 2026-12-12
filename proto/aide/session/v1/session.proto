@@ -403,6 +403,12 @@ message StartSessionRequest {
   // exist, not what they say, and a missing one changes nothing else: the
   // session is neither run again nor marked failed. Unset: not checked.
   repeated string expected_outputs = 27;
+  // The session is expected to leave a pull request of its branch (工单
+  // #277): at each turn's end, a worktree session with none the machine's
+  // gh finds is marked unfinished (Session.unfinished) and its receipt
+  // says so. Only for worktree sessions: one in its project's folder has
+  // no branch of its own.
+  bool expect_pull_request = 28;
 }
 
 // OutputCheck is what of a session's expected outputs
@@ -693,6 +699,76 @@ message Session {
   // command, Monitor or subagent; 工单 #276): what each is, as the agent
   // described it. Empty: none, or its agent process is not running.
   repeated string background_tasks = 47;
+  // StartSessionRequest.expect_pull_request, as it was started (工单 #277).
+  bool expect_pull_request = 48;
+  // Its last turn ended, but its work is not done (工单 #277): why, as the
+  // machine saw it at that turn's end. Unset once a turn ends done, and
+  // while a turn runs.
+  TurnUnfinished unfinished = 49;
+  // Where its last turn's receipt went, and whether the post office took
+  // it (工单 #277): unset when the turn had no agent to write to (the
+  // owner's own session).
+  ReceiptDelivery receipt = 50;
+}
+
+// TurnUnfinished is why a turn that ended is not the end of the work (工单
+// #277): the agent left work running, says its work is not done, or did
+// not leave what it was started expecting.
+message TurnUnfinished {
+  uint32 turn = 1;
+  repeated UnfinishedReason reasons = 2;
+  google.protobuf.Timestamp at = 3;
+}
+
+message UnfinishedReason {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Work it left running in the background goes on (Session.
+    // background_tasks): the session goes on by itself when it ends.
+    KIND_BACKGROUND = 1;
+    // Its reply says its work goes on or is not done; detail quotes it.
+    KIND_SAYS_UNFINISHED = 2;
+    // Some of its expected outputs are missing; detail lists them.
+    KIND_OUTPUTS_MISSING = 3;
+    // It was started expecting a pull request, and its branch has none.
+    KIND_NO_PULL_REQUEST = 4;
+    // The work it left in the background stopped with its process and
+    // will not wake it (BackgroundStopped).
+    KIND_BACKGROUND_STOPPED = 5;
+  }
+  Kind kind = 1;
+  // What: the tasks, the agent's words, the missing outputs.
+  string detail = 2;
+}
+
+// ReceiptDelivery is what became of a turn's receipt (工单 #277).
+message ReceiptDelivery {
+  uint32 turn = 1;
+  // The receipt's kind (SessionNews.kind).
+  string kind = 2;
+  repeated ReceiptRecipient recipients = 3;
+}
+
+message ReceiptRecipient {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // The post office has it, in the recipient's inbox.
+    STATE_SENT = 1;
+    // Kept on the machine until the post office can take it.
+    STATE_WAITING = 2;
+    // It can never be delivered: reason says why.
+    STATE_DROPPED = 3;
+  }
+  // The agent's inbox (client id) and the name it is written to.
+  string inbox = 1;
+  string name = 2;
+  State state = 3;
+  string reason = 4;
+  google.protobuf.Timestamp at = 5;
+  string message_id = 6;
+  // The agent connected again since the session was asked for: the inbox
+  // the receipt was for, and went to its new connection instead.
+  string redirected_from = 7;
 }
 
 // SessionSeen is what the owner's devices have seen of a session, kept by

@@ -153,6 +153,8 @@ type newsJSON struct {
 	Repo           string           `json:"repo,omitempty"`
 	PullRequestURL string           `json:"pull_request_url,omitempty"`
 	OutputCheck    *outputCheckJSON `json:"output_check,omitempty"`
+	// kind "turn_unfinished" and "background_stopped" (工单 #277).
+	Unfinished *unfinishedJSON `json:"unfinished,omitempty"`
 }
 
 type messageJSON struct {
@@ -193,7 +195,8 @@ func newsView(n *inboxv1.SessionNews) *newsJSON {
 	}
 	v := &newsJSON{Kind: n.Kind, SessionID: n.SessionId, Title: n.Title, Turn: n.Turn, Machine: n.Machine, Project: n.Project, Agent: n.Agent,
 		Result: n.Result, ResultTruncated: n.ResultTruncated, DiffStat: diffStatView(n.DiffStat), Question: questionView(n.Question), FailureMessage: n.FailureMessage,
-		EndedAt: tsJSON(n.EndedAt), Branch: n.Branch, Repo: n.Repo, PullRequestURL: n.PullRequestUrl, OutputCheck: outputCheckView(n.OutputCheck)}
+		EndedAt: tsJSON(n.EndedAt), Branch: n.Branch, Repo: n.Repo, PullRequestURL: n.PullRequestUrl, OutputCheck: outputCheckView(n.OutputCheck),
+		Unfinished: unfinishedView(n.Unfinished)}
 	if n.Kind == "failure" || n.Kind == "interrupted" {
 		f := failureName(n.Failure)
 		v.Failure = &f
@@ -212,13 +215,18 @@ type opened struct {
 // by the owner's agent or machine they say they are from. It returns those
 // that check, and the ids of those that don't (to refuse) or were handled
 // before (a replay, to acknowledge again).
-func (a *app) open(sealed []*relayv1.SealedMessage) (good []opened, refused, again []string) {
+//
+// Without its inbox key it opens none and refuses none: a key that can't
+// be read now (a gateway's vault, a file) would otherwise have every
+// waiting message refused for good, receipts too, without a word (工单
+// #277). The caller fails, and the messages wait.
+func (a *app) open(sealed []*relayv1.SealedMessage) (good []opened, refused, again []string, err error) {
 	priv, err := a.inboxKey()
 	if err != nil {
-		for _, s := range sealed {
-			refused = append(refused, s.MessageId)
+		if len(sealed) == 0 {
+			return nil, nil, nil, nil
 		}
-		return nil, refused, nil
+		return nil, nil, nil, fmt.Errorf("can't open the %d waiting messages: this client's inbox key: %w", len(sealed), err)
 	}
 	seen := a.seen()
 	me := a.g.ClientId
@@ -235,7 +243,7 @@ func (a *app) open(sealed []*relayv1.SealedMessage) (good []opened, refused, aga
 		}
 		good = append(good, opened{m: m, from: info, received: s.ReceivedAt.AsTime()})
 	}
-	return good, refused, again
+	return good, refused, again, nil
 }
 
 // openMessage opens one sealed message for inbox and checks its sender.
@@ -366,6 +374,7 @@ func (a *app) messageListCmd() *cobra.Command {
 					return a.waitErr(ctx, err)
 				}
 				mine := a.forMe(good)
+				a.elsewhere = otherNames(good, a.as)
 				more := len(mine) > limit
 				if more {
 					mine = mine[:limit]
@@ -432,21 +441,68 @@ func (a *app) showMessages(cmd *cobra.Command, good []opened, more bool) error {
 	}
 	w := cmd.OutOrStdout()
 	if a.output == "json" {
-		return a.report(w, nil, field{"messages", views}, field{"more", more})
+		fs := []field{{"messages", views}, {"more", more}}
+		if len(a.elsewhere) > 0 {
+			fs = append(fs, field{"elsewhere", a.elsewhere})
+		}
+		if a.setAside.refused+a.setAside.held > 0 {
+			fs = append(fs, field{"set_aside", object{{"refused", a.setAside.refused}, {"held_for_owner", a.setAside.held}}})
+		}
+		return a.report(w, nil, fs...)
 	}
 	if len(views) == 0 {
 		fmt.Fprintln(w, "No messages.")
-		return nil
+	} else {
+		fmt.Fprintln(w, messagesPreface)
+		for _, v := range views {
+			fmt.Fprintln(w)
+			printMessage(w, v)
+		}
+		if more {
+			fmt.Fprintln(w, "\nMore are waiting: acknowledge these, then list again.")
+		}
 	}
-	fmt.Fprintln(w, messagesPreface)
-	for _, v := range views {
-		fmt.Fprintln(w)
-		printMessage(w, v)
+	for _, e := range a.elsewhere {
+		fmt.Fprintln(w, "\n"+e.hint())
 	}
-	if more {
-		fmt.Fprintln(w, "\nMore are waiting: acknowledge these, then list again.")
+	if a.setAside.refused+a.setAside.held > 0 {
+		fmt.Fprintf(w, "\nSet aside: %d refused (could not be opened or checked), %d held for your owner (a chain of messages gone too far).\n", a.setAside.refused, a.setAside.held)
 	}
 	return nil
+}
+
+// waitingElsewhere is how many messages wait for another of this agent's
+// names than the one a list ran as (工单 #277): a session's receipt goes to
+// the name it was started under, and was out of sight of a list under
+// another, or none.
+type waitingElsewhere struct {
+	As      string `json:"as"`
+	Waiting int    `json:"waiting"`
+}
+
+func (e waitingElsewhere) hint() string {
+	if e.As == "" {
+		return fmt.Sprintf("%d more wait for this agent itself, under no name: list them without --as.", e.Waiting)
+	}
+	return fmt.Sprintf("%d more wait for your name %q: list them with --as %s.", e.Waiting, e.As, e.As)
+}
+
+// otherNames counts the messages of all for names other than as.
+func otherNames(all []opened, as string) []waitingElsewhere {
+	var out []waitingElsewhere
+	for _, o := range all {
+		name := o.m.GetTo().GetSession()
+		if name == as {
+			continue
+		}
+		i := slices.IndexFunc(out, func(e waitingElsewhere) bool { return e.As == name })
+		if i < 0 {
+			out = append(out, waitingElsewhere{As: name})
+			i = len(out) - 1
+		}
+		out[i].Waiting++
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -1428,7 +1484,11 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 			break
 		}
 	}
-	good, refused, again := a.open(sealed)
+	good, refused, again, err := a.open(sealed)
+	if err != nil {
+		return nil, err
+	}
+	a.setAside.refused += len(refused)
 	a.ackOutcome(ctx, ms, refused, "refused")
 	a.ackOutcome(ctx, ms, again, "handled")
 	// Chains (docs/agent-messages.md §15): one gone too far is held for
@@ -1449,6 +1509,15 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 			held = append(held, o.m.MessageId)
 			continue
 		}
+		// A machine's news of a session (a turn's receipt) is never held
+		// for going round: it answers nothing, and what the agent writes
+		// back because of it is checked where it arrives (the session's
+		// machine holds a chain gone too far). Held, the agent that asked
+		// for the turn would never hear of it (工单 #277).
+		if o.m.GetSessionNews() != nil && o.from.Kind == "machine" {
+			kept = append(kept, o)
+			continue
+		}
 		if why := book.took(a.g.ClientId+"/"+o.m.GetTo().GetSession(), o.m.MessageId, o.m.TraceId, o.m.Hop, o.m.InReplyTo, now); why != "" {
 			fmt.Fprintf(os.Stderr, "held for your owner: message %s: %s\n", o.m.MessageId, why)
 			held = append(held, o.m.MessageId)
@@ -1457,6 +1526,7 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 		kept = append(kept, o)
 	}
 	a.saveChains(book, now)
+	a.setAside.held += len(held)
 	a.ackOutcome(ctx, ms, held, "held")
 	return kept, nil
 }

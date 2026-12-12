@@ -75,6 +75,10 @@ type app struct {
 	// inboxWaiting is how many messages wait in this client's inbox, as
 	// the relay said while the command connected.
 	inboxWaiting uint32
+	// What a list of the inbox left out (工单 #277): messages for this
+	// agent's other names, and those refused or held as it opened them.
+	elsewhere []waitingElsewhere
+	setAside  struct{ refused, held int }
 	// extra are data keys a command adds to whatever document it ends with
 	// (message send --wait: the message, beside the session).
 	extra []field

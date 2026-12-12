@@ -91,9 +91,12 @@ message RoomRef {
 // SessionNews tells whoever asked for a turn how it went: it ended, it
 // asks something, or it failed.
 message SessionNews {
-  // How a turn ended, "turn_done", "failure" or "interrupted" (one message
-  // per turn: its receipt, 工单 #273, docs/agent-messages.md §6.2), or
-  // "question".
+  // How a turn ended, "turn_done", "turn_unfinished" (it ended but its
+  // work is not done: unfinished says why, 工单 #277), "failure" or
+  // "interrupted" (one message per turn: its receipt, 工单 #273,
+  // docs/agent-messages.md §7.3); "question"; or "background_stopped"
+  // (between turns, the work it left running stopped with its process and
+  // will not wake it: unfinished says what, 工单 #277).
   string kind = 1;
   string session_id = 2;
   string title = 3;
@@ -121,6 +124,8 @@ message SessionNews {
   string repo = 16;
   string pull_request_url = 17;
   aide.session.v1.OutputCheck output_check = 18;
+  // kind "turn_unfinished" and "background_stopped" (工单 #277).
+  aide.session.v1.TurnUnfinished unfinished = 19;
 }
 
 // SignedMessage is what a recipient opens: the message, signed by its

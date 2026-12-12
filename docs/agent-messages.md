@@ -446,6 +446,35 @@ receipt sent again is never doubled. One the post office can never take
 owner's information boundary stops it) is dropped, logged as a warning
 and in the audit log (`session.news`, decision `drop`).
 
+**A turn that ended, its work not done** (工单 #277). A turn that ended
+as done is a receipt of kind `turn_unfinished` instead of `turn_done`
+when its work goes on or is missing, and `unfinished` says why: work the
+agent left running in the background goes on (it goes on by itself when
+that ends, and that turn writes another receipt); its reply says its
+work goes on or is not done (a guess from its words, quoted: nothing is
+stopped or run again for it); expected outputs are missing; or it was
+started expecting a pull request (`session start --expect-pr`) and its
+branch has none. The session keeps why (`Session.unfinished`) until a
+turn ends done. Work left in the background that stops with the agent's
+process, and so will never wake the session, is written to the last
+turn's asker too, as news of kind `background_stopped`.
+
+**Where a receipt went** (工单 #277). The session keeps what became of
+its last receipt (`Session.receipt`, `session get`): per recipient,
+`sent`, `waiting` on the machine (and why), or `dropped` (and why). An
+agent that connected again since it asked (a new MCP connection is a
+client of its own, the old one revoked) is written where it is now: the
+grant of its new client names the one it took the place of
+(`replaces_client_ids`), as its rooms move ([roommove.go](../internal/machine/roommove.go)).
+A receipt dropped as too old or among too many waiting is logged, audited
+and kept with the session as dropped, never silently. On the agent's side,
+`message list` under a name says how many wait for its other names
+(`elsewhere`), as a receipt goes to the name the session was started
+under; a machine's news of a session is never held for a chain gone too
+far (what the agent writes back because of it is checked where it
+arrives); and an inbox key that can't be read fails the list instead of
+refusing what waits.
+
 **Expected outputs** (工单 #274). `session start --expect <path>`
 (repeatable; `StartSessionRequest.expected_outputs`) names files the
 session should leave in its workspace, relative to it. At each turn's

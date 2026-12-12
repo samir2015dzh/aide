@@ -56,10 +56,16 @@ type sessionMeta struct {
 	// Expected outputs and their last check (工单 #274, outputs.go).
 	ExpectedOutputs []string         `json:"expected_outputs,omitempty"`
 	OutputCheck     *outputCheckMeta `json:"output_check,omitempty"`
+	// A pull request expected, why the last turn is not the end of the
+	// work, and where its receipt went (工单 #277, receipts277.go).
+	ExpectPullRequest bool            `json:"expect_pull_request,omitempty"`
+	Unfinished        *unfinishedMeta `json:"unfinished,omitempty"`
+	Receipt           *receiptMeta    `json:"receipt,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
-	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil {
+	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil ||
+		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil {
 		return false
 	}
 	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&
