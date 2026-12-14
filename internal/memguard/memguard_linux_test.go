@@ -6,23 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 const gib = 1 << 30
-
-func gone(t *testing.T, dir string) {
-	t.Helper()
-	for i := 0; ; i++ {
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
-			return
-		}
-		if i == 100 {
-			t.Fatalf("%s is still there", dir)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
 
 // Set up in aided's delegated cgroup, the guard moves aided's processes to
 // a group of their own, hands the memory controller to the agents' groups,
@@ -67,10 +53,9 @@ func TestGuardOn(t *testing.T) {
 	if err := g.End(); err != nil {
 		t.Fatalf("an agent within its limit: %v", err)
 	}
-	if Read(t, g.Dir(), "cgroup.kill") != "1" {
-		t.Fatal("what was left in the group not killed")
+	if f.Removed(t, g.Dir()) != "1" {
+		t.Fatal("what was left in the group not killed before the group was removed")
 	}
-	gone(t, g.Dir())
 	if g2 := New(); g2 == nil || filepath.Base(g2.Dir()) != "agent-"+strconv.Itoa(os.Getpid())+"-2" {
 		t.Fatalf("the next group: %+v", g2)
 	}
@@ -92,7 +77,7 @@ func TestGuardStops(t *testing.T) {
 	if !strings.Contains(f.Log.String(), "agent memory guard stopped an agent") {
 		t.Fatalf("log: %s", f.Log.String())
 	}
-	gone(t, g.Dir())
+	f.Removed(t, g.Dir())
 }
 
 // The limit is half of what aided may have: the machine's memory, or a
