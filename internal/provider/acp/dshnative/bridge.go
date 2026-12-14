@@ -303,6 +303,33 @@ func (c *Bridge) Options(ctx context.Context, sessionID string) (*Options, error
 	return &o, nil
 }
 
+// Attached is where Attach put a session in DSH Desktop's sidebar.
+type Attached struct {
+	WorkspaceID string `json:"workspaceId"`
+	Path        string `json:"path"`
+	Title       string `json:"title"`
+	// Created: DSH made the workspace for it; Added: the session was new to it.
+	Created bool `json:"created"`
+	Added   bool `json:"added"`
+}
+
+// Attach puts a session Aide started (`dsh --profile acp` writes it, so DSH
+// Desktop knows nothing of it) in DSH Desktop's sidebar, in the workspace of
+// the folder it works in, made with title when there is none (工单 #279).
+// The bridge's refusals: "not-found" (DSH has not written it yet), "gone"
+// (its folder is), "unavailable" (no workspaces in that profile).
+// ErrBridgeTooOld from a bridge without "attach".
+func (c *Bridge) Attach(ctx context.Context, sessionID, title string) (*Attached, error) {
+	if !c.Hello.Has("attach") {
+		return nil, ErrBridgeTooOld
+	}
+	var a Attached
+	if err := c.call(ctx, "attach", map[string]string{"sessionId": sessionID, "title": title}, &a); err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
 // Cancel stops the session's current turn; false when no Agent runs it in
 // the Host.
 func (c *Bridge) Cancel(ctx context.Context, sessionID string) (bool, error) {

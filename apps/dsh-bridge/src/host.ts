@@ -1,16 +1,25 @@
 // What the bridge asks of the DSH Host it runs in, through the services DSH
 // itself exposes in-process (the same ones Agents Anywhere's bridge calls):
 // the session controller's prompt, in queue mode, and the live Agent's
-// cancel. Nothing here reads or writes DSH's files, and nothing takes a
-// session's write lock behind DSH's back: a prompt goes to the Host that
-// owns the session, as one typed in its own window would.
+// cancel; and the workspace registry's attachSession, which puts a session
+// Aide started in DSH Desktop's sidebar (工单 #279). Nothing here reads or
+// writes DSH's files, and nothing takes a session's write lock behind DSH's
+// back: a prompt goes to the Host that owns the session, as one typed in its
+// own window would.
+//
+// Checked against DSH 0.2.2-rc.5 and 0.3.0-rc.2 (工单 #279): every service
+// below has the same shape in both, but sessionProjections.snapshot, which
+// 0.3.0 keeps as a deprecated name of getProjections.
 
 /** The parts of a Cordis context the bridge uses. */
 export interface DshContext {
   get(name: string): unknown;
+  /** Cordis's event bus; a Host that has none publishes nothing. */
+  emit?(name: string, ...args: unknown[]): unknown;
 }
 
 interface SessionController {
+  list?(request: object, signal: AbortSignal): Promise<{ items: readonly { sessionId: string }[] }>;
   prompt(request: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: { type: "text"; text: string }[] }, signal: AbortSignal): Promise<unknown>;
   resolveAgent?(sessionId: string): Promise<{ agent: Agent } | { error: unknown }>;
   selectModel?(request: { sessionId: string; provider: string; model: string; reasoningEffort?: string }): Promise<unknown>;
@@ -39,11 +48,14 @@ interface PermissionPresets {
 
 interface Commands {
   find(agent: Agent, name: string): unknown;
-  execute(agent: Agent, line: string, args: unknown[], signal: AbortSignal): Promise<{ result: { kind: string } } | undefined>;
+  execute(agent: Agent, line: string, args: unknown[], signal: AbortSignal): Promise<{ result: { kind: string; text?: string } } | undefined>;
 }
 
+// getProjections since 0.3.0, where snapshot is its deprecated name; 0.2.2 has snapshot alone.
+type ProjectionRead = (session: unknown, keys: string[]) => { values: { modelSelection?: { next?: (Model & { reasoningEffort?: string }) | null } } };
 interface Projections {
-  snapshot(session: unknown, keys: string[]): { values: { modelSelection?: { next?: Model & { reasoningEffort?: string } } } };
+  getProjections?: ProjectionRead;
+  snapshot?: ProjectionRead;
 }
 
 /** A model as DSH names it; effort "" for the model's default. */
@@ -71,7 +83,43 @@ interface Agents {
 }
 
 interface Sessions {
+  get?(id: string): { header?: SessionHeader } | undefined;
   flush?(session: unknown): Promise<unknown>;
+}
+
+// A session's header as DSH stores it: the folder it works in, and what made it.
+interface SessionHeader {
+  id?: string;
+  cwd?: string;
+  origin?: string;
+}
+
+interface SessionPersistence {
+  stat(id: string): Promise<{ header: SessionHeader } | undefined>;
+}
+
+// DSH's workspaces, as DSH Desktop's sidebar groups sessions by them
+// (@deepseek-ai/dsh-workspace: ctx.workspaceRegistry).
+interface WorkspaceRegistry {
+  resolveByPath(path: string): Promise<Workspace | undefined>;
+  create(path: string, title?: string): Promise<Workspace>;
+}
+
+interface Workspace {
+  readonly id: string;
+  readonly path: string;
+  readonly title?: string;
+  readonly sessionIds: readonly string[];
+  attachSession(sessionId: string): Promise<void>;
+}
+
+/** Where attach put a session: its workspace, whether that was made for it, whether the session was new to it. */
+export interface Attached {
+  workspaceId: string;
+  path: string;
+  title: string;
+  created: boolean;
+  added: boolean;
 }
 
 /** A refusal the bridge reports with its code (BridgeError on the wire). */
@@ -95,6 +143,13 @@ export interface Host {
   options(sessionId: string): Promise<SessionOptions>;
   /** Stops the session's current turn; false when no Agent runs it here. */
   cancel(sessionId: string): boolean;
+  /**
+   * Puts a session another DSH process wrote (Aide's, through `dsh --profile
+   * acp`) in DSH Desktop's sidebar: in the workspace of the folder it works
+   * in, made (named title) when there is none, as DSH's own first start
+   * groups its history.
+   */
+  attach(sessionId: string, title?: string): Promise<Attached>;
 }
 
 /** The Host as DSH's own services give it. */
@@ -127,6 +182,72 @@ export class DshHost implements Host {
     return (this.ctx.get(name) ?? undefined) as T | undefined;
   }
 
+  /** The model the session's next step uses, from DSH's modelSelection projection. */
+  private modelSelection(session: unknown) {
+    const p = this.get<Projections>("sessionProjections");
+    const read = p?.getProjections ?? p?.snapshot;
+    return read?.call(p, session, ["modelSelection"]).values.modelSelection?.next ?? undefined;
+  }
+
+  async attach(sessionId: string, title?: string): Promise<Attached> {
+    const registry = this.get<WorkspaceRegistry>("workspaceRegistry");
+    if (typeof registry?.resolveByPath !== "function" || typeof registry.create !== "function") {
+      throw new BridgeError("unavailable", "this DSH keeps no workspaces (not DSH Desktop's profile?)");
+    }
+    // The header as DSH has it: live in this Host, or as its other process wrote it.
+    const sessions = this.get<Sessions>("sessions");
+    let header = typeof sessions?.get === "function" ? sessions.get(sessionId)?.header : undefined;
+    if (!header) {
+      const persistence = this.get<SessionPersistence>("sessionPersistence");
+      if (typeof persistence?.stat !== "function") throw new BridgeError("unavailable", "this DSH has no session store a plugin can read");
+      header = (await persistence.stat(sessionId))?.header;
+    }
+    // Not written yet: DSH writes a session once its first message is in.
+    if (!header) throw new BridgeError("not-found", "DSH has not written this session yet");
+    if (header.origin === "subagent" || header.origin === "side") throw new BridgeError("bad-request", "a subagent's or side conversation's session has no place of its own in the sidebar");
+    if (!header.cwd) throw new BridgeError("bad-request", "the session names no folder it works in");
+    let ws: Workspace | undefined;
+    try {
+      ws = await registry.resolveByPath(header.cwd);
+    } catch (e) {
+      // The folder is gone (a worktree removed): no workspace can take the session.
+      throw new BridgeError("gone", `the session's folder ${header.cwd} is gone: ${dshMessage(e)}`);
+    }
+    const created = ws === undefined;
+    try {
+      ws ??= await registry.create(header.cwd, title || undefined);
+    } catch (e) {
+      throw new BridgeError("failed", `DSH did not make a workspace for ${header.cwd}: ${dshMessage(e)}`);
+    }
+    const added = !ws.sessionIds.includes(sessionId);
+    try {
+      await ws.attachSession(sessionId);
+    } catch (e) {
+      throw new BridgeError("failed", `DSH did not put the session in the workspace ${ws.path}: ${dshMessage(e)}`);
+    }
+    if (added) await this.publish(sessionId);
+    return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added };
+  }
+
+  // An open DSH Desktop window lists a session another process wrote only
+  // when it pulls the list again (a restart or a reconnect); a workspace
+  // member without its row waits for it. So the row goes out as DSH's own
+  // session-controller announces a session that became visible
+  // (api-session/added, with the row its session.list gives). Best effort:
+  // the session is in its workspace either way.
+  private async publish(sessionId: string) {
+    if (typeof this.ctx.emit !== "function" || this.get<Sessions>("sessions")?.get?.(sessionId)) return; // a live one is listed already
+    const controller = this.controller();
+    if (typeof controller?.list !== "function") return;
+    try {
+      const { items } = await controller.list({}, AbortSignal.timeout(10_000));
+      const row = items.find((i) => i.sessionId === sessionId);
+      if (row) this.ctx.emit("api-session/added", row);
+    } catch {
+      // Shown once the window pulls its list again.
+    }
+  }
+
   async options(sessionId: string): Promise<SessionOptions> {
     const llm = this.get<Llm>("llm");
     const presets = this.get<PermissionPresets>("permissionPresets");
@@ -154,7 +275,7 @@ export class DshHost implements Host {
     const current: SessionOptions["current"] = {};
     const agent = this.agents()?.get(sessionId);
     if (agent?.session !== undefined) {
-      const next = this.get<Projections>("sessionProjections")?.snapshot(agent.session, ["modelSelection"]).values.modelSelection?.next;
+      const next = this.modelSelection(agent.session);
       if (next) current.model = { provider: next.provider, model: next.model, effort: next.reasoningEffort ?? "" };
       const perm = presets?.current(agent.session);
       if (perm) current.permission = perm;
@@ -179,7 +300,7 @@ export class DshHost implements Host {
       } catch {
         throw new BridgeError("bad-request", `DSH does not offer ${sel.model.provider}/${sel.model.model}${sel.model.effort ? ` (${sel.model.effort})` : ""}`);
       }
-      const now = this.get<Projections>("sessionProjections")?.snapshot(agent.session, ["modelSelection"]).values.modelSelection?.next;
+      const now = this.modelSelection(agent.session);
       if (!now || now.provider !== want.provider || now.model !== want.model || (now.reasoningEffort ?? "") !== (sel.model.effort ?? "")) {
         await controller.selectModel({ sessionId, ...want });
       }
@@ -191,7 +312,8 @@ export class DshHost implements Host {
         const commands = this.get<Commands>("commands");
         if (!commands?.find(agent, "permission")) throw new BridgeError("unavailable", "this session has no /permission command");
         const r = await commands.execute(agent, `/permission ${sel.permission}`, [], signal);
-        if (r?.result.kind !== "success") throw new BridgeError("failed", `DSH did not switch the permission preset to ${sel.permission}`);
+        // 0.3.0 says why (a veto's reason) in the result's text.
+        if (r?.result.kind !== "success") throw new BridgeError("failed", `DSH did not switch the permission preset to ${sel.permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
       }
     }
   }

@@ -26,16 +26,18 @@ import (
 // fakeBridge speaks the Aide bridge plugin's protocol (apps/dsh-bridge)
 // for a DSH home, as the plugin in DSH Desktop would.
 type fakeBridge struct {
-	mu       sync.Mutex
-	ln       net.Listener
-	live     map[string]bool
-	status   map[string]string // DSH's word for a live Agent ("running", "idle"); "" as an older DSH says
-	prompts  []map[string]any
-	cancels  []string
-	hang     bool   // never answers a prompt; set under mu
-	refuse   string // answers a prompt with this error code; set under mu
-	protocol int
-	features []string // as the plugin's hello lists them; nil: an older plugin
+	mu        sync.Mutex
+	ln        net.Listener
+	live      map[string]bool
+	status    map[string]string // DSH's word for a live Agent ("running", "idle"); "" as an older DSH says
+	prompts   []map[string]any
+	cancels   []string
+	hang      bool   // never answers a prompt; set under mu
+	refuse    string // answers a prompt with this error code; set under mu
+	protocol  int
+	features  []string // as the plugin's hello lists them; nil: an older plugin
+	attached  []map[string]any
+	attachErr map[string]string // session → the code attach answers it with
 }
 
 func startFakeBridge(t *testing.T, home string) *fakeBridge {
@@ -118,6 +120,14 @@ func (f *fakeBridge) serve(c net.Conn) {
 				f.prompts = append(f.prompts, req.Params)
 				reply(map[string]any{"result": map[string]any{"accepted": true}})
 			}
+		case "attach":
+			id, _ := req.Params["sessionId"].(string)
+			if code := f.attachErr[id]; code != "" {
+				reply(map[string]any{"error": map[string]string{"code": code, "message": code}})
+				break
+			}
+			f.attached = append(f.attached, req.Params)
+			reply(map[string]any{"result": map[string]any{"workspaceId": "w_" + id, "path": "/work", "title": "", "created": true, "added": true}})
 		case "cancel":
 			id, _ := req.Params["sessionId"].(string)
 			ok := f.live[id]

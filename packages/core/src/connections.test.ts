@@ -86,6 +86,11 @@ describe("connections", () => {
       ["deepseek-bridge", "ok", "已安装 · 0.3.0"],
     ]);
     expect(st({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.2.9" })[1][2]).toBe("版本过旧（0.2.9，最新 0.3.0）");
+    // 0.4.0 (工单 #279, for DSH 0.3.0) is newer than 0.3.0, not older; the minor counts as a number.
+    const v040 = (version: string) => machineConnections(machine([{ name: "deepseek", available: true, dshBridge: { latestVersion: "0.4.0", state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version } }]), now).rows[1];
+    expect([v040("0.4.0").state, v040("0.4.0").text]).toEqual(["ok", "已安装 · 0.4.0"]);
+    expect(v040("0.3.0").text).toBe("版本过旧（0.3.0，最新 0.4.0）");
+    expect(v040("0.10.0").text).toBe("已安装 · 0.10.0");
     // Without its plugin, DSH works only in part, and the gap is said.
     const r = dsh({ state: DSHBridgeState.DSH_BRIDGE_STATE_NOT_INSTALLED });
     expect(r[0].state).toBe("partial");

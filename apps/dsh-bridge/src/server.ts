@@ -10,11 +10,13 @@
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
 // model?: {provider, model, effort?}, permission?}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
-// error?}. hello lists the features beyond the first version ("options",
-// "selections"; "from": a prompt may name the agent it is from and its
-// message id, which the session's model reads before the text; "outbox":
-// the session's sends through Aide, which aided takes with outbox and
-// answers with outboxDone), so aided knows what an older bridge lacks. A
+// error?}; attach {sessionId, title?}. hello lists the features beyond the
+// first version ("options", "selections"; "from": a prompt may name the
+// agent it is from and its message id, which the session's model reads
+// before the text; "outbox": the session's sends through Aide, which aided
+// takes with outbox and answers with outboxDone; "attach": a session Aide
+// started goes in DSH Desktop's sidebar, 工单 #279), so aided knows what an
+// older bridge lacks. A
 // prompt waits at most promptTimeoutMs for DSH to accept it and then fails
 // as "timeout": the caller is never left with a message that silently
 // hangs.
@@ -31,6 +33,7 @@ const MAX_LINE = 256 * 1024;
 const MAX_TEXT = 100 * 1024;
 const MAX_ID = 200;
 const MAX_OUTBOX_WAIT = 25_000;
+const MAX_TITLE = 100;
 
 export interface Options {
   /** Where bridge.json (and on Unix the socket) go. */
@@ -173,7 +176,11 @@ export class BridgeServer {
   private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
-        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox"] };
+        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach"] };
+      case "attach": {
+        const title = typeof p.title === "string" ? p.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) : "";
+        return await this.host.attach(id(p.sessionId, "sessionId"), title || undefined);
+      }
       case "options":
         return await this.host.options(id(p.sessionId, "sessionId"));
       case "state":

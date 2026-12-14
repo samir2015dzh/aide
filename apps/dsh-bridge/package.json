@@ -1,6 +1,6 @@
 {
   "name": "@aide/dsh-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Aide takeover of DeepSeek Harness sessions: lets this computer's Aide queue the owner's messages into DSH sessions and interrupt them, from inside the DSH Host",
   "license": "MIT",
   "type": "module",
@@ -16,7 +16,7 @@
     "README.md"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "dsh": {
     "bundle": {

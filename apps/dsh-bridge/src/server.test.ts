@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BridgeError, DshHost, type Host, type Selections, type SessionOptions } from "./host.ts";
+import { type Attached, BridgeError, DshHost, type Host, type Selections, type SessionOptions } from "./host.ts";
 import { bridgeHome } from "./index.ts";
 import { BridgeServer, type Rendezvous } from "./server.ts";
 import { Outbox, replyTool, type Send } from "./outbox.ts";
@@ -34,6 +34,12 @@ class FakeHost implements Host {
     if (!this.live.has(id)) return false;
     this.cancelled.push(id);
     return true;
+  }
+  attached: { sessionId: string; title?: string }[] = [];
+  async attach(sessionId: string, title?: string): Promise<Attached> {
+    if (this.fail) throw this.fail;
+    this.attached.push({ sessionId, ...(title ? { title } : {}) });
+    return { workspaceId: "w1", path: "/work", title: title ?? "work", created: true, added: true };
   }
 }
 
@@ -205,7 +211,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });
@@ -260,7 +266,8 @@ test("DshHost: options from DSH's services; a prompt sets the model and permissi
         return { result: { kind: "success" } };
       },
     },
-    sessionProjections: { snapshot: () => ({ values: { modelSelection: { next: model } } }) },
+    // DSH 0.3.0's name; snapshot, its deprecated alias, must not be the one read.
+    sessionProjections: { getProjections: () => ({ values: { modelSelection: { next: model } } }), snapshot: () => assert.fail("snapshot is deprecated in DSH 0.3.0") },
   };
   const host = new DshHost({ get: (n) => services[n] });
   const opts = await host.options("s1");
@@ -280,6 +287,14 @@ test("DshHost: options from DSH's services; a prompt sets the model and permissi
   await assert.rejects(host.prompt("s1", "aide-d", "x", sig, { permission: "custom" }), (e: BridgeError) => e.code === "bad-request");
   await assert.rejects(host.prompt("s9", "aide-e", "x", sig, { permission: "ask" }), (e: BridgeError) => e.code === "not-found");
   assert.equal(log.filter((l) => l.startsWith("prompt")).length, 2, "nothing sent when a selection fails");
+
+  // DSH 0.2.2 has snapshot alone.
+  services.sessionProjections = { snapshot: () => ({ values: { modelSelection: { next: { provider: "deepseek", model: "m2" } } } }) };
+  assert.deepEqual((await host.options("s1")).current.model, { provider: "deepseek", model: "m2", effort: "" });
+
+  // DSH 0.3.0's /permission answers a veto with its reason instead of throwing.
+  services.commands = { find: () => true, execute: async () => ({ result: { kind: "error", text: "a policy keeps this session on ask" } }) };
+  await assert.rejects(host.prompt("s1", "aide-f", "x", sig, { permission: "ask" }), (e: BridgeError) => e.code === "failed" && e.message.endsWith(": a policy keeps this session on ask"));
 });
 
 test("a prompt from an agent tells the model who wrote it and how to answer; a bad sender refused", async () => {
@@ -371,6 +386,8 @@ test("the plugin registers aide_message_send where DSH has a tool registry, and 
       },
     });
     assert.deepEqual(registered, ["aide_message_send"]);
+    // Runs in the Host whichever computer the session's commands run on (DSH 0.3.0's exec hosts).
+    assert.equal(replyTool(new Outbox()).host, "independent");
     await cleanup?.();
     assert.equal(disposed, 1);
   } finally {
@@ -420,3 +437,115 @@ test("multibyte wrong token, oversized newline line, and disconnected outbox tak
   }
 });
 
+
+// DSH's workspace registry as @deepseek-ai/dsh-workspace keeps it, for what
+// attach relies on: a path is its realpath, a missing folder is refused, and
+// a session goes only in the workspace of the folder its header names.
+function fakeRegistry(headers: Map<string, { cwd?: string; origin?: string }>) {
+  const workspaces: { id: string; path: string; title: string; sessionIds: string[]; attachSession(id: string): Promise<void> }[] = [];
+  const registry = {
+    workspaces,
+    async resolveByPath(path: string) {
+      const real = realpathSync(path); // throws ENOENT as DSH's does
+      return workspaces.find((w) => w.path === real);
+    },
+    async create(path: string, title?: string) {
+      const real = realpathSync(path);
+      const w = {
+        id: `w${workspaces.length + 1}`,
+        path: real,
+        title: title ?? real.split("/").pop()!,
+        sessionIds: [] as string[],
+        async attachSession(id: string) {
+          const h = headers.get(id);
+          if (!h?.cwd || realpathSync(h.cwd) !== real) throw new Error(`session ${id} does not work in ${real}`);
+          if (!w.sessionIds.includes(id)) w.sessionIds.push(id);
+        },
+      };
+      workspaces.push(w);
+      return w;
+    },
+  };
+  return registry;
+}
+
+test("DshHost.attach: a session another DSH process wrote goes in its folder's workspace, made when there is none, and its row is announced", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hmbattach-")));
+  const wt = join(root, "wt1");
+  const proj = join(root, "proj");
+  mkdirSync(wt);
+  mkdirSync(proj);
+  const headers = new Map<string, { cwd?: string; origin?: string }>([
+    ["s_wt", { cwd: wt }],
+    ["s_proj", { cwd: proj }],
+    ["s_proj2", { cwd: proj }],
+    ["s_sub", { cwd: proj, origin: "subagent" }],
+    ["s_gone", { cwd: join(root, "removed") }],
+    ["s_live", { cwd: proj }],
+  ]);
+  const registry = fakeRegistry(headers);
+  const emitted: unknown[][] = [];
+  const listed: string[] = [];
+  const services: Record<string, unknown> = {
+    workspaceRegistry: registry,
+    sessions: { get: (id: string) => (id === "s_live" ? { header: headers.get(id) } : undefined) },
+    sessionPersistence: { stat: async (id: string) => (id === "s_live" || !headers.has(id) ? undefined : { header: { id, ...headers.get(id) } }) },
+    sessionController: {
+      prompt: async () => {},
+      list: async () => {
+        listed.push("list");
+        return { items: [...headers.keys()].map((sessionId) => ({ sessionId, updatedAt: 1 })) };
+      },
+    },
+  };
+  const host = new DshHost({ get: (n) => services[n], emit: (...a) => void emitted.push(a) });
+
+  // A worktree: its own workspace, made with the title Aide gives.
+  assert.deepEqual(await host.attach("s_wt", "demo · Aide"), { workspaceId: "w1", path: wt, title: "demo · Aide", created: true, added: true });
+  assert.deepEqual(emitted, [["api-session/added", { sessionId: "s_wt", updatedAt: 1 }]]);
+  // A project folder the owner already has as a workspace: the session joins it.
+  const existing = await registry.create(proj);
+  const a = await host.attach("s_proj", "ignored");
+  assert.deepEqual(a, { workspaceId: existing.id, path: proj, title: "proj", created: false, added: true });
+  assert.deepEqual(existing.sessionIds, ["s_proj"]);
+  // Again: nothing new, nothing announced.
+  emitted.length = 0;
+  assert.deepEqual(await host.attach("s_proj"), { ...a, added: false });
+  assert.deepEqual(emitted, []);
+  // A session live in this Host is listed already: only its workspace changes.
+  assert.equal((await host.attach("s_live")).added, true);
+  assert.deepEqual(emitted, []);
+  assert.deepEqual(existing.sessionIds, ["s_proj", "s_live"]);
+
+  // Not written yet, a subagent's, a removed folder.
+  await assert.rejects(host.attach("s_new"), (e: BridgeError) => e.code === "not-found");
+  await assert.rejects(host.attach("s_sub"), (e: BridgeError) => e.code === "bad-request");
+  await assert.rejects(host.attach("s_gone"), (e: BridgeError) => e.code === "gone");
+  assert.equal(registry.workspaces.length, 2, "no workspace for a refused session");
+
+  // A Host without an event bus or a list still attaches.
+  const quiet = new DshHost({ get: (n) => (n === "sessionController" ? { prompt: async () => {} } : services[n]) });
+  assert.equal((await quiet.attach("s_proj2")).added, true);
+  // A profile without workspaces (DSH's acp) says so.
+  await assert.rejects(new DshHost({ get: () => undefined }).attach("s_proj"), (e: BridgeError) => e.code === "unavailable");
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("attach over the wire: the title is one short line; DSH's refusal comes back with its code", async () => {
+  const host = new FakeHost();
+  const { server, r } = await started(host);
+  const c = await client(r);
+  try {
+    const res = (await c.call("attach", { sessionId: "s1", title: "  demo\n  ·\tAide " + "x".repeat(200) })).result as Attached;
+    assert.equal(res.workspaceId, "w1");
+    assert.equal(host.attached[0].title, "demo · Aide " + "x".repeat(88));
+    await c.call("attach", { sessionId: "s2", title: "   " });
+    assert.deepEqual(host.attached[1], { sessionId: "s2" });
+    assert.equal(((await c.call("attach", { sessionId: "../x" })).error as { code: string }).code, "bad-request");
+    host.fail = new BridgeError("gone", "the folder is gone");
+    assert.deepEqual((await c.call("attach", { sessionId: "s3" })).error, { code: "gone", message: "the folder is gone" });
+  } finally {
+    c.close();
+    await server.close();
+  }
+});

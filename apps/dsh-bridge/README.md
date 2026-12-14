@@ -22,8 +22,18 @@ DSH's back.
   `outboxDone`). aided decides who a send may go to (an agent, only from a
   session the owner took over) and sends it; the plugin sends nothing
   itself.
-- **What it does not do**: read or write DSH's session files, change
-  settings, start sessions, or talk to anything off this computer.
+- **Aide's sessions in DSH Desktop's sidebar** (0.4.0): the sessions Aide
+  starts in DSH (`dsh --profile acp`, another DSH process) are in no
+  workspace, and an open window does not list them. aided asks the plugin
+  (`attach`) to put each in the workspace of the folder it works in, made
+  when there is none, through DSH's own workspace registry, and the plugin
+  tells open windows of it as DSH does of a new session
+  (`api-session/added`).
+- **DSH 0.3.0** (0.4.0): `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`; checked
+  against 0.3.0-rc.2 in Aide's `docs/dsh-takeover.md` §7.
+- **What it does not do**: read or write DSH's files (sessions, workspaces:
+  only through DSH's services), change settings, start sessions, or talk
+  to anything off this computer.
 - **Install / remove**: from Aide, which hands installing it to DSH (it
   backs up the profile first, then a DSH task installs it with DSH Desktop's
   plugin manager, restarts DSH Desktop and reports with
