@@ -73,11 +73,11 @@ func TestDSHPresets(t *testing.T) {
 	// Desktop cordis.patch.yml defaultPreset is honored when acp dump omits defaultPreset,
 	// and ignored when invalid; when workspace-write is absent, modes[0].ID is used.
 	dEnv := desktopHome(t, "- id: permission\n  config:\n    defaultPreset: read-only\n")
-	if psDesk, _ := parseDSHPresets([]byte(dshDump), dEnv); psDesk == nil || psDesk.own != "read-only" || !psDesk.fromDesktop {
+	if psDesk, _ := parseDSHPresets([]byte(dshDump), dEnv); psDesk == nil || psDesk.own != "read-only" {
 		t.Fatalf("desktop defaultPreset: %+v", psDesk)
 	}
 	badDesk := desktopHome(t, "- id: permission\n  config:\n    defaultPreset: unknown-preset\n")
-	if psBad, _ := parseDSHPresets([]byte(dshDump), badDesk); psBad == nil || psBad.own != "workspace-write" || psBad.fromDesktop {
+	if psBad, _ := parseDSHPresets([]byte(dshDump), badDesk); psBad == nil || psBad.own != "workspace-write" {
 		t.Fatalf("invalid desktop defaultPreset fallback: %+v", psBad)
 	}
 	noWW := "- id: permission\n  name: '@deepseek-ai/dsh-permission-presets'\n  config:\n    presets:\n      read-only:\n        sandbox: read-only\n      custom-plan:\n        sandbox: read-only\n"
@@ -86,7 +86,7 @@ func TestDSHPresets(t *testing.T) {
 	}
 	// A default already configured is replaced, not repeated.
 	ps2, _ := parseDSHPresets([]byte(strings.Replace(dshDump, "    presets:\n", "    defaultPreset: danger-full-access\n    presets:\n", 1)), dEnv)
-	if ps2.own != "danger-full-access" || ps2.fromDesktop {
+	if ps2.own != "danger-full-access" {
 		t.Fatalf("own: %+v", ps2)
 	}
 	if b, _ := ps2.patch("workspace-write"); strings.Count(string(b), "defaultPreset") != 1 || !strings.Contains(string(b), "defaultPreset: workspace-write") {

@@ -89,7 +89,10 @@ Note the two kinds of failure: `session get` itself succeeds (`ok: true`) but th
 | `project_id` | string | |
 | `agent` | string | Coding agent, such as `claude` |
 | `agent_session_id` | string | The coding agent's own session ID (for example Claude Code's session id), which can be used on the machine to resume that session; `""` before it has started |
-| `mode` | string | The mode it runs in: the one it started with or was changed to; for Claude Code in one of its own modes, the one Claude Code says it runs in (for example `auto`); `""` when none was chosen (the agent's own default) |
+| `mode` | string | The mode it runs in: the one it started with or was changed to; for Claude Code in one of its own modes, the one Claude Code says it runs in (for example `auto`). An ACP agent's session with none chosen (for it, its project or by the machine's default) starts with the agent's own default, `default_mode` in `agent list`, and says it here (工单 #280); `""` when none was chosen otherwise (the agent's own default) |
+| `model` | string | The model it runs on: the one the agent said it started with, else the one Aide passed it (`session start --model`, else the owner's default for the agent on that machine); `""` until known |
+| `effort` | string | The reasoning effort it runs with: the one Aide passed it (`--effort`, else the owner's default), else the agent's own as it said it; `""` when the agent's own, which it does not say |
+| `requested` | object | What `session start` asked for (工单 #280): `model`, `effort`, `mode`, each `""` when not named; `model`, `effort` and `mode` above are what it runs with |
 | `workspace` | string | `worktree` or `in_place` |
 | `branch` | string | Branch of a worktree session; `""` for an in-place session |
 | `repo` | string | The GitHub repository (`owner/repo`) a session started with `session start --repo` works in; `""` for a project's session |

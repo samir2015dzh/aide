@@ -8,12 +8,12 @@ import (
 	"github.com/samir2015dzh/aide/internal/provider"
 )
 
-// modal is the fake agent offering a session mode.
+// modal is the fake agent offering a session mode, its own default.
 type modal struct{ *recorder }
 
 func (m modal) Discover(ctx context.Context) provider.Info {
 	i := m.recorder.Discover(ctx)
-	i.Modes = []provider.Mode{{ID: "plan", Name: "Plan"}}
+	i.Modes, i.Own.Mode = []provider.Mode{{ID: "plan", Name: "Plan"}}, "plan"
 	return i
 }
 

@@ -2450,7 +2450,9 @@ type Session struct {
 	WorkspaceKept bool `protobuf:"varint,28,opt,name=workspace_kept,json=workspaceKept,proto3" json:"workspace_kept,omitempty"`
 	// The mode it runs with (an ACP agent's permission or approval preset):
 	// the one it started with, or changed to (SetSessionMode, 工单 #170); ""
-	// when none was chosen (the agent's own default).
+	// when none was chosen (the agent's own default). An ACP agent's session
+	// with none chosen starts with, and says, the agent's own default as the
+	// machine lists it (AgentStatus.own, 工单 #280).
 	Mode string `protobuf:"bytes,29,opt,name=mode,proto3" json:"mode,omitempty"`
 	// Lineage when branched from an earlier session (工单 #206): fork_native is
 	// true only when the provider inherited the trajectory natively.
@@ -2495,9 +2497,16 @@ type Session struct {
 	// Where its last turn's receipt went, and whether the post office took
 	// it (工单 #277): unset when the turn had no agent to write to (the
 	// owner's own session).
-	Receipt       *ReceiptDelivery `protobuf:"bytes,50,opt,name=receipt,proto3" json:"receipt,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Receipt *ReceiptDelivery `protobuf:"bytes,50,opt,name=receipt,proto3" json:"receipt,omitempty"`
+	// What the client that started it asked for (StartSessionRequest.model,
+	// effort and mode, 工单 #280): "" for one it named none of. model,
+	// effort and mode above are what it runs with: the machine's defaults or
+	// the agent's own where none was named.
+	RequestedModel  string `protobuf:"bytes,51,opt,name=requested_model,json=requestedModel,proto3" json:"requested_model,omitempty"`
+	RequestedEffort string `protobuf:"bytes,52,opt,name=requested_effort,json=requestedEffort,proto3" json:"requested_effort,omitempty"`
+	RequestedMode   string `protobuf:"bytes,53,opt,name=requested_mode,json=requestedMode,proto3" json:"requested_mode,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -2836,6 +2845,27 @@ func (x *Session) GetReceipt() *ReceiptDelivery {
 		return x.Receipt
 	}
 	return nil
+}
+
+func (x *Session) GetRequestedModel() string {
+	if x != nil {
+		return x.RequestedModel
+	}
+	return ""
+}
+
+func (x *Session) GetRequestedEffort() string {
+	if x != nil {
+		return x.RequestedEffort
+	}
+	return ""
+}
+
+func (x *Session) GetRequestedMode() string {
+	if x != nil {
+		return x.RequestedMode
+	}
+	return ""
 }
 
 // TurnUnfinished is why a turn that ended is not the end of the work (工单
@@ -10431,7 +10461,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"resolution\x12\x0e\n" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x121\n" +
 	"\aanswers\x18\x04 \x03(\v2\x17.aide.session.v1.AnswerR\aanswers\x12,\n" +
-	"\x12client_message_ids\x18\x05 \x03(\tR\x10clientMessageIds\"\x96\x0f\n" +
+	"\x12client_message_ids\x18\x05 \x03(\tR\x10clientMessageIds\"\x91\x10\n" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
@@ -10488,7 +10518,10 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\n" +
 	"unfinished\x181 \x01(\v2\x1f.aide.session.v1.TurnUnfinishedR\n" +
 	"unfinished\x12:\n" +
-	"\areceipt\x182 \x01(\v2 .aide.session.v1.ReceiptDeliveryR\areceiptJ\x04\b\x05\x10\x06R\x06preset\"\x8d\x01\n" +
+	"\areceipt\x182 \x01(\v2 .aide.session.v1.ReceiptDeliveryR\areceipt\x12'\n" +
+	"\x0frequested_model\x183 \x01(\tR\x0erequestedModel\x12)\n" +
+	"\x10requested_effort\x184 \x01(\tR\x0frequestedEffort\x12%\n" +
+	"\x0erequested_mode\x185 \x01(\tR\rrequestedModeJ\x04\b\x05\x10\x06R\x06preset\"\x8d\x01\n" +
 	"\x0eTurnUnfinished\x12\x12\n" +
 	"\x04turn\x18\x01 \x01(\rR\x04turn\x12;\n" +
 	"\areasons\x18\x02 \x03(\v2!.aide.session.v1.UnfinishedReasonR\areasons\x12*\n" +

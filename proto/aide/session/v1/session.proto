@@ -663,7 +663,9 @@ message Session {
   bool workspace_kept = 28;
   // The mode it runs with (an ACP agent's permission or approval preset):
   // the one it started with, or changed to (SetSessionMode, 工单 #170); ""
-  // when none was chosen (the agent's own default).
+  // when none was chosen (the agent's own default). An ACP agent's session
+  // with none chosen starts with, and says, the agent's own default as the
+  // machine lists it (AgentStatus.own, 工单 #280).
   string mode = 29;
   // Lineage when branched from an earlier session (工单 #206): fork_native is
   // true only when the provider inherited the trajectory natively.
@@ -709,6 +711,13 @@ message Session {
   // it (工单 #277): unset when the turn had no agent to write to (the
   // owner's own session).
   ReceiptDelivery receipt = 50;
+  // What the client that started it asked for (StartSessionRequest.model,
+  // effort and mode, 工单 #280): "" for one it named none of. model,
+  // effort and mode above are what it runs with: the machine's defaults or
+  // the agent's own where none was named.
+  string requested_model = 51;
+  string requested_effort = 52;
+  string requested_mode = 53;
 }
 
 // TurnUnfinished is why a turn that ended is not the end of the work (工单

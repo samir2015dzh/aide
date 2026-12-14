@@ -292,6 +292,9 @@ type sessionJSON struct {
 	Agent        string        `json:"agent"`
 	AgentSession string        `json:"agent_session_id"`
 	Mode         string        `json:"mode"`
+	Model        string        `json:"model"`
+	Effort       string        `json:"effort"`
+	Requested    requestedJSON `json:"requested"`
 	Workspace    string        `json:"workspace"`
 	Branch       string        `json:"branch"`
 	Repo         string        `json:"repo"`
@@ -335,6 +338,15 @@ type sessionJSON struct {
 	ExpectPullRequest bool            `json:"expect_pull_request,omitempty"`
 	Unfinished        *unfinishedJSON `json:"unfinished,omitempty"`
 	Receipt           *receiptJSON    `json:"receipt,omitempty"`
+}
+
+// requestedJSON is the model, effort and mode the client that started a
+// session asked for, "" for one it named none of; the session's model,
+// effort and mode are what it runs with (工单 #280).
+type requestedJSON struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
+	Mode   string `json:"mode"`
 }
 
 // unfinishedJSON is why a turn that ended is not the end of its session's
@@ -420,7 +432,8 @@ func sessionView(s *sessionv1.Session, machine string) *sessionJSON {
 		last = p.GetLastMessageExcerpt()
 	}
 	v := &sessionJSON{SessionID: s.SessionId, Title: s.Title, Project: machine + "/" + s.ProjectId, Machine: machine, MachineID: s.MachineId, ProjectID: s.ProjectId,
-		Agent: s.Agent, AgentSession: s.ProviderSessionRef, Mode: s.Mode, Workspace: workspaceName(s.Workspace), Branch: s.Branch, Repo: s.Repo, RepoBranch: s.RepoBranch, Status: statusName(s.Status),
+		Agent: s.Agent, AgentSession: s.ProviderSessionRef, Mode: s.Mode, Model: s.Model, Effort: s.Effort,
+		Requested: requestedJSON{s.RequestedModel, s.RequestedEffort, s.RequestedMode}, Workspace: workspaceName(s.Workspace), Branch: s.Branch, Repo: s.Repo, RepoBranch: s.RepoBranch, Status: statusName(s.Status),
 		Turns: p.GetTurnCount(), CurrentTool: p.GetCurrentTool(), LastMessage: last, Result: s.Result,
 		Question: questionView(p.GetPendingQuestion()), LastFailure: failureView(p.GetLastFailure()), DiffStat: diffStatView(p.GetDiffStat()),
 		Usage: usageView(p.GetUsage()), LastEventSeq: p.GetLastEventSeq(), CreatedBy: s.CreatedBy, CreatedAt: tsJSON(s.CreatedAt), UpdatedAt: tsJSON(s.UpdatedAt),
