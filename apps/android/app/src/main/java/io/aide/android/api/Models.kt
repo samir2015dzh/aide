@@ -130,7 +130,7 @@ data class AgentStatus(
     val signedInAs: String = "",
 )
 
-/** machine.v1.QuotaWarmup (工单 #222): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and what it sent. */
+/** machine.v1.QuotaWarmup (工单 #222, #278): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and why, and what it sent. */
 @Serializable
 data class QuotaWarmup(
     val enabled: Boolean = false,
@@ -140,6 +140,10 @@ data class QuotaWarmup(
     val detail: String = "",
     val nextResetAt: String = "",
     val records: List<QuotaWarmupRecord> = emptyList(),
+    /** Why it waits for a reading (工单 #278): "no_reading", "refresh_failed", "not_reread", "signed_out", … */
+    val reason: String = "",
+    /** When it reads again, while it waits. */
+    val rereadAt: String = "",
 )
 
 @Serializable

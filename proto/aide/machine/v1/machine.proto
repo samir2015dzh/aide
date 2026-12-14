@@ -474,8 +474,9 @@ message QuotaWarmup {
   bool on_reset = 2;
   repeated string daily_times = 3;
   // How it stands: "watching" (a reading with a reset time to wait for);
-  // "waiting_reading" (no fresh reading says when a window resets: it sends
-  // nothing until one does); "stopped" (it failed too many times in a row
+  // "waiting_reading" (no fresh reading says when a window resets: no reset
+  // is warmed for until one does, its daily times still are; reason says
+  // why); "stopped" (it failed too many times in a row
   // and sends nothing until it is turned off and on again; detail says
   // why); "" while off.
   string state = 4;
@@ -485,6 +486,22 @@ message QuotaWarmup {
   // What it sent, newest first (at most 20): each a turn of the agent's
   // own, counted in its usage like any other.
   repeated QuotaWarmupRecord records = 7;
+  // Why it waits for a reading (state "waiting_reading", 工单 #278), for the
+  // apps to say in words; detail is then what the reading or the agent's
+  // check said, as it was: "no_reading" (none here yet), "read_failed" (none
+  // could be read), "refresh_failed" (the last refresh of the one it has
+  // failed), "not_reread" (the one it has was kept from before aided started
+  // and not read again since), "no_resets" (it does not say when its windows
+  // reset), "rereading" (it asks for one again now), "agent_missing" (the
+  // agent is not found here), "signed_out" (it is not signed in),
+  // "signin_unknown" (whether it is signed in cannot be told, so it is not
+  // asked), "no_usage" (it has no plan usage to read: an older version, an
+  // API key), "not_asked" (its check did not ask it). Its daily times go
+  // all the same, by the last reading's groups of models.
+  string reason = 8;
+  // When it asks for the reading again, while it waits (Codex's and
+  // Antigravity's, which come only from their checks).
+  google.protobuf.Timestamp reread_at = 9;
 }
 
 // QuotaWarmupRecord is one warm-up turn (工单 #222).

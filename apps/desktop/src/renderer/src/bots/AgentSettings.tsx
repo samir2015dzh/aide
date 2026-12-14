@@ -298,7 +298,8 @@ function ClientNameControl({ m, agent, name }: { m: Machine; agent: string; name
  * Its automatic quota warm-up (工单 #222): on, the machine starts each usage window the moment it may start — when its
  * 5-hour or weekly window resets (as its usage reading says), and/or at daily times — with one "hi" on its cheapest
  * model. Here: whether it is on and when it warms, how it stands (waiting for a reading, the next reset it waits for,
- * stopped and why), and what it sent, with what it cost.
+ * stopped and why), and what it sent, with what it cost. Waiting for a reading, it says why in words, that its daily
+ * times still go and when it reads again, with what the reading or the agent said folded under it (工单 #278).
  */
 function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
   const { t } = useTranslation("common");
@@ -339,7 +340,13 @@ function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
     : w.state === "stopped"
       ? t("quotaWarmup.stopped", { detail: w.detail })
       : w.state === "waiting_reading"
-        ? t("quotaWarmup.waitingReading", { detail: w.detail })
+        ? [
+            t("quotaWarmup.waitingReading", { why: t(`quotaWarmup.reason.${w.reason || "other"}`, { defaultValue: t("quotaWarmup.reason.other") }) }),
+            w.dailyTimes.length > 0 ? t("quotaWarmup.dailyGoes") : "",
+            w.rereadAt ? t("quotaWarmup.rereadAt", { at: when(w.rereadAt) }) : "",
+          ]
+            .filter(Boolean)
+            .join(t("quotaWarmup.sep"))
         : w.state === "running"
           ? t("quotaWarmup.running")
           : w.nextResetAt
@@ -382,6 +389,12 @@ function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
               <span className={`qw-state ${w.state}`} role="status">
                 {state}
               </span>
+              {w.state === "waiting_reading" && w.detail && (
+                <details className="qw-raw">
+                  <summary>{t("quotaWarmup.raw")}</summary>
+                  <pre className="kickoff-pre">{w.detail}</pre>
+                </details>
+              )}
             </>
           )}
           {error && (

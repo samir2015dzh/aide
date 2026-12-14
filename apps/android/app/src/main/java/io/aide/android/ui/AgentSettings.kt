@@ -353,10 +353,30 @@ internal fun dailyTimesOf(text: String): List<String> = text.split(Regex("[,，\
 internal fun quotaWarmupState(w: io.aide.android.api.QuotaWarmup): String = when {
     !w.enabled -> ""
     w.state == "stopped" -> t("Stopped: ${w.detail} (turn it off and on again to start afresh)", "已停：${w.detail}（关掉再打开可重新开始）")
-    w.state == "waiting_reading" -> t("Waiting for a usage reading: ${w.detail}", "等读数：${w.detail}")
+    w.state == "waiting_reading" -> listOfNotNull(
+        t("Waiting for a usage reading: ${quotaWarmupReason(w.reason).first}", "等读数：${quotaWarmupReason(w.reason).second}"),
+        if (w.dailyTimes.isNotEmpty()) t("its daily times still go", "每日定时照常发") else null,
+        instantOrNull(w.rereadAt)?.let { t("reads again at ${whenFormat.format(it)}", "${whenFormat.format(it)} 再读一次") },
+    ).joinToString(t("; ", "；"))
     w.state == "running" -> t("Warming up now…", "正在预热…")
     else -> instantOrNull(w.nextResetAt)?.let { t("Waiting for its next reset: ${whenFormat.format(it)}", "等下一个刷新点：${whenFormat.format(it)}") }
         ?: t("Watching its usage", "在盯用量读数")
+}
+
+/** Why a warm-up waits for a usage reading, in words (工单 #278; the desktop's quotaWarmup.reason): English, Chinese. */
+private fun quotaWarmupReason(reason: String): Pair<String, String> = when (reason) {
+    "no_reading" -> "no usage reading of it here yet" to "这台机器上还没有它的用量读数"
+    "read_failed" -> "its usage could not be read" to "它的用量读不到"
+    "refresh_failed" -> "its last usage refresh failed" to "上次刷新用量失败"
+    "not_reread" -> "the reading at hand is from before aided restarted, not read again since" to "手头的读数是 aided 重启前留下的，重启后还没重新读到"
+    "no_resets" -> "its usage reading does not say when its windows reset (they may not have started)" to "用量读数没说窗口何时刷新（窗口可能还没开始）"
+    "rereading" -> "reading its usage again…" to "正在重新读取它的用量…"
+    "agent_missing" -> "it is not found on this machine" to "这台机器上找不到它"
+    "signed_out" -> "it is not signed in, so its usage can't be read" to "它没登录，读不到用量"
+    "signin_unknown" -> "whether it is signed in can't be told, so its usage isn't asked (one turn of it tells)" to "看不出它是否已登录，用量没法问（用它跑一轮即可确认）"
+    "no_usage" -> "it gives no usage reading (an older version, or an API key)" to "它不提供用量读数（版本较旧，或用的是 API key）"
+    "not_asked" -> "this check did not ask its usage" to "这次检查没问到它的用量"
+    else -> "no new usage reading yet" to "还没有新的用量读数"
 }
 
 /**
@@ -373,6 +393,7 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
     var note by remember(machineId, a.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var times by remember(machineId, a.name, w.dailyTimes) { mutableStateOf(w.dailyTimes.joinToString(", ")) }
     var all by remember(machineId, a.name) { mutableStateOf(false) }
+    var raw by remember(machineId, a.name) { mutableStateOf(false) }
     fun save(enabled: Boolean = w.enabled, onReset: Boolean = w.onReset, daily: List<String> = w.dailyTimes, said: String) {
         // Turned on with nothing chosen yet: at each reset.
         val reset = onReset || (enabled && !w.enabled && !w.onReset && daily.isEmpty())
@@ -412,6 +433,13 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
             Hairline(Modifier.padding(start = 16.dp))
             Text(quotaWarmupState(w), style = MaterialTheme.typography.bodySmall, color = if (w.state == "stopped") Warning else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            // What the reading or the agent said, as it was, folded under the words (工单 #278).
+            if (w.state == "waiting_reading" && w.detail.isNotEmpty()) {
+                Text((if (raw) "▾ " else "▸ ") + t("As it was said", "原始信息"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.pressable { raw = !raw }.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp))
+                if (raw) Text(w.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+            }
         }
     }
     note?.let { (ok, text) ->

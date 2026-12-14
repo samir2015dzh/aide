@@ -233,6 +233,7 @@
 .qw-times{height:26px;min-width:160px;padding:0 8px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-input);color:var(--l1);font:inherit;font-size:12px}
 .qw-state{color:var(--l2)}
 .qw-state.stopped{color:var(--orange-t)}
+.qw-raw>summary{cursor:pointer;font-size:12px;color:var(--l2);user-select:none}
 .qw-rec{color:var(--l2);overflow-wrap:anywhere}
 .qw-rec.err{color:var(--orange-t)}
 

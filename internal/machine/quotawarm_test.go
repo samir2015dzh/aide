@@ -390,3 +390,159 @@ func TestQuotaWarmTurn(t *testing.T) {
 		t.Fatal("a warm-up allowed a tool")
 	}
 }
+
+// 工单 #278: a reading whose refresh failed (here: one kept from before
+// aided started) holds back no daily time. It goes by the last reading's
+// groups of models, and a group whose window its own warm-up started is
+// held back while that window may run; resets still wait for a fresh one.
+func TestQuotaWarmupDailyWithoutAFreshReading(t *testing.T) {
+	w := newWarmHarness(t)
+	w.set("claude", true, true, "09:00", "11:00")
+	w.reading("claude", true, win("five_hour", "", w.now.Add(-3*time.Hour)))
+	w.tick(time.Date(2026, 12, 1, 8, 50, 0, 0, time.UTC))
+	s := w.status("claude")
+	if s.State != "waiting_reading" || s.Reason != "not_reread" || w.count() != 0 {
+		t.Fatalf("a stale reading's old reset was acted on, or not said: %+v, %d sent", s, w.count())
+	}
+	w.tick(time.Date(2026, 12, 1, 9, 0, 30, 0, time.UTC))
+	if w.count() != 1 || w.status("claude").Records[0].Trigger != "daily" {
+		t.Fatalf("a stale reading held back the daily time: %d, %+v", w.count(), w.status("claude").Records)
+	}
+	// 11:00: the window its 09:00 warm-up started runs till 14:00.
+	w.tick(time.Date(2026, 12, 1, 11, 1, 0, 0, time.UTC))
+	if w.count() != 1 {
+		t.Fatalf("warmed a window its own warm-up started: %d", w.count())
+	}
+	// The next day, still stale: 09:00 goes again (that window is over).
+	w.tick(time.Date(2026, 12, 2, 9, 1, 0, 0, time.UTC))
+	if w.count() != 2 {
+		t.Fatalf("the next day's time: %d", w.count())
+	}
+	// The status still says it waits for a reading, and why.
+	if s := w.status("claude"); s.State != "waiting_reading" || s.Reason != "not_reread" {
+		t.Fatalf("after a daily warm-up: %+v", s)
+	}
+	// One whose last refresh failed says what failed, as it was.
+	w.n.mu.Lock()
+	w.n.usage.Detail = "claude -p /usage: timed out"
+	w.n.mu.Unlock()
+	w.tick(time.Date(2026, 12, 2, 9, 30, 0, 0, time.UTC))
+	if s := w.status("claude"); s.Reason != "refresh_failed" || s.Detail != "claude -p /usage: timed out" {
+		t.Fatalf("its failure not passed on: %+v", s)
+	}
+}
+
+// With no reading at all, a daily time sends one warm-up, the agent's
+// cheapest model; by the groups of models of a stale reading, one each.
+func TestQuotaWarmupDailyByTheLastGroups(t *testing.T) {
+	w := newWarmHarness(t)
+	w.n.mu.Lock()
+	w.n.infos["antigravity"] = provider.Info{Models: []provider.Model{
+		{ID: "gemini-3.5-flash", InputCostPerMillion: 0.3},
+		{ID: "claude-haiku-5-5", InputCostPerMillion: 1},
+	}}
+	w.n.mu.Unlock()
+	w.set("antigravity", true, false, "09:00")
+	w.tick(time.Date(2026, 12, 1, 9, 0, 30, 0, time.UTC))
+	if w.count() != 1 {
+		t.Fatalf("no reading: %+v", w.calls)
+	}
+	if s := w.status("antigravity"); s.State != "waiting_reading" || s.Reason != "no_reading" {
+		t.Fatalf("no reading, not said: %+v", s)
+	}
+	w.reading("antigravity", true, win("five_hour", "Gemini Models", time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)),
+		win("five_hour", "Claude and GPT models", time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)))
+	w.tick(time.Date(2026, 12, 2, 9, 0, 30, 0, time.UTC))
+	got := []string{w.calls[1].model, w.calls[2].model}
+	slices.Sort(got)
+	if w.count() != 3 || !slices.Equal(got, []string{"claude-haiku-5-5", "gemini-3.5-flash"}) {
+		t.Fatalf("one per group of the last reading: %+v", w.calls)
+	}
+}
+
+// rereadAgent is a coding agent whose check says what info says, counting
+// the checks that asked its plan usage.
+type rereadAgent struct {
+	name  string
+	mu    sync.Mutex
+	info  provider.Info
+	asked int
+}
+
+func (a *rereadAgent) Name() string { return a.name }
+func (a *rereadAgent) Discover(ctx context.Context) provider.Info {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !provider.AsksUsage(ctx) || !provider.IsOnPurpose(ctx) {
+		return provider.Info{Name: a.name, Available: true, LoggedIn: true}
+	}
+	a.asked++
+	return a.info
+}
+func (a *rereadAgent) Start(context.Context, provider.StartSpec) (provider.Session, error) {
+	return nil, errors.New("no sessions here")
+}
+func (a *rereadAgent) set(i provider.Info) {
+	a.mu.Lock()
+	a.info = i
+	a.mu.Unlock()
+}
+func (a *rereadAgent) count() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked
+}
+
+// 工单 #278: Antigravity's reading comes only from its checks; while the
+// warm-up waits for one, it asks one again itself, no more often than its
+// wait (longer after each that brought none), and says why none came.
+func TestQuotaWarmupRereadsAReadingItWaitsFor(t *testing.T) {
+	agy := &rereadAgent{name: "antigravity"}
+	w := &warmHarness{harness: newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"antigravity": agy}),
+		now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	w.n.qw.now = func() time.Time { return w.now }
+	w.n.qw.loc = func() *time.Location { return time.UTC }
+	w.n.qw.sync = true
+	w.n.qw.run = func(context.Context, string, string, string) quotaWarmResult { return quotaWarmResult{} }
+	w.n.mu.Lock()
+	w.n.usageSrc = &fakeUsage{} // this machine reads plan usage
+	w.n.mu.Unlock()
+	w.set("antigravity", true, true)
+	t0 := w.now
+	w.reading("antigravity", true, win("five_hour", "Gemini Models", t0.Add(-time.Hour)))
+
+	// Its check fails to answer /usage: the failure shows, as it was said.
+	agy.set(provider.Info{Name: "antigravity", Available: true, LoggedIn: true,
+		PlanUsage: &provider.PlanUsage{At: t0, Unavailable: provider.UsageFailed, Detail: "antigravity /usage: not started"}})
+	w.tick(t0)
+	w.tick(t0)
+	s := w.status("antigravity")
+	if agy.count() != 1 || s.Reason != "refresh_failed" || s.Detail != "antigravity /usage: not started" || !s.RereadAt.AsTime().Equal(t0.Add(30*time.Minute)) {
+		t.Fatalf("after a failed reread (%d asked): %+v", agy.count(), s)
+	}
+	// Within its wait (doubled after a miss): not asked again.
+	w.tick(t0.Add(20 * time.Minute))
+	if agy.count() != 1 {
+		t.Fatalf("asked again within its wait: %d", agy.count())
+	}
+	// Not signed in: no reading, and that is said.
+	agy.set(provider.Info{Name: "antigravity", Available: true})
+	w.tick(t0.Add(31 * time.Minute))
+	w.tick(t0.Add(31 * time.Minute))
+	if s := w.status("antigravity"); agy.count() != 2 || s.Reason != "signed_out" {
+		t.Fatalf("signed out (%d asked): %+v", agy.count(), s)
+	}
+	// Signed in again: the next reread brings a reading and it watches.
+	next := t0.Add(3 * time.Hour)
+	agy.set(provider.Info{Name: "antigravity", Available: true, LoggedIn: true,
+		PlanUsage: &provider.PlanUsage{At: t0, Windows: []provider.UsageWindow{{Key: "five_hour", Label: "Gemini Models", Utilization: 1, ResetsAt: next}}}})
+	w.tick(t0.Add(32 * time.Minute))
+	if agy.count() != 2 {
+		t.Fatal("asked again before its wait (an hour after two misses) was over")
+	}
+	w.tick(t0.Add(31*time.Minute + time.Hour))
+	w.tick(t0.Add(31*time.Minute + time.Hour))
+	if s := w.status("antigravity"); agy.count() != 3 || s.State != "watching" || !s.NextResetAt.AsTime().Equal(next) {
+		t.Fatalf("after a reread that read it (%d asked): %+v", agy.count(), s)
+	}
+}

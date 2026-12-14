@@ -113,10 +113,11 @@ class QuotaWarmupTest {
         rule.waitUntil(5_000) { count("已开启自动预热") > 0 }
         assertEquals(mapOf("machineId" to "m1", "agent" to "claude", "enabled" to "true", "onReset" to "true"), sent().last())
         // The machine says how it stands: no reading to go on yet.
-        world.value = world(QuotaWarmup(enabled = true, onReset = true, state = "waiting_reading", detail = "no usage reading of it here yet"))
+        world.value = world(QuotaWarmup(enabled = true, onReset = true, state = "waiting_reading", reason = "no_reading"))
         rule.waitForIdle()
         scrollTo("每天这些时刻")
-        rule.onNodeWithText("等读数：no usage reading of it here yet").assertExists()
+        rule.onNodeWithText("等读数：这台机器上还没有它的用量读数").assertExists()
+        assertEquals("nothing to fold with no detail", 0, count("▸ 原始信息"))
         // Its daily times, saved sorted, each once.
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("13:00, 07:30, 13:00")
         rule.waitForIdle()
@@ -140,10 +141,26 @@ class QuotaWarmupTest {
         assertEquals(1, rule.onAllNodes(hasText("失败：Not logged in", substring = true)).fetchSemanticsNodes().size)
     }
 
+    // 工单 #278: waiting for a reading says why in words, that its daily times still go and when it reads again; what
+    // the agent said, as it was, is folded under it.
+    @Test fun waitingSaysWhyInWordsWithTheRawFolded() {
+        world.value = world(QuotaWarmup(enabled = true, onReset = true, dailyTimes = listOf("09:00"), state = "waiting_reading",
+            reason = "refresh_failed", detail = "antigravity /usage: not started", rereadAt = "2026-12-14T06:30:00Z"))
+        show { BotSettingsPage(model, "m:m1/claude", edit = {}) {} }
+        scrollTo("▸ 原始信息")
+        assertEquals(1, rule.onAllNodes(hasText("等读数：上次刷新用量失败；每日定时照常发；", substring = true).and(hasText("再读一次", substring = true))).fetchSemanticsNodes().size)
+        assertEquals("the raw words stay folded", 0, count("antigravity /usage: not started"))
+        rule.onNodeWithText("▸ 原始信息").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("antigravity /usage: not started").assertExists()
+    }
+
     @Test fun timesAndStatesInWords() {
         assertEquals(listOf("07:30", "13:00"), dailyTimesOf("13:00，07:30  13:00"))
         assertTrue(quotaWarmupState(QuotaWarmup()).isEmpty())
         assertEquals("正在预热…", quotaWarmupState(QuotaWarmup(enabled = true, state = "running")))
+        assertEquals("等读数：手头的读数是 aided 重启前留下的，重启后还没重新读到", quotaWarmupState(QuotaWarmup(enabled = true, state = "waiting_reading", reason = "not_reread")))
+        assertEquals("等读数：还没有新的用量读数", quotaWarmupState(QuotaWarmup(enabled = true, state = "waiting_reading", reason = "from_a_newer_machine")))
         assertTrue(quotaWarmupState(QuotaWarmup(enabled = true, state = "watching", nextResetAt = "2026-12-01T14:00:00Z")).startsWith("等下一个刷新点："))
     }
 }

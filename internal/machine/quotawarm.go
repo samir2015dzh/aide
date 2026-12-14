@@ -30,9 +30,15 @@ import (
 //
 // When: a window resets — the agent's own usage reading says when (its
 // 5-hour and weekly windows, each told apart; Antigravity's by group of
-// models) — and/or at daily times the owner gives. What it rests on is only
-// that reading: with none, or one whose last refresh failed, it sends
-// nothing and says it waits for one. A window is warmed once: not when a
+// models) — and/or at daily times the owner gives. A reset rests on that
+// reading only: with none, or one whose last refresh failed, no reset is
+// acted on and it says it waits for one, and why (工单 #278). A daily time
+// does not wait for it: it goes by the last reading's groups of models (one
+// warm-up with none), each held back while a window its own last warm-up
+// started may still run. Codex's and Antigravity's readings come only from
+// their checks, so while it waits, it asks one again itself (rereads), at
+// most every quotaWarmReread, longer after each that fails to bring one.
+// A window is warmed once: not when a
 // real session of the agent already ran a turn since it reset, nor twice
 // for the same reset. A reset passed while the computer slept or aided was
 // not running is caught up once when the scheduler next looks, while that
@@ -61,6 +67,11 @@ const (
 	quotaWarmMaxFailures = 3
 	// quotaWarmRecords is how many records are kept.
 	quotaWarmRecords = 20
+	// quotaWarmReread is the least wait between two rereads of a reading it
+	// waits for (工单 #278); it doubles after each that brings none, up to
+	// quotaWarmRereadMax.
+	quotaWarmReread    = 15 * time.Minute
+	quotaWarmRereadMax = time.Hour
 )
 
 // quotaWarmAgents are the agents it is offered for.
@@ -85,11 +96,15 @@ type quotaWarmState struct {
 	Handled map[string]time.Time `json:"handled,omitempty"`
 	// DailyDone: the day ("2006-01-02") each daily time was last done for.
 	DailyDone map[string]string `json:"daily_done,omitempty"`
-	Failures  int               `json:"failures,omitempty"`
-	NextTry   time.Time         `json:"next_try,omitzero"`
-	Stopped   bool              `json:"stopped,omitempty"`
-	Detail    string            `json:"detail,omitempty"`
-	Records   []quotaWarmRecord `json:"records,omitempty"`
+	// Warmed: when a warm-up of each group of models (its label, "" for an
+	// agent with one) last went through: without a fresh reading, its
+	// windows count as running for as long as they run (工单 #278).
+	Warmed   map[string]time.Time `json:"warmed,omitempty"`
+	Failures int                  `json:"failures,omitempty"`
+	NextTry  time.Time            `json:"next_try,omitzero"`
+	Stopped  bool                 `json:"stopped,omitempty"`
+	Detail   string               `json:"detail,omitempty"`
+	Records  []quotaWarmRecord    `json:"records,omitempty"`
 }
 
 type quotaWarmRecord struct {
@@ -123,6 +138,8 @@ type quotaWarmer struct {
 	// view is how the last look found each agent ("watching",
 	// "waiting_reading"), its detail and the next reset it waits for.
 	view map[string]quotaWarmView
+	// reread: each agent's rereads of a reading it waits for (工单 #278).
+	reread map[string]quotaWarmRereads
 	// lastTurn: when a real session of each agent last ended a turn here.
 	lastTurn map[string]time.Time
 	// now, run, loc: the clock, the turn and the time zone (tests).
@@ -144,7 +161,22 @@ func (q *quotaWarmer) kicker() chan struct{} {
 
 type quotaWarmView struct {
 	state, detail string
-	next          time.Time
+	// reason says why it waits for a reading (QuotaWarmup.reason).
+	reason string
+	next   time.Time
+	// reread: when it asks for the reading again, while it waits.
+	reread time.Time
+}
+
+// quotaWarmRereads is where an agent's rereads stand: when the last began,
+// how many in a row brought no reading, whether one runs, and why the last
+// brought none when its reading does not say (the agent is not here, not
+// signed in, has no plan usage).
+type quotaWarmRereads struct {
+	at             time.Time
+	misses         int
+	running        bool
+	reason, detail string
 }
 
 func (q *quotaWarmer) clock() time.Time {
@@ -316,6 +348,18 @@ func windowLength(key string) time.Duration {
 	return 5 * time.Hour
 }
 
+// groupLength is how long the shortest window of group g (a label) of
+// windows runs: 5 hours when none is known.
+func groupLength(windows []*machinev1.UsageWindow, g string) time.Duration {
+	var d time.Duration
+	for _, w := range windows {
+		if l := windowLength(w.Key); w.Label == g && (d == 0 || l < d) {
+			d = l
+		}
+	}
+	return cmp.Or(d, 5*time.Hour)
+}
+
 // warmWindows are the windows of a reading a warm-up starts: Claude Code's
 // 5-hour and weekly (its per-model weekly limits are started by those
 // models only); every window of the others.
@@ -338,6 +382,102 @@ func (n *Machine) quotaWarmReading(agent string) *machinev1.ClaudeUsage {
 		return n.usage
 	}
 	return n.agentUsage[agent]
+}
+
+// quotaWarmWaitingLocked says why agent waits for a reading (r: the one it
+// has, if any) and whether to reread it now: Codex's and Antigravity's come
+// only from their checks, so one is asked again, at most every
+// quotaWarmReread and longer after each that brought none (Claude Code's
+// own sources are read again every usageEvery anyway). qw.mu is held.
+func (n *Machine) quotaWarmWaitingLocked(agent string, r *machinev1.ClaudeUsage, usageOn bool, now time.Time) (v quotaWarmView, reread bool) {
+	v.state = "waiting_reading"
+	switch {
+	case r == nil || len(r.Windows) == 0 && r.Unavailable == "":
+		v.reason = "no_reading"
+	case len(r.Windows) == 0:
+		v.reason, v.detail = "read_failed", r.Detail
+	case r.Detail == "":
+		// Kept from before aided started; not read again since.
+		v.reason = "not_reread"
+	default:
+		v.reason, v.detail = "refresh_failed", r.Detail
+	}
+	if agent == "claude" || !usageOn {
+		return v, false
+	}
+	if n.qw.reread == nil {
+		n.qw.reread = map[string]quotaWarmRereads{}
+	}
+	rr := n.qw.reread[agent]
+	if rr.reason != "" {
+		v.reason, v.detail = rr.reason, rr.detail
+	}
+	if rr.running {
+		v.reason = "rereading"
+		return v, false
+	}
+	wait := min(quotaWarmReread<<min(rr.misses, 4), quotaWarmRereadMax)
+	if !rr.at.IsZero() && now.Sub(rr.at) < wait {
+		v.reread = rr.at.Add(wait)
+		return v, false
+	}
+	rr.at, rr.running = now, true
+	n.qw.reread[agent] = rr
+	v.reason = "rereading"
+	return v, true
+}
+
+// quotaWarmRereadNow asks agent's check for its plan usage once, as the
+// owner's Check Again would (工单 #278), and notes why it brought no reading
+// when the reading itself will not say.
+func (n *Machine) quotaWarmRereadNow(agent string) {
+	reason, detail := "", ""
+	got := false
+	defer func() {
+		n.qw.mu.Lock()
+		rr := n.qw.reread[agent]
+		rr.running, rr.reason, rr.detail = false, reason, detail
+		if got {
+			rr.misses = 0
+		} else {
+			rr.misses++
+		}
+		n.qw.reread[agent] = rr
+		n.qw.mu.Unlock()
+		select {
+		case n.qw.kicker() <- struct{}{}: // how it stands now, said at once
+		default:
+		}
+	}()
+	p := n.provider(agent)
+	if p == nil {
+		reason = "agent_missing"
+		return
+	}
+	c := n.accountNow(agent)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	info := p.Discover(provider.AskUsage(provider.OnPurpose(ctx)))
+	if !n.still(c) {
+		return // another account's now: its own check reads it
+	}
+	n.checkedUsage(c, info)
+	u := info.PlanUsage
+	switch {
+	case !info.Available:
+		reason, detail = "agent_missing", info.Detail
+	case u == nil && info.LoginUnconfirmed:
+		reason = "signin_unknown"
+	case u == nil && !info.LoggedIn:
+		reason = "signed_out"
+	case u == nil:
+		reason = "not_asked"
+	case u.Unavailable == provider.UsageNone:
+		reason, detail = "no_usage", u.Detail
+	case u.Unavailable == "":
+		got = true
+	}
+	// A failed ask: the reading says why (checkedUsage).
 }
 
 // quotaWarmTick looks at each agent once: what is due is warmed.
@@ -369,6 +509,7 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 	busy := n.sessions.agentBusy(agent)
 	paused, _ := n.sessions.agentPausedUntil(agent)
 	machinePaused := n.isPaused()
+	usageOn := n.usageOn()
 
 	n.qw.mu.Lock()
 	defer n.qw.mu.Unlock()
@@ -384,21 +525,30 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 		n.qw.view[agent] = quotaWarmView{state: "stopped", detail: s.Detail}
 		return
 	}
+	// Without a fresh reading no reset is acted on: it says why it waits,
+	// asks for one again, and only its daily times go (工单 #278).
+	fresh := reading != nil && len(reading.Windows) > 0 && !reading.Stale
+	if !fresh {
+		v, reread := n.quotaWarmWaitingLocked(agent, reading, usageOn, now)
+		n.qw.view[agent] = v
+		if reread {
+			if n.qw.sync {
+				n.qw.mu.Unlock()
+				n.quotaWarmRereadNow(agent)
+				n.qw.mu.Lock()
+			} else {
+				go n.quotaWarmRereadNow(agent)
+			}
+		}
+		if len(s.Times) == 0 {
+			return
+		}
+	} else if !n.qw.reread[agent].running {
+		delete(n.qw.reread, agent) // read again: the next wait starts afresh
+	}
 	// What the reading says, kept for when a refresh drops a window's
 	// reset (a window not started yet reads with none).
 	changed := false
-	switch {
-	case reading == nil || len(reading.Windows) == 0:
-		why := "no usage reading of it here yet"
-		if d := reading.GetDetail(); d != "" {
-			why = d
-		}
-		n.qw.view[agent] = quotaWarmView{state: "waiting_reading", detail: why}
-		return
-	case reading.Stale:
-		n.qw.view[agent] = quotaWarmView{state: "waiting_reading", detail: cmp.Or(reading.Detail, "its last usage refresh failed")}
-		return
-	}
 	if s.Seen == nil {
 		s.Seen = map[string]time.Time{}
 	}
@@ -424,7 +574,7 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 	for _, w := range windows {
 		id := windowID(w)
 		at := s.Seen[id]
-		if at.IsZero() {
+		if at.IsZero() || !fresh {
 			continue
 		}
 		known = true
@@ -484,13 +634,25 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 				changed = true
 				continue
 			}
-			// The groups whose windows are not running now.
+			// The groups whose windows are not running now. Without a
+			// fresh reading: the last reading's groups (one, with none),
+			// each running while what its last warm-up started may run.
 			groups := map[string]bool{}
 			running := map[string]bool{}
 			for _, w := range windows {
 				groups[w.Label] = true
 				if s.Seen[windowID(w)].After(now) {
 					running[w.Label] = true
+				}
+			}
+			if !fresh {
+				if len(groups) == 0 {
+					groups[""] = true
+				}
+				for g := range groups {
+					if at := s.Warmed[g]; !at.IsZero() && now.Sub(at) < groupLength(windows, g) {
+						running[g] = true
+					}
 				}
 			}
 			added := false
@@ -518,8 +680,9 @@ func (n *Machine) quotaWarmAgentTick(ctx context.Context, agent string) {
 		}
 	}()
 	switch {
+	case !fresh: // said above
 	case !known && len(due) == 0:
-		n.qw.view[agent] = quotaWarmView{state: "waiting_reading", detail: "its usage reading does not say when its windows reset"}
+		n.qw.view[agent] = quotaWarmView{state: "waiting_reading", reason: "no_resets", detail: "its usage reading does not say when its windows reset"}
 		return
 	default:
 		n.qw.view[agent] = quotaWarmView{state: "watching", next: next}
@@ -602,6 +765,10 @@ func (n *Machine) runQuotaWarmJobs(ctx context.Context, agent string, jobs []*wa
 		if res.Err == nil {
 			anyOK = true
 			s.Failures, s.NextTry, s.Detail = 0, time.Time{}, ""
+			if s.Warmed == nil {
+				s.Warmed = map[string]time.Time{}
+			}
+			s.Warmed[j.label] = now
 			for _, id := range j.ids {
 				if s.Handled == nil {
 					s.Handled = map[string]time.Time{}
@@ -818,7 +985,10 @@ func (n *Machine) quotaWarmInStatus(agents []*machinev1.AgentStatus) {
 		}
 		if s != nil && s.Enabled {
 			v := n.qw.view[a.Name]
-			w.State, w.Detail = v.state, v.detail
+			w.State, w.Detail, w.Reason = v.state, v.detail, v.reason
+			if !v.reread.IsZero() {
+				w.RereadAt = timestamppb.New(v.reread)
+			}
 			switch {
 			case s.Stopped:
 				w.State, w.Detail = "stopped", s.Detail
