@@ -2,6 +2,7 @@ package memguard_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -54,4 +55,8 @@ func TestAgentProcessInItsGroup(t *testing.T) {
 	if err := q.Err(); err == nil || strings.Contains(err.Error(), memguard.Stopped) || err.Error() != "exit status 3" {
 		t.Fatalf("an agent that exited by itself: %v", err)
 	}
+	second := filepath.Join(f.Own, "agent-"+strconv.Itoa(os.Getpid())+"-2")
+	f.Write(t, second, "cgroup.procs", "") // it exited
+	f.Removed(t, groups[0])
+	f.Removed(t, second)
 }
