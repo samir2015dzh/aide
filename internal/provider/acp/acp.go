@@ -529,20 +529,17 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 			return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("%s: mode %q: %v", p.Name(), spec.Mode, err))
 		}
 		if presets != nil {
-			chosenMode := spec.Mode
-			if chosenMode == "" && presets.fromDesktop {
-				chosenMode = presets.own
+			// None chosen: its own default, named all the same (工单 #280: a
+			// session started with none exited as it started, where the same
+			// preset named ran).
+			startMode = cmp.Or(spec.Mode, presets.own)
+			more, file, err := dshPresetArgs(presets, startMode, spec.TempDir)
+			if err != nil {
+				return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST, fmt.Sprintf("%s: mode %q: %v", p.Name(), startMode, err))
 			}
-			startMode = cmp.Or(chosenMode, presets.own)
-			if chosenMode != "" {
-				more, file, err := dshPresetArgs(presets, chosenMode, spec.TempDir)
-				if err != nil {
-					return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_INVALID_REQUEST, fmt.Sprintf("%s: mode %q: %v", p.Name(), chosenMode, err))
-				}
-				defer os.Remove(file) // read as the process starts, before it answers
-				args = append(args, more...)
-				spec.Mode = "" // not set over ACP
-			}
+			defer os.Remove(file) // read as the process starts, before it answers
+			args = append(args, more...)
+			spec.Mode = "" // not set over ACP
 		}
 	}
 	// The mode Aide's own gate enforces, changed while it runs (工单 #170).

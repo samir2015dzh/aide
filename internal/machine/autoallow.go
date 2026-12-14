@@ -61,6 +61,11 @@ type sessionMeta struct {
 	ExpectPullRequest bool            `json:"expect_pull_request,omitempty"`
 	Unfinished        *unfinishedMeta `json:"unfinished,omitempty"`
 	Receipt           *receiptMeta    `json:"receipt,omitempty"`
+	// What the client that started it asked for (工单 #280): its model,
+	// effort and mode, "" for one it named none of.
+	RequestedModel  string `json:"requested_model,omitempty"`
+	RequestedEffort string `json:"requested_effort,omitempty"`
+	RequestedMode   string `json:"requested_mode,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
@@ -77,7 +82,8 @@ func (m sessionMeta) isZero() bool {
 		m.ContinuedFromMachineID == "" && m.ContinuedToSessionID == "" && m.ContinuedToMachineID == "" &&
 		m.HandedOffFromSessionID == "" && m.HandedOffFromAgent == "" &&
 		m.HandedOffToSessionID == "" && m.HandedOffToAgent == "" &&
-		m.SavedAgentID == "" && m.SystemPrompt == ""
+		m.SavedAgentID == "" && m.SystemPrompt == "" &&
+		m.RequestedModel == "" && m.RequestedEffort == "" && m.RequestedMode == ""
 }
 
 func (s *Sessions) loadSessionMeta(id string) sessionMeta {

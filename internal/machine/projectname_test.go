@@ -107,9 +107,10 @@ func TestProjectNamesSetRight(t *testing.T) {
 // TestProjectDSHPreset (工单 #89): a project's DSH permission preset is
 // what its DSH sessions start with when none is chosen for the session; one
 // chosen goes; another agent's session is not touched; a preset DSH does
-// not offer is refused; empty is DSH's own again.
+// not offer is refused; empty is DSH's own again, named to it (工单 #280).
 func TestProjectDSHPreset(t *testing.T) {
-	dsh := &presets{offering{offers: provider.Offers{Modes: []provider.Mode{{ID: "read-only", Name: "read-only"}, {ID: "workspace-write", Name: "workspace-write"}}}}}
+	dsh := &presets{offering{offers: provider.Offers{Modes: []provider.Mode{{ID: "read-only", Name: "read-only"}, {ID: "workspace-write", Name: "workspace-write"}},
+		Own: provider.Settings{Mode: "workspace-write"}}}}
 	h := newHarnessWith(t, DefaultLimits(), map[string]provider.Provider{"deepseek": dsh})
 	ctx := context.Background()
 	<-h.n.CheckAgents(false, AgentsOnce)
@@ -150,7 +151,7 @@ func TestProjectDSHPreset(t *testing.T) {
 	if err := set(""); err != nil {
 		t.Fatal(err)
 	}
-	if m := start("deepseek", "").Mode; m != "" {
+	if m := start("deepseek", "").Mode; m != "workspace-write" {
 		t.Fatalf("DSH's own again: %q", m)
 	}
 }

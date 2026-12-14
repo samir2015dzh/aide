@@ -36,11 +36,10 @@ var dshPresetsDefault = []string{"workspace-write", "danger-full-access"}
 
 // dshPresets is the permission row of a dsh profile's configuration.
 type dshPresets struct {
-	modes       []provider.Mode
-	own         string // the effective default preset (never "" when len(modes) > 0)
-	fromDesktop bool   // true when own came from desktop cordis.patch.yml rather than acp dump
-	id          string
-	config      *yaml.Node // nil: none (the plugin's defaults)
+	modes  []provider.Mode
+	own    string // the effective default preset (never "" when len(modes) > 0)
+	id     string
+	config *yaml.Node // nil: none (the plugin's defaults)
 }
 
 // dumpDSH is the configuration of the profile cmd starts, as dsh composes it.
@@ -105,7 +104,6 @@ func parseDSHPresets(dump []byte, env ...[]string) (*dshPresets, error) {
 	if ps.own == "" && len(env) > 0 {
 		if dp := dshDesktopDefaultPreset(env[0], ps.id); dp != "" && hasMode(dp) {
 			ps.own = dp
-			ps.fromDesktop = true
 		}
 	}
 	if ps.own == "" && len(ps.modes) > 0 {

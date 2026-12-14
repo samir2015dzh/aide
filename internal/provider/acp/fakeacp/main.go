@@ -126,6 +126,11 @@
 //	                                  workspace-write, as its mode (kept
 //	                                  when resumed; not an ACP mode), and
 //	                                  write fails in a read-only session
+//	FAKE_ACP_PRESET_REQUIRED=1        with FAKE_ACP_PRESETS, a new session
+//	                                  in a process whose --patch overlays
+//	                                  name no preset (a model probe's
+//	                                  aside) ends it with status 1, as DSH
+//	                                  did in the field (工单 #280)
 package main
 
 import (
@@ -227,6 +232,10 @@ type history struct {
 // process's new sessions get.
 var preset, presets = os.LookupEnv("FAKE_ACP_PRESETS")
 
+// presetNamed: a --patch overlay named the preset; probing: this process is
+// a model probe's (its scratch roots overlay).
+var presetNamed, probing bool
+
 // dumpConfig prints a profile's configuration as `dsh --dump-config` does.
 func dumpConfig() {
 	fmt.Print("# == @deepseek-ai/dsh-base\n- id: sandbox-policy\n  name: '@deepseek-ai/dsh-sandbox-policy'\n  config:\n" +
@@ -268,6 +277,7 @@ func patched(args []string) {
 			os.Exit(1)
 		}
 		for _, r := range rows {
+			probing = probing || r.ID == "session-persistence-jsonl"
 			if r.ID != "permission" {
 				continue
 			}
@@ -275,7 +285,7 @@ func patched(args []string) {
 				fmt.Fprintf(os.Stderr, "patch: a permission row without the presets\n%s", b)
 				os.Exit(1)
 			}
-			preset = r.Config.DefaultPreset
+			preset, presetNamed = r.Config.DefaultPreset, true
 		}
 	}
 }
@@ -510,6 +520,10 @@ func handle(m msg) {
 		if needAuth {
 			replyErr(m.ID, -32000, "Authentication required")
 			return
+		}
+		if presets && !presetNamed && !probing && os.Getenv("FAKE_ACP_PRESET_REQUIRED") == "1" {
+			fmt.Fprintln(os.Stderr, "[llm-deepseek-account] model listing: loaded 2 model(s)")
+			os.Exit(1)
 		}
 		cwd = p.Cwd
 		// The pid too: on Windows the clock's steps are coarse enough that two
