@@ -1102,6 +1102,8 @@ export class QuotaWarmup {
   detail: string = "";
   nextResetAt: Timestamp | null = null;
   records: QuotaWarmupRecord[] = [];
+  reason: string = "";
+  rereadAt: Timestamp | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1113,6 +1115,9 @@ export class QuotaWarmup {
     const f6 = this.nextResetAt;
     if (f6 !== null) w.message(6, f6.encode());
     for (const x of this.records) w.message(7, x.encode());
+    if (!(this.reason === "")) w.bytes(8, utf8(this.reason), true);
+    const f9 = this.rereadAt;
+    if (f9 !== null) w.message(9, f9.encode());
     return w.finish();
   }
 
@@ -1153,6 +1158,16 @@ export class QuotaWarmup {
         case 7:
           if (r.wire === WIRE_BYTES) m.records.push(QuotaWarmupRecord.decode(r.bytes()));
           else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.reason = r.string();
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_BYTES) {
+            m.rereadAt = Timestamp.decode(r.bytes());
+          } else r.skip();
           break;
         default:
           r.skip();

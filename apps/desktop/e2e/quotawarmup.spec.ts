@@ -3,13 +3,13 @@ import { launch, snap } from "./app";
 
 // 工单 #222: a coding agent's automatic quota warm-up, on its settings page beside its defaults (#220). Turned on, it
 // warms at each reset of its windows unless told otherwise, and says how it stands — here, with no usage reading in
-// this world, that it waits for one (it sends nothing it can't base on a reading). Its daily times are kept, a time
+// this world, that it waits for one, why in words, and that its daily times still go (工单 #278). Its daily times are kept, a time
 // that isn't one is refused in place, and all of it is read back from the machine; off, it says nothing more.
 
 async function warmup(page: Page) {
   return page.evaluate(async () => {
     const r = await fetch("app://aide/api/aide.local.v1.LocalService/ListMachines", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    const ms = ((await r.json()).machines ?? []) as { status?: { agents?: { name: string; quotaWarmup?: { enabled?: boolean; onReset?: boolean; dailyTimes?: string[]; state?: string } }[] } }[];
+    const ms = ((await r.json()).machines ?? []) as { status?: { agents?: { name: string; quotaWarmup?: { enabled?: boolean; onReset?: boolean; dailyTimes?: string[]; state?: string; reason?: string } }[] } }[];
     for (const m of ms) for (const a of m.status?.agents ?? []) if (a.name === "claude") return a.quotaWarmup ?? null;
     return null;
   });
@@ -33,8 +33,12 @@ test("Claude Code's automatic warm-up: on at each reset, waiting for a reading, 
   await expect(page.locator(".toast")).toContainText("已开启自动预热");
   await expect(sw).toHaveAttribute("aria-checked", "true");
   await expect(section.getByRole("checkbox", { name: "5 小时或每周额度刷新时" })).toHaveAttribute("aria-checked", "true");
-  await expect(section.getByRole("status")).toContainText("等读数", { timeout: 90_000 });
-  await expect.poll(() => warmup(page)).toMatchObject({ enabled: true, onReset: true, state: "waiting_reading" });
+  // 工单 #278: why, in words — not a bare English fallback: here every source of Claude Code's usage said it has none
+  // to read, what each said folded under 原始信息.
+  await expect(section.getByRole("status")).toHaveText("等读数：它的用量读不到", { timeout: 90_000 });
+  await expect.poll(() => warmup(page)).toMatchObject({ enabled: true, onReset: true, state: "waiting_reading", reason: "read_failed" });
+  await section.getByText("原始信息").click();
+  await expect(section.locator(".qw-raw")).toContainText("usage endpoint");
 
   // Daily times: kept, as the machine reads them back.
   const times = section.getByRole("textbox", { name: "每天这些时刻" });
@@ -42,6 +46,8 @@ test("Claude Code's automatic warm-up: on at each reset, waiting for a reading, 
   await section.getByRole("button", { name: "保存时刻" }).click();
   await expect(page.locator(".toast")).toContainText("预热设置已保存");
   await expect.poll(async () => (await warmup(page))?.dailyTimes).toEqual(["07:30", "13:00"]);
+  // Waiting for a reading holds back no daily time, and it says so (工单 #278).
+  await expect(section.getByRole("status")).toHaveText("等读数：它的用量读不到；每日定时照常发");
   // Saved: nothing left to save, in whatever order they were typed.
   await expect(section.getByRole("button", { name: "保存时刻" })).toHaveCount(0);
   await snap(page, "quotawarmup-on");
