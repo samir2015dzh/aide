@@ -222,6 +222,38 @@ func TestDSHBridgePlugin(t *testing.T) {
 		t.Fatalf("a DSH that never takes it: %v", err)
 	}
 
+	// A session another DSH process wrote (Aide's `dsh --profile acp`) goes
+	// in DSH Desktop's sidebar (工单 #279): in a workspace made for its
+	// folder, under Aide's title, and an open window is told of it; once.
+	// One DSH has not written yet, or whose folder is gone, is refused so.
+	if !b.Hello.Has("attach") {
+		t.Fatalf("features: %v", b.Hello.Features)
+	}
+	work := filepath.Join(home, "wt", "s-aide")
+	writePlainDSHLog(t, home, "s-aide", work)
+	at, err := b.Attach(ctx, "s-aide", "demo · Aide")
+	if err != nil || !at.Created || !at.Added || at.Title != "demo · Aide" {
+		t.Fatalf("attach: %+v %v", at, err)
+	}
+	if m := next("the session in a workspace"); asJSON(m["workspaceAttached"]) != asJSON(map[string]any{"sessionId": "s-aide", "path": at.Path, "title": "demo · Aide"}) {
+		t.Fatalf("DSH was asked %v", m)
+	}
+	if m := next("the session announced"); m["emit"] != "api-session/added" || m["arg"].(map[string]any)["sessionId"] != "s-aide" {
+		t.Fatalf("DSH was asked %v", m)
+	}
+	if again, err := b.Attach(ctx, "s-aide", "demo · Aide"); err != nil || again.Added || again.Created || again.WorkspaceID != at.WorkspaceID {
+		t.Fatalf("attach again: %+v %v", again, err)
+	}
+	next("the session in a workspace again")
+	if _, err := b.Attach(ctx, "s-unwritten", ""); !errors.As(err, &be) || be.Code != "not-found" {
+		t.Fatalf("a session DSH has not written: %v", err)
+	}
+	writePlainDSHLog(t, home, "s-removed", filepath.Join(home, "wt", "s-removed"))
+	os.RemoveAll(filepath.Join(home, "wt", "s-removed"))
+	if _, err := b.Attach(ctx, "s-removed", ""); !errors.As(err, &be) || be.Code != "gone" {
+		t.Fatalf("a session whose folder is gone: %v", err)
+	}
+
 	// Disposed with DSH: the rendezvous goes, and nothing answers.
 	stdin.Close()
 	for m := next("disposal"); m["disposed"] != true; m = next("disposal") {
@@ -256,4 +288,22 @@ func (l *lockedBuffer) String() string {
 func asJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// writePlainDSHLog writes DSH session id's header, working in cwd (made),
+// as DSH writes a session.v4.jsonl the stand-in Host reads.
+func writePlainDSHLog(t *testing.T, home, id, cwd string) {
+	t.Helper()
+	if err := os.MkdirAll(cwd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	key := "--" + strings.Trim(strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(cwd), "-") + "--"
+	dir := filepath.Join(home, "sessions", key, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := json.Marshal(map[string]any{"type": "session", "version": 4, "id": id, "createdAt": time.Now().UnixMilli(), "cwd": cwd, "isSeeded": false, "delegationDepth": 0})
+	if err := os.WriteFile(filepath.Join(dir, "session.v4.jsonl"), append(h, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

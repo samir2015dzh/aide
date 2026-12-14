@@ -10,7 +10,17 @@
 // sessionId, args}} on stdin runs one as that session's model would call it,
 // and prints {"toolResult"} or {"toolError": {code, message}}. Ends
 // (disposing the plugin) when stdin closes.
-import { appendFileSync, readFileSync } from "node:fs";
+//
+// DSH Desktop's workspaces (工单 #279) are kept in memory as
+// @deepseek-ai/dsh-workspace keeps them: a workspace's path is its
+// realpath, a missing folder is refused, a session goes only in the
+// workspace of the folder its header names. Sessions are read from
+// DSH_HOME/sessions/*/<id>/session.v4.jsonl (uncompressed), as DSH's session
+// store lists what another DSH process wrote. A session placed prints
+// {"workspaceAttached": {sessionId, path, title}}; an event the plugin emits
+// prints {"emit": name, "arg"}.
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 const [entry] = process.argv.slice(2);
 // Before the plugin loads (TypeScript, stripped by Node): a test that waits
@@ -37,7 +47,45 @@ const model = new Map();
 const permission = new Map();
 const agentOf = (id) => ({ id, status: live.has(id) ? "running" : "idle", session: { id }, cancel: (r) => out({ cancel: id, reason: r }) });
 const tools = new Map();
+const sessionsDir = join(process.env.DSH_HOME ?? "", "sessions");
+const written = () =>
+  (existsSync(sessionsDir) ? readdirSync(sessionsDir) : []).flatMap((p) =>
+    readdirSync(join(sessionsDir, p))
+      .filter((id) => existsSync(join(sessionsDir, p, id, "session.v4.jsonl")))
+      .map((id) => ({ id, header: JSON.parse(readFileSync(join(sessionsDir, p, id, "session.v4.jsonl"), "utf8").split("\n")[0]) })),
+  );
+const headerOf = (id) => written().find((s) => s.id === id)?.header;
+const workspaces = [];
+const workspace = (path, title) => {
+  const w = {
+    id: `ws-${workspaces.length + 1}`,
+    path,
+    title: title ?? basename(path),
+    sessionIds: [],
+    attachSession: async (id) => {
+      const h = headerOf(id);
+      if (!h?.cwd || !existsSync(h.cwd) || realpathSync(h.cwd) !== path) throw new Error(`session ${id} does not work in ${path}`);
+      if (!w.sessionIds.includes(id)) w.sessionIds.push(id);
+      out({ workspaceAttached: { sessionId: id, path, title: w.title } });
+    },
+  };
+  workspaces.push(w);
+  return w;
+};
 const services = {
+  workspaceRegistry: {
+    resolveByPath: async (path) => {
+      const real = realpathSync(path); // ENOENT for a folder that is gone, as DSH's
+      return workspaces.find((w) => w.path === real);
+    },
+    create: async (path, title) => workspace(realpathSync(path), title),
+  },
+  sessionPersistence: {
+    stat: async (id) => {
+      const header = headerOf(id);
+      return header ? { header } : undefined;
+    },
+  },
   tools: {
     register: (def) => {
       tools.set(def.name, def);
@@ -52,6 +100,7 @@ const services = {
       out({ prompt: req, signal: signal instanceof AbortSignal });
     },
     resolveAgent: async (id) => ({ agent: agentOf(id) }),
+    list: async () => ({ items: written().map((s) => ({ sessionId: s.id, updatedAt: s.header.createdAt ?? 0, running: false })) }),
     selectModel: async (req) => {
       model.set(req.sessionId, { provider: req.provider, model: req.model, reasoningEffort: req.reasoningEffort });
       act({ selectModel: req });
@@ -81,10 +130,16 @@ const services = {
       return { result: { kind: "success" } };
     },
   },
-  sessionProjections: { snapshot: (session) => ({ values: { modelSelection: { next: model.get(session.id) ?? { provider: "deepseek", model: "deepseek-v4-flash" } } } }) },
+  // As DSH 0.3.0 has it: getProjections, and snapshot its deprecated alias.
+  sessionProjections: {
+    getProjections: (session) => ({ values: { modelSelection: { next: model.get(session.id) ?? { provider: "deepseek", model: "deepseek-v4-flash" } } } }),
+    snapshot: () => {
+      throw new Error("snapshot is deprecated in DSH 0.3.0");
+    },
+  },
 };
 const disposers = [];
-mod.apply({ get: (name) => services[name], effect: (fn) => disposers.push(fn()) });
+mod.apply({ get: (name) => services[name], effect: (fn) => disposers.push(fn()), emit: (name, arg) => out({ emit: name, arg }) });
 out({ ready: true });
 let buf = "";
 process.stdin.setEncoding("utf8");

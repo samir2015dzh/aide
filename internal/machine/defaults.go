@@ -371,6 +371,30 @@ func checkMode(agent string, i provider.Info, mode string) error {
 	return cerr(connect.CodeInvalidArgument, "%s on this machine has no mode %q (one of: %s)", agent, mode, strings.Join(ids, ", "))
 }
 
+// checkDefaultMode refuses to start a session whose mode, none named for it,
+// is none the agent offers here (工单 #280): the machine's default for it
+// gone stale, or no default an agent that offers modes has (ownMode: one
+// whose own default is named to it). Started, the agent would run with a
+// mode nobody chose, or none (DSH exited).
+func checkDefaultMode(agent string, i provider.Info, mode string, ownMode bool) error {
+	if mode == "" && (!ownMode || len(i.Modes) == 0) || mode != "" && hasMode(i, mode) {
+		return nil
+	}
+	var ids []string
+	for _, m := range i.Modes {
+		ids = append(ids, m.ID)
+	}
+	offers := "it offers none here"
+	if len(ids) > 0 {
+		offers = "one of: " + strings.Join(ids, ", ")
+	}
+	msg := fmt.Sprintf("no mode named, and %s has no default mode on this machine (%s): name a mode", agent, offers)
+	if mode != "" {
+		msg = fmt.Sprintf("no mode named, and %s's default mode on this machine, %q, is not one it offers (%s): name a mode, or change the agent's default mode", agent, mode, offers)
+	}
+	return reason.New(connect.CodeFailedPrecondition, "no_valid_mode", msg, "agent", agent, "mode", mode)
+}
+
 // checkSettings refuses a model or reasoning effort the agent does not
 // offer here, naming the ones it does. Only an agent that lists every model
 // it takes (Codex) has its model checked; an effort must be one the model

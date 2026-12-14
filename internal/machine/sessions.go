@@ -789,6 +789,7 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		meta = sessionMeta{}
 	}
 	meta.AcpAutoAllow = acpAutoAllow
+	meta.RequestedModel, meta.RequestedEffort, meta.RequestedMode = req.Model, req.Effort, req.Mode
 	if req.AutoWarmup {
 		meta.AutoWarmup = true
 	}
@@ -917,9 +918,15 @@ func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Proje
 		projectMode = ceiling
 	}
 	set.Model, set.Effort, set.Mode = cmp.Or(req.Model, set.Model), cmp.Or(req.Effort, set.Effort), cmp.Or(req.Mode, projectMode, set.Mode)
-	if req.Agent == "antigravity" {
-		// Aide's gate is its only enforcement: no mode is the default it
-		// advertises (workspace-write), recorded as the session's mode.
+	// No mode chosen, for the session, its project or by the machine: the
+	// agent's own default, as agent list shows it (default_mode), named to
+	// the agent and recorded as the session's mode, never left out (工单
+	// #280: DSH started with none exited as it started, where the same
+	// preset named ran; Antigravity's is Aide's gate's only enforcement).
+	// Claude Code's provider runs "" as its own default itself, which its
+	// sessions keep showing as that (工单 #200).
+	ownMode := req.Agent != "claude"
+	if ownMode {
 		set.Mode = cmp.Or(set.Mode, info.Own.Mode)
 	}
 	if sp, ok := prov.(provider.ScopedModels); ok && sp.ScopedModels() {
@@ -939,6 +946,9 @@ func (s *Sessions) startSettings(req *sessionv1.StartSessionRequest, proj *Proje
 		return set, nil
 	}
 	if err := checkMode(req.Agent, info, cmp.Or(req.Mode, projectMode)); err != nil {
+		return set, err
+	}
+	if err := checkDefaultMode(req.Agent, info, set.Mode, ownMode); err != nil {
 		return set, err
 	}
 	return set, checkCeiling(req.Agent, proj, set.Mode)
@@ -4385,7 +4395,8 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		HandedOffToSessionId: meta.HandedOffToSessionID, HandedOffToAgent: meta.HandedOffToAgent,
 		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
-		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto()}
+		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
+		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode}
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as

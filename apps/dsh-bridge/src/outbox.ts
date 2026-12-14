@@ -148,6 +148,10 @@ export function replyTool(outbox: Outbox) {
       },
       required: ["text"],
     },
+    // It runs in the Host, whichever computer the session's commands run on
+    // (DSH 0.3.0's exec hosts, 工单 #279): without it a session on an SSH
+    // exec host could not send. An older DSH ignores the field.
+    host: "independent",
     output: {
       schema: {
         type: "object",

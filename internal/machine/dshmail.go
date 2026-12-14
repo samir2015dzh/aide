@@ -202,6 +202,7 @@ func (n *Machine) serveDSH(ctx context.Context) {
 	// Desktop restarted with it installed) and when DSH reports an install
 	// (工单 #59): the Connect page follows without the owner asking.
 	up, stamp := false, time.Time{}
+	var placing dshAttacher
 	if home, err := dshnative.Home(shellenv.Environ()); err == nil {
 		stamp = dshnative.ReportStamp(home)
 	}
@@ -220,8 +221,9 @@ func (n *Machine) serveDSH(ctx context.Context) {
 			}
 			if err == nil {
 				n.flushDSHPending()
+				n.attachDSHSessions(ctx, b, &placing)
 				if b.Hello.Has("outbox") {
-					n.followDSHOutbox(ctx, b, home, &stamp)
+					n.followDSHOutbox(ctx, b, home, &stamp, &placing)
 				}
 				b.Close()
 			}
@@ -247,10 +249,16 @@ func (n *Machine) flushDSHPending() {
 }
 
 // followDSHOutbox takes the sessions' sends from the plugin until it stops
-// answering.
-func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home string, stamp *time.Time) {
+// answering, and between two waits puts the sessions Aide started since in
+// DSH Desktop's sidebar.
+func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home string, stamp *time.Time, placing *dshAttacher) {
+	first := true
 	for ctx.Err() == nil {
 		n.flushDSHPending()
+		if !first {
+			n.attachDSHSessions(ctx, b, placing)
+		}
+		first = false
 		if s := dshnative.ReportStamp(home); !s.Equal(*stamp) {
 			*stamp = s
 			n.CheckAgents(true, 0)

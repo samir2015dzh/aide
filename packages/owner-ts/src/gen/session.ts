@@ -1048,6 +1048,9 @@ export class Session {
   expectPullRequest: boolean = false;
   unfinished: TurnUnfinished | null = null;
   receipt: ReceiptDelivery | null = null;
+  requestedModel: string = "";
+  requestedEffort: string = "";
+  requestedMode: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1103,6 +1106,9 @@ export class Session {
     if (f49 !== null) w.message(49, f49.encode());
     const f50 = this.receipt;
     if (f50 !== null) w.message(50, f50.encode());
+    if (!(this.requestedModel === "")) w.bytes(51, utf8(this.requestedModel), true);
+    if (!(this.requestedEffort === "")) w.bytes(52, utf8(this.requestedEffort), true);
+    if (!(this.requestedMode === "")) w.bytes(53, utf8(this.requestedMode), true);
     return w.finish();
   }
 
@@ -1327,6 +1333,21 @@ export class Session {
         case 50:
           if (r.wire === WIRE_BYTES) {
             m.receipt = ReceiptDelivery.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 51:
+          if (r.wire === WIRE_BYTES) {
+            m.requestedModel = r.string();
+          } else r.skip();
+          break;
+        case 52:
+          if (r.wire === WIRE_BYTES) {
+            m.requestedEffort = r.string();
+          } else r.skip();
+          break;
+        case 53:
+          if (r.wire === WIRE_BYTES) {
+            m.requestedMode = r.string();
           } else r.skip();
           break;
         default:
