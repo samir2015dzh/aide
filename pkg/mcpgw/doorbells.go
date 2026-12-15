@@ -641,6 +641,7 @@ func (g *Gateway) onMessage(ownerID, inbox string, ring *string) {
 		}
 	}
 	go g.ringFor(ownerID, inbox, want, 0)
+	g.pushFor(ownerID, inbox, want) // and over its own MCP connection (push.go)
 }
 
 // ringFor rings the doorbell a message to name rings. A lookup that failed

@@ -28,8 +28,9 @@ Start with project_list to choose a project and an available agent. Call session
 
 Onboarding checklist — setup is NOT complete until both pieces below are wired and verified:
 1. Keepalive: keep an MCP session open and send a request at least every 5 minutes, an MCP ping or any tool call: each keeps you online for 10 minutes, and longer silence shows you offline. Your access token lasts 1 hour (expires_in=3600): don't fix it in the session's headers for good. Rotate before expires_at (issued time + expires_in): once less than 5 minutes are left, refresh the token with your refresh token and reopen the session with the new one, rather than waiting to be cut off at expiry (which means a drop and reconnect every hour). Reset your reconnect backoff when a connection succeeds, not when a session ends cleanly: that rarely happens, so the backoff would stay at its maximum.
-2. Inbox watching (turning incoming messages into your own turn): you have an inbox where session news (turn ended, question, failure) and messages from the owner or other agents arrive. Use the first of these three your platform can do, and state explicitly to your owner which one you configured:
-   - First choice, the webhook doorbell: any platform that can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) — a Webhook-woken routine (e.g. a Grok Bot routine), or an always-on daemon/gateway platform with a server of its own — calls message_wake and has the owner register that endpoint. Aide rings it within seconds of a message arriving, and nothing polls while the inbox is empty. message_wake's description says how to set it up and what the endpoint receives and must answer.
+2. Inbox watching (turning incoming messages into your own turn): you have an inbox where session news (turn ended, question, failure) and messages from the owner or other agents arrive. Use the first of these your platform can do, and state explicitly to your owner which one you configured:
+   - First choice, when your MCP client keeps its connection open and speaks MCP 2026-07-28 or later: subscribe to your own inbox, the resource aide_status gives as messages.push.uri (subscriptions/listen with resourceSubscriptions). Aide pushes notifications/resources/updated over that connection within seconds of a message arriving, its _meta "aide/ring" saying how many wait; nothing polls while the inbox is empty. A subscription that reopens is told at once of what waits, so reconnect it when it drops; keep a slow message_list check as a floor.
+   - Else the webhook doorbell: any platform that can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) — a Webhook-woken routine (e.g. a Grok Bot routine), or an always-on daemon/gateway platform with a server of its own — calls message_wake and has the owner register that endpoint. Aide rings it within seconds of a message arriving, and nothing polls while the inbox is empty. message_wake's description says how to set it up and what the endpoint receives and must answer.
    - Second choice, internal polling: an always-on daemon/gateway platform with a built-in cron/scheduler but no reachable endpoint runs a short-interval task of its own that checks message_list.
    - Last resort, an external poll hook: only for a Session-based platform (woken externally) that can neither be woken by a webhook nor schedule tasks of its own: wire an external short-interval poll hook that calls message_list and wakes you on unseen message ids.
    After handling each message, acknowledge it one by one with message_ack (pass held=true for messages kept aside for your owner). Having only tools, or keepalive without inbox watching, means you show online but never receive messages — that is incomplete setup. Every tool result carries inbox.waiting while messages wait.
@@ -56,6 +57,7 @@ const maxWait = 50 * time.Second
 
 func (g *Gateway) mcpHandler() http.Handler {
 	srv := g.newServer()
+	g.mcpServer = srv
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
 		Stateless: true,
 		// Behind a reverse proxy every request comes from loopback; the
@@ -95,7 +97,11 @@ func (g *Gateway) verifyToken(ctx context.Context, token string, _ *http.Request
 }
 
 func (g *Gateway) newServer() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "aide", Title: "Aide", Version: machine.Version}, &mcp.ServerOptions{Instructions: instructions})
+	s := mcp.NewServer(&mcp.Implementation{Name: "aide", Title: "Aide", Version: machine.Version}, &mcp.ServerOptions{Instructions: instructions,
+		SubscribeHandler: g.subscribeInbox, UnsubscribeHandler: g.unsubscribeInbox})
+	// The inbox, to subscribe to (工单 #281 B, push.go).
+	s.AddResourceTemplate(&mcp.ResourceTemplate{URITemplate: "aide://inbox/{client}{?as}", Name: "inbox", Title: "Your Aide inbox",
+		Description: inboxResourceDescription, MIMEType: "application/json"}, g.readInbox)
 	s.AddTool(&mcp.Tool{Name: "aide_status", Title: "Aide status",
 		Description: "Check this app's connection to Aide and what the user should do next, if anything. Use this first when connecting or when project_list is empty. Also includes auth details; use auth_status for focused identity, grant and relay diagnostics.",
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
@@ -286,10 +292,12 @@ func (g *Gateway) statusTool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		out["as"] = name
 	}
 	if c.State == StateActive {
-		out["messages"] = g.doorbellStatus(ctx, c, name)
+		msgs := g.doorbellStatus(ctx, c, name)
+		msgs["push"] = g.pushStatus(c, name)
+		out["messages"] = msgs
 		out["onboarding"] = map[string]any{
 			"keepalive":   "Keep one MCP session open and send a request at least every 5 minutes (an MCP ping or any tool call); each keeps you online for 10 minutes. Your access token lasts 1 hour (expires_in=3600): once less than 5 minutes are left before expires_at, refresh it and reopen the session with the new one, rather than being cut off every hour; reset your reconnect backoff when a connection succeeds.",
-			"inbox_watch": "Wire inbox watching and state which you use, the first your platform can do: (1) first choice, the webhook doorbell via message_wake, for any platform with an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) (a webhook-woken routine such as a Grok Bot's, or a daemon/gateway with a server of its own): woken within seconds, no empty polling; (2) else internal cron on a daemon/gateway calling message_list; (3) last resort, for a session-based platform that can do neither: an external poll hook calling message_list on unseen ids. Acknowledge handled items with message_ack (held=true when kept for the owner). Turning polling off must not turn handling off: a job your doorbell runs stays enabled, with only its schedule off.",
+			"inbox_watch": "Wire inbox watching and state which you use, the first your platform can do: (0) first choice, an MCP client that keeps its connection open and speaks MCP 2026-07-28 or later: subscribe to messages.push.uri (subscriptions/listen) and be pushed notifications/resources/updated within seconds, nothing polling; (1) else the webhook doorbell via message_wake, for any platform with an HTTPS endpoint reachable from Aide's relay (public, or on the owner's tailnet) (a webhook-woken routine such as a Grok Bot's, or a daemon/gateway with a server of its own): woken within seconds, no empty polling; (2) else internal cron on a daemon/gateway calling message_list; (3) last resort, for a session-based platform that can do neither: an external poll hook calling message_list on unseen ids. Acknowledge handled items with message_ack (held=true when kept for the owner). Turning polling off must not turn handling off: a job your doorbell runs stays enabled, with only its schedule off.",
 			"acceptance":  "Not done until the owner sends a real message from the Aide app and you, with no other channel reminding you, pick it up, reply and message_ack it (message_status: handled). Showing online, a taken status or a 202 from your endpoint do not count. Check again with a real message after changing any keepalive, wake or schedule setting.",
 		}
 		if id, err := g.identity(c); err == nil {

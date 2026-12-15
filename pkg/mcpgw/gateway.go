@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/samir2015dzh/aide/internal/cli"
 	"github.com/samir2015dzh/aide/pkg/relay"
 )
@@ -163,6 +165,8 @@ type Gateway struct {
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
 	wakeBusy  map[string]struct{}    // wake link code hashes currently being checked/redeemed
 	rings     ringer
+	push      pushes      // inboxes subscribed over MCP (push.go)
+	mcpServer *mcp.Server // the MCP server, which pushes to them
 	files     uploads // files to attach (uploads.go)
 	stop      chan struct{}
 	done      chan struct{}
@@ -302,6 +306,7 @@ func (g *Gateway) loop() {
 			return
 		case <-t.C:
 			g.ringAgainDue()
+			g.pushAgainDue()
 			g.closeIdlePeers(false)
 		case <-sweep.C:
 			g.sweepLimits()
