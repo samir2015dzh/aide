@@ -40,10 +40,16 @@ nothing to compare.
 
 The server is the argument (relay.example.com), else $AIDE_SERVER; there
 is no default. The account is --account, else $AIDE_ACCOUNT, else asked
-for; the password is asked for (or read from stdin with --password-stdin,
-or taken from $AIDE_PASSWORD). The agent may use every machine, project
-and coding agent until it is revoked, and is signed out when the owner
-changes the password.
+for; pass the password via $AIDE_PASSWORD or --password-stdin (or enter it
+interactively on a terminal) so it never lands in command arguments or shell
+history, and clear $AIDE_PASSWORD right after login. In a managed
+environment where passwords stay in a vault and the agent cannot read a
+plaintext password, connect over MCP instead using browser OAuth 2.1 + PKCE
+against the relay's MCP URL (https://<relay>/mcp/<key>, from Settings ›
+Connect › Assistants or ` + "`aide-relay mcp-url`" + `): the owner signs in
+directly in the browser and the password never passes through the agent.
+The agent may use every machine, project and coding agent until it is
+revoked, and is signed out when the owner changes the password.
 
 Already logged in to this server, it checks with it and does nothing while
 the owner still admits this agent; once the owner revoked it, it logs in

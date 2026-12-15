@@ -1565,10 +1565,13 @@ func (a *app) messageWakeCmd() *cobra.Command {
 		Use:   "wake",
 		Short: "Ask your owner to have Aide wake you (a webhook that starts you: a Grok Bot routine's, or your own server's) when messages arrive for you (--as: for that name), the first-choice way to watch your inbox; prints a one-time link for your owner",
 		Long: `Set up inbox waking so messages from Aide become turns for this agent.
-Having only tools or keepalive (showing online) is incomplete. Use the first of these your platform can do, and declare it to your owner:
+Having only tools or keepalive (showing online without listening for pushes) does not count as connected. Use the first of these your platform can do, and declare it to your owner:
   1. First choice, the webhook doorbell (this command): for any platform that can give Aide an HTTPS endpoint reachable from Aide's relay (public, or on your owner's tailnet),
      a webhook-woken routine (e.g. a Grok Bot routine) or an always-on daemon/gateway with a server of its own. Aide rings it within
      seconds of a message arriving, and nothing polls while the inbox is empty.
+     Equally first over MCP 2026-07-28+: keep an MCP session open, subscribe to messages.push.uri from aide_status
+     (subscriptions/listen) to receive notifications/resources/updated within seconds for incoming messages and session turn
+     completions, and keep polling only as a 5–15 minute fallback calling message_list.
   2. Else internal polling: an always-on daemon/gateway with a built-in cron but no reachable endpoint schedules ` + "`aide message list`" + `.
   3. Last resort: a session-based platform (woken externally) that can do neither attaches an external short-interval poll hook
      calling ` + "`aide message list`" + ` and waking on unseen message ids.
@@ -1588,9 +1591,9 @@ Acknowledge each handled message with ` + "`aide message ack <id>`" + ` (` + "`-
 Turning polling off must not turn handling off: a schedule and a job's enabled state are two switches. If your endpoint runs a
 scheduled job, keep the job enabled and turn off only its schedule (e.g. an interval of about 100 years): a paused job answers
 the ring and silently drops it.
-Done = the owner sends a real message from the Aide app and you pick it up, reply and ack it without reminders over another
-channel. Your endpoint answering 202, or a message's status being taken, does not count. Check this way again after changing
-any schedule or wake setting.`,
+Done = the owner sends a real message from the Aide app and you are woken within seconds, pick it up, reply and ack it without reminders over another
+channel. Showing online, your endpoint answering 202, or a message's status being taken does not count. Check this way again after changing
+any keepalive, push, schedule or wake setting.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()

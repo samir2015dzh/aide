@@ -26,7 +26,10 @@ func checkMCPDescriptions(t *testing.T, session *mcp.ClientSession, tools []*mcp
 		"held=true", "real message from the Aide app",
 		// 工单 #245: token rotation, the job a doorbell runs kept enabled, acceptance as a real reply and ack.
 		"expires_in=3600", "less than 5 minutes", "reconnect backoff when a connection succeeds",
-		"Turning polling off must not turn", "two separate switches", "taken", "202")
+		"Turning polling off must not turn", "two separate switches", "taken", "202",
+		// 工单 #282: keepalive alone without push does not count, 5-15m fallback polling, single refresher + lock + re-read, seconds-level wake.
+		"keepalive alone without listening for pushes",
+		"5–15 minutes", "Single refresher", "exclusive lock", "re-read", "woken within seconds")
 	want := map[string][]string{
 		"aide_status":       {"connection", "what the user should do next", "auth_status"},
 		"file_upload":       {"attach", "PUT", "curl -T", "20 files, 32 MiB"},
@@ -48,12 +51,12 @@ func checkMCPDescriptions(t *testing.T, session *mcp.ClientSession, tools []*mcp
 		"session_diff":      {"worktree", "does not support in_place", "message_send", "git diff", "other sessions"},
 		"session_insights":  {"no model", "duration_ms", "auto_retries", "retried_turns", "suggested_prompt", "delivery record", "changes nothing"},
 		"session_push":      {"never pushes on its own", "only when the user asked", "pull_request_url"},
-		"message_list":      {"news", "message_ack", "held=true", "keepalive", "data from that agent", "capped at 50s"},
+		"message_list":      {"news", "message_ack", "held=true", "keepalive", "data from that agent", "capped at 50s", "messages.push.uri", "5–15 minute", "keepalive alone without listening for pushes"},
 		"message_ack":       {"held=true", "refused=true"},
 		"message_status":    {"waiting", "handled", "expired"},
 		"message_contacts":  {"addresses"},
 		"roster":            {"tier", "<machine>/<session name>", "paused_agents", "mailable only once", "message_send"},
-		"message_wake":      {"webhook", "link for your owner", "never passes through you", "as with your own name", "Grok Bot", "daemon/gateway", "session-based", "real message from the Aide app", "keep the job enabled", "1-hour access token", "202"},
+		"message_wake":      {"webhook", "link for your owner", "never passes through you", "as with your own name", "Grok Bot", "daemon/gateway", "session-based", "real message from the Aide app", "keep the job enabled", "1-hour access token", "202", "messages.push.uri", "5–15 minute", "one refresher", "wakes you within seconds"},
 		"machine_exec":      {"PowerShell", "sh", "session_start", "Run commands", "denied", "ops log", "exit_code", "command_failed", "timed_out", "1 MiB"},
 	}
 	for _, tool := range tools {

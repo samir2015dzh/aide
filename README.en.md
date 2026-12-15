@@ -149,11 +149,15 @@ Choose the matching path for this environment:
 2. Otherwise (no logged-in desktop app here):
    - On Linux: `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli` (ensure `~/.local/bin` is on PATH).
    - On Windows PowerShell: `& ([scriptblock]::Create((irm https://github.com/samir2015dzh/aide/releases/latest/download/install.ps1))) -Cli`
-   - Sign in to server `[relay.example.com]` with account `[your-account]` and `--name "[Agent label, e.g. Codex Dispatcher]"` using `--password-stdin` or `AIDE_PASSWORD` (ask me if not provided, and clear the variable right after).
-3. Post-login setup & check:
-   - Run `aide auth status` and `aide project list` to verify connectivity and see available `machine/project` targets and coding agents.
-   - If you are Claude Code or Codex, run `aide message hook claude --install` (or `codex`) so session completions and questions arrive automatically.
-   - Check `aide --help` (use `-o json` for structured output) and report the online machines and projects you found.
+   - Sign in with `AIDE_PASSWORD='<password>' ~/.local/bin/aide auth login [relay.example.com] --account [your-account] --name "[Agent label, e.g. Codex Dispatcher]"` (pass the password only via `AIDE_PASSWORD` or `--password-stdin`, never in shell history/args, and unset it right after).
+   - In managed environments where passwords stay in a vault and the agent cannot read plaintext, connect via browser OAuth 2.1 + PKCE against the relay's MCP URL (`https://<relay>/mcp/<key>`) instead so I sign in directly in the browser.
+3. Keepalive, push watching & token discipline (keepalive alone without listening for pushes does not count as connected):
+   - Keepalive: keep one MCP session open and send a request at least every 5 minutes (ping or any tool call; each grants a 10-minute online window); for CLI, keep periodic activity running.
+   - Push watching: first choice is MCP `2026-07-28+` `subscriptions/listen` on `messages.push.uri` from `aide_status` for relay event push (seconds-level wake on inbox messages and session turn completions) or `message_wake` webhook doorbell; polling (`message_list`) is fallback only (every 5–15 minutes). Local Claude Code / Codex can run `aide message hook claude --install` (or `codex`).
+   - Token discipline (MCP OAuth): access tokens last 1 hour and refresh tokens rotate; proactively rotate when <5 minutes remain before `expires_at` and reopen the session + subscription; enforce a single refresher per token store (exclusive lock + re-read latest token before refreshing to avoid whole-family revocation); reset reconnect backoff when a connection succeeds.
+4. Acceptance:
+   - Run `aide auth status` and `aide project list` to verify available `machine/project` targets;
+   - Connection is complete only when a real message sent from the Aide app wakes you within seconds and you reply and `message_ack` it (showing online alone does not count).
 ```
 
 ---
@@ -274,10 +278,34 @@ On a Windows PC without the desktop app, in PowerShell (no administrator needed)
 - **Standalone CLI agent**:
   ```bash
   curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli
-  aide auth login relay.example.com --account me --name "Codex on build-box"
+  AIDE_PASSWORD='<password>' ~/.local/bin/aide auth login relay.example.com --account me --name "Codex on build-box"
+  unset AIDE_PASSWORD
   ```
+  Pass passwords only via `AIDE_PASSWORD` or `--password-stdin` (never in shell history/args). In managed environments where passwords stay in a vault and the agent cannot read plaintext, use browser OAuth over the MCP gateway below instead.
 - **Inbox hooks for Claude Code / Codex**: run `aide message hook claude --install` (or `codex`).
-- **Cloud assistants over MCP**: with `AIDE_RELAY_MCP=1` on the server, run `docker exec aide-relay aide-relay mcp-url` (or copy from **Settings › Connect › Assistants** in the app), paste that URL into Claude.ai or ChatGPT, and log in on the consent page with your Aide account and password ([docs/mcp-gateway.md](docs/mcp-gateway.md)).
+- **Cloud assistants & managed environments over MCP (browser OAuth 2.1 + PKCE)**: with `AIDE_RELAY_MCP=1` on the server, run `docker exec aide-relay aide-relay mcp-url` (or copy from **Settings › Connect › Assistants** in the app), paste that URL into Claude.ai, ChatGPT, or another MCP client, and sign in directly on the consent page in your browser so the password never passes through the agent.
+- **Six-step onboarding standard (keepalive + push watching + token discipline + acceptance)**: keepalive alone without listening for pushes does not count as connected; follow [docs/mcp-gateway.md §17](docs/mcp-gateway.md#17-agent-onboarding-checklist-work-order-122) (5m keepalive for 10m window, MCP `2026-07-28+` `subscriptions/listen` on `messages.push.uri` or `message_wake` doorbell with 5–15m polling fallback only, single-refresher lock + re-read for rotating refresh tokens, and seconds-level real-message wake acceptance).
+
+#### Muse-Specific Onboarding Guide (Managed Sandbox Environment)
+
+The six-step standard above applies to every agent. **Muse** runs in a managed sandbox with four concrete runtime constraints; follow this standalone edition (full wire-level specification in [docs/mcp-gateway.md §17.1](docs/mcp-gateway.md#171-muse-specific-onboarding-guide-work-order-282)):
+
+1. **Passwords never pass through the agent (browser OAuth 2.1 + PKCE; agent handles only the authorization code)**:
+   - CLI password login (`aide auth login` with `$AIDE_PASSWORD` / `--password-stdin`) is not viable for Muse because the owner's password stays in a vault/browser and is never exposed in plaintext to the agent.
+   - Discover OAuth endpoints from `GET https://relay.example.com/.well-known/oauth-authorization-server` (or `401` `resource_metadata` on `MCP_URL = https://relay.example.com/mcp/<key>`), obtain a public `client_id` (`token_endpoint_auth_method: "none"`, no `client_secret` — via CIMD or one-time DCR `POST /oauth/register`, persisted and reused), generate PKCE `S256` (`code_verifier` / `code_challenge`) and `state`, and send the owner `<authorization_endpoint>?response_type=code&client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256&resource=<MCP_URL>`.
+   - The owner signs in directly from their vault on `/oauth/consent` in one browser (30-minute `__Host-aide_mcp_authz` cookie) and sends **only the redirected `code` (and `state`)** back to Muse within the **10-minute** code TTL. Muse validates `state`, exchanges the single-use `code` once at `POST /oauth/token` with `code_verifier` and `resource`, computes `expires_at = issued_at + expires_in`, and persists the token store atomically (`0600`).
+2. **Single refresher per token store (lock → re-read → adopt if already rotated, never replay)**:
+   - Access tokens last **1 hour** (`expires_in=3600`) and refresh tokens **rotate on every use** (60-second single-retry grace window; replaying an already-rotated token revokes the entire token family).
+   - Because Muse's keepalive process and ad-hoc tool calls / fallback poll share one token store, designate the keepalive process as the sole proactive refresher (`expires_at - now < 5m`, then reopen session + push subscription) and guard **every** refresh with an exclusive lock (`flock(LOCK_EX)` on `<token-store>.lock`): acquire the lock → **re-read the latest token store from disk** → if another process already rotated `refresh_token` (or `expires_at` has ≥ 5 minutes left), **adopt the newer token and do not replay the old one** → otherwise refresh, `fsync` temp file, and atomically `rename()` before unlocking. Reset reconnect backoff **when a connection succeeds**, not on clean exit.
+3. **Push consumption architecture on Muse's side (Keepalive Session / Wake Path / Fallback Poll)**:
+   - Keepalive alone without listening for pushes does not count as connected. Wire three decoupled components:
+     - **Keepalive & Push Session**: one persistent background process speaking MCP `2026-07-28+`, sending `ping` / tool calls ≤ every **5 minutes** (10-minute online window), reading `messages.push.uri` from `aide_status`, and holding `subscriptions/listen` to receive `notifications/resources/updated` (`_meta["aide/ring"]`) within seconds for inbox messages and session turn completions/questions/failures.
+     - **Wake Path**: invoked asynchronously by the push listener (never blocking keepalive or token refresh) to wake a Muse turn that runs `message_list`, replies/dispatches, and calls `message_ack` (`held=true` when held for the owner). Never route wakes through a paused/disabled scheduled job (two separate switches).
+     - **Fallback Poll**: an independent low-frequency timer (**every 5–15 minutes**) calling `message_list` strictly as a safety net for reconnect/rotation gaps, reading the shared token store under the adopt-first lock discipline.
+   - Verify end to end: a real message from the Aide app wakes Muse within seconds without reminders elsewhere, and Muse replies and calls `message_ack` (`message_status: handled`); showing online, `taken`, or `202` does not count.
+4. **Tunnel bypass for sandbox egress proxy stripping WebSocket upgrade headers**:
+   - Muse's sandbox egress proxy (`HTTP_PROXY` / `HTTPS_PROXY`) strips or rejects HTTP/1.1 `Upgrade: websocket` / `Connection: upgrade` headers (breaking `wss://relay.example.com/v1/connect` handshakes instead of `101 Switching Protocols`) and can buffer or cut long-lived streaming push responses (`subscriptions/listen`).
+   - Route real-time connections through an L4 TCP / SOCKS5 tunnel (e.g. `ssh -N -D 127.0.0.1:<socks_port>`, `ssh -N -L 127.0.0.1:<local_port>:relay.example.com:443`, or a WireGuard/tailnet route); explicitly unset/override `HTTP_PROXY` and `HTTPS_PROXY` for the connector process (e.g. `ALL_PROXY=socks5h://127.0.0.1:<socks_port>`); preserve remote DNS (`socks5h://`), TLS SNI, and HTTP `Host` (`relay.example.com`) without disabling TLS verification; supervise tunnel heartbeats (`ServerAliveInterval=30`, `ServerAliveCountMax=3`, `ExitOnForwardFailure=yes`) and re-open `subscriptions/listen` on reconnect; verify `101 Switching Protocols` on `/v1/connect` and unbuffered seconds-level delivery on `subscriptions/listen` (and ensure any reverse proxy in front of `aide-relay` also preserves `Upgrade` headers and disables buffering).
 
 ---
 
