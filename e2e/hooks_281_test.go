@@ -126,8 +126,12 @@ func TestHooks281(t *testing.T) {
 	sent := time.Now()
 	var out []byte
 	if curl, err := exec.LookPath("curl"); err == nil {
-		out, err = exec.Command(curl, "-sS", "-X", "POST", hook.Url, "-H", "Authorization: Bearer "+secret, "-H", "Content-Type: application/json",
-			"-H", "Idempotency-Key: deploy-142", "-d", body).Output()
+		// The body on stdin, as its bytes: Windows hands a command line's
+		// arguments to curl.exe in the system code page, not UTF-8.
+		cmd := exec.Command(curl, "-sS", "-X", "POST", hook.Url, "-H", "Authorization: Bearer "+secret, "-H", "Content-Type: application/json",
+			"-H", "Idempotency-Key: deploy-142", "--data-binary", "@-")
+		cmd.Stdin = strings.NewReader(body)
+		out, err = cmd.Output()
 		if err != nil {
 			t.Fatalf("curl: %v %s", err, out)
 		}
