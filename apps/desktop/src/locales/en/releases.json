@@ -1,5 +1,12 @@
 {
-  "0.2.31": {
+  "0.2.32": {
+      "improvements": [
+          "External events now reach your chats in seconds: services such as GitHub can post webhooks straight into a chosen chat, verified and deduplicated, instead of waiting for the next scheduled check.",
+          "Agents are woken the moment something happens: a message landing in an agent's inbox rings it immediately, and a session you dispatched pushes its result back the instant its turn ends."
+      ],
+      "fixes": [
+      ]
+  },    "0.2.31": {
       "improvements": [
           "The DSH bridge now supports DSH 0.3.0: sessions dispatched to DSH from Aide are registered through the bridge and show up in the DSH desktop client's sidebar under their workspace - openable and resumable there, no longer visible only inside Aide.",
           "Quota warmups no longer wait on fresh usage readings: the daily scheduled warmup is decoupled from reading freshness and fires on the last known reset windows even when readings are stale; Antigravity and Codex usage readings now re-check and refresh themselves after a failed read instead of sitting on old numbers."
