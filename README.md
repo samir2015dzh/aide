@@ -150,11 +150,15 @@
 2. 如果当前环境没有已登录的 Aide 桌面端：
    - Linux 执行：`curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli`（确保 `~/.local/bin` 加入 PATH）。
    - Windows PowerShell 执行：`& ([scriptblock]::Create((irm https://github.com/samir2015dzh/aide/releases/latest/download/install.ps1))) -Cli`
-   - 登录服务器 `[relay.example.com]`、账号 `[你的账号]`、显示名称 `"[给这个 Agent 起个名字，如 Codex 调度台]"`：请使用 `--password-stdin` 或环境变量 `AIDE_PASSWORD` 非交互登录（若我未提供密码请先问我），登录完成后立即清除环境变量中的密码。
-3. 接入后配置与验收：
-   - 运行 `aide auth status` 和 `aide project list`，确认认证有效并列出当前可用的 `机器/项目` 与可用编码 Agent。
-   - 如果你自己正是 Claude Code 或 Codex，请执行 `aide message hook claude --install`（或 `codex`）安装消息钩子，以便你发起的编码会话完成或提问时能自动收到收件箱通知。
-   - 运行 `aide --help` 熟悉 `session start`、`message send`、`session diff`、`session wait` 等命令（需要机读输出时统一加 `-o json`），最后向我汇报你看到的在线机器与项目列表。
+   - 登录命令：`AIDE_PASSWORD='<密码>' ~/.local/bin/aide auth login [relay.example.com] --account [你的账号] --name "[显示名称，如 Codex 调度台]"`（密码必须经环境变量 `AIDE_PASSWORD` 或 `--password-stdin` 传入，严禁落入命令历史或命令行参数，登录后立即清除环境变量）。
+   - 若你的受管环境只许密码进保险库、Agent 拿不到明文，请改走中继 MCP 地址（`https://<relay>/mcp/<key>`）的浏览器 OAuth 2.1 + PKCE 授权，由我在浏览器完成登录，密码不经过你。
+3. 保活、推送盯守与令牌纪律（只保活、不听推送，不算接通）：
+   - 保活：保持一条 MCP 会话常开并至少每 5 分钟发一次请求（ping 或任意工具调用，每次换来 10 分钟在线窗口）；CLI 接入同样保持周期活跃。
+   - 推送盯守：首选 MCP `2026-07-28+` 长会话订阅 `aide_status` 返回的 `messages.push.uri`（`subscriptions/listen`）监听中继事件直推，或调用 `message_wake` 登记 webhook 门铃（信箱消息与会话回合结束秒级唤醒）；轮询只许作 5–15 分钟低频兜底（`message_list`）。本机 Claude Code / Codex 可执行 `aide message hook claude --install`（或 `codex`）。
+   - 令牌纪律（MCP OAuth）：access 令牌 1 小时有效、refresh 令牌轮换制，按 `expires_at` 剩余不足 5 分钟即刷新并重开会话与订阅；同一份令牌存档只许一个刷新者（多进程共用须加锁且刷新前回读最新存档防整族吊销）；重连退避在连接成功时重置。
+4. 验收：
+   - 运行 `aide auth status` 和 `aide project list` 确认认证与可用 `机器/项目`；
+   - 最终以我从 Aide App 发一条真实消息、你被秒级唤醒并回复且 `message_ack` 为准（「显示在线」不算接通）。
 ```
 
 ---
@@ -321,11 +325,11 @@ aide auth login relay.example.com --account me --name "构建机上的 Codex"
 aide auth login relay.example.com --account me --name "Windows 上的调度助手"
 ```
 
-- 支持通过 `--password-stdin` 或环境变量 `AIDE_PASSWORD` 传入密码。
+- 密码必须通过 `--password-stdin` 或环境变量 `AIDE_PASSWORD` 传入（严禁写入命令历史或命令行参数，登录后立即清除）；在密码只许进保险库、Agent 拿不到明文的受管环境中，改用下方方式三的浏览器 OAuth 2.1 + PKCE 授权。
 - 登录成功后即默认拥有你名下全部机器、项目与编码 Agent 的调用权限（你可随时在应用「设置 › 账号与设备」中收窄某台 Agent 的权限范围、开启/关闭远程命令权限，或一键撤销它）。
 - **本机 Claude Code / Codex 收件箱钩子**：执行 `aide message hook claude --install`（或 `codex`），即可在对话轮次开始、工具边界或空闲时自动收到它派发出去的会话通知与同伴回复。
 
-#### 方式三：云端对话助手（Claude.ai、ChatGPT 等远程 MCP 客户端）
+#### 方式三：云端对话助手与受管环境（远程 MCP 网关 · 浏览器 OAuth 2.1 + PKCE）
 
 1. 确保服务端启动时开启了 `AIDE_RELAY_MCP=1`（或 `--mcp`）。
 2. 在中继服务器上运行获取带随机密钥的专属 MCP 地址（也可在桌面端「设置 › 连接 › 助手」直接复制）：
@@ -333,7 +337,8 @@ aide auth login relay.example.com --account me --name "Windows 上的调度助�
    docker exec aide-relay aide-relay mcp-url
    # 输出形如：https://relay.example.com/mcp/<26位随机密钥>
    ```
-3. 将该 URL 填入 Claude.ai、ChatGPT 或其他支持远程 MCP（OAuth 2.1 + PKCE）的客户端；首次连接会自动跳转到你服务器的授权同意页，输入你的 Aide 账号与密码即可连通（详见 [docs/mcp-gateway.md](docs/mcp-gateway.md)）。
+3. 将该 URL 填入 Claude.ai、ChatGPT 或其他支持远程 MCP（OAuth 2.1 + PKCE）的客户端；首次连接会自动跳转到你服务器的授权同意页，由所有者本人在浏览器输入 Aide 账号与密码完成授权（密码不经过 Agent）。
+4. **保活、推送盯守与令牌纪律（完整 6 步接入标准）**：仅显示在线或只保活、不听推送都不算接通——须保持长会话每 5 分钟内活跃（换取 10 分钟在线窗口）、通过 MCP `2026-07-28+` `subscriptions/listen`（`messages.push.uri`）或 `message_wake` webhook 门铃监听事件直推（轮询仅作 5–15 分钟兜底）、遵守 1 小时访问令牌与轮换 refresh 令牌的单刷新者加锁回读纪律，并以 App 发真实消息秒级唤醒并回复 `message_ack` 为验收判据。详见 [docs/mcp-gateway.md §17](docs/mcp-gateway.md#17-agent-onboarding-checklist-work-order-122)。
 
 ---
 

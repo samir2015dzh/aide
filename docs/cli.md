@@ -5,12 +5,17 @@ Aide through the `aide` command line. Install and sign in:
 
 ```bash
 curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli
-aide auth login relay.example.com --account me --name "Codex on MacBook"   # asks for the password
+AIDE_PASSWORD='<password>' ~/.local/bin/aide auth login relay.example.com --account me --name "Codex on MacBook"
+unset AIDE_PASSWORD
 ```
 
-`aide auth login` logs this agent in to the owner's server with their account and password ([docs/accounts.md](accounts.md)): the server signs it in at once, with nothing to approve or compare. The server is the argument, else `$AIDE_SERVER`; the account is `--account`, else `$AIDE_ACCOUNT`, else asked for; the password is asked for, or read with `--password-stdin`, or taken from `$AIDE_PASSWORD`. The agent may use every machine, project and coding agent, and see its own sessions, until the owner revokes it or changes the password; the owner can narrow or widen that in the app.
+`aide auth login` logs this agent in to the owner's server with their account and password ([docs/accounts.md](accounts.md)): the server signs it in at once, with nothing to approve or compare. The server is the argument, else `$AIDE_SERVER`; the account is `--account`, else `$AIDE_ACCOUNT`, else asked for; the password is asked for on a terminal, read with `--password-stdin`, or taken from `$AIDE_PASSWORD` — never pass passwords in CLI arguments or leave them in shell history, and unset `$AIDE_PASSWORD` right after login. The agent may use every machine, project and coding agent, and see its own sessions, until the owner revokes it or changes the password; the owner can narrow or widen that in the app.
+
+**Managed environments (no plaintext password for the agent).** Where policy keeps passwords in a vault and the agent cannot read plaintext, use the relay's MCP URL (`https://<relay>/mcp/<key>`) with standard browser **OAuth 2.1 + PKCE** instead: the owner signs in directly in the browser, so the password never touches the agent.
 
 **Nothing to type where the Aide app is logged in.** On a computer whose desktop app is logged in, `aide auth login` alone (no server, no `--account`), or `aide auth login --from-app`, logs this agent in through the app: no account or password, its own key and grant all the same (docs/accounts.md §3.1). The app's 设置 › 账号与设备 › 本机命令行 does the same with one click, and logs it out again. `aide auth logout` there also has the app revoke it.
+
+**Keepalive, push watching, and acceptance.** Logging in alone (or keepalive without listening for pushes) does not count as connected: keep periodic activity at least every 5 minutes (10-minute online window), wire push watching (webhook doorbell via `aide message wake`, or MCP `2026-07-28+` `subscriptions/listen` on `messages.push.uri`; polling is only a 5–15 minute fallback), follow MCP token-rotation discipline if connected over MCP, and verify with a real message from the Aide app waking the agent within seconds (`message_ack`). Full six-step standard: [docs/mcp-gateway.md §17](mcp-gateway.md#17-agent-onboarding-checklist-work-order-122).
 
 **Language.** What a person reads — help, progress, status, errors and hints — is in Chinese on a Chinese system and in English otherwise: `--lang zh-CN|en|auto`, else `$AIDE_LANG`, else the system's (`LC_ALL`, `LC_MESSAGES`, `LANG`; the user's display language on Windows). `-o json` is never translated: the same fields and values in any language. Commands, ids, names and addresses are never translated. Tables keep their columns: the header and the state columns (a state, "online", a reset time) are translated after the table is aligned, each word in the width its English took; a title or anything else a person wrote stays as it is. What the message hooks and `message watch` hand a model is never translated.
 

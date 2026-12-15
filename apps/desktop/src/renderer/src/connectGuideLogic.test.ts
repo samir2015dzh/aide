@@ -135,6 +135,66 @@ test("#245 onboarding prompts carry token rotation, the doorbell's job kept enab
   assert.ok(enConnect.assistants.cli3.includes("acks") && enConnect.assistants.cli3.includes('"took it"'));
 });
 
+// 工单 #282: six-step reusable onboarding standard (install.sh, auth login + env-only password + managed-env browser OAuth,
+// 5m/10m keepalive, MCP push watching + 5-15m fallback + keepalive-without-push warning, single-refresher rotating token discipline,
+// and seconds-level wake acceptance).
+test("#282 onboarding prompts carry the six-step keepalive + push-watching standard in both languages", () => {
+  for (const phrase of [
+    "install.sh",
+    "auth login",
+    "AIDE_PASSWORD",
+    "命令历史",
+    "OAuth 2.1 + PKCE",
+    "至少每 5 分钟",
+    "10 分钟在线窗口",
+    "只保活、不听推送，不算接通",
+    "subscriptions/listen",
+    "messages.push.uri",
+    "5–15 分钟",
+    "轮换制",
+    "同一份令牌存档只许一个刷新者",
+    "互斥锁",
+    "回读最新存档",
+    "整族",
+    "秒级唤醒",
+  ]) {
+    assert.ok(zhCommon.personal.connectMessage.includes(phrase), `zh connectMessage missing ${phrase}`);
+  }
+  for (const phrase of [
+    "install.sh",
+    "auth login",
+    "AIDE_PASSWORD",
+    "shell history",
+    "OAuth 2.1 + PKCE",
+    "at least every 5 minutes",
+    "10 minutes",
+    "keepalive alone without listening for pushes does not count as connected",
+    "subscriptions/listen",
+    "messages.push.uri",
+    "5-15 minutes",
+    "refresh tokens rotate",
+    "Single refresher per token store",
+    "exclusive lock",
+    "re-read",
+    "token family",
+    "woken within seconds",
+  ]) {
+    assert.ok(enCommon.personal.connectMessage.includes(phrase), `en connectMessage missing ${phrase}`);
+  }
+  for (const text of [zhConnect.assistants.mcp3, zhConnect.assistants.connectedBody]) {
+    for (const phrase of ["messages.push.uri", "5–15 分钟", "只许一个刷新者", "秒级被唤醒"]) {
+      assert.ok(text.includes(phrase), `zh owner copy missing ${phrase}: ${text}`);
+    }
+  }
+  for (const text of [enConnect.assistants.mcp3, enConnect.assistants.connectedBody]) {
+    for (const phrase of ["messages.push.uri", "5–15 minute", "single refresher", "woken within seconds"]) {
+      assert.ok(text.includes(phrase), `en owner copy missing ${phrase}: ${text}`);
+    }
+  }
+  assert.ok(zhConnect.assistants.cli1.includes("OAuth"));
+  assert.ok(enConnect.assistants.cli1.includes("OAuth"));
+});
+
 test("needs: what must be there first, the same whatever the machine says now; Antigravity's sign-in apart as its owner's (工单 #133, #193)", () => {
   assert.deepEqual(needs("antigravity"), ["antigravity.needServer", "antigravity.needSignIn"]);
   assert.deepEqual(needs("codex"), ["codex.need1", "codex.need2"]);

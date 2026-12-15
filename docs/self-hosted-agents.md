@@ -19,30 +19,53 @@ this page.
 
 ## What every agent needs (all three)
 
-Aide's onboarding checklist ([mcp-gateway.md §17](mcp-gateway.md)) holds for
-each:
+Aide's six-step onboarding standard ([mcp-gateway.md §17](mcp-gateway.md)) holds
+for each (keepalive alone without listening for pushes does **not** count as
+connected):
 
-1. **Keepalive.** Send Aide a request at least every 5 minutes: an MCP
-   `ping` or any tool call (or any `aide` command for a CLI agent). Each keeps
-   it online for 10 minutes. (Before 工单 #231 a ping didn't count, only tool
-   calls: an agent that only pinged went offline.) Over MCP, the access token
-   lasts 1 hour (`expires_in=3600`): rotate by its `expires_at`, refreshing it
-   and reopening the session once less than 5 minutes are left, instead of
-   being cut off at expiry; reset the reconnect backoff when a connection
-   succeeds, not when a session ends cleanly (工单 #245).
-2. **Inbox watching**, the first its platform can do: a webhook doorbell
-   (`message_wake` / `aide message wake`), else its own scheduler calling
-   `message_list`, else an external poll hook. Turning polling off must not
-   turn handling off: a schedule and a job's enabled state are two switches.
-   A job the doorbell runs stays enabled, with only its schedule off; the
-   doorbell's path never goes through a job that, paused, silently drops the
-   ring (工单 #245).
-3. **Acceptance:** a real message from the Aide app, picked up, answered and
-   acknowledged with `message_ack`, with no reminder over another channel.
-   Showing online, a message's status being `taken`, or the endpoint
-   answering a ring with 202 do not count: they only mean the message was
-   fetched or the ring arrived. Check this way again after changing any
-   keepalive, wake or schedule setting.
+1. **Install & log in.** CLI agents install with
+   `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli`
+   and log in with `aide auth login <relay> --account <account> --name "<name>"`
+   passing the password via `$AIDE_PASSWORD` or `--password-stdin` (never in
+   shell history; unset after login), or `--from-app` beside a signed-in desktop
+   app. In managed environments where passwords stay in a vault and the agent
+   cannot read plaintext, connect via browser **OAuth 2.1 + PKCE** against the
+   relay's MCP URL (`https://<relay>/mcp/<key>`) so the owner signs in directly
+   in the browser.
+2. **Keepalive.** Keep one MCP session open and send Aide a request at least
+   every **5 minutes**: an MCP `ping` or any tool call (or any `aide` command
+   for a CLI agent). Each request grants a **10-minute** online window. (Before
+   工单 #231 a ping didn't count, only tool calls: an agent that only pinged
+   went offline.)
+3. **Push watching (core).** Wire the first its platform can do:
+   - **Equally first**: MCP `2026-07-28+` event push (`subscriptions/listen` on
+     `messages.push.uri` from `aide_status` for seconds-level
+     `notifications/resources/updated` on incoming inbox messages and session
+     turn completions, [mcp-gateway.md §18.1](mcp-gateway.md)), **or** a webhook
+     doorbell (`message_wake` / `aide message wake`). Polling (`message_list`)
+     is fallback only (**every 5–15 minutes**).
+   - **Otherwise**: its own scheduler calling `message_list`, or an external
+     poll hook as last resort.
+   - Turning polling off must not turn handling off: a schedule and a job's
+     enabled state are two switches. A job the doorbell runs stays enabled, with
+     only its schedule off; the doorbell's path never goes through a job that,
+     paused, silently drops the ring (工单 #245).
+4. **Token discipline (MCP OAuth).** Over MCP, the access token lasts **1 hour**
+   (`expires_in=3600`) and refresh tokens **rotate** (60-second single-retry
+   window; reusing a rotated token revokes the entire token family): rotate by
+   `expires_at` once **less than 5 minutes** remain and reopen the session and
+   push subscription with the new token; enforce a **single refresher per token
+   store** (if multiple processes share a store, take an exclusive lock and
+   re-read the latest stored token before refreshing); reset reconnect backoff
+   **when a connection succeeds**, not when a session ends cleanly (工单 #245,
+   #282).
+5. **Acceptance:** a real message from the Aide app wakes the agent **within
+   seconds** with no reminder over another channel, and the agent picks it up,
+   answers, and acknowledges it with `message_ack`. Showing online, a message's
+   status being `taken`, or the endpoint answering a ring with 202 do not count:
+   they only mean liveness, that the message was fetched, or that the ring
+   arrived. Check this way again after changing any keepalive, push/wake, or
+   schedule setting.
 
 A doorbell needs an HTTPS endpoint Aide's relay can reach: a public address,
 or one on the owner's tailnet (100.64.0.0/10). An agent's own HTTP port is put

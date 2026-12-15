@@ -957,6 +957,29 @@ func TestOnboardingChecklist122(t *testing.T) {
 		"acknowledge with message_ack", "202", "taken", "doesn't count")
 	check("consent zh", zhText["connectedBody"], "expires_in=3600", "expires_at", "剩余不足 5 分钟", "连接成功时重置",
 		"停轮询不得连带停掉消息处理", "两个开关", "保持启用", "taken", "202", "闭环")
+	// 工单 #282: docs & prompts must stay aligned with actual runtime constants and carry push watching,
+	// 5-15m fallback polling, keepalive-without-push warning, single-refresher lock + re-read, and seconds-level wake.
+	if relay.ActiveWindow != 10*time.Minute {
+		t.Errorf("the onboarding says 10 minutes online window, relay.ActiveWindow is %v", relay.ActiveWindow)
+	}
+	if refreshRetryWindow != 60*time.Second {
+		t.Errorf("the onboarding says 60s single-retry window, refreshRetryWindow is %v", refreshRetryWindow)
+	}
+	if pushProtocol != "2026-07-28" {
+		t.Errorf("the onboarding says MCP 2026-07-28, pushProtocol is %q", pushProtocol)
+	}
+	check("server instructions", instructions,
+		"keepalive alone without listening for pushes",
+		"5–15 minutes", "Single refresher", "exclusive lock", "re-read", "token family", "woken within seconds")
+	check("consent en", enText["connectedBody"],
+		"keepalive alone without listening for pushes does not count as connected",
+		"5–15 minute", "one refresher", "exclusive lock", "re-read", "token family", "woken within seconds")
+	check("message_list", toolDescriptions["message_list"],
+		"messages.push.uri", "5–15 minute", "keepalive alone without listening for pushes")
+	check("message_wake", wakeDescription,
+		"messages.push.uri", "5–15 minute", "one refresher", "exclusive lock", "re-read", "wakes you within seconds")
+	check("consent zh", zhText["connectedBody"],
+		"只保活、不听推送，不算接通", "5–15 分钟", "轮换制", "同一份令牌存档只许一个刷新者", "加锁", "回读", "整族", "秒级")
 }
 
 // The same app connecting again (工单 #234): a new key, so a new client,

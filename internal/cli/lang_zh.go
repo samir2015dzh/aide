@@ -72,8 +72,12 @@ agent 一样列出、吊销。
 
 否则用属主的账号和密码登录：服务器是参数（relay.example.com），否则取
 $AIDE_SERVER，没有默认值；账号取 --account，否则 $AIDE_ACCOUNT，否则询问；密码
-在终端询问（或用 --password-stdin 从标准输入读，或取 $AIDE_PASSWORD）。agent 可以
-使用所有机器、项目和编码 agent，直到被吊销；属主改密码时它会被登出。
+经 $AIDE_PASSWORD 环境变量或 --password-stdin 传入（或在终端无回显输入），切勿
+写入命令行参数或命令历史，登录后立即清除环境变量。在密码只许进保险库、agent 拿不
+到明文的受管环境里，改走浏览器 OAuth 2.1 + PKCE 授权连接中继 MCP 地址
+（https://<relay>/mcp/<key>，可从桌面端「设置 › 连接 › 助手」或服务端
+` + "`aide-relay mcp-url`" + ` 获取），由属主本人在浏览器登录页完成授权，密码全程不经过
+agent。agent 可以使用所有机器、项目和编码 agent，直到被吊销；属主改密码时它会被登出。
 
 已登录到这台服务器时，它会向服务器确认，属主仍接纳本 agent 就什么也不做；属主
 吊销后则作为新 agent 重新登录。要登录另一个属主，先运行 ` + "`aide auth logout`" + `，
@@ -95,11 +99,11 @@ var flagsZH = map[string]string{
 	"the owner's account (default: $AIDE_ACCOUNT, else asked for)":                                                        "属主的账号（默认：$AIDE_ACCOUNT，否则询问）",
 	"read the password from stdin": "从标准输入读取密码",
 	"log in through the Aide app logged in on this computer: no account or password": "经本机已登录的 Aide 应用登录：无需账号和密码",
-	"only this machine (name or id)":             "只看这台机器（名字或 id）",
-	"machine name or id":                         "机器名或 id",
-	"machine name or id (default: all)":          "机器名或 id（默认：全部）",
-	"message text":                               "消息正文",
-	"read the message from a file (- for stdin)": "从文件读取消息（- 表示标准输入）",
+	"only this machine (name or id)":                                                 "只看这台机器（名字或 id）",
+	"machine name or id":                                                             "机器名或 id",
+	"machine name or id (default: all)":                                              "机器名或 id（默认：全部）",
+	"message text":                                                                   "消息正文",
+	"read the message from a file (- for stdin)":                                     "从文件读取消息（- 表示标准输入）",
 	"also list the DeepSeek Harness sessions Aide did not start (read-only, ids dsh_…)": "同时列出不是 Aide 启动的 DeepSeek Harness 会话（只读，id 为 dsh_…）",
 	"list the archived sessions instead":                                                "改为列出已归档的会话",
 	"wait until a message arrives":                                                      "等到有消息到达",

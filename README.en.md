@@ -149,11 +149,15 @@ Choose the matching path for this environment:
 2. Otherwise (no logged-in desktop app here):
    - On Linux: `curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli` (ensure `~/.local/bin` is on PATH).
    - On Windows PowerShell: `& ([scriptblock]::Create((irm https://github.com/samir2015dzh/aide/releases/latest/download/install.ps1))) -Cli`
-   - Sign in to server `[relay.example.com]` with account `[your-account]` and `--name "[Agent label, e.g. Codex Dispatcher]"` using `--password-stdin` or `AIDE_PASSWORD` (ask me if not provided, and clear the variable right after).
-3. Post-login setup & check:
-   - Run `aide auth status` and `aide project list` to verify connectivity and see available `machine/project` targets and coding agents.
-   - If you are Claude Code or Codex, run `aide message hook claude --install` (or `codex`) so session completions and questions arrive automatically.
-   - Check `aide --help` (use `-o json` for structured output) and report the online machines and projects you found.
+   - Sign in with `AIDE_PASSWORD='<password>' ~/.local/bin/aide auth login [relay.example.com] --account [your-account] --name "[Agent label, e.g. Codex Dispatcher]"` (pass the password only via `AIDE_PASSWORD` or `--password-stdin`, never in shell history/args, and unset it right after).
+   - In managed environments where passwords stay in a vault and the agent cannot read plaintext, connect via browser OAuth 2.1 + PKCE against the relay's MCP URL (`https://<relay>/mcp/<key>`) instead so I sign in directly in the browser.
+3. Keepalive, push watching & token discipline (keepalive alone without listening for pushes does not count as connected):
+   - Keepalive: keep one MCP session open and send a request at least every 5 minutes (ping or any tool call; each grants a 10-minute online window); for CLI, keep periodic activity running.
+   - Push watching: first choice is MCP `2026-07-28+` `subscriptions/listen` on `messages.push.uri` from `aide_status` for relay event push (seconds-level wake on inbox messages and session turn completions) or `message_wake` webhook doorbell; polling (`message_list`) is fallback only (every 5–15 minutes). Local Claude Code / Codex can run `aide message hook claude --install` (or `codex`).
+   - Token discipline (MCP OAuth): access tokens last 1 hour and refresh tokens rotate; proactively rotate when <5 minutes remain before `expires_at` and reopen the session + subscription; enforce a single refresher per token store (exclusive lock + re-read latest token before refreshing to avoid whole-family revocation); reset reconnect backoff when a connection succeeds.
+4. Acceptance:
+   - Run `aide auth status` and `aide project list` to verify available `machine/project` targets;
+   - Connection is complete only when a real message sent from the Aide app wakes you within seconds and you reply and `message_ack` it (showing online alone does not count).
 ```
 
 ---
@@ -274,10 +278,13 @@ On a Windows PC without the desktop app, in PowerShell (no administrator needed)
 - **Standalone CLI agent**:
   ```bash
   curl -fsSL https://github.com/samir2015dzh/aide/releases/latest/download/install.sh | sh -s -- --cli
-  aide auth login relay.example.com --account me --name "Codex on build-box"
+  AIDE_PASSWORD='<password>' ~/.local/bin/aide auth login relay.example.com --account me --name "Codex on build-box"
+  unset AIDE_PASSWORD
   ```
+  Pass passwords only via `AIDE_PASSWORD` or `--password-stdin` (never in shell history/args). In managed environments where passwords stay in a vault and the agent cannot read plaintext, use browser OAuth over the MCP gateway below instead.
 - **Inbox hooks for Claude Code / Codex**: run `aide message hook claude --install` (or `codex`).
-- **Cloud assistants over MCP**: with `AIDE_RELAY_MCP=1` on the server, run `docker exec aide-relay aide-relay mcp-url` (or copy from **Settings › Connect › Assistants** in the app), paste that URL into Claude.ai or ChatGPT, and log in on the consent page with your Aide account and password ([docs/mcp-gateway.md](docs/mcp-gateway.md)).
+- **Cloud assistants & managed environments over MCP (browser OAuth 2.1 + PKCE)**: with `AIDE_RELAY_MCP=1` on the server, run `docker exec aide-relay aide-relay mcp-url` (or copy from **Settings › Connect › Assistants** in the app), paste that URL into Claude.ai, ChatGPT, or another MCP client, and sign in directly on the consent page in your browser so the password never passes through the agent.
+- **Six-step onboarding standard (keepalive + push watching + token discipline + acceptance)**: keepalive alone without listening for pushes does not count as connected; follow [docs/mcp-gateway.md §17](docs/mcp-gateway.md#17-agent-onboarding-checklist-work-order-122) (5m keepalive for 10m window, MCP `2026-07-28+` `subscriptions/listen` on `messages.push.uri` or `message_wake` doorbell with 5–15m polling fallback only, single-refresher lock + re-read for rotating refresh tokens, and seconds-level real-message wake acceptance).
 
 ---
 
