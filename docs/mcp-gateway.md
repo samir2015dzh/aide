@@ -857,3 +857,77 @@ both pieces:
    or schedule setting, check again with a real message, not by an endpoint
    answering.
 
+## 18. Pushes and inbound webhooks (工单 #281)
+
+### 18.1 An inbox pushed over the MCP connection
+
+An MCP client that keeps its connection open and speaks MCP 2026-07-28 or
+later (SEP-2575: `subscriptions/listen` with `resourceSubscriptions`) is woken
+without polling. `aide_status` gives its inbox as a resource,
+`messages.push.uri`: `aide://inbox/<client id>`, or
+`aide://inbox/<client id>?as=<name>` for a name under it
+([agent-names.md](agent-names.md)). It subscribes to its own inbox only.
+When a message lands for it (the post office's message hook, the same one the
+doorbells ride on: `onMessage`), the gateway sends
+`notifications/resources/updated` for that URI within moments, its
+`_meta["aide/ring"]` the doorbell's ring body (how many wait, how to read
+them; never the message). A burst is one push (2 s apart at least); what
+waits unread is pushed again after 15 minutes and an hour, as a doorbell
+rings again. Subscribing tells it at once of what already waits. Reading the
+resource gives the same body.
+
+Nothing is lost when the push way is cut: the messages stay in the post
+office, `message_list` finds them, and a subscription opened again is told of
+them. A client on an older protocol is refused with what to do instead
+(`message_list` with `wait`, or the doorbell): the gateway is stateless, and
+an old-style subscription would outlive its request. The onboarding checklist
+(§17) puts it equally first with the doorbell.
+
+Session news to an agent that started a session (a turn ended, waiting for
+input, failed) goes through the same inbox, so it is pushed the same way; its
+text now ends with the session's title.
+
+### 18.2 Inbound webhooks into a chat
+
+The owner makes a hook in a chat (a room kept on its host machine): Aide app,
+the chat's 更多 menu or the conversation's 「Webhook 入口」 button. Kinds:
+
+- **generic**: `POST <relay>/hooks/<hook id>` with
+  `Authorization: Bearer <token>` and JSON `{"message": "…", "title": "…",
+  "event": "…", "url": "…"}` (only `message`, or `text`, is required), or
+  plain text. `Idempotency-Key` makes a retry land once.
+- **github**: GitHub's webhook (Content type `application/json`), checked by
+  `X-Hub-Signature-256` with the hook's secret; `X-GitHub-Delivery` makes a
+  redelivery land once. `ping`, `push`, pull requests and their reviews,
+  issues and comments, workflow runs, checks and releases are written up in a
+  few lines; other events by name.
+
+Slack and Telegram are not in this batch.
+
+The machine makes the hook's id and its token or secret (256 random bits),
+shows it to the owner once, and registers the hook with the relay
+(`aide.relay.v1.HookService`, machines only): a generic hook's token as its
+SHA-256 alone; a GitHub hook's secret sealed in the gateway's vault. Renewing
+replaces it, and the old one stops working at once. Tokens never go in URLs,
+and nothing logs one or a request's headers.
+
+A request is checked before anything else: unknown hook 404, wrong token or
+signature 401, over 64 KiB (GitHub 2 MiB) 413, nothing to say 400, more than
+30 a minute per hook 429 with `Retry-After: 60`. One let in is answered `202`
+with `{"receipt": "msg_…", "status": "waiting", "status_url": …}`; the same
+event within 7 days is answered `200` with its first receipt and
+`"duplicate": true`, counted, not delivered again. `GET <status_url>` with
+the same Bearer token (a GitHub hook's secret) says what became of it:
+`waiting` (at the post office: the machine is away), `taken`, `handled` (in
+the chat), `refused`, `expired`.
+
+The relay seals the event (`aide.inbox.v1.HookEvent`) to the machine's inbox
+key and puts it in the post office, where it waits while the machine is
+away. The machine takes it only for a hook of its own, and puts it in the
+chat as a message from `hook` (`RoomMessage.hook`), shown as an external
+event; it starts the chat's turn as the owner's word does, and the members it
+is for are woken with it framed as external data, not the owner's
+instruction. The owner's test goes the same way, through the relay and the
+post office, and says whether and how fast it reached the chat; it wakes
+nobody. Deleting a chat deletes its hooks.
+
