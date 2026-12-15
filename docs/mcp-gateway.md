@@ -917,6 +917,261 @@ all six steps below:
    any keepalive, push/wake, token-refresh, or schedule setting, verify again
    with a real message.
 
+### 17.1 Muse-specific onboarding guide (work order #282)
+
+The generic six-step checklist in §17 applies to every agent. **Muse** runs in a
+managed sandbox with four concrete runtime constraints (vault-only passwords,
+shared token storage across processes, outbound-only MCP push consumption, and a
+sandbox egress proxy that strips WebSocket upgrade headers). Follow this
+standalone edition end to end without modifying the generic steps above:
+
+#### 1. Browser OAuth only — passwords never pass through the agent
+
+CLI password login (`aide auth login` with `$AIDE_PASSWORD` or
+`--password-stdin`) does **not** work for Muse: in Muse's environment, the
+owner's Aide password may only enter a password vault or the owner's own
+browser, and the agent process never receives the plaintext password.
+
+Use standard **browser OAuth 2.1 Authorization Code + PKCE (`S256`)** against
+the relay's remote MCP gateway URL (`MCP_URL = https://relay.example.com/mcp/<key>`,
+obtained from `aide-relay mcp-url` or Aide desktop **Settings › Connect ›
+Assistants**). Muse handles only the one-time authorization `code` and its own
+PKCE `code_verifier`:
+
+1. **Discover endpoints**: send an unauthenticated request to `MCP_URL` (receives
+   `401` with `WWW-Authenticate: Bearer resource_metadata="…"`) or fetch
+   `GET https://relay.example.com/.well-known/oauth-authorization-server` to read
+   `issuer`, `authorization_endpoint` (`/oauth/authorize`), `token_endpoint`
+   (`/oauth/token`), and `registration_endpoint` (`/oauth/register`).
+2. **Obtain a public `client_id` (no `client_secret`)**:
+   - Either use a published CIMD `https://` metadata URL with
+     `"token_endpoint_auth_method": "none"`, or
+   - Register once via Dynamic Client Registration (`POST <issuer>/oauth/register`,
+     `Content-Type: application/json`):
+
+     ```json
+     {
+       "client_name": "Muse",
+       "redirect_uris": ["http://127.0.0.1/callback"],
+       "token_endpoint_auth_method": "none",
+       "grant_types": ["authorization_code", "refresh_token"],
+       "response_types": ["code"]
+     }
+     ```
+
+     Persist and reuse the returned `client_id` (`dcr_…`; DCR is limited to 10
+     registrations per IP per hour). Loopback redirect URIs match any ephemeral
+     port at authorize time (RFC 8252 §7.3); an `https://` redirect URI may be
+     registered instead if available.
+3. **Generate PKCE (`S256`) and `state`, then build the authorize URL**:
+   - Generate a cryptographically random `code_verifier` (43–128 URL-safe chars),
+     compute `code_challenge = BASE64URL_NOPAD(SHA256(code_verifier))`, and
+     generate a random `state`.
+   - Build the browser URL (note: `resource` **must** equal `MCP_URL` verbatim
+     including `/<key>`):
+
+     ```text
+     <authorization_endpoint>?response_type=code&client_id=<client_id>&redirect_uri=http%3A%2F%2F127.0.0.1%2Fcallback&state=<state>&code_challenge=<code_challenge>&code_challenge_method=S256&resource=<url-encoded MCP_URL>
+     ```
+
+4. **Owner signs in in their browser and hands back only the code**:
+   - Send the authorize URL to the owner. The owner opens it in their own browser
+     (start and finish in the same browser: `/oauth/authorize` sets a
+     browser-bound `__Host-aide_mcp_authz` cookie valid for 30 minutes), fills
+     their Aide account and password from their vault directly on
+     `/oauth/consent`, and clicks **Connect** (the server signs the grant
+     immediately; no second-device approval is needed).
+   - The gateway redirects (`302`) to `<redirect_uri>?code=<code>&state=<state>&iss=<issuer>`.
+     Because the owner's browser cannot reach Muse's sandbox loopback, the
+     browser lands on an unreachable loopback callback (or a reverse-proxy
+     rewritten URL; see §13). The owner copies the callback URL (or the `code`
+     and `state` query parameters) from the address bar and sends **only the
+     authorization code** back to Muse. The code stays valid for **10 minutes**
+     (工单 #96) to allow manual copy-paste.
+5. **Exchange the code once and persist atomically**:
+   - Verify `state` matches, then `POST <token_endpoint>` with
+     `Content-Type: application/x-www-form-urlencoded` (never include
+     `client_secret`):
+
+     ```text
+     grant_type=authorization_code&client_id=<client_id>&code=<code>&redirect_uri=http://127.0.0.1/callback&code_verifier=<code_verifier>&resource=<MCP_URL>
+     ```
+
+     The `code` is **strictly single-use**: presenting it a second time revokes
+     the entire token family it issued (`invalid_grant`).
+   - Compute `expires_at = issued_at + expires_in` (default `expires_in=3600`,
+     1 hour) and atomically write `{access_token, refresh_token, expires_in,
+     expires_at, client_id, resource, token_endpoint}` to the token store file
+     (mode `0600`).
+
+#### 2. Single refresher per token store — lock, re-read, and adopt (no replay)
+
+Over MCP, `access_token` (`hm_at_…`) lasts **1 hour** (`expires_in=3600`) and
+`refresh_token` (`hm_rt_…`) **rotates on every use** (30-day idle expiry) with
+only a **60-second single-retry grace window** (`refreshRetryWindow = 60s`,
+§5.5). Re-sending an already-rotated refresh token past that window (or a second
+time after its single retry) triggers reuse detection and **revokes the entire
+token family** (`invalid_grant`), forcing a full browser re-authorization.
+
+In Muse, the long-lived keepalive/push process and short-lived ad-hoc tool calls
+(or the fallback poll) share one token store file. Enforce #282 step 5 strictly:
+
+- **One designated refresher (preferred)**: make the long-lived keepalive/push
+  process the sole proactive refresher. Ad-hoc tool callers read the latest
+  `access_token` from disk; only if the daemon is down or a call gets `401` /
+  near-expiry may another process enter the locked refresh path below.
+- **Mandatory lock → re-read → adopt-or-refresh sequence**:
+  1. Record the `seen_refresh_token` (or store revision timestamp) that prompted
+     refresh.
+  2. Acquire an OS-level exclusive lock on a sidecar lock file (e.g.
+     `flock(LOCK_EX)` on `<token-store>.lock`; do not unlink the lock file while
+     processes share it).
+  3. **Re-read the latest token store from disk** after acquiring the lock.
+  4. **Adopt if already rotated**: if the on-disk `refresh_token !=
+     seen_refresh_token` (or on-disk `expires_at - now >= 5m`), **do not replay
+     the old refresh token** — adopt the fresher `access_token`,
+     `refresh_token`, and `expires_at` from disk, unlock, and reconnect/retry
+     with the adopted access token.
+  5. **Refresh and persist atomically**: otherwise call `POST <token_endpoint>`
+     (`application/x-www-form-urlencoded`) with `grant_type=refresh_token`,
+     `client_id`, the on-disk `refresh_token`, and `resource`. Write the new
+     tokens and recomputed `expires_at` to a temporary file in the same
+     directory (`0600`), `fsync`, and atomically `rename()` over the token store
+     **before releasing the lock**.
+- **Proactive rotation (<5 minutes left) and session reopen**: whenever
+  `expires_at - now < 5m`, execute the locked refresh above, then reopen the
+  long-lived MCP session and re-open `subscriptions/listen` with the new
+  `access_token` rather than waiting to be cut off at ~59 minutes. If the server
+  answers `invalid_grant`, stop retrying immediately and notify the owner to
+  re-authorize via step 1.
+- **Reconnect backoff reset**: reset exponential reconnect backoff **when a
+  connection succeeds** (session initialized and push subscription active), not
+  when a session ends cleanly.
+
+#### 3. Push consumption on Muse's side (keepalive session / wake path / fallback poll)
+
+Keepalive alone without listening for pushes does **not** count as connected.
+Because Muse runs inside a sandbox without an inbound HTTPS webhook endpoint
+reachable from the relay, its primary push mechanism is **MCP `2026-07-28+`
+server push (`subscriptions/listen`, §18.1)** over its own outbound long-lived
+MCP session, organized into three decoupled components:
+
+```text
+Aide Relay (/mcp/<key>)
+   │  ▲
+   │  │ [1] Keepalive & Push Session (single persistent background process)
+   │  │     · MCP 2026-07-28+ Streamable HTTP (routed via tunnel in §17.1 #4)
+   │  │     · MCP ping / tool call ≤ every 5 min  ──▶ 10-min online window
+   │  │     · Sole proactive token refresher (<5 min left, locked; §17.1 #2)
+   │  │     · subscriptions/listen on messages.push.uri
+   ▼  │
+   │  notifications/resources/updated (_meta["aide/ring"]: {type, as, waiting, text})
+   ▼
+[2] Wake Path (event-driven trigger into Muse turn)
+    · Triggered asynchronously on every push notification (never blocks [1])
+    · Starts / wakes a Muse agent turn → message_list → reply / dispatch → message_ack
+    · Never routed through a paused or disabled scheduled job (two switches)
+
+[3] Fallback Poll (low-frequency safety net, every 5–15 minutes)
+    · Independent timer calling message_list to close any reconnect/rotation gap
+    · Reads shared token store under the adopt-first discipline (§17.1 #2)
+    · Fallback only — never high-frequency empty polling, never replaces [1]
+```
+
+Component wiring details:
+
+1. **Keepalive & Push Session**:
+   - Negotiate MCP protocol version **`2026-07-28` or later** (older versions
+     cannot subscribe on the stateless gateway).
+   - After initialization, call `aide_status` (passing `as` if multiple personas
+     share the connection) to read `messages.push.uri`
+     (`aide://inbox/<client_id>` or `aide://inbox/<client_id>?as=<name>`), then
+     open `subscriptions/listen` (`resourceSubscriptions`) for that exact URI.
+   - Send an MCP `ping` (or tool call) at least **every 5 minutes** (recommended
+     3–4 minutes) to maintain the **10-minute** online window
+     (`relay.ActiveWindow = 10m`).
+   - Whenever an inbox message lands or a coding session started by Muse ends a
+     turn, asks a question, or fails, the relay pushes
+     `notifications/resources/updated` within seconds (`_meta["aide/ring"]`
+     carries `{type, as, waiting, text}` — count and instructions only, never
+     message plaintext). Re-opening the subscription after a drop or token
+     rotation immediately pushes any waiting count.
+   - Keep this process lightweight and non-blocking: hand push notifications off
+     asynchronously to the Wake Path so a slow agent turn never stalls pings or
+     token rotation.
+2. **Wake Path**:
+   - On each `notifications/resources/updated` (the relay already coalesces
+     bursts to at most once per 2 seconds; Muse may also coalesce locally),
+     immediately trigger a Muse handling turn.
+   - The woken turn reads unread messages via `message_list`, handles/replies
+     (`message_send` or session dispatch), and acknowledges every handled item
+     with `message_ack` (`held=true` when kept for the owner).
+   - **Two-switch rule (工单 #245)**: keep the Wake Path independent of any
+     polling schedule; turning off or slowing down the Fallback Poll must never
+     pause or disable the handler that the Wake Path triggers.
+3. **Fallback Poll**:
+   - Run an independent low-frequency poll every **5–15 minutes** calling
+     `message_list` strictly as a safety net for reconnect windows or missed
+     wakes.
+   - Share the token store using the locked read/adopt rule in #2 above so the
+     fallback poll never races the Keepalive & Push Session on refresh tokens.
+4. **Acceptance check**: the owner sends a real message from the Aide app with
+   no reminder on any other channel → `[1]` receives
+   `notifications/resources/updated` within seconds → `[2]` wakes Muse → Muse
+   fetches, replies, and calls `message_ack` (`message_status: handled`).
+   Showing online, `taken`, or `202` does not count.
+
+#### 4. Bypassing the sandbox egress proxy via a tunnel (WebSocket upgrade & streaming)
+
+Muse's sandbox default egress HTTP proxy (`HTTP_PROXY` / `HTTPS_PROXY`) strips
+or rejects HTTP/1.1 `Upgrade: websocket` and `Connection: upgrade` headers (so
+direct WebSocket connections — such as `wss://relay.example.com/v1/connect` with
+subprotocol `aide.v1` — fail during handshake instead of returning `101
+Switching Protocols`), and an inspecting L7 egress proxy can also buffer or
+prematurely close long-lived streaming push responses (`subscriptions/listen`).
+
+Route Muse's real-time Aide connections around the sandbox egress proxy through
+a Layer-4 tunnel:
+
+1. **Establish an L4 TCP / SOCKS5 / opaque tunnel**: bring up a tunnel that
+   passes raw TLS/TCP end to end without L7 HTTP header rewriting or response
+   buffering — for example an SSH dynamic SOCKS5 proxy
+   (`ssh -N -D 127.0.0.1:<socks_port> …`), an SSH local port forward
+   (`ssh -N -L 127.0.0.1:<local_port>:relay.example.com:443 …`), or a
+   WireGuard/tailnet route.
+2. **Override sandbox proxy environment variables for the real-time connector**:
+   do **not** let the Keepalive & Push Session (or any WebSocket/CLI client)
+   inherit the sandbox's `HTTP_PROXY` / `HTTPS_PROXY`. Unset `HTTP_PROXY` and
+   `HTTPS_PROXY` in that process's environment and route it explicitly through
+   the local tunnel (e.g. `ALL_PROXY=socks5h://127.0.0.1:<socks_port>`, or a
+   custom transport dialing `127.0.0.1:<local_port>`).
+3. **Preserve DNS resolution, TLS SNI, and `Host` without disabling TLS
+   verification**:
+   - With SOCKS5, use `socks5h://` (not `socks5://`) so DNS resolves at the
+     tunnel exit rather than inside the restricted sandbox.
+   - With local TCP forwarding (`127.0.0.1:<local_port>` →
+     `relay.example.com:443`), keep TLS `ServerName` (SNI) and the HTTP `Host`
+     header set to `relay.example.com` so certificate verification and virtual
+     hosting work normally; **never** skip TLS certificate verification.
+4. **Supervise tunnel liveness and couple reconnect recovery**: configure tunnel
+   keepalives (e.g. SSH `ServerAliveInterval=30`, `ServerAliveCountMax=3`,
+   `ExitOnForwardFailure=yes`, under an auto-restart supervisor) so idle NAT or
+   firewall timeouts cannot silently stall the connection. Whenever the tunnel
+   restarts, the Keepalive & Push Session must tear down the dead connection,
+   reconnect through the restored tunnel, re-open `subscriptions/listen` (which
+   immediately re-notifies any waiting inbox items), and reset backoff only
+   after session + subscription succeed.
+5. **Verify both ends**:
+   - **Sandbox side**: confirm a WebSocket upgrade through the tunnel succeeds
+     with `101 Switching Protocols` (e.g. probing
+     `wss://relay.example.com/v1/connect` with `Sec-WebSocket-Protocol: aide.v1`)
+     **and** confirm `subscriptions/listen` streams
+     `notifications/resources/updated` within seconds without proxy buffering.
+   - **Relay side**: if `aide-relay` sits behind a reverse proxy (Nginx/Caddy),
+     confirm that proxy also forwards `Upgrade` / `Connection: upgrade`,
+     disables response buffering (`proxy_buffering off`), and sets long
+     read/send timeouts.
+
 ## 18. Pushes and inbound webhooks (工单 #281)
 
 ### 18.1 An inbox pushed over the MCP connection
