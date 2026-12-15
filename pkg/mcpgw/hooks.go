@@ -187,7 +187,7 @@ func (g *Gateway) TestHook(ctx context.Context, ownerID, machineID, id string) (
 		return nil, err
 	}
 	ev := hookEvent{source: h.Kind, event: "test", test: true,
-		text: "**Webhook test** · " + cmpOr(h.Name, h.ID) + "\n\nAide sent this test through the hook's own way in: the hook works. 测试投递：这个 webhook 已接通。"}
+		text: "**Webhook test** · " + cmpOr(h.Name, h.ID) + "\n\n测试投递：这个 webhook 已接通，外部请求会这样落进聊天。Aide sent this test the way a request comes: the hook works."}
 	r, _, err := g.takeHookEvent(ctx, h, "", ev)
 	if err != nil {
 		return nil, err
@@ -531,9 +531,10 @@ func genericEvent(contentType, eventType string, body []byte) (hookEvent, error)
 	return ev, nil
 }
 
+// firstLine is a text's first line, without its Markdown emphasis.
 func firstLine(s string) string {
-	s, _, _ = strings.Cut(strings.TrimLeft(s, "*# \n"), "\n")
-	return strings.Trim(s, "* ")
+	s, _, _ = strings.Cut(strings.TrimLeft(s, "# \n"), "\n")
+	return strings.TrimSpace(strings.ReplaceAll(s, "**", ""))
 }
 
 // ---------------------------------------------------------------------------

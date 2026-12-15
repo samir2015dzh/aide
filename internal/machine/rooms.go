@@ -773,6 +773,9 @@ func (n *Machine) postRoomMessage(ctx context.Context, req *machinev1.PostRoomMe
 		for i := range wakes {
 			wakes[i].hook = hp.name
 		}
+		if hp.ev.GetTest() {
+			wakes = nil // the owner's test checks the way in; nobody is set to work by it
+		}
 	}
 	before := lastMsgs(visibleRoomMsgs(st.msgs))
 	// In the room before anyone is woken: an answer that comes back at once finds what it answers.

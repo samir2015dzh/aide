@@ -108,8 +108,8 @@ func TestHooks281(t *testing.T) {
 		t.Fatalf("test delivery: %+v %v", tr, err)
 	}
 	t.Logf("the app's test delivery reached the room %dms after the relay took it", tr.LatencyMs)
-	if len(roomHas("Webhook test")) != 1 {
-		t.Fatal("the test delivery isn't in the room")
+	if ts := roomHas("Webhook test"); len(ts) != 1 || len(ts[0].Deliveries) != 0 || !ts[0].Hook.Test {
+		t.Fatalf("the test delivery in the room, waking nobody: %+v", ts)
 	}
 
 	// No token, a wrong one: refused, nothing lands.

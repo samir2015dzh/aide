@@ -93,3 +93,4 @@
 .sheet .hook-test{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0}
 .sheet .hook-test.ok{color:var(--green)}
 .sheet .hook-test.bad{color:var(--red-t)}
+.sheet .hook-card .frow .ft{display:flex;flex-direction:column;gap:2px}
