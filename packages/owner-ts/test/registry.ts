@@ -107,6 +107,7 @@ export function registerAll(): void {
   REENCODE.set("aide.machine.v1.RoomMember", (b: Uint8Array): Uint8Array => machine.RoomMember.decode(b).encode());
   REENCODE.set("aide.machine.v1.RoomDelivery", (b: Uint8Array): Uint8Array => machine.RoomDelivery.decode(b).encode());
   REENCODE.set("aide.machine.v1.RoomMessage", (b: Uint8Array): Uint8Array => machine.RoomMessage.decode(b).encode());
+  REENCODE.set("aide.machine.v1.RoomHookEvent", (b: Uint8Array): Uint8Array => machine.RoomHookEvent.decode(b).encode());
   REENCODE.set("aide.machine.v1.ListRoomsRequest", (b: Uint8Array): Uint8Array => machine.ListRoomsRequest.decode(b).encode());
   REENCODE.set("aide.machine.v1.ListRoomsResponse", (b: Uint8Array): Uint8Array => machine.ListRoomsResponse.decode(b).encode());
   REENCODE.set("aide.machine.v1.OpenDirectRoomRequest", (b: Uint8Array): Uint8Array => machine.OpenDirectRoomRequest.decode(b).encode());

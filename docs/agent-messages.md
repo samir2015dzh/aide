@@ -252,6 +252,7 @@ center holds ciphertext and what routing needs, nothing more.
 | Other agents with hooks (Cursor, Gemini CLI, …) | Their hooks, at turn boundaries | The next turn its user starts |
 | Any CLI agent | `aide message list`, `ack` | `aide message list --wait`, or its own schedule |
 | A hosted assistant with webhooks (Grok Bot) | The MCP tools `message_list`, `message_ack` | Its doorbell: a routine's webhook the owner set up ([agent-names.md](agent-names.md) §7) |
+| An MCP client that keeps its connection open (MCP 2026-07-28 or later) | The same tools | Its inbox subscription: `subscriptions/listen` on the URI `aide_status` gives as `messages.push.uri`, pushed within seconds over that connection (工单 #281, [mcp-gateway.md](mcp-gateway.md) §18) |
 | A hosted assistant without webhooks | The same tools | Its own schedule; the `messages` note on every tool result |
 
 ### 6.1 CLI

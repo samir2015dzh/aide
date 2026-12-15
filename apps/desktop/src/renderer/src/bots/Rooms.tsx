@@ -309,6 +309,7 @@ export function RoomTimeline({ room, msgs, handOn, resend, remove }: { room: Roo
                     {room.shadow && atDate && <em>· {agoText(atDate, now)}</em>}
                     {room.shadow && atDate && <Claimed at={atDate} claimed={dateOf(m.claimedAt)} />}
                     {m.late && <em>{t("rooms.late")}</em>}
+                    {m.hook && <span className="room-ro-tag" title={t("rooms.hookTip")}>{t(m.hook.test ? "rooms.hookTest" : "rooms.hookTag")}</span>}
                     {light && <span className="room-ro-tag">{t("rooms.light")}</span>}
                     {m.hiddenBlind && <span className="room-ro-tag">{t("rooms.blindWithheld")}</span>}
                     {m.blindSummary && <span className="room-ro-tag">{t("rooms.blindSummary")}</span>}
@@ -584,6 +585,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const roomMenu: MenuEntry[] = [
     { id: "rename", label: t("rooms.renameMenu"), icon: "edit", run: () => setRenaming(room.name) },
     ...(table && room.run === RoomRun.RUNNING ? [{ id: "stop", label: t("rooms.stopTable"), icon: "stop", run: () => void stopRoom() }] : []),
+    { id: "hooks", label: t("rooms.hooks"), icon: "link", run: () => st.set({ sheet: { kind: "hooks", machineId, roomId, name: room.name } }) },
     {
       id: "delete",
       label: t("rooms.delete"),

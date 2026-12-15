@@ -587,6 +587,7 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
                 if (whenText != null) append(" · $whenText")
                 claimedText(m)?.let { append(" · $it") }
                 if (m.lightChat) append(t(" · Light", " · 轻聊"))
+                m.hook?.let { append(if (it.test) t(" · Webhook test", " · Webhook 测试") else t(" · External event", " · 外部事件")) }
                 if (m.late) append(t(" · came late: hands nothing on", " · 来晚了，不再接力"))
             }
             Text(head, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -83,6 +83,8 @@ export type Sheet =
   | { kind: "automationRuns"; entry: AutomationEntry; zones: AutomationZone[] }
   /** Deleting a room (工单 #73): its members' sessions listed, what becomes of them chosen. */
   | { kind: "deleteRoom"; machineId: string; roomId: string; name: string; members: { name: string; sessionId: string }[] }
+  /** A chat's inbound webhooks (工单 #281): made, tested, renewed and deleted here; the room is on its host. */
+  | { kind: "hooks"; machineId: string; roomId: string; name: string }
   /** Viewing and editing a project's .antigravityignore context ignore rules (工单 #216). */
   | { kind: "projectIgnore"; machineId: string; projectId: string; projectName: string }
   /** Forwarding a session's latest message (seq, text), with its attachments, to another session (工单 #263). */

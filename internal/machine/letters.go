@@ -310,6 +310,11 @@ func (n *Machine) takeSealed(ctx context.Context, sm *relayv1.SealedMessage) str
 		n.log.Warn("a message that doesn't open", "message", sm.MessageId, "err", err)
 		return "refused"
 	}
+	if signed.HookEvent != nil {
+		// What one of this machine's inbound webhooks took (工单 #281): the
+		// relay sealed it, and it is taken for a hook of this machine only.
+		return n.takeHookEvent(ctx, sm, signed.HookEvent)
+	}
 	info, err := n.trust.VerifyContact(signed.Sender)
 	if err != nil {
 		n.log.Warn("a message from someone unknown", "message", sm.MessageId, "err", err)

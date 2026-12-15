@@ -893,6 +893,26 @@ func (l *localService) DeleteRoomMessage(ctx context.Context, req *localv1.RoomM
 	return l.o().DeleteRoomMessage(ctx, req)
 }
 
+func (l *localService) ListHooks(ctx context.Context, req *localv1.ListHooksRequest) (*machinev1.ListHooksResponse, error) {
+	return l.o().ListHooks(ctx, req)
+}
+
+func (l *localService) CreateHook(ctx context.Context, req *localv1.CreateHookRequest) (*machinev1.HookSecret, error) {
+	return l.o().CreateHook(ctx, req)
+}
+
+func (l *localService) RenewHookSecret(ctx context.Context, req *localv1.HookRef) (*machinev1.HookSecret, error) {
+	return l.o().RenewHookSecret(ctx, req)
+}
+
+func (l *localService) DeleteHook(ctx context.Context, req *localv1.HookRef) (*machinev1.DeleteHookResponse, error) {
+	return l.o().DeleteHook(ctx, req)
+}
+
+func (l *localService) TestHook(ctx context.Context, req *localv1.HookRef) (*machinev1.TestHookResult, error) {
+	return l.o().TestHook(ctx, req)
+}
+
 // GetDiagnostics describes this Mac: what it is to its owner, then its
 // machine, when it shares its coding agents.
 func (l *localService) GetDiagnostics(ctx context.Context, _ *localv1.GetDiagnosticsRequest) (*localv1.GetDiagnosticsResponse, error) {

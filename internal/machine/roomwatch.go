@@ -586,7 +586,7 @@ func waitingCopy(st *roomState, id string) (*machinev1.RoomMessage, *machinev1.R
 // first (b.mu held).
 func chain(st *roomState) []*machinev1.RoomMessage {
 	for i := len(st.msgs) - 1; i >= 0; i-- {
-		if st.msgs[i].From == "owner" {
+		if startsTurn(st.msgs[i]) {
 			return st.msgs[i:]
 		}
 	}

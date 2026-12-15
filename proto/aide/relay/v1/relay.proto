@@ -842,6 +842,86 @@ service MessageService {
   rpc WakeLink(WakeLinkRequest) returns (WakeLinkResponse);
 }
 
+// HookService is a machine's inbound webhooks (工单 #281 A), served on the
+// machine control stream. The owner makes a hook on the machine hosting a
+// chat (a room); the machine registers it here, with what checks a
+// request (a token's hash, or a GitHub secret the relay keeps sealed), and
+// the relay serves its endpoint, <relay>/hooks/<hook id>. A request that
+// passes becomes a HookEvent the relay seals to the machine's inbox and
+// puts in the post office: it waits there while the machine is away, and
+// the machine puts it into the chat. Served by the MCP gateway; a relay
+// without it answers Unimplemented.
+service HookService {
+  // Registers a hook of the calling machine, or replaces its checks (a new
+  // token or secret: the old one stops working at once).
+  rpc RegisterHook(RegisterHookRequest) returns (RegisterHookResponse);
+  rpc RemoveHook(RemoveHookRequest) returns (RemoveHookResponse);
+  // A test delivery, through the same way a request takes.
+  rpc TestHook(TestHookRequest) returns (TestHookResponse);
+  // The hook's last deliveries, newest first.
+  rpc ListHookDeliveries(ListHookDeliveriesRequest) returns (ListHookDeliveriesResponse);
+}
+
+message RegisterHookRequest {
+  string hook_id = 1;
+  // "generic" (Authorization: Bearer <token>, JSON) or "github" (GitHub's
+  // X-Hub-Signature-256).
+  string kind = 2;
+  // "generic": the token's SHA-256; the token itself never reaches the relay.
+  bytes token_sha256 = 3;
+  // "github": the secret GitHub signs with.
+  string secret = 4;
+  string name = 5;
+}
+
+message RegisterHookResponse {
+  // Where to send requests: <relay>/hooks/<hook id>.
+  string url = 1;
+}
+
+message RemoveHookRequest {
+  string hook_id = 1;
+}
+
+message RemoveHookResponse {}
+
+message TestHookRequest {
+  string hook_id = 1;
+}
+
+message TestHookResponse {
+  HookDelivery delivery = 1;
+}
+
+message ListHookDeliveriesRequest {
+  string hook_id = 1;
+  uint32 limit = 2;
+}
+
+message ListHookDeliveriesResponse {
+  repeated HookDelivery deliveries = 1;
+}
+
+// HookDelivery is one request a hook took, as its receipt says.
+message HookDelivery {
+  // The receipt's id, which the request was answered with (the id of the
+  // message it became).
+  string receipt_id = 1;
+  google.protobuf.Timestamp received_at = 2;
+  // "waiting" (at the post office: the machine is away), "taken",
+  // "handled" (in the chat), "refused", "expired".
+  string state = 3;
+  // "generic" or "github"; the event's name ("push", "ping", or the
+  // request's X-Event-Type).
+  string source = 4;
+  string event = 5;
+  // The same event delivered again within the window, counted once.
+  uint32 duplicates = 6;
+  bool test = 7;
+  // A line of what it said.
+  string summary = 8;
+}
+
 message RoomWaitingRequest {
   string inbox = 1;
 }

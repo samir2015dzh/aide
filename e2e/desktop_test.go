@@ -252,7 +252,7 @@ esac
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
 				f = diffNotesWorld(t)
 			} else {
-				f = desktopWorld(t, name == "onboarding", name == "health", name == "settings", more...)
+				f = desktopWorld(t, name == "onboarding", name == "health", name == "settings" || name == "hooks281", more...)
 			}
 			f.ClaudeDir = claudeDir
 			if name == "dsh" {

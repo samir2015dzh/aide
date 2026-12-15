@@ -58,7 +58,7 @@ func blindRoundSettledLocked(st *roomState, blindRoundID string) bool {
 	}
 	var prompt *machinev1.RoomMessage
 	for i := len(st.msgs) - 1; i >= 0; i-- {
-		if st.msgs[i].MessageId == blindRoundID || (st.msgs[i].From == "owner" && st.msgs[i].BlindRoundId == blindRoundID) {
+		if st.msgs[i].MessageId == blindRoundID || (startsTurn(st.msgs[i]) && st.msgs[i].BlindRoundId == blindRoundID) {
 			prompt = st.msgs[i]
 			break
 		}
@@ -95,7 +95,7 @@ func revealBlindRoundLocked(st *roomState, blindRoundID string, forced bool) boo
 		if m.MessageId == blindRoundID {
 			prompt = m
 		}
-		if m.BlindRoundId == blindRoundID && m.From != "owner" && !m.System {
+		if m.BlindRoundId == blindRoundID && !startsTurn(m) && !m.System {
 			m.HiddenBlind = false
 			replies = append(replies, m)
 		}
@@ -279,7 +279,7 @@ func (n *Machine) RevealIndependentRound(_ context.Context, id string) (*machine
 	}
 	var targetRound string
 	for i := len(st.msgs) - 1; i >= 0; i-- {
-		if st.msgs[i].From == "owner" && st.msgs[i].BlindRoundId != "" {
+		if startsTurn(st.msgs[i]) && st.msgs[i].BlindRoundId != "" {
 			targetRound = st.msgs[i].BlindRoundId
 			break
 		}

@@ -412,8 +412,18 @@ func (n *Machine) sendMessage(m *inboxv1.Message) error {
 	return err
 }
 
-// newsText says what a news message says, for a model to read.
+// newsText says what a news message says, for a model to read: which
+// session (its title too, 工单 #281), what happened, and where the whole
+// result is.
 func newsText(n *inboxv1.SessionNews) string {
+	s := newsBody(n)
+	if t := oneLineText(n.Title); t != "" && s != "" {
+		s += "\nSession title: " + clip(t, 80)
+	}
+	return s
+}
+
+func newsBody(n *inboxv1.SessionNews) string {
 	var b strings.Builder
 	switch n.Kind {
 	case "turn_done":

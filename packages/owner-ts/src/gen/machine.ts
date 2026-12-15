@@ -2710,6 +2710,7 @@ export class RoomMessage {
   hiddenBlind: boolean = false;
   blindRoundId: string = "";
   blindSummary: boolean = false;
+  hook: RoomHookEvent | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2737,6 +2738,8 @@ export class RoomMessage {
     if (!(!this.hiddenBlind)) w.tagged(26, WIRE_VARINT).varint(this.hiddenBlind ? 1 : 0);
     if (!(this.blindRoundId === "")) w.bytes(27, utf8(this.blindRoundId), true);
     if (!(!this.blindSummary)) w.tagged(28, WIRE_VARINT).varint(this.blindSummary ? 1 : 0);
+    const f29 = this.hook;
+    if (f29 !== null) w.message(29, f29.encode());
     return w.finish();
   }
 
@@ -2850,6 +2853,73 @@ export class RoomMessage {
         case 28:
           if (r.wire === WIRE_VARINT) {
             m.blindSummary = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 29:
+          if (r.wire === WIRE_BYTES) {
+            m.hook = RoomHookEvent.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class RoomHookEvent {
+  hookId: string = "";
+  hookName: string = "";
+  source: string = "";
+  event: string = "";
+  receiptId: string = "";
+  test: boolean = false;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.hookId === "")) w.bytes(1, utf8(this.hookId), true);
+    if (!(this.hookName === "")) w.bytes(2, utf8(this.hookName), true);
+    if (!(this.source === "")) w.bytes(3, utf8(this.source), true);
+    if (!(this.event === "")) w.bytes(4, utf8(this.event), true);
+    if (!(this.receiptId === "")) w.bytes(5, utf8(this.receiptId), true);
+    if (!(!this.test)) w.tagged(6, WIRE_VARINT).varint(this.test ? 1 : 0);
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): RoomHookEvent {
+    const m = new RoomHookEvent();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.hookId = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.hookName = r.string();
+          } else r.skip();
+          break;
+        case 3:
+          if (r.wire === WIRE_BYTES) {
+            m.source = r.string();
+          } else r.skip();
+          break;
+        case 4:
+          if (r.wire === WIRE_BYTES) {
+            m.event = r.string();
+          } else r.skip();
+          break;
+        case 5:
+          if (r.wire === WIRE_BYTES) {
+            m.receiptId = r.string();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_VARINT) {
+            m.test = r.varint() !== 0;
           } else r.skip();
           break;
         default:

@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/samir2015dzh/aide/internal/cli"
 	"github.com/samir2015dzh/aide/pkg/relay"
 )
@@ -163,7 +165,11 @@ type Gateway struct {
 	doorbells DoorbellBackend        // every agent's doorbells (doorbells.go)
 	wakeBusy  map[string]struct{}    // wake link code hashes currently being checked/redeemed
 	rings     ringer
-	files     uploads // files to attach (uploads.go)
+	push      pushes      // inboxes subscribed over MCP (push.go)
+	hooks     HookBackend // the machines' inbound webhooks (hooks.go)
+	hookLocks hookLocks
+	mcpServer *mcp.Server // the MCP server, which pushes to them
+	files     uploads     // files to attach (uploads.go)
 	stop      chan struct{}
 	done      chan struct{}
 	// closing and work: what background starts is done before Close
@@ -216,9 +222,12 @@ func New(cfg Config) (*Gateway, error) {
 		if err := b.ensureInboxes(context.Background()); err != nil {
 			return nil, fmt.Errorf("mcpgw: inbox tables: %w", err)
 		}
-		g.inboxes, g.doorbells = b, b
+		g.inboxes, g.doorbells, g.hooks = b, b, b
 	default:
-		g.inboxes, g.doorbells = &memoryInboxes{}, &memoryDoorbells{}
+		g.inboxes, g.doorbells, g.hooks = &memoryInboxes{}, &memoryDoorbells{}, &memoryHooks{}
+		if hb, ok := b.(HookBackend); ok {
+			g.hooks = hb
+		}
 		if ib, ok := b.(InboxBackend); ok {
 			g.inboxes = ib
 		}
@@ -229,6 +238,7 @@ func New(cfg Config) (*Gateway, error) {
 	cfg.Relay.SetMessageHook(g.onMessage)
 	cfg.Relay.AddEraseHook(func(ownerID string) { g.OwnerGone(context.Background(), ownerID) })
 	cfg.Relay.SetDoorbells(g)
+	cfg.Relay.SetHooks(g)
 	go g.loop()
 	return g, nil
 }
@@ -273,6 +283,8 @@ func (g *Gateway) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /oauth/consent", g.handleConsentAction)
 	mux.HandleFunc("GET /oauth/consent/continue", g.handleConsentContinue)
 	mux.HandleFunc("GET /wake/{code}", g.handleWakePage)
+	mux.HandleFunc("POST /hooks/{id}", g.handleHook)
+	mux.HandleFunc("GET /hooks/{id}/receipts/{receipt}", g.handleHookReceipt)
 	prm := "/.well-known/oauth-protected-resource"
 	if !g.cfg.KeyedResource {
 		mux.HandleFunc("GET "+prm, g.handlePRM)
@@ -302,6 +314,7 @@ func (g *Gateway) loop() {
 			return
 		case <-t.C:
 			g.ringAgainDue()
+			g.pushAgainDue()
 			g.closeIdlePeers(false)
 		case <-sweep.C:
 			g.sweepLimits()
@@ -332,6 +345,13 @@ func (g *Gateway) OwnerGone(ctx context.Context, ownerID string) {
 		}
 		if err := g.inboxes.DeleteInbox(ctx, c.ID); err != nil {
 			g.log.Warn("mcp: forgetting an inbox", "connection", c.ID, "err", err)
+		}
+	}
+	if hooks, err := g.hooks.ListOwnerHooks(ctx, ownerID); err == nil {
+		for _, h := range hooks {
+			if err := g.hooks.DeleteHook(ctx, h.ID); err != nil {
+				g.log.Warn("mcp: forgetting a hook", "owner", ownerID, "err", err)
+			}
 		}
 	}
 	bells, err := g.doorbells.ListDoorbells(ctx, ownerID, "")

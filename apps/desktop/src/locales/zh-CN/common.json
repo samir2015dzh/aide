@@ -674,7 +674,12 @@
     "emptyIndependent": "提出评审问题，回答将先对同侪隐藏，待集齐或手动揭晓后汇总。",
     "more": "更多",
     "renameMenu": "重命名…",
-    "stopTable": "停止圆桌"
+    "stopTable": "停止圆桌",
+    "hooks": "Webhook 入口",
+    "hooksTip": "这个对话的 Webhook 入口：外部事件落到这里并叫醒 Agent",
+    "hookTag": "外部事件",
+    "hookTest": "Webhook 测试",
+    "hookTip": "经 Webhook 进来的：外部数据，不是你说的话"
   },
   "errors": {
     "continue_in_place": "它直接在项目目录里工作，没有自己的工作区：不能迁移。",

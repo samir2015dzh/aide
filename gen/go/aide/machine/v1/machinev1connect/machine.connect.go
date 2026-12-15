@@ -96,6 +96,21 @@ const (
 	// MachineAdminServiceCheckRoomMembersProcedure is the fully-qualified name of the
 	// MachineAdminService's CheckRoomMembers RPC.
 	MachineAdminServiceCheckRoomMembersProcedure = "/aide.machine.v1.MachineAdminService/CheckRoomMembers"
+	// MachineAdminServiceListHooksProcedure is the fully-qualified name of the MachineAdminService's
+	// ListHooks RPC.
+	MachineAdminServiceListHooksProcedure = "/aide.machine.v1.MachineAdminService/ListHooks"
+	// MachineAdminServiceCreateHookProcedure is the fully-qualified name of the MachineAdminService's
+	// CreateHook RPC.
+	MachineAdminServiceCreateHookProcedure = "/aide.machine.v1.MachineAdminService/CreateHook"
+	// MachineAdminServiceRenewHookSecretProcedure is the fully-qualified name of the
+	// MachineAdminService's RenewHookSecret RPC.
+	MachineAdminServiceRenewHookSecretProcedure = "/aide.machine.v1.MachineAdminService/RenewHookSecret"
+	// MachineAdminServiceDeleteHookProcedure is the fully-qualified name of the MachineAdminService's
+	// DeleteHook RPC.
+	MachineAdminServiceDeleteHookProcedure = "/aide.machine.v1.MachineAdminService/DeleteHook"
+	// MachineAdminServiceTestHookProcedure is the fully-qualified name of the MachineAdminService's
+	// TestHook RPC.
+	MachineAdminServiceTestHookProcedure = "/aide.machine.v1.MachineAdminService/TestHook"
 	// MachineAdminServiceApplyAdminCommandProcedure is the fully-qualified name of the
 	// MachineAdminService's ApplyAdminCommand RPC.
 	MachineAdminServiceApplyAdminCommandProcedure = "/aide.machine.v1.MachineAdminService/ApplyAdminCommand"
@@ -737,6 +752,17 @@ type MachineAdminServiceClient interface {
 	// owner's device asks each coding agent's own machine of it, and the
 	// room's host of the personal agents.
 	CheckRoomMembers(context.Context, *v1.CheckRoomMembersRequest) (*v1.CheckRoomMembersResponse, error)
+	// Inbound webhooks into a room (工单 #281 A): each with its own URL and
+	// token (or GitHub secret), shown once when made or renewed; a request
+	// to it puts an external event into the room and wakes its members.
+	ListHooks(context.Context, *v1.ListHooksRequest) (*v1.ListHooksResponse, error)
+	CreateHook(context.Context, *v1.CreateHookRequest) (*v1.HookSecret, error)
+	// A new token or secret: the old one stops working at once.
+	RenewHookSecret(context.Context, *v1.HookRef) (*v1.HookSecret, error)
+	DeleteHook(context.Context, *v1.HookRef) (*v1.DeleteHookResponse, error)
+	// Sends a test event through the relay, the way a request goes, and says
+	// whether and how fast it reached the room.
+	TestHook(context.Context, *v1.HookRef) (*v1.TestHookResult, error)
 	ApplyAdminCommand(context.Context, *v1.ApplyAdminCommandRequest) (*v1.ApplyAdminCommandResponse, error)
 	PushRevocations(context.Context, *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error)
 	// The git repositories under the home folder, for Add a Project: read
@@ -996,6 +1022,36 @@ func NewMachineAdminServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+MachineAdminServiceCheckRoomMembersProcedure,
 			connect.WithSchema(machineAdminServiceMethods.ByName("CheckRoomMembers")),
+			connect.WithClientOptions(opts...),
+		),
+		listHooks: connect.NewClient[v1.ListHooksRequest, v1.ListHooksResponse](
+			httpClient,
+			baseURL+MachineAdminServiceListHooksProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("ListHooks")),
+			connect.WithClientOptions(opts...),
+		),
+		createHook: connect.NewClient[v1.CreateHookRequest, v1.HookSecret](
+			httpClient,
+			baseURL+MachineAdminServiceCreateHookProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("CreateHook")),
+			connect.WithClientOptions(opts...),
+		),
+		renewHookSecret: connect.NewClient[v1.HookRef, v1.HookSecret](
+			httpClient,
+			baseURL+MachineAdminServiceRenewHookSecretProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("RenewHookSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteHook: connect.NewClient[v1.HookRef, v1.DeleteHookResponse](
+			httpClient,
+			baseURL+MachineAdminServiceDeleteHookProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("DeleteHook")),
+			connect.WithClientOptions(opts...),
+		),
+		testHook: connect.NewClient[v1.HookRef, v1.TestHookResult](
+			httpClient,
+			baseURL+MachineAdminServiceTestHookProcedure,
+			connect.WithSchema(machineAdminServiceMethods.ByName("TestHook")),
 			connect.WithClientOptions(opts...),
 		),
 		applyAdminCommand: connect.NewClient[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse](
@@ -1351,6 +1407,11 @@ type machineAdminServiceClient struct {
 	deleteRoom                *connect.Client[v1.DeleteRoomRequest, v1.DeleteRoomResponse]
 	deleteRoomMessage         *connect.Client[v1.DeleteRoomMessageRequest, v1.DeleteRoomMessageResponse]
 	checkRoomMembers          *connect.Client[v1.CheckRoomMembersRequest, v1.CheckRoomMembersResponse]
+	listHooks                 *connect.Client[v1.ListHooksRequest, v1.ListHooksResponse]
+	createHook                *connect.Client[v1.CreateHookRequest, v1.HookSecret]
+	renewHookSecret           *connect.Client[v1.HookRef, v1.HookSecret]
+	deleteHook                *connect.Client[v1.HookRef, v1.DeleteHookResponse]
+	testHook                  *connect.Client[v1.HookRef, v1.TestHookResult]
 	applyAdminCommand         *connect.Client[v1.ApplyAdminCommandRequest, v1.ApplyAdminCommandResponse]
 	pushRevocations           *connect.Client[v1.PushRevocationsRequest, v1.PushRevocationsResponse]
 	listRepos                 *connect.Client[v1.ListReposRequest, v1.ListReposResponse]
@@ -1502,6 +1563,51 @@ func (c *machineAdminServiceClient) DeleteRoomMessage(ctx context.Context, req *
 // CheckRoomMembers calls aide.machine.v1.MachineAdminService.CheckRoomMembers.
 func (c *machineAdminServiceClient) CheckRoomMembers(ctx context.Context, req *v1.CheckRoomMembersRequest) (*v1.CheckRoomMembersResponse, error) {
 	response, err := c.checkRoomMembers.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListHooks calls aide.machine.v1.MachineAdminService.ListHooks.
+func (c *machineAdminServiceClient) ListHooks(ctx context.Context, req *v1.ListHooksRequest) (*v1.ListHooksResponse, error) {
+	response, err := c.listHooks.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CreateHook calls aide.machine.v1.MachineAdminService.CreateHook.
+func (c *machineAdminServiceClient) CreateHook(ctx context.Context, req *v1.CreateHookRequest) (*v1.HookSecret, error) {
+	response, err := c.createHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RenewHookSecret calls aide.machine.v1.MachineAdminService.RenewHookSecret.
+func (c *machineAdminServiceClient) RenewHookSecret(ctx context.Context, req *v1.HookRef) (*v1.HookSecret, error) {
+	response, err := c.renewHookSecret.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteHook calls aide.machine.v1.MachineAdminService.DeleteHook.
+func (c *machineAdminServiceClient) DeleteHook(ctx context.Context, req *v1.HookRef) (*v1.DeleteHookResponse, error) {
+	response, err := c.deleteHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TestHook calls aide.machine.v1.MachineAdminService.TestHook.
+func (c *machineAdminServiceClient) TestHook(ctx context.Context, req *v1.HookRef) (*v1.TestHookResult, error) {
+	response, err := c.testHook.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -2040,6 +2146,17 @@ type MachineAdminServiceHandler interface {
 	// owner's device asks each coding agent's own machine of it, and the
 	// room's host of the personal agents.
 	CheckRoomMembers(context.Context, *v1.CheckRoomMembersRequest) (*v1.CheckRoomMembersResponse, error)
+	// Inbound webhooks into a room (工单 #281 A): each with its own URL and
+	// token (or GitHub secret), shown once when made or renewed; a request
+	// to it puts an external event into the room and wakes its members.
+	ListHooks(context.Context, *v1.ListHooksRequest) (*v1.ListHooksResponse, error)
+	CreateHook(context.Context, *v1.CreateHookRequest) (*v1.HookSecret, error)
+	// A new token or secret: the old one stops working at once.
+	RenewHookSecret(context.Context, *v1.HookRef) (*v1.HookSecret, error)
+	DeleteHook(context.Context, *v1.HookRef) (*v1.DeleteHookResponse, error)
+	// Sends a test event through the relay, the way a request goes, and says
+	// whether and how fast it reached the room.
+	TestHook(context.Context, *v1.HookRef) (*v1.TestHookResult, error)
 	ApplyAdminCommand(context.Context, *v1.ApplyAdminCommandRequest) (*v1.ApplyAdminCommandResponse, error)
 	PushRevocations(context.Context, *v1.PushRevocationsRequest) (*v1.PushRevocationsResponse, error)
 	// The git repositories under the home folder, for Add a Project: read
@@ -2295,6 +2412,36 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 		MachineAdminServiceCheckRoomMembersProcedure,
 		svc.CheckRoomMembers,
 		connect.WithSchema(machineAdminServiceMethods.ByName("CheckRoomMembers")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceListHooksHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceListHooksProcedure,
+		svc.ListHooks,
+		connect.WithSchema(machineAdminServiceMethods.ByName("ListHooks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceCreateHookHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceCreateHookProcedure,
+		svc.CreateHook,
+		connect.WithSchema(machineAdminServiceMethods.ByName("CreateHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceRenewHookSecretHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceRenewHookSecretProcedure,
+		svc.RenewHookSecret,
+		connect.WithSchema(machineAdminServiceMethods.ByName("RenewHookSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceDeleteHookHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceDeleteHookProcedure,
+		svc.DeleteHook,
+		connect.WithSchema(machineAdminServiceMethods.ByName("DeleteHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	machineAdminServiceTestHookHandler := connect.NewUnaryHandlerSimple(
+		MachineAdminServiceTestHookProcedure,
+		svc.TestHook,
+		connect.WithSchema(machineAdminServiceMethods.ByName("TestHook")),
 		connect.WithHandlerOptions(opts...),
 	)
 	machineAdminServiceApplyAdminCommandHandler := connect.NewUnaryHandlerSimple(
@@ -2658,6 +2805,16 @@ func NewMachineAdminServiceHandler(svc MachineAdminServiceHandler, opts ...conne
 			machineAdminServiceDeleteRoomMessageHandler.ServeHTTP(w, r)
 		case MachineAdminServiceCheckRoomMembersProcedure:
 			machineAdminServiceCheckRoomMembersHandler.ServeHTTP(w, r)
+		case MachineAdminServiceListHooksProcedure:
+			machineAdminServiceListHooksHandler.ServeHTTP(w, r)
+		case MachineAdminServiceCreateHookProcedure:
+			machineAdminServiceCreateHookHandler.ServeHTTP(w, r)
+		case MachineAdminServiceRenewHookSecretProcedure:
+			machineAdminServiceRenewHookSecretHandler.ServeHTTP(w, r)
+		case MachineAdminServiceDeleteHookProcedure:
+			machineAdminServiceDeleteHookHandler.ServeHTTP(w, r)
+		case MachineAdminServiceTestHookProcedure:
+			machineAdminServiceTestHookHandler.ServeHTTP(w, r)
 		case MachineAdminServiceApplyAdminCommandProcedure:
 			machineAdminServiceApplyAdminCommandHandler.ServeHTTP(w, r)
 		case MachineAdminServicePushRevocationsProcedure:
@@ -2821,6 +2978,26 @@ func (UnimplementedMachineAdminServiceHandler) DeleteRoomMessage(context.Context
 
 func (UnimplementedMachineAdminServiceHandler) CheckRoomMembers(context.Context, *v1.CheckRoomMembersRequest) (*v1.CheckRoomMembersResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.CheckRoomMembers is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) ListHooks(context.Context, *v1.ListHooksRequest) (*v1.ListHooksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.ListHooks is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) CreateHook(context.Context, *v1.CreateHookRequest) (*v1.HookSecret, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.CreateHook is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) RenewHookSecret(context.Context, *v1.HookRef) (*v1.HookSecret, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.RenewHookSecret is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) DeleteHook(context.Context, *v1.HookRef) (*v1.DeleteHookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.DeleteHook is not implemented"))
+}
+
+func (UnimplementedMachineAdminServiceHandler) TestHook(context.Context, *v1.HookRef) (*v1.TestHookResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.machine.v1.MachineAdminService.TestHook is not implemented"))
 }
 
 func (UnimplementedMachineAdminServiceHandler) ApplyAdminCommand(context.Context, *v1.ApplyAdminCommandRequest) (*v1.ApplyAdminCommandResponse, error) {

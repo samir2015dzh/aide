@@ -3637,3 +3637,43 @@ func (o *Owner) GetSessionStats(ctx context.Context, id string) (*sessionv1.Anti
 	}
 	return n.Session.GetSessionStats(ctx, &sessionv1.GetSessionStatsRequest{SessionId: id})
 }
+
+// Inbound webhooks into a room, on its host (工单 #281 A).
+
+func (o *Owner) ListHooks(ctx context.Context, req *localv1.ListHooksRequest) (*machinev1.ListHooksResponse, error) {
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.ListHooksResponse, error) { return l.ListHooks(ctx, req.RoomId) },
+		func(n *peer.Machine) (*machinev1.ListHooksResponse, error) {
+			return n.Admin.ListHooks(ctx, &machinev1.ListHooksRequest{RoomId: req.RoomId})
+		})
+}
+
+func (o *Owner) CreateHook(ctx context.Context, req *localv1.CreateHookRequest) (*machinev1.HookSecret, error) {
+	r := req.GetHook()
+	if r == nil {
+		r = &machinev1.CreateHookRequest{}
+	}
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.HookSecret, error) { return l.CreateHook(ctx, r) },
+		func(n *peer.Machine) (*machinev1.HookSecret, error) { return n.Admin.CreateHook(ctx, r) })
+}
+
+func (o *Owner) RenewHookSecret(ctx context.Context, req *localv1.HookRef) (*machinev1.HookSecret, error) {
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.HookSecret, error) { return l.RenewHookSecret(ctx, req.HookId) },
+		func(n *peer.Machine) (*machinev1.HookSecret, error) {
+			return n.Admin.RenewHookSecret(ctx, &machinev1.HookRef{HookId: req.HookId})
+		})
+}
+
+func (o *Owner) DeleteHook(ctx context.Context, req *localv1.HookRef) (*machinev1.DeleteHookResponse, error) {
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.DeleteHookResponse, error) {
+		return &machinev1.DeleteHookResponse{}, l.DeleteHook(ctx, req.HookId)
+	}, func(n *peer.Machine) (*machinev1.DeleteHookResponse, error) {
+		return n.Admin.DeleteHook(ctx, &machinev1.HookRef{HookId: req.HookId})
+	})
+}
+
+func (o *Owner) TestHook(ctx context.Context, req *localv1.HookRef) (*machinev1.TestHookResult, error) {
+	return onDSHMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.TestHookResult, error) { return l.TestHook(ctx, req.HookId) },
+		func(n *peer.Machine) (*machinev1.TestHookResult, error) {
+			return n.Admin.TestHook(ctx, &machinev1.HookRef{HookId: req.HookId})
+		})
+}

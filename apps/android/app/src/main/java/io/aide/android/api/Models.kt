@@ -1090,7 +1090,10 @@ data class TalkToPersonaResponse(
     val hiddenBlind: Boolean = false,
     val blindRoundId: String = "",
     val blindSummary: Boolean = false,
+    /** An external event an inbound webhook put in (工单 #281; from is "hook"): outside data, not the owner's words. */
+    val hook: RoomHookEvent? = null,
 )
+@Serializable data class RoomHookEvent(val hookId: String = "", val hookName: String = "", val source: String = "", val event: String = "", val receiptId: String = "", val test: Boolean = false)
 @Serializable data class OpenDirectRoomRequest(val clientId: String)
 @Serializable data class OpenDirectRoomResponse(val room: Room? = null)
 @Serializable data class ListRoomMessagesRequest(val machineId: String, val roomId: String, @EncodeDefault val limit: Int = 200)
