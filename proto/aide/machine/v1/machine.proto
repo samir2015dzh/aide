@@ -1007,6 +1007,27 @@ service MachineAdminService {
   rpc CheckRoomMembers(CheckRoomMembersRequest) returns (CheckRoomMembersResponse) {
     option (aide.options.v1.access) = ACCESS_READ;
   }
+  // Inbound webhooks into a room (工单 #281 A): each with its own URL and
+  // token (or GitHub secret), shown once when made or renewed; a request
+  // to it puts an external event into the room and wakes its members.
+  rpc ListHooks(ListHooksRequest) returns (ListHooksResponse) {
+    option (aide.options.v1.access) = ACCESS_READ;
+  }
+  rpc CreateHook(CreateHookRequest) returns (HookSecret) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // A new token or secret: the old one stops working at once.
+  rpc RenewHookSecret(HookRef) returns (HookSecret) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  rpc DeleteHook(HookRef) returns (DeleteHookResponse) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // Sends a test event through the relay, the way a request goes, and says
+  // whether and how fast it reached the room.
+  rpc TestHook(HookRef) returns (TestHookResult) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   rpc ApplyAdminCommand(ApplyAdminCommandRequest) returns (ApplyAdminCommandResponse) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
@@ -2274,6 +2295,92 @@ message RoomMessage {
   bool hidden_blind = 26;
   string blind_round_id = 27;
   bool blind_summary = 28;
+  // An external event an inbound webhook took (工单 #281; "from" is
+  // "hook"): external data, not the owner's words.
+  RoomHookEvent hook = 29;
+}
+
+message RoomHookEvent {
+  string hook_id = 1;
+  string hook_name = 2;
+  // "generic" or "github"; the event's name.
+  string source = 3;
+  string event = 4;
+  string receipt_id = 5;
+  bool test = 6;
+}
+
+// Hook is an inbound webhook into a room (工单 #281 A).
+message Hook {
+  string hook_id = 1;
+  string room_id = 2;
+  string name = 3;
+  // "generic" or "github".
+  string kind = 4;
+  // Where requests go: <relay>/hooks/<hook id>. The token never is in it.
+  string url = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // When its token or secret was last made.
+  google.protobuf.Timestamp secret_at = 7;
+  // Its token or secret, masked (its last 4 characters).
+  string secret_hint = 8;
+  // Its last deliveries, newest first.
+  repeated HookDeliveryView deliveries = 9;
+  // Why the relay could not be asked for them, if it couldn't.
+  string problem = 10;
+}
+
+// HookDeliveryView is one request a hook took (relay.v1 HookDelivery).
+message HookDeliveryView {
+  string receipt_id = 1;
+  google.protobuf.Timestamp received_at = 2;
+  string state = 3;
+  string source = 4;
+  string event = 5;
+  uint32 duplicates = 6;
+  bool test = 7;
+  string summary = 8;
+}
+
+message ListHooksRequest {
+  // The room's hooks; empty: every hook here.
+  string room_id = 1;
+}
+
+message ListHooksResponse {
+  repeated Hook hooks = 1;
+}
+
+message CreateHookRequest {
+  string room_id = 1;
+  string name = 2;
+  // "generic" or "github".
+  string kind = 3;
+}
+
+message HookRef {
+  string hook_id = 1;
+}
+
+// HookSecret is a hook and its token or secret, shown this once.
+message HookSecret {
+  Hook hook = 1;
+  // "generic": the Bearer token; "github": the webhook secret.
+  string secret = 2;
+}
+
+message DeleteHookResponse {}
+
+message TestHookResult {
+  // It reached the room.
+  bool ok = 1;
+  string receipt_id = 2;
+  // From the relay taking it to the room showing it.
+  uint32 latency_ms = 3;
+  // What went wrong, in the app's words.
+  string problem = 4;
+  // The room's message it became.
+  string message_id = 5;
 }
 
 message ListRoomsRequest {}

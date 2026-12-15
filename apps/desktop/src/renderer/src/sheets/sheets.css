@@ -84,3 +84,12 @@
 .au-badge.orange{background:var(--orange-bg);color:var(--orange-t)}
 .au-badge.accent{background:var(--accent-bg);color:var(--accent-t)}
 .au-badge.gray{background:var(--fill2);color:var(--l2)}
+/* A chat's inbound webhooks (sheets/Hooks.tsx, 工单 #281). */
+.sheet .hook-secret{margin:10px 0 14px;padding:10px 14px;border-radius:var(--r-card);background:var(--green-bg);font-size:12.5px}
+.sheet .hook-secret .wk-kv{background:var(--win2)}
+.sheet .hook-secret .wk-kv b{user-select:text;-webkit-user-select:text}
+.sheet .hook-card{margin:12px 0;padding-bottom:6px;border-bottom:.5px solid var(--sep)}
+.sheet .hook-acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.sheet .hook-test{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0}
+.sheet .hook-test.ok{color:var(--green)}
+.sheet .hook-test.bad{color:var(--red-t)}

@@ -352,6 +352,17 @@ const (
 	// LocalServiceListRoomWaitingProcedure is the fully-qualified name of the LocalService's
 	// ListRoomWaiting RPC.
 	LocalServiceListRoomWaitingProcedure = "/aide.local.v1.LocalService/ListRoomWaiting"
+	// LocalServiceListHooksProcedure is the fully-qualified name of the LocalService's ListHooks RPC.
+	LocalServiceListHooksProcedure = "/aide.local.v1.LocalService/ListHooks"
+	// LocalServiceCreateHookProcedure is the fully-qualified name of the LocalService's CreateHook RPC.
+	LocalServiceCreateHookProcedure = "/aide.local.v1.LocalService/CreateHook"
+	// LocalServiceRenewHookSecretProcedure is the fully-qualified name of the LocalService's
+	// RenewHookSecret RPC.
+	LocalServiceRenewHookSecretProcedure = "/aide.local.v1.LocalService/RenewHookSecret"
+	// LocalServiceDeleteHookProcedure is the fully-qualified name of the LocalService's DeleteHook RPC.
+	LocalServiceDeleteHookProcedure = "/aide.local.v1.LocalService/DeleteHook"
+	// LocalServiceTestHookProcedure is the fully-qualified name of the LocalService's TestHook RPC.
+	LocalServiceTestHookProcedure = "/aide.local.v1.LocalService/TestHook"
 	// LocalServiceDSHSessionOptionsProcedure is the fully-qualified name of the LocalService's
 	// DSHSessionOptions RPC.
 	LocalServiceDSHSessionOptionsProcedure = "/aide.local.v1.LocalService/DSHSessionOptions"
@@ -809,6 +820,13 @@ type LocalServiceClient interface {
 	// What waits at the post office for a machine that hosts rooms, by room:
 	// every member's reply (personal agents' too) while it is away (工单 #74).
 	ListRoomWaiting(context.Context, *v1.ListRoomWaitingRequest) (*v1.ListRoomWaitingResponse, error)
+	// Inbound webhooks into a room, on its host (工单 #281 A;
+	// aide.machine.v1.MachineAdminService.ListHooks and the rest).
+	ListHooks(context.Context, *v1.ListHooksRequest) (*v11.ListHooksResponse, error)
+	CreateHook(context.Context, *v1.CreateHookRequest) (*v11.HookSecret, error)
+	RenewHookSecret(context.Context, *v1.HookRef) (*v11.HookSecret, error)
+	DeleteHook(context.Context, *v1.HookRef) (*v11.DeleteHookResponse, error)
+	TestHook(context.Context, *v1.HookRef) (*v11.TestHookResult, error)
 	DSHSessionOptions(context.Context, *v1.DSHSessionOptionsRequest) (*v11.DSHSessionOptionsResponse, error)
 	// The Claude Code sessions the Claude desktop app lists on the machines
 	// (aide.machine.v1.MachineAdminService.ListClaudeSessions), newest
@@ -1636,6 +1654,36 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("ListRoomWaiting")),
 			connect.WithClientOptions(opts...),
 		),
+		listHooks: connect.NewClient[v1.ListHooksRequest, v11.ListHooksResponse](
+			httpClient,
+			baseURL+LocalServiceListHooksProcedure,
+			connect.WithSchema(localServiceMethods.ByName("ListHooks")),
+			connect.WithClientOptions(opts...),
+		),
+		createHook: connect.NewClient[v1.CreateHookRequest, v11.HookSecret](
+			httpClient,
+			baseURL+LocalServiceCreateHookProcedure,
+			connect.WithSchema(localServiceMethods.ByName("CreateHook")),
+			connect.WithClientOptions(opts...),
+		),
+		renewHookSecret: connect.NewClient[v1.HookRef, v11.HookSecret](
+			httpClient,
+			baseURL+LocalServiceRenewHookSecretProcedure,
+			connect.WithSchema(localServiceMethods.ByName("RenewHookSecret")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteHook: connect.NewClient[v1.HookRef, v11.DeleteHookResponse](
+			httpClient,
+			baseURL+LocalServiceDeleteHookProcedure,
+			connect.WithSchema(localServiceMethods.ByName("DeleteHook")),
+			connect.WithClientOptions(opts...),
+		),
+		testHook: connect.NewClient[v1.HookRef, v11.TestHookResult](
+			httpClient,
+			baseURL+LocalServiceTestHookProcedure,
+			connect.WithSchema(localServiceMethods.ByName("TestHook")),
+			connect.WithClientOptions(opts...),
+		),
 		dSHSessionOptions: connect.NewClient[v1.DSHSessionOptionsRequest, v11.DSHSessionOptionsResponse](
 			httpClient,
 			baseURL+LocalServiceDSHSessionOptionsProcedure,
@@ -2162,6 +2210,11 @@ type localServiceClient struct {
 	deleteRoomMessage              *connect.Client[v1.RoomMessageRef, v11.DeleteRoomMessageResponse]
 	checkRoomMembers               *connect.Client[v11.CheckRoomMembersRequest, v11.CheckRoomMembersResponse]
 	listRoomWaiting                *connect.Client[v1.ListRoomWaitingRequest, v1.ListRoomWaitingResponse]
+	listHooks                      *connect.Client[v1.ListHooksRequest, v11.ListHooksResponse]
+	createHook                     *connect.Client[v1.CreateHookRequest, v11.HookSecret]
+	renewHookSecret                *connect.Client[v1.HookRef, v11.HookSecret]
+	deleteHook                     *connect.Client[v1.HookRef, v11.DeleteHookResponse]
+	testHook                       *connect.Client[v1.HookRef, v11.TestHookResult]
 	dSHSessionOptions              *connect.Client[v1.DSHSessionOptionsRequest, v11.DSHSessionOptionsResponse]
 	listClaudeSessions             *connect.Client[v1.ListClaudeSessionsRequest, v1.ListClaudeSessionsResponse]
 	readClaudeSession              *connect.Client[v1.ReadClaudeSessionRequest, v11.ReadClaudeSessionResponse]
@@ -3233,6 +3286,51 @@ func (c *localServiceClient) ListRoomWaiting(ctx context.Context, req *v1.ListRo
 	return nil, err
 }
 
+// ListHooks calls aide.local.v1.LocalService.ListHooks.
+func (c *localServiceClient) ListHooks(ctx context.Context, req *v1.ListHooksRequest) (*v11.ListHooksResponse, error) {
+	response, err := c.listHooks.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// CreateHook calls aide.local.v1.LocalService.CreateHook.
+func (c *localServiceClient) CreateHook(ctx context.Context, req *v1.CreateHookRequest) (*v11.HookSecret, error) {
+	response, err := c.createHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RenewHookSecret calls aide.local.v1.LocalService.RenewHookSecret.
+func (c *localServiceClient) RenewHookSecret(ctx context.Context, req *v1.HookRef) (*v11.HookSecret, error) {
+	response, err := c.renewHookSecret.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// DeleteHook calls aide.local.v1.LocalService.DeleteHook.
+func (c *localServiceClient) DeleteHook(ctx context.Context, req *v1.HookRef) (*v11.DeleteHookResponse, error) {
+	response, err := c.deleteHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TestHook calls aide.local.v1.LocalService.TestHook.
+func (c *localServiceClient) TestHook(ctx context.Context, req *v1.HookRef) (*v11.TestHookResult, error) {
+	response, err := c.testHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // DSHSessionOptions calls aide.local.v1.LocalService.DSHSessionOptions.
 func (c *localServiceClient) DSHSessionOptions(ctx context.Context, req *v1.DSHSessionOptionsRequest) (*v11.DSHSessionOptionsResponse, error) {
 	response, err := c.dSHSessionOptions.CallUnary(ctx, connect.NewRequest(req))
@@ -4131,6 +4229,13 @@ type LocalServiceHandler interface {
 	// What waits at the post office for a machine that hosts rooms, by room:
 	// every member's reply (personal agents' too) while it is away (工单 #74).
 	ListRoomWaiting(context.Context, *v1.ListRoomWaitingRequest) (*v1.ListRoomWaitingResponse, error)
+	// Inbound webhooks into a room, on its host (工单 #281 A;
+	// aide.machine.v1.MachineAdminService.ListHooks and the rest).
+	ListHooks(context.Context, *v1.ListHooksRequest) (*v11.ListHooksResponse, error)
+	CreateHook(context.Context, *v1.CreateHookRequest) (*v11.HookSecret, error)
+	RenewHookSecret(context.Context, *v1.HookRef) (*v11.HookSecret, error)
+	DeleteHook(context.Context, *v1.HookRef) (*v11.DeleteHookResponse, error)
+	TestHook(context.Context, *v1.HookRef) (*v11.TestHookResult, error)
 	DSHSessionOptions(context.Context, *v1.DSHSessionOptionsRequest) (*v11.DSHSessionOptionsResponse, error)
 	// The Claude Code sessions the Claude desktop app lists on the machines
 	// (aide.machine.v1.MachineAdminService.ListClaudeSessions), newest
@@ -4954,6 +5059,36 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("ListRoomWaiting")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceListHooksHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceListHooksProcedure,
+		svc.ListHooks,
+		connect.WithSchema(localServiceMethods.ByName("ListHooks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceCreateHookHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceCreateHookProcedure,
+		svc.CreateHook,
+		connect.WithSchema(localServiceMethods.ByName("CreateHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceRenewHookSecretHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceRenewHookSecretProcedure,
+		svc.RenewHookSecret,
+		connect.WithSchema(localServiceMethods.ByName("RenewHookSecret")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceDeleteHookHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceDeleteHookProcedure,
+		svc.DeleteHook,
+		connect.WithSchema(localServiceMethods.ByName("DeleteHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceTestHookHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceTestHookProcedure,
+		svc.TestHook,
+		connect.WithSchema(localServiceMethods.ByName("TestHook")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceDSHSessionOptionsHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceDSHSessionOptionsProcedure,
 		svc.DSHSessionOptions,
@@ -5590,6 +5725,16 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceCheckRoomMembersHandler.ServeHTTP(w, r)
 		case LocalServiceListRoomWaitingProcedure:
 			localServiceListRoomWaitingHandler.ServeHTTP(w, r)
+		case LocalServiceListHooksProcedure:
+			localServiceListHooksHandler.ServeHTTP(w, r)
+		case LocalServiceCreateHookProcedure:
+			localServiceCreateHookHandler.ServeHTTP(w, r)
+		case LocalServiceRenewHookSecretProcedure:
+			localServiceRenewHookSecretHandler.ServeHTTP(w, r)
+		case LocalServiceDeleteHookProcedure:
+			localServiceDeleteHookHandler.ServeHTTP(w, r)
+		case LocalServiceTestHookProcedure:
+			localServiceTestHookHandler.ServeHTTP(w, r)
 		case LocalServiceDSHSessionOptionsProcedure:
 			localServiceDSHSessionOptionsHandler.ServeHTTP(w, r)
 		case LocalServiceListClaudeSessionsProcedure:
@@ -6185,6 +6330,26 @@ func (UnimplementedLocalServiceHandler) CheckRoomMembers(context.Context, *v11.C
 
 func (UnimplementedLocalServiceHandler) ListRoomWaiting(context.Context, *v1.ListRoomWaitingRequest) (*v1.ListRoomWaitingResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListRoomWaiting is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) ListHooks(context.Context, *v1.ListHooksRequest) (*v11.ListHooksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.ListHooks is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) CreateHook(context.Context, *v1.CreateHookRequest) (*v11.HookSecret, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.CreateHook is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) RenewHookSecret(context.Context, *v1.HookRef) (*v11.HookSecret, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RenewHookSecret is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) DeleteHook(context.Context, *v1.HookRef) (*v11.DeleteHookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.DeleteHook is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) TestHook(context.Context, *v1.HookRef) (*v11.TestHookResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.TestHook is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) DSHSessionOptions(context.Context, *v1.DSHSessionOptionsRequest) (*v11.DSHSessionOptionsResponse, error) {

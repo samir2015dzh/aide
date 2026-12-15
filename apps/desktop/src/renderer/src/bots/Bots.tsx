@@ -1267,6 +1267,11 @@ function DirectChat({ b }: { b: Bot }) {
             onChange={(v) => toggleMode(v === "light")}
             options={[{ value: "task", label: t("rooms.taskMode"), title: t("rooms.taskModeHint") }, { value: "light", label: t("rooms.light"), title: t("rooms.lightHint") }]}
           />
+          {activeRoom && (
+            <button type="button" className="btn sm" title={t("rooms.hooksTip")} onClick={() => st.set({ sheet: { kind: "hooks", machineId: activeRoom.hostMachineId, roomId: activeRoom.roomId, name: convTitle(activeRoom) } })}>
+              {t("rooms.hooks")}
+            </button>
+          )}
           <button type="button" className="btn sm" disabled={creating} onClick={() => void startNewChat()}>
             <Icon name="plus" className="sm" />
             {t("rooms.newChat")}

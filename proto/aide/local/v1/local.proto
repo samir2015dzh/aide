@@ -274,6 +274,13 @@ service LocalService {
   // What waits at the post office for a machine that hosts rooms, by room:
   // every member's reply (personal agents' too) while it is away (工单 #74).
   rpc ListRoomWaiting(ListRoomWaitingRequest) returns (ListRoomWaitingResponse);
+  // Inbound webhooks into a room, on its host (工单 #281 A;
+  // aide.machine.v1.MachineAdminService.ListHooks and the rest).
+  rpc ListHooks(ListHooksRequest) returns (aide.machine.v1.ListHooksResponse);
+  rpc CreateHook(CreateHookRequest) returns (aide.machine.v1.HookSecret);
+  rpc RenewHookSecret(HookRef) returns (aide.machine.v1.HookSecret);
+  rpc DeleteHook(HookRef) returns (aide.machine.v1.DeleteHookResponse);
+  rpc TestHook(HookRef) returns (aide.machine.v1.TestHookResult);
   rpc DSHSessionOptions(DSHSessionOptionsRequest) returns (aide.machine.v1.DSHSessionOptionsResponse);
   // The Claude Code sessions the Claude desktop app lists on the machines
   // (aide.machine.v1.MachineAdminService.ListClaudeSessions), newest
@@ -1956,6 +1963,22 @@ message RoomMessageRef {
   string machine_id = 1;
   string room_id = 2;
   string message_id = 3;
+}
+
+// A room's hooks on its host (工单 #281 A).
+message ListHooksRequest {
+  string machine_id = 1;
+  string room_id = 2;
+}
+
+message CreateHookRequest {
+  string machine_id = 1;
+  aide.machine.v1.CreateHookRequest hook = 2;
+}
+
+message HookRef {
+  string machine_id = 1;
+  string hook_id = 2;
 }
 
 message SearchAntigravitySessionsRequest {

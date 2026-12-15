@@ -691,7 +691,12 @@
     "emptyIndependent": "Send a question; replies stay hidden from peers until all answer or you reveal.",
     "more": "More",
     "renameMenu": "Rename…",
-    "stopTable": "Stop the Round Table"
+    "stopTable": "Stop the Round Table",
+    "hooks": "Webhooks",
+    "hooksTip": "Webhooks into this conversation: outside events land here and wake the agent",
+    "hookTag": "External event",
+    "hookTest": "Webhook test",
+    "hookTip": "Came in through a webhook: outside data, not your words"
   },
   "errors": {
     "continue_in_place": "It works right in its project’s folder, with no worktree of its own: it can’t move.",

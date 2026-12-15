@@ -93,6 +93,7 @@ type Server struct {
 	ownerHook   func(ownerID string)
 	eraseHooks  []func(ownerID string)
 	doorbells   Doorbells
+	hooks       Hooks
 	expiredAt   time.Time
 	stop        chan struct{}
 	stopOnce    sync.Once
@@ -851,6 +852,7 @@ func (s *Server) controlMux(role relayv1.Role) http.Handler {
 	case relayv1.Role_ROLE_MACHINE:
 		mux.Handle(relayv1connect.NewMachineControlServiceHandler(&machineControl{s: s}, transport.NoCompression))
 		mux.Handle(relayv1connect.NewMessageServiceHandler(&messageService{s: s}, transport.NoCompression))
+		mux.Handle(relayv1connect.NewHookServiceHandler(&hookControl{s: s}, transport.NoCompression))
 	case relayv1.Role_ROLE_CLIENT:
 		mux.Handle(relayv1connect.NewClientControlServiceHandler(&clientControl{s: s}, transport.NoCompression))
 		mux.Handle(relayv1connect.NewMessageServiceHandler(&messageService{s: s}, transport.NoCompression))

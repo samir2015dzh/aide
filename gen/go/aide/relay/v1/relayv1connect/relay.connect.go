@@ -31,6 +31,8 @@ const (
 	OwnerControlServiceName = "aide.relay.v1.OwnerControlService"
 	// MessageServiceName is the fully-qualified name of the MessageService service.
 	MessageServiceName = "aide.relay.v1.MessageService"
+	// HookServiceName is the fully-qualified name of the HookService service.
+	HookServiceName = "aide.relay.v1.HookService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -191,6 +193,16 @@ const (
 	MessageServiceStatusProcedure = "/aide.relay.v1.MessageService/Status"
 	// MessageServiceWakeLinkProcedure is the fully-qualified name of the MessageService's WakeLink RPC.
 	MessageServiceWakeLinkProcedure = "/aide.relay.v1.MessageService/WakeLink"
+	// HookServiceRegisterHookProcedure is the fully-qualified name of the HookService's RegisterHook
+	// RPC.
+	HookServiceRegisterHookProcedure = "/aide.relay.v1.HookService/RegisterHook"
+	// HookServiceRemoveHookProcedure is the fully-qualified name of the HookService's RemoveHook RPC.
+	HookServiceRemoveHookProcedure = "/aide.relay.v1.HookService/RemoveHook"
+	// HookServiceTestHookProcedure is the fully-qualified name of the HookService's TestHook RPC.
+	HookServiceTestHookProcedure = "/aide.relay.v1.HookService/TestHook"
+	// HookServiceListHookDeliveriesProcedure is the fully-qualified name of the HookService's
+	// ListHookDeliveries RPC.
+	HookServiceListHookDeliveriesProcedure = "/aide.relay.v1.HookService/ListHookDeliveries"
 )
 
 // RelayPublicServiceClient is a client for the aide.relay.v1.RelayPublicService service.
@@ -2147,4 +2159,176 @@ func (UnimplementedMessageServiceHandler) Status(context.Context, *v1.MessageSta
 
 func (UnimplementedMessageServiceHandler) WakeLink(context.Context, *v1.WakeLinkRequest) (*v1.WakeLinkResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.MessageService.WakeLink is not implemented"))
+}
+
+// HookServiceClient is a client for the aide.relay.v1.HookService service.
+type HookServiceClient interface {
+	// Registers a hook of the calling machine, or replaces its checks (a new
+	// token or secret: the old one stops working at once).
+	RegisterHook(context.Context, *v1.RegisterHookRequest) (*v1.RegisterHookResponse, error)
+	RemoveHook(context.Context, *v1.RemoveHookRequest) (*v1.RemoveHookResponse, error)
+	// A test delivery, through the same way a request takes.
+	TestHook(context.Context, *v1.TestHookRequest) (*v1.TestHookResponse, error)
+	// The hook's last deliveries, newest first.
+	ListHookDeliveries(context.Context, *v1.ListHookDeliveriesRequest) (*v1.ListHookDeliveriesResponse, error)
+}
+
+// NewHookServiceClient constructs a client for the aide.relay.v1.HookService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewHookServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) HookServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	hookServiceMethods := v1.File_aide_relay_v1_relay_proto.Services().ByName("HookService").Methods()
+	return &hookServiceClient{
+		registerHook: connect.NewClient[v1.RegisterHookRequest, v1.RegisterHookResponse](
+			httpClient,
+			baseURL+HookServiceRegisterHookProcedure,
+			connect.WithSchema(hookServiceMethods.ByName("RegisterHook")),
+			connect.WithClientOptions(opts...),
+		),
+		removeHook: connect.NewClient[v1.RemoveHookRequest, v1.RemoveHookResponse](
+			httpClient,
+			baseURL+HookServiceRemoveHookProcedure,
+			connect.WithSchema(hookServiceMethods.ByName("RemoveHook")),
+			connect.WithClientOptions(opts...),
+		),
+		testHook: connect.NewClient[v1.TestHookRequest, v1.TestHookResponse](
+			httpClient,
+			baseURL+HookServiceTestHookProcedure,
+			connect.WithSchema(hookServiceMethods.ByName("TestHook")),
+			connect.WithClientOptions(opts...),
+		),
+		listHookDeliveries: connect.NewClient[v1.ListHookDeliveriesRequest, v1.ListHookDeliveriesResponse](
+			httpClient,
+			baseURL+HookServiceListHookDeliveriesProcedure,
+			connect.WithSchema(hookServiceMethods.ByName("ListHookDeliveries")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// hookServiceClient implements HookServiceClient.
+type hookServiceClient struct {
+	registerHook       *connect.Client[v1.RegisterHookRequest, v1.RegisterHookResponse]
+	removeHook         *connect.Client[v1.RemoveHookRequest, v1.RemoveHookResponse]
+	testHook           *connect.Client[v1.TestHookRequest, v1.TestHookResponse]
+	listHookDeliveries *connect.Client[v1.ListHookDeliveriesRequest, v1.ListHookDeliveriesResponse]
+}
+
+// RegisterHook calls aide.relay.v1.HookService.RegisterHook.
+func (c *hookServiceClient) RegisterHook(ctx context.Context, req *v1.RegisterHookRequest) (*v1.RegisterHookResponse, error) {
+	response, err := c.registerHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// RemoveHook calls aide.relay.v1.HookService.RemoveHook.
+func (c *hookServiceClient) RemoveHook(ctx context.Context, req *v1.RemoveHookRequest) (*v1.RemoveHookResponse, error) {
+	response, err := c.removeHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// TestHook calls aide.relay.v1.HookService.TestHook.
+func (c *hookServiceClient) TestHook(ctx context.Context, req *v1.TestHookRequest) (*v1.TestHookResponse, error) {
+	response, err := c.testHook.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// ListHookDeliveries calls aide.relay.v1.HookService.ListHookDeliveries.
+func (c *hookServiceClient) ListHookDeliveries(ctx context.Context, req *v1.ListHookDeliveriesRequest) (*v1.ListHookDeliveriesResponse, error) {
+	response, err := c.listHookDeliveries.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// HookServiceHandler is an implementation of the aide.relay.v1.HookService service.
+type HookServiceHandler interface {
+	// Registers a hook of the calling machine, or replaces its checks (a new
+	// token or secret: the old one stops working at once).
+	RegisterHook(context.Context, *v1.RegisterHookRequest) (*v1.RegisterHookResponse, error)
+	RemoveHook(context.Context, *v1.RemoveHookRequest) (*v1.RemoveHookResponse, error)
+	// A test delivery, through the same way a request takes.
+	TestHook(context.Context, *v1.TestHookRequest) (*v1.TestHookResponse, error)
+	// The hook's last deliveries, newest first.
+	ListHookDeliveries(context.Context, *v1.ListHookDeliveriesRequest) (*v1.ListHookDeliveriesResponse, error)
+}
+
+// NewHookServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewHookServiceHandler(svc HookServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	hookServiceMethods := v1.File_aide_relay_v1_relay_proto.Services().ByName("HookService").Methods()
+	hookServiceRegisterHookHandler := connect.NewUnaryHandlerSimple(
+		HookServiceRegisterHookProcedure,
+		svc.RegisterHook,
+		connect.WithSchema(hookServiceMethods.ByName("RegisterHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hookServiceRemoveHookHandler := connect.NewUnaryHandlerSimple(
+		HookServiceRemoveHookProcedure,
+		svc.RemoveHook,
+		connect.WithSchema(hookServiceMethods.ByName("RemoveHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hookServiceTestHookHandler := connect.NewUnaryHandlerSimple(
+		HookServiceTestHookProcedure,
+		svc.TestHook,
+		connect.WithSchema(hookServiceMethods.ByName("TestHook")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hookServiceListHookDeliveriesHandler := connect.NewUnaryHandlerSimple(
+		HookServiceListHookDeliveriesProcedure,
+		svc.ListHookDeliveries,
+		connect.WithSchema(hookServiceMethods.ByName("ListHookDeliveries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/aide.relay.v1.HookService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case HookServiceRegisterHookProcedure:
+			hookServiceRegisterHookHandler.ServeHTTP(w, r)
+		case HookServiceRemoveHookProcedure:
+			hookServiceRemoveHookHandler.ServeHTTP(w, r)
+		case HookServiceTestHookProcedure:
+			hookServiceTestHookHandler.ServeHTTP(w, r)
+		case HookServiceListHookDeliveriesProcedure:
+			hookServiceListHookDeliveriesHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedHookServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedHookServiceHandler struct{}
+
+func (UnimplementedHookServiceHandler) RegisterHook(context.Context, *v1.RegisterHookRequest) (*v1.RegisterHookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.HookService.RegisterHook is not implemented"))
+}
+
+func (UnimplementedHookServiceHandler) RemoveHook(context.Context, *v1.RemoveHookRequest) (*v1.RemoveHookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.HookService.RemoveHook is not implemented"))
+}
+
+func (UnimplementedHookServiceHandler) TestHook(context.Context, *v1.TestHookRequest) (*v1.TestHookResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.HookService.TestHook is not implemented"))
+}
+
+func (UnimplementedHookServiceHandler) ListHookDeliveries(context.Context, *v1.ListHookDeliveriesRequest) (*v1.ListHookDeliveriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.relay.v1.HookService.ListHookDeliveries is not implemented"))
 }

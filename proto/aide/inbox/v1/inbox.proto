@@ -133,4 +133,25 @@ message SessionNews {
 message SignedMessage {
   aide.identity.v1.Signed message = 1;
   aide.identity.v1.Contact sender = 2;
+  // In place of a signed message: an event an inbound webhook took (工单
+  // #281), which the relay itself sealed to the machine that registered
+  // the hook. Nobody signs it: the relay checked the request, and the
+  // machine takes it only for a hook of its own.
+  HookEvent hook_event = 3;
+}
+
+// HookEvent is what an inbound webhook took: external data, never the
+// owner's words.
+message HookEvent {
+  string hook_id = 1;
+  // The receipt the request was answered with (the sealed message's id).
+  string receipt_id = 2;
+  // "generic" or "github"; the event's name.
+  string source = 3;
+  string event = 4;
+  // Markdown, as the relay wrote it from the request.
+  string text = 5;
+  google.protobuf.Timestamp received_at = 6;
+  // A test delivery the owner asked for.
+  bool test = 7;
 }

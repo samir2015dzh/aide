@@ -693,9 +693,14 @@ func (x *SessionNews) GetUnfinished() *v1.TurnUnfinished {
 // SignedMessage is what a recipient opens: the message, signed by its
 // sender's identity key, and who the sender is.
 type SignedMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Message       *v11.Signed            `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
-	Sender        *v11.Contact           `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Message *v11.Signed            `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	Sender  *v11.Contact           `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
+	// In place of a signed message: an event an inbound webhook took (工单
+	// #281), which the relay itself sealed to the machine that registered
+	// the hook. Nobody signs it: the relay checked the request, and the
+	// machine takes it only for a hook of its own.
+	HookEvent     *HookEvent `protobuf:"bytes,3,opt,name=hook_event,json=hookEvent,proto3" json:"hook_event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -742,6 +747,111 @@ func (x *SignedMessage) GetSender() *v11.Contact {
 		return x.Sender
 	}
 	return nil
+}
+
+func (x *SignedMessage) GetHookEvent() *HookEvent {
+	if x != nil {
+		return x.HookEvent
+	}
+	return nil
+}
+
+// HookEvent is what an inbound webhook took: external data, never the
+// owner's words.
+type HookEvent struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	HookId string                 `protobuf:"bytes,1,opt,name=hook_id,json=hookId,proto3" json:"hook_id,omitempty"`
+	// The receipt the request was answered with (the sealed message's id).
+	ReceiptId string `protobuf:"bytes,2,opt,name=receipt_id,json=receiptId,proto3" json:"receipt_id,omitempty"`
+	// "generic" or "github"; the event's name.
+	Source string `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Event  string `protobuf:"bytes,4,opt,name=event,proto3" json:"event,omitempty"`
+	// Markdown, as the relay wrote it from the request.
+	Text       string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	ReceivedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=received_at,json=receivedAt,proto3" json:"received_at,omitempty"`
+	// A test delivery the owner asked for.
+	Test          bool `protobuf:"varint,7,opt,name=test,proto3" json:"test,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HookEvent) Reset() {
+	*x = HookEvent{}
+	mi := &file_aide_inbox_v1_inbox_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HookEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HookEvent) ProtoMessage() {}
+
+func (x *HookEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_inbox_v1_inbox_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HookEvent.ProtoReflect.Descriptor instead.
+func (*HookEvent) Descriptor() ([]byte, []int) {
+	return file_aide_inbox_v1_inbox_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *HookEvent) GetHookId() string {
+	if x != nil {
+		return x.HookId
+	}
+	return ""
+}
+
+func (x *HookEvent) GetReceiptId() string {
+	if x != nil {
+		return x.ReceiptId
+	}
+	return ""
+}
+
+func (x *HookEvent) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *HookEvent) GetEvent() string {
+	if x != nil {
+		return x.Event
+	}
+	return ""
+}
+
+func (x *HookEvent) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *HookEvent) GetReceivedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReceivedAt
+	}
+	return nil
+}
+
+func (x *HookEvent) GetTest() bool {
+	if x != nil {
+		return x.Test
+	}
+	return false
 }
 
 var File_aide_inbox_v1_inbox_proto protoreflect.FileDescriptor
@@ -813,10 +923,22 @@ const file_aide_inbox_v1_inbox_proto_rawDesc = "" +
 	"\foutput_check\x18\x12 \x01(\v2\x1c.aide.session.v1.OutputCheckR\voutputCheck\x12?\n" +
 	"\n" +
 	"unfinished\x18\x13 \x01(\v2\x1f.aide.session.v1.TurnUnfinishedR\n" +
-	"unfinished\"v\n" +
+	"unfinished\"\xaf\x01\n" +
 	"\rSignedMessage\x122\n" +
 	"\amessage\x18\x01 \x01(\v2\x18.aide.identity.v1.SignedR\amessage\x121\n" +
-	"\x06sender\x18\x02 \x01(\v2\x19.aide.identity.v1.ContactR\x06senderB\xb0\x01\n" +
+	"\x06sender\x18\x02 \x01(\v2\x19.aide.identity.v1.ContactR\x06sender\x127\n" +
+	"\n" +
+	"hook_event\x18\x03 \x01(\v2\x18.aide.inbox.v1.HookEventR\thookEvent\"\xd6\x01\n" +
+	"\tHookEvent\x12\x17\n" +
+	"\ahook_id\x18\x01 \x01(\tR\x06hookId\x12\x1d\n" +
+	"\n" +
+	"receipt_id\x18\x02 \x01(\tR\treceiptId\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x14\n" +
+	"\x05event\x18\x04 \x01(\tR\x05event\x12\x12\n" +
+	"\x04text\x18\x05 \x01(\tR\x04text\x12;\n" +
+	"\vreceived_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"receivedAt\x12\x12\n" +
+	"\x04test\x18\a \x01(\bR\x04testB\xb0\x01\n" +
 	"\x11com.aide.inbox.v1B\n" +
 	"InboxProtoP\x01Z9github.com/samir2015dzh/aide/gen/go/aide/inbox/v1;inboxv1\xa2\x02\x03AIX\xaa\x02\rAide.Inbox.V1\xca\x02\rAide\\Inbox\\V1\xe2\x02\x19Aide\\Inbox\\V1\\GPBMetadata\xea\x02\x0fAide::Inbox::V1b\x06proto3"
 
@@ -832,7 +954,7 @@ func file_aide_inbox_v1_inbox_proto_rawDescGZIP() []byte {
 	return file_aide_inbox_v1_inbox_proto_rawDescData
 }
 
-var file_aide_inbox_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_aide_inbox_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_aide_inbox_v1_inbox_proto_goTypes = []any{
 	(*Address)(nil),               // 0: aide.inbox.v1.Address
 	(*Message)(nil),               // 1: aide.inbox.v1.Message
@@ -841,40 +963,43 @@ var file_aide_inbox_v1_inbox_proto_goTypes = []any{
 	(*RoomRef)(nil),               // 4: aide.inbox.v1.RoomRef
 	(*SessionNews)(nil),           // 5: aide.inbox.v1.SessionNews
 	(*SignedMessage)(nil),         // 6: aide.inbox.v1.SignedMessage
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
-	(*v1.WorkspaceRequest)(nil),   // 8: aide.session.v1.WorkspaceRequest
-	(*v11.Signed)(nil),            // 9: aide.identity.v1.Signed
-	(*v1.DiffStat)(nil),           // 10: aide.session.v1.DiffStat
-	(*v1.Question)(nil),           // 11: aide.session.v1.Question
-	(v1.FailureKind)(0),           // 12: aide.session.v1.FailureKind
-	(*v1.OutputCheck)(nil),        // 13: aide.session.v1.OutputCheck
-	(*v1.TurnUnfinished)(nil),     // 14: aide.session.v1.TurnUnfinished
-	(*v11.Contact)(nil),           // 15: aide.identity.v1.Contact
+	(*HookEvent)(nil),             // 7: aide.inbox.v1.HookEvent
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(*v1.WorkspaceRequest)(nil),   // 9: aide.session.v1.WorkspaceRequest
+	(*v11.Signed)(nil),            // 10: aide.identity.v1.Signed
+	(*v1.DiffStat)(nil),           // 11: aide.session.v1.DiffStat
+	(*v1.Question)(nil),           // 12: aide.session.v1.Question
+	(v1.FailureKind)(0),           // 13: aide.session.v1.FailureKind
+	(*v1.OutputCheck)(nil),        // 14: aide.session.v1.OutputCheck
+	(*v1.TurnUnfinished)(nil),     // 15: aide.session.v1.TurnUnfinished
+	(*v11.Contact)(nil),           // 16: aide.identity.v1.Contact
 }
 var file_aide_inbox_v1_inbox_proto_depIdxs = []int32{
 	0,  // 0: aide.inbox.v1.Message.from:type_name -> aide.inbox.v1.Address
 	0,  // 1: aide.inbox.v1.Message.to:type_name -> aide.inbox.v1.Address
-	7,  // 2: aide.inbox.v1.Message.sent_at:type_name -> google.protobuf.Timestamp
+	8,  // 2: aide.inbox.v1.Message.sent_at:type_name -> google.protobuf.Timestamp
 	5,  // 3: aide.inbox.v1.Message.session_news:type_name -> aide.inbox.v1.SessionNews
-	8,  // 4: aide.inbox.v1.Message.workspace_request:type_name -> aide.session.v1.WorkspaceRequest
+	9,  // 4: aide.inbox.v1.Message.workspace_request:type_name -> aide.session.v1.WorkspaceRequest
 	4,  // 5: aide.inbox.v1.Message.room:type_name -> aide.inbox.v1.RoomRef
 	2,  // 6: aide.inbox.v1.Message.room_wake:type_name -> aide.inbox.v1.RoomWake
 	3,  // 7: aide.inbox.v1.Message.room_reply:type_name -> aide.inbox.v1.RoomReply
-	9,  // 8: aide.inbox.v1.RoomWake.charter:type_name -> aide.identity.v1.Signed
-	9,  // 9: aide.inbox.v1.RoomWake.charter_device_cert:type_name -> aide.identity.v1.Signed
-	10, // 10: aide.inbox.v1.SessionNews.diff_stat:type_name -> aide.session.v1.DiffStat
-	11, // 11: aide.inbox.v1.SessionNews.question:type_name -> aide.session.v1.Question
-	12, // 12: aide.inbox.v1.SessionNews.failure:type_name -> aide.session.v1.FailureKind
-	7,  // 13: aide.inbox.v1.SessionNews.ended_at:type_name -> google.protobuf.Timestamp
-	13, // 14: aide.inbox.v1.SessionNews.output_check:type_name -> aide.session.v1.OutputCheck
-	14, // 15: aide.inbox.v1.SessionNews.unfinished:type_name -> aide.session.v1.TurnUnfinished
-	9,  // 16: aide.inbox.v1.SignedMessage.message:type_name -> aide.identity.v1.Signed
-	15, // 17: aide.inbox.v1.SignedMessage.sender:type_name -> aide.identity.v1.Contact
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	10, // 8: aide.inbox.v1.RoomWake.charter:type_name -> aide.identity.v1.Signed
+	10, // 9: aide.inbox.v1.RoomWake.charter_device_cert:type_name -> aide.identity.v1.Signed
+	11, // 10: aide.inbox.v1.SessionNews.diff_stat:type_name -> aide.session.v1.DiffStat
+	12, // 11: aide.inbox.v1.SessionNews.question:type_name -> aide.session.v1.Question
+	13, // 12: aide.inbox.v1.SessionNews.failure:type_name -> aide.session.v1.FailureKind
+	8,  // 13: aide.inbox.v1.SessionNews.ended_at:type_name -> google.protobuf.Timestamp
+	14, // 14: aide.inbox.v1.SessionNews.output_check:type_name -> aide.session.v1.OutputCheck
+	15, // 15: aide.inbox.v1.SessionNews.unfinished:type_name -> aide.session.v1.TurnUnfinished
+	10, // 16: aide.inbox.v1.SignedMessage.message:type_name -> aide.identity.v1.Signed
+	16, // 17: aide.inbox.v1.SignedMessage.sender:type_name -> aide.identity.v1.Contact
+	7,  // 18: aide.inbox.v1.SignedMessage.hook_event:type_name -> aide.inbox.v1.HookEvent
+	8,  // 19: aide.inbox.v1.HookEvent.received_at:type_name -> google.protobuf.Timestamp
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_aide_inbox_v1_inbox_proto_init() }
@@ -888,7 +1013,7 @@ func file_aide_inbox_v1_inbox_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_inbox_v1_inbox_proto_rawDesc), len(file_aide_inbox_v1_inbox_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
