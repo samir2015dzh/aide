@@ -930,6 +930,10 @@ func TestOnboardingChecklist122(t *testing.T) {
 		}
 	}
 	inOrder("server instructions", instructions, "First choice, the webhook doorbell", "Second choice, internal polling", "Last resort, an external poll hook")
+	// 工单 #281: subscribing over the agent's own MCP connection, equally first.
+	inOrder("server instructions", instructions, "First choice, the webhook doorbell", "Equally first", "messages.push.uri", "Second choice, internal polling")
+	check("consent en", enText["connectedBody"], "messages.push.uri", "2026-07-28")
+	check("consent zh", zhText["connectedBody"], "messages.push.uri", "同为首选")
 	inOrder("message_wake", wakeDescription, "first-choice", "internal periodic message_list polling", "external short-interval poll hook")
 	check("message_wake", wakeDescription,
 		"HTTPS endpoint reachable", "one-time link", "Authorization", "never passes through you", "aide.message", "aide.check",

@@ -167,7 +167,7 @@ type Gateway struct {
 	rings     ringer
 	push      pushes      // inboxes subscribed over MCP (push.go)
 	mcpServer *mcp.Server // the MCP server, which pushes to them
-	files     uploads // files to attach (uploads.go)
+	files     uploads     // files to attach (uploads.go)
 	stop      chan struct{}
 	done      chan struct{}
 	// closing and work: what background starts is done before Close
