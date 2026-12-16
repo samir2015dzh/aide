@@ -17,6 +17,7 @@ import { linkBack, linkDown } from "./linklog";
 import { platform } from "./platform";
 import { socketPath } from "./paths";
 import { mainWindow } from "./windows";
+import { stale, type SessionNow } from "./withdraw";
 
 // What reaches the owner while no window may be open: the main process
 // follows aided itself (LocalService.Watch: everything once, then each
@@ -116,14 +117,43 @@ function noticeSessions() {
   const unnamed = i18n.t(world.status?.machineOnly ? "main:anAgent" : "main:disconnectedGrant");
   const grant = (s: Session) => (s.createdBy === "owner" ? i18n.t("main:you") : world.clients.find((c) => c.clientId === s.createdBy)?.label ?? unnamed);
   const look = new Date();
+  const front = frontSession();
   for (const n of filterNotices(noticeDiff(seen, world.sessions, grant, since), preferences())) {
-    post(`session-${n.kind}-${n.sessionId}`, n.title, n.body, `open:${n.sessionId}`, n.kind === "turnDone" || n.kind === "started");
+    // Its page in front of the owner says it already (工单 #291 #42).
+    if (n.sessionId !== front) post(`session-${n.kind}-${n.sessionId}`, n.title, n.body, `open:${n.sessionId}`, n.kind === "turnDone" || n.kind === "started");
     const q = n.kind === "question" ? pendingQuestion(world.sessions.find((s) => s.sessionId === n.sessionId)!) : undefined;
     if (q) told.add(q.questionId);
   }
   seen = noticeSnapshots(world.sessions);
   since ??= look;
+  withdrawSeen();
   ackQuestions();
+}
+
+// The session whose page the main window shows (工单 #291 #42): while the window has the focus, nothing about it is
+// posted, and what was posted goes; a question answered, a turn read, goes wherever it was answered or read.
+let sessionInFront = "";
+const focusHeard = new WeakSet<object>();
+function frontSession(): string {
+  const win = mainWindow();
+  return win && !win.isDestroyed() && win.isVisible() && win.isFocused() ? sessionInFront : "";
+}
+/** The session whose page the main window shows ("" for none; the page says so as it opens and closes). */
+export function setSessionOpen(id: string) {
+  sessionInFront = id;
+  const win = mainWindow();
+  if (win && !win.isDestroyed() && !focusHeard.has(win)) {
+    focusHeard.add(win);
+    win.on("focus", withdrawSeen);
+  }
+  withdrawSeen();
+}
+function withdrawSeen() {
+  const now = new Map<string, SessionNow>(
+    world.sessions.map((s) => [s.sessionId, { question: pendingQuestion(s) !== undefined, unread: !s.seen || (s.progress?.turnCount ?? 0) > s.seen.turns }]),
+  );
+  const front = frontSession();
+  for (const id of [...shown.keys()]) if (stale(id, now, front)) withdraw(id);
 }
 
 // The questions this desktop told the owner of (their ids), and what it
@@ -177,6 +207,7 @@ const quietTold = new Set<string>();
 function noticeQuiet() {
   for (const q of quietSessions(world.sessions, new Date(), quietTold)) {
     quietTold.add(q.key);
+    if (q.session.sessionId === frontSession()) continue; // in front of the owner (工单 #291 #42)
     const agent = codingAgentTitle(q.session.agent);
     post(`quiet-${q.session.sessionId}`, coreT("notice.quietTitle", { agent }), coreT("notice.quietBody", { title: displayTitle(q.session) }), `open:${q.session.sessionId}`);
   }

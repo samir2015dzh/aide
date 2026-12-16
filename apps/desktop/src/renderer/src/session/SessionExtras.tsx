@@ -5,7 +5,7 @@ import { codingAgentTitle, dateOf, displayTitle, durationText } from "@aide/core
 import type { Persona } from "@aide/proto/identity";
 import type { ChatCommand } from "@aide/proto/local";
 import { AutomationSchedule_Kind } from "@aide/proto/machine";
-import type { AgentTodo, Session, SessionEvent } from "@aide/proto/session";
+import { SessionStatus, type AgentTodo, type Session, type SessionEvent } from "@aide/proto/session";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
@@ -78,11 +78,19 @@ export function ForwardSheet({ sheet }: { sheet: Extract<Sheet, { kind: "forward
   const { t } = useTranslation("session");
   const st = useStore();
   const { s } = sheet;
+  // Not to an archived session; found by its title, machine or agent (工单 #291 #69).
   const targets = useMemo(
-    () => st.sessions.filter((x) => x.sessionId !== s.sessionId),
+    () => st.sessions.filter((x) => x.sessionId !== s.sessionId && x.status !== SessionStatus.ARCHIVED),
     [st.sessions, s.sessionId],
   );
-  const [targetId, setTargetId] = useState(targets[0]?.sessionId ?? "");
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return targets;
+    return targets.filter((x) => [displayTitle(x), machineName(st, x.machineId), codingAgentTitle(x.agent)].some((w) => w.toLowerCase().includes(q)));
+  }, [targets, query, st]);
+  const [picked, setTargetId] = useState(targets[0]?.sessionId ?? "");
+  const targetId = shown.some((x) => x.sessionId === picked) ? picked : (shown[0]?.sessionId ?? "");
   const [text, setText] = useState(sheet.text);
   const [note, setNote] = useState("");
   const [expectReply, setExpectReply] = useState(true);
@@ -115,19 +123,30 @@ export function ForwardSheet({ sheet }: { sheet: Extract<Sheet, { kind: "forward
         <div className="frow">
           <span className="fl">{t("extras.forwardTarget")}</span>
           <span className="fv">
-            {targets.length ? (
+            {targets.length > 6 && (
+              <input
+                className="field"
+                type="search"
+                aria-label={t("extras.forwardSearch")}
+                placeholder={t("extras.forwardSearch")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                style={{ width: 160 }}
+              />
+            )}
+            {shown.length ? (
               <Picker
                 className="extras-pick wide"
                 label={t("extras.forwardTarget")}
                 value={targetId}
                 onChange={setTargetId}
-                options={targets.map((x) => ({
+                options={shown.map((x) => ({
                   value: x.sessionId,
                   label: `${machineName(st, x.machineId)} · ${displayTitle(x)} (${codingAgentTitle(x.agent)})`,
                 }))}
               />
             ) : (
-              t("extras.forwardNoTargets")
+              t(targets.length ? "extras.forwardNoMatch" : "extras.forwardNoTargets")
             )}
           </span>
         </div>
@@ -532,6 +551,9 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    // Placed where the selection is now: on mouse-up, and again as the conversation scrolls under it; scrolled out
+    // of sight, it goes (工单 #291 #69).
+    let frame = 0;
     const check = () => {
       const sel = window.getSelection();
       const text = sel?.toString().trim() ?? "";
@@ -548,15 +570,44 @@ export function MiniAssistantPopover({ s, containerRef }: { s: Session; containe
       if (parentEl?.closest("textarea, input, .mini-assist-bar, .mini-assist-pop")) return;
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       const box = el.getBoundingClientRect();
+      if (rect.bottom < box.top || rect.top > box.bottom) {
+        setSelection(null);
+        return;
+      }
       setSelection({
         text: text.slice(0, 1200),
         top: Math.max(8, rect.top - box.top - 36),
         left: Math.max(8, Math.min(box.width - 180, rect.left - box.left)),
       });
     };
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(check);
+    };
     el.addEventListener("mouseup", check);
-    return () => el.removeEventListener("mouseup", check);
+    el.addEventListener("scroll", onScroll, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("mouseup", check);
+      el.removeEventListener("scroll", onScroll, true);
+    };
   }, [containerRef]);
+
+  // Esc closes it: the bar first, then the answer (工单 #291 #69).
+  const open = selection !== null || panel !== null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // The bar goes with the selection, so scrolling doesn't bring it back.
+      if (selection) (window.getSelection()?.removeAllRanges(), setSelection(null));
+      else setPanel(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, selection]);
 
   const run = async (action: "explain" | "translate") => {
     if (!selection || busy) return;

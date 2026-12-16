@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { i18n } from "../shared/i18n";
 import { platform } from "./platform";
+import { placeOnDisplays, type Placement } from "./windowPlace";
 
 export const origin = "app://aide";
 export const devURL = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
@@ -18,18 +19,31 @@ const auxiliary = new Map<string, BrowserWindow>();
 let mode: "onboarding" | "main" | undefined;
 const modeFile = () => path.join(app.getPath("userData"), "window.json");
 
-function lastMode(): "onboarding" | "main" {
+/** What window.json keeps: the mode, and (工单 #291 #56) the main window's place, size and whether it was maximised. */
+function kept(): { mode?: unknown; main?: unknown } {
   try {
-    return JSON.parse(fs.readFileSync(modeFile(), "utf8")).mode === "onboarding" ? "onboarding" : "main";
+    const k = JSON.parse(fs.readFileSync(modeFile(), "utf8"));
+    return k && typeof k === "object" ? k : {};
   } catch {
-    return "main";
+    return {};
   }
+}
+
+function keep(patch: { mode?: "onboarding" | "main"; main?: Placement }) {
+  try {
+    fs.writeFileSync(modeFile(), JSON.stringify({ ...kept(), ...patch }));
+  } catch {} // it opens at the main window's size next time
+}
+
+function lastMode(): "onboarding" | "main" {
+  return kept().mode === "onboarding" ? "onboarding" : "main";
 }
 
 const sizes = {
   onboarding: { width: 720, height: 660, minWidth: 720, minHeight: 600 },
-  // The conversation alone at the least; the info card and the sidebar give way before (renderer layout.ts).
-  main: { width: 1240, height: 800, minWidth: 480, minHeight: 620 },
+  // The conversation alone at the least (conversationMin, renderer layout.ts: 工单 #291 #56); the info card and the
+  // sidebar give way before.
+  main: { width: 1240, height: 800, minWidth: 560, minHeight: 620 },
 };
 
 /** Is url one of our own pages (the only pages that may call the main process)? */
@@ -85,8 +99,12 @@ export function showMain(): BrowserWindow {
     return main;
   }
   mode ??= lastMode();
+  // Where it was last time, when that is still on a display (工单 #291 #56).
+  const s = sizes[mode];
+  const placed = mode === "main" ? placeOnDisplays(kept().main, screen.getAllDisplays().map((d) => d.workArea), { width: s.minWidth, height: s.minHeight }) : undefined;
   main = new BrowserWindow({
-    ...sizes[mode],
+    ...s,
+    ...placed?.bounds,
     show: false,
     title: "Aide",
     ...platform.frame(mode),
@@ -94,8 +112,11 @@ export function showMain(): BrowserWindow {
   });
   secure(main);
   main.once("ready-to-show", () => {
-    if (main && !main.isDestroyed()) main.show();
+    if (!main || main.isDestroyed()) return;
+    if (placed?.maximized) main.maximize();
+    main.show();
   });
+  rememberPlace(main);
   main.on("closed", () => (main = undefined));
   main.loadURL(page());
   return main;
@@ -105,9 +126,7 @@ export function showMain(): BrowserWindow {
 export function setMode(m: "onboarding" | "main") {
   if (m === mode) return;
   mode = m;
-  try {
-    fs.writeFileSync(modeFile(), JSON.stringify({ mode }));
-  } catch {} // it opens at the main window's size next time
+  keep({ mode });
   if (!main || main.isDestroyed()) return;
   const s = sizes[m];
   platform.placeButtons(main, m);
@@ -119,6 +138,29 @@ export function setMode(m: "onboarding" | "main") {
   const y = Math.round(Math.min(Math.max(area.y, b.y + (b.height - height) / 2), area.y + area.height - height));
   main.setMinimumSize(Math.min(s.minWidth, width), Math.min(s.minHeight, height));
   platform.grow(main, { x, y, width, height });
+}
+
+/**
+ * Keeps the main window's place as it is moved, sized, maximised and closed (工单 #291 #56): its place before it was
+ * maximised, and whether it was. Only the main window's: the first run's has its own size. Full screen keeps the place
+ * it had before.
+ */
+function rememberPlace(win: BrowserWindow) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    clearTimeout(timer);
+    if (win.isDestroyed() || mode !== "main" || win.isFullScreen() || win.isMinimized()) return;
+    keep({ main: { bounds: win.getNormalBounds(), maximized: win.isMaximized() } });
+  };
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  };
+  win.on("resize", soon);
+  win.on("move", soon);
+  win.on("maximize", soon);
+  win.on("unmaximize", soon);
+  win.on("close", save);
 }
 
 /**
@@ -157,7 +199,8 @@ export function showSettings(tab?: string) {
     return;
   }
   settings = new BrowserWindow({
-    width: 820,
+    // Wide enough for the sidebar as designed (280) beside a page that reads (工单 #291 #58); narrower, it is 220.
+    width: 900,
     height: 620,
     minWidth: 720,
     minHeight: 480,

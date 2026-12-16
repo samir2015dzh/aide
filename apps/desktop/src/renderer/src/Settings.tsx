@@ -92,6 +92,12 @@ export function SettingsWindow() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Typing in a field, Escape leaves the field: the window goes only from outside one (工单 #291 #2).
+      const el = document.activeElement;
+      if (el instanceof HTMLElement && el.matches("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=true]")) {
+        el.blur();
+        return;
+      }
       if (ask) setAsk(null);
       else if (!st.sheet) window.close();
     };

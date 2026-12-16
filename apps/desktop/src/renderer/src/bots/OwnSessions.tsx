@@ -158,7 +158,7 @@ export function OwnSessions({ b, m }: { b: Bot; m: Machine }) {
 export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
   const st = useStore();
   const { t } = useTranslation("common");
-  const { own, reload } = useOwn(b.agent, m.machineId);
+  const { own, error, reload } = useOwn(b.agent, m.machineId);
   const dshState = useDSHStateText();
   const claudeLine = useClaudeLine();
   const back = () => st.set({ selection: { kind: "bot", key: b.key } });
@@ -166,6 +166,14 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
   const claude = own?.kind === "claude" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
   const agy = own?.kind === "agy" ? own.entries.find((e) => e.session?.sessionId === id) : undefined;
   const agyLine = useAgyLine();
+  // Not in a list read before it was opened: read again once before saying it is gone; till then it is reading, not
+  // gone or blank, and a read that failed says so (工单 #291 #24).
+  const found = !!(dsh || claude || agy);
+  const [again, setAgain] = useState<{ id: string; was: Own }>();
+  useEffect(() => {
+    if (own && !found && again?.id !== id) (setAgain({ id, was: own }), reload());
+  }, [own, found, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gone = !!own && again?.id === id && again.was !== own;
   return (
     <main className="bot-main own-session own-dsh">
       {dsh ? (
@@ -185,7 +193,18 @@ export function OwnSession({ b, m, id }: { b: Bot; m: Machine; id: string }) {
           </div>
           <div className="dsh-scroll">
             <div className="dsh-col">
-              <p className="dsh-empty">{own ? t("own.gone") : ""}</p>
+              {gone ? (
+                <p className="dsh-empty">{t("own.gone")}</p>
+              ) : error ? (
+                <p className="dsh-empty warn" role="alert">
+                  {error}{" "}
+                  <button type="button" className="link" onClick={reload}>
+                    {t("own.retry")}
+                  </button>
+                </p>
+              ) : (
+                <p className="dsh-empty">{t("own.reading")}</p>
+              )}
             </div>
           </div>
         </>

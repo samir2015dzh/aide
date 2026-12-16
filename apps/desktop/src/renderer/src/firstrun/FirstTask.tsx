@@ -4,7 +4,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { codingAgentTitle, displayTitle } from "@aide/core";
 import { kindNamed, Mark, personalAgents } from "@aide/ui";
 import { i18n } from "../../../shared/i18n";
-import { PersonalAgentIcon } from "../components";
+import { CopyButton, PersonalAgentIcon } from "../components";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { Frame } from "./Frame";
@@ -61,10 +61,8 @@ export function FirstTask({ agent }: { agent: string }) {
         <p className="ob-p">{t("firstTask.tryIt", { name: agent })}</p>
         <div className="ft-prompt">
           <span className="sel-text">{prompt}</span>
-          <button className={`btn sm ${copied ? "" : "primary"}`} onClick={() => (navigator.clipboard.writeText(prompt).catch(() => {}), setCopied(true))}>
-            <Icon name={copied ? "check" : "copy"} />
-            {copied ? t("copied") : t("copy")}
-          </button>
+          {/* "Copied" only when it was (工单 #291 #19). */}
+          <CopyButton className={`btn sm ${copied ? "" : "primary"}`} text={prompt} label={t("copy")} onCopied={() => setCopied(true)} />
         </div>
         <div className="status-note">
           <Mark size={16} variant={first ? "lock" : "seq"} />

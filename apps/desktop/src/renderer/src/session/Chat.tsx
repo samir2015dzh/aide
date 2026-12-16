@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
@@ -21,7 +21,7 @@ import { consumeSessionJump, peekSessionJump, subscribeSessionJump } from "../ag
 import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
 import { formatCompactTokens } from "../composerTelemetry";
-import { loadNotes, openNotes, takePendingNotesForMessage } from "../diffNotes";
+import { followOutbox, loadNotes, markNotesSent, notesToSend, pendingNotesForMessage, saveNotes } from "../diffNotes";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
@@ -30,7 +30,9 @@ import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ReadOnlyFoot, StopButton } from "../SessionHead";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
-import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
+import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "../bots/Composer";
+import { afterSend } from "./drafts";
+import { useLiveDraft, type LiveDraft, type ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
@@ -51,7 +53,7 @@ import { useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
-import { rememberSent, usePicture } from "./sentFiles";
+import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { freshModels } from "../agents";
 /**
@@ -59,7 +61,7 @@ import { freshModels } from "../agents";
  * still writing (draft); while a turn is live, the control area sits over
  * its bottom edge.
  */
-export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[]; draft: string }) {
+export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
@@ -70,7 +72,8 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   const who = mine ? t("chat.you") : grant;
   const running = isActive(s);
   const items = useMemo(() => groupSteps(transcript(events, running)), [events, running]);
-  const checklist = useMemo(() => extractSessionChecklist(events, draft), [events, draft]);
+  // The checklist of the stored events; the reply being written may give a newer one (ChecklistTop, 工单 #291 #26).
+  const storedChecklist = useMemo(() => extractSessionChecklist(events), [events]);
   const pictures = useMemo(() => shownPictures(events), [events]);
   // Each finished turn's words, by its reply's last: what it copies, and what its reply hands over (工单 #248).
   const turns = useMemo(() => turnTexts(items, running), [items, running]);
@@ -94,7 +97,9 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
   // (the next event's), so finishing it keeps its code, tables and diagrams as they are.
   const settled = useMemo(() => rowsOf(items, turns, current), [items, turns, current?.kind, current?.message]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
-  const rows = useMemo(() => (draft === "" ? settled : [...settled, draftRow(next, draft)]), [settled, draft, next]);
+  // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
+  // and ends, not with each word (工单 #291 #26).
+  const rows = useMemo(() => (drafting ? [...settled, draftRow(next)] : settled), [settled, drafting, next]);
 
   // Cross-session search jump-to-match (#208).
   const [jumpNonce, setJumpNonce] = useState(() => peekSessionJump(s.sessionId)?.nonce ?? 0);
@@ -207,7 +212,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
     if (machineConnected) void desktopOutbox().flushSession(s.sessionId);
   }, [s.sessionId, machineConnected]);
   // Nothing of a conversation that has events yet: they are still on their way, or can't come.
-  const unread = items.length === 0 && draft === "" && outbox.length === 0 && (s.progress?.lastEventSeq ?? 0n) > 0n;
+  const unread = items.length === 0 && !drafting && outbox.length === 0 && (s.progress?.lastEventSeq ?? 0n) > 0n;
   const parent = s.forkedFromSessionId ? st.sessions.find((x) => x.sessionId === s.forkedFromSessionId) : undefined;
   const parentTitle = parent ? displayTitle(parent) : s.forkedFromSessionId.slice(0, 8);
   const lineageKey = s.forkNative
@@ -221,6 +226,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
 
   return (
     <ContentScope value={s.sessionId}>
+      <LiveDraftContext.Provider value={liveDraft}>
       <PicturesContext.Provider value={pictures}>
       <ChatFrame
         rows={rows}
@@ -231,11 +237,11 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         top={
           <>
             <ContinueBanner s={s} />
-            {checklist && <StageChecklistBar key={s.sessionId} checklist={checklist} />}
+            <ChecklistTop key={s.sessionId} stored={storedChecklist} drafting={drafting} />
           </>
         }
         jump={jumpTarget}
-        unread={unread ? <Unread s={s} /> : undefined}
+        unread={unread ? <Unread s={s} failed={failed} /> : undefined}
         head={
           <>
             {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
@@ -277,7 +283,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         foot={
           <>
             {outbox.length > 0 && <OutboxRows items={outbox} />}
-            <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} />
+            <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} failed={failed} />
             {isFailed(s) && (failure || s.error !== "" || s.status === SessionStatus.CRASHED) && <Failed s={s} failure={failure} grant={who} />}
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
           </>
@@ -286,13 +292,14 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         mergeJump={live && !pendingQuestion(s)}
         dock={
           writing
-            ? (onHeight) => <MessageBox s={s} events={events} draft={draft} onHeight={onHeight} />
+            ? (onHeight) => <MessageBox s={s} events={events} drafting={drafting} onHeight={onHeight} />
             : s.status === SessionStatus.ARCHIVED && s.continuedToSessionId === ""
               ? (onHeight) => <ArchivedFoot s={s} onHeight={onHeight} />
               : undefined
         }
       />
       </PicturesContext.Provider>
+      </LiveDraftContext.Provider>
     </ContentScope>
   );
 }
@@ -371,26 +378,20 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   }, [rows, bottom, follow]);
 
   useEffect(() => {
-    if (!jump) return;
-    const el = scroll.current;
-    if (!el) return;
-    const idx = rows.findIndex((r) => r.key === jump.key);
-    if (idx < 0) return;
+    if (!jump || !rows.some((r) => r.key === jump.key)) return;
     atEnd.current = false;
-    el.scrollTop = Math.floor((idx / Math.max(1, rows.length)) * Math.max(0, el.scrollHeight - el.clientHeight));
-    lastTop.current = el.scrollTop;
     let clearTimer: ReturnType<typeof setTimeout> | undefined;
-    const raf = requestAnimationFrame(() => {
-      const node = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(jump.key)}"]`);
-      if (node) {
-        node.scrollIntoView({ block: "center" });
-        lastTop.current = el.scrollTop;
+    // The list's own way there: the row is drawn first, however far, then brought into view (工单 #291 #54).
+    virtual.scrollToKey(jump.key, {
+      block: "center",
+      smooth: false,
+      then: (node) => {
+        if (scroll.current) lastTop.current = scroll.current.scrollTop;
         node.classList.add("agy-jump-hit");
         clearTimer = setTimeout(() => node.classList.remove("agy-jump-hit"), 1800);
-      }
+      },
     });
     return () => {
-      cancelAnimationFrame(raf);
       if (clearTimer) clearTimeout(clearTimer);
     };
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -481,6 +482,28 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     if (sent > 0) toEnd();
   }, [sent]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Keys scroll it wherever the focus is (a click in it leaves the focus on the page, not on it): they are the
+  // person's own going up, not a move to undo by following the end (工单 #291 #53).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.key) || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]")) return;
+      touch();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The list itself is not read out as it streams or as rows come back into it scrolling up; a live turn's end is,
+  // once (工单 #291 #50).
+  const { t } = useTranslation("session");
+  const [ended, setEnded] = useState("");
+  const wasLive = useRef(live);
+  useEffect(() => {
+    if (wasLive.current && !live) setEnded(t("chat.turnEnded"));
+    else if (live) setEnded("");
+    wasLive.current = live;
+  }, [live, t]);
+
   // Leaving a conversation read far back: what it held goes back once the next page settles (memory.ts).
   const held = useRef(0);
   held.current = rows.length;
@@ -492,7 +515,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
           {head}
-          <div className="tr" role="log" aria-label={label} ref={setList} data-rows={rows.length}>
+          <div className="tr" role="log" aria-live="off" aria-label={label} ref={setList} data-rows={rows.length}>
             {/* One flat list of keyed rows and spaces: a row keeps its element (and what is selected in it) however the parts change. */}
             {virtual.parts.flatMap((part) =>
               "space" in part
@@ -507,6 +530,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
           {foot}
         </div>}
       </div>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{ended}</span>
       {!mergeJump && <ToBottomButton on={away} unread={unreadCount} live={live} onClick={toEnd} style={{ "--dock": `${bottom}px` } as CSSProperties} />}
       {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
@@ -523,6 +547,9 @@ export function DoneLine({ text }: { text: string }) {
     </div>
   );
 }
+
+/** The keys that scroll a conversation, read as the person's own move (工单 #291 #53). */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 /** How long a conversation may take to come before the page says it can't be read. */
 const unreadWait = 15_000;
@@ -546,14 +573,49 @@ function useUnreadable(s: Session, behind: boolean): Unreadable | undefined {
   return behind && now.getTime() - since >= unreadWait ? { kind: "noAnswer" } : undefined;
 }
 
+/** Why a conversation's events could not be read, and a way to try again now (工单 #291 #21). */
+function ReadFailed({ failed, line = false }: { failed: ReadFailure; line?: boolean }) {
+  const { t } = useTranslation("session");
+  const retry = (
+    <button className="btn sm" disabled={failed.retrying} onClick={failed.retry} data-testid="events-retry">
+      {failed.retrying ? t("chat.unread.retrying") : t("chat.retry")}
+    </button>
+  );
+  if (line)
+    return (
+      <div className="livebar stale" role="alert" style={{ justifyContent: "center", paddingTop: 18 }}>
+        <Icon name="warn" className="sm" />
+        <span title={errorText(failed.error)}>{t("chat.unread.failed")}</span>
+        {retry}
+      </div>
+    );
+  return (
+    <div className="empty" role="alert" data-testid="events-failed">
+      <Mark size={40} variant="wait" />
+      <b>{t("chat.unread.failed")}</b>
+      <span className="sel-text">{errorText(failed.error)}</span>
+      {retry}
+    </div>
+  );
+}
+
 /** In place of a conversation not read yet: why, or the wait. */
-function Unread({ s }: { s: Session }) {
+function Unread({ s, failed }: { s: Session; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const why = useUnreadable(s, true);
   const now = useNow(30_000);
   const name = machineName(st, s.machineId);
-  if (!why) return <div className="empty"><Mark size={40} variant="pulse" /></div>;
+  // Reading broke on a machine that is there (this one's own, say): said so, not a wait without end (工单 #291 #21).
+  if (!why && failed) return <ReadFailed failed={failed} />;
+  // The wait in words too, not the animation alone (工单 #291 #50).
+  if (!why)
+    return (
+      <div className="empty" aria-live="polite">
+        <Mark size={40} variant="pulse" />
+        <span>{t("chat.unread.loading")}</span>
+      </div>
+    );
   let title: string, detail: string;
   if (why.kind === "notConnected") {
     title = t("chat.unread.notConnected");
@@ -576,10 +638,11 @@ function Unread({ s }: { s: Session }) {
 }
 
 /** Under a conversation kept from before that can't be brought up to date now: a quiet line that says why it may be old. */
-function Stale({ s, behind }: { s: Session; behind: boolean }) {
+function Stale({ s, behind, failed }: { s: Session; behind: boolean; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const why = useUnreadable(s, behind);
+  if (!why && failed && behind) return <ReadFailed failed={failed} line />; // 工单 #291 #21
   if (!why) return null;
   return (
     <div className="livebar stale" role="status" style={{ justifyContent: "center", paddingTop: 18 }}>
@@ -630,9 +693,38 @@ function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | 
   return out;
 }
 
-/** The row of the reply the agent is still writing: keyed as its stored message will be, the event after the last. */
-function draftRow(seq: bigint, text: string): ChatRow {
-  return { key: String(seq), kind: "agent", it: { kind: "agent", seq, text, at: undefined }, end: false, live: true, previous: undefined };
+/**
+ * The row of the reply the agent is still writing: keyed as its stored message will be, the event after the last. Its
+ * words are not in it: its row reads them as they grow (AgentRowText, 工单 #291 #26).
+ */
+function draftRow(seq: bigint): ChatRow {
+  return { key: String(seq), kind: "agent", it: { kind: "agent", seq, text: "", at: undefined }, end: false, live: true, previous: undefined };
+}
+
+/** The reply being written, for what shows it: its row, the checklist over the conversation, the composer's rate (工单 #291 #26). */
+const LiveDraftContext = createContext<LiveDraft>({ get: () => "", subscribe: () => () => {} });
+
+const noDraft: LiveDraft = { get: () => "", subscribe: () => () => {} };
+
+/**
+ * A reply's row. While it is being written it reads its words as they grow (only this row is drawn again, not the
+ * page); when the stored message takes its place it is the same component, so its code blocks, tables and diagrams
+ * stay as drawn (工单 #291 #26).
+ */
+function AgentRowText(props: Parameters<typeof AgentText>[0]) {
+  const live = useContext(LiveDraftContext);
+  const draft = useLiveDraft(props.live ? live : noDraft);
+  return <AgentText {...props} text={props.live ? draft : props.text} />;
+}
+
+/** The checklist over the conversation: the stored events', or a newer one the reply being written holds (#209). */
+function ChecklistTop({ stored, drafting }: { stored: StageChecklist | undefined; drafting: boolean }) {
+  const text = useLiveDraft(useContext(LiveDraftContext));
+  const draft = drafting ? text : "";
+  // Only the reply's own words are read again as it grows, not every event (extractSessionChecklist: a draft's list wins).
+  const fromDraft = useMemo(() => (draft.trim() === "" ? undefined : extractSessionChecklist([], draft)), [draft]);
+  const checklist = fromDraft ?? stored;
+  return checklist ? <StageChecklistBar checklist={checklist} /> : null;
 }
 
 /** Whether an item draws anything (RowView returns null for those that don't). */
@@ -711,7 +803,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      return <AgentText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
+      return <AgentRowText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
@@ -1044,6 +1136,7 @@ function SentFiles({ files }: { files: AttachmentInfo[] }) {
 
 function SentFile({ f }: { f: AttachmentInfo }) {
   const { t } = useTranslation("common");
+  const ts = useTranslation("session").t;
   const sessionId = useContentSession();
   const kind = attachmentKind({ name: f.name, type: f.mediaType });
   const got = usePicture(sessionId, f.sha256, "", kind !== "image");
@@ -1054,7 +1147,8 @@ function SentFile({ f }: { f: AttachmentInfo }) {
       {pic ? (
         <>
           <button type="button" className="um-file-open" onClick={() => setOpen(true)}>
-            <img src={pic.url} alt={f.name} />
+            {/* Small from its smaller copy where it has one, decoded off the main thread, when near the view (工单 #291 #29). */}
+            <img src={pic.thumb ?? pic.url} alt={f.name} decoding="async" loading="lazy" />
           </button>
           {open && <Lightbox pic={{ ...pic, name: f.name }} onClose={() => setOpen(false)} />}
         </>
@@ -1065,6 +1159,12 @@ function SentFile({ f }: { f: AttachmentInfo }) {
             <b>{f.name}</b>
             <span>{t(`composer.attach.${kind}`)} · {sizeText(Number(f.size))}</span>
           </span>
+          {/* Could not be read now, not gone: asked again on a click (工单 #291 #22). */}
+          {got === "unreadable" && (
+            <button type="button" className="tb" title={ts("picture.unreadable")} aria-label={ts("picture.retry")} onClick={retryPictures}>
+              <Icon name="retry" className="sm" />
+            </button>
+          )}
         </>
       )}
     </li>
@@ -1280,7 +1380,8 @@ function ToolRow({ id, call, result, resultSeq, running, sessionId }: { id: stri
   const denied = call.decision === "deny";
   const failed = denied || result?.isError === true;
   const [open, setOpen] = useRowState(`tool:${id}`, false);
-  const whole = useToolOutput(sessionId, result, resultSeq, open);
+  // Past about 256 KB: its head and tail, what was left out said between them (工单 #291 #30).
+  const whole = useToolOutput(sessionId, result, resultSeq, open, (bytes) => t("chat.outputCut", { size: sizeText(bytes) }));
   // A machine from before whole outputs kept only their start.
   const note = whole.failed ? t("chat.outputUnreadable") : result && !partialOutput(result) && result.truncated ? t("chat.truncated") : "";
   const output = denied ? call.reason : whole.text !== "" ? whole.text + (note ? `\n${note}` : "") : "";
@@ -1592,14 +1693,27 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
  * input method composes. Sent while a turn runs, the message joins it or runs next, as the agent takes it; while
  * the agent asks, it is the answer. Failures become a toast and the text stays.
  */
-function MessageBox({ s, events, draft, onHeight }: { s: Session; events: SessionEvent[]; draft: string; onHeight: (h: number) => void }) {
+const MessageBox = memo(MessageBoxView);
+
+/** The composer's live numbers, with the rate of the reply being written: read here, so the composer is not drawn again with it (工单 #291 #26). */
+function LiveTelemetry(props: Omit<Parameters<typeof ComposerTelemetry>[0], "draft">) {
+  const text = useLiveDraft(useContext(LiveDraftContext));
+  return <ComposerTelemetry {...props} draft={props.events ? text : ""} />;
+}
+
+/**
+ * The message box; drawn again when the session, its events or whether a reply is being written change, not with
+ * each word of that reply (工单 #291 #26). Its own text is its own state: typing draws the box, not the conversation.
+ */
+function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEvent[]; drafting: boolean; onHeight: (h: number) => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
-  const [text, setText] = useState("");
+  // What is being written, and the files, kept per conversation while the owner looks elsewhere (工单 #291 #7).
+  const [text, setText] = useComposerDraft(`session:${s.sessionId}`);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // After a rollback, the first discarded turn's message, to edit and send again.
   usePrefill(s.sessionId, setText);
-  const attach = useAttachments();
+  const attach = useAttachments(`session:${s.sessionId}`);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -1684,16 +1798,18 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     }
   };
 
-  const [pendingNotesCount, setPendingNotesCount] = useState(() => openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+  // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
+  const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
+  const [pendingNotesCount, setPendingNotesCount] = useState(notesNow);
   useEffect(() => {
-    const sync = () => setPendingNotesCount(openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+    const sync = () => setPendingNotesCount(notesNow());
     sync();
     const onChange = (e: Event) => {
       if ((e as CustomEvent<string>).detail === s.sessionId) sync();
     };
     window.addEventListener("aide-diffnotes-changed", onChange);
     return () => window.removeEventListener("aide-diffnotes-changed", onChange);
-  }, [s.sessionId]);
+  }, [s.sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const { commands: chatCommands, reload: reloadCommands } = useChatCommands(s.projectId);
 
   const send = async (overrideText?: string) => {
@@ -1701,13 +1817,17 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     setState({ kind: "sending" });
     try {
       const baseText = overrideText ?? text;
-      const notesChunk = takePendingNotesForMessage(
+      // The notes go with it but are marked only once it went (工单 #291 #9): a failed send takes them again.
+      const notes = pendingNotesForMessage(
         s.sessionId,
         (count) => t("changes.intro", { count }),
         (n) => t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "old" ? "changes.sideOld" : "changes.sideNew") }),
+        (id) => desktopOutbox().queued(id),
       );
+      const notesChunk = notes.text;
       const finalText = notesChunk ? (baseText.trim() ? `${baseText}\n\n${notesChunk}` : notesChunk) : baseText;
-      const attachments = await attachmentsOf(attach.files);
+      const sentFiles = attach.files;
+      const attachments = await attachmentsOf(sentFiles);
       await rememberSent(attachments);
       if (other) {
         const to = (
@@ -1736,11 +1856,17 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
           st.show(tc("composer.newBecause", { what: whatChanged }));
           st.select(to.sessionId, to);
         }
+        markNotesSent(s.sessionId, notes.ids);
       } else {
-        desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        // From here they follow the queued message: delivered once it went, pending again if cancelled (工单 #291 #9).
+        markNotesSent(s.sessionId, notes.ids, item.id);
+        const now = desktopOutbox().outcome(item.id);
+        if (now && now !== "sending") saveNotes(s.sessionId, followOutbox(loadNotes(s.sessionId), { [item.id]: now }));
       }
-      if (overrideText === undefined) setText("");
-      attach.clear();
+      // Only what this send took: words and files added while it went stay (工单 #291 #8).
+      if (overrideText === undefined) setText((cur) => afterSend(cur, baseText));
+      attach.clear(sentFiles.map((d) => d.id));
       setState({ kind: "idle" });
     } catch (e) {
       setState({ kind: "error", text: errorText(e), retry: () => void send(overrideText) });
@@ -1842,7 +1968,7 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
             <SessionParams s={s} withModel={!hasModelPicker} withEffort={efforts.length === 0} />
           </>
         }
-        telemetry={<ComposerTelemetry machineId={s.machineId} agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} draft={other ? "" : draft} />}
+        telemetry={<LiveTelemetry machineId={s.machineId} agent={a} modelId={model} session={other ? undefined : s} events={other ? undefined : events} />}
       />
     </div>
   );
@@ -1948,7 +2074,7 @@ function OutboxRows({ items }: { items: OutboxMessage[] }) {
                   <div className="outbox-meta">{t("chat.outbox.memoryOnly")}</div>
                 )
               )}
-              <div className="outbox-meta" style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+              <div className="outbox-meta" style={{ fontSize: "12px", marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                 <span>#{item.clientSeq} · {statusLabel}</span>
                 {/* The transport's own error is the log's (工单 #139): the state above says what it means. */}
                 {unsent && (

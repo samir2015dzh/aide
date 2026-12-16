@@ -67,6 +67,8 @@ export type Bridge = {
   openSettings(tab?: string): void;
   /** The room whose page the main window shows ("" none): its notifications are not posted while it is in front (工单 #69). */
   roomOpen(roomId: string): void;
+  /** The session whose page the main window shows ("" none): its notifications go and none come while it is in front (工单 #291 #42). */
+  sessionOpen(sessionId: string): void;
   /** In the settings window: another tab was asked for while it is open ("grants", "machines/<id>"). */
   onSettingsTab(cb: (tab: string) => void): () => void;
   /** Whether this window has the focus: now, and whenever it changes. */
@@ -134,6 +136,8 @@ export type Bridge = {
   checkForUpdates(): void;
   /** Downloads the available update (when automatic download is off). */
   downloadUpdate(): void;
+  /** Stops the download under way, where it can be (Windows); Download Update goes on from there (工单 #291 #35). */
+  cancelUpdateDownload(): void;
   /** Restart to Update: quits, installs the downloaded update and opens the new version. */
   installUpdate(): void;
   /** Download updates automatically. */

@@ -10,13 +10,39 @@ import type { Store } from "./store";
 // still be asked for: it then shows over the conversation instead of beside
 // it (a peek) until it is put away, or the selection changes.
 
-/** Widths (px): the sidebar's column, the session list column (全部任务), and the room the info card keeps on the right. */
-export const sidebarWidth = 272;
+/**
+ * Widths (px): the sidebar's column, the session list column (全部任务), and the room the info card keeps on the right,
+ * as the styles draw them (--size-nav-pane, --size-list-pane: 工单 #291 #56 #57), so a conversation is never squeezed
+ * under conversationMin by what was counted narrower than it is.
+ */
+export const sidebarWidth = 280;
 export const listWidth = 288;
-export const cardRoom = 270;
+export const cardRoom = 288;
 
 /** The least a conversation needs: a composer with its controls, and a message column that still reads as one. */
 export const conversationMin = 560;
+
+/**
+ * The widths where the layout can change (工单 #291 #27): the conversation with the card, with the sidebar, with both,
+ * and each with the task column. Between two of them layoutOf gives the same, whatever the person chose.
+ */
+const breakpoints = [
+  conversationMin + cardRoom,
+  sidebarWidth + conversationMin,
+  sidebarWidth + conversationMin + cardRoom,
+  listWidth + conversationMin + cardRoom,
+  sidebarWidth + listWidth + conversationMin + cardRoom,
+].sort((a, b) => a - b);
+
+/**
+ * The window's width as the layout needs it: the widest breakpoint it reaches (0 below all). Kept in place of the
+ * pixels, so that a window being resized lays the page out again only when it crosses one (工单 #291 #27).
+ */
+export function widthTier(px: number): number {
+  let tier = 0;
+  for (const b of breakpoints) if (px >= b) tier = b;
+  return tier;
+}
 
 /** What is over the conversation for now, though there is no room for it beside it. */
 export type Peek = "sidebar" | "card" | null;

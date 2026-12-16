@@ -15,12 +15,12 @@ import { SheetHost } from "./Sheets";
 import { ContinuePicker } from "./ContinueOn";
 import { Sidebar, TaskColumn } from "./Sidebar";
 import { useCommands } from "./commands";
-import { useLeaving } from "./components";
+import { PageBoundary, useLeaving } from "./components";
 import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
 import { errorText, useStore } from "./store";
-import { toastLook } from "./toast";
+import { ToastCard } from "./ToastCard";
 import "./workspaces.css";
 
 export function MainWindow() {
@@ -138,6 +138,7 @@ export function MainWindow() {
           }
           className="page-stage"
         >
+          <PageBoundary page={st.selection.kind}>
           {st.selection.kind === "sessions" ? null : session ? (
             <SessionPage s={session} listed={listed} />
           ) : st.selection.kind === "held" ? (
@@ -151,6 +152,7 @@ export function MainWindow() {
           ) : (
             <Overview />
           )}
+          </PageBoundary>
         </div>
       </section>
       {search.shown !== null && <SearchPalette key={search.shown} leaving={search.leaving} />}
@@ -186,19 +188,9 @@ export function AppMenuButton() {
  */
 export function ToastView({ inSheet = false }: { inSheet?: boolean }) {
   const st = useStore();
-  const { t } = useTranslation("common");
   const { shown: toast, leaving } = useLeaving(st.toast);
   if (!toast || (st.sheet !== null) !== inSheet) return null;
-  const look = toastLook(toast.tone);
-  return (
-    <div className={`toast ${look.cls} ${inSheet ? "in-sheet" : ""} ${leaving ? "leaving" : ""}`} inert={leaving} role={look.role}>
-      <Icon name={look.icon} />
-      <span>{toast.text}</span>
-      {toast.undo && (
-        <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.undo?.())}>{t("window.undo")}</button>
-      )}
-    </div>
-  );
+  return <ToastCard toast={toast} leaving={leaving} className={inSheet ? "in-sheet" : ""} />;
 }
 
 /** In-place background service restart control inside the reconnecting banner (工单 #120). */

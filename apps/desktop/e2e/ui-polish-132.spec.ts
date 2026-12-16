@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { startDaemon, type Daemon } from "../perf/daemon";
 import { ids, titles } from "../perf/world";
-import { launch, navTo, sessionList, snap } from "./app";
+import { launch, navTo, sessionList, snap, sys } from "./app";
 
 // 工单 #132（含补充 P28）+ 工单 #134（含补充一/二）+ 工单 #135（P03/P04/P08/P02/P17/P25/P33）+ 工单 #138（P14/P15）+ Fluent 2 视觉与动效回归：
 // 1. #134 侧栏展开/收起图标位置守恒（切换钮/概览/搜索/账号）、左上角菜单不重复、概览无空顶栏、会话页顶栏带 agent 上下文且按钮贴齐右缘；
@@ -292,9 +292,9 @@ test("工单 #134: 侧栏两态图标位置守恒、左上角不重复、清掉�
 test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码、表格渲染与顶栏上下文（浅/深双色）", async () => {
   await expect(page.locator(".ov-tile").first()).toBeVisible({ timeout: 15_000 });
   await snap(page, "desktop-overview-polish-light");
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await page.emulateMedia({ colorScheme: "dark" });
   await snap(page, "desktop-overview-polish-dark");
-  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  await page.emulateMedia({ colorScheme: "light" });
 
   await sessionList(page);
   await page.locator(".srow", { has: page.locator(".stitle", { hasText: titles.bigIdle }) }).first().click();
@@ -362,8 +362,8 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
 
   await snap(page, "desktop-markdown-report-light");
 
-  // Manual theme toggle: data-theme="dark" must update all tokens including brand.css and overview.css.
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  // The system's dark (emulated; the app sets no data-theme of its own, 工单 #291 #33) must update all tokens including brand.css and overview.css.
+  await page.emulateMedia({ colorScheme: "dark" });
   const darkTokens = await page.evaluate(() => {
     const s = getComputedStyle(document.documentElement);
     return {
@@ -379,7 +379,7 @@ test("工单 #132: 会话页 Markdown 排版层级、真实加粗、行内代码
   expect(darkTokens.heat1).toBe("#363a45");
 
   await snap(page, "desktop-markdown-report-dark");
-  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  await page.emulateMedia({ colorScheme: "light" });
 });
 
 test("工单 #135: 状态口径统一（P03/P04/P08/P17/P25/P33）", async () => {
@@ -536,9 +536,9 @@ test("工单 #132 补充 P28 + #135 P02: 个人 agent 主页统一版式、时�
   await log.evaluate((el) => { el.scrollTop = 0; });
   await snap(page, "desktop-132-personal-agent-light");
   await log.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await page.emulateMedia({ colorScheme: "dark" });
   await snap(page, "desktop-132-personal-agent-dark");
-  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  await page.emulateMedia({ colorScheme: "light" });
 });
 
 test("工单 #138: 执行记录摘要层、折叠详情与连接记录同源去重（P14/P15）", async () => {
@@ -597,7 +597,7 @@ test("工单 #138: 执行记录摘要层、折叠详情与连接记录同源去�
     await expect(psRow.locator(".ops-script")).toBeVisible();
     await expect(psRow.locator(".ops-script")).toContainText("Write-Host 'audit complete'");
     await expect(psRow.locator(".ops-detail")).toContainText("目录：/workspace/aide");
-    await expect(psRow.getByRole("button", { name: "拷贝完整命令" })).toBeVisible();
+    await expect(psRow.getByRole("button", { name: sys("拷贝完整命令", "复制完整命令") })).toBeVisible();
     await snap(settings, "desktop-138-ops-expanded");
 
     // 收起详情
@@ -638,14 +638,14 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
     await map.locator(".lmap").screenshot({ path: path.join(process.env.AIDE_SCREENS, "ui-polish-7-linkmap-light.png") });
   }
 
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await page.emulateMedia({ colorScheme: "dark" });
   const markDarkColor = await map.locator(".lmap-icon svg.hm-mark").evaluate((svg) => getComputedStyle(svg).color);
   expect(markDarkColor).toBe("rgb(243, 242, 241)");
   await snap(page, "ui-polish-7-overview-dark");
   if (process.env.AIDE_SCREENS) {
     await map.locator(".lmap").screenshot({ path: path.join(process.env.AIDE_SCREENS, "ui-polish-7-linkmap-dark.png") });
   }
-  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  await page.emulateMedia({ colorScheme: "light" });
 
   // #4：概览顶部统计磁贴可交互跳转，且「需要你处理」中自发起的可重试失败会话具备行内「重试」与「归档」
   expect(await page.locator(".ov-tile").first().evaluate((el) => el.tagName)).toBe("BUTTON");

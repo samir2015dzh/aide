@@ -4,7 +4,7 @@ import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
 import { botLook, grantLook, type BotLook, type BotMood } from "@aide/core/avatar";
 import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
@@ -192,6 +192,84 @@ export type MenuEntry = {
   sep?: boolean;
 };
 
+/** What Tab stops on: what can take the focus and is shown. */
+const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable=true]';
+
+function tabbables(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
+}
+
+/**
+ * Keeps the keyboard in what opens over the page (工单 #291 #48): opened, the focus goes in (to what it gave the focus
+ * itself, else its first field or button, else itself); Tab and Shift-Tab go round inside it; closed, the focus goes
+ * back to what had it before, when that is still there and nothing else took it. `again` changing (a sheet giving way
+ * to another) moves the focus in once more.
+ */
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, open: boolean, again?: unknown) {
+  // What had the focus as it opened, read while drawing: by its effects, an autoFocus inside has taken it.
+  const back = useRef<HTMLElement | null>(null);
+  const was = useRef(false);
+  if (open !== was.current) {
+    was.current = open;
+    if (open) back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useEffect(() => {
+    const box = ref.current;
+    if (!open || !box || box.contains(document.activeElement)) return;
+    (tabbables(box)[0] ?? box).focus();
+  }, [open, again, ref]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      const box = ref.current;
+      if (e.key !== "Tab" || e.defaultPrevented || !box) return;
+      const all = tabbables(box);
+      const at = document.activeElement;
+      const i = all.indexOf(at as HTMLElement);
+      // Its own menus, drawn over the window outside it, keep their keys.
+      if (i < 0 && at && at !== document.body && !box.contains(at) && at.closest("[role=menu], [role=listbox]")) return;
+      if (all.length === 0) {
+        e.preventDefault();
+        box.focus();
+      } else if (e.shiftKey ? i <= 0 : i < 0 || i === all.length - 1) {
+        e.preventDefault();
+        all[e.shiftKey ? all.length - 1 : 0].focus();
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      const box = ref.current;
+      const now = document.activeElement;
+      if (back.current?.isConnected && (!now || now === document.body || box?.contains(now))) back.current.focus();
+    };
+  }, [open, ref]);
+}
+
+/**
+ * The keys every menu of the app shares, as a native menu (工单 #291 #47): ↓ ↑ move round its items that can be
+ * chosen, Home and End go to the ends, Esc or Tab close it and give the focus back to what opened it (`back`). Says
+ * whether it took the key; the rest (→ into a submenu, Return) is the menu's own.
+ */
+export function menuKeys(e: ReactKeyboardEvent, box: HTMLElement | null, close: () => void, back?: HTMLElement | null): boolean {
+  const all = [...(box?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+  const i = all.indexOf(document.activeElement as HTMLElement);
+  const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (go !== undefined) {
+    e.preventDefault();
+    all[go]?.focus();
+    return true;
+  }
+  if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+    if (back?.isConnected) back.focus();
+    return true;
+  }
+  return false;
+}
+
 /**
  * The one menu of the app (统一稿 A): drawn over the page (opaque), under the element it opened from and
  * aligned to its left edge (`align` right: its right edge), above it when there is no room below. Arrows,
@@ -221,17 +299,7 @@ export function PopMenu({ label, items, anchor, keyboard, onClose, align = "left
   }, [anchor, onClose]);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      onClose();
-      anchor.focus();
-    }
+    menuKeys(e, ref.current, onClose, anchor);
   };
   return createPortal(
     <div className="vmenu" role="menu" aria-label={label} tabIndex={-1} ref={ref} style={pos} onKeyDown={onKeyDown}>
@@ -265,5 +333,124 @@ export function ConnectLink({ line, children }: { line?: string; children: React
     <button type="button" className="link" onClick={() => window.aide?.openSettings(line ? `connect/${line}` : "connect")}>
       {children}
     </button>
+  );
+}
+
+/**
+ * A page that fails to draw says so, with a way to draw it again, instead of blanking the window (工单 #291 #1).
+ * It starts over when what it shows changes (`page`).
+ */
+export class PageBoundary extends Component<{ page: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.error("page failed to draw", e);
+  }
+  componentDidUpdate(previous: { page: string }) {
+    if (this.state.failed && previous.page !== this.props.page) this.setState({ failed: false });
+  }
+  render() {
+    return this.state.failed ? <PageFailed retry={() => this.setState({ failed: false })} /> : this.props.children;
+  }
+}
+
+function PageFailed({ retry }: { retry: () => void }) {
+  const { t } = useTranslation("common");
+  return (
+    <div className="page-failed" role="alert">
+      <p>{t("pageFailed")}</p>
+      <button type="button" className="btn" onClick={retry}>
+        {t("pageRetry")}
+      </button>
+    </div>
+  );
+}
+
+type CopyState = "idle" | "copied" | "failed";
+
+/**
+ * Copies text and says so for a moment, then goes back; a copy the system refused says that instead of
+ * "Copied" (工单 #291 #19). One hook for every copy button.
+ */
+export function useCopy(ms = 2000): { state: CopyState; copy: (text: string) => Promise<boolean> } {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = useCallback(
+    async (text: string) => {
+      let ok = true;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        ok = false;
+      }
+      setState(ok ? "copied" : "failed");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setState("idle"), ms);
+      return ok;
+    },
+    [ms],
+  );
+  return { state, copy };
+}
+
+/** A copy button: its label, then "Copied" (or that it could not) for a moment. */
+export function CopyButton({ text, label, onCopied, className = "btn sm", icon = true }: { text: string; label: string; onCopied?: () => void; className?: string; icon?: boolean }) {
+  const { t } = useTranslation("common");
+  const { state, copy } = useCopy();
+  return (
+    <button type="button" className={className} onClick={() => void copy(text).then((ok) => ok && onCopied?.())}>
+      {icon && <Icon name={state === "copied" ? "check" : "copy"} className="sm" />}
+      {state === "copied" ? t("copied") : state === "failed" ? t("copyFailed") : label}
+    </button>
+  );
+}
+
+/**
+ * Why the button beside it can't be pressed yet, in a few words (工单 #291 #37); the button takes it as its title and
+ * aria-describedby, so a pointer and a screen reader hear it too.
+ */
+export function WhyOff({ id, why }: { id: string; why: string }) {
+  return why ? <span id={id} className="why-off">{why}</span> : null;
+}
+
+/**
+ * Return in a form not yet complete: on to the next field still empty after the one typed in, round to the first
+ * (工单 #291 #41). skip: fields that may stay empty. Whether it moved; when not, the form is complete as far as
+ * empties go.
+ */
+export function focusNextEmpty(form: HTMLFormElement, skip: (input: HTMLInputElement) => boolean = () => false): boolean {
+  const fields = [...form.querySelectorAll<HTMLInputElement>("input")].filter(
+    (i) => !i.disabled && !i.readOnly && i.type !== "hidden" && i.type !== "checkbox" && i.type !== "radio" && !skip(i),
+  );
+  const at = fields.indexOf(document.activeElement as HTMLInputElement);
+  const order = at < 0 ? fields : [...fields.slice(at + 1), ...fields.slice(0, at + 1)];
+  const next = order.find((i) => i.value.trim() === "" && i !== document.activeElement);
+  next?.focus();
+  return next !== undefined;
+}
+
+/** A password field with its show and hide button beside it (工单 #291 #41). */
+export function PasswordInput(p: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const { t } = useTranslation("common");
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="pw-in">
+      <input {...p} type={shown ? "text" : "password"} spellCheck={false} />
+      <button
+        type="button"
+        className="pw-eye"
+        aria-label={t(shown ? "reveal.hide" : "reveal.show")}
+        title={t(shown ? "reveal.hide" : "reveal.show")}
+        aria-pressed={shown}
+        aria-controls={p.id}
+        disabled={p.disabled}
+        onClick={() => setShown((v) => !v)}
+      >
+        <Icon name={shown ? "eyeOff" : "eye"} />
+      </button>
+    </span>
   );
 }

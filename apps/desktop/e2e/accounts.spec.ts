@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launch, openWork, sessionList, snap } from "./app";
+import { launch, openWork, sessionList, snap, sys } from "./app";
 
 // A coding agent's accounts (工单 #191, docs/agent-accounts.md), on Antigravity's settings page: the owner adds an
 // account, which signs Antigravity in to it from Aide (its server writing its sign-in in the folder Aide made for it),
@@ -11,7 +11,7 @@ test("an account of Antigravity: added, signed in, selected, and a new session r
   await page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^Antigravity/ }).first().click({ timeout: 30_000 });
   await page.getByRole("region", { name: /^Antigravity/ }).getByRole("button", { name: "设置" }).click();
   const accounts = page.getByRole("region", { name: "账号" });
-  await expect(accounts).toContainText("Aide 从不读取、拷贝或改写任何登录凭据");
+  await expect(accounts).toContainText(sys("Aide 从不读取、拷贝或改写任何登录凭据", "Aide 从不读取、复制或改写任何登录凭据"));
   const system = accounts.getByRole("group", { name: "账号「系统默认」" });
   await expect(system).toContainText("使用中 · 已登录", { timeout: 60_000 });
 

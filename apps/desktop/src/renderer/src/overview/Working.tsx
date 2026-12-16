@@ -84,7 +84,9 @@ function Card({ s, pick }: { s: Session; pick: string }) {
   const local = st.machines.find((x) => x.machineId === s.machineId)?.local;
   const tone = s.status === SessionStatus.WAITING_INPUT ? "w" : isFailed(s) ? "r" : isActive(s) ? "run" : "";
   return (
-    <button className={`wcard ${tone}`} role="listitem" onClick={() => st.select(s.sessionId)} onContextMenu={(e) => (e.preventDefault(), void sessionMenu(st, s))}>
+    // The list's item holds the card, so the card stays a button for screen readers (工单 #291 #52).
+    <div className="wcard-li" role="listitem">
+    <button className={`wcard ${tone}`} onClick={() => st.select(s.sessionId)} onContextMenu={(e) => (e.preventDefault(), void sessionMenu(st, s))}>
       <span className="wc-top">
         <Status s={s} />
         <Worked s={s} />
@@ -101,6 +103,7 @@ function Card({ s, pick }: { s: Session; pick: string }) {
         <b className={pick === p ? "hit" : ""}>{s.projectId}</b>
       </span>
     </button>
+    </div>
   );
 }
 

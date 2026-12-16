@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "../sheets/close";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { agoText, allBots, dateOf, displayTitle, listTime, projectTitle, type Bot } from "@aide/core";
@@ -6,7 +7,7 @@ import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, typ
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { forgetNotes } from "../diffNotes";
-import { PopMenu, StateText, type MenuEntry } from "../components";
+import { PopMenu, StateText, WhyOff, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -17,7 +18,7 @@ import { reachProblem, unreachableKey } from "../roomReach";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { machineName } from "../Sidebar";
 import { BotFace, deliveryWords, useRoster } from "./Bots";
-import { Composer, type ComposerState } from "./Composer";
+import { Composer, useComposerDraft, type ComposerState } from "./Composer";
 
 // Rooms (ROOMS-DESIGN-2026-11-22, G2-b/c): the owner and several bots, kept on a machine of the owner's (the host).
 // In the roster beside the bots, each with its last line and what the owner has not read; a room's page has its
@@ -383,9 +384,12 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   // A shadow conversation's: the owner's machines that keep a copy and did not answer (工单 #164).
   const [unreached, setUnreached] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [text, setText] = useState("");
+  // Kept per room while you look elsewhere (工单 #291 #7).
+  const [text, setText] = useComposerDraft(`room:${roomId}`);
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
+  // Pause, Resume and Reveal while their request is out: pressed once, the buttons wait (工单 #291 #39).
+  const [acting, setActing] = useState<"" | "pause" | "resume" | "reveal">("");
   const [key, setKey] = useState(() => crypto.randomUUID());
   const resendKeys = useRef(new Map<string, string>());
   const mutVersion = useRef(0);
@@ -581,7 +585,24 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     setRenaming(null);
     if (keep && n && n !== room.name) void update({ name: n });
   };
-  const stopRoom = () => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }));
+  const act = (kind: "pause" | "resume" | "reveal", call: () => Promise<Room>) => {
+    if (acting) return;
+    setActing(kind);
+    call()
+      .then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))
+      .finally(() => setActing(""));
+  };
+  // Stopping ends the run for every member: it asks first (工单 #291 #13, as Android #26).
+  const stopRoom = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("rooms.stopTitle", { name: room.name }),
+        message: t("rooms.stopMessage"),
+        button: t("rooms.stop"),
+        run: () => local.stopRoom(ref).then((r) => (setRoom(r), read())),
+      },
+    });
   const roomMenu: MenuEntry[] = [
     { id: "rename", label: t("rooms.renameMenu"), icon: "edit", run: () => setRenaming(room.name) },
     ...(table && room.run === RoomRun.RUNNING ? [{ id: "stop", label: t("rooms.stopTable"), icon: "stop", run: () => void stopRoom() }] : []),
@@ -697,16 +718,16 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             {room.run === RoomRun.RUNNING && (
               <>
                 {table && (
-                  <button className="btn sm" onClick={() => local.pauseRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.pause")}</button>
+                  <button className="btn sm" disabled={acting !== ""} aria-busy={acting === "pause"} onClick={() => act("pause", () => local.pauseRoom(ref))}>{t(acting === "pause" ? "rooms.pausing" : "rooms.pause")}</button>
                 )}
-                <button className="btn sm" onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
+                <button className="btn sm" disabled={acting !== ""} onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
               </>
             )}
             {room.run === RoomRun.PAUSED && (
-              <button className="btn sm primary" onClick={() => local.resumeRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.resume")}</button>
+              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "resume"} onClick={() => act("resume", () => local.resumeRoom(ref))}>{t(acting === "resume" ? "rooms.resuming" : "rooms.resume")}</button>
             )}
             {independent && (
-              <button className="btn sm primary" onClick={() => local.revealIndependentRound(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.revealBlind")}</button>
+              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "reveal"} onClick={() => act("reveal", () => local.revealIndependentRound(ref))}>{t(acting === "reveal" ? "rooms.revealing" : "rooms.revealBlind")}</button>
             )}
           </div>
         )}
@@ -873,7 +894,11 @@ export function NewRoomSheet() {
   const { t } = useTranslation("common");
   const bots = allBots(useRoster()).filter((b) => b.kind === "personal" || (b.agent && b.key.startsWith("m:")));
   const [name, setName] = useState("");
+  const pickId = useId();
   const [picked, setPicked] = useState<Record<string, string>>({}); // bot key → project ("" for a personal agent)
+  // Cancelled with a name or members picked, it asks first (工单 #291 #3).
+  useSheetDirty(name.trim() !== "" || Object.keys(picked).length > 0);
+  const close = useCloseSheet();
   const [mode, setMode] = useState(RoomMode.MANUAL);
   const [maxRounds, setMaxRounds] = useState(6);
   const [busy, setBusy] = useState(false);
@@ -915,6 +940,8 @@ export function NewRoomSheet() {
   };
   const keys = Object.keys(picked);
   const ready = name.trim() !== "" && keys.length > 0 && keys.every((k) => k.startsWith("c:") || picked[k] !== "");
+  // Why Create can't be pressed yet (工单 #291 #37).
+  const whyOff = ready ? "" : name.trim() === "" ? t("rooms.why.name") : keys.length === 0 ? t("rooms.why.members") : t("rooms.why.project");
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || busy) return;
@@ -990,19 +1017,20 @@ export function NewRoomSheet() {
       </p>
       <div className="fhead">{t("rooms.pick")}</div>
       <div className="fgroup room-pick" role="group" aria-label={t("rooms.pick")}>
-        {bots.map((b) => {
+        {bots.map((b, i) => {
           const on = b.key in picked;
           const c = checks[b.key];
           const projects = b.kind === "personal" ? [] : projectsOf(b);
           return (
             <div key={b.key} className={`frow room-pick-row ${on ? "on" : ""}`}>
-              <Check on={on} label={b.name} set={() => toggle(b)} />
+              <Check id={`${pickId}-${i}`} on={on} label={b.name} set={() => toggle(b)} />
               <BotFace b={b} size={24} still />
-              <span className="ft" onClick={() => toggle(b)}>
+              {/* The name is the tick's label: a click on it ticks, and the keyboard has the tick itself (工单 #291 #55). */}
+              <label className="ft" htmlFor={`${pickId}-${i}`}>
                 <span>{b.name}</span>
                 <span className="fdesc">{b.state.word}</span>
                 {on && <span className={`fdesc room-reach ${c === undefined ? "checking" : c && !reachProblem(c) ? "" : "warn"}`}>{reachWords(c)}</span>}
-              </span>
+              </label>
               {on && b.kind !== "personal" && (
                 projects.length ? (
                   <Picker size="sm" label={t("rooms.projectOf", { name: b.name })} value={picked[b.key]} onChange={(v) => setPicked({ ...picked, [b.key]: v })}
@@ -1020,8 +1048,9 @@ export function NewRoomSheet() {
       )}
       {error && <p className="err" role="alert">{error}</p>}
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("rooms.cancel")}</button>
-        <button type="submit" className="btn primary" disabled={!ready || busy}>{busy ? t("rooms.creating") : t(warned ? "rooms.createAnyway" : "rooms.create")}</button>
+        <WhyOff id="room-why" why={whyOff} />
+        <button type="button" className="btn" onClick={close}>{t("rooms.cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!ready || busy} title={whyOff || undefined} aria-describedby={whyOff ? "room-why" : undefined}>{busy ? t("rooms.creating") : t(warned ? "rooms.createAnyway" : "rooms.create")}</button>
       </div>
     </form>
   );

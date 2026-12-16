@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, fileNamed, forgetNotes, groupByDir, loadNotes, noteOn, notesMessage, parseDiff, reanchor, saveNotes, splitPath, unquote, type DiffNote } from "./diffNotes.ts";
+import { anchorOf, fileNamed, followOutbox, forgetNotes, groupByDir, loadNotes, noteOn, notesMessage, parseDiff, notesToSend, reanchor, saveNotes, splitPath, unquote, type DiffNote } from "./diffNotes.ts";
 
 const diff = [
   "diff --git a/src/app.ts b/src/app.ts",
@@ -207,4 +207,21 @@ test("the changed file a reply's path names: as written, ./, or the whole path i
   assert.equal(fileNamed(files, "C:\\work\\s1\\src\\app.ts")?.path, "src/app.ts");
   assert.equal(fileNamed(files, "app.ts"), undefined);
   assert.equal(fileNamed(files, "docs/plan.md"), undefined);
+});
+
+test("#291 #9 a note follows the queued message that carries it", () => {
+  const base: DiffNote = { id: "a", path: "x.ts", side: "new", line: 1, text: "t", body: "b", resolved: false, stale: false, at: 0, delivery: "sending", outboxId: "q" };
+  const notes: DiffNote[] = [base, { ...base, id: "b", outboxId: undefined, delivery: "pending" }];
+  // Still queued: only the one not riding on it goes with the next message.
+  assert.deepEqual(notesToSend(notes, (id) => id === "q").map((n) => n.id), ["b"]);
+  // No longer queued (given up on, or lost): it goes again.
+  assert.deepEqual(notesToSend(notes, () => false).map((n) => n.id), ["a", "b"]);
+  assert.equal(followOutbox(notes, { q: "delivered" })[0].delivery, "delivered");
+  assert.equal(followOutbox(notes, { q: "failed" })[0].delivery, "failed");
+  const back = followOutbox(notes, { q: "cancelled" })[0];
+  assert.equal(back.delivery, "pending");
+  assert.equal(back.outboxId, undefined);
+  // Nothing about it changed: the same list back.
+  assert.equal(followOutbox(notes, { other: "delivered" }), notes);
+  assert.equal(followOutbox(notes, { q: "sending" }), notes);
 });

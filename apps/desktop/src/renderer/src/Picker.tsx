@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useLeaving } from "./components";
+import { i18n } from "../../shared/i18n";
+import { menuKeys, useLeaving } from "./components";
 import { Icon } from "./icons";
 
 // The app's own pop-up button (工单 #68): the label of what is chosen with ⌃⌄ beside it, and on a click a menu of the
@@ -10,8 +11,10 @@ import { Icon } from "./icons";
 export type PickerOption<T extends string | number> = { value: T; label: string; sub?: string; icon?: ReactNode; disabled?: boolean } | null;
 
 export function Picker<T extends string | number>({
-  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer, mark, dot = false,
+  value, options, onChange, label, disabled = false, size = "", className = "", chip = false, placeholder = "", showLabel = false, onOpen, leadIcon, footer, mark, dot = false, id,
 }: {
+  /** The button's id, for a <label htmlFor> beside it (工单 #291 #51). */
+  id?: string;
   value: T;
   /** null: a separator. */
   options: PickerOption<T>[];
@@ -46,6 +49,8 @@ export function Picker<T extends string | number>({
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: -9999, top: 0, minWidth: 0 });
   const chosen = options.find((o) => o && o.value === value);
+  // Its name stays what it picks; what is chosen is read after it, as its description (工单 #291 #51).
+  const valueId = useId();
   useLayoutEffect(() => {
     if (!open || !btn.current || !menu.current) return;
     const r = btn.current.getBoundingClientRect();
@@ -74,17 +79,7 @@ export function Picker<T extends string | number>({
   };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      setOpen(false);
-      btn.current?.focus();
-    }
+    menuKeys(e, menu.current, () => setOpen(false), btn.current); // 工单 #291 #47
   };
   const hasIcon = Boolean(chosen?.icon || leadIcon);
   return (
@@ -93,7 +88,9 @@ export function Picker<T extends string | number>({
         type="button"
         ref={btn}
         className={`picker ${chip ? "chip" : ""} ${mark !== undefined ? "compact" : ""} ${hasIcon ? "has-ic" : ""} ${size} ${open ? "on" : ""} ${className}`}
+        id={id}
         aria-label={label}
+        aria-describedby={valueId}
         aria-haspopup="menu"
         aria-expanded={!!open}
         disabled={disabled}
@@ -105,14 +102,15 @@ export function Picker<T extends string | number>({
           <>
             <span className={`picker-ic ${dot ? "dot" : ""}`}>{chosen?.icon ?? leadIcon}</span>
             {mark !== "" && <span className="picker-m" aria-hidden="true">{mark}</span>}
-            <span className="picker-v">{chosen?.label ?? placeholder}</span>
+            <span className="picker-v" id={valueId}>{chosen?.label ?? placeholder}</span>
           </>
         ) : (
           <>
             {chosen?.icon ?? leadIcon}
             {showLabel && <span className="picker-k">{label}</span>}
-            <span className="picker-v">{chosen?.label ?? placeholder}</span>
-            <Icon name={chip ? "chevD" : "chevUD"} className="sm picker-c" />
+            <span className="picker-v" id={valueId}>{chosen?.label ?? placeholder}</span>
+            {/* 下拉一律单箭头，不用 macOS 的上下双箭头（工单 #291 #64） */}
+            <Icon name="chevD" className="sm picker-c" />
           </>
         )}
       </button>
@@ -157,9 +155,9 @@ export function Picker<T extends string | number>({
 }
 
 /** A tick box the app's own way (工单 #68): a round check, as in Apple's lists, never the browser's checkbox. */
-export function Check({ on, label, set, disabled }: { on: boolean; label: string; set: (on: boolean) => void; disabled?: boolean }) {
+export function Check({ on, label, set, disabled, id }: { on: boolean; label: string; set: (on: boolean) => void; disabled?: boolean; id?: string }) {
   return (
-    <button type="button" className={`chk ${on ? "on" : ""}`} role="checkbox" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => set(!on)}>
+    <button type="button" id={id} className={`chk ${on ? "on" : ""}`} role="checkbox" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => set(!on)}>
       {on && <Icon name="check" className="sm" />}
     </button>
   );
@@ -377,7 +375,7 @@ export function ClockField({ id, kind, value, onChange, label, width }: {
       inputMode="numeric"
       aria-label={label}
       aria-invalid={value !== "" && !clockValid(kind, value)}
-      placeholder={kind === "time" ? "HH:MM" : "YYYY-MM-DD HH:MM"}
+      placeholder={i18n.t(kind === "time" ? "common:clock.timeHint" : "common:clock.dateTimeHint")} /* 走文案（工单 #291 #66） */
       style={width ? { width } : undefined}
       value={shown}
       onChange={(e) => {

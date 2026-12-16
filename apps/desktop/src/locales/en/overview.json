@@ -122,7 +122,10 @@
     "sessions_one": " · {{count}} task",
     "sessions_other": " · {{count}} tasks",
     "syncing": "Syncing {{machines}}’s work…",
-    "behind": "{{machines}} counted up to {{time}}"
+    "behind": "{{machines}} counted up to {{time}}",
+    "loading": "Reading usage…",
+    "failed": "Couldn’t read usage.",
+    "retry": "Try again"
   },
   "card": {
     "ownKey": "Personal agent · holds its own key",
@@ -165,7 +168,9 @@
     "all": "Update all",
     "one": "Update",
     "running": "Updating…",
-    "failed_one": "{{count}} didn't update: see why in its machine's settings",
-    "failed_other": "{{count}} didn't update: see why in their machines' settings"
-  }
+    "failed_one": "{{which}} didn't update: see why in its machine's settings",
+    "failed_other": "{{count}} didn't update ({{which}}): see why in their machines' settings",
+    "runningOf": "Updating {{n}} of {{of}}…"
+  },
+  "loading": "Loading…"
 }

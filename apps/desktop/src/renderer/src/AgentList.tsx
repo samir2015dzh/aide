@@ -2,7 +2,7 @@ import { shortPath } from "./agentPath";
 import { lines } from "./connectGuideLogic";
 import { missingAction, missingAgents } from "./missingAgents";
 import { needsUpdate } from "./skew";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
@@ -18,7 +18,10 @@ import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView, SignedInAc
 import { presenceDot } from "./presence";
 import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
-import { errorText, useNow, useStore } from "./store";
+import { ConfirmAsk } from "./ConfirmInline";
+import { errorText, useNow, useStore, type Store } from "./store";
+import { i18n } from "../../shared/i18n";
+import { catalogScope, catalogSource } from "./plainWords";
 import "./agentlist.css";
 
 // A machine's coding agents, as the first run's "Check and Manage Available
@@ -594,7 +597,7 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
       {a && !a.hidden && !bare && !home && (
         <section className="ag-hide" aria-label={t("prepare.hide")}>
           <div className="fgroup">
-            <button className="frow act danger" onClick={() => void st.run(() => local.setAgentHidden({ machineId: m.machineId, agent, hidden: true }))}>
+            <button className="frow act danger" onClick={() => hideAgent(st, m, agent, title)}>
               {t("prepare.hide")}
             </button>
           </div>
@@ -603,6 +606,15 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
       )}
     </div>
   );
+}
+
+/**
+ * 从列表中隐藏, the same wherever it is (工单 #291 #46): at once, nothing asked, said with an undo; nothing on the machine
+ * is touched and it comes back with a recheck, so there is nothing to ask about.
+ */
+export function hideAgent(st: Store, m: Machine, agent: string, name: string) {
+  const set = (hidden: boolean) => st.run(() => local.setAgentHidden({ machineId: m.machineId, agent, hidden }));
+  void set(true).then((ok) => ok && st.show(i18n.t("common:agentSettings.hidden", { name }), () => void set(false)));
 }
 
 /** "Paused" on an agent's row, with when it resumes by itself if it does (SetAgentPaused). */
@@ -658,18 +670,30 @@ export function PauseSection({ a, m }: { a: AgentStatus; m: Machine }) {
   );
 }
 
+/** Whose a model list is, in words: a probe, a folder, or a task by its project and title (工单 #291 #65). */
+function scopeWords(st: Store, t: T, scope: string): string {
+  const s = catalogScope(scope);
+  if (s.kind !== "session") return t(`prepare.catalogScope.${s.kind}`);
+  const p = st.projects.find((x) => x.projectId === s.projectId);
+  const project = p ? projectTitle(p) : s.projectId;
+  const title = st.lastKnown(s.sessionId)?.title ?? "";
+  return title ? t("prepare.catalogScope.session", { project, title }) : t("prepare.catalogScope.sessionUntitled", { project });
+}
+
 /** Read-only contextual observations, separate from machine-wide defaults. */
 function ModelCatalogs({ a }: { a: AgentStatus }) {
   const { t } = useTranslation("firstrun");
+  const st = useStore();
   const now = useNow(1000);
   return (
     <section aria-label={t("prepare.catalogsTitle")}>
       <div className="ag-group">{t("prepare.catalogsTitle")}</div>
       <p className="ag-note">{t("prepare.catalogsNote")}</p>
       {a.modelCatalogs.map((c) => (
-        <div className="ag-prjs ag-catalog" role="group" aria-label={c.scope} key={c.scope}>
-          <p className="ag-note">{c.scope} · {t(`prepare.catalogState.${c.state}`, { defaultValue: t("prepare.catalogState.unknown") })}</p>
-          <p className="ag-note">{t("prepare.catalogSource", { source: c.source || "—" })} · {c.observedAtUnixMs ? new Date(Number(c.observedAtUnixMs)).toLocaleString() : t("prepare.catalogNever")}</p>
+        <div className="ag-prjs ag-catalog" role="group" aria-label={scopeWords(st, t, c.scope)} key={c.scope}>
+          {/* 作用域、来源说成话，不露 scope/source 原文（工单 #291 #65） */}
+          <p className="ag-note">{scopeWords(st, t, c.scope)} · {t(`prepare.catalogState.${c.state}`, { defaultValue: t("prepare.catalogState.unknown") })}</p>
+          <p className="ag-note">{t("prepare.catalogSource", { source: t(`prepare.catalogFrom.${catalogSource(c.source)}`) })} · {c.observedAtUnixMs ? new Date(Number(c.observedAtUnixMs)).toLocaleString() : t("prepare.catalogNever")}</p>
           {c.expiresAtUnixMs > 0n && Number(c.expiresAtUnixMs) <= now.getTime() && <p className="ag-note">{t("prepare.catalogExpired")}</p>}
           {c.models.map((m) => <p className="ag-note mono" key={m.id}>{m.id}</p>)}
           {c.state === "known" && c.models.length === 0 && <p className="ag-note">{t("prepare.catalogEmpty")}</p>}
@@ -821,6 +845,9 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
   const st = useStore();
   // Its name as the owner knows it (工单 #50): changed in place; empty goes back to its id.
   const [naming, setNaming] = useState<string>();
+  // Removing it asks in its row first (工单 #291 #13).
+  const [removing, setRemoving] = useState(false);
+  const moreBtn = useRef<HTMLButtonElement>(null);
   const rename = async (name: string) => {
     setNaming(undefined);
     if (name.trim() === (p.name ?? "")) return;
@@ -896,7 +923,7 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
       if (next.length > 0) await st.run(() => save(p, next));
     }
     if (id === "default") await setDefault(isDefault ? "" : p.projectId);
-    if (id === "remove") await st.run(() => local.removeProject({ machineId: p.machineId, projectId: p.projectId }));
+    if (id === "remove") setRemoving(true);
   };
   return (
     <div className="ag-prj" role="group" aria-label={projectTitle(p)}>
@@ -937,9 +964,18 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
           {p.path}
         </span>
       </div>
-      <button className="tb" aria-label={t("prepare.more")} onClick={more}>
-        <Icon name="more" />
-      </button>
+      {removing ? (
+        <ConfirmAsk
+          ask={t("prepare.removeAsk", { name: projectTitle(p) })}
+          confirm={t("prepare.removeConfirm")}
+          cancel={() => (setRemoving(false), requestAnimationFrame(() => moreBtn.current?.focus()))}
+          run={() => (setRemoving(false), st.run(() => local.removeProject({ machineId: p.machineId, projectId: p.projectId })))}
+        />
+      ) : (
+        <button ref={moreBtn} className="tb" aria-label={t("prepare.more")} onClick={more}>
+          <Icon name="more" />
+        </button>
+      )}
     </div>
   );
 }

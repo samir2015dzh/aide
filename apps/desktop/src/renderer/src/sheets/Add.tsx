@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { i18n } from "../../../shared/i18n";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import { folderName, isAbsolutePath, projectIdFromFolder } from "@aide/core";
@@ -6,8 +7,10 @@ import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Choice, Segmented } from "../Picker";
-import { useStore } from "../store";
+import { errorText, useStore, type Sheet } from "../store";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { ErrorLine, useAction } from "./common";
+import { WhyOff } from "../components";
 
 const releases = "https://github.com/samir2015dzh/aide/releases/latest/download";
 
@@ -28,12 +31,12 @@ const downloadPage = "github.com/samir2015dzh/aide/releases/latest";
 
 type MachineOs = "mac" | "windows" | "linux";
 
-/** A copy button, and the toast it shows. */
+/** A copy button, and the toast it shows; a refused copy says so (工单 #291 #19). */
 function useCopy() {
   const { t } = useTranslation("sheets");
   const st = useStore();
   return (text: string) => (
-    <button className="btn sm" onClick={() => (navigator.clipboard.writeText(text).catch(() => {}), st.show(t("copied")))}>
+    <button className="btn sm" onClick={() => navigator.clipboard.writeText(text).then(() => st.show(t("copied")), () => st.show(i18n.t("common:copyFailed"), undefined, "error"))}>
       <Icon name="copy" />
       {t("copy")}
     </button>
@@ -218,14 +221,19 @@ export function AddDeviceSheet() {
  * A project: a directory on an online machine where agents may work (for
  * agent only, when added under it in settings). On this Mac it can be picked.
  */
-export function AddProjectSheet({ machineId, agent }: { machineId?: string; agent?: string }) {
+export function AddProjectSheet({ machineId, agent, back }: { machineId?: string; agent?: string; back?: Sheet }) {
   const { t } = useTranslation("sheets");
   const st = useStore();
-  // This Mac adds to itself in process, online or not.
-  const online = st.machines.filter((m) => m.online || m.local);
   const [chosen, setMid] = useState(machineId);
+  // This Mac adds to itself in process, online or not. The one chosen stays when it goes offline: said offline,
+  // nothing added to it (工单 #291 #12).
+  const online = st.machines.filter((m) => m.online || m.local || m.machineId === chosen);
   // The one asked for or chosen, else this Mac, else any (also once the list arrives).
   const mid = (online.find((m) => m.machineId === chosen) ?? online.find((m) => m.local) ?? online[0])?.machineId ?? "";
+  // The one shown first counts as chosen, so it is kept too.
+  useEffect(() => {
+    if (chosen === undefined && mid) setMid(mid);
+  }, [chosen, mid]);
   const [path, setPath] = useState("");
   const [id, setId] = useState("");
   const [worktree, setWorktree] = useState(true);
@@ -236,9 +244,13 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
   const [browseFolders, setBrowseFolders] = useState<{ name: string; path: string; repo: boolean; branch: string; usedBy: string[] }[]>([]);
   const [browseUsedBy, setBrowseUsedBy] = useState<string[]>([]);
   const [browseErr, setBrowseErr] = useState("");
+  // Cancelled with a folder typed, it asks first (工单 #291 #3).
+  useSheetDirty(path.trim() !== "" || id.trim() !== "");
+  const close = useCloseSheet();
   const act = useAction();
   const machine = online.find((m) => m.machineId === mid);
   const here = machine?.local ?? false;
+  const away = !!machine && !machine.online && !here;
   const platform = machine?.status?.platform ?? "";
   const taken = new Set(st.projects.filter((p) => p.machineId === mid).map((p) => p.projectId));
 
@@ -257,7 +269,8 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
         setBrowseFolders(res.folders.map((f) => ({ name: f.name, path: f.path, repo: f.repo, branch: f.branch, usedBy: f.usedBy ?? [] })));
         if (!browsePath && res.path) setBrowsePath(res.path);
       },
-      (e) => alive && setBrowseErr(String(e)),
+      // 原始错误不给人看，说成话（工单 #291 #65）
+      (e) => alive && setBrowseErr(errorText(e)),
     );
     return () => {
       alive = false;
@@ -287,12 +300,14 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
       }),
     );
     if (ok) {
-      st.set({ sheet: null });
+      // Opened from New Session: back to it, with what was typed there and this project picked (工单 #291 #4).
+      st.set({ sheet: back?.kind === "newSession" ? { ...back, draft: { prompt: "", files: [], ...back.draft, project: projectId } } : (back ?? null) });
       st.show(t("addProject.added", { name: projectId }));
       st.refresh();
     }
   };
 
+  const whyOff = act.busy ? "" : !mid ? t("addProject.why.machine") : !path.trim() ? t("addProject.why.folder") : !isAbsolutePath(path.trim(), platform) ? t("addProject.why.absolute") : !id.trim() ? t("addProject.why.name") : "";
   return (
     <form onSubmit={add}>
       <h3 id="sheet-title">{t("addProject.title")}</h3>
@@ -306,11 +321,12 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
                 label={t("addProject.machine")}
                 value={mid}
                 onChange={(v) => (setMid(v), setBrowsePath(""))}
-                options={online.map((m) => ({ value: m.machineId, label: m.machineName }))}
+                options={online.map((m) => ({ value: m.machineId, label: m.machineName, sub: !m.online && !m.local ? t("machineOffline.tag") : undefined }))}
               />
             ) : (
               t("addProject.noMachines")
             )}
+            {away && <span className="sub" role="note">{t("machineOffline.why", { machine: machine?.machineName ?? "" })}</span>}
           </span>
         </div>
         <div className="frow">
@@ -320,12 +336,12 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
           </span>
           {here && <button type="button" className="btn sm" onClick={pick}>{t("addProject.choose")}</button>}
           {mid && (
-            <button type="button" className={`btn sm ${browsing ? "on" : ""}`} onClick={() => setBrowsing((v) => !v)}>
+            <button type="button" className={`btn sm ${browsing ? "on" : ""}`} disabled={away} onClick={() => setBrowsing((v) => !v)}>
               {t("addProject.browse")}
             </button>
           )}
         </div>
-        {browsing && (
+        {browsing && !away && (
           <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div className="dir-cur">
               <span className="mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{browsePath || "/"}</span>
@@ -399,8 +415,10 @@ export function AddProjectSheet({ machineId, agent }: { machineId?: string; agen
       </p>
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
-        <button type="submit" className="btn primary" disabled={act.busy || !mid || !id.trim() || !isAbsolutePath(path.trim(), platform)}>
+        {/* 灰着时说为什么（工单 #291 #37）；离线的原因已在机器一行 */}
+        <WhyOff id="pj-why" why={away ? "" : whyOff} />
+        <button type="button" className="btn" onClick={close}>{t("cancel")}</button>
+        <button type="submit" className="btn primary" disabled={act.busy || !mid || away || !id.trim() || !isAbsolutePath(path.trim(), platform)} title={away ? t("machineOffline.why", { machine: machine?.machineName ?? "" }) : whyOff || undefined} aria-describedby={whyOff && !away ? "pj-why" : undefined}>
           {act.busy ? t("addProject.adding") : t("addProject.add")}
         </button>
       </div>

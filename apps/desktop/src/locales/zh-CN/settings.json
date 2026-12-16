@@ -243,7 +243,9 @@
       "seconds_other": "{{count}} 秒",
       "minutes_one": "{{count}} 分钟",
       "minutes_other": "{{count}} 分钟"
-    }
+    },
+    "copyCommand_win": "复制完整命令",
+    "copied_win": "已复制"
   },
   "machines": {
     "trustedDevice": "你的设备",
@@ -297,7 +299,10 @@
     "aideNowTitle": "现在就更新 {{name}} 上的 Aide？",
     "aideNowMessage": "那台机器会重启 aided，正在跑的任务这一轮会被结束；任务本身都保留，之后可以接着发消息。",
     "aideNowDone": "{{name}} 正在更新",
-    "howToConnect": "怎么连接 DSH、Claude Desktop…"
+    "howToConnect": "怎么连接 DSH、Claude Desktop…",
+    "aideRetry": "重试更新",
+    "copyDiagnostics_win": "复制诊断信息",
+    "diagnosticsCopied_win": "诊断信息已复制，可以直接粘贴发给我们"
   },
   "wake": {
     "title": "新消息提醒",
@@ -372,13 +377,22 @@
     "fallback": "耗尽后自动切换备选引擎",
     "fallbackDesc": "配额耗尽时按顺位交接给备选编码引擎继续执行。",
     "fallbackOrder": "备选引擎顺位",
-    "fallbackOrderDesc": "逗号分隔的引擎 ID（如 codex, opencode）。",
+    "fallbackOrderDesc": "点选这台机器上别的编码 Agent，先点的先接手；列表里没有的可以手填 ID。",
     "save": "保存",
     "saved": "配额恢复策略已保存",
     "autoSwitch": "多账号自动切换",
     "autoSwitchRisk": "风险提示：多账号自动切号可能违反上游服务条款并带来封号风险，默认关闭。",
     "autoSwitchAck": "我已知晓并自愿承担多账号自动切换的条款与封号风险",
-    "auditLog": "切号审计日志"
+    "auditLog": "切号审计日志",
+    "noAgents": "这台机器上没有编码 Agent",
+    "noOtherAgents": "这台机器上没有别的编码 Agent",
+    "fallbackNth": "{{n}}. {{name}}",
+    "fallbackOther": "其他引擎 ID，逗号分隔",
+    "windowLine": "{{window}}：",
+    "logOk": "{{agent}}：{{from}} → {{to}}（成功）",
+    "logFailed": "{{agent}}：{{from}} → {{to}}（失败）",
+    "logDefault": "默认账号",
+    "logNext": "下一个账号"
   },
   "cliImport": {
     "title": "终端 CLI 会话导入",
@@ -391,5 +405,13 @@
     "openImported": "打开会话"
   },
   "removeDeviceButton": "登出设备",
-  "removeMachineButton": "移除机器"
+  "removeMachineButton": "移除机器",
+  "load": {
+    "reading": "正在读取…",
+    "failed": "没读出来：{{why}}",
+    "retry": "重试"
+  },
+  "copy_win": "复制",
+  "copyLabel_win": "复制{{label}}",
+  "copied_win": "已复制"
 }

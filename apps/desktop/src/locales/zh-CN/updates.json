@@ -51,5 +51,8 @@
     "cli": "**给你的 Agent 用的命令行**：同一条命令，结尾改成 `sh -s -- --cli`",
     "relay": "**在自己的服务器上**：镜像 `{{image}}`",
     "note": "其他文件由安装脚本和 app 的自动更新下载，不用手动下载。"
-  }
+  },
+  "progress": "已下载 {{received}} / {{total}}（{{percent}}%）",
+  "progressSoFar": "已下载 {{received}}",
+  "cancelDownload": "取消下载"
 }

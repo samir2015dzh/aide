@@ -3,7 +3,8 @@
  *
  * 主蓝填充 #0078d4、浅色蓝字 #005a9e、深色蓝字 #479ef5；
  * 圆角定版：控件 8 / 卡片与浮层 12 / 对话框与气泡 16（尾角 4）/ 小件 4 / 胶囊 999。
- * 同时响应系统 prefers-color-scheme: dark 与应用设置 data-theme="light" | "dark"。
+ * 深浅色跟随系统 prefers-color-scheme。应用从不设 data-theme，那份重复的 [data-theme="dark"] 规则已删（工单 #291 #33）；
+ * 深色块仍写作 :root:not([data-theme="light"])，只为保持原有的选择器优先级。
  */
 
 :root {
@@ -44,6 +45,8 @@
     linear-gradient(180deg, #eef2f7 0%, #e9edf4 100%);
   --surface-stage: rgba(255, 255, 255, 0.8);
   --surface-composer: rgba(255, 255, 255, 0.95);
+  /* 舞台合在页底上的实色，给要盖住正文的渐变用（输入框底部）（工单 #291 #62） */
+  --surface-stage-solid: color-mix(in srgb, #ffffff 86%, #eef2f7);
   --surface-acrylic: rgba(255, 255, 255, 0.76);
   --surface-solid-white: #ffffff;
   --surface-card: var(--surface-acrylic);
@@ -145,7 +148,7 @@
   --size-roster-row: 48px;
 }
 
-/* ── 3. 深色主题（自动跟随系统，除非显式设 data-theme="light"） ── */
+/* ── 3. 深色主题（跟随系统） ── */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --surface-page: #11141c;
@@ -155,6 +158,7 @@
       linear-gradient(180deg, #131620 0%, #0f1219 100%);
     --surface-stage: rgba(23, 27, 36, 0.86);
     --surface-composer: rgba(30, 34, 46, 0.94);
+    --surface-stage-solid: #161a24;
     --surface-acrylic: rgba(31, 35, 46, 0.74);
     --surface-solid-white: #262a36;
     --color-acrylic: rgba(31, 35, 46, 0.74);
@@ -182,7 +186,8 @@
     --surface-dialog: #242834;
     --surface-input: #242834;
     --surface-hover: rgba(255, 255, 255, 0.06);
-    --surface-pressed: rgba(255, 255, 255, 0.04);
+    /* 按下比悬停（.06）再亮一档，和浅色「按下更深」同向；原 .04 比悬停还暗，点了像灭了（工单 #291 #61） */
+    --surface-pressed: rgba(255, 255, 255, 0.09);
     --surface-selected: rgba(255, 255, 255, 0.095);
     --surface-code: #12151e;
     --surface-code-inline: rgba(255, 255, 255, 0.09);
@@ -208,72 +213,7 @@
   }
 }
 
-:root[data-theme="dark"] {
-  --surface-page: #11141c;
-  --surface-mica-wash:
-    radial-gradient(ellipse 68% 52% at 10% 6%, rgba(56, 189, 248, 0.095), transparent 72%),
-    radial-gradient(ellipse 52% 44% at 90% 10%, rgba(129, 140, 248, 0.075), transparent 70%),
-    linear-gradient(180deg, #131620 0%, #0f1219 100%);
-  --surface-stage: rgba(23, 27, 36, 0.86);
-  --surface-composer: rgba(30, 34, 46, 0.94);
-  --surface-acrylic: rgba(31, 35, 46, 0.74);
-  --surface-solid-white: #262a36;
-  --color-acrylic: rgba(31, 35, 46, 0.74);
-
-  --color-text: #f3f2f1;
-  --color-text-strong: #ffffff;
-  --color-text-muted: #c8c6c4;
-  --color-text-disabled: #797775;
-  --color-border: #363b4a;
-  --color-border-strong: #8a8886;
-  --color-divider: rgba(255, 255, 255, 0.08);
-
-  --color-accent-text: #479ef5;
-  --color-accent-tint: rgba(71, 158, 245, 0.16);
-  --color-success-text: #00cc6a;
-  --color-success-tint: rgba(0, 204, 106, 0.12);
-  --color-caution-text: #ffb900;
-  --color-caution-tint: rgba(255, 185, 0, 0.16);
-  --color-error-text: #ff6b75;
-  --color-error-tint: rgba(232, 17, 35, 0.18);
-
-  --surface-card: var(--surface-acrylic);
-  --surface-card-hover: rgba(42, 47, 61, 0.88);
-  --surface-flyout: rgba(34, 38, 50, 0.92);
-  --surface-dialog: #242834;
-  --surface-input: #242834;
-  --surface-hover: rgba(255, 255, 255, 0.06);
-  --surface-pressed: rgba(255, 255, 255, 0.04);
-  --surface-selected: rgba(255, 255, 255, 0.095);
-  --surface-code: #12151e;
-  --surface-code-inline: rgba(255, 255, 255, 0.09);
-  --surface-table-head: #242834;
-  --surface-table-stripe: rgba(255, 255, 255, 0.026);
-  --surface-scrim: rgba(0, 0, 0, 0.52);
-  --border-acrylic: rgba(255, 255, 255, 0.09);
-  --border-acrylic-hover: rgba(255, 255, 255, 0.16);
-  --border-flyout: rgba(255, 255, 255, 0.12);
-  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.11);
-  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.34);
-
-  --shadow-stage: inset 0 1px 0 rgba(255, 255, 255, 0.075), -1px -1px 0 rgba(255, 255, 255, 0.065), 0 12px 32px rgba(0, 0, 0, 0.36);
-  --shadow-composer: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 26px rgba(0, 0, 0, 0.36);
-  --shadow-composer-focus: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 0 0 1.5px #479ef5, 0 0 0 4px rgba(71, 158, 245, 0.16), 0 12px 30px rgba(0, 0, 0, 0.44);
-  --shadow-card: 0 2px 4px rgba(0, 0, 0, 0.2), 0 8px 18px rgba(0, 0, 0, 0.28);
-  --shadow-card-hover: 0 4px 8px rgba(0, 0, 0, 0.26), 0 16px 32px rgba(0, 0, 0, 0.4);
-  --shadow-flyout: 0 12px 32px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --shadow-dialog: 0 32px 64px rgba(0, 0, 0, 0.5), 0 2px 21px rgba(0, 0, 0, 0.4);
-  --focus-ring: 0 0 0 2px #11141c, 0 0 0 4px #479ef5;
-  --focus-stroke: #479ef5;
-}
-
 /* 石墨 iPhone 头像在深色下加 8% 白内描边勾边（DESIGN-106 §13） */
-:root[data-theme="dark"] .dface[data-face="iphone"] .dface-rim {
-  stroke: rgba(255, 255, 255, 0.08);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-}
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .dface[data-face="iphone"] .dface-rim {
     stroke: rgba(255, 255, 255, 0.08);

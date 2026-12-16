@@ -220,7 +220,11 @@
     "waiting": "Waiting for {{name}} to log in…",
     "connected": "{{name}} Is Connected",
     "connectedBody": "It is authorized for your projects. Showing online or keepalive alone without listening for pushes does not count as connected: verify both keepalive (at least every 5 minutes for a 10-minute window, rotating its 1-hour access token in the last 5 minutes with a single refresher per token store) and inbox watching / push watching (by preference a message_wake webhook doorbell or MCP 2026-07-28+ subscription to messages.push.uri, with polling only as a 5–15 minute fallback; else a daemon's own cron; an external poll hook only as a last resort; turning polling off must not stop the job its doorbell runs), and confirm it is woken within seconds, picks up, replies to and acks a real message from the Aide app, its answer showing in the conversation; online, \"took it\" or a 202 from its endpoint don't count.",
-    "scope": "Change What It Can Use…"
+    "scope": "Change What It Can Use…",
+    "defaultName": "My Agent",
+    "cli1_win": "Copy the message below, replace {{password}} in it with your Aide password, and send it to {{name}} (in managed environments where passwords stay in a vault and the agent cannot read plaintext, use an MCP assistant above with browser OAuth instead so the password never passes through the agent).",
+    "copy_win": "Copy",
+    "copied_win": "Copied"
   },
   "installFailed": "Not installed: {{reason}}",
   "listSeparator": ", ",

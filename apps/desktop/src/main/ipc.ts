@@ -3,12 +3,12 @@ import path from "node:path";
 import type { Command, MenuItem, MenuState, Preferences, TerminalCommand } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
 import { openableOutside } from "../shared/claudeDesktop";
-import { preferences, setPreferences, setRoomOpen, world } from "./notify";
+import { preferences, setPreferences, setRoomOpen, setSessionOpen, world } from "./notify";
 import { openDaemonLogs, restartDaemonWithProbe } from "./daemonRestart";
 import { platform } from "./platform";
 import { errorMessage, takeLinks } from "./links";
 import { linkBack, linkDown, linkLog } from "./linklog";
-import { catchUp, check, download, install, openUpdates, setAutoDownload, snooze, updateInfo } from "./updater";
+import { cancelDownload, catchUp, check, download, install, openUpdates, setAutoDownload, snooze, updateInfo } from "./updater";
 import { mainWindow, ours, setMode, showMain, showSettings, showWhatsNew, sizeUpdates } from "./windows";
 
 // The page's requests to the main process (see shared/bridge.ts). Each
@@ -44,6 +44,7 @@ const terminalCommands: Record<TerminalCommand, string> = {
 export function registerIPC() {
   ipcMain.on("open-settings", (e, tab?: string) => trusted(e) && showSettings(typeof tab === "string" ? tab : undefined));
   ipcMain.on("room-open", (e, id: unknown) => trusted(e) && setRoomOpen(typeof id === "string" ? id : ""));
+  ipcMain.on("session-open", (e, id: unknown) => trusted(e) && setSessionOpen(typeof id === "string" ? id : "")); // 工单 #291 #42
   // From the settings window: the main window's search, narrowed to a grant or a machine; a session; DSH's own sessions; the Claude app's; a bot's settings.
   ipcMain.on("show-in-main", (e, f: { grant?: unknown; machine?: unknown; session?: unknown; dsh?: unknown; claude?: unknown; botSettings?: unknown }) => {
     if (!trusted(e) || typeof f !== "object" || f === null) return;
@@ -175,6 +176,7 @@ export function registerIPC() {
   ipcMain.handle("update", (e) => (trusted(e) ? updateInfo() : null));
   ipcMain.on("check-for-updates", (e) => trusted(e) && check());
   ipcMain.on("download-update", (e) => trusted(e) && download());
+  ipcMain.on("cancel-update-download", (e) => trusted(e) && cancelDownload()); // 工单 #291 #35
   ipcMain.on("install-update", (e) => trusted(e) && install());
   ipcMain.handle("set-auto-download", (e, on: unknown) => (trusted(e) && typeof on === "boolean" ? setAutoDownload(on) : null));
 }

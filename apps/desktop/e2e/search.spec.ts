@@ -59,13 +59,14 @@ test("archived sessions are found only with 包含已归档", async () => {
 test("search palette fits inside a narrow window without clipping", async () => {
   const { app, page } = await launch();
   try {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(520, 760));
+    // The narrowest the window goes (工单 #291 #56).
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(560, 760));
     await page.getByRole("button", { name: /搜索/ }).first().click();
     const palette = page.getByRole("dialog", { name: "搜索任务" });
     await expect(palette).toBeVisible();
     const box = (await palette.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(8);
-    expect(box.x + box.width).toBeLessThanOrEqual(520 - 8);
+    expect(box.x + box.width).toBeLessThanOrEqual((await page.evaluate(() => innerWidth)) - 8);
   } finally {
     await app.close();
   }

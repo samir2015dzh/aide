@@ -26,7 +26,7 @@ import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
 import { UserError } from "../errorWords";
 import { confirmDelete } from "../Sidebar";
-import { Composer, attachmentsOf, useAttachments, type ComposerState } from "./Composer";
+import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "./Composer";
 import { ComposerTelemetry } from "./ComposerTelemetry";
 import { OwnSession, OwnSessions } from "./OwnSessions";
 import { BotSettings } from "./AgentSettings";
@@ -579,12 +579,26 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const defaultProject = projects.find((p) => p.projectId === a?.defaults?.project);
   const [params, setParams] = useState<ConvParams>(base);
   const curId = current?.sessionId ?? cur ?? "";
-  // Again once it says the model it runs (工单 #99: read back as it starts), so that is no change.
-  useEffect(() => setParams(base()), [curId, current?.model]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [text, setText] = useState("");
+  // Again once it says the model it runs (工单 #99: read back as it starts), so that is no change. Only another
+  // conversation starts the choices over: a model read back takes the place of what it read before, the project, effort
+  // and mode changed by hand staying (工单 #291 #24).
+  const paramsFor = useRef({ id: curId, from: params });
+  useEffect(() => {
+    const next = base();
+    const was = paramsFor.current;
+    paramsFor.current = { id: curId, from: next };
+    if (was.id !== curId) return setParams(next);
+    setParams((p) => {
+      const keep = (k: keyof ConvParams) => (p[k] === was.from[k] ? next[k] : p[k]);
+      return { projectId: keep("projectId"), model: keep("model"), effort: keep("effort"), mode: keep("mode") };
+    });
+  }, [curId, current?.model]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kept per conversation while the owner looks elsewhere, as on its own page (工单 #291 #7).
+  const draftKey = current ? `session:${current.sessionId}` : `bot:${b.key}:new`;
+  const [text, setText] = useComposerDraft(draftKey);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
-  const attach = useAttachments();
+  const attach = useAttachments(draftKey);
   const [showArchived, setShowArchived] = useState(false);
   // 别的 Agent 派给它的: folded as the archived are, its count on it (工单 #224), not a list that only grows.
   const [showOthers, setShowOthers] = useState(false);
@@ -957,10 +971,12 @@ function DirectChat({ b }: { b: Bot }) {
   const { t } = useTranslation("common");
   const [room, setRoom] = useState<Room>();
   const [msgs, setMsgs] = useState<RoomMessage[]>([]);
+  // The conversation whose messages have been read once: until then it is reading, not empty (工单 #291 #24).
+  const [readFor, setReadFor] = useState("");
   // The room as last read with its messages: its member's name as its connection's now (工单 #101).
   const [fresh, setFresh] = useState<Room>();
   const [error, setError] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText] = useComposerDraft(`room:${room?.roomId ?? `new:${b.key}`}`); // kept per room (工单 #291 #7)
   const [light, setLight] = useState(false);
   const [creating, setCreating] = useState(false);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
@@ -1054,6 +1070,7 @@ function DirectChat({ b }: { b: Bot }) {
         if (r.room && r.room.roomId !== rid) return;
         setMsgs(r.messages);
         setFresh(r.room);
+        setReadFor(rid);
       }, () => {});
     };
     read();
@@ -1076,7 +1093,8 @@ function DirectChat({ b }: { b: Bot }) {
       setRoom(created);
       setFresh(created);
       setMsgs([]);
-      setText("");
+      setReadFor(created.roomId); // new: empty, nothing to read
+      // No setText(""): the draft still keyed to the room left would be wiped; the new room's starts empty (工单 #291 #7).
       setKey(crypto.randomUUID());
       setError("");
     } catch (err) {
@@ -1315,7 +1333,7 @@ function DirectChat({ b }: { b: Bot }) {
       </div>
       {peerShadows.length > 0 && (
         <div className="bot-peer-strip" role="region" aria-label={t("rooms.peerChats")}>
-          <span className="muted">{t("rooms.peerChats")}：</span>
+          <span className="muted">{t("rooms.peerChatsLead")}</span>
           {peerShadows.map((sr) => (
             <button key={sr.roomId} type="button" className="chip" onClick={() => st.set({ selection: { kind: "room", machineId: sr.hostMachineId, roomId: sr.roomId } })}>
               {sr.name} · {t("rooms.shadowBadge")}
@@ -1325,7 +1343,9 @@ function DirectChat({ b }: { b: Bot }) {
       )}
       <div className="bot-stream chat-log" role="log" aria-label={t("bots.chat")}>
         {error && <div className="bot-empty warn" role="alert">{error}</div>}
-        {!error && activeRoom && msgs.length === 0 && <div className="bot-empty">{t("bots.chatEmpty", { name: b.name })}</div>}
+        {!error && activeRoom && msgs.length === 0 && (
+          <div className="bot-empty">{readFor === activeRoom.roomId ? t("bots.chatEmpty", { name: b.name }) : t("bots.chatReading")}</div>
+        )}
         {activeRoom && <RoomTimeline room={activeRoom} msgs={msgs} resend={(m) => void resend(m)} remove={removeMsg} />}
       </div>
       <p className="bot-mode-note">{t(light ? "rooms.lightHint" : "rooms.taskModeHint")}</p>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { modelOptions } from "../modelOptions";
 import { Choice, Picker } from "../Picker";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { LookEditor } from "../components";
 import { SRow, Switch } from "../settings/common";
 import { useStore } from "../store";
 import { ErrorLine, useAction } from "./common";
+import { ConfirmInline } from "../ConfirmInline";
 import { freshModels } from "../agents";
 
 export type PersonaDraft = Pick<
@@ -62,6 +64,10 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
   const tc = useTranslation("common").t;
   const st = useStore();
   const [d, setD] = useState<Draft>({ ...blankPersona, ...draft });
+  // Cancelled with something changed, it asks first (工单 #291 #3).
+  const [start] = useState(() => JSON.stringify(d));
+  useSheetDirty(JSON.stringify(d) !== start);
+  const close = useCloseSheet();
   const put = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const act = useAction();
   const machine = st.machines.find((m) => m.machineId === d.machineId) ?? st.machines.find((m) => m.local) ?? st.machines[0];
@@ -170,7 +176,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
             <label className="fl" htmlFor="ct-project">{t("newSession.project")}</label>
             <span className="fv">
               {projects.length ? (
-                <Picker className="psel" label={t("newSession.project")} value={project} onChange={(v) => put({ projectId: v })} options={projects.map((x) => ({ value: x.projectId, label: projectTitle(x) }))} />
+                <Picker id="ct-project" className="psel" label={t("newSession.project")} value={project} onChange={(v) => put({ projectId: v })} options={projects.map((x) => ({ value: x.projectId, label: projectTitle(x) }))} />
               ) : (
                 t("newSession.noProjects", { machine: machine!.machineName, agent: codingAgentTitle(a.name) })
               )}
@@ -181,7 +187,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-model">{t("newSession.model")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.model")} value={d.model} onChange={(v) => put({ model: v, effort: "" })} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
+              <Picker id="ct-model" className="psel" label={t("newSession.model")} value={d.model} onChange={(v) => put({ model: v, effort: "" })} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
             </span>
           </div>
         )}
@@ -189,7 +195,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-effort">{t("newSession.effort")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.effort")} value={d.effort} onChange={(v) => put({ effort: v })} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
+              <Picker id="ct-effort" className="psel" label={t("newSession.effort")} value={d.effort} onChange={(v) => put({ effort: v })} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
             </span>
           </div>
         )}
@@ -197,7 +203,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-mode">{t("newSession.mode")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.mode")} value={d.mode} onChange={(v) => put({ mode: v })} options={[{ value: "", label: t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x) }))]} />
+              <Picker id="ct-mode" className="psel" label={t("newSession.mode")} value={d.mode} onChange={(v) => put({ mode: v })} options={[{ value: "", label: t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x) }))]} />
             </span>
           </div>
         )}
@@ -229,12 +235,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
               ))}
             </div>
           )}
-          <input
-            className="field mono"
-            value={d.skills.join(", ")}
-            onChange={(e) => put({ skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-            placeholder="code-review, test-writer"
-          />
+          <ListInput list={d.skills} set={(skills) => put({ skills })} placeholder="code-review, test-writer" />
           {missingSkills.length > 0 && (
             <span className="warn" style={{ fontSize: 12 }}>{t("contacts.missingSkills", { items: missingSkills.join(", ") })}</span>
           )}
@@ -250,12 +251,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
               ))}
             </div>
           )}
-          <input
-            className="field mono"
-            value={d.mcpServers.join(", ")}
-            onChange={(e) => put({ mcpServers: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-            placeholder="filesystem, github"
-          />
+          <ListInput list={d.mcpServers} set={(mcpServers) => put({ mcpServers })} placeholder="filesystem, github" />
           {missingMcps.length > 0 && (
             <span className="warn" style={{ fontSize: 12 }}>{t("contacts.missingMcps", { items: missingMcps.join(", ") })}</span>
           )}
@@ -267,10 +263,39 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
       <p className="sheet-note muted">{t("contacts.presetsNote")}</p>
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        {d.personaId && <button type="button" className="btn" onClick={remove}>{t("contacts.delete")}</button>}
-        <button type="button" className="btn" onClick={() => done()}>{t("cancel")}</button>
+        {/* Deleting asks first, in place: another sheet would replace this one (工单 #291 #13). */}
+        {d.personaId && <ConfirmInline label={t("contacts.delete")} ask={t("contacts.deleteAsk", { name: draft.name || d.name })} confirm={t("contacts.deleteConfirm")} disabled={act.busy} run={remove} />}
+        <button type="button" className="btn" onClick={close}>{t("cancel")}</button>
         <button type="submit" className="btn primary" disabled={!ready || act.busy}>{t("contacts.save")}</button>
       </div>
     </form>
+  );
+}
+
+const splitList = (raw: string) => raw.split(",").map((s) => s.trim()).filter(Boolean);
+
+/**
+ * A comma-separated list typed as is (工单 #291 #14): what is typed stays, comma and all, while the list it
+ * names is kept; it reads back tidy when the field is left, or when a chip changes the list.
+ */
+function ListInput({ list, set, placeholder }: { list: string[]; set: (list: string[]) => void; placeholder: string }) {
+  const [raw, setRaw] = useState(() => list.join(", "));
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  // A chip pressed changes the list from outside: show it.
+  useEffect(() => {
+    setRaw((r) => (same(splitList(r), list) ? r : list.join(", ")));
+  }, [list]);
+  return (
+    <input
+      className="field mono"
+      value={raw}
+      onChange={(e) => {
+        setRaw(e.target.value);
+        const next = splitList(e.target.value);
+        if (!same(next, list)) set(next);
+      }}
+      onBlur={() => setRaw(list.join(", "))}
+      placeholder={placeholder}
+    />
   );
 }

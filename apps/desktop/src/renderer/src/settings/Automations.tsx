@@ -77,7 +77,8 @@ export function Automations() {
 
   return (
     <div className="form">
-      {error && <p className="set-note warn">{error}</p>}
+      {/* A read that failed after one that worked: above the list kept as it was (工单 #291 #18). */}
+      {error && res && <p className="set-note warn">{error}</p>}
       <div className="ops-bar">
         <div className="fhead">{t("automations.head")}</div>
         <button type="button" className="btn sm" onClick={() => st.set({ sheet: { kind: "automation", zones } })}>
@@ -135,7 +136,19 @@ export function Automations() {
         </div>
       ) : (
         <div className="fgroup">
-          <div className="frow muted">{res ? t("automations.none") : t("automations.loading")}</div>
+          {/* Reading, failed with a retry, or none: one at a time, never failed and still reading (工单 #291 #18). */}
+          {res ? (
+            <div className="frow muted">{t("automations.none")}</div>
+          ) : error ? (
+            <div className="frow" role="alert">
+              <span className="warn">{t("load.failed", { why: error })}</span>
+              <button type="button" className="btn sm" onClick={() => (setError(""), load())}>
+                {t("load.retry")}
+              </button>
+            </div>
+          ) : (
+            <div className="frow muted">{t("automations.loading")}</div>
+          )}
         </div>
       )}
       {res && res.unreachable.length > 0 && (

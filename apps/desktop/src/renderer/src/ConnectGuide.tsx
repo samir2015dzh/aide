@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { CopyButton } from "./components";
 import { Check, Choice } from "./Picker";
 import { useTranslation } from "react-i18next";
 import { AgentUpdateState, type ACPRegistryEntry, type AgentStatus, type CustomAgent, type ListACPRegistryResponse, type UpdateAgentResponse } from "@aide/proto/machine";
@@ -27,10 +28,20 @@ export type Tab = Line | "assistants";
 /** The tabs: each line, then the assistants. */
 export function LinePicker({ tab, set }: { tab: Tab; set: (t: Tab) => void }) {
   const { t } = useTranslation("connect");
+  const all: Tab[] = [...lines, "assistants"];
+  // As tabs do (工单 #291 #55): ← → Home End go to a tab and show it; Tab goes past them, from the one shown.
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const i = all.indexOf(tab);
+    const go = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (go === undefined) return;
+    e.preventDefault();
+    set(all[go]);
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[go]?.focus();
+  };
   return (
-    <div className="cg-tabs" role="tablist" aria-label={t("title")}>
-      {[...lines, "assistants" as const].map((x) => (
-        <button key={x} type="button" role="tab" className={x === tab ? "on" : ""} aria-selected={x === tab} onClick={() => set(x)}>
+    <div className="cg-tabs" role="tablist" aria-label={t("title")} onKeyDown={onKeyDown}>
+      {all.map((x) => (
+        <button key={x} type="button" role="tab" className={x === tab ? "on" : ""} aria-selected={x === tab} tabIndex={x === tab ? 0 : -1} onClick={() => set(x)}>
           {/* Every tab with its icon, the same size and baseline (工单 #45): those without a logo get a generic one. */}
           {x === "custom" ? <IconTile name="puzzle" size={18} /> : x === "assistants" ? <IconTile name="persons" size={18} /> : <AgentTile agent={x} size={18} />}
           <span>{t(`lines.${x}`)}</span>
@@ -279,14 +290,10 @@ function AgentUpdateLine({ m, a }: { m: Machine; a: AgentStatus }) {
 /** A command to type, and a button that copies it. */
 function CopyLine({ text }: { text: string }) {
   const { t } = useTranslation("firstrun");
-  const [copied, setCopied] = useState(false);
   return (
     <span className="cg-copy">
       <code className="am-chip sel-text">{text}</code>
-      <button className="btn sm" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-        <Icon name={copied ? "check" : "copy"} />
-        {copied ? t("copied") : t("copy")}
-      </button>
+      <CopyButton text={text} label={t("copy")} />
     </span>
   );
 }

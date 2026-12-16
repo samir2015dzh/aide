@@ -111,7 +111,10 @@
     "noUsage": "没有用量",
     "sessions_other": " · {{count}} 个任务",
     "syncing": "正在同步 {{machines}} 的统计…",
-    "behind": "{{machines}} 的统计截至 {{time}}"
+    "behind": "{{machines}} 的统计截至 {{time}}",
+    "loading": "正在读取用量…",
+    "failed": "用量没读出来。",
+    "retry": "重试"
   },
   "card": {
     "ownKey": "个人 Agent · 自己保管密钥",
@@ -150,6 +153,9 @@
     "all": "全部更新",
     "one": "更新",
     "running": "正在更新…",
-    "failed_other": "{{count}} 项没更新成功，到对应机器的设置里看原因"
-  }
+    "failed_other": "{{count}} 项没更新成功：{{which}}，到对应机器的设置里看原因",
+    "failed_one": "{{which}}没更新成功，到对应机器的设置里看原因",
+    "runningOf": "正在更新 {{n}}/{{of}}…"
+  },
+  "loading": "正在读取…"
 }

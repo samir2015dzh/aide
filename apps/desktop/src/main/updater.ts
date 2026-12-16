@@ -3,11 +3,11 @@ import { app, autoUpdater, BrowserWindow, net, powerMonitor, shell } from "elect
 import { createHash, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import enNotes from "../locales/en/releases.json";
 import zhNotes from "../locales/zh-CN/releases.json";
-import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, squirrelFailure, awayBeforeUpdate, updateWhileAway, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
+import { feedNotes, nextCheckDelay, nextUpdate, releaseCatalog, resumedFrom, squirrelFailure, awayBeforeUpdate, updateWhileAway, type ReleaseNote, type Update, type UpdateEvent, type UpdateInfo } from "../shared/update";
 import { command } from "./ipc";
 import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
@@ -199,6 +199,8 @@ export async function check() {
     failed("network", e instanceof Error ? e.message : String(e));
   }
 }
+/** The Windows download under way: Cancel Download aborts it (工单 #291 #35). */
+let downloading: AbortController | undefined;
 function startDownload() {
   const fail = (e: unknown) => failed("download", e instanceof Error ? e.message : String(e));
   if (platform.token === "mac") {
@@ -206,10 +208,22 @@ function startDownload() {
     catch (e) { fail(e); }
     return;
   }
-  void downloadPackage().then((dir) => {
+  if (downloading) return;
+  const stop = new AbortController();
+  downloading = stop;
+  void downloadPackage(stop.signal).then((dir) => {
+    apply({ type: "progress", received: "received" in update && update.received ? update.received : 0, total: "total" in update && update.total ? update.total : 0, cancellable: false });
     autoUpdater.setFeedURL({ url: dir });
     autoUpdater.checkForUpdates();
-  }).catch(fail);
+  }).catch((e) => {
+    // Stopped by the owner: the version is there to download again, from where it stopped; the next check may.
+    if (stop.signal.aborted) { apply({ type: "cancel" }); schedule(); }
+    else fail(e);
+  }).finally(() => { if (downloading === stop) downloading = undefined; });
+}
+/** Cancel Download (Windows): what came so far is kept, and Download Update goes on from there (工单 #291 #35). */
+export function cancelDownload() {
+  downloading?.abort();
 }
 
 /** The update feed, signed by the release key (.sig: openssl's DER signature), or an error. */
@@ -224,28 +238,86 @@ async function verifyFeed(body: string) {
 /**
  * Downloads the Windows feed's package into a folder of its own, with its
  * RELEASES, as Squirrel reads an update from a folder; its hash must be
- * the feed's.
+ * the feed's. It says how far it is (工单 #291 #35); a download that stops (no
+ * byte for stallAfter, the owner's Cancel, the network) keeps what came, and the
+ * next one asks the server for the rest (Range), for the same package only.
  */
-async function downloadPackage(): Promise<string> {
+const stallAfter = 60_000;
+async function downloadPackage(signal: AbortSignal): Promise<string> {
   const p = windowsPackage;
   const name = p?.releases.split(/\s+/)[1];
   if (!p || !name || !/^[\w.-]+\.nupkg$/.test(name)) throw new Error("Invalid update feed: package is missing");
   const dir = path.join(app.getPath("userData"), "update");
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
   const pkgPath = path.join(dir, name);
-  const res = await net.fetch(p.url, { cache: "no-store", signal: AbortSignal.timeout(10 * 60_000) });
-  if (!res.ok || !res.body) throw new Error(`${p.url}: HTTP ${res.status}`);
-  const hash = createHash("sha256");
-  const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
-  body.on("data", (chunk: Buffer) => hash.update(chunk));
+  const partial = `${pkgPath}.partial`;
+  const partialOf = `${partial}.json`;
+  // What came of this very package before is kept; anything else in the folder goes.
+  let offset = 0;
   try {
-    await pipeline(body, fs.createWriteStream(pkgPath));
-    if (hash.digest("hex") !== p.sha256) throw new Error(`${p.url}: not the package the feed names`);
-  } catch (e) {
-    fs.rmSync(pkgPath, { force: true });
-    throw e;
+    const was = JSON.parse(fs.readFileSync(partialOf, "utf8"));
+    if (was?.url === p.url && was?.sha256 === p.sha256) offset = fs.statSync(partial).size;
+  } catch { /* nothing to go on from */ }
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (offset > 0 && (f === path.basename(partial) || f === path.basename(partialOf))) continue;
+    fs.rmSync(path.join(dir, f), { recursive: true, force: true });
   }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(partialOf, JSON.stringify({ url: p.url, sha256: p.sha256 }));
+
+  // No total time limit: the download fails only when nothing comes for stallAfter.
+  const stalled = new AbortController();
+  let stall: NodeJS.Timeout | undefined;
+  const wait = () => { clearTimeout(stall); stall = setTimeout(() => stalled.abort(new Error(`${p.url}: no data for ${stallAfter / 1000} s`)), stallAfter); };
+  const both = AbortSignal.any([signal, stalled.signal]);
+  try {
+    wait();
+    let res = await net.fetch(p.url, { cache: "no-store", signal: both, headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined });
+    let { resume, total } = resumedFrom(offset, res.status, res.headers.get("content-range"), res.headers.get("content-length"));
+    if (offset > 0 && !resume && res.status !== 200) {
+      // The server would not go on from there (another range, 416): the whole package again.
+      void res.body?.cancel();
+      offset = 0;
+      res = await net.fetch(p.url, { cache: "no-store", signal: both });
+      ({ resume, total } = resumedFrom(0, res.status, null, res.headers.get("content-length")));
+    }
+    if (!res.ok || !res.body) throw new Error(`${p.url}: HTTP ${res.status}`);
+    const hash = createHash("sha256");
+    let received = 0;
+    if (resume) {
+      for await (const chunk of fs.createReadStream(partial)) hash.update(chunk as Buffer);
+      received = offset;
+    }
+    let told = 0;
+    const tell = (force = false) => {
+      const now = Date.now();
+      if (!force && now - told < 300) return;
+      told = now;
+      apply({ type: "progress", received, total, cancellable: true });
+    };
+    tell(true);
+    const count = new Transform({
+      transform(chunk: Buffer, _enc, done) {
+        wait();
+        hash.update(chunk);
+        received += chunk.length;
+        tell();
+        done(null, chunk);
+      },
+    });
+    const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
+    await pipeline(body, count, fs.createWriteStream(partial, { flags: resume ? "a" : "w" }), { signal: both });
+    tell(true);
+    if (hash.digest("hex") !== p.sha256) {
+      fs.rmSync(partial, { force: true });
+      throw new Error(`${p.url}: not the package the feed names`);
+    }
+  } catch (e) {
+    throw stalled.signal.aborted && !signal.aborted ? stalled.signal.reason : e;
+  } finally {
+    clearTimeout(stall);
+  }
+  fs.renameSync(partial, pkgPath);
+  fs.rmSync(partialOf, { force: true });
   fs.writeFileSync(path.join(dir, "RELEASES"), p.releases);
   return dir;
 }

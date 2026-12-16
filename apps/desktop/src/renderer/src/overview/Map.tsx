@@ -22,6 +22,8 @@ import { buildProjectSlots, projectKey, type MapProject } from "./projectSlots";
 // (SVG) and the nodes (HTML) stay together.
 
 const W = 820;
+/** Running paths that carry comets at most (工单 #291 #32). */
+const MAX_COMETS = 4;
 const GAP = 64;
 const TOP = 13;
 const MAX = 6;
@@ -47,7 +49,7 @@ type MachineNode = Spot & { kind: "m"; machine: Machine };
 type ProjectNode = Spot & { kind: "p"; machineId: string; projectId: string; online: boolean; name: string; agent?: string; machineName: string };
 type ClusterNode = Spot & { kind: "p"; machineId: string; machineName: string; online: boolean; hasActive: boolean; projects: MapProject[] };
 type Extra = Spot & ExtraItem;
-type ExtraItem = { key: string; label: string; action?: () => void };
+type ExtraItem = { key: string; label: string; action?: () => void; open?: () => void };
 type Path = { s: Session; keys: string[]; d: string };
 
 /** A session the map shows: a turn in progress, a question open, or a failure. */
@@ -62,9 +64,12 @@ const curve = (x1: number, y1: number, x2: number, y2: number) => {
   return `C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`;
 };
 
+/** What of the store the map's layout reads: it is laid out again when these change, not with all the store (工单 #291 #32). */
+type LayoutOf = Pick<Store, "machines" | "clients" | "projects" | "set"> & { only: boolean };
+
 /** Lays out the columns around the hub's height, the busiest first, at most MAX a column. */
-function layout(st: Store, live: Session[], pick: string) {
-  const only = st.status?.machineOnly === true;
+function layout(st: LayoutOf, live: Session[], pick: string) {
+  const only = st.only;
   const count = (k: (s: Session) => string) => {
     const n = new Map<string, number>();
     for (const s of live) n.set(k(s), (n.get(k(s)) ?? 0) + 1);
@@ -94,7 +99,7 @@ function layout(st: Store, live: Session[], pick: string) {
     const shown = items.length > MAX ? items.slice(0, MAX - 1) : items;
     const rest = items.length - shown.length;
     const tail: ExtraItem[] = [];
-    if (rest > 0) tail.push({ key: `more:${kind}`, label: i18n.t(`overview:map.${more}`, { count: rest }) });
+    if (rest > 0) tail.push({ key: `more:${kind}`, label: i18n.t(`overview:map.${more}`, { count: rest }), open: () => window.aide?.openSettings(kind === "g" ? "grants" : "machines") });
     else if (ghost) tail.push(ghost);
     return { shown, tail };
   };
@@ -169,6 +174,18 @@ function layout(st: Store, live: Session[], pick: string) {
   return { H, hub, grants, machines: machineNodes, projects: projectNodes, clusters: clusterNodes, extras, edges, paths, byGrant, byMachine, byProject, at, homeOf };
 }
 
+/** Whether the person asked for less motion, kept up to date as they change it (comets then stand still). */
+function useReducedMotion(): boolean {
+  const [still, setStill] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const q = matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return still;
+}
+
 /** The keys of the nodes a session runs through: its grant, machine and project. */
 export function sessionKeys(s: Session): string[] {
   return [grantKey(s.createdBy), machineKey(s.machineId), projectKey(s.machineId, s.projectId)];
@@ -183,7 +200,11 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   const { t } = useTranslation("overview");
   const st = useStore();
   const live = useMemo(() => st.sessions.filter(liveOnMap), [st.sessions]);
-  const L = useMemo(() => layout(st, live, pick), [st, live, pick]);
+  const machineOnly = st.status?.machineOnly === true;
+  const L = useMemo(
+    () => layout({ only: machineOnly, machines: st.machines, clients: st.clients, projects: st.projects, set: st.set }, live, pick),
+    [machineOnly, st.machines, st.clients, st.projects, st.set, live, pick],
+  );
   const running = live.filter((s) => s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED);
   const waiting = live.filter((s) => s.status === SessionStatus.WAITING_INPUT);
   const failed = live.filter(isFailed);
@@ -285,11 +306,13 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   // each dot gets a track of it, so the compositor moves them, not the page.
   // Made after the map is drawn; the dots stay hidden until then.
   const isRunning = (s: Session) => isActive(s);
+  // At most MAX_COMETS running paths carry comets (12 animations each): the rest are lit, still (工单 #291 #32).
+  const flying = new Set(L.paths.filter((p) => isRunning(p.s)).slice(0, MAX_COMETS).map((p) => p.s.sessionId));
   const comets = useRef<HTMLDivElement>(null);
-  const flights = L.paths.map((p, i) => (isRunning(p.s) ? `${i}:${p.d}` : "")).join("|");
+  const still = useReducedMotion();
+  const flights = L.paths.map((p, i) => (flying.has(p.s.sessionId) ? `${i}:${p.d}` : "")).join("|");
   useEffect(() => {
     if (!comets.current) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const anims: Animation[] = [];
     const now = new Map<string, Track>();
     comets.current.querySelectorAll<HTMLElement>("[data-i]").forEach((g) => {
@@ -319,7 +342,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
     });
     tracks = now;
     return () => anims.forEach((a) => a.cancel());
-  }, [flights]);
+  }, [flights, still]);
 
   // The card floats over the map and what follows it, under its grant (the
   // stage is scaled about its top centre), so the map keeps its height.
@@ -379,7 +402,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
           </svg>
           <div className="lmap-comets" ref={comets} aria-hidden="true">
             {L.paths.map((p, i) =>
-              !isRunning(p.s)
+              !flying.has(p.s.sessionId)
                 ? null
                 : [0, 1].map((j) => (
                     <div key={`${p.s.sessionId}-${j}`} className="lm-comet" style={cometColor(st, p.s)} data-i={i} data-o={j / 2} data-dur={4200 + i * 600}>
@@ -391,11 +414,16 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
             )}
           </div>
 
+          {/* With a node picked, the hub goes back to all: a button then, for the keyboard too (工单 #291 #52). */}
           <div
             className={`lmap-hub ${pick ? "back" : ""}`}
             style={{ left: L.hub.x - HUB.s, top: L.hub.y - HUB.s, width: HUB.s * 2 }}
             title={pick ? t("map.backToAll") : undefined}
+            role={pick ? "button" : undefined}
+            tabIndex={pick ? 0 : undefined}
+            aria-label={pick ? t("map.backToAll") : undefined}
             onClick={() => (setOpenCluster(null), pick && onPick(""))}
+            onKeyDown={(e) => pick && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpenCluster(null), onPick(""))}
           >
             {only ? (
               <ThisMacHub />
@@ -522,6 +550,9 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               <button key={n.key} className="lm-node ghost" style={pos(n)} onClick={n.action}>
                 + {n.label}
               </button>
+            ) : n.open ? (
+              // "还有 N 台机器" opens where all of them are listed (工单 #291 #52).
+              <button key={n.key} type="button" className="lm-node more" style={pos(n)} onClick={n.open}>{n.label}</button>
             ) : (
               <div key={n.key} className="lm-node more" style={pos(n)}>{n.label}</div>
             ),
@@ -541,7 +572,8 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
           <svg className="lmap-front" viewBox={`0 0 ${W} ${L.H}`} width={W} height={L.H} aria-hidden="true">
             {L.paths.map((p) => {
               const a = L.at.get(p.keys[0])!;
-              const c = L.at.get(p.keys[2])!;
+              // The project is the last node: a machine-only path has two (工单 #291 #1).
+              const c = L.at.get(p.keys[p.keys.length - 1])!;
               if (p.s.status === SessionStatus.WAITING_INPUT)
                 return (
                   <g key={p.s.sessionId} className={`lm-mark wait ${onPath(p.keys)}`}>
@@ -761,11 +793,11 @@ function ClusterCard({ cluster, machineLabel, pick, style, ref, onPick, onClose 
         </button>
       </div>
       <div className="lm-cluster-list" role="list">
+        {/* The list's item holds the row, so the row stays a button for screen readers (工单 #291 #52). */}
         {cluster.projects.map((p) => (
+          <div key={p.key} className="lm-cluster-li" role="listitem">
           <button
-            key={p.key}
             type="button"
-            role="listitem"
             className={`lm-cluster-row ${pick === p.key ? "pin" : ""} ${p.online ? "" : "off"}`}
             onClick={() => onPick(p.key)}
           >
@@ -776,6 +808,7 @@ function ClusterCard({ cluster, machineLabel, pick, style, ref, onPick, onClose 
             </span>
             <Tail online={p.online} running={0} />
           </button>
+          </div>
         ))}
       </div>
     </div>

@@ -7,7 +7,7 @@ import {
 } from "@aide/core";
 import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
-import { PopMenu, StatusDot, useLeaving, type MenuEntry } from "./components";
+import { PopMenu, StatusDot, useFocusTrap, useLeaving, type MenuEntry } from "./components";
 import { Icon } from "./icons";
 import { ContextStrip, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
@@ -30,7 +30,14 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const { t } = useTranslation("session");
   const { t: tc } = useTranslation("common");
   const st = useStore();
-  const { events, draft } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
+  // failed: why its events could not be read, said with a retry in place of a wait without end (工单 #291 #21).
+  // drafting/live: the reply being written, read by what shows it, so the page does not draw again with each word (工单 #291 #26).
+  const { events, drafting, live, failed } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
+  // Tells the app's notifications this session is in front: none about it while so, and what was posted goes (工单 #291 #42).
+  useEffect(() => {
+    window.aide?.sessionOpen?.(s.sessionId);
+    return () => window.aide?.sessionOpen?.("");
+  }, [s.sessionId]);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
   // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
   const { card } = layoutOf({ ...st, listed });
@@ -158,7 +165,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             aria-haspopup="menu"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0 });
+              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0, back: e.currentTarget });
             }}
           >
             <Icon name="devices" />
@@ -207,7 +214,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
-            <Chat key={s.sessionId} s={s} events={events} draft={draft} />
+            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} />
           </OpenInChanges.Provider>
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}
@@ -321,6 +328,7 @@ function SessionStatsOverlay({ s, onClose }: { s: Session; onClose: () => void }
 function SettingsMenu({ s, leaving, onClose }: { s: Session; leaving: boolean; onClose: () => void }) {
   const { t } = useTranslation("session");
   const ref = useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, !leaving); // 工单 #291 #48
   useEffect(() => {
     if (leaving) return;
     const outside = (e: MouseEvent) => {
@@ -337,7 +345,7 @@ function SettingsMenu({ s, leaving, onClose }: { s: Session; leaving: boolean; o
     };
   }, [leaving, onClose]);
   return (
-    <div className={`insp-pop ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-label={t("page.settings")} ref={ref}>
+    <div className={`insp-pop ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-label={t("page.settings")} tabIndex={-1} ref={ref}>
       <Inspector s={s} />
     </div>
   );

@@ -5,6 +5,7 @@ import { SessionStatus, type Session } from "@aide/proto/session";
 import { displayTitle } from "@aide/core";
 import { local } from "./api";
 import { cancellable, stageLine, stepped, whyNot, type Move } from "./continueView";
+import { menuKeys } from "./components";
 import { Icon } from "./icons";
 import { machineName } from "./Sidebar";
 import { errorText, useStore, type Store } from "./store";
@@ -70,7 +71,7 @@ export function cancelMove(id: string) {
 }
 
 /** Where the machine menu opens: a point, the menu to its right (or, align "right", to its left), and whether by key. */
-type At = { x: number; y: number; align?: "left" | "right"; key?: boolean };
+type At = { x: number; y: number; align?: "left" | "right"; key?: boolean; back?: HTMLElement };
 let picking: { s: Session; at: At } | null = null;
 
 /** Opens the menu of the machines session s can go on on. */
@@ -117,18 +118,13 @@ function PickerMenu({ s, at, onClose }: { s: Session; at: At; onClose: () => voi
       window.removeEventListener("blur", onClose);
     };
   }, [onClose]);
+  // The app's menu keys, Esc back to what opened it (工单 #291 #47); ← too, as it opens beside another menu.
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      onClose();
-    }
+    if (menuKeys(e, ref.current, onClose, at.back) || e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    onClose();
+    if (at.back?.isConnected) at.back.focus();
   };
   const said = (w: ReturnType<typeof whyNot>) => (!w ? "" : "text" in w ? w.text : say(w.key, w.args));
   const refused = res && !("error" in res) && res.refused !== "" ? said(whyNot({ available: false, reason: res.refused, code: res.refusedCode, machineName: machineName(st, s.machineId) }, (k) => i18n.exists(`common:${k}`))) : "";

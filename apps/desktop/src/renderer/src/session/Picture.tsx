@@ -2,10 +2,11 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { AttachmentInfo } from "@aide/proto/session";
+import { useFocusTrap } from "../components";
 import { Icon } from "../icons";
 import { sizeText } from "@aide/core";
 import { DraftContext, useContentSession } from "./scope";
-import { usePicture, type Picture as Pic } from "./sentFiles";
+import { retryPictures, usePicture, type Picture as Pic } from "./sentFiles";
 import { asWritten, isLocal, type ShownPictures } from "./pictures";
 
 export { firstPictures, isLocal, shownPictures } from "./pictures";
@@ -44,6 +45,16 @@ export function ReplyPicture({ src: given, alt, at }: { src: string; alt: string
         {alt || name}
       </span>
     );
+  // Not for good: its machine could not be asked now, and it is asked again (工单 #291 #22).
+  if (pic === "unreadable") return (
+      <span className="rp-gone" title={t("picture.unreadable")}>
+        <Icon name="image" className="sm" />
+        {alt || name}
+        <button type="button" className="tb" title={t("picture.retry")} aria-label={t("picture.retry")} onClick={retryPictures}>
+          <Icon name="retry" className="sm" />
+        </button>
+      </span>
+    );
   if (again) {
     return (
       <>
@@ -61,7 +72,7 @@ export function ReplyPicture({ src: given, alt, at }: { src: string; alt: string
         <span className="rp-wait" aria-busy="true">{alt}</span>
       ) : (
         <button type="button" className="rp-img" onClick={() => setOpen(true)} aria-label={t("picture.open", { name: alt || name })}>
-          <img src={pic.url} alt={alt} />
+          <img src={pic.thumb ?? pic.url} alt={alt} decoding="async" loading="lazy" />
         </button>
       )}
       {open && typeof pic === "object" && <Lightbox pic={pic} path={src} onClose={() => setOpen(false)} />}
@@ -74,19 +85,18 @@ export function Lightbox({ pic, path, onClose }: { pic: Pic; path?: string; onCl
   const { t } = useTranslation("session");
   const [zoom, setZoom] = useState(false);
   const [dims, setDims] = useState("");
-  const close = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The keyboard stays in it, on close first, and goes back where it was once it closes (工单 #291 #48).
+  useFocusTrap(box, true);
+  const closing = useRef(onClose);
+  closing.current = onClose;
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), closing.current());
     window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      before?.focus();
-    };
-  }, [onClose]);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   return createPortal(
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label={pic.name} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={pic.name} tabIndex={-1} ref={box} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="lb-bar">
         <div className="lb-title">
           <b>{pic.name}</b>
@@ -95,7 +105,7 @@ export function Lightbox({ pic, path, onClose }: { pic: Pic; path?: string; onCl
         <div className="lb-acts">
           <a className="btn sm" href={pic.url} download={pic.name}>{t("picture.save")}</a>
           {path && <button type="button" className="btn sm" onClick={() => navigator.clipboard.writeText(path).catch(() => {})}>{t("picture.copyPath")}</button>}
-          <button type="button" className="tb" ref={close} onClick={onClose} aria-label={t("markdown.close")}><Icon name="x" /></button>
+          <button type="button" className="tb" autoFocus onClick={onClose} aria-label={t("markdown.close")}><Icon name="x" /></button>
         </div>
       </div>
       <img

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { agoText, dateOf } from "@aide/core";
+import { agoText, dateOf, displayTitle } from "@aide/core";
 import type { HeldMessageEntry, Unreachable } from "@aide/proto/local";
 import { local } from "../api";
-import { errorText, useNow } from "../store";
+import { ConfirmInline } from "../ConfirmInline";
+import { errorText, useNow, useStore } from "../store";
 import "../dsh/dsh.css";
 
 // The messages the machines hold for the owner before they reach a session (docs/agent-messages.md §15.5):
@@ -35,6 +36,7 @@ export function useHeldCount(enabled: boolean): number {
 export function HeldMessages() {
   const { t } = useTranslation("common");
   const now = useNow(30_000);
+  const st = useStore();
   const [entries, setEntries] = useState<HeldMessageEntry[]>();
   const [unreachable, setUnreachable] = useState<Unreachable[]>([]);
   const [error, setError] = useState("");
@@ -62,7 +64,12 @@ export function HeldMessages() {
       .finally(() => (setBusy(""), load()));
   };
   const reason = (r: string) =>
-    r === "new_agent" ? t("held.reason_new_agent") : r === "long_chain" ? t("held.reason_long_chain") : r === "boundary" ? t("held.reason_boundary") : r;
+    r === "new_agent" ? t("held.reason_new_agent") : r === "long_chain" ? t("held.reason_long_chain") : r === "boundary" ? t("held.reason_boundary") : t("held.reason_unknown");
+  // 写给哪个任务：说任务标题，不露会话 id（工单 #291 #65）
+  const to = (id: string) => {
+    const s = st.lastKnown(id);
+    return s ? t("held.to", { session: displayTitle(s) }) : t("held.toTask");
+  };
   return (
     <div className="dsh">
       <section className="dsh-view held" aria-label={t("held.title")}>
@@ -85,7 +92,7 @@ export function HeldMessages() {
                   <span className="t">
                     <b>{m.fromName || m.from}</b>
                     <span>
-                      {[reason(m.reason), t("held.to", { session: m.sessionId }), e.machineName, at ? agoText(at, now) : "", until ? t("held.expires", { time: until.toLocaleString() }) : ""]
+                      {[reason(m.reason), to(m.sessionId), e.machineName, at ? agoText(at, now) : "", until ? t("held.expires", { time: until.toLocaleString() }) : ""]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -96,9 +103,15 @@ export function HeldMessages() {
                     <button className="btn sm primary" disabled={busy === m.messageId} onClick={() => decide(e, true)}>
                       {t("held.release")}
                     </button>
-                    <button className="btn sm" disabled={busy === m.messageId} onClick={() => decide(e, false)}>
-                      {t("held.discard")}
-                    </button>
+                    {/* 丢弃不能撤回，就地问一次（工单 #291 #69） */}
+                    <ConfirmInline
+                      className="btn sm"
+                      label={t("held.discard")}
+                      ask={t("held.discardAsk")}
+                      confirm={t("held.discard")}
+                      disabled={busy === m.messageId}
+                      run={() => decide(e, false)}
+                    />
                   </span>
                 </li>
               );

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { useTranslation } from "react-i18next";
 import { displayTitle } from "@aide/core";
 import { local } from "../api";
@@ -15,6 +16,9 @@ export function ForkSheet({ sheet }: { sheet: Extract<Sheet, { kind: "fork" }> }
   const ts = useTranslation("sheets").t;
   const st = useStore();
   const [prompt, setPrompt] = useState(sheet.prompt);
+  // Cancelled with the prompt changed, it asks first (工单 #291 #3).
+  useSheetDirty(prompt !== sheet.prompt);
+  const close = useCloseSheet();
   // One key for this sheet: a second click, or a retry after the answer was lost, forks no second task.
   const [key] = useState(() => crypto.randomUUID());
   const [started, setStarted] = useState<string>();
@@ -63,7 +67,7 @@ export function ForkSheet({ sheet }: { sheet: Extract<Sheet, { kind: "fork" }> }
       />
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{ts("cancel")}</button>
+        <button type="button" className="btn" onClick={close}>{ts("cancel")}</button>
         <button type="submit" className="btn primary" disabled={busy || !ready}>
           {busy ? t("actions.forking") : t("actions.forkButton")}
         </button>

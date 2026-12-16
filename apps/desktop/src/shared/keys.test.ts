@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keys, platformKeys } from "./keys.ts";
+import { keys, platformKeys, withAccessKey } from "./keys.ts";
 
 test("shortcuts read as each system shows them", () => {
   assert.equal(keys("Shift+CmdOrCtrl+N", "mac"), "⇧⌘N");
@@ -16,4 +16,12 @@ test("shortcuts read as each system shows them", () => {
 
 test("no Windows shortcut is a Ctrl+Alt one (AltGr types characters with it)", () => {
   for (const k of Object.values(platformKeys.win)) assert.ok(!(k.includes("Ctrl") && k.includes("Alt")), k);
+});
+
+test("a Windows menu's Alt key: marked in its title, else after it in brackets (工单 #291 #55)", () => {
+  assert.equal(withAccessKey("File", "F"), "&File");
+  assert.equal(withAccessKey("Task", "T"), "&Task");
+  assert.equal(withAccessKey("Window", "w"), "&Window");
+  assert.equal(withAccessKey("文件", "F"), "文件(&F)");
+  assert.equal(withAccessKey("显示", "v"), "显示(&V)");
 });

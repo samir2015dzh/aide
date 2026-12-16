@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Mark } from "@aide/ui";
-import { newer, releaseNotesURL, type ReleaseNote, type UpdateInfo } from "../../shared/update";
+import { downloadPercent, newer, releaseNotesURL, type ReleaseNote, type Update, type UpdateInfo } from "../../shared/update";
 import { Icon } from "./icons";
 import { useNow } from "./store";
 import "./update.css";
@@ -17,22 +17,37 @@ export function useUpdate(): UpdateInfo | undefined {
   return info;
 }
 
+/** How much has come, in the owner's language: "12.3 MB / 80 MB (15%)", or "12.3 MB" while the size is not known (工单 #291 #35). */
+function useProgressWords(u: Update | undefined): string {
+  const { t, i18n } = useTranslation("updates");
+  if (u?.state !== "downloading" || u.received === undefined) return "";
+  const mb = new Intl.NumberFormat(i18n.language, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
+  const percent = downloadPercent(u);
+  return percent === undefined
+    ? t("progressSoFar", { received: mb.format(u.received / 1e6) })
+    : t("progress", { received: mb.format(u.received / 1e6), total: mb.format((u.total ?? 0) / 1e6), percent });
+}
+
 /** Quiet, version-scoped reminder above the account; downloading happens silently in the background and never interrupts active sessions (#263). */
 export function UpdateReminder() {
   const { t } = useTranslation("updates");
   const info = useUpdate();
   const now = useNow(60_000).getTime();
   const u = info?.update;
+  const progress = useProgressWords(u);
   if (!info || !u || (u.state !== "ready" && u.state !== "available" && u.state !== "downloading")) return null;
   if (u.state !== "downloading" && info.snoozedVersion === u.version && info.snoozedUntil > now) return null;
   if (u.state === "downloading") {
+    // Where the size is known the ring fills as it comes, and stops turning (工单 #291 #35).
+    const percent = downloadPercent(u);
+    const arc = percent === undefined ? undefined : { strokeDasharray: `${(2 * Math.PI * 12 * percent) / 100} ${2 * Math.PI * 12}` };
     return (
       <button className="update-reminder downloading" onClick={() => window.aide?.openUpdates()}>
         <span className="upd-dl" aria-hidden="true">
-          <svg className="upd-dl-ring" viewBox="0 0 28 28"><circle className="upd-dl-track" cx="14" cy="14" r="12" /><circle className="upd-dl-arc" cx="14" cy="14" r="12" /></svg>
+          <svg className={`upd-dl-ring ${arc ? "known" : ""}`} viewBox="0 0 28 28"><circle className="upd-dl-track" cx="14" cy="14" r="12" /><circle className="upd-dl-arc" cx="14" cy="14" r="12" style={arc} /></svg>
           <Icon name="arrowD" />
         </span>
-        <span><b>{t("downloading", { version: u.version })}</b><small>{t("background")}</small></span>
+        <span><b>{t("downloading", { version: u.version })}</b><small>{progress || t("background")}</small></span>
       </button>
     );
   }
@@ -61,6 +76,19 @@ function ReleaseSummary({ note }: { note: ReleaseNote }) {
       <h3>{t(group)}</h3><ul>{summary[group].map((text, i) => <li key={i}>{text}</li>)}</ul>
     </section>)}
   </article>;
+}
+
+/** Esc closes the small window, as its Close does (工单 #291 #43); what has its own Esc (an open menu) keeps it. */
+function useEscCloses() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      window.close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 }
 
 /** Fit either update window to its intrinsic content, with scrolling for long notes. */
@@ -92,6 +120,7 @@ function useUpdateWindowHeight() {
 }
 
 export function UpdatesWindow() {
+  useEscCloses();
   const { t, i18n } = useTranslation("updates");
   const info = useUpdate();
   const content = useUpdateWindowHeight();
@@ -101,6 +130,9 @@ export function UpdatesWindow() {
   const ready = state === "ready";
   const available = state === "available";
   const busy = state === "checking" || state === "downloading";
+  const progress = useProgressWords(u);
+  const percent = u ? downloadPercent(u) : undefined;
+  const cancellable = u?.state === "downloading" && u.cancellable === true;
   const title = state === "error" ? t("errorTitle") : state === "downloading" ? t("downloading", { version }) : t(state);
   const highlights = info?.notes.find((n) => n.version === version);
   const skipped = info?.notes.filter((n) => newer(n.version, info.version) && newer(version, n.version)) ?? [];
@@ -118,7 +150,20 @@ export function UpdatesWindow() {
       </div> : <>
         {ready && <p>{t("readyBody", { version })}</p>}
         {available && <p>{t("availableBody", { version })}</p>}
-        {state === "downloading" && <><div className="update-progress" role="progressbar" aria-label={t("downloading", { version })} /><p>{t("background")}</p></>}
+        {state === "downloading" && <>
+          <div
+            className={`update-progress ${percent === undefined ? "" : "known"}`}
+            role="progressbar"
+            aria-label={t("downloading", { version })}
+            aria-valuemin={percent === undefined ? undefined : 0}
+            aria-valuemax={percent === undefined ? undefined : 100}
+            aria-valuenow={percent}
+            aria-valuetext={progress || undefined}
+            style={percent === undefined ? undefined : ({ "--p": `${percent}%` } as React.CSSProperties)}
+          />
+          {progress && <p className="update-progress-said">{progress}</p>}
+          <p>{t("background")}</p>
+        </>}
         {(ready || available || state === "downloading") && <>
           {highlights ? <ReleaseSummary note={highlights} /> : <p className="update-muted">{t("notesMissing")}</p>}
           {skipped.length > 0 && <details className="update-skipped"><summary>{t("intermediate")}</summary>{skipped.map((n) => <ReleaseSummary key={n.version} note={n} />)}</details>}
@@ -132,6 +177,7 @@ export function UpdatesWindow() {
       </div>
     </div></div>
     <footer className="update-actions">
+      {cancellable && <button className="btn" onClick={() => window.aide?.cancelUpdateDownload()}>{t("cancelDownload")}</button>}
       <button className="btn" onClick={ready || available ? later : () => window.close()}>{t(ready || available ? "later" : busy || state === "error" ? "close" : "done")}</button>
       {ready ? <button className="btn primary" onClick={() => window.aide?.installUpdate()}>{t("restart")}</button>
         : available ? <button className="btn primary" onClick={() => window.aide?.downloadUpdate()}>{t("download")}</button>
@@ -141,6 +187,7 @@ export function UpdatesWindow() {
 }
 
 export function WhatsNewWindow() {
+  useEscCloses();
   const { t } = useTranslation("updates");
   const info = useUpdate();
   const content = useUpdateWindowHeight();
@@ -155,6 +202,7 @@ export function WhatsNewWindow() {
 }
 
 export function AboutWindow() {
+  useEscCloses();
   const { t } = useTranslation("updates");
   return <main className="update-window about-window" aria-label={t("about")}>
     <header className="update-title drag">{t("about")}</header>

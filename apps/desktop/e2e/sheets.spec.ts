@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_pro
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixture, launch, snap, sessionList } from "./app";
+import { fixture, launch, snap, sessionList, sys } from "./app";
 
 // The sheets over the main window: adding a project, connecting an
 // assistant, which logs in with the account itself and shows there at once,
@@ -129,8 +129,8 @@ test("connecting an assistant: the message to send, it logs in with the account 
   // The server and the account; the password is for the owner to fill in, never in it.
   await expect(sheet.locator(".msgbox")).toContainText(`aide auth login ${st.relayUrl} --account ${st.account} --name "${name}"`);
   await expect(sheet.locator(".msgbox")).not.toContainText(password);
-  await sheet.getByRole("button", { name: "拷贝" }).click();
-  await expect(sheet.getByRole("button", { name: "已拷贝" })).toBeVisible();
+  await sheet.getByRole("button", { name: sys("拷贝", "复制") }).click();
+  await expect(sheet.getByRole("button", { name: sys("已拷贝", "已复制") })).toBeVisible();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain(`--name "${name}"`);
   await expect(sheet).toContainText(`等待 ${name} 登录…`);
   await snap(page, "sheet-connect-copy");
@@ -222,7 +222,7 @@ test("adding a machine: its system, then the app or a command (Linux: the comman
   await snap(page, "sheet-add-machine-linux");
 
   // Copy puts the whole command on the clipboard.
-  await sheet.getByRole("button", { name: "拷贝" }).click();
+  await sheet.getByRole("button", { name: sys("拷贝", "复制") }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(install);
   await expect(sheet).toContainText("等它登录…");
 

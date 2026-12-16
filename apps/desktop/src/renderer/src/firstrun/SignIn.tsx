@@ -6,6 +6,7 @@ import { rootPlatform } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { focusNextEmpty, PasswordInput } from "../components";
 import { errorText, save, useStore } from "../store";
 import { i18n } from "../../../shared/i18n";
 import { Frame, StepIcon } from "./Frame";
@@ -22,7 +23,8 @@ type How =
   | { kind: "login"; server: string; account: string; password: string }
   | { kind: "setUp"; server: string; code: string; account: string; password: string };
 
-type Page = { kind: "welcome" } | { kind: "login" } | { kind: "setUp" } | { kind: "authorize"; how: How };
+// Back from the authorization page, the form keeps what was typed and says why it failed (工单 #291 #11).
+type Page = { kind: "welcome" } | { kind: "login"; how?: How; trouble?: Trouble } | { kind: "setUp"; how?: How; trouble?: Trouble } | { kind: "authorize"; how: How };
 
 const bridge = () => window.aide!;
 
@@ -33,11 +35,11 @@ export function SignIn() {
     case "welcome":
       return <Welcome setUp={() => setPage({ kind: "setUp" })} login={() => setPage({ kind: "login" })} />;
     case "login":
-      return <Login back={welcome} next={(how) => setPage({ kind: "authorize", how })} />;
+      return <Login init={page.how} trouble={page.trouble} back={welcome} next={(how) => setPage({ kind: "authorize", how })} />;
     case "setUp":
-      return <SetUp back={welcome} next={(how) => setPage({ kind: "authorize", how })} />;
+      return <SetUp init={page.how} trouble={page.trouble} back={welcome} next={(how) => setPage({ kind: "authorize", how })} />;
     case "authorize":
-      return <Authorize how={page.how} cancel={() => setPage({ kind: page.how.kind })} />;
+      return <Authorize how={page.how} cancel={(trouble) => setPage({ kind: page.how.kind, how: page.how, trouble })} />;
   }
 }
 
@@ -140,12 +142,15 @@ function keepServer(server: string) {
   }
 }
 
+type FormProps = { init?: How; trouble?: Trouble; back: () => void; next: (how: How) => void };
+
 /** Logging in with the owner's server, account and password. */
-function Login({ back, next }: { back: () => void; next: (how: How) => void }) {
+function Login({ init, trouble, back, next }: FormProps) {
   const { t } = useTranslation("firstrun");
-  const [server, setServer] = useState(lastServer);
-  const [account, setAccount] = useState("");
-  const [password, setPassword] = useState("");
+  const [server, setServer] = useState(() => init?.server ?? lastServer());
+  const [account, setAccount] = useState(init?.account ?? "");
+  const [password, setPassword] = useState(init?.password ?? "");
+  const failed = useFailed(trouble, server, account, password);
   const ok = server.trim() !== "" && account.trim() !== "" && password !== "";
   const go = () => (keepServer(server.trim()), next({ kind: "login", server: server.trim(), account: account.trim(), password }));
   return (
@@ -153,24 +158,26 @@ function Login({ back, next }: { back: () => void; next: (how: How) => void }) {
       <StepIcon name="key" />
       <h2 className="ob-h">{t("password.title")}</h2>
       <p className="ob-p">{t("password.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="server" label={t("password.server")} placeholder="relay.example.com" value={server} set={setServer} autoFocus={server === ""} />
         <Field id="account" label={t("password.account")} autoComplete="username" value={account} set={setAccount} autoFocus={server !== ""} />
         <Field id="password" label={t("password.password")} type="password" autoComplete="current-password" value={password} set={setPassword} />
         <button type="submit" hidden />
       </form>
+      {failed && <Failed trouble={failed} />}
       {plainHTTP(server) && <PlainWarning />}
     </Frame>
   );
 }
 
 /** A new server of one's own (aide-relay): its address, the setup code it printed, and the account it will keep. */
-function SetUp({ back, next }: { back: () => void; next: (how: How) => void }) {
+function SetUp({ init, trouble, back, next }: FormProps) {
   const { t } = useTranslation("firstrun");
-  const [server, setServer] = useState("");
-  const [code, setCode] = useState("");
-  const [account, setAccount] = useState("");
-  const [password, setPassword] = useState("");
+  const [server, setServer] = useState(init?.server ?? "");
+  const [code, setCode] = useState(init?.kind === "setUp" ? init.code : "");
+  const [account, setAccount] = useState(init?.account ?? "");
+  const [password, setPassword] = useState(init?.password ?? "");
+  const failed = useFailed(trouble, server, code, account, password);
   const ok = server.trim() !== "" && code.trim() !== "" && account.trim() !== "" && password.length >= 8;
   const go = () => (keepServer(server.trim()), next({ kind: "setUp", server: server.trim(), code: code.trim(), account: account.trim(), password }));
   return (
@@ -178,15 +185,38 @@ function SetUp({ back, next }: { back: () => void; next: (how: How) => void }) {
       <StepIcon name="server" />
       <h2 className="ob-h">{t("setUp.title")}</h2>
       <p className="ob-p">{t("setUp.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="relay" label={t("setUp.address")} placeholder="relay.example.com" value={server} set={setServer} autoFocus />
         <Field id="code" label={t("setUp.code")} mono placeholder="XXXX-XXXX-XXXX-XXXX" value={code} set={setCode} />
         <Field id="account" label={t("setUp.account")} autoComplete="username" value={account} set={setAccount} />
         <Field id="password" label={t("setUp.password")} type="password" autoComplete="new-password" value={password} set={setPassword} />
         <button type="submit" hidden />
       </form>
+      {failed && <Failed trouble={failed} />}
       {plainHTTP(server) && <PlainWarning />}
     </Frame>
+  );
+}
+
+/** The last failure, said under the form until something in it changes (工单 #291 #11). */
+function useFailed(trouble: Trouble | undefined, ...values: string[]): Trouble | undefined {
+  const [shown, setShown] = useState(trouble);
+  const key = values.join("\u0000");
+  const [first] = useState(key);
+  useEffect(() => {
+    if (key !== first) setShown(undefined);
+  }, [key, first]);
+  return shown;
+}
+
+function Failed({ trouble }: { trouble: Trouble }) {
+  return (
+    <p className="ob-warn ob-err" role="alert">
+      <Icon name="warn" />
+      <span>
+        <b>{trouble.title}</b> {trouble.message}
+      </span>
+    </p>
   );
 }
 
@@ -220,16 +250,29 @@ function Field(p: {
     <div className="frow">
       <label htmlFor={p.id}>{p.label}</label>
       <span className="fv">
-        <input
-          id={p.id}
-          className={p.mono ? "field mono" : "field"}
-          type={p.type}
-          placeholder={p.placeholder}
-          autoComplete={p.autoComplete}
-          value={p.value}
-          onChange={(e) => p.set(e.target.value)}
-          autoFocus={p.autoFocus}
-        />
+        {p.type === "password" ? (
+          // Shown or hidden as the owner likes (工单 #291 #41).
+          <PasswordInput
+            id={p.id}
+            className={p.mono ? "field mono" : "field"}
+            placeholder={p.placeholder}
+            autoComplete={p.autoComplete}
+            value={p.value}
+            onChange={(e) => p.set(e.target.value)}
+            autoFocus={p.autoFocus}
+          />
+        ) : (
+          <input
+            id={p.id}
+            className={p.mono ? "field mono" : "field"}
+            type={p.type}
+            placeholder={p.placeholder}
+            autoComplete={p.autoComplete}
+            value={p.value}
+            onChange={(e) => p.set(e.target.value)}
+            autoFocus={p.autoFocus}
+          />
+        )}
       </span>
     </div>
   );
@@ -267,7 +310,7 @@ function plainHTTP(address: string): boolean {
  * setting up): then it is a machine only. Working here and reminders are on
  * unless turned off.
  */
-function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
+function Authorize({ how, cancel }: { how: How; cancel: (trouble?: Trouble) => void }) {
   const { t } = useTranslation("firstrun");
   const st = useStore();
   const [device, setDevice] = useState(true);
@@ -276,6 +319,8 @@ function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
   const [remind, setRemind] = useState(true);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  // Kept after the sheet is dismissed, for the form Cancel goes back to (工单 #291 #11).
+  const [failed, setFailed] = useState<Trouble>();
 
   const go = async () => {
     // Reminders: start with the login session (in the menu bar) and notify.
@@ -299,7 +344,9 @@ function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
       await st.refresh();
     } catch (e) {
       setProgress(null);
-      setTrouble(troubleOf(t, e, t("authorize.failed")));
+      const tr = troubleOf(t, e, t("authorize.failed"));
+      setTrouble(tr);
+      setFailed(tr);
       setBusy(false);
     }
   };
@@ -310,7 +357,7 @@ function Authorize({ how, cancel }: { how: How; cancel: () => void }) {
       foot={
         <>
           <span className="note" />
-          <button className="btn" onClick={cancel} disabled={busy}>
+          <button className="btn" onClick={() => cancel(failed)} disabled={busy}>
             {t("cancel")}
           </button>
           <button className="btn primary" onClick={go} disabled={busy}>
@@ -406,7 +453,7 @@ export function Upgrade({ relay, cancel }: { relay: string; cancel: () => void }
       <StepIcon name="devices" />
       <h2 className="ob-h">{t("password.title")}</h2>
       <p className="ob-p">{t("password.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="account" label={t("password.account")} autoComplete="username" value={account} set={setAccount} autoFocus={account === ""} />
         <Field id="password" label={t("password.password")} type="password" autoComplete="current-password" value={password} set={setPassword} autoFocus={account !== ""} />
         <button type="submit" hidden />

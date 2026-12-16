@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkEvery, feedNotes, newer, nextCheckDelay, nextUpdate, releaseBody, releaseCatalog, releaseFeed, releaseNotesProblem, squirrelFailure, awayBeforeUpdate, updateWhileAway, type Update, type UpdateEvent } from "./update.ts";
+import { checkEvery, downloadPercent, feedNotes, newer, nextCheckDelay, nextUpdate, releaseBody, releaseCatalog, releaseFeed, releaseNotesProblem, resumedFrom, squirrelFailure, awayBeforeUpdate, updateWhileAway, type Update, type UpdateEvent } from "./update.ts";
 
 test("newer compares versions as numbers, releases after their pre-releases", () => {
   const cases: [string, string, boolean][] = [
@@ -146,4 +146,25 @@ test("updateWhileAway: a downloaded version starts by itself only while the owne
   assert.equal(updateWhileAway(ready, away + 1, false, now), false, "a window shown less than awayBeforeUpdate ago");
   assert.equal(updateWhileAway(ready, away, true, now), false, "a session runs here");
   assert.equal(updateWhileAway({ state: "downloading", version: "0.2.12" }, away, false, now), false, "not downloaded yet");
+});
+
+test("the download says how far it is, can be stopped, and goes on from where it stopped (工单 #291 #35)", () => {
+  const dl: Update = { state: "downloading", version: "0.3.0" };
+  assert.equal(downloadPercent(dl), undefined, "Squirrel.Mac's: no size");
+  const half = run([{ type: "progress", received: 50, total: 200, cancellable: true }], dl);
+  assert.deepEqual(half, { state: "downloading", version: "0.3.0", received: 50, total: 200, cancellable: true });
+  assert.equal(downloadPercent(half), 25);
+  assert.equal(downloadPercent(run([{ type: "progress", received: 50, total: 0, cancellable: true }], dl)), undefined, "size not known yet");
+  assert.deepEqual(run([{ type: "download" }], half), half, "Squirrel.Windows taking it in keeps the progress");
+  assert.deepEqual(run([{ type: "cancel" }], half), { state: "available", version: "0.3.0" });
+  assert.deepEqual(run([{ type: "progress", received: 1, total: 2, cancellable: true }], { state: "available", version: "0.3.0" }), { state: "available", version: "0.3.0" });
+  assert.deepEqual(run([{ type: "cancel" }], { state: "ready", version: "0.3.0" }), { state: "ready", version: "0.3.0" });
+
+  assert.deepEqual(resumedFrom(0, 200, null, "1000"), { resume: false, total: 1000 });
+  assert.deepEqual(resumedFrom(400, 206, "bytes 400-999/1000", "600"), { resume: true, total: 1000 });
+  assert.deepEqual(resumedFrom(400, 206, "bytes 400-999/*", "600"), { resume: true, total: 1000 });
+  assert.deepEqual(resumedFrom(400, 200, null, "1000"), { resume: false, total: 1000 }, "the server sent it whole");
+  assert.equal(resumedFrom(400, 206, "bytes 0-999/1000", "1000").resume, false, "not where it stopped");
+  assert.equal(resumedFrom(400, 416, "bytes */1000", null).resume, false);
+  assert.deepEqual(resumedFrom(0, 200, null, null), { resume: false, total: 0 });
 });

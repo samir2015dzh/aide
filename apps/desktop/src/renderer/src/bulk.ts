@@ -37,9 +37,13 @@ export function stillUnread(s: Session | undefined): boolean {
   return s !== undefined && s.seen !== undefined && (s.progress?.turnCount ?? 0) > s.seen.turns;
 }
 
-/** Runs each, a few at a time; how many went, and the first reason one didn't. */
-export async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<unknown>, width = 6): Promise<{ ok: T[]; failed: number; why?: unknown }> {
+/**
+ * Runs each, a few at a time; how many went, which didn't (bad) and the first reason one didn't. step hears how many
+ * are through so far, gone or not (工单 #291 #38).
+ */
+export async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<unknown>, width = 6, step?: (through: number) => void): Promise<{ ok: T[]; failed: number; bad: T[]; why?: unknown }> {
   const ok: T[] = [];
+  const bad: T[] = [];
   let failed = 0;
   let why: unknown;
   let next = 0;
@@ -51,10 +55,17 @@ export async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<u
         ok.push(item);
       } catch (e) {
         failed++;
+        bad.push(item);
         why ??= e;
       }
+      step?.(ok.length + bad.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
-  return { ok, failed, why };
+  return { ok, failed, bad, why };
+}
+
+/** The first few of what didn't go, for the line that names them, and how many more (工单 #291 #38). */
+export function someNames(names: readonly string[], most = 3): { first: string[]; more: number } {
+  return { first: names.slice(0, most), more: Math.max(0, names.length - most) };
 }

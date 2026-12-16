@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { launch, sessionList } from "./app";
+import { launch, sessionList, sys } from "./app";
 
 // What moves on the main window, and that the page itself does no work for
 // it: every animation is one the compositor runs (transform and opacity
@@ -157,8 +157,8 @@ test("what comes in goes the way it came, quicker, and takes no input meanwhile:
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radiogroup", { name: "安装方式" }).getByRole("radio", { name: "终端命令" }).click();
   await watchLeaving(page, ".toast");
-  await sheet.getByRole("button", { name: "拷贝" }).click();
-  await expect(page.locator(".toast")).toHaveText("已拷贝");
+  await sheet.getByRole("button", { name: sys("拷贝", "复制") }).click();
+  await expect(page.locator(".toast")).toHaveText(sys("已拷贝", "已复制"));
   let seen = await left(page);
   expect(seen.inert).toBe(true);
   expect(seen.anims).toEqual([{ name: "toast-out", props: ["opacity", "transform"] }]);

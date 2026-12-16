@@ -235,7 +235,24 @@
     "setDefaultItem": "设为默认工作区",
     "unsetDefaultItem": "默认工作区（点按取消）",
     "defaultTag": "默认",
-    "accountUnsaid": "未报出账号"
+    "accountUnsaid": "未报出账号",
+    "removeAsk": "从 Aide 移除「{{name}}」？文件夹不动",
+    "removeConfirm": "移除",
+    "catalogScope": {
+      "isolated": "不带项目的单独试探",
+      "workspace": "某个工作目录",
+      "session": "{{project}} 里的任务「{{title}}」",
+      "sessionUntitled": "{{project}} 里的一个任务",
+      "other": "其他"
+    },
+    "catalogFrom": {
+      "acp_initialize": "启动时",
+      "acp_options": "模型选项",
+      "acp_session": "一次任务",
+      "acp_update": "任务中途更新",
+      "none": "未知",
+      "other": "其他"
+    }
   },
   "erased": {
     "done": "Aide 已全部清空",
@@ -264,5 +281,7 @@
     "account": "账号",
     "password": "密码（至少 8 位）",
     "plain": "未加密（HTTP）。任务内容仍然端到端加密，但设置码、登录时的密码、哪些机器在线都会明文传输：网络上的人能看到。Claude、ChatGPT 也连不上。只在可信的网络里试用；要长期使用，请给服务器配一个域名。"
-  }
+  },
+  "copy_win": "复制",
+  "copied_win": "已复制"
 }

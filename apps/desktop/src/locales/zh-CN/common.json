@@ -17,7 +17,8 @@
     "showSidebar": "显示边栏",
     "hideSidebar": "隐藏边栏",
     "undo": "撤销",
-    "menu": "菜单"
+    "menu": "菜单",
+    "closeToast": "关闭提示"
   },
   "status": {
     "failed": "出错",
@@ -130,7 +131,8 @@
     "deleteRunning": "这一轮还在进行，会先被打断。",
     "deleteKept": "保留着的工作区里有不在分支上的改动，也会一起删掉。",
     "deleteButton": "删除任务",
-    "deleted": "已删除「{{title}}」"
+    "deleted": "已删除「{{title}}」",
+    "copyId_win": "复制任务 ID"
   },
   "filter": {
     "grant": "授权",
@@ -158,7 +160,7 @@
   "search": {
     "openSettings": "打开设置",
     "title": "搜索任务",
-    "placeholder": "搜索任务标题、项目、Agent…",
+    "placeholder": "搜索任务、项目、Agent、Bot、房间和页面…",
     "all": "{{label}}：全部",
     "includeArchived": "包含已归档",
     "results": "搜索结果",
@@ -168,7 +170,11 @@
     "archived": "已归档",
     "actions": "操作",
     "select": "↑↓ 选择",
-    "open": "↩ 打开"
+    "open": "↩ 打开",
+    "bots": "Bot",
+    "rooms": "房间",
+    "pages": "页面",
+    "esc": "Esc 关闭"
   },
   "tray": {
     "attention": "需要你处理",
@@ -216,7 +222,8 @@
     "openActivityMonitor": "打开活动监视器",
     "openActivityMonitor_win": "打开任务管理器",
     "view": "查看",
-    "listLabel": "问题"
+    "listLabel": "问题",
+    "filesBody_win": "打开的文件数 {{used}} / {{limit}}。重新启动 Aide 可以缓解；如果反复出现，请复制诊断信息发给我们。"
   },
   "team": {
     "title": "团队",
@@ -259,7 +266,10 @@
     "to": "写给 {{session}}",
     "reason_new_agent": "刚接入不久的 Agent，先经你确认",
     "reason_long_chain": "经过太多 Agent 转手",
-    "reason_boundary": "碰到你定的信息边界"
+    "reason_boundary": "碰到你定的信息边界",
+    "toTask": "写给一个任务",
+    "discardAsk": "丢弃这条消息？发信方会收到说明。",
+    "reason_unknown": "按你的规则先拦下"
   },
   "claude": {
     "title": "Claude 会话",
@@ -358,7 +368,9 @@
         "DSH_BRIDGE_INSTALL_STATE_FAILED": "DSH 没装成功：",
         "DSH_BRIDGE_INSTALL_STATE_RESTART": "已装好，重启 DSH Desktop 后生效。"
       },
-      "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。"
+      "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+      "copy_win": "复制",
+      "copied_win": "已复制"
     },
     "takeoverToSend": "开启接管后可向此会话发送消息",
     "toolArgs": "参数",
@@ -412,7 +424,9 @@
     "aideClientNever": "还没连上过",
     "aideClientNote": "这台机器上的 Aide 命令行以「{{label}}」登录你的账号：它是这台设备的连接，不是 Agent，不会出现在 Bot 名册里。",
     "loginAgentOn": "登录 {{agent}}",
-    "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。"
+    "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。",
+    "loginCopy_win": "复制地址",
+    "loginCopied_win": "已复制"
   },
   "category": {
     "label": "类别",
@@ -489,7 +503,8 @@
       "waiting": "等待 / 要看一眼",
       "running": "进行中",
       "done": "最近完成"
-    }
+    },
+    "chatReading": "正在读取对话…"
   },
   "avatar": {
     "shapes": "形状",
@@ -683,7 +698,20 @@
     "hooksTip": "这个对话的 Webhook 入口：外部事件落到这里并叫醒 Agent",
     "hookTag": "外部事件",
     "hookTest": "Webhook 测试",
-    "hookTip": "经 Webhook 进来的：外部数据，不是你说的话"
+    "hookTip": "经 Webhook 进来的：外部数据，不是你说的话",
+    "stopTitle": "停止「{{name}}」？",
+    "stopMessage": "不再叫下一个成员发言，正在干活的 Agent 会被打断。之后到的回复会留下，但不再往下传。",
+    "why": {
+      "name": "先给房间起个名字",
+      "members": "至少选一位成员",
+      "project": "给每位成员选好项目"
+    },
+    "pausing": "正在暂停…",
+    "resuming": "正在继续…",
+    "revealing": "正在揭晓…",
+    "peerChatsLead": "与别的 Agent 的对话：",
+    "copy_win": "复制",
+    "copied_win": "已复制"
   },
   "errors": {
     "continue_in_place": "它直接在项目目录里工作，没有自己的工作区：不能迁移。",
@@ -821,7 +849,8 @@
       "review": "复盘这个会话",
       "new": "开启新对话",
       "open": "打开完整对话",
-      "restart": "原地重启底层编码引擎进程（保留历史与草稿）"
+      "restart": "原地重启底层编码引擎进程（保留历史与草稿）",
+      "copyId_win": "复制任务 ID"
     },
     "agentsOwn": "跟随 {{agent}}",
     "notChosen": "{{agent}} 不让在 Aide 里选这一项：按它自己的设置",
@@ -862,7 +891,18 @@
       "autoWarmOn": "已开启自动预热",
       "autoWarmOff": "已关闭自动预热",
       "cacheDrop": "缓存失温：{{cause}}",
-      "cacheDropTip": "最近一次缓存失温原因：{{cause}}（重算 {{tokens}} tokens）"
+      "cacheDropTip": "最近一次缓存失温原因：{{cause}}（重算 {{tokens}} tokens）",
+      "dropCause": {
+        "model_switch": "换了模型",
+        "compaction_or_truncation": "对话被压缩或截断",
+        "ttl_idle_expiry": "闲置太久过期",
+        "prefix_drift": "提示开头变了",
+        "other": "原因不明"
+      },
+      "cacheWhy": {
+        "noTime": "没有上次请求的时间",
+        "other": "读不到"
+      }
     },
     "defaultProjectIs": "默认 · {{name}}",
     "noDefaultProject": "未设默认工作区：请选一个"
@@ -913,19 +953,20 @@
     "none": "这里没有 {{app}} 自己的会话。",
     "back": "返回对话",
     "gone": "这个会话已经不在了。",
-    "noteAgy": "Antigravity 应用在这台机器上的对话，不是 Aide 开的。只读：要接着聊，请回 Antigravity 应用里。"
+    "noteAgy": "Antigravity 应用在这台机器上的对话，不是 Aide 开的。只读：要接着聊，请回 Antigravity 应用里。",
+    "reading": "正在读取这个会话…",
+    "retry": "重试"
   },
   "agentSettings": {
     "canUse": "可以用什么",
     "machine": "机器",
     "machineValue": "{{machine}}（它在这台上运行）",
     "rename": "名字和头像",
-    "hide": "从列表中隐藏…",
-    "hideTitle": "把 {{name}} 从列表中隐藏？",
+    "hide": "从列表中隐藏",
     "hideMessage": "它会从 Aide 的列表里拿掉；{{machine}} 上什么都不会卸载或删除，它的历史也都在。到设备页重新检查这台机器，它就会回来。",
-    "hideButton": "隐藏",
     "personalMeans": "列在你的个人 Agent 里；它仍在原来的机器上运行，给它的活也交到那台机器。",
-    "usage": "套餐用量"
+    "usage": "套餐用量",
+    "hidden": "已把 {{name}} 从列表中隐藏"
   },
   "agy": {
     "noApp": "{{name}}：没有找到 Antigravity 应用的数据。",
@@ -1084,7 +1125,8 @@
     "removeMessage": "Aide 会忘掉这个账号，并删掉它为这个账号建的文件夹（{{dir}}），里面是 {{agent}} 自己写的登录和设置；别的文件一概不动。用过这个账号的会话之后不能再继续。",
     "removeButton": "删除账号和它的文件夹",
     "removed": "已删除账号「{{label}}」",
-    "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它："
+    "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它：",
+    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。"
   },
   "relogin": {
     "title": "登录账号",
@@ -1113,13 +1155,17 @@
   "bulk": {
     "label": "批量处置",
     "read": "全部标为已读",
-    "reading": "正在标为已读…",
     "readDone_other": "已将 {{count}} 个完成未看的会话标为已读",
-    "readSome_other": "已标为已读 {{count}} 个，{{failed}} 个没成：{{why}}",
+    "readSome_other": "已标为已读 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
     "archive": "归档全部已完成",
-    "archiving": "正在归档…",
     "archiveDone_other": "已归档 {{count}} 个已完成的会话；在「全部任务」底部点「显示已归档」可找回",
-    "archiveSome_other": "已归档 {{count}} 个，{{failed}} 个没成：{{why}}"
+    "archiveSome_other": "已归档 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "readSome_one": "已标为已读 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "archiveSome_one": "已归档 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "name": "「{{name}}」",
+    "whichMore": "{{names}}等",
+    "readingOf": "正在标为已读 {{n}}/{{of}}…",
+    "archivingOf": "正在归档 {{n}}/{{of}}…"
   },
   "botComms": {
     "title": "Bot 通信与定向权限",
@@ -1151,12 +1197,44 @@
       "replied": "已回复",
       "offline": "离线待送",
       "blocked": "已被禁止"
-    }
+    },
+    "allowAllConfirm": "全部放行",
+    "matrixAll": "共 {{count}} 个 Bot，表格可以左右滚动。",
+    "more": "显示更多",
+    "capped": "只显示最近 {{count}} 条记录",
+    "allowAllAsk_one": "会重新打开本机 {{count}} 个已关闭的方向，确定？",
+    "allowAllAsk_other": "会重新打开本机 {{count}} 个已关闭的方向，确定？"
   },
   "readOnly": {
     "tag": "只读",
     "takenOver": "接管中",
     "claude": "只读：在电脑上的 Claude 里继续",
     "agy": "只读：在电脑上的 Antigravity 里继续"
+  },
+  "pageFailed": "这一页出了问题，没能显示出来。",
+  "pageRetry": "重新显示",
+  "copied": "已拷贝",
+  "copyFailed": "没能拷贝",
+  "confirmInline": {
+    "cancel": "取消"
+  },
+  "copied_win": "已复制",
+  "copyFailed_win": "没能复制",
+  "reveal": {
+    "show": "显示明文",
+    "hide": "隐藏明文"
+  },
+  "usageWindow": {
+    "fiveHour": "5 小时",
+    "week": "每周",
+    "day": "每天",
+    "minutes": "{{count}} 分钟",
+    "weekOf": "{{model}} 每周",
+    "other": "额度窗口"
+  },
+  "listSeparator": "、",
+  "clock": {
+    "timeHint": "时:分",
+    "dateTimeHint": "年-月-日 时:分"
   }
 }

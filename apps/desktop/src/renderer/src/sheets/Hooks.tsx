@@ -5,6 +5,9 @@ import type { Hook, HookDeliveryView, HookSecret } from "@aide/proto/machine";
 import { agoText, dateOf } from "@aide/core";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { CopyButton } from "../components";
+import { ConfirmInline } from "../ConfirmInline";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { errorText, useNow, useStore, type Sheet } from "../store";
 import { ErrorLine, useAction } from "./common";
 
@@ -37,16 +40,8 @@ function curlFor(h: Hook, secret: string): string {
   return `curl -X POST '${h.url}' \\\n  -H 'Authorization: Bearer ${secret}' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"message":"hello from curl"}'`;
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
-  const { t } = useTranslation("sheets");
-  const [copied, setCopied] = useState(false);
-  return (
-    <button type="button" className="btn sm" onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-      <Icon name={copied ? "check" : "copy"} className="sm" />
-      {copied ? t("copied") : label}
-    </button>
-  );
-}
+// One copy button for the app: a refused copy says so (工单 #291 #19).
+const Copy = CopyButton;
 
 function Delivery({ d, now }: { d: HookDeliveryView; now: Date }) {
   const { t } = useTranslation("sheets");
@@ -78,6 +73,11 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
   const [shown, setShown] = useState<HookSecret>();
   const [tests, setTests] = useState<Record<string, Tested | "running">>({});
   const [name, setName] = useState("");
+  // The token is shown once: closing before it was copied asks first (工单 #291 #6).
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [shown]);
+  useSheetDirty(shown && !copied ? { ask: t("hooks.unsavedSecret"), keep: t("hooks.goCopy"), drop: t("hooks.closeAnyway") } : false);
+  const close = useCloseSheet();
   const ref = { machineId: sheet.machineId };
   const read = () =>
     local.listHooks({ ...ref, roomId: sheet.roomId }).then(
@@ -114,16 +114,12 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
     }
     await read().catch(() => {});
   };
+  // Asked in place, so the sheet and a token just shown stay (工单 #291 #5).
   const remove = (h: Hook) =>
-    st.set({
-      sheet: {
-        kind: "confirm",
-        title: t("hooks.deleteTitle", { name: h.name }),
-        message: t("hooks.deleteMessage"),
-        button: t("hooks.deleteButton"),
-        done: t("hooks.deleted", { name: h.name }),
-        run: () => local.deleteHook({ ...ref, hookId: h.hookId }),
-      },
+    act.go(async () => {
+      await local.deleteHook({ ...ref, hookId: h.hookId });
+      st.show(t("hooks.deleted", { name: h.name }));
+      await read();
     });
 
   return (
@@ -139,8 +135,8 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
           </div>
           <div className="hook-acts">
             <Copy text={shown.hook?.url ?? ""} label={t("hooks.copyURL")} />
-            <Copy text={shown.secret} label={t(shown.hook?.kind === "github" ? "hooks.copySecret" : "hooks.copyToken")} />
-            {shown.hook?.kind !== "github" && shown.hook && <Copy text={curlFor(shown.hook, shown.secret)} label={t("hooks.copyCurl")} />}
+            <Copy text={shown.secret} label={t(shown.hook?.kind === "github" ? "hooks.copySecret" : "hooks.copyToken")} onCopied={() => setCopied(true)} />
+            {shown.hook?.kind !== "github" && shown.hook && <Copy text={curlFor(shown.hook, shown.secret)} label={t("hooks.copyCurl")} onCopied={() => setCopied(true)} />}
           </div>
           <p className="fdesc">{t(shown.hook?.kind === "github" ? "hooks.gitHubHow" : "hooks.genericHow")}</p>
         </div>
@@ -166,8 +162,9 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
               <button type="button" className="btn sm" disabled={r === "running"} onClick={() => void test(h)}>
                 {r === "running" ? t("hooks.testing") : t("hooks.test")}
               </button>
-              <button type="button" className="btn sm" disabled={act.busy} onClick={() => void renew(h)}>{t("hooks.renew")}</button>
-              <button type="button" className="btn sm destructive" onClick={() => remove(h)}>{t("hooks.delete")}</button>
+              {/* The old token stops at once: asked first (工单 #291 #13). */}
+              <ConfirmInline className="btn sm" disabled={act.busy} label={t("hooks.renew")} ask={t("hooks.renewAsk", { name: h.name })} confirm={t("hooks.renew")} run={() => renew(h)} />
+              <ConfirmInline className="btn sm destructive" disabled={act.busy} label={t("hooks.delete")} ask={`${t("hooks.deleteTitle", { name: h.name })} ${t("hooks.deleteMessage")}`} confirm={t("hooks.deleteButton")} run={() => remove(h)} />
             </div>
             {r && r !== "running" && (
               <p className={r.ok ? "hook-test ok" : "hook-test bad"} role="status">
@@ -196,7 +193,7 @@ export function HooksSheet({ sheet }: { sheet: Extract<Sheet, { kind: "hooks" }>
       <p className="fdesc">{t("hooks.external")}</p>
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("close")}</button>
+        <button type="button" className="btn" onClick={close}>{t("close")}</button>
       </div>
     </>
   );

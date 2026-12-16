@@ -170,8 +170,11 @@ test("a new server set up with its setup code: welcome, authorize, set up this M
   expect((await daemon(fresh.socket).getStatus({})).initialized).toBe(false);
   await page.getByRole("button", { name: "取消" }).click();
 
-  // Cancel went back to the form, empty again but for the server last typed.
+  // Cancel went back to the form as it was typed, the failure said under it (工单 #291 #11).
   await expect(page.getByRole("heading", { name: "设置新的服务器" })).toBeVisible();
+  await expect(page.getByLabel("服务器地址")).toHaveValue(`http://${blocked}`);
+  await expect(page.getByLabel("设置码")).toHaveValue(fresh.claimCode);
+  await expect(page.getByRole("alert")).toContainText("连不上 Aide 服务器");
   await page.getByRole("button", { name: "返回" }).click();
   await setUpHere(page, fresh);
   await snap(page, "first-02-relay");

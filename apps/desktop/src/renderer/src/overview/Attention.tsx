@@ -66,6 +66,7 @@ export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
   const { sick, bridges, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  // The same rows, in the same state, as Usage shows (one shared hold: 工单 #291 #20).
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
     const c = st.clients.find((x) => x.clientId === clientId);

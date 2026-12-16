@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cli, launch, sessionList, snap } from "./app";
+import { cli, launch, sessionList, snap, sys } from "./app";
 
 // 工单 #248, after hermesh #144 / #147 and dsh-rewind v0.27: what a turn hands over shows as tags under its reply; the
 // changes read by directory; a whole turn, question and answer, copies at once; and a sent message's rewind sits in
@@ -60,7 +60,7 @@ test("a turn's deliverables are tags that open it in the changes, read by direct
     await expect(changes).toBeHidden();
     await tags.getByRole("button", { name: "demo.html" }).click();
     await expect(changes.getByRole("status")).toContainText("「demo.html」不在这个任务的改动里");
-    await changes.getByRole("button", { name: "拷贝路径" }).click();
+    await changes.getByRole("button", { name: sys("拷贝路径", "复制路径") }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe("out/demo.html");
     await snap(page, "248-not-in-changes");
     await page.getByRole("button", { name: /^改动/ }).click();
@@ -69,11 +69,11 @@ test("a turn's deliverables are tags that open it in the changes, read by direct
     const said = "先写好了文件。\n\n都好了：[方案](docs/plan.md)、[原型](out/demo.html)，PR 见 [#12](https://example.com/org/repo/pull/12)；截图 ![图](shot.png)，代码在 `[x](src/main.js)`。";
     const crlf = (s: string) => s.replace(/\r\n/g, "\n"); // Windows' clipboard ends its lines with CRLF
     await reply.hover();
-    await reply.getByRole("button", { name: "拷贝", exact: true }).click();
+    await reply.getByRole("button", { name: sys("拷贝", "复制"), exact: true }).click();
     await expect.poll(async () => crlf(await app.evaluate(({ clipboard }) => clipboard.readText()))).toBe(said);
     await reply.hover();
     await snap(page, "248-copy-turn");
-    await reply.getByRole("button", { name: "拷贝整轮" }).click();
+    await reply.getByRole("button", { name: sys("拷贝整轮", "复制整轮") }).click();
     await expect.poll(async () => crlf(await app.evaluate(({ clipboard }) => clipboard.readText()))).toBe(`提问：\n\n${prompt}\n\n回答：\n\n${said}`);
   } finally {
     await app.close();
@@ -99,7 +99,7 @@ test("a sent message's rewind sits in its actions and goes back to before that m
     await expect(second).toHaveAttribute("data-message-seq", await seqOf("write b.txt two"));
     await second.hover();
     const slot = second.locator('[data-slot="user-actions"]');
-    for (const name of ["拷贝", "回滚到这条消息之前", "从这里分叉"]) await expect(slot.getByRole("button", { name, exact: true })).toBeVisible();
+    for (const name of [sys("拷贝", "复制"), "回滚到这条消息之前", "从这里分叉"]) await expect(slot.getByRole("button", { name, exact: true })).toBeVisible();
     await snap(page, "248-user-actions");
 
     // Elsewhere (the command line, as another device would), back to turn 1 and on: turn 2 again, by another message.

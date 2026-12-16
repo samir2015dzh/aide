@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema } from "@aide/proto/local";
 import { ToolRow } from "../dsh/ToolRow";
@@ -8,12 +8,15 @@ import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { AgentText, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
+import { ReadRows, turnShows } from "../session/ReadRows";
+import { readRows, type ReadRow } from "../session/readOnlyRows";
 import { useTranslation } from "react-i18next";
 import { agoText, dateOf, lostLine, modelTitle, projectIdFromFolder, transcript } from "@aide/core";
 import type { ClaudeSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
 import { errorText, useNow, useStore } from "../store";
+import { withEarlier, withLater } from "../eventPages";
 import "../dsh/dsh.css";
 
 // The Claude Code sessions the Claude desktop app lists on the owner's machines, which Aide did not start
@@ -69,12 +72,21 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   const [error, setError] = useState(s.error);
   const [read, setRead] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const prependSnap = useRef<{ height: number; top: number } | null>(null);
+  // The scroller as an element too, for the rows' window (ReadRows).
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const scrollTo = useCallback((el: HTMLDivElement | null) => {
+    scrollRef.current = el;
+    setScroller(el);
+  }, []);
+  // first: the first event held when it was taken; the place is kept once an earlier page went before it.
+  const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
   const page = useCallback(
     (beforeSeq: bigint) =>
       local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
-          setEvents((old) => (beforeSeq > 0n ? [...r.events, ...old] : r.events));
+          // An earlier page goes in once, before what is held (工单 #291 #15).
+          if (beforeSeq === 0n) prependSnap.current = null;
+          setEvents((old) => (beforeSeq > 0n ? withEarlier(old, r.events, beforeSeq) : r.events));
           setMore(r.hasMoreBefore);
           setError(r.session?.error ?? "");
           setRead(true);
@@ -96,7 +108,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
       local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, afterSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
           if (r.hasMoreAfter) return page(0n); // more came than a page: its last page, as when opened
-          if (r.events.length) setEvents((old) => [...old, ...r.events.filter((e) => e.seq > (old.at(-1)?.seq ?? 0n))]);
+          if (r.events.length) setEvents((old) => withLater(old, r.events));
           setError(r.session?.error ?? "");
         },
         (e) => setError(errorText(e)),
@@ -108,15 +120,19 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
     if (lastSeq.current > 0n) void readOn(lastSeq.current);
     else void page(0n);
   }, [page, readOn, entry.lost, s.lastActivityAt?.seconds]);
-  const items = transcript(events, false);
+  // Worked out again only as events come, not as the time labels move every 30 s (工单 #291 #31).
+  const items = useMemo(() => transcript(events, false), [events]);
+  // Rows that draw nothing left out (an empty row would still take a gap).
+  const rows = useMemo(() => readRows(items).filter((r) => claudeDraws.has(r.kind) && turnShows(r)), [items]);
   // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
-  const follow = useFollowEnd(scrollRef, followRows(items));
+  const follow = useFollowEnd(scrollRef, useMemo(() => followRows(items), [items]));
   const atEnd = follow.atEnd;
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (prependSnap.current) {
-      el.scrollTop = el.scrollHeight - prependSnap.current.height + prependSnap.current.top;
+    const snap = prependSnap.current;
+    if (snap && events.length && events[0].seq !== snap.first) {
+      el.scrollTop = el.scrollHeight - snap.height + snap.top;
       prependSnap.current = null;
       return;
     }
@@ -131,11 +147,16 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // One earlier page at a time: the button waits for it (工单 #291 #15).
+  const [earlier, setEarlier] = useState(false);
+  const earlierRef = useRef(false);
   const loadEarlier = () => {
-    if (!events.length) return;
+    if (!events.length || earlierRef.current) return;
     const el = scrollRef.current;
-    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
-    void page(events[0].seq);
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop, first: events[0].seq };
+    earlierRef.current = true;
+    setEarlier(true);
+    void page(events[0].seq).finally(() => ((earlierRef.current = false), setEarlier(false)));
   };
   const state = useClaudeState()(entry);
   const headLine = [state, s.model ? modelTitle(s.model) : "", s.repo || baseName(s.cwd)].filter(Boolean).join(" · ");
@@ -156,7 +177,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
         back={onBack && { to: t("own.back"), onClick: onBack }}
       />
       <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
-      <div className="dsh-scroll" ref={scrollRef}>
+      <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           {/* Where an agent's message to it goes, once this machine's aide hooks reported it (docs/agent-messages.md §15.4). */}
           <div className={`own-meta-note ${s.address ? "mono sel-text" : ""}`}>
@@ -170,47 +191,12 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
             <>
               {error && <p className="dsh-msg end err">{error}</p>}
               {more && (
-                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier}>
+                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier} disabled={earlier} aria-busy={earlier}>
                   {t("dsh.earlier")}
                 </button>
               )}
-              {items.map((it, i) => {
-                switch (it.kind) {
-                  case "turn": {
-                    let prev: Date | undefined;
-                    for (let j = i - 1; j >= 0; j--) {
-                      const p = items[j];
-                      if (p.kind === "turn") {
-                        prev = p.at;
-                        break;
-                      }
-                    }
-                    return <TimeLine key={String(it.seq)} at={it.at} previous={prev} />;
-                  }
-                  case "user":
-                    return (
-                      <div key={String(it.seq)} className="dsh-msg user">
-                        <UserBubble text={it.text} at={it.at} />
-                      </div>
-                    );
-                  case "agent": {
-                    let end = true;
-                    for (let j = i + 1; j < items.length; j++) {
-                      const k = items[j].kind;
-                      if (k === "agent") {
-                        end = false;
-                        break;
-                      }
-                      if (k === "user" || k === "turn" || k === "turnEnd") break;
-                    }
-                    return <AgentText key={String(it.seq)} text={it.text} end={end} at={it.at} seq={it.seq} />;
-                  }
-                  case "tool":
-                    return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
-                  default:
-                    return null;
-                }
-              })}
+              {/* Only the rows near what is in sight drawn (工单 #291 #31). */}
+              <ReadRows scroller={scroller} rows={rows} row={claudeRow} />
               {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
             </>
           )}
@@ -230,6 +216,29 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
       )}
     </>
   );
+}
+
+/** The kinds of row this page draws. */
+const claudeDraws = new Set(["turn", "user", "agent", "tool"]);
+
+/** A row of what Claude Code wrote, as it draws. */
+function claudeRow({ it, previous, end }: ReadRow) {
+  switch (it.kind) {
+    case "turn":
+      return <TimeLine at={it.at} previous={previous} />;
+    case "user":
+      return (
+        <div className="dsh-msg user">
+          <UserBubble text={it.text} at={it.at} />
+        </div>
+      );
+    case "agent":
+      return <AgentText text={it.text} end={end} at={it.at} seq={it.seq} />;
+    case "tool":
+      return <ToolRow call={it.call} result={it.result} />;
+    default:
+      return null;
+  }
 }
 
 /** Gone on with in Aide already (工单 #181): this is its whole conversation; the session there goes on from then. */
@@ -304,7 +313,8 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
         placeholder={t("claude.continuePlaceholder")}
         sendLabel={busy ? t("claude.continueSending") : t("claude.continueSend")}
         state={composerState}
-        disabled={busy}
+        // While it sends the box holds, keeping the focus (工单 #291 #44).
+        readOnly={busy}
         why={{ text: t("claude.continueNote", { folder: s.cwd }), tone: "quiet" }}
       />
     </section>

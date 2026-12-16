@@ -16,14 +16,14 @@
 .pr-chip.pr-open{color:var(--ok)}
 .pr-chip.pr-merged{color:var(--accent-t)}
 .pr-chip.pr-closed{color:var(--red-t)}
-.pr-note{margin:0;font-size:12.5px}
+.pr-note{margin:0;font-size:var(--text-caption)}
 .pr-sec{display:flex;flex-direction:column;gap:6px}
 .pr-sec-h{display:flex;align-items:center;gap:8px;min-height:28px}
 .pr-sec-h h4{margin:0;font-size:13px}
 .pr-sec-h .btn{margin-left:auto}
-.pr-sec p{margin:0;font-size:12.5px}
+.pr-sec p{margin:0;font-size:var(--text-caption)}
 .pr-checks,.pr-comments{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.pr-check{display:flex;align-items:center;gap:8px;padding:5px 2px;border-top:1px solid var(--sep);font-size:12.5px;min-width:0}
+.pr-check{display:flex;align-items:center;gap:8px;padding:5px 2px;border-top:1px solid var(--sep);font-size:var(--text-caption);min-width:0}
 .pr-check .ic{width:14px;height:14px;flex:none}
 .pr-check.pr-failed .ic{color:var(--red-t)}
 .pr-check.pr-passed .ic{color:var(--ok)}
@@ -31,12 +31,12 @@
 .pr-check.pr-skipped .ic{color:var(--l2)}
 .pr-check-name{font-weight:600;overflow-wrap:anywhere}
 .pr-check-state{margin-left:auto}
-.pr-comment{display:flex;flex-direction:column;gap:4px;padding:8px 2px;border-top:1px solid var(--sep);font-size:12.5px}
+.pr-comment{display:flex;flex-direction:column;gap:4px;padding:8px 2px;border-top:1px solid var(--sep);font-size:var(--text-caption)}
 .pr-comment-h{display:flex;align-items:center;gap:8px;cursor:pointer}
 .pr-comment-h .dim{overflow-wrap:anywhere}
 .pr-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;padding-left:28px;color:var(--l1)}
 .pr-comment .link{align-self:flex-start;margin-left:28px;font-size:12px}
-.pr-compose{width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;line-height:1.5;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-input);color:var(--l1);resize:vertical}
+.pr-compose{width:100%;box-sizing:border-box;font:inherit;font-size:var(--text-caption);line-height:1.5;padding:8px 10px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-input);color:var(--l1);resize:vertical}
 .pr-actions{display:flex;justify-content:flex-end;gap:8px}
 .pr-panel .dim{color:var(--l2)}
 /* Expected outputs (工单 #274). */

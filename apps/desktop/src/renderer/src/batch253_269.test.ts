@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { codingAgentIds, codingAgentTitle } from "../../../../../packages/ui/src/agents.ts";
-import { loadNotes, saveNotes, takePendingNotesForMessage, type DiffNote } from "./diffNotes.ts";
+import { followOutbox, loadNotes, markNotesSent, pendingNotesForMessage, saveNotes, type DiffNote } from "./diffNotes.ts";
 import { missingAgents } from "./missingAgents.ts";
 
 function mockStorage() {
@@ -22,7 +22,7 @@ function mockStorage() {
   }
 }
 
-test("#255 formats pending turn-bound diff notes once and marks them delivered", () => {
+test("#255 formats pending turn-bound diff notes once and marks them delivered once the message went (#291 #9)", () => {
   mockStorage();
   const note: DiffNote = {
     id: "n1",
@@ -38,17 +38,25 @@ test("#255 formats pending turn-bound diff notes once and marks them delivered",
     delivery: "pending",
   };
   saveNotes("sess-1", [note]);
-  const formatted = takePendingNotesForMessage(
+  const formatted = pendingNotesForMessage(
     "sess-1",
     (n) => `Notes (${n}):`,
     (n) => `- ${n.path}:${n.line} (T${n.turn})`,
   );
-  assert.ok(formatted.includes("src/app.ts:42 (T2)"));
-  assert.ok(formatted.includes("Use let instead"));
+  assert.ok(formatted.text.includes("src/app.ts:42 (T2)"));
+  assert.ok(formatted.text.includes("Use let instead"));
+  assert.deepEqual(formatted.ids, ["n1"]);
+  // Nothing is marked before the send went: a failed send takes them again.
+  assert.equal(loadNotes("sess-1")[0]?.delivery, "pending");
+  markNotesSent("sess-1", formatted.ids, "q1");
+  assert.equal(loadNotes("sess-1")[0]?.delivery, "sending");
+  // Riding on a message still queued, the next one does not carry them again.
+  assert.equal(pendingNotesForMessage("sess-1", (n) => `Notes (${n}):`, (n) => n.path, (id) => id === "q1").text, "");
+  saveNotes("sess-1", followOutbox(loadNotes("sess-1"), { q1: "delivered" }));
   assert.equal(loadNotes("sess-1")[0]?.delivery, "delivered");
   // Second send must not re-attach already delivered notes.
-  const second = takePendingNotesForMessage("sess-1", (n) => `Notes (${n}):`, (n) => n.path);
-  assert.equal(second, "");
+  const second = pendingNotesForMessage("sess-1", (n) => `Notes (${n}):`, (n) => n.path);
+  assert.equal(second.text, "");
 });
 
 test("#259/#269 registers all expanded coding engines in catalog and missing-agent guides", () => {

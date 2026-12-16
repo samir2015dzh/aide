@@ -14,6 +14,7 @@ import { local } from "../api";
 import { Problems } from "../health";
 import { herDataLeft } from "../herLegacy";
 import { machineUpdateView } from "../machineUpdate";
+import { looksInternal } from "../errorWords";
 import { useNow, useStore, type Store } from "../store";
 import { GoRow, SRow, Switch, type Ask } from "./common";
 
@@ -263,6 +264,7 @@ function MachineDetail({ m, ask, open }: { m: Machine; ask: (a: Ask) => void; op
  */
 function AideUpdate({ m }: { m: Machine }) {
   const { t } = useTranslation("settings");
+  const { t: tc } = useTranslation("common");
   const st = useStore();
   const [asked, setAsked] = useState<UpdateMachineResponse>();
   const [busy, setBusy] = useState(false);
@@ -307,7 +309,8 @@ function AideUpdate({ m }: { m: Machine }) {
       line = t("machines.aideWaiting", { version: v.version });
       break;
     case "failed":
-      line = t("machines.aideFailed", { error: v.error });
+      // An error line, in words for people; never the machine's raw text (工单 #291 #45, #223).
+      line = t("machines.aideFailed", { error: looksInternal(v.error) ? tc("errorUnexpected") : v.error });
       break;
     case "current":
       line = t("machines.aideCurrent");
@@ -328,11 +331,11 @@ function AideUpdate({ m }: { m: Machine }) {
           <span style={{ flex: 1 }}>
             {version ? `Aide ${version}` : "Aide"}
             <br />
-            <span className="muted">{line}</span>
+            {v.kind === "failed" ? <span className="f-err" role="alert">{line}</span> : <span className="muted">{line}</span>}
           </span>
           {canAsk && (
             <button className="btn sm" disabled={busy} onClick={() => void check()}>
-              {busy ? t("machines.aideChecking") : v.kind === "available" ? t("machines.aideUpdateTo", { version: v.version }) : t("machines.aideCheck")}
+              {busy ? t("machines.aideChecking") : v.kind === "available" ? t("machines.aideUpdateTo", { version: v.version }) : v.kind === "failed" ? t("machines.aideRetry") : t("machines.aideCheck")}
             </button>
           )}
           {v.kind === "waiting" && (

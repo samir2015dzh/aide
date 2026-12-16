@@ -31,7 +31,8 @@
       "paste": "Paste",
       "selectAll": "Select All",
       "find": "Find Task…",
-      "search": "Search"
+      "search": "Search",
+      "copy_win": "Copy"
     },
     "view": {
       "title": "View",
@@ -42,7 +43,8 @@
       "hideInspector": "Hide Sessions",
       "showSidebar": "Show Sidebar",
       "hideSidebar": "Hide Sidebar",
-      "fullScreen": "Enter Full Screen"
+      "fullScreen": "Enter Full Screen",
+      "title_win": "View"
     },
     "session": {
       "title": "Task",
@@ -50,7 +52,8 @@
       "interrupt": "Interrupt This Turn",
       "copyId": "Copy Task ID",
       "archive": "Archive",
-      "unarchive": "Unarchive"
+      "unarchive": "Unarchive",
+      "copyId_win": "Copy Task ID"
     },
     "window": {
       "title": "Window",
@@ -79,7 +82,9 @@
     "ok": "OK"
   },
   "tray": {
-    "open": "Open Aide"
+    "open": "Open Aide",
+    "tooltip_one": "Aide · {{count}} needs you",
+    "tooltip_other": "Aide · {{count}} need you"
   },
   "wakeRequest": "{{agent}} asks for a doorbell",
   "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive."

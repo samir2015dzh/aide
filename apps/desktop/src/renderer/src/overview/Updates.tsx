@@ -28,10 +28,12 @@ async function runUpdate(u: PendingUpdate): Promise<boolean> {
  * waits on the owner. The sidebar's overview item carries their count in blue.
  */
 export function Updates() {
-  const { t } = useTranslation("overview");
+  const { t, i18n } = useTranslation("overview");
   const st = useStore();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(0);
+  // How far 全部更新 is, and which didn't go, by name and machine (工单 #291 #38).
+  const [through, setThrough] = useState({ n: 0, of: 0 });
+  const [failed, setFailed] = useState<string[]>([]);
   const ups = st.status?.machineOnly ? [] : pendingUpdates(st.machines);
   if (ups.length === 0) return null;
   const plugin = t("updates.dshPlugin");
@@ -41,14 +43,18 @@ export function Updates() {
     : [...ups.map((u) => updateName(u, plugin)), ups[0].machine.machineName].join(" · ");
   const all = async () => {
     setBusy(true);
-    setFailed(0);
-    let n = 0;
+    setFailed([]);
+    const bad: string[] = [];
+    setThrough({ n: 0, of: ups.length });
     // One at a time: each is its own request to its machine.
-    for (const u of ups) if (!(await runUpdate(u))) n++;
+    for (const [i, u] of ups.entries()) {
+      if (!(await runUpdate(u))) bad.push(t("updates.on", { name: updateName(u, plugin), machine: u.machine.machineName }));
+      setThrough({ n: i + 1, of: ups.length });
+    }
     // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
     const looked = new Map(ups.filter((u) => u.kind !== "aide").map((u) => [u.machine.machineId, u.machine]));
     for (const m of looked.values()) await local.checkAgents(m.local ? { onPurpose: true } : { machineId: m.machineId, onPurpose: true }).catch(() => {});
-    setFailed(n);
+    setFailed(bad);
     setBusy(false);
   };
   return (
@@ -56,10 +62,10 @@ export function Updates() {
       <span className="ov-upd-ic"><Icon name="arrowDown" /></span>
       <div className="ov-upd-t">
         <b>{t("updates.title", { count: ups.length })}</b>
-        <span>{failed > 0 ? t("updates.failed", { count: failed }) : what}</span>
+        {failed.length > 0 ? <span role="alert">{t("updates.failed", { count: failed.length, which: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(failed) })}</span> : <span>{what}</span>}
       </div>
       <button className="ov-upd-b" disabled={busy} onClick={() => void all()}>
-        {busy ? t("updates.running") : ups.length === 1 ? t("updates.one") : t("updates.all")}
+        {busy ? (through.of > 1 ? t("updates.runningOf", { n: through.n, of: through.of }) : t("updates.running")) : ups.length === 1 ? t("updates.one") : t("updates.all")}
       </button>
     </div>
   );

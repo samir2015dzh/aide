@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { useTranslation } from "react-i18next";
 import type { AutomationEntry, AutomationZone } from "@aide/proto/local";
 import { projectTitle } from "@aide/core";
@@ -23,6 +24,9 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
   const online = st.machines.filter((m) => m.online || m.local);
   const [mid, setMid] = useState(entry?.machineId ?? online.find((m) => m.local)?.machineId ?? online[0]?.machineId ?? "");
   const machine = st.machines.find((m) => m.machineId === mid);
+  // The machine chosen stays listed when it goes offline, said offline; nothing is saved to it then (工单 #291 #12).
+  const away = !!machine && !machine.online && !machine.local;
+  const listed = away && machine ? [...online, machine] : online;
   const projects = st.projects.filter((p) => p.machineId === mid);
   const [projectChosen, setProject] = useState(was?.projectId ?? "");
   const project = projects.find((p) => p.projectId === projectChosen) ?? (was ? undefined : projects[0]);
@@ -35,13 +39,16 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
   const [minute, setMinute] = useState(String(was?.schedule?.minute ?? 0));
   const [weekday, setWeekday] = useState(was?.schedule?.weekday ?? 1);
   const [prompt, setPrompt] = useState(was?.prompt ?? "");
+  // Cancelled with the name or prompt changed, it asks first (工单 #291 #3).
+  useSheetDirty(name !== (was?.name ?? "") || prompt !== (was?.prompt ?? ""));
+  const close = useCloseSheet();
   const act = useAction();
   const z = zones.find((x) => x.machineId === mid);
 
   const [hh, mm] = time.split(":").map((x) => Number.parseInt(x, 10));
   const min = Number.parseInt(minute, 10);
   const timeOK = kind === "hourly" ? min >= 0 && min <= 59 : clockValid("time", time) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
-  const ready = !!mid && !!project && !!agent && name.trim() !== "" && prompt.trim() !== "" && timeOK;
+  const ready = !!mid && !away && !!project && !!agent && name.trim() !== "" && prompt.trim() !== "" && timeOK;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || act.busy) return;
@@ -82,20 +89,22 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
         <div className="frow">
           <span className="fl">{t("automation.machine")}</span>
           <span className="fv">
-            {online.length ? (
+            {listed.length ? (
               <Choice
                 label={t("automation.machine")}
                 value={mid}
                 onChange={(v) => (setMid(v), setProject(""), setAgent(""))}
-                options={(was ? online.filter((m) => m.machineId === mid) : online).map((m) => ({
+                options={(was ? listed.filter((m) => m.machineId === mid) : listed).map((m) => ({
                   value: m.machineId,
                   label: m.machineName,
+                  sub: !m.online && !m.local ? t("machineOffline.tag") : undefined,
                   icon: <Icon name={m.local ? "laptop" : "server"} />,
                 }))}
               />
             ) : (
               t("automation.noMachines")
             )}
+            {away && <span className="sub" role="note">{t("machineOffline.why", { machine: machine?.machineName ?? "" })}</span>}
           </span>
         </div>
         {machine && (
@@ -166,8 +175,8 @@ export function AutomationSheet({ entry, zones }: { entry?: AutomationEntry; zon
       {!was && <p className="sheet-note muted">{t("automation.offNote")}</p>}
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
-        <button type="submit" className="btn primary" disabled={act.busy || !ready}>
+        <button type="button" className="btn" onClick={close}>{t("cancel")}</button>
+        <button type="submit" className="btn primary" disabled={act.busy || !ready} title={away ? t("machineOffline.why", { machine: machine?.machineName ?? "" }) : undefined}>
           {act.busy ? t("automation.saving") : t(was ? "automation.save" : "automation.create")}
         </button>
       </div>

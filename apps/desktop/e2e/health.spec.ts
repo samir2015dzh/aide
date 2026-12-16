@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { launch, snap } from "./app";
+import { launch, snap, sys } from "./app";
 
 // The Mac running out of processes (the fixture's aided may start only
 // 80 more than the user runs): every place that shows it says so in words
@@ -42,8 +42,8 @@ test("out of processes: needs-you, the map, this Mac's page and its agents say w
     await expect(codex).toContainText("找到了，但启动不了：这台机器开不了新程序了（进程数已满）。");
     await snap(settings, "health-settings");
     // What to send us, at hand.
-    await panel.getByRole("button", { name: "拷贝诊断信息" }).click();
-    await expect(settings.getByRole("status")).toContainText("诊断信息已拷贝");
+    await panel.getByRole("button", { name: sys("拷贝诊断信息", "复制诊断信息") }).click();
+    await expect(settings.getByRole("status")).toContainText(sys("诊断信息已拷贝", "诊断信息已复制"));
     const text = await app.evaluate(({ clipboard }) => clipboard.readText());
     expect(text).toMatch(/processes {2}\d+ \/ \d+ · \d+ ended, not reaped, under /);
     expect(text).toMatch(/codex {6}cannot run \(out of processes\)/);

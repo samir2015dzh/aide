@@ -21,7 +21,7 @@ async function height(name: string, scroller: Locator) {
 /** What a bot's page must not have any more: no setting of any kind (工单 #97). */
 async function noSettings(bot: Locator) {
   for (const name of ["名字和头像", "类别", "暂停", "接入凭据", "可以用什么", "项目与管理"]) await expect(bot.getByRole("region", { name, exact: true })).toHaveCount(0);
-  for (const name of ["名字和头像", "名字和头像…", "类别", "从列表中隐藏…", "断开…", "修改可以用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
+  for (const name of ["名字和头像", "名字和头像…", "类别", "从列表中隐藏", "断开…", "修改可以用的范围", "添加项目…", "暂停", "给它起名字、换头像"]) await expect(bot.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(bot.getByRole("switch")).toHaveCount(0);
 }
 
@@ -52,7 +52,7 @@ test("a coding agent's page has no settings; its settings page has each once, an
   // Its settings: each there once.
   const settings = await openSettings(page, bot, "DSH");
   // Its projects once, in one block with adding and its scope (工单 #193): no 项目 row above, no heading over a heading.
-  for (const name of ["连接", "可以用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏…"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
+  for (const name of ["连接", "可以用什么", "类别", "名字和头像", "项目", "暂停", "从列表中隐藏"]) await expect(settings.getByRole("region", { name, exact: true })).toHaveCount(1);
   await expect(settings.getByRole("region", { name: "项目与管理", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("region", { name: "可以用什么" })).not.toContainText("项目");
   await expect(settings.getByText("名字和头像", { exact: true })).toHaveCount(1);
@@ -103,12 +103,11 @@ test("a coding agent's page has no settings; its settings page has each once, an
   await again.getByRole("button", { name: "恢复", exact: true }).click();
   await expect(again.locator(".bot-pill")).not.toHaveText("已暂停", { timeout: 30_000 });
 
-  // Hidden from the list there (named so everywhere, 工单 #193): asked first, then gone from the roster, and the window
-  // back on the overview.
-  await again.getByRole("button", { name: "从列表中隐藏…" }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet).toContainText("把 深思 从列表中隐藏？");
-  await sheet.getByRole("button", { name: "隐藏", exact: true }).click();
+  // Hidden from the list there (named so everywhere, 工单 #193): at once, said with an undo as on the machine's agent
+  // page (工单 #291 #46), then gone from the roster, and the window back on the overview.
+  await again.getByRole("button", { name: "从列表中隐藏", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("已把 深思 从列表中隐藏");
+  await expect(page.locator(".toast").getByRole("button", { name: "撤销" })).toBeVisible();
   await expect(mac.getByRole("button", { name: /^深思/ })).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "概览", level: 1 })).toBeVisible();
 });

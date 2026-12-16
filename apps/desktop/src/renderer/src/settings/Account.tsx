@@ -7,6 +7,8 @@ import { local } from "../api";
 import { herDataLeft } from "../herLegacy";
 import { Icon } from "../icons";
 import { errorText, useStore } from "../store";
+import { focusNextEmpty, PasswordInput } from "../components";
+import { againDiffers } from "../passwords";
 import { copy, More, SRow, type Ask } from "./common";
 
 /**
@@ -213,11 +215,17 @@ function AccountLogin() {
   const [form, setForm] = useState<LoginForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const load = () => local.getLogin({}).then((r) => setInfo({ account: r.account, server: r.server, convert: r.convert, off: r.off }), () => {});
+  // Not read yet, or not readable: the block says so, with a retry, instead of not being there (工单 #291 #18).
+  const [readErr, setReadErr] = useState("");
+  const load = () =>
+    local.getLogin({}).then(
+      (r) => (setReadErr(""), setInfo({ account: r.account, server: r.server, convert: r.convert, off: r.off })),
+      (e) => setReadErr(errorText(e)),
+    );
   useEffect(() => {
     load();
   }, []);
-  if (!info) return null;
+  if (!info) return <Reading title={t("account.login.title")} error={readErr} retry={() => (setReadErr(""), void load())} />;
   const open = (kind: LoginForm["kind"]) => (setError(""), setForm({ kind, current: "", account: info.account, password: "", again: "" }));
   const save = async () => {
     if (!form) return;
@@ -248,6 +256,8 @@ function AccountLogin() {
     setBusy(false);
   };
   const fields: (keyof Omit<LoginForm, "kind">)[] = form?.kind === "change" ? ["current", "account", "password", "again"] : ["current"];
+  // Said as typed, red and read out, not only on Save in the warning's orange (工单 #291 #41).
+  const said = error || (form?.kind === "change" && againDiffers(form.password, form.again) ? t("account.login.mismatch") : "");
   return (
     <div>
       <div className="fhead">{t("account.login.title")}</div>
@@ -274,28 +284,52 @@ function AccountLogin() {
           </SRow>
         )}
         {form && (
-          <form className="pw-form" onSubmit={(e) => (e.preventDefault(), !busy && save())}>
+          <form
+            className="pw-form"
+            // Return before it's complete goes on to the next field still needed (工单 #291 #41).
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy) return;
+              const moved = focusNextEmpty(e.currentTarget, (i) => i.id === "pw-password" || (i.id === "pw-again" && !form.password));
+              if (!moved) void save();
+            }}
+            // Escape leaves the form, as its Cancel does, and not the Settings window (工单 #291 #2).
+            onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), setForm(null))}
+          >
             {fields.map((k) => (
               <div className="frow" key={k}>
                 <label className="fl" htmlFor={`pw-${k}`}>
                   {t(`account.login.field.${k}`)}
                 </label>
                 <span className="fv">
-                  <input
-                    id={`pw-${k}`}
-                    className="field"
-                    type={k === "account" ? "text" : "password"}
-                    autoComplete={k === "account" ? "username" : k === "current" ? "current-password" : "new-password"}
-                    value={form[k]}
-                    autoFocus={k === "current"}
-                    disabled={busy}
-                    onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
-                  />
+                  {k === "account" ? (
+                    <input
+                      id={`pw-${k}`}
+                      className="field"
+                      type="text"
+                      autoComplete="username"
+                      value={form[k]}
+                      disabled={busy}
+                      onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
+                    />
+                  ) : (
+                    <PasswordInput
+                      id={`pw-${k}`}
+                      className="field"
+                      autoComplete={k === "current" ? "current-password" : "new-password"}
+                      value={form[k]}
+                      autoFocus={k === "current"}
+                      disabled={busy}
+                      aria-invalid={k === "again" && said === t("account.login.mismatch") ? true : undefined}
+                      aria-describedby={k === "again" ? "pw-said" : undefined}
+                      onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
+                    />
+                  )}
                 </span>
               </div>
             ))}
             <div className="frow">
-              <span className="fdesc">{error ? <span className="warn">{error}</span> : t(`account.login.${form.kind}Note`)}</span>
+              <span className="fdesc" id="pw-said">{said ? <span className="f-err" role="alert">{said}</span> : t(`account.login.${form.kind}Note`)}</span>
               <span className="fv">
                 <button type="button" className="btn sm" disabled={busy} onClick={() => setForm(null)}>
                   {t("cancel")}
@@ -309,6 +343,28 @@ function AccountLogin() {
         )}
       </div>
       <p className="set-note">{t("account.login.cost")}</p>
+    </div>
+  );
+}
+
+/** A block of the page not read yet: its head, then reading, or why it failed with a retry (工单 #291 #18). */
+function Reading({ title, error, retry }: { title: string; error: string; retry: () => void }) {
+  const { t } = useTranslation("settings");
+  return (
+    <div>
+      <div className="fhead">{title}</div>
+      <div className="fgroup">
+        {error ? (
+          <div className="frow" role="alert">
+            <span className="warn">{t("load.failed", { why: error })}</span>
+            <button type="button" className="btn sm" onClick={retry}>
+              {t("load.retry")}
+            </button>
+          </div>
+        ) : (
+          <div className="frow muted">{t("load.reading")}</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -342,10 +398,15 @@ function LocalCLIRow() {
   const [cli, setCli] = useState<LocalCLI>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Failed, it says so with a retry (工单 #291 #18); while reading, and with no aide CLI on this computer, nothing (most
+  // computers have none: a block that came and went would jump the page).
+  const [readErr, setReadErr] = useState("");
+  const read = () => local.getLocalCLI({}).then((c) => (setReadErr(""), setCli(c)), (e) => setReadErr(errorText(e)));
   useEffect(() => {
-    local.getLocalCLI({}).then(setCli, () => {});
+    void read();
   }, []);
-  if (!cli || !cli.found) return null;
+  if (!cli) return readErr ? <Reading title={t("account.cli.title")} error={readErr} retry={() => (setReadErr(""), void read())} /> : null;
+  if (!cli.found) return null;
   const act = async (out: boolean) => {
     setBusy(true);
     setError("");

@@ -17,7 +17,7 @@ import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { keys } from "./platform";
 import { errorText, useNow, useStore, type Store } from "./store";
-import { ConnectLink, StateText, useStateView } from "./components";
+import { ConnectLink, menuKeys, StateText, useStateView } from "./components";
 import { SidebarRoster } from "./bots/Bots";
 
 export function grantLabel(st: Store, s: Session): string {
@@ -335,20 +335,7 @@ export function AccountMenu() {
     else st.set({ sheet: { kind: id } });
   };
   // The keyboard, as in a native menu: arrows move, Esc closes back to the avatar.
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      foot.current?.focus();
-    }
-  };
+  const onKeyDown = (e: ReactKeyboardEvent) => void menuKeys(e, menu.current, () => setOpen(false), foot.current); // 工单 #291 #47
   return (
     <div className="acct" ref={ref}>
       {open && (
@@ -398,6 +385,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
   const archived = s.status === SessionStatus.ARCHIVED;
   // Where the ⋯ menu opens (under its button), while it is open.
   const [menu, setMenu] = useState<{ x: number; y: number; key: boolean } | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
   return (
     <div
       className={`srow has-act ${sel ? "sel" : ""} ${menu ? "menu-open" : ""} ${archived ? "arch" : ""} ${s.status === SessionStatus.WAITING_INPUT ? "needy" : ""}`}
@@ -417,6 +405,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
           {renaming ? <RenameField s={s} store={store} /> : <span className="stitle" title={displayTitle(s)}>{displayTitle(s)}</span>}
           <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /><UnfinishedChip s={s} /></span>
           <button
+            ref={more}
             className="rowact"
             title={t("sessionMenu.more")}
             aria-label={t("sessionMenu.more")}
@@ -430,7 +419,7 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
           >
             <Icon name="more" className="sm" />
           </button>
-          {menu && <RowMenu s={s} at={menu} store={store} onClose={() => setMenu(null)} />}
+          {menu && <RowMenu s={s} at={menu} store={store} back={more.current} onClose={() => setMenu(null)} />}
         </div>
         {meta && (
           <div className="sl2">
@@ -480,7 +469,7 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
  * separator. Drawn like the view menu, right-aligned under its button;
  * clicks stay in the menu, not the row.
  */
-function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: number; key: boolean }; store: RefObject<Store>; onClose: () => void }) {
+function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number; y: number; key: boolean }; store: RefObject<Store>; onClose: () => void; back: HTMLElement | null }) {
   const { t } = useTranslation("common");
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: -9999, top: at.y });
@@ -490,7 +479,7 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
     // Continue On (工单 #250): the machines, in a menu beside this one.
     ...(continuable(store.current, s) ? [{ id: "continue", label: t("continueOn.menuItem"), sub: true, run: (el: HTMLElement) => {
       const r = el.closest(".vmenu")!.getBoundingClientRect();
-      pickMachine(s, { x: r.right + 2, y: el.getBoundingClientRect().top - 6, key: at.key });
+      pickMachine(s, { x: r.right + 2, y: el.getBoundingClientRect().top - 6, key: at.key, back: back ?? undefined });
     } }] : []),
     archived
       ? { id: "unarchive", label: t("sessionMenu.unarchive"), run: () => unarchive(store.current, s) }
@@ -516,18 +505,11 @@ function RowMenu({ s, at, store, onClose }: { s: Session; at: { x: number; y: nu
   }, [onClose]);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "ArrowRight" && (document.activeElement as HTMLElement)?.getAttribute("aria-haspopup")) {
+    // The app's menu keys, Esc back on ⋯ (工单 #291 #47); → opens the machines.
+    if (menuKeys(e, ref.current, onClose, back)) return;
+    if (e.key === "ArrowRight" && (document.activeElement as HTMLElement)?.getAttribute("aria-haspopup")) {
       e.preventDefault();
       (document.activeElement as HTMLElement).click();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      onClose();
     }
   };
   return (
@@ -731,39 +713,22 @@ export function ListViewMenu() {
     ],
     show: [{ label: t("listView.metadata"), on: v.metadata, role: "menuitemcheckbox", patch: { metadata: !v.metadata } }],
   };
-  const move = (e: ReactKeyboardEvent, box: HTMLElement | null) => {
-    const all = [...(box?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (go === undefined) return false;
-    e.preventDefault();
-    all[go]?.focus();
-    return true;
-  };
+  // The app's menu keys (工单 #291 #47); → opens a pane, ← and Esc in one go back to its row.
   const onMenuKey = (e: ReactKeyboardEvent) => {
-    if (move(e, menu.current)) return setPane(null);
     const id = (document.activeElement as HTMLElement | null)?.dataset.pane as ViewPane | undefined;
     if (id && (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       setPane({ id, key: true });
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      e.stopPropagation();
-      close(true);
-    }
+    } else if (menuKeys(e, menu.current, () => close(false), btn.current) && e.key !== "Escape" && e.key !== "Tab") setPane(null);
   };
   const onSubKey = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    if (move(e, sub.current)) return;
     if (e.key === "ArrowLeft" || e.key === "Escape") {
       e.preventDefault();
       const id = pane?.id;
       setPane(null);
       menu.current?.querySelector<HTMLElement>(`[data-pane=${id}]`)?.focus();
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      close(true);
-    }
+    } else menuKeys(e, sub.current, () => close(false), btn.current);
   };
   return (
     <>

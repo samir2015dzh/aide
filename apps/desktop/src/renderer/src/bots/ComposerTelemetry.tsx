@@ -6,6 +6,7 @@ import { codingAgentTitle, formatContextWindow, isActive } from "@aide/core";
 import { local } from "../api";
 import { computeTelemetry, formatCompactTokens, formatCountdown, formatTokPerSec, formatUsageClock, type StreamRateState } from "../composerTelemetry";
 import { Icon } from "../icons";
+import { cacheUnavailable, dropCause } from "../plainWords";
 import { errorText, useNow, useStore } from "../store";
 
 export function ComposerTelemetry({
@@ -271,11 +272,12 @@ export function CacheStatusSlot({ s, cs }: { s: Session; cs: SessionCacheStatus 
         <span
           className="ctel-pill warn"
           title={t("composer.telemetry.cacheDropTip", {
-            cause: cs.lastDropCause,
+            // 原因说成话，不露代码（工单 #291 #65）
+            cause: t(`composer.telemetry.dropCause.${dropCause(cs.lastDropCause)}`),
             tokens: Number(cs.lastDropWastedTokens).toLocaleString(),
           })}
         >
-          {t("composer.telemetry.cacheDrop", { cause: cs.lastDropCause })}
+          {t("composer.telemetry.cacheDrop", { cause: t(`composer.telemetry.dropCause.${dropCause(cs.lastDropCause)}`) })}
         </span>
       )}
       {s.status !== SessionStatus.ARCHIVED && cs.unavailableReason === "" && (
@@ -321,16 +323,14 @@ function LiveCacheLabel({ expiresMs }: { expiresMs: number }) {
 function StaticCacheLabel({ cs }: { cs: SessionCacheStatus }) {
   const { t } = useTranslation("common");
   if (cs.unavailableReason !== "") {
-    if (cs.unavailableReason === "no token usage or request timestamp recorded yet") {
-      return (
-        <span className="ctel-cache-lbl muted" title={cs.unavailableReason}>
-          {t("composer.telemetry.cacheUnknown")}
-        </span>
-      );
+    // 机器给的是英文原因：认得的说成话，不认得的一句「读不到」（工单 #291 #65）
+    const why = cacheUnavailable(cs.unavailableReason);
+    if (why === "notYet") {
+      return <span className="ctel-cache-lbl muted">{t("composer.telemetry.cacheUnknown")}</span>;
     }
     return (
-      <span className="ctel-cache-lbl muted" title={cs.unavailableReason}>
-        {t("composer.telemetry.cacheUnavailable", { reason: compactReason(cs.unavailableReason) })}
+      <span className="ctel-cache-lbl muted">
+        {t("composer.telemetry.cacheUnavailable", { reason: t(`composer.telemetry.cacheWhy.${why}`) })}
       </span>
     );
   }

@@ -16,13 +16,15 @@ test("Antigravity shows scoped model observations, unknown defaults and expiry",
     await agents.getByRole("listitem", { name: "Antigravity" }).getByRole("button", { name: /^Antigravity/ }).click();
     const observations = panel.getByRole("region", { name: "已找到的模型" });
     await expect(observations).toContainText("未知，等待一次正常任务返回模型选项");
-    await expect(observations).toContainText("来源：acp_initialize");
-    await expect(observations).toContainText("来源：acp_update");
+    await expect(observations).toContainText("来源：启动时");
+    await expect(observations).toContainText("来源：任务中途更新");
     await expect(observations.getByText("small", { exact: true })).toBeVisible();
     await expect(observations.getByText("large", { exact: true })).toBeVisible();
     await expect(observations).toContainText("初始模型：small");
     await expect(observations).toContainText("当前模型：large");
-    await expect(observations).toContainText(`demo/${fixture.sessions.observed}`);
+    // The scope in words: its project, never "project/session" (工单 #291 #65).
+    await expect(observations).toContainText("demo 里的");
+    await expect(observations).not.toContainText(`demo/${fixture.sessions.observed}`);
     // Scoped observations must not become the machine-wide defaults editor.
     await expect(panel.getByRole("group", { name: "模型", exact: true })).toHaveCount(0);
     await snap(settings, "antigravity-model-observations");

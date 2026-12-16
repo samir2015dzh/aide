@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QueryWorkResponse } from "@aide/proto/local";
 import {
@@ -21,45 +21,85 @@ export function dayText(d: Date): string {
   return i18n.t("overview:day", { date, weekday });
 }
 
-/** A year of work by day and agent (QueryWork, answered from what aided holds), asked again when its counts move; null until the first answer. */
-export function useUsage(now: Date): QueryWorkResponse | null {
+/**
+ * The usage as read: res null until the first answer; failed when it could not be read and nothing was before (a later
+ * failure keeps the last answer), with retry (工单 #291 #18: never shown as 0 while reading or after failing).
+ */
+export type UsageRead = { res: QueryWorkResponse | null; failed: boolean; retry: () => void };
+
+/** A year of work by day and agent (QueryWork, answered from what aided holds), asked again when its counts move. */
+export function useUsage(now: Date): UsageRead {
   const st = useStore();
   const [res, setRes] = useState<QueryWorkResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [again, setAgain] = useState(0);
   const today = dayKey(now);
   useEffect(() => {
     let stop = false;
+    setFailed(false);
     local
       .queryWork(usageRequest(now))
       .then((r) => !stop && setRes(r))
-      .catch(() => {}); // kept as it was
+      .catch(() => !stop && setFailed(true)); // the last answer, if any, kept as it was
     return () => {
       stop = true;
     };
     // Asked again each day, and as the counts move.
-  }, [today, st.workVersion]);
-  return res;
+  }, [today, st.workVersion, again]);
+  return useMemo(() => ({ res, failed, retry: () => setAgain((n) => n + 1) }), [res, failed]);
 }
+
+/**
+ * The year's days, a cell each (about 371): drawn again only when the days or what they say change, not with the
+ * store or the clock (工单 #291 #32).
+ */
+const HeatCells = memo(function HeatCells({ cells, today, label, hover, leave }: {
+  cells: (UsageCell | null)[];
+  today: number;
+  label: string;
+  hover: (c: UsageCell, el: HTMLElement) => void;
+  leave: () => void;
+}) {
+  return (
+    <div className="u-cells" role="img" aria-label={label} onMouseLeave={leave}>
+      {cells.map((c, i) =>
+        c ? (
+          <div key={i} className={`l${c.level} ${i === today ? "today" : ""}`} onMouseEnter={(e) => hover(c, e.currentTarget)} />
+        ) : (
+          <div key={i} className="none" />
+        ),
+      )}
+    </div>
+  );
+});
 
 /** How the year's tokens were last split (工单 #142): kept while the app runs, as the overview comes and goes; by agent to start with, as upstream's. */
 let lastGroup: UsageGroup = usageGroups[0];
 
 /** "Usage": a year of tokens by day, as GitHub's contributions, and the year's tokens by coding agent or by machine. */
-export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWorkResponse | null }) {
+export const Usage = memo(function Usage({ now, res: read }: { now: Date; res: UsageRead }) {
   const { t } = useTranslation("overview");
-  const y = useMemo(() => usageYear(res, now), [res, now]);
+  const { res, failed, retry } = read;
+  // Not read yet (or not readable): its numbers are a dash, never 0 (工单 #291 #18).
+  const num = (text: string) => (res ? text : "—");
+  // Its days change with the day, not with each tick of the clock (工单 #291 #32).
+  const today = dayKey(now);
+  const y = useMemo(() => usageYear(res, now), [res, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // The same answer split one way or the other: the parts add up to the year's total and a day's to the day's.
   const [group, setGroup] = useState<UsageGroup>(lastGroup);
-  const parts = useMemo(() => usageParts(res, now, group), [res, now, group]);
+  const parts = useMemo(() => usageParts(res, now, group), [res, today, group]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ c: UsageCell; rawX: number; x: number; y: number } | null>(null);
-  const hover = (c: UsageCell, el: HTMLElement) => {
+  // The same from render to render, so the heat map's cells are not drawn again (HeatCells).
+  const hover = useCallback((c: UsageCell, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const b = card.current?.getBoundingClientRect();
     if (!b) return;
     const rawX = r.left - b.left + r.width / 2;
     setTip({ c, rawX, x: Math.min(Math.max(rawX, 70), Math.max(70, b.width - 70)), y: r.top - b.top });
-  };
+  }, []);
+  const leave = useCallback(() => setTip(null), []);
   useLayoutEffect(() => {
     if (!tip || !tipRef.current || !card.current) return;
     const half = tipRef.current.offsetWidth / 2 + 10;
@@ -135,13 +175,13 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
         <div className="u-top">
           <div className="u-big">
             <small>{t("usage.year")}</small>
-            <b>{tokensText(y.total)}</b>
+            <b>{num(tokensText(y.total))}</b>
           </div>
-          {y.delta !== null && <span className="u-delta">{y.delta >= 0 ? "↑" : "↓"} {Math.abs(y.delta)}%<span>{t("usage.last30")}</span></span>}
+          {res && y.delta !== null && <span className="u-delta">{y.delta >= 0 ? "↑" : "↓"} {Math.abs(y.delta)}%<span>{t("usage.last30")}</span></span>}
           <div className="u-kpis">
-            <div className="u-kpi"><small>{t("usage.today")}</small><b>{tokensText(y.today)}</b></div>
-            <div className="u-kpi"><small>{t("usage.activeDays")}</small><b>{t("usage.days", { count: y.active })}</b></div>
-            <div className="u-kpi"><small>{t("usage.streak")}</small><b>{t("usage.days", { count: y.streak })}</b></div>
+            <div className="u-kpi"><small>{t("usage.today")}</small><b>{num(tokensText(y.today))}</b></div>
+            <div className="u-kpi"><small>{t("usage.activeDays")}</small><b>{num(t("usage.days", { count: y.active }))}</b></div>
+            <div className="u-kpi"><small>{t("usage.streak")}</small><b>{num(t("usage.days", { count: y.streak }))}</b></div>
           </div>
         </div>
         <div className="u-heat">
@@ -152,15 +192,13 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
             <div className="u-wd" aria-hidden="true">
               <span /><span>{weekday(1)}</span><span /><span>{weekday(3)}</span><span /><span>{weekday(5)}</span><span />
             </div>
-            <div className="u-cells" role="img" aria-label={t("usage.cells", { tokens: tokensText(y.total), active: y.active })} onMouseLeave={() => setTip(null)}>
-              {y.cells.map((c, i) =>
-                c ? (
-                  <div key={i} className={`l${c.level} ${i === todayCell ? "today" : ""}`} onMouseEnter={(e) => hover(c, e.currentTarget)} />
-                ) : (
-                  <div key={i} className="none" />
-                ),
-              )}
-            </div>
+            <HeatCells
+              cells={y.cells}
+              today={todayCell}
+              label={res ? t("usage.cells", { tokens: tokensText(y.total), active: y.active }) : failed ? t("usage.failed") : t("usage.loading")}
+              hover={hover}
+              leave={leave}
+            />
           </div>
         </div>
         <div className="u-foot">
@@ -183,7 +221,20 @@ export const Usage = memo(function Usage({ now, res }: { now: Date; res: QueryWo
               ))}
             </div>
           ) : (
-            <span className="u-empty">{res ? t("usage.empty") : ""}</span>
+            <span className="u-empty" role={failed && !res ? "alert" : undefined}>
+              {res ? (
+                t("usage.empty")
+              ) : failed ? (
+                <>
+                  {t("usage.failed")}{" "}
+                  <button type="button" className="link sm" onClick={retry}>
+                    {t("usage.retry")}
+                  </button>
+                </>
+              ) : (
+                t("usage.loading")
+              )}
+            </span>
           )}
           <div className="u-scale" aria-hidden="true">{t("usage.less")}{[0, 1, 2, 3, 4].map((l) => <div key={l} className={`l${l}`} />)}{t("usage.more")}</div>
         </div>

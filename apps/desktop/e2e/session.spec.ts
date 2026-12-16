@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cli, fixture, launch, onWindows, snap, thisComputer, sessionList, navTo, openFromSearch } from "./app";
+import { cli, fixture, launch, onWindows, snap, thisComputer, sessionList, navTo, openFromSearch, sys } from "./app";
 
 // The session page: the conversation, the changes, the info panel, and the
 // control area where the owner answers the agent or stops it.
@@ -101,7 +101,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
   await expect(reply).toHaveCSS("margin-bottom", "21px");
   // Copy shows under a message on hover: under the bubble's right edge, under the reply's text on the left.
   for (const [msg, edge] of [[log.locator(".um").first(), "right"], [reply, "left"]] as const) {
-    const copy = msg.getByRole("button", { name: "拷贝", exact: true });
+    const copy = msg.getByRole("button", { name: sys("拷贝", "复制"), exact: true });
     await page.mouse.move(0, 0);
     await expect(copy.locator("..")).toHaveCSS("opacity", "0");
     // Hover again if it goes, as it has on a busy Windows runner.
@@ -119,7 +119,7 @@ test("a finished session shows both turns, what the agent did, and that it is do
     await msg.hover();
     await expect(msg.locator(".msg-act")).toHaveText(/^(刚刚|\d+ 分钟前)$/);
   }
-  const copyBox = (await reply.getByRole("button", { name: "拷贝", exact: true }).boundingBox())!;
+  const copyBox = (await reply.getByRole("button", { name: sys("拷贝", "复制"), exact: true }).boundingBox())!;
   expect((await reply.locator(".msg-time").boundingBox())!.x).toBeGreaterThan(copyBox.x);
   await app.close();
 });
@@ -179,7 +179,7 @@ test("the session's review opens from under its card, as Markdown, with the sugg
   await expect(dialog.getByRole("table").first()).toContainText("Turns");
   await expect(dialog.getByRole("heading", { name: "Suggested prompt" })).toBeVisible();
   await expect(dialog).toContainText("say 先写文件");
-  await dialog.getByRole("button", { name: "拷贝改进版派单提示" }).click();
+  await dialog.getByRole("button", { name: sys("拷贝改进版派单提示", "复制改进版派单提示") }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^say 先写文件/);
   await dialog.getByRole("button", { name: "关闭" }).click();
   await expect(dialog).toHaveCount(0);
@@ -242,7 +242,7 @@ test("the session's settings are in a menu with what a glance needs; its list is
   // The project and the branch open a menu of what to do with them; this Mac's project can open its folder too.
   await card.getByRole("button", { name: "demo" }).click();
   const menu = page.getByRole("menu", { name: "项目" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["拷贝项目路径", onWindows ? "在文件资源管理器中打开" : "在访达中打开", "在终端中打开"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([sys("拷贝项目路径", "复制项目路径"), onWindows ? "在文件资源管理器中打开" : "在访达中打开", "在终端中打开"]);
   // Right under the project, from its left edge, inside the window.
   await menu.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished))); // it rises into place
   const anchor =(await card.getByRole("button", { name: "demo" }).boundingBox())!;
@@ -251,17 +251,17 @@ test("the session's settings are in a menu with what a glance needs; its list is
   expect(box.y - (anchor.y + anchor.height)).toBeGreaterThanOrEqual(0);
   expect(box.y - (anchor.y + anchor.height)).toBeLessThan(8);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? (await page.evaluate(() => innerWidth)));
-  await menu.getByRole("menuitem", { name: "拷贝项目路径" }).click();
+  await menu.getByRole("menuitem", { name: sys("拷贝项目路径", "复制项目路径") }).click();
   await expect(menu).toHaveCount(0);
-  await expect(page.getByRole("status")).toContainText("已拷贝");
+  await expect(page.getByRole("status")).toContainText(sys("已拷贝", "已复制"));
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(await card.getByRole("button", { name: "demo" }).getAttribute("title"));
   await card.getByRole("button", { name: branch }).click();
   const branchMenu = page.getByRole("menu", { name: "分支" });
-  await expect(branchMenu.getByRole("menuitem")).toHaveText(["拷贝分支名称", "推送分支"]);
+  await expect(branchMenu.getByRole("menuitem")).toHaveText([sys("拷贝分支名称", "复制分支名称"), "推送分支"]);
   await page.keyboard.press("Escape");
   await expect(branchMenu).toHaveCount(0);
   await card.getByRole("button", { name: branch }).click();
-  await page.getByRole("menuitem", { name: "拷贝分支名称" }).click();
+  await page.getByRole("menuitem", { name: sys("拷贝分支名称", "复制分支名称") }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(branch);
   // The machine's settings are a click away, on its own page.
   const [machineSettings] = await Promise.all([app.waitForEvent("window"), card.getByRole("button", { name: "机器设置" }).click()]);
@@ -332,7 +332,7 @@ test("a session in a GitHub repository says which one and from which branch; its
   expect(pushed()).toBe(false);
   await card.getByRole("button", { name: branch }).click();
   const menu = page.getByRole("menu", { name: "分支" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["拷贝分支名称", "推送分支", "推送并打开拉取请求"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([sys("拷贝分支名称", "复制分支名称"), "推送分支", "推送并打开拉取请求"]);
   await menu.getByRole("menuitem", { name: "推送分支" }).click();
   await expect(page.getByRole("status")).toContainText(`已推送 ${branch}`);
   expect(pushed()).toBe(true);
@@ -423,7 +423,7 @@ test("a session worked on in place shows the branch its folder is on, or that it
   await settings(page);
   await expect(card.getByRole("listitem").nth(2)).toHaveText("work-mac");
   await card.getByRole("button", { name: "billing" }).click();
-  await expect(page.getByRole("menu", { name: "项目" }).getByRole("menuitem")).toHaveText(["拷贝项目路径"]);
+  await expect(page.getByRole("menu", { name: "项目" }).getByRole("menuitem")).toHaveText([sys("拷贝项目路径", "复制项目路径")]);
   await app.close();
 });
 
@@ -566,7 +566,7 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
   await expect(go).toHaveText('func main() { fmt.Println("hi") }');
   const bar = md.locator(".cblock").first().locator(".cb-h");
   await expect(bar.locator(".cb-lang")).toHaveText("go");
-  await bar.getByRole("button", { name: "拷贝" }).click();
+  await bar.getByRole("button", { name: sys("拷贝", "复制") }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('func main() { fmt.Println("hi") }');
   await expect(go.locator(".hl")).toBeVisible();
   expect(await go.locator(".hl span span").evaluateAll((els) => new Set(els.map((el) => getComputedStyle(el).color)).size)).toBeGreaterThan(2);
@@ -586,8 +586,8 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
   await expect(md.locator("img")).toHaveCount(0);
   await expect(md).toContainText("图");
   await expect(md).toContainText("<b>原样</b>");
-  // The agent's words are 14 on 1.625 (工单 #109 / #107 Fluent), in the system's face, the
-  // bundled Google Sans Flex only where neither is; code in the system's monospace (SF Mono), else Google Sans Code.
+  // The agent's words are 14 on 1.625 (工单 #109 / #107 Fluent), in the system's face; code in the system's monospace
+  // (SF Mono). No face is bundled (工单 #291 #33: Google Sans Flex/Code were never in a font stack).
   expect(await md.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14px", "22.75px"]);
   expect(await md.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Segoe UI Variable".*"Segoe UI"/);
   expect(await md.locator("pre code").first().evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Cascadia Mono".*"SF Mono"/);
@@ -664,7 +664,7 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   await expect.poll(() => tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await table.locator("table").hover();
   await expect.poll(() => tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-  await tools.getByRole("button", { name: "拷贝表格" }).click();
+  await tools.getByRole("button", { name: sys("拷贝表格", "复制表格") }).click();
   // Windows' clipboard ends its lines with CRLF.
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()).then((text) => text.replace(/\r\n/g, "\n"))).toBe("指标\t本期\t上期\n收入\t123.45\t98.76");
   await tools.getByRole("button", { name: "展开" }).click();

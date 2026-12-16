@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Picker } from "./Picker";
 import { useTranslation } from "react-i18next";
 import { SessionStatus, type Session } from "@aide/proto/session";
@@ -10,8 +10,24 @@ import { addActions, openAdd } from "./overview/actions";
 import { keys } from "./platform";
 import { grantLabel, machineName, senderLine } from "./Sidebar";
 import { useStore, type Store } from "./store";
+import { BotFace, useRoster } from "./bots/Bots";
+import { useRooms } from "./bots/Rooms";
+import { allBots } from "@aide/core";
+import { pickNamed } from "./searchPick";
 
 type Action = { label: string; shortcut: string; run: (st: Store) => void };
+
+/** A bot, a room or a page the palette found by its name (工单 #291 #49). */
+type Named = { key: string; label: string; sub?: string; mark: ReactNode; run: (st: Store) => void };
+
+/** The pages the app has, as the sidebar and the account menu open them. */
+const pages = (): Named[] => [
+  { key: "p:overview", label: i18n.t("common:sidebar.overview"), mark: <Icon name="grid" className="sm" />, run: (st) => st.set({ selection: { kind: "overview" } }) },
+  { key: "p:sessions", label: i18n.t("common:accountMenu.sessions"), mark: <Icon name="checklist" className="sm" />, run: (st) => st.set({ selection: { kind: "sessions" } }) },
+  { key: "p:held", label: i18n.t("common:accountMenu.held"), mark: <Icon name="bell" className="sm" />, run: (st) => st.set({ selection: { kind: "held" } }) },
+  { key: "p:botcomms", label: i18n.t("common:botComms.title"), mark: <Icon name="persons" className="sm" />, run: (st) => st.set({ selection: { kind: "botcomms" } }) },
+  { key: "p:devices", label: i18n.t("common:accountMenu.devices"), mark: <Icon name="devices" className="sm" />, run: () => window.aide?.openSettings("machines") },
+];
 
 const actions = (): Action[] => [
   ...addActions.map((a) => ({ label: a.label, shortcut: a.shortcut, run: (st: Store) => openAdd(st, a.id) })),
@@ -19,7 +35,7 @@ const actions = (): Action[] => [
 ];
 
 // The ⌘K search palette: find a session by its title, project, grant,
-// coding agent or machine, narrowed by its filters; or run an action.
+// coding agent or machine, narrowed by its filters; a bot, a room or a page by its name; or run an action.
 export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
   const st = useStore();
   const { t } = useTranslation("common");
@@ -33,7 +49,19 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
   const sessions = found.slice(0, 100);
   const q = query.trim().toLowerCase();
   const acts = actions().filter((a) => q === "" || a.label.toLowerCase().includes(q));
-  const count = sessions.length + acts.length;
+  // Bots, rooms and pages by their names, once something is typed (工单 #291 #49).
+  const bots = pickNamed(allBots(useRoster()), query, (b) => [b.name, b.shortName, codingAgentTitle(b.agent), ...b.personas.map((p) => p.name)]);
+  const rooms = pickNamed(useRooms(), query, (r) => [r.name]);
+  const named: { group: string; items: Named[] }[] = [
+    { group: t("search.bots"), items: bots.map((b) => ({ key: `b:${b.key}`, label: b.name, sub: b.state.word, mark: <BotFace b={b} size={18} still />, run: (st: Store) => st.set({ selection: { kind: "bot", key: b.key } }) })) },
+    { group: t("search.rooms"), items: rooms.map((r) => ({ key: `r:${r.hostMachineId}/${r.roomId}`, label: r.name, mark: <Icon name="bubble" className="sm" />, run: (st: Store) => st.set({ selection: { kind: "room", machineId: r.hostMachineId, roomId: r.roomId } }) })) },
+    { group: t("search.pages"), items: pickNamed(pages(), query, (p) => [p.label]) },
+  ];
+  const others = named.flatMap((g) => g.items);
+  const count = sessions.length + others.length + acts.length;
+  // The result chosen, read out as it changes while the field keeps the keyboard (工单 #291 #49).
+  const ids = useId();
+  const optionId = (i: number) => `${ids}-o${i}`;
 
   const close = () => st.set({ searching: false, searchFor: {} });
   const open = (i: number) => {
@@ -45,7 +73,13 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
       st.select(s.sessionId);
       return;
     }
-    const a = acts[i - sessions.length];
+    const o = others[i - sessions.length];
+    if (o) {
+      close();
+      o.run(st);
+      return;
+    }
+    const a = acts[i - sessions.length - others.length];
     if (a) {
       close();
       a.run(st);
@@ -95,6 +129,8 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
             autoFocus
             placeholder={t("search.placeholder")}
             aria-label={t("search.title")}
+            aria-controls={`${ids}-list`}
+            aria-activedescendant={count > 0 ? optionId(Math.min(index, count - 1)) : undefined}
             autoComplete="off"
             value={query}
             onChange={(e) => {
@@ -102,7 +138,7 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
               setIndex(0);
             }}
           />
-          <span className="kbd">esc</span>
+          <span className="kbd">{t("search.esc")}</span>
         </div>
         <div className="pal-f">
           {picker("grant", t("filter.grant"), st.clients.map((c) => [c.clientId, c.label]))}
@@ -120,17 +156,17 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
             {t("search.includeArchived")}
           </button>
         </div>
-        <div className="pal-r" ref={list} role="listbox" aria-label={t("search.results")}>
+        <div className="pal-r" ref={list} id={`${ids}-list`} role="listbox" aria-label={t("search.results")}>
           {sessions.length > 0 ? (
             <div className="pal-h">{t("search.found", { n: found.length })}</div>
-          ) : (
+          ) : others.length > 0 ? null : (
             <>
               <div className="pal-h">{t("search.none")}</div>
               <div className="muted" style={{ padding: "4px 10px 10px", fontSize: 12 }}>{t("search.noneHint")}</div>
             </>
           )}
           {sessions.map((s, i) => (
-            <Row key={s.sessionId} on={i === index} onPick={() => open(i)} onHover={() => setIndex(i)}>
+            <Row key={s.sessionId} id={optionId(i)} on={i === index} onPick={() => open(i)} onHover={() => setIndex(i)}>
               <StatusDot s={s} />
               <span className="t">{displayTitle(s)}</span>
               <span className="muted">
@@ -138,11 +174,26 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
               </span>
             </Row>
           ))}
+          {named.map((g, k) => {
+            const from = sessions.length + named.slice(0, k).reduce((n, x) => n + x.items.length, 0);
+            return (
+              g.items.length > 0 && [
+                <div key={`h:${g.group}`} className="pal-h">{g.group}</div>,
+                ...g.items.map((o, j) => (
+                  <Row key={o.key} id={optionId(from + j)} on={from + j === index} onPick={() => open(from + j)} onHover={() => setIndex(from + j)}>
+                    {o.mark}
+                    <span className="t">{o.label}</span>
+                    {o.sub && <span className="muted">{o.sub}</span>}
+                  </Row>
+                )),
+              ]
+            );
+          })}
           {acts.length > 0 && <div className="pal-h">{t("search.actions")}</div>}
           {acts.map((a, j) => {
-            const i = sessions.length + j;
+            const i = sessions.length + others.length + j;
             return (
-              <Row key={a.label} on={i === index} onPick={() => open(i)} onHover={() => setIndex(i)}>
+              <Row key={a.label} id={optionId(i)} on={i === index} onPick={() => open(i)} onHover={() => setIndex(i)}>
                 <Icon name="bolt" className="sm" />
                 <span className="t">{a.label}</span>
                 <span className="kbd">{a.shortcut}</span>
@@ -159,10 +210,11 @@ export function SearchPalette({ leaving = false }: { leaving?: boolean }) {
   );
 }
 
-function Row({ on, onPick, onHover, children }: { on: boolean; onPick: () => void; onHover: () => void; children: ReactNode }) {
+function Row({ id, on, onPick, onHover, children }: { id: string; on: boolean; onPick: () => void; onHover: () => void; children: ReactNode }) {
   const last = useRef<{ x: number; y: number } | null>(null);
   return (
     <button
+      id={id}
       className={`pr ${on ? "on" : ""}`}
       role="option"
       aria-selected={on}

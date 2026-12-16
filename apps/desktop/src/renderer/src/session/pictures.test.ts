@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AttachmentInfo, SessionEvent } from "@aide/proto/session";
-import { asWritten, firstPictures, isLocal, shownPictures } from "./pictures.ts";
+import { asWritten, firstPictures, isLocal, pictureGone, shownPictures } from "./pictures.ts";
 
 const info = (path: string, sha256: string) => ({ path, sha256 }) as AttachmentInfo;
 
@@ -37,4 +37,14 @@ test("each reply of a turn finds the pictures the turn kept", () => {
   assert.equal(shown.get(1n), undefined);
   assert.equal(shown.get(3n)?.get("/tmp/a.png")?.sha256, "aa");
   assert.equal(shown.get(4n), shown.get(3n));
+});
+
+test("#291 #22 only a picture its machine no longer keeps is gone for good", () => {
+  assert.equal(pictureGone({ code: 5 }), true); // not_found
+  assert.equal(pictureGone({ code: "not_found" }), true);
+  assert.equal(pictureGone({ code: 12 }), true); // unimplemented: too old to say
+  assert.equal(pictureGone({ code: 14 }), false); // unavailable: offline
+  assert.equal(pictureGone({ code: 4 }), false); // deadline_exceeded
+  assert.equal(pictureGone(new Error("network")), false);
+  assert.equal(pictureGone(undefined), false);
 });

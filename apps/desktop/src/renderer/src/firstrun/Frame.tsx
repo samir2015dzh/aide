@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { useLeaving } from "../components";
 import { Icon } from "../icons";
 import { useStore } from "../store";
+import { ToastCard } from "../ToastCard";
 import "./firstrun.css";
 
 /**
@@ -32,12 +33,7 @@ export function Frame({ children, foot, sheet, className }: { children: ReactNod
       <div className={className ? `ob-body ${className}` : "ob-body"}>{children}</div>
       {foot && <div className="ob-foot">{foot}</div>}
       {sheet}
-      {toast.shown && (
-        <div className={`toast ${toast.leaving ? "leaving" : ""}`} inert={toast.leaving} role="status">
-          <Icon name="check" />
-          <span>{toast.shown.text}</span>
-        </div>
-      )}
+      {toast.shown && <ToastCard toast={toast.shown} leaving={toast.leaving} />}
     </div>
   );
 }

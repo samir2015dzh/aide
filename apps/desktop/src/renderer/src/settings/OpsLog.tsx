@@ -52,7 +52,8 @@ export function OpsLog() {
 
   return (
     <div className="form">
-      {error && <p className="set-note warn">{error}</p>}
+      {/* A read that failed after one that worked: above the list kept as it was (工单 #291 #18). */}
+      {error && log && <p className="set-note warn">{error}</p>}
       <div className="ops-bar">
         <div className="fhead">{t("pages.ops")}</div>
         <button type="button" className="btn sm" onClick={() => (load(), loadLinks())}>
@@ -130,7 +131,19 @@ export function OpsLog() {
         </div>
       ) : (
         <div className="fgroup">
-          <div className="frow muted">{log ? t("ops.none") : t("ops.loading")}</div>
+          {/* Reading, failed with a retry, or none: one at a time, never failed and still reading (工单 #291 #18). */}
+          {log ? (
+            <div className="frow muted">{t("ops.none")}</div>
+          ) : error ? (
+            <div className="frow" role="alert">
+              <span className="warn">{t("load.failed", { why: error })}</span>
+              <button type="button" className="btn sm" onClick={() => (setError(""), load())}>
+                {t("load.retry")}
+              </button>
+            </div>
+          ) : (
+            <div className="frow muted">{t("ops.loading")}</div>
+          )}
         </div>
       )}
       {log && log.unreachable.length > 0 && (

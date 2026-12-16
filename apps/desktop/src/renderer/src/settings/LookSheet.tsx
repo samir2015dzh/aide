@@ -43,7 +43,11 @@ export function LookSheet({ c, st, close }: { c: Client; st: Store; close: () =>
               autoFocus
               spellCheck={false}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => (e.key === "Enter" ? save() : e.key === "Escape" && close())}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") save();
+                // Only this sheet goes, not the Settings window under it (工单 #291 #2).
+                else if (e.key === "Escape") (e.preventDefault(), close());
+              }}
             />
           </label>
         </div>

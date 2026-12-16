@@ -3,12 +3,13 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema, type AutomationEntry, type AutomationZone, type Client, type Device, type GetStatusResponse, type Machine, type Project, type Unreachable, type Wake } from "@aide/proto/local";
 import type { Session } from "@aide/proto/session";
 import { sessionView, stateLimitsOf, unreachableMachines, withKnownState, type SessionFilter, type SessionView, type StateLimits } from "@aide/core";
-import type { Peek } from "./layout";
+import { widthTier, type Peek } from "./layout";
 import type { PersonaDraft } from "./sheets/Contacts";
 import { startPage } from "./start";
 import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate } from "./skew";
+import { toastLife } from "./toast";
 import { errorKind } from "./errorWords";
 import { useDoorbells, type Doorbells } from "./doorbells";
 
@@ -48,12 +49,16 @@ export type Selection =
   /** Bot-to-bot communications ledger and directional permission matrix (工单 #257). */
   | { kind: "botcomms" };
 
+/** What New Session held when it went to add a project (工单 #291 #4). */
+export type NewSessionDraft = { prompt: string; files: File[]; project?: string };
+
 export type Sheet =
   | { kind: "newGrant" }
   | { kind: "addMachine" }
-  | { kind: "addProject"; machineId?: string; agent?: string }
-  /** New Session (docs/technical-design.md §3.4): a machine and agent picked first when given. */
-  | { kind: "newSession"; machineId?: string; agent?: string }
+  /** `back`: the sheet it was opened from, shown again when it is done or cancelled (工单 #291 #4). */
+  | { kind: "addProject"; machineId?: string; agent?: string; back?: Sheet }
+  /** New Session (docs/technical-design.md §3.4): a machine and agent picked first when given; `draft`, what was typed before it went to add a project. */
+  | { kind: "newSession"; machineId?: string; agent?: string; draft?: NewSessionDraft }
   /** Contacts (docs/personas.md): write to one, which goes on in its task or starts one. */
   /** A contact, from its bot's page (工单 #57); a blank one adds. */
   | { kind: "persona"; draft: PersonaDraft }
@@ -128,7 +133,7 @@ type UI = {
 
 export type Store = Data &
   UI & {
-    /** The window's width, which lays it out (layout.ts). */
+    /** The window's width as its breakpoint tier (layout.ts widthTier), which lays it out: not each pixel (工单 #291 #27). */
     width: number;
     /** The sessions loaded so far: the newest page, older pages the list asked for, and every change since. */
     sessions: Session[];
@@ -156,9 +161,12 @@ export type Store = Data &
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-    show: (text: string, undo?: () => void) => void;
+    /** A note at the bottom; tone "error" for one that reports something that failed (工单 #291 #16). */
+    show: (text: string, undo?: () => void, tone?: "error") => void;
     /** Says that an action failed: why, as errorText words it, with a warning, never a check. */
     fail: (e: unknown) => void;
+    /** Holds the toast while the pointer or focus is on it; false lets its time run on (工单 #291 #34). */
+    holdToast: (hold: boolean) => void;
   };
 
 const Ctx = createContext<Store | null>(null);
@@ -282,9 +290,10 @@ export function AideProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem("main-view", JSON.stringify({ selection: ui.selection, sidebar: ui.sidebar, view: ui.view, viewChosen: ui.viewChosen, archived: ui.archived, collapsed: ui.collapsed })); }
     catch { /* Main-window context is optional when storage is unavailable. */ }
   }, [ui.selection, ui.sidebar, ui.view, ui.viewChosen, ui.archived, ui.collapsed]);
-  const [width, setWidth] = useState(() => window.innerWidth);
+  // Only a breakpoint crossed changes it: dragging the window's edge does not draw the app again at every frame (工单 #291 #27).
+  const [width, setWidth] = useState(() => widthTier(window.innerWidth));
   useEffect(() => {
-    const resize = () => setWidth(window.innerWidth);
+    const resize = () => setWidth(widthTier(window.innerWidth));
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
@@ -298,13 +307,28 @@ export function AideProvider({ children }: { children: ReactNode }) {
     setUI((u) => ({ ...u, ...patch }));
   }, []);
 
-  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
+  // What is left of the toast's time while it is held (工单 #291 #34).
+  const toastClock = useRef<{ id: number; left: number; at: number; held: boolean } | null>(null);
+  const runToast = useCallback((id: number, ms: number) => {
     clearTimeout(toastTimer.current);
+    toastClock.current = { id, left: ms, at: Date.now(), held: false };
+    toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), ms);
+  }, []);
+  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
     const id = Date.now();
     setUI((u) => ({ ...u, toast: { text, undo, id, tone } }));
-    toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), 5200);
-  }, []);
-  const show = useCallback((text: string, undo?: () => void) => toast(text, undo), [toast]);
+    runToast(id, toastLife(tone, !!undo));
+  }, [runToast]);
+  const holdToast = useCallback((hold: boolean) => {
+    const c = toastClock.current;
+    if (!c || c.held === hold) return;
+    if (hold) {
+      clearTimeout(toastTimer.current);
+      c.left -= Date.now() - c.at;
+      c.held = true;
+    } else runToast(c.id, Math.max(c.left, 2_000)); // a moment to read it once let go
+  }, [runToast]);
+  const show = useCallback((text: string, undo?: () => void, tone?: "error") => toast(text, undo, tone), [toast]);
   const fail = useCallback((e: unknown) => toast(errorText(e), undefined, "error"), [toast]);
 
   const run = useCallback(
@@ -352,8 +376,9 @@ export function AideProvider({ children }: { children: ReactNode }) {
       run,
       show,
       fail,
+      holdToast,
     }),
-    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail],
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail, holdToast],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

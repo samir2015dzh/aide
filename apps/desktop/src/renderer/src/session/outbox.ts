@@ -24,9 +24,11 @@ import {
 } from "@aide/core";
 import { local } from "../api";
 import { errorText } from "../store";
+import { followOutbox, loadNotes, saveNotes, type NotesOutcome } from "../diffNotes";
 import { clearSessionEventCache, dropPersistedSessionEvents } from "./events";
 import { isMainWindowHash } from "./keep";
 import { clearSentFiles } from "./sentFiles";
+import { forgetDrafts } from "./drafts";
 
 const STORAGE_KEY = "aide.outbox.v1";
 /** The account the locally kept conversations and queue belong to (owner_id). */
@@ -144,11 +146,26 @@ class DesktopOutboxManager {
     return () => this.listeners.delete(fn);
   }
 
-  private setState(next: OutboxState) {
+  /** gone: what a message that left the queue here became, for the notes it carries (工单 #291 #9). */
+  private setState(next: OutboxState, gone: NotesOutcome = "delivered") {
     if (next === this.state) return;
+    const prev = this.state;
     this.state = next;
     this.persist();
+    if (this.active) followNotes(prev, next, gone);
     for (const fn of this.listeners) fn();
+  }
+
+  /** Whether the message is still in the queue and not yet given up on (工单 #291 #9). */
+  queued(id: string): boolean {
+    const it = this.state.items.find((x) => x.id === id);
+    return it !== undefined && it.status !== "failed";
+  }
+
+  /** What the notes riding on this message should say now (工单 #291 #9); undefined when it left the queue. */
+  outcome(id: string): NotesOutcome | undefined {
+    const it = this.state.items.find((x) => x.id === id);
+    return it ? outcomeOf(it.status) : undefined;
   }
 
   itemsFor(sessionId: string): OutboxMessage[] {
@@ -163,7 +180,7 @@ class DesktopOutboxManager {
   /** Forgets the whole queue (signing out, another account). */
   clear() {
     this.retryAttempt = 0;
-    this.setState(emptyOutboxState());
+    this.setState(emptyOutboxState(), "cancelled");
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -206,7 +223,7 @@ class DesktopOutboxManager {
 
   remove(id: string) {
     const target = this.state.items.find((x) => x.id === id);
-    this.setState(removeOutbox(this.state, id));
+    this.setState(removeOutbox(this.state, id), "cancelled");
     if (target) void this.flushSession(target.sessionId);
   }
 
@@ -279,6 +296,31 @@ class DesktopOutboxManager {
   }
 }
 
+/** A queued message's status as its notes take it: sent counts as delivered, waiting to retry as still sending. */
+function outcomeOf(status: OutboxMessage["status"]): NotesOutcome {
+  return status === "sent" ? "delivered" : status === "failed" ? "failed" : "sending";
+}
+
+/**
+ * Notes riding on queued messages follow them (工单 #291 #9): each message whose status changed, or that left the
+ * queue (echoed: delivered; removed: cancelled, `gone`), passes that on to its session's notes.
+ */
+function followNotes(prev: OutboxState, next: OutboxState, gone: NotesOutcome) {
+  const now = new Map(next.items.map((x) => [x.id, x]));
+  const bySession = new Map<string, Record<string, NotesOutcome>>();
+  for (const was of prev.items) {
+    const it = now.get(was.id);
+    if (it && it.status === was.status) continue;
+    const o = it ? outcomeOf(it.status) : gone;
+    bySession.set(was.sessionId, { ...bySession.get(was.sessionId), [was.id]: o });
+  }
+  for (const [sessionId, outcomes] of bySession) {
+    const notes = loadNotes(sessionId);
+    const next = followOutbox(notes, outcomes);
+    if (next !== notes) saveNotes(sessionId, next);
+  }
+}
+
 let manager: DesktopOutboxManager | undefined;
 
 /** The queue, made on first use (a window that never shows a conversation never makes one). */
@@ -321,6 +363,11 @@ export function guardLocalConversations(status: AccountStatus | null | undefined
     desktopOutbox().clear();
     clearSessionEventCache();
     clearSentFiles();
+    // What was being written was the account's too (工单 #291 #7).
+    forgetDrafts((d) => {
+      const url = (d as { url?: string }).url;
+      if (url) URL.revokeObjectURL(url);
+    });
     onReset?.();
   }
   try {
