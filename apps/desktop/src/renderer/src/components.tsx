@@ -4,7 +4,7 @@ import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
 import { botLook, grantLook, type BotLook, type BotMood } from "@aide/core/avatar";
 import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
-import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
@@ -192,6 +192,84 @@ export type MenuEntry = {
   sep?: boolean;
 };
 
+/** What Tab stops on: what can take the focus and is shown. */
+const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable=true]';
+
+function tabbables(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
+}
+
+/**
+ * Keeps the keyboard in what opens over the page (工单 #291 #48): opened, the focus goes in (to what it gave the focus
+ * itself, else its first field or button, else itself); Tab and Shift-Tab go round inside it; closed, the focus goes
+ * back to what had it before, when that is still there and nothing else took it. `again` changing (a sheet giving way
+ * to another) moves the focus in once more.
+ */
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, open: boolean, again?: unknown) {
+  // What had the focus as it opened, read while drawing: by its effects, an autoFocus inside has taken it.
+  const back = useRef<HTMLElement | null>(null);
+  const was = useRef(false);
+  if (open !== was.current) {
+    was.current = open;
+    if (open) back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  useEffect(() => {
+    const box = ref.current;
+    if (!open || !box || box.contains(document.activeElement)) return;
+    (tabbables(box)[0] ?? box).focus();
+  }, [open, again, ref]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      const box = ref.current;
+      if (e.key !== "Tab" || e.defaultPrevented || !box) return;
+      const all = tabbables(box);
+      const at = document.activeElement;
+      const i = all.indexOf(at as HTMLElement);
+      // Its own menus, drawn over the window outside it, keep their keys.
+      if (i < 0 && at && at !== document.body && !box.contains(at) && at.closest("[role=menu], [role=listbox]")) return;
+      if (all.length === 0) {
+        e.preventDefault();
+        box.focus();
+      } else if (e.shiftKey ? i <= 0 : i < 0 || i === all.length - 1) {
+        e.preventDefault();
+        all[e.shiftKey ? all.length - 1 : 0].focus();
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      const box = ref.current;
+      const now = document.activeElement;
+      if (back.current?.isConnected && (!now || now === document.body || box?.contains(now))) back.current.focus();
+    };
+  }, [open, ref]);
+}
+
+/**
+ * The keys every menu of the app shares, as a native menu (工单 #291 #47): ↓ ↑ move round its items that can be
+ * chosen, Home and End go to the ends, Esc or Tab close it and give the focus back to what opened it (`back`). Says
+ * whether it took the key; the rest (→ into a submenu, Return) is the menu's own.
+ */
+export function menuKeys(e: ReactKeyboardEvent, box: HTMLElement | null, close: () => void, back?: HTMLElement | null): boolean {
+  const all = [...(box?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+  const i = all.indexOf(document.activeElement as HTMLElement);
+  const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (go !== undefined) {
+    e.preventDefault();
+    all[go]?.focus();
+    return true;
+  }
+  if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+    if (back?.isConnected) back.focus();
+    return true;
+  }
+  return false;
+}
+
 /**
  * The one menu of the app (统一稿 A): drawn over the page (opaque), under the element it opened from and
  * aligned to its left edge (`align` right: its right edge), above it when there is no room below. Arrows,
@@ -221,17 +299,7 @@ export function PopMenu({ label, items, anchor, keyboard, onClose, align = "left
   }, [anchor, onClose]);
   const onKeyDown = (e: ReactKeyboardEvent) => {
     e.stopPropagation();
-    const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const i = all.indexOf(document.activeElement as HTMLElement);
-    const go = { ArrowDown: (i + 1) % all.length, ArrowUp: i <= 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-    if (go !== undefined) {
-      e.preventDefault();
-      all[go]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      e.preventDefault();
-      onClose();
-      anchor.focus();
-    }
+    menuKeys(e, ref.current, onClose, anchor);
   };
   return createPortal(
     <div className="vmenu" role="menu" aria-label={label} tabIndex={-1} ref={ref} style={pos} onKeyDown={onKeyDown}>

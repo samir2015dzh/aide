@@ -23,7 +23,6 @@
 .composer-send:disabled{background:var(--surface-hover);color:var(--color-text-disabled);box-shadow:none}
 .composer-send .busy>i{border-color:rgba(255,255,255,.35);border-top-color:#fff}
 .composer-plus{position:relative;flex:none}
-.composer-menu{position:absolute;left:0;bottom:38px;z-index:5}
 .composer-cmds{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:5;max-height:240px;overflow:auto}
 .composer-cmds .mi{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left}
 .composer-cmds .mi b{font-weight:600;min-width:84px}

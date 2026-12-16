@@ -194,7 +194,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
                 <label className="fl" htmlFor="ns-project">{t("newSession.project")}</label>
                 <span className="fv">
                   {projects.length ? (
-                    <Picker className="psel" label={t("newSession.project")} value={project} onChange={setProject} placeholder={t("newSession.pickProject")}
+                    <Picker id="ns-project" className="psel" label={t("newSession.project")} value={project} onChange={setProject} placeholder={t("newSession.pickProject")}
                       options={projects.map((p) => ({ value: p.projectId, label: p.projectId === a?.defaults?.project ? `${projectTitle(p)} · ${t("newSession.defaultTag")}` : projectTitle(p) }))} />
                   ) : (
                     <>
@@ -235,7 +235,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
               <div className="frow">
                 <label className="fl" htmlFor="ns-model">{t("newSession.model")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={t("newSession.model")} value={model} onChange={(v) => { const nextEff = modelEfforts(a, v); setOptions(v, nextEff.includes(effort) ? effort : "", mode); }} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
+                  <Picker id="ns-model" className="psel" label={t("newSession.model")} value={model} onChange={(v) => { const nextEff = modelEfforts(a, v); setOptions(v, nextEff.includes(effort) ? effort : "", mode); }} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
                 </span>
               </div>
             )}
@@ -243,7 +243,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
               <div className="frow">
                 <label className="fl" htmlFor="ns-effort">{t("newSession.effort")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={t("newSession.effort")} value={effort} onChange={setEffort} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
+                  <Picker id="ns-effort" className="psel" label={t("newSession.effort")} value={effort} onChange={setEffort} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
                 </span>
               </div>
             )}
@@ -251,7 +251,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machi
               <div className="frow">
                 <label className="fl" htmlFor="ns-mode">{hasPermissionPresets(a.modes) ? tc("composer.permission") : t("newSession.mode")}</label>
                 <span className="fv">
-                  <Picker className="psel" label={hasPermissionPresets(a.modes) ? tc("composer.permission") : t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x), disabled: !permission.within(x.id) }))]} />
+                  <Picker id="ns-mode" className="psel" label={hasPermissionPresets(a.modes) ? tc("composer.permission") : t("newSession.mode")} value={mode} onChange={setMode} options={[{ value: "", label: permission.defaultLabel ?? t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x), disabled: !permission.within(x.id) }))]} />
                 </span>
               </div>
             )}

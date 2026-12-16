@@ -7,7 +7,7 @@ import {
 } from "@aide/core";
 import { AgySessionStatsPanel } from "./agy/AgySessions";
 import { local } from "./api";
-import { PopMenu, StatusDot, useLeaving, type MenuEntry } from "./components";
+import { PopMenu, StatusDot, useFocusTrap, useLeaving, type MenuEntry } from "./components";
 import { Icon } from "./icons";
 import { ContextStrip, SessionHead } from "./SessionHead";
 import { continuable, pickMachine } from "./ContinueOn";
@@ -165,7 +165,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
             aria-haspopup="menu"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0 });
+              pickMachine(s, { x: r.right, y: r.bottom + 4, align: "right", key: e.detail === 0, back: e.currentTarget });
             }}
           >
             <Icon name="devices" />
@@ -328,6 +328,7 @@ function SessionStatsOverlay({ s, onClose }: { s: Session; onClose: () => void }
 function SettingsMenu({ s, leaving, onClose }: { s: Session; leaving: boolean; onClose: () => void }) {
   const { t } = useTranslation("session");
   const ref = useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, !leaving); // 工单 #291 #48
   useEffect(() => {
     if (leaving) return;
     const outside = (e: MouseEvent) => {
@@ -344,7 +345,7 @@ function SettingsMenu({ s, leaving, onClose }: { s: Session; leaving: boolean; o
     };
   }, [leaving, onClose]);
   return (
-    <div className={`insp-pop ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-label={t("page.settings")} ref={ref}>
+    <div className={`insp-pop ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-label={t("page.settings")} tabIndex={-1} ref={ref}>
       <Inspector s={s} />
     </div>
   );

@@ -53,7 +53,8 @@ test("a language chosen in settings takes over from the next start", async () =>
 
   const second = await launch(undefined, { systemLanguages: ["en"], profile });
   await expect.poll(() => lang(second.page)).toBe("zh-CN");
-  await expect.poll(() => menus(second.app)).toContain("文件");
+  // On Windows with its Alt key, "文件(&F)" (工单 #291 #55).
+  await expect.poll(() => menus(second.app)).toContainEqual(expect.stringMatching(/^文件/));
   await expect((await sessionList(second.page))).toContainText("写 hello");
   await second.app.close();
 });

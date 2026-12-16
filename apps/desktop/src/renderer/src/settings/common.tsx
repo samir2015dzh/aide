@@ -47,7 +47,8 @@ export function AskSheet({ ask, close }: { ask: Ask; close: () => void }) {
             value={value}
             autoFocus
             onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && go()}
+            // Esc cancels it at once, as its Cancel does, not only leaves the field (工单 #291 #55).
+            onKeyDown={(e) => (e.key === "Enter" ? go() : e.key === "Escape" && !e.nativeEvent.isComposing && (e.preventDefault(), close()))}
           />
         )}
         {hint && <p className={`sheet-note ${hint.error ? "sheet-err" : "muted"}`}>{hint.text}</p>}

@@ -378,26 +378,20 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   }, [rows, bottom, follow]);
 
   useEffect(() => {
-    if (!jump) return;
-    const el = scroll.current;
-    if (!el) return;
-    const idx = rows.findIndex((r) => r.key === jump.key);
-    if (idx < 0) return;
+    if (!jump || !rows.some((r) => r.key === jump.key)) return;
     atEnd.current = false;
-    el.scrollTop = Math.floor((idx / Math.max(1, rows.length)) * Math.max(0, el.scrollHeight - el.clientHeight));
-    lastTop.current = el.scrollTop;
     let clearTimer: ReturnType<typeof setTimeout> | undefined;
-    const raf = requestAnimationFrame(() => {
-      const node = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(jump.key)}"]`);
-      if (node) {
-        node.scrollIntoView({ block: "center" });
-        lastTop.current = el.scrollTop;
+    // The list's own way there: the row is drawn first, however far, then brought into view (工单 #291 #54).
+    virtual.scrollToKey(jump.key, {
+      block: "center",
+      smooth: false,
+      then: (node) => {
+        if (scroll.current) lastTop.current = scroll.current.scrollTop;
         node.classList.add("agy-jump-hit");
         clearTimer = setTimeout(() => node.classList.remove("agy-jump-hit"), 1800);
-      }
+      },
     });
     return () => {
-      cancelAnimationFrame(raf);
       if (clearTimer) clearTimeout(clearTimer);
     };
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -488,6 +482,28 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     if (sent > 0) toEnd();
   }, [sent]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Keys scroll it wherever the focus is (a click in it leaves the focus on the page, not on it): they are the
+  // person's own going up, not a move to undo by following the end (工单 #291 #53).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.key) || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox]")) return;
+      touch();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The list itself is not read out as it streams or as rows come back into it scrolling up; a live turn's end is,
+  // once (工单 #291 #50).
+  const { t } = useTranslation("session");
+  const [ended, setEnded] = useState("");
+  const wasLive = useRef(live);
+  useEffect(() => {
+    if (wasLive.current && !live) setEnded(t("chat.turnEnded"));
+    else if (live) setEnded("");
+    wasLive.current = live;
+  }, [live, t]);
+
   // Leaving a conversation read far back: what it held goes back once the next page settles (memory.ts).
   const held = useRef(0);
   held.current = rows.length;
@@ -499,7 +515,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
           {head}
-          <div className="tr" role="log" aria-label={label} ref={setList} data-rows={rows.length}>
+          <div className="tr" role="log" aria-live="off" aria-label={label} ref={setList} data-rows={rows.length}>
             {/* One flat list of keyed rows and spaces: a row keeps its element (and what is selected in it) however the parts change. */}
             {virtual.parts.flatMap((part) =>
               "space" in part
@@ -514,6 +530,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
           {foot}
         </div>}
       </div>
+      <span className="sr-only" role="status">{ended}</span>
       {!mergeJump && <ToBottomButton on={away} unread={unreadCount} live={live} onClick={toEnd} style={{ "--dock": `${bottom}px` } as CSSProperties} />}
       {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
@@ -530,6 +547,9 @@ export function DoneLine({ text }: { text: string }) {
     </div>
   );
 }
+
+/** The keys that scroll a conversation, read as the person's own move (工单 #291 #53). */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
 /** How long a conversation may take to come before the page says it can't be read. */
 const unreadWait = 15_000;
@@ -588,7 +608,14 @@ function Unread({ s, failed }: { s: Session; failed?: ReadFailure }) {
   const name = machineName(st, s.machineId);
   // Reading broke on a machine that is there (this one's own, say): said so, not a wait without end (工单 #291 #21).
   if (!why && failed) return <ReadFailed failed={failed} />;
-  if (!why) return <div className="empty"><Mark size={40} variant="pulse" /></div>;
+  // The wait in words too, not the animation alone (工单 #291 #50).
+  if (!why)
+    return (
+      <div className="empty" role="status">
+        <Mark size={40} variant="pulse" />
+        <span>{t("chat.unread.loading")}</span>
+      </div>
+    );
   let title: string, detail: string;
   if (why.kind === "notConnected") {
     title = t("chat.unread.notConnected");

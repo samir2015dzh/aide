@@ -17,7 +17,7 @@ import { AgentScopeSheet, ScopeSheet } from "./sheets/Scope";
 import { WakeSheet } from "./sheets/Wake";
 import { HooksSheet } from "./sheets/Hooks";
 import { ChatCommandsSheet, ForwardSheet, HandoffSheet, ScheduleSheet } from "./session/SessionExtras";
-import { useLeaving } from "./components";
+import { useFocusTrap, useLeaving } from "./components";
 import { useStore, type Sheet } from "./store";
 import "./sheets/sheets.css";
 
@@ -59,11 +59,14 @@ export function SheetHost() {
   }, [sheet, close, asking]);
   // Closed, it fades out as it was.
   const { shown, leaving } = useLeaving(sheet);
+  // The keyboard stays in it while open, and goes back where it was (工单 #291 #48); a sheet after another takes it in again.
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, !!sheet, sheet?.kind);
   if (!shown) return null;
   return (
     <SheetCloseContext.Provider value={{ close, setDirty }}>
       <div className={`sheet-scrim ${leaving ? "leaving" : ""}`} />
-      <div className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind] }}>
+      <div ref={box} tabIndex={-1} className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind] }}>
         <Body key={shown.kind} sheet={shown} />
         {asking && (
           <div className="sheet-discard" role="alertdialog" aria-label={asking.ask}>

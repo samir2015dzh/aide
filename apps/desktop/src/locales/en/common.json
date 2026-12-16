@@ -162,7 +162,7 @@
   "search": {
     "openSettings": "Open Settings",
     "title": "Search Tasks",
-    "placeholder": "Search task titles, projects, agents…",
+    "placeholder": "Search tasks, projects, agents, bots, rooms and pages…",
     "all": "{{label}}: All",
     "includeArchived": "Include archived",
     "results": "Search results",
@@ -172,7 +172,11 @@
     "archived": "Archived",
     "actions": "Actions",
     "select": "↑↓ Select",
-    "open": "↩ Open"
+    "open": "↩ Open",
+    "bots": "Bots",
+    "rooms": "Rooms",
+    "pages": "Pages",
+    "esc": "Esc to close"
   },
   "tray": {
     "attention": "Needs you",

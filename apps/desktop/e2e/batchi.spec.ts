@@ -122,7 +122,8 @@ test("the box to write in: + attaches images, files and audio (pasted, dropped o
 
   // + offers images, files and audio (and the files go with the message).
   await composer.getByRole("button", { name: "更多" }).click();
-  await expect(composer.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toHaveText(["图片", "文件", "音频"]);
+  // The app's one menu, drawn over the window (工单 #291 #47).
+  await expect(page.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toHaveText(["图片", "文件", "音频"]);
   await composer.getByRole("button", { name: "更多" }).click();
   // Picked: a text file and a recording (no format kept out); pasted: a screenshot; one more, then taken off.
   await composer.locator('input[data-attach="file"]').setInputFiles([{ name: "notes.txt", mimeType: "text/plain", buffer: notes }, { name: "junk.bin", mimeType: "application/octet-stream", buffer: Buffer.from("x") }]);
@@ -202,5 +203,5 @@ test("a coding agent's bot page takes attachments and commands too (工单 #91, 
   const composer = bot.locator("form.composer");
   await expect(composer.getByRole("textbox")).toHaveAttribute("placeholder", "输入 / 以使用命令");
   await composer.getByRole("button", { name: "更多" }).click();
-  await expect(composer.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toContainText(["图片", "文件", "音频", "开启新对话"]);
+  await expect(page.getByRole("menu", { name: "更多" }).getByRole("menuitem")).toContainText(["图片", "文件", "音频", "开启新对话"]);
 });

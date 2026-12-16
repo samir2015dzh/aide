@@ -178,6 +178,9 @@
 .lm-node.ghost{justify-content:center;background:var(--lm-ghost);box-shadow:inset 0 0 0 1px var(--lm-ghost-bd);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--accent-t);font-size:12px;font-weight:500;white-space:nowrap}
 .lm-node.ghost:hover{background:var(--lm-node);box-shadow:inset 0 0 0 1px var(--lm-hover),0 4px 12px rgba(0,0,0,.08)}
 .lm-node.more{justify-content:center;background:none;box-shadow:none;color:var(--l2);font-size:12px;white-space:nowrap}
+button.lm-node.more:hover{color:var(--accent-t)}
+/* A list's item only holds its button, so the button keeps its own semantics (工单 #291 #52). */
+.wcard-li,.lm-cluster-li{display:contents}
 /* Hovering only adds: the rest stays readable, just quieter. */
 .lmap.focus .lm-edge:not(.on),.lmap.focus .lm-flow:not(.on),.lmap.focus .lm-glow:not(.on),.lmap.focus .lm-node:not(.on),.lmap.focus .lm-mark:not(.on){opacity:.36}
 .lmap.focus .lm-edge.on{stroke-width:2}

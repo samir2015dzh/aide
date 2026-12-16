@@ -176,7 +176,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
             <label className="fl" htmlFor="ct-project">{t("newSession.project")}</label>
             <span className="fv">
               {projects.length ? (
-                <Picker className="psel" label={t("newSession.project")} value={project} onChange={(v) => put({ projectId: v })} options={projects.map((x) => ({ value: x.projectId, label: projectTitle(x) }))} />
+                <Picker id="ct-project" className="psel" label={t("newSession.project")} value={project} onChange={(v) => put({ projectId: v })} options={projects.map((x) => ({ value: x.projectId, label: projectTitle(x) }))} />
               ) : (
                 t("newSession.noProjects", { machine: machine!.machineName, agent: codingAgentTitle(a.name) })
               )}
@@ -187,7 +187,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-model">{t("newSession.model")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.model")} value={d.model} onChange={(v) => put({ model: v, effort: "" })} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
+              <Picker id="ct-model" className="psel" label={t("newSession.model")} value={d.model} onChange={(v) => put({ model: v, effort: "" })} options={modelOptions(tc, a)} onOpen={() => freshModels(machine)} />
             </span>
           </div>
         )}
@@ -195,7 +195,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-effort">{t("newSession.effort")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.effort")} value={d.effort} onChange={(v) => put({ effort: v })} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
+              <Picker id="ct-effort" className="psel" label={t("newSession.effort")} value={d.effort} onChange={(v) => put({ effort: v })} options={[{ value: "", label: t("newSession.default") }, ...efforts.map((x) => ({ value: x, label: tf(`prepare.efforts.${x}`, { defaultValue: x }) }))]} />
             </span>
           </div>
         )}
@@ -203,7 +203,7 @@ function ContactForm({ draft, done }: { draft: Draft; done: (saved?: string) => 
           <div className="frow">
             <label className="fl" htmlFor="ct-mode">{t("newSession.mode")}</label>
             <span className="fv">
-              <Picker className="psel" label={t("newSession.mode")} value={d.mode} onChange={(v) => put({ mode: v })} options={[{ value: "", label: t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x) }))]} />
+              <Picker id="ct-mode" className="psel" label={t("newSession.mode")} value={d.mode} onChange={(v) => put({ mode: v })} options={[{ value: "", label: t("newSession.default") }, ...a.modes.map((x) => ({ value: x.id, label: modeLabel(a.name, x) }))]} />
             </span>
           </div>
         )}

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, shell, type MenuItemConstructorOptions } from "electron";
 import type { Command } from "../shared/bridge";
 import { i18n } from "../shared/i18n";
-import { keys, platformKeys } from "../shared/keys";
+import { keys, platformKeys, withAccessKey } from "../shared/keys";
 import { command, currentMenuState, menuStateListeners } from "./ipc";
 import { world, worldListeners } from "./notify";
 import { platform } from "./platform";
@@ -17,6 +17,9 @@ import { mainWindow, settingsVisible, showMain, showSettings, showAbout, showWha
 // has every action; the sidebar's menu button shows the whole menu.
 
 const mac = platform.token === "mac";
+
+/** Alt-letter keys on Windows' menus (工单 #291 #55); macOS has none. */
+const accessKey = (label: string, key: string) => (mac ? label : withAccessKey(label, key));
 
 export function setAppMenu() {
   build();
@@ -100,7 +103,7 @@ function template(): MenuItemConstructorOptions[] {
         ]
       : []),
     {
-      label: t("file.title"),
+      label: accessKey(t("file.title"), "F"),
       submenu: [
         item("newSession", t("file.newSession"), "newSession", main, { accelerator: "CmdOrCtrl+N" }),
         item("newGrant", t("file.newGrant"), "newGrant", owner, { accelerator: "Shift+CmdOrCtrl+N" }),
@@ -112,7 +115,7 @@ function template(): MenuItemConstructorOptions[] {
       ],
     },
     {
-      label: t("edit.title"),
+      label: accessKey(t("edit.title"), "E"),
       submenu: [
         {
           id: "undo",
@@ -138,7 +141,7 @@ function template(): MenuItemConstructorOptions[] {
       ],
     },
     {
-      label: t("view.title"),
+      label: accessKey(t("view.title"), "V"),
       submenu: [
         item("overview", t("view.overview"), "overview", main, { accelerator: "CmdOrCtrl+1", type: "checkbox", checked: st.main && !s }),
         item("nextAttention", t("view.nextAttention"), "nextAttention", main, { accelerator: "CmdOrCtrl+2" }),
@@ -151,7 +154,7 @@ function template(): MenuItemConstructorOptions[] {
       ],
     },
     {
-      label: t("session.title"),
+      label: accessKey(t("session.title"), "T"),
       submenu: [
         item("answer", t("session.answer"), "answer", !!s?.answerable, { accelerator: "CmdOrCtrl+R" }),
         item("interrupt", t("session.interrupt"), "interrupt", !!s?.interruptible, { accelerator: "CmdOrCtrl+." }),
@@ -163,7 +166,7 @@ function template(): MenuItemConstructorOptions[] {
       ],
     },
     {
-      label: t("window.title"),
+      label: accessKey(t("window.title"), "W"),
       submenu: [
         { role: "minimize", label: t("window.minimize") },
         ...(mac ? [{ role: "zoom", label: t("window.zoom") } as const] : []),
@@ -174,7 +177,7 @@ function template(): MenuItemConstructorOptions[] {
     },
     {
       role: "help",
-      label: t("help.title"),
+      label: accessKey(t("help.title"), "H"),
       submenu: [
         // The releases page: the development repository is private.
         { label: t("help.help"), click: () => shell.openExternal("https://github.com/samir2015dzh/aide/releases") },

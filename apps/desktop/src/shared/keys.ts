@@ -24,3 +24,13 @@ export function keys(accelerator: string, platform: KeyPlatform): string {
   const symbols: [string, string][] = [["Ctrl", "⌃"], ["Alt", "⌥"], ["Shift", "⇧"], ["Cmd", "⌘"], ["CmdOrCtrl", "⌘"]];
   return symbols.filter(([m]) => parts.includes(m)).map(([, sym]) => sym).join("") + key;
 }
+
+/**
+ * A Windows menu's title with its Alt key (工单 #291 #55): Alt and the letter open it, and the letter picks it in the
+ * menu the sidebar's button shows. The letter is marked in the title ("&File"), or after it in brackets where the
+ * title has none ("文件(&F)"), as Windows' own Chinese menus do.
+ */
+export function withAccessKey(label: string, key: string): string {
+  const i = label.toLowerCase().indexOf(key.toLowerCase());
+  return i >= 0 ? `${label.slice(0, i)}&${label.slice(i)}` : `${label}(&${key.toUpperCase()})`;
+}

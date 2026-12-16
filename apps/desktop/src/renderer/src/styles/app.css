@@ -88,6 +88,8 @@ input,textarea,.sel-text{user-select:text;-webkit-user-select:text}
    用 outline 而不是 box-shadow：按钮、分段控件等组件自己的 box-shadow（.btn、.btn.primary、.seg button.on …）
    层叠在后、优先级更高，会把 box-shadow 焦点环整个盖掉；outline 与它们互不影响，组件的阴影也照常保留。 */
 :focus-visible{outline:2px solid var(--focus-stroke);outline-offset:2px}
+/* Read out, not shown (工单 #291 #50). */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes page-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes pill-in{from{opacity:0;transform:scaleY(.35)}to{opacity:1;transform:scaleY(1)}}
@@ -280,8 +282,9 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .srow.arch .stitle{color:var(--l2)}
 .rowact{display:none;border:0;background:none;width:22px;height:20px;border-radius:var(--radius-small);align-items:center;justify-content:center;color:var(--l2);padding:0;flex:none;margin:-2px -4px -2px 0}
 .rowact:hover{background:var(--surface-pressed);color:var(--l1)}
-.srow.has-act:hover .smeta{display:none}
-.srow.has-act:hover .rowact{display:flex}
+/* ⋯ shows on the keyboard's focus too, so Tab reaches it (工单 #291 #47); a click's focus keeps the mark. */
+.srow.has-act:is(:hover,:focus-visible,:has(:focus-visible)) .smeta{display:none}
+.srow.has-act:is(:hover,:focus-visible,:has(:focus-visible)) .rowact{display:flex}
 .srow.menu-open .smeta{display:none}
 .srow.menu-open .rowact{display:flex;background:var(--surface-pressed);color:var(--l1)}
 .srename{flex:1;min-width:0;font:inherit;font-size:13px;color:var(--l1);background:var(--surface-input);border:1px solid var(--color-fluent-blue);border-radius:var(--radius-small);outline:none;padding:0 6px;margin:-1px 0 -1px -5px}

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   admitAttachments, attachmentKind, attachmentNote, attachmentNotes, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
 } from "@aide/core";
+import { PopMenu } from "../components";
 import { Icon } from "../icons";
 import { readDraft, readDraftFiles, writeDraft, writeDraftFiles } from "../session/drafts";
 import "./composer.css";
@@ -178,7 +179,8 @@ export function Composer({
 }) {
   const { t } = useTranslation("common");
   const area = useRef<HTMLTextAreaElement>(null);
-  const [menu, setMenu] = useState(false);
+  // The + menu, under (or over) its button while open: the app's one menu (工单 #291 #47: Esc closes it).
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const [over, setOver] = useState(false);
   const [hint, setHint] = useState("");
   const plusRef = useRef<HTMLDivElement>(null);
@@ -203,12 +205,7 @@ export function Composer({
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [value]);
-  useEffect(() => {
-    if (!menu) return;
-    const out = (e: MouseEvent) => !plusRef.current?.contains(e.target as Node) && setMenu(false);
-    document.addEventListener("mousedown", out);
-    return () => document.removeEventListener("mousedown", out);
-  }, [menu]);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (can) onSend();
@@ -346,19 +343,19 @@ export function Composer({
         <div className="composer-bar">
           {items.length > 0 && (
             <div className="composer-plus" ref={plusRef}>
-              <button type="button" className="composer-round" aria-label={t("composer.more")} title={t("composer.more")} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} disabled={disabled}>
+              <button
+                type="button"
+                className="composer-round"
+                aria-label={t("composer.more")}
+                title={t("composer.more")}
+                aria-haspopup="menu"
+                aria-expanded={!!menu}
+                onClick={(e) => setMenu(menu ? null : { anchor: e.currentTarget, keyboard: e.detail === 0 })}
+                disabled={disabled}
+              >
                 <Icon name="plus" />
               </button>
-              {menu && (
-                <div className="vmenu composer-menu" role="menu" aria-label={t("composer.more")}>
-                  {items.map((p) => (
-                    <button key={p.id} type="button" className="mi" role="menuitem" disabled={p.disabled} onClick={() => (setMenu(false), p.run())}>
-                      {p.icon && <Icon name={p.icon} />}
-                      <span>{p.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {menu && <PopMenu label={t("composer.more")} items={items} anchor={menu.anchor} keyboard={menu.keyboard} onClose={closeMenu} />}
             </div>
           )}
           {attach &&

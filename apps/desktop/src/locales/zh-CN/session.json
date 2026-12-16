@@ -67,7 +67,8 @@
       "noAnswer": "{{name}} 暂时没有回应",
       "noAnswerDetail": "这个任务的内容保存在那台机器上。正在重试，读到后会自动显示。",
       "failed": "读不出这段对话",
-      "retrying": "正在重试…"
+      "retrying": "正在重试…",
+      "loading": "正在读取对话…"
     },
     "stale": {
       "notConnected": "暂时连不上 Aide，这里是上次读到的内容。",
@@ -146,7 +147,8 @@
     "pathCopied": "已拷贝路径",
     "forwardedFrom": "转发自 {{machine}} · {{session}}",
     "expectReply": "需回复",
-    "outputCut": "…（中间 {{size}} 没有显示）…"
+    "outputCut": "…（中间 {{size}} 没有显示）…",
+    "turnEnded": "这一轮结束了"
   },
   "control": {
     "label": "这一轮",

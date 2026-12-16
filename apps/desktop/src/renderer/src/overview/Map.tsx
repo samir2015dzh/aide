@@ -49,7 +49,7 @@ type MachineNode = Spot & { kind: "m"; machine: Machine };
 type ProjectNode = Spot & { kind: "p"; machineId: string; projectId: string; online: boolean; name: string; agent?: string; machineName: string };
 type ClusterNode = Spot & { kind: "p"; machineId: string; machineName: string; online: boolean; hasActive: boolean; projects: MapProject[] };
 type Extra = Spot & ExtraItem;
-type ExtraItem = { key: string; label: string; action?: () => void };
+type ExtraItem = { key: string; label: string; action?: () => void; open?: () => void };
 type Path = { s: Session; keys: string[]; d: string };
 
 /** A session the map shows: a turn in progress, a question open, or a failure. */
@@ -99,7 +99,7 @@ function layout(st: LayoutOf, live: Session[], pick: string) {
     const shown = items.length > MAX ? items.slice(0, MAX - 1) : items;
     const rest = items.length - shown.length;
     const tail: ExtraItem[] = [];
-    if (rest > 0) tail.push({ key: `more:${kind}`, label: i18n.t(`overview:map.${more}`, { count: rest }) });
+    if (rest > 0) tail.push({ key: `more:${kind}`, label: i18n.t(`overview:map.${more}`, { count: rest }), open: () => window.aide?.openSettings(kind === "g" ? "grants" : "machines") });
     else if (ghost) tail.push(ghost);
     return { shown, tail };
   };
@@ -414,11 +414,16 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
             )}
           </div>
 
+          {/* With a node picked, the hub goes back to all: a button then, for the keyboard too (工单 #291 #52). */}
           <div
             className={`lmap-hub ${pick ? "back" : ""}`}
             style={{ left: L.hub.x - HUB.s, top: L.hub.y - HUB.s, width: HUB.s * 2 }}
             title={pick ? t("map.backToAll") : undefined}
+            role={pick ? "button" : undefined}
+            tabIndex={pick ? 0 : undefined}
+            aria-label={pick ? t("map.backToAll") : undefined}
             onClick={() => (setOpenCluster(null), pick && onPick(""))}
+            onKeyDown={(e) => pick && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpenCluster(null), onPick(""))}
           >
             {only ? (
               <ThisMacHub />
@@ -545,6 +550,9 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
               <button key={n.key} className="lm-node ghost" style={pos(n)} onClick={n.action}>
                 + {n.label}
               </button>
+            ) : n.open ? (
+              // "还有 N 台机器" opens where all of them are listed (工单 #291 #52).
+              <button key={n.key} type="button" className="lm-node more" style={pos(n)} onClick={n.open}>{n.label}</button>
             ) : (
               <div key={n.key} className="lm-node more" style={pos(n)}>{n.label}</div>
             ),
@@ -785,11 +793,11 @@ function ClusterCard({ cluster, machineLabel, pick, style, ref, onPick, onClose 
         </button>
       </div>
       <div className="lm-cluster-list" role="list">
+        {/* The list's item holds the row, so the row stays a button for screen readers (工单 #291 #52). */}
         {cluster.projects.map((p) => (
+          <div key={p.key} className="lm-cluster-li" role="listitem">
           <button
-            key={p.key}
             type="button"
-            role="listitem"
             className={`lm-cluster-row ${pick === p.key ? "pin" : ""} ${p.online ? "" : "off"}`}
             onClick={() => onPick(p.key)}
           >
@@ -800,6 +808,7 @@ function ClusterCard({ cluster, machineLabel, pick, style, ref, onPick, onClose 
             </span>
             <Tail online={p.online} running={0} />
           </button>
+          </div>
         ))}
       </div>
     </div>

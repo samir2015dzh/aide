@@ -159,7 +159,7 @@
   "search": {
     "openSettings": "打开设置",
     "title": "搜索任务",
-    "placeholder": "搜索任务标题、项目、Agent…",
+    "placeholder": "搜索任务、项目、Agent、Bot、房间和页面…",
     "all": "{{label}}：全部",
     "includeArchived": "包含已归档",
     "results": "搜索结果",
@@ -169,7 +169,11 @@
     "archived": "已归档",
     "actions": "操作",
     "select": "↑↓ 选择",
-    "open": "↩ 打开"
+    "open": "↩ 打开",
+    "bots": "Bot",
+    "rooms": "房间",
+    "pages": "页面",
+    "esc": "Esc 关闭"
   },
   "tray": {
     "attention": "需要你处理",

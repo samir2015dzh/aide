@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useCloseSheet, useSheetDirty } from "../sheets/close";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -894,6 +894,7 @@ export function NewRoomSheet() {
   const { t } = useTranslation("common");
   const bots = allBots(useRoster()).filter((b) => b.kind === "personal" || (b.agent && b.key.startsWith("m:")));
   const [name, setName] = useState("");
+  const pickId = useId();
   const [picked, setPicked] = useState<Record<string, string>>({}); // bot key → project ("" for a personal agent)
   // Cancelled with a name or members picked, it asks first (工单 #291 #3).
   useSheetDirty(name.trim() !== "" || Object.keys(picked).length > 0);
@@ -1016,19 +1017,20 @@ export function NewRoomSheet() {
       </p>
       <div className="fhead">{t("rooms.pick")}</div>
       <div className="fgroup room-pick" role="group" aria-label={t("rooms.pick")}>
-        {bots.map((b) => {
+        {bots.map((b, i) => {
           const on = b.key in picked;
           const c = checks[b.key];
           const projects = b.kind === "personal" ? [] : projectsOf(b);
           return (
             <div key={b.key} className={`frow room-pick-row ${on ? "on" : ""}`}>
-              <Check on={on} label={b.name} set={() => toggle(b)} />
+              <Check id={`${pickId}-${i}`} on={on} label={b.name} set={() => toggle(b)} />
               <BotFace b={b} size={24} still />
-              <span className="ft" onClick={() => toggle(b)}>
+              {/* The name is the tick's label: a click on it ticks, and the keyboard has the tick itself (工单 #291 #55). */}
+              <label className="ft" htmlFor={`${pickId}-${i}`}>
                 <span>{b.name}</span>
                 <span className="fdesc">{b.state.word}</span>
                 {on && <span className={`fdesc room-reach ${c === undefined ? "checking" : c && !reachProblem(c) ? "" : "warn"}`}>{reachWords(c)}</span>}
-              </span>
+              </label>
               {on && b.kind !== "personal" && (
                 projects.length ? (
                   <Picker size="sm" label={t("rooms.projectOf", { name: b.name })} value={picked[b.key]} onChange={(v) => setPicked({ ...picked, [b.key]: v })}

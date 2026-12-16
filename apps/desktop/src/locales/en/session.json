@@ -68,7 +68,8 @@
       "noAnswer": "{{name}} isn’t responding",
       "noAnswerDetail": "This conversation is stored on that machine. Retrying automatically; it will appear once the machine responds.",
       "failed": "Couldn’t read this conversation",
-      "retrying": "Retrying…"
+      "retrying": "Retrying…",
+      "loading": "Loading the conversation…"
     },
     "stale": {
       "notConnected": "Can’t reach Aide. Showing last synced messages.",
@@ -149,7 +150,8 @@
     "pathCopied": "Path copied",
     "forwardedFrom": "Forwarded from {{machine}} · {{session}}",
     "expectReply": "Reply requested",
-    "outputCut": "… ({{size}} in the middle not shown) …"
+    "outputCut": "… ({{size}} in the middle not shown) …",
+    "turnEnded": "This turn has ended"
   },
   "control": {
     "label": "This turn",

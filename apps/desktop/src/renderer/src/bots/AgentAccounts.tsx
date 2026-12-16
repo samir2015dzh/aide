@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CopyButton } from "../components";
 import { useTranslation } from "react-i18next";
 import { codingAgentTitle } from "@aide/core";
@@ -87,6 +87,12 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
   const st = useStore();
   const [renaming, setRenaming] = useState("");
   const [editing, setEditing] = useState(false);
+  // Cancelled (its button, or Esc in it: 工单 #291 #55), the focus goes back to the pencil.
+  const pen = useRef<HTMLButtonElement>(null);
+  const cancel = () => {
+    setEditing(false);
+    requestAnimationFrame(() => pen.current?.focus());
+  };
   const active = a.activeAccount === x.id;
   const label = x.id ? x.label : t("accounts.default");
   const name = codingAgentTitle(a.name);
@@ -130,7 +136,7 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
           </span>
         </label>
         {x.id && !editing && (
-          <button className="tb" title={t("accounts.rename", { label })} aria-label={t("accounts.rename", { label })} onClick={() => (setRenaming(x.label), setEditing(true))}>
+          <button ref={pen} className="tb" title={t("accounts.rename", { label })} aria-label={t("accounts.rename", { label })} onClick={() => (setRenaming(x.label), setEditing(true))}>
             <Icon name="edit" />
           </button>
         )}
@@ -139,10 +145,14 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
         )}
       </div>
       {editing && (
-        <form className="acct-rename" onSubmit={(e) => (e.preventDefault(), rename())}>
+        <form
+          className="acct-rename"
+          onSubmit={(e) => (e.preventDefault(), rename())}
+          onKeyDown={(e) => e.key === "Escape" && !e.nativeEvent.isComposing && (e.preventDefault(), e.stopPropagation(), cancel())}
+        >
           <input className="field" aria-label={t("accounts.newLabel", { label })} value={renaming} maxLength={40} onChange={(e) => setRenaming(e.target.value)} autoFocus />
           <button className="btn sm primary" type="submit" disabled={busy || !renaming.trim()}>{t("accounts.save")}</button>
-          <button className="btn sm" type="button" onClick={() => setEditing(false)}>{t("accounts.cancel")}</button>
+          <button className="btn sm" type="button" onClick={cancel}>{t("accounts.cancel")}</button>
         </form>
       )}
       {x.dir && <span className="muted mono acct-dir">{x.dir}</span>}
