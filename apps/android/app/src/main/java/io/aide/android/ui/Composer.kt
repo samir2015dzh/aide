@@ -495,8 +495,11 @@ private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: (
             }
         }
         attachmentNote(d.pending, images).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
-        Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)).pressable(remove), contentAlignment = Alignment.Center) {
-            Icon(AideIcons.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
+        // The 18dp dot as drawn, pressed anywhere in the corner's 36dp (工单 #288): the tile under it opens the file.
+        Box(Modifier.align(Alignment.TopEnd).size(36.dp).pressable(remove), contentAlignment = Alignment.TopEnd) {
+            Box(Modifier.padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)), contentAlignment = Alignment.Center) {
+                Icon(AideIcons.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
+            }
         }
     }
 }

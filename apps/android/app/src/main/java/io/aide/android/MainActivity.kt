@@ -1,15 +1,15 @@
 package io.aide.android
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import io.aide.android.model.AppModel
 import io.aide.android.push.Push
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.Root
@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        holdSplash()
         enableEdgeToEdge()
         setContent { AideTheme { Root(model) } }
         if (savedInstanceState == null) handle(intent)
@@ -28,12 +29,25 @@ class MainActivity : ComponentActivity() {
         model.updates.checkQuietly { r ->
             model.say(t("Aide ${r.version} is out: update it in Settings.", "Aide ${r.version} 已发布：可在「设置」里更新。"))
         }
-        // Notifications need the person's leave on Android 13 and later.
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        // The leave to notify is asked for once logged in, with what it is for (ui/Connection.kt NotificationAsk, 工单 #288).
+    }
+
+    /**
+     * Android 12 and later show their splash (res/values-v31/themes.xml) until the first frame: the first frame waits
+     * while the core starts (工单 #288), up to a couple of seconds, so the first screen follows with no spinner between.
+     */
+    private fun holdSplash() {
+        if (Build.VERSION.SDK_INT < 31) return
+        val content = findViewById<View>(android.R.id.content)
+        val until = SystemClock.uptimeMillis() + SPLASH_MAX_MS
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                // A cancelled draw is tried again next frame.
+                if (model.phase.value == AppModel.Phase.Starting && SystemClock.uptimeMillis() < until) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -58,6 +72,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val SPLASH_MAX_MS = 2_000L
         private const val EXTRA_HANDLED = "io.aide.android.EXTRA_INTENT_HANDLED"
     }
 }

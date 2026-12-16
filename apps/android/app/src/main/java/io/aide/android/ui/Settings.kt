@@ -91,7 +91,8 @@ fun SettingsTab(model: AppModel) {
                     }
                     if (l != null && !l.convert) {
                         Hairline(Modifier.padding(start = 16.dp))
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val press = remember { MutableInteractionSource() }
+                        Row(Modifier.fillMaxWidth().switchRow(!l.off, interaction = press) { editing = AccountChange.Logins(off = !it) }.padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(t("Logging in", "允许登录"), style = MaterialTheme.typography.bodyLarge)
                                 Text(
@@ -104,7 +105,7 @@ fun SettingsTab(model: AppModel) {
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
-                            IosSwitch(checked = !l.off, onCheckedChange = { editing = AccountChange.Logins(off = !it) })
+                            IosSwitch(checked = !l.off, onCheckedChange = null, interaction = press)
                         }
                         Hairline(Modifier.padding(start = 16.dp))
                         ActionLine(t("Change account name…", "修改账号…")) { editing = AccountChange.Name }

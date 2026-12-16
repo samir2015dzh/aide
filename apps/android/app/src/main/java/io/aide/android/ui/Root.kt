@@ -127,6 +127,7 @@ fun Root(model: AppModel) {
                 // The bots' faces read their states from the sessions (工单 #83).
                 val world by model.world.collectAsState()
                 CompositionLocalProvider(LocalSessions provides world.sessions.values) { Home(model, snackbar) }
+                NotificationAsk(model)
                 BackgroundGuide(model)
                 // An agent's doorbell, to approve (工单 #228): from its link, its notification or Needs You.
                 val wakeOpen by model.wakeOpen.collectAsState()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later draw a splash of their own: in the page colour, with the app's icon, held until the core has
+         started (MainActivity) so the first screen comes up without a spinner in between. -->
+    <style name="Theme.Aide" parent="Base.Theme.Aide">
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

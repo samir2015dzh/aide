@@ -243,8 +243,7 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, l
 
 /** Fluent toggle switch (工单 #106): 40×20dp pill track, 12dp circle thumb, outlined off / #0078d4 filled on. */
 @Composable
-fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val interaction = remember { MutableInteractionSource() }
+fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val pressed by interaction.collectIsPressedAsState()
     val pos by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
     val stretch by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
@@ -263,6 +262,15 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
         )
     }
 }
+
+/**
+ * A settings row that flips a switch (工单 #288): the whole row is the target, words and all, and a screen reader says
+ * the row's words with the switch's state. Pair it with an [IosSwitch] that only shows, passed the same [interaction]
+ * so its thumb still stretches while the row is pressed.
+ */
+@Composable
+fun Modifier.switchRow(checked: Boolean, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }, onChange: (Boolean) -> Unit): Modifier =
+    this.toggleable(value = checked, interactionSource = interaction, indication = Highlight(aide.pressed), enabled = enabled, role = Role.Switch, onValueChange = onChange)
 
 /** A Fluent checkbox/radio tick: 20dp rounded square or circle, #0078d4 filled with white tick when checked. */
 @Composable
@@ -457,14 +465,16 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
-                    .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape).padding(horizontal = 16.dp, vertical = 12.dp),
+                    .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape)
+                    .padding(start = 16.dp, end = if (d.visuals.actionLabel != null) 4.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(d.visuals.message, Modifier.weight(1f, fill = false), style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurface)
-                // Its action (Undo, 工单 #165), at its end.
+                Text(d.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 12.dp), style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurface)
+                // Its action (Undo, 工单 #165), at its end: pressed across the banner's height and a margin each side
+                // (工单 #288), drawn where it was.
                 d.visuals.actionLabel?.let { a ->
-                    Spacer(Modifier.width(16.dp))
-                    Text(a, Modifier.dimPress { d.performAction() }, style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+                    Spacer(Modifier.width(4.dp))
+                    Text(a, Modifier.dimPress { d.performAction() }.padding(horizontal = 12.dp, vertical = 12.dp), style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
                 }
             }
         }

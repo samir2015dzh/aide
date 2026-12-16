@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
@@ -731,16 +732,14 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
         ) {
             Text(if (warming) t("Warming…", "预热中…") else t("Warm once", "预热一次"), style = MaterialTheme.typography.labelSmall)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val press = remember { MutableInteractionSource() }
+        Row(
+            Modifier.heightIn(min = 48.dp).switchRow(cs?.autoWarmup == true, interaction = press) { on -> scope.launch { model.setSessionAutoWarmup(s, on)?.let(model::say) } }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(t("Auto warmup", "自动预热"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IosSwitch(
-                checked = cs?.autoWarmup == true,
-                onCheckedChange = { on ->
-                    scope.launch {
-                        model.setSessionAutoWarmup(s, on)?.let(model::say)
-                    }
-                },
-            )
+            IosSwitch(checked = cs?.autoWarmup == true, onCheckedChange = null, interaction = press)
         }
     }
 }
