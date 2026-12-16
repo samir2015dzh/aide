@@ -586,8 +586,8 @@ test("an agent's Markdown shows as GitHub shows it, without HTML, images or unsa
   await expect(md.locator("img")).toHaveCount(0);
   await expect(md).toContainText("图");
   await expect(md).toContainText("<b>原样</b>");
-  // The agent's words are 14 on 1.625 (工单 #109 / #107 Fluent), in the system's face, the
-  // bundled Google Sans Flex only where neither is; code in the system's monospace (SF Mono), else Google Sans Code.
+  // The agent's words are 14 on 1.625 (工单 #109 / #107 Fluent), in the system's face; code in the system's monospace
+  // (SF Mono). No face is bundled (工单 #291 #33: Google Sans Flex/Code were never in a font stack).
   expect(await md.evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).lineHeight])).toEqual(["14px", "22.75px"]);
   expect(await md.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Segoe UI Variable".*"Segoe UI"/);
   expect(await md.locator("pre code").first().evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/"Cascadia Mono".*"SF Mono"/);

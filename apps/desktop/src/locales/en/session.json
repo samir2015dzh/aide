@@ -148,7 +148,8 @@
     "deliverableCopy": "Copy the path {{path}}",
     "pathCopied": "Path copied",
     "forwardedFrom": "Forwarded from {{machine}} · {{session}}",
-    "expectReply": "Reply requested"
+    "expectReply": "Reply requested",
+    "outputCut": "… ({{size}} in the middle not shown) …"
   },
   "control": {
     "label": "This turn",
@@ -420,7 +421,8 @@
     "sending": "Sending…",
     "deliveredInPlace": "Delivered to agent",
     "sendFailed": "Delivery failed",
-    "attachedOnSend": "{{count}} diff note(s) will be sent with your next message"
+    "attachedOnSend": "{{count}} diff note(s) will be sent with your next message",
+    "showAllLines": "Show the other lines: {{count}}"
   },
   "extras": {
     "restartTitle": "Restart engine process",

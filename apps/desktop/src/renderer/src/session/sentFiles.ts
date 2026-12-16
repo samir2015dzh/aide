@@ -7,10 +7,13 @@ import { pictureGone } from "./pictures";
 // another device, sent before a restart, or shown by one of the agent's replies) the machine gives back
 // (ReadAttachment) when it is first drawn, and it stays for as long as the window is open.
 
-export type Picture = { url: string; name: string; size: number; sha256: string };
+/** thumb: a smaller copy to draw it small with, where it is large (工单 #291 #29); url, the picture itself. */
+export type Picture = { url: string; name: string; size: number; sha256: string; thumb?: string; bytes?: number };
 
 const kept = new Map<string, Picture>();
+// At most this many, and this many bytes in all, the oldest going first (工单 #291 #29: a few large ones are as heavy as many).
 const most = 80;
+const mostBytes = 96 * 1024 * 1024;
 let generation = 0;
 
 async function sha256(data: Uint8Array): Promise<string> {
@@ -18,12 +21,28 @@ async function sha256(data: Uint8Array): Promise<string> {
   return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The bytes the pictures kept hold, each once (one may be kept by its SHA-256 and by its path). */
+function keptBytes(): number {
+  const seen = new Map<string, number>();
+  for (const p of kept.values()) seen.set(p.url, p.bytes ?? p.size);
+  let n = 0;
+  for (const b of seen.values()) n += b;
+  return n;
+}
+
+function forget(p: Picture) {
+  if ([...kept.values()].some((x) => x.url === p.url)) return;
+  URL.revokeObjectURL(p.url);
+  if (p.thumb) URL.revokeObjectURL(p.thumb);
+}
+
 function keep(key: string, p: Picture) {
   kept.set(key, p);
-  while (kept.size > most) {
+  // The one just kept stays, however large.
+  while (kept.size > 1 && (kept.size > most || keptBytes() > mostBytes)) {
     const [old, q] = kept.entries().next().value!;
     kept.delete(old);
-    if (![...kept.values()].some((x) => x.url === q.url)) URL.revokeObjectURL(q.url);
+    forget(q);
   }
 }
 
@@ -31,11 +50,52 @@ function keep(key: string, p: Picture) {
 export function clearSentFiles() {
   generation++;
   const urls = new Set<string>();
-  for (const p of kept.values()) urls.add(p.url);
+  for (const p of kept.values()) {
+    urls.add(p.url);
+    if (p.thumb) urls.add(p.thumb);
+  }
   kept.clear();
   asked.clear();
   gone.clear();
   for (const u of urls) URL.revokeObjectURL(u);
+}
+
+/**
+ * Larger than this, a picture is drawn small from a copy of this width: twice the widest it shows (a reply's, 460), for
+ * sharp screens. Still far less to decode than a photo or a large screenshot.
+ */
+const thumbFrom = 512 * 1024;
+const thumbWidth = 920;
+/** Nor taller than this: a very long screenshot's copy stays wide enough to read at its top. */
+const thumbHeight = 4000;
+
+/**
+ * A picture as kept: the picture, and where it is large a smaller copy to draw it small with, so that a thumbnail does
+ * not decode the whole picture (工单 #291 #29). An animation or a drawing keeps itself; a copy that can't be made, too.
+ */
+async function pictureOf(data: Uint8Array, mediaType: string, name: string, sha: string, size: number): Promise<Picture> {
+  const blob = new Blob([data as Uint8Array<ArrayBuffer>], { type: mediaType });
+  const pic: Picture = { url: URL.createObjectURL(blob), name, size, sha256: sha, bytes: blob.size };
+  if (blob.size < thumbFrom || mediaType === "image/gif" || mediaType === "image/svg+xml" || typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") return pic;
+  try {
+    // Decoded once here, then let go: what stays decoded while it shows is the copy.
+    const whole = await createImageBitmap(blob);
+    const scale = Math.min(thumbWidth / whole.width, thumbHeight / whole.height, 1);
+    if (scale > 0.75) {
+      whole.close();
+      return pic;
+    }
+    const w = Math.max(1, Math.round(whole.width * scale));
+    const h = Math.max(1, Math.round(whole.height * scale));
+    const canvas = new OffscreenCanvas(w, h);
+    canvas.getContext("2d")?.drawImage(whole, 0, 0, w, h);
+    whole.close();
+    const small = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
+    if (small.size < blob.size) return { ...pic, thumb: URL.createObjectURL(small), bytes: blob.size + small.size };
+  } catch {
+    // Drawn from the picture itself.
+  }
+  return pic;
 }
 
 /** Keeps the pictures of a message about to be sent. */
@@ -45,7 +105,13 @@ export async function rememberSent(files: { name?: string; mediaType: string; da
     if (!f.mediaType.startsWith("image/")) continue;
     const sum = await sha256(f.data);
     if (g !== generation || kept.has(sum)) continue;
-    keep(sum, { url: URL.createObjectURL(new Blob([f.data as Uint8Array<ArrayBuffer>], { type: f.mediaType })), name: f.name ?? "", size: f.data.length, sha256: sum });
+    const pic = await pictureOf(f.data, f.mediaType, f.name ?? "", sum, f.data.length);
+    if (g !== generation || kept.has(sum)) {
+      URL.revokeObjectURL(pic.url);
+      if (pic.thumb) URL.revokeObjectURL(pic.thumb);
+      continue;
+    }
+    keep(sum, pic);
   }
 }
 
@@ -104,9 +170,14 @@ function fetchPicture(sessionId: string, sha: string, path: string): Promise<Pic
   if (!p) {
     const g = generation;
     p = slot(() => local.readAttachment({ sessionId, sha256: sha, path }))
-      .then((res): Picture | "gone" => {
+      .then(async (res): Promise<Picture | "gone"> => {
         if (g !== generation) return "gone";
-        const pic = { url: URL.createObjectURL(new Blob([res.data as Uint8Array<ArrayBuffer>], { type: res.mediaType })), name: res.name, size: Number(res.size), sha256: res.sha256 };
+        const pic = await pictureOf(res.data, res.mediaType, res.name, res.sha256, Number(res.size));
+        if (g !== generation) {
+          URL.revokeObjectURL(pic.url);
+          if (pic.thumb) URL.revokeObjectURL(pic.thumb);
+          return "gone";
+        }
         keep(key, pic);
         if (!sha && res.sha256) keep(res.sha256, pic);
         return pic;

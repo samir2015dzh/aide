@@ -145,7 +145,8 @@
     "deliverableCopy": "拷贝路径 {{path}}",
     "pathCopied": "已拷贝路径",
     "forwardedFrom": "转发自 {{machine}} · {{session}}",
-    "expectReply": "需回复"
+    "expectReply": "需回复",
+    "outputCut": "…（中间 {{size}} 没有显示）…"
   },
   "control": {
     "label": "这一轮",
@@ -415,7 +416,8 @@
     "sending": "发送中…",
     "deliveredInPlace": "已送达给智能体",
     "sendFailed": "发送失败",
-    "attachedOnSend": "发送下一条消息时将自动附带 {{count}} 条变更批注"
+    "attachedOnSend": "发送下一条消息时将自动附带 {{count}} 条变更批注",
+    "showAllLines": "显示其余 {{count}} 行"
   },
   "extras": {
     "restartTitle": "重启引擎进程",

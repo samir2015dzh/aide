@@ -71,7 +71,7 @@ export function ReplyPicture({ src: given, alt, at }: { src: string; alt: string
         <span className="rp-wait" aria-busy="true">{alt}</span>
       ) : (
         <button type="button" className="rp-img" onClick={() => setOpen(true)} aria-label={t("picture.open", { name: alt || name })}>
-          <img src={pic.url} alt={alt} />
+          <img src={pic.thumb ?? pic.url} alt={alt} decoding="async" loading="lazy" />
         </button>
       )}
       {open && typeof pic === "object" && <Lightbox pic={pic} path={src} onClose={() => setOpen(false)} />}

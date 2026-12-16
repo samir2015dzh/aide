@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { ErrorReasonSchema, type AutomationEntry, type AutomationZone, type Client, type Device, type GetStatusResponse, type Machine, type Project, type Unreachable, type Wake } from "@aide/proto/local";
 import type { Session } from "@aide/proto/session";
 import { sessionView, stateLimitsOf, unreachableMachines, withKnownState, type SessionFilter, type SessionView, type StateLimits } from "@aide/core";
-import type { Peek } from "./layout";
+import { widthTier, type Peek } from "./layout";
 import type { PersonaDraft } from "./sheets/Contacts";
 import { startPage } from "./start";
 import { useWorld } from "./useWorld";
@@ -132,7 +132,7 @@ type UI = {
 
 export type Store = Data &
   UI & {
-    /** The window's width, which lays it out (layout.ts). */
+    /** The window's width as its breakpoint tier (layout.ts widthTier), which lays it out: not each pixel (工单 #291 #27). */
     width: number;
     /** The sessions loaded so far: the newest page, older pages the list asked for, and every change since. */
     sessions: Session[];
@@ -287,9 +287,10 @@ export function AideProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem("main-view", JSON.stringify({ selection: ui.selection, sidebar: ui.sidebar, view: ui.view, viewChosen: ui.viewChosen, archived: ui.archived, collapsed: ui.collapsed })); }
     catch { /* Main-window context is optional when storage is unavailable. */ }
   }, [ui.selection, ui.sidebar, ui.view, ui.viewChosen, ui.archived, ui.collapsed]);
-  const [width, setWidth] = useState(() => window.innerWidth);
+  // Only a breakpoint crossed changes it: dragging the window's edge does not draw the app again at every frame (工单 #291 #27).
+  const [width, setWidth] = useState(() => widthTier(window.innerWidth));
   useEffect(() => {
-    const resize = () => setWidth(window.innerWidth);
+    const resize = () => setWidth(widthTier(window.innerWidth));
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);

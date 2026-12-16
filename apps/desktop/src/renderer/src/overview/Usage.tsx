@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { QueryWorkResponse } from "@aide/proto/local";
 import {
@@ -49,6 +49,30 @@ export function useUsage(now: Date): UsageRead {
   return useMemo(() => ({ res, failed, retry: () => setAgain((n) => n + 1) }), [res, failed]);
 }
 
+/**
+ * The year's days, a cell each (about 371): drawn again only when the days or what they say change, not with the
+ * store or the clock (工单 #291 #32).
+ */
+const HeatCells = memo(function HeatCells({ cells, today, label, hover, leave }: {
+  cells: (UsageCell | null)[];
+  today: number;
+  label: string;
+  hover: (c: UsageCell, el: HTMLElement) => void;
+  leave: () => void;
+}) {
+  return (
+    <div className="u-cells" role="img" aria-label={label} onMouseLeave={leave}>
+      {cells.map((c, i) =>
+        c ? (
+          <div key={i} className={`l${c.level} ${i === today ? "today" : ""}`} onMouseEnter={(e) => hover(c, e.currentTarget)} />
+        ) : (
+          <div key={i} className="none" />
+        ),
+      )}
+    </div>
+  );
+});
+
 /** How the year's tokens were last split (工单 #142): kept while the app runs, as the overview comes and goes; by agent to start with, as upstream's. */
 let lastGroup: UsageGroup = usageGroups[0];
 
@@ -58,20 +82,24 @@ export const Usage = memo(function Usage({ now, res: read }: { now: Date; res: U
   const { res, failed, retry } = read;
   // Not read yet (or not readable): its numbers are a dash, never 0 (工单 #291 #18).
   const num = (text: string) => (res ? text : "—");
-  const y = useMemo(() => usageYear(res, now), [res, now]);
+  // Its days change with the day, not with each tick of the clock (工单 #291 #32).
+  const today = dayKey(now);
+  const y = useMemo(() => usageYear(res, now), [res, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // The same answer split one way or the other: the parts add up to the year's total and a day's to the day's.
   const [group, setGroup] = useState<UsageGroup>(lastGroup);
-  const parts = useMemo(() => usageParts(res, now, group), [res, now, group]);
+  const parts = useMemo(() => usageParts(res, now, group), [res, today, group]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ c: UsageCell; rawX: number; x: number; y: number } | null>(null);
-  const hover = (c: UsageCell, el: HTMLElement) => {
+  // The same from render to render, so the heat map's cells are not drawn again (HeatCells).
+  const hover = useCallback((c: UsageCell, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const b = card.current?.getBoundingClientRect();
     if (!b) return;
     const rawX = r.left - b.left + r.width / 2;
     setTip({ c, rawX, x: Math.min(Math.max(rawX, 70), Math.max(70, b.width - 70)), y: r.top - b.top });
-  };
+  }, []);
+  const leave = useCallback(() => setTip(null), []);
   useLayoutEffect(() => {
     if (!tip || !tipRef.current || !card.current) return;
     const half = tipRef.current.offsetWidth / 2 + 10;
@@ -164,15 +192,13 @@ export const Usage = memo(function Usage({ now, res: read }: { now: Date; res: U
             <div className="u-wd" aria-hidden="true">
               <span /><span>{weekday(1)}</span><span /><span>{weekday(3)}</span><span /><span>{weekday(5)}</span><span />
             </div>
-            <div className="u-cells" role="img" aria-label={res ? t("usage.cells", { tokens: tokensText(y.total), active: y.active }) : failed ? t("usage.failed") : t("usage.loading")} onMouseLeave={() => setTip(null)}>
-              {y.cells.map((c, i) =>
-                c ? (
-                  <div key={i} className={`l${c.level} ${i === todayCell ? "today" : ""}`} onMouseEnter={(e) => hover(c, e.currentTarget)} />
-                ) : (
-                  <div key={i} className="none" />
-                ),
-              )}
-            </div>
+            <HeatCells
+              cells={y.cells}
+              today={todayCell}
+              label={res ? t("usage.cells", { tokens: tokensText(y.total), active: y.active }) : failed ? t("usage.failed") : t("usage.loading")}
+              hover={hover}
+              leave={leave}
+            />
           </div>
         </div>
         <div className="u-foot">

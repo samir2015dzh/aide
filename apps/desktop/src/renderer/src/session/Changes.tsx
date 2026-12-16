@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import { SessionStatus, type DiffStat, type Session } from "@aide/proto/session";
@@ -31,7 +31,10 @@ import "./changes.css";
 /** base..head: the snapshot the pages are of; a page of another is not joined to them. */
 type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigint; stat?: DiffStat; base: string; head: string };
 type Anchor = { path: string; side: NoteSide; line: number; text: string };
-/** The one note being written: a new one on a line, or an existing one edited. */
+/**
+ * The one note being written: a new one on a line, or an existing one edited; body: its text as the editor opened. What
+ * is typed stays in the editor (NoteEditor) until saved: a key press draws the editor, not every line (工单 #291 #28).
+ */
 type Editing = { id?: string; at?: Anchor; body: string };
 
 /** Opens the changes at a file a reply names (工单 #248: a deliverable's tag); none where there are no changes to open. */
@@ -42,6 +45,12 @@ export type ChangesFocus = { path: string; n: number };
 
 /** Files open at first: all of a small diff, and any with notes. */
 const openAtFirst = 6;
+
+/** Lines of a file drawn at first; the rest on a click, so a very large diff does not draw every line (工单 #291 #28). */
+const linesAtFirst = 400;
+
+const noNotes: DiffNote[] = [];
+const noToggle = () => {};
 
 /**
  * A session's changes (工单 #188), over its conversation while open: the files its turns changed since it began, each
@@ -219,9 +228,13 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     }
   };
 
-  const save = () => {
+  // Kept the same from render to render, so the files and lines that do not change are not drawn again (工单 #291 #28).
+  const latest = useRef({ editing, activeTurn });
+  latest.current = { editing, activeTurn };
+  const save = useCallback((text: string) => {
+    const { editing, activeTurn } = latest.current;
     if (!editing) return;
-    const body = editing.body.trim();
+    const body = text.trim();
     if (body === "") return setEditing(undefined);
     const { id, at } = editing;
     // Changed, it goes again: no longer the one a message carried (工单 #291 #9).
@@ -229,13 +242,27 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     else if (at) setNotes((ns) => [...ns, { id: crypto.randomUUID(), ...at, body, resolved: false, stale: false, at: Date.now(), turn: activeTurn || undefined, delivery: "pending" }]);
     setEditing(undefined);
     setEnqueueError("");
-  };
-  const actions: NoteActions = {
+  }, []);
+  const actions = useMemo<NoteActions>(() => ({
     edit: (n) => setEditing({ id: n.id, body: n.body }),
     remove: (n) => setNotes((ns) => ns.filter((x) => x.id !== n.id)),
     resolve: (n) => setNotes((ns) => ns.map((x) => (x.id === n.id ? { ...x, resolved: !x.resolved } : x))),
-  };
-  const editor = { editing, setEditing, save };
+  }), []);
+  const editor = useMemo<Editor>(() => ({ setEditing, save }), [save]);
+  const toggleFile = useCallback((path: string) => setShown((x) => {
+    const y = new Set(x);
+    if (!y.delete(path)) y.add(path);
+    return y;
+  }), []);
+  // Each file's notes, the same list while they do not change.
+  const notesOf = useMemo(() => {
+    const m = new Map<string, DiffNote[]>();
+    for (const f of flatFiles) {
+      const ns = turnNotes.filter((n) => n.path === f.path || n.path === f.oldPath);
+      if (ns.length) m.set(f.path, ns);
+    }
+    return m;
+  }, [turnNotes, flatFiles]);
 
   const stat = data?.stat;
   const hint = why !== "" ? why : running && open.length > 0 ? t("changes.running") : "";
@@ -330,7 +357,7 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             <h4>{t("changes.staleTitle")}</h4>
             <p className="dim">{t("changes.staleHint")}</p>
             {stale.map((n) => (
-              <NoteCard key={n.id} n={n} place={where(n).replace(/^- /, "")} actions={actions} editor={editor} />
+              <NoteCard key={n.id} n={n} place={where(n).replace(/^- /, "")} actions={actions} editor={editor} editing={editing} />
             ))}
           </div>
         )}
@@ -340,10 +367,11 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
             f={activeStepFile}
             open={true}
             focused={true}
-            toggle={() => {}}
-            notes={turnNotes.filter((n) => n.path === activeStepFile.path || n.path === activeStepFile.oldPath)}
+            toggle={noToggle}
+            notes={notesOf.get(activeStepFile.path) ?? noNotes}
             actions={actions}
             editor={editor}
+            editing={editing}
           />
         ) : (
           groups.map((g) => {
@@ -373,14 +401,11 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
                     f={f}
                     open={shown.has(f.path)}
                     focused={f.path === focused}
-                    toggle={() => setShown((x) => {
-                      const y = new Set(x);
-                      if (!y.delete(f.path)) y.add(f.path);
-                      return y;
-                    })}
-                    notes={turnNotes.filter((n) => n.path === f.path || n.path === f.oldPath)}
+                    toggle={toggleFile}
+                    notes={notesOf.get(f.path) ?? noNotes}
                     actions={actions}
                     editor={editor}
+                    editing={editing}
                   />
                 ))}
               </div>
@@ -399,7 +424,16 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
 }
 
 type NoteActions = { edit: (n: DiffNote) => void; remove: (n: DiffNote) => void; resolve: (n: DiffNote) => void };
-type Editor = { editing: Editing | undefined; setEditing: (e: Editing | undefined) => void; save: () => void };
+/** Opening, putting away and saving the note being written: the same from render to render. */
+type Editor = { setEditing: (e: Editing | undefined) => void; save: (body: string) => void };
+
+/** Whether the note being written is on this line: a new one, or one of its notes. */
+function editingOn(e: Editing | undefined, f: DiffFile, l: DiffLine, notes: DiffNote[]): Editing | undefined {
+  if (!e) return undefined;
+  const at = e.at && anchorOf(f, l);
+  if (at && e.at!.path === at.path && e.at!.side === at.side && e.at!.line === at.line) return e;
+  return e.id && notes.some((n) => n.id === e.id && noteOn(n, f, l)) ? e : undefined;
+}
 
 const statusKey = { added: "changes.added", deleted: "changes.deleted", renamed: "changes.renamed", modified: undefined } as const;
 
@@ -407,13 +441,20 @@ const statusKey = { added: "changes.added", deleted: "changes.deleted", renamed:
  * One changed file, under its directory: its name and counts (the whole path on hover), and opened, its hunks with each
  * line's numbers and notes.
  */
-function FileDiff({ f, open, focused, toggle, notes, actions, editor }: { f: DiffFile; open: boolean; focused: boolean; toggle: () => void; notes: DiffNote[]; actions: NoteActions; editor: Editor }) {
+const FileDiff = memo(function FileDiff({ f, open, focused, toggle, notes, actions, editor, editing }: {
+  f: DiffFile; open: boolean; focused: boolean; toggle: (path: string) => void; notes: DiffNote[]; actions: NoteActions; editor: Editor; editing: Editing | undefined;
+}) {
   const { t } = useTranslation("session");
   const count = notes.filter((n) => !n.stale).length;
+  // A very large file: its first lines, the rest on a click; all of it where a note is, so none is hidden (工单 #291 #28).
+  const [all, setAll] = useState(false);
+  const total = f.hunks.reduce((n, h) => n + h.lines.length, 0);
+  const cut = !all && notes.length === 0 && total > linesAtFirst;
+  let left = cut ? linesAtFirst : Infinity;
   const label = f.status === "renamed" ? `${f.oldPath} → ${splitPath(f.newPath).name}` : splitPath(f.path).name;
   return (
     <div className={`chg-file ${focused ? "focused" : ""}`} role="group" aria-label={f.path} data-path={f.path}>
-      <button className="chg-fh" aria-expanded={open} disabled={f.binary} onClick={toggle}>
+      <button className="chg-fh" aria-expanded={open} disabled={f.binary} onClick={() => toggle(f.path)}>
         <Icon name={open ? "chevD" : "chevR"} className="sm" />
         <span className="chg-path" title={f.status === "renamed" ? `${f.oldPath} → ${f.newPath}` : f.path}>{label}</span>
         {f.status !== "modified" && <span className="chip">{t(statusKey[f.status])}</span>}
@@ -426,27 +467,37 @@ function FileDiff({ f, open, focused, toggle, notes, actions, editor }: { f: Dif
       {open && (
         <div className="chg-body">
           {f.hunks.length === 0 && <div className="chg-hunk dim">{t("changes.noLines")}</div>}
-          {f.hunks.map((h, i) => (
-            <div key={i}>
-              <div className="chg-hunk">{h.header}</div>
-              {h.lines.map((l, j) => (
-                <Line key={j} f={f} l={l} notes={notes} actions={actions} editor={editor} />
-              ))}
-            </div>
-          ))}
+          {f.hunks.map((h, i) => {
+            if (left <= 0) return null;
+            const lines = h.lines.length > left ? h.lines.slice(0, left) : h.lines;
+            left -= lines.length;
+            return (
+              <div key={i}>
+                <div className="chg-hunk">{h.header}</div>
+                {lines.map((l, j) => (
+                  <Line key={j} f={f} l={l} notes={notes} actions={actions} editor={editor} editing={editingOn(editing, f, l, notes)} />
+                ))}
+              </div>
+            );
+          })}
+          {cut && (
+            <button type="button" className="btn sm chg-all" onClick={() => setAll(true)}>
+              {t("changes.showAllLines", { count: total - linesAtFirst })}
+            </button>
+          )}
         </div>
       )}
     </div>
   );
-}
+});
 
 const sign: Record<DiffLine["kind"], string> = { add: "+", del: "−", ctx: " ", meta: " " };
 
-function Line({ f, l, notes, actions, editor }: { f: DiffFile; l: DiffLine; notes: DiffNote[]; actions: NoteActions; editor: Editor }) {
+/** A line of a file, drawn again only when it, its notes or the note being written on it change (工单 #291 #28). */
+const Line = memo(function Line({ f, l, notes, actions, editor, editing: e }: { f: DiffFile; l: DiffLine; notes: DiffNote[]; actions: NoteActions; editor: Editor; editing: Editing | undefined }) {
   const { t } = useTranslation("session");
   const at = anchorOf(f, l);
   const here = useMemo(() => notes.filter((n) => noteOn(n, f, l)), [notes, f, l]);
-  const e = editor.editing;
   const adding = at !== undefined && e?.at !== undefined && e.at.path === at.path && e.at.side === at.side && e.at.line === at.line;
   return (
     <>
@@ -460,17 +511,17 @@ function Line({ f, l, notes, actions, editor }: { f: DiffFile; l: DiffLine; note
         ) : <span />}
         <span className={`chg-t ${l.kind === "meta" ? "dim" : ""}`}><span className="chg-sign">{sign[l.kind]}</span>{l.text}</span>
       </div>
-      {here.map((n) => <NoteCard key={n.id} n={n} actions={actions} editor={editor} />)}
-      {adding && <NoteEditor editor={editor} />}
+      {here.map((n) => <NoteCard key={n.id} n={n} actions={actions} editor={editor} editing={e} />)}
+      {adding && <NoteEditor editor={editor} editing={e} />}
     </>
   );
-}
+});
 
 /** A note: its text and what can be done with it; resolved, it folds to one line, open again with a click. */
-function NoteCard({ n, place, actions, editor }: { n: DiffNote; place?: string; actions: NoteActions; editor: Editor }) {
+function NoteCard({ n, place, actions, editor, editing }: { n: DiffNote; place?: string; actions: NoteActions; editor: Editor; editing: Editing | undefined }) {
   const { t } = useTranslation("session");
   const [unfold, setUnfold] = useState(false);
-  if (editor.editing?.id === n.id) return <NoteEditor editor={editor} />;
+  if (editing?.id === n.id) return <NoteEditor editor={editor} editing={editing} />;
   const folded = n.resolved && !unfold;
   return (
     <div className={`chg-note ${n.resolved ? "done" : ""} ${n.stale ? "stale" : ""}`} role="note" aria-label={t("changes.noteLabel", { line: n.line })}>
@@ -503,12 +554,13 @@ function NoteCard({ n, place, actions, editor }: { n: DiffNote; place?: string; 
 }
 
 /** The note being written: several lines; ⌘/Ctrl+↩ saves, Esc puts it away. */
-function NoteEditor({ editor }: { editor: Editor }) {
+function NoteEditor({ editor, editing: e }: { editor: Editor; editing: Editing | undefined }) {
   const { t } = useTranslation("session");
-  const e = editor.editing;
+  // What is typed is the editor's own until saved: a key press draws this, not the diff (工单 #291 #28).
+  const [body, setBody] = useState(e?.body ?? "");
   if (!e) return null;
   const keys = (k: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (k.key === "Enter" && (k.metaKey || k.ctrlKey)) (k.preventDefault(), editor.save());
+    if (k.key === "Enter" && (k.metaKey || k.ctrlKey)) (k.preventDefault(), editor.save(body));
     else if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), editor.setEditing(undefined));
   };
   return (
@@ -519,13 +571,13 @@ function NoteEditor({ editor }: { editor: Editor }) {
         placeholder={t("changes.notePlaceholder")}
         autoFocus
         rows={3}
-        value={e.body}
-        onChange={(x) => editor.setEditing({ ...e, body: x.target.value })}
+        value={body}
+        onChange={(x) => setBody(x.target.value)}
         onKeyDown={keys}
       />
       <div className="chg-note-acts">
         <button className="btn sm" onClick={() => editor.setEditing(undefined)}>{t("changes.cancel")}</button>
-        <button className="btn sm primary" disabled={e.body.trim() === ""} onClick={editor.save}>{t("changes.save")}</button>
+        <button className="btn sm primary" disabled={body.trim() === ""} onClick={() => editor.save(body)}>{t("changes.save")}</button>
       </div>
     </div>
   );

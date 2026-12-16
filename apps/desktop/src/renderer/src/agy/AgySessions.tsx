@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   agoText,
@@ -23,6 +23,9 @@ import { Segmented } from "../Picker";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
+import { ReadRows, turnShows } from "../session/ReadRows";
+import { readRows, type ReadRow } from "../session/readOnlyRows";
+import type { VirtualRows } from "../session/useVirtualRows";
 import { errorText, useNow, useStore } from "../store";
 import { withEarlier } from "../eventPages";
 import { consumeSessionJump, setPendingSessionJump, subscribeSessionJump } from "./searchJump";
@@ -69,6 +72,13 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
   const [read, setRead] = useState(false);
   const [highlightedSeq, setHighlightedSeq] = useState<string>("");
   const containerRef = useRef<HTMLDivElement>(null);
+  // The scroller as an element too, for the rows' window (ReadRows); and the window's own ways, for a search hit.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const scrollTo = useCallback((el: HTMLDivElement | null) => {
+    containerRef.current = el;
+    setScroller(el);
+  }, []);
+  const virtual = useRef<VirtualRows | null>(null);
   // first: the first event held when it was taken; the place is kept once an earlier page went before it (工单 #291 #15).
   const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
 
@@ -104,10 +114,13 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
     if (s.source) void page(0n);
   }, [page, s.source, s.lastActivityAt?.seconds]);
 
-  const items = transcript(events, false);
+  // Worked out again only as events come, not as the page around them draws again (工单 #291 #31).
+  const items = useMemo(() => transcript(events, false), [events]);
+  // Rows that draw nothing left out (an empty row would still take a gap).
+  const rows = useMemo(() => readRows(items).filter((r) => agyDraws(r) && turnShows(r)), [items]);
   // Opens at its end and follows what comes in while there; read above, it stays, and the way back counts what came
   // (工单 #241).
-  const follow = useFollowEnd(containerRef, followRows(items));
+  const follow = useFollowEnd(containerRef, useMemo(() => followRows(items), [items]));
   useLayoutEffect(() => {
     const el = containerRef.current;
     const snap = prependSnap.current;
@@ -134,26 +147,87 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
     if (!read || items.length === 0) return;
     const target = consumeSessionJump(s.sessionId);
     if (!target) return;
-    const root = containerRef.current;
-    if (!root) return;
-    let node: HTMLElement | null = null;
-    if (target.eventSeq && target.eventSeq > 0n) {
-      node = root.querySelector<HTMLElement>(`[data-event-seq="${String(target.eventSeq)}"]`);
+    // By the rows, not what is drawn: the hit may be outside the rows' window (工单 #291 #31), which draws it first.
+    let key: string | undefined;
+    if (target.eventSeq && target.eventSeq > 0n) key = rows.find((r) => r.key === String(target.eventSeq) && r.kind !== "turn")?.key;
+    if (!key && target.turn && target.turn > 0) {
+      const users = rows.filter((r) => r.kind === "user");
+      key = users[Math.min(users.length - 1, target.turn - 1)]?.key;
     }
-    if (!node && target.turn && target.turn > 0) {
-      const userNodes = root.querySelectorAll<HTMLElement>(".dsh-msg.user");
-      node = userNodes[Math.min(userNodes.length - 1, target.turn - 1)] ?? null;
-    }
-    if (node) {
-      const seqAttr = node.getAttribute("data-event-seq") ?? "";
-      setHighlightedSeq(seqAttr);
+    if (key) {
+      setHighlightedSeq(key);
       // Taken to the hit: no longer following the end.
       follow.atEnd.current = false;
-      node.scrollIntoView({ block: "center" });
+      virtual.current?.scrollToKey(key, { block: "center", smooth: false });
       const timer = setTimeout(() => setHighlightedSeq(""), 2400);
       return () => clearTimeout(timer);
     }
-  }, [read, items.length, s.sessionId, jumpTick]);
+  }, [read, items.length, s.sessionId, jumpTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const row = useCallback(
+    ({ it, previous, end }: ReadRow) => {
+      const seqStr = String(it.seq);
+      const jumpCls = highlightedSeq === seqStr ? " agy-jump-hit" : "";
+      switch (it.kind) {
+        case "turn":
+          return <TimeLine at={it.at} previous={previous} />;
+        case "user":
+          return (
+            <div data-event-seq={seqStr} className={`dsh-msg user${jumpCls}`}>
+              <UserBubble text={it.text} at={it.at} />
+            </div>
+          );
+        case "agent":
+          return (
+            <div data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
+              <AgentText text={it.text} end={end} at={it.at} seq={it.seq} />
+            </div>
+          );
+        case "tool":
+          return (
+            <div data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
+              <ToolRow call={it.call} result={it.result} />
+            </div>
+          );
+        case "turnEnd":
+          if (isInterruption(it.end.failure)) {
+            return (
+              <p data-event-seq={seqStr} className="dsh-msg end tnote">
+                {t("dsh.turnStopped")}
+              </p>
+            );
+          }
+          return it.end.isError ? (
+            <div data-event-seq={seqStr}>
+              <FailLine
+                id={`agy:${s.sessionId}:${seqStr}`}
+                title={it.end.failure ? failureHeadline(it.end.failure.kind, "Antigravity", it.end.failure.provider) : t("dsh.turnFailed")}
+                message={it.end.failure?.message ?? ""}
+              />
+            </div>
+          ) : null;
+        case "error":
+          if (isInterruption(it.error.failure)) {
+            return (
+              <p data-event-seq={seqStr} className="dsh-msg end tnote">
+                {t("dsh.turnStopped")}
+              </p>
+            );
+          }
+          return (
+            <div data-event-seq={seqStr}>
+              <FailLine
+                id={`agy:${s.sessionId}:${seqStr}`}
+                title={it.error.failure ? failureHeadline(it.error.failure.kind, "Antigravity", it.error.failure.provider) : t("dsh.turnFailed")}
+                message={it.error.message || it.error.failure?.message || ""}
+              />
+            </div>
+          );
+        default:
+          return null;
+      }
+    },
+    [t, highlightedSeq, s.sessionId],
+  );
 
   const shortMeta = [line, s.source === "transcript" ? t("agy.fromTranscript") : ""].filter(Boolean).join(" · ");
   const fullMeta = [shortMeta, s.cwd].filter(Boolean).join(" · ");
@@ -173,7 +247,7 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
         back={onBack && { to: t("own.back"), onClick: onBack }}
       />
       <ContextStrip path={s.cwd} tag={t("readOnly.tag")} />
-      <div className="dsh-scroll" ref={containerRef}>
+      <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || s.sessionId}>
           <RemoteControl entry={entry} />
           {stats && <AgySessionStatsPanel stats={stats} />}
@@ -188,87 +262,8 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
                   {t("dsh.earlier")}
                 </button>
               )}
-              {items.map((it, i) => {
-                const seqStr = String(it.seq);
-                const jumpCls = highlightedSeq === seqStr ? " agy-jump-hit" : "";
-                switch (it.kind) {
-                  case "turn": {
-                    let prev: Date | undefined;
-                    for (let j = i - 1; j >= 0; j--) {
-                      const p = items[j];
-                      if (p.kind === "turn") {
-                        prev = p.at;
-                        break;
-                      }
-                    }
-                    return <TimeLine key={seqStr} at={it.at} previous={prev} />;
-                  }
-                  case "user":
-                    return (
-                      <div key={seqStr} data-event-seq={seqStr} className={`dsh-msg user${jumpCls}`}>
-                        <UserBubble text={it.text} at={it.at} />
-                      </div>
-                    );
-                  case "agent": {
-                    let end = true;
-                    for (let j = i + 1; j < items.length; j++) {
-                      const k = items[j].kind;
-                      if (k === "agent") {
-                        end = false;
-                        break;
-                      }
-                      if (k === "user" || k === "turn" || k === "turnEnd") break;
-                    }
-                    return (
-                      <div key={seqStr} data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
-                        <AgentText text={it.text} end={end} at={it.at} seq={it.seq} />
-                      </div>
-                    );
-                  }
-                  case "tool":
-                    return (
-                      <div key={seqStr} data-event-seq={seqStr} className={jumpCls ? `agy-ev${jumpCls}` : undefined}>
-                        <ToolRow call={it.call} result={it.result} />
-                      </div>
-                    );
-                  case "turnEnd":
-                    if (isInterruption(it.end.failure)) {
-                      return (
-                        <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end tnote">
-                          {t("dsh.turnStopped")}
-                        </p>
-                      );
-                    }
-                    return it.end.isError ? (
-                      <div key={seqStr} data-event-seq={seqStr}>
-                        <FailLine
-                          id={`agy:${s.sessionId}:${seqStr}`}
-                          title={it.end.failure ? failureHeadline(it.end.failure.kind, "Antigravity", it.end.failure.provider) : t("dsh.turnFailed")}
-                          message={it.end.failure?.message ?? ""}
-                        />
-                      </div>
-                    ) : null;
-                  case "error":
-                    if (isInterruption(it.error.failure)) {
-                      return (
-                        <p key={seqStr} data-event-seq={seqStr} className="dsh-msg end tnote">
-                          {t("dsh.turnStopped")}
-                        </p>
-                      );
-                    }
-                    return (
-                      <div key={seqStr} data-event-seq={seqStr}>
-                        <FailLine
-                          id={`agy:${s.sessionId}:${seqStr}`}
-                          title={it.error.failure ? failureHeadline(it.error.failure.kind, "Antigravity", it.error.failure.provider) : t("dsh.turnFailed")}
-                          message={it.error.message || it.error.failure?.message || ""}
-                        />
-                      </div>
-                    );
-                  default:
-                    return null;
-                }
-              })}
+              {/* Only the rows near what is in sight drawn (工单 #291 #31). */}
+              <ReadRows scroller={scroller} rows={rows} row={row} virtual={virtual} />
               {read && items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
             </>
           )}
@@ -279,6 +274,12 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
       <ReadOnlyFoot text={t("readOnly.agy")} title={t("agy.readOnly")} />
     </>
   );
+}
+
+/** Whether a row of an Antigravity conversation draws anything: a turn that ended well needs no line. */
+function agyDraws({ it }: ReadRow): boolean {
+  if (it.kind === "turnEnd") return isInterruption(it.end.failure) || it.end.isError;
+  return it.kind === "turn" || it.kind === "user" || it.kind === "agent" || it.kind === "tool" || it.kind === "error";
 }
 
 /**

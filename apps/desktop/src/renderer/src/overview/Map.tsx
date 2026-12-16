@@ -22,6 +22,8 @@ import { buildProjectSlots, projectKey, type MapProject } from "./projectSlots";
 // (SVG) and the nodes (HTML) stay together.
 
 const W = 820;
+/** Running paths that carry comets at most (工单 #291 #32). */
+const MAX_COMETS = 4;
 const GAP = 64;
 const TOP = 13;
 const MAX = 6;
@@ -62,9 +64,12 @@ const curve = (x1: number, y1: number, x2: number, y2: number) => {
   return `C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`;
 };
 
+/** What of the store the map's layout reads: it is laid out again when these change, not with all the store (工单 #291 #32). */
+type LayoutOf = Pick<Store, "machines" | "clients" | "projects" | "set"> & { only: boolean };
+
 /** Lays out the columns around the hub's height, the busiest first, at most MAX a column. */
-function layout(st: Store, live: Session[], pick: string) {
-  const only = st.status?.machineOnly === true;
+function layout(st: LayoutOf, live: Session[], pick: string) {
+  const only = st.only;
   const count = (k: (s: Session) => string) => {
     const n = new Map<string, number>();
     for (const s of live) n.set(k(s), (n.get(k(s)) ?? 0) + 1);
@@ -169,6 +174,18 @@ function layout(st: Store, live: Session[], pick: string) {
   return { H, hub, grants, machines: machineNodes, projects: projectNodes, clusters: clusterNodes, extras, edges, paths, byGrant, byMachine, byProject, at, homeOf };
 }
 
+/** Whether the person asked for less motion, kept up to date as they change it (comets then stand still). */
+function useReducedMotion(): boolean {
+  const [still, setStill] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const q = matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  return still;
+}
+
 /** The keys of the nodes a session runs through: its grant, machine and project. */
 export function sessionKeys(s: Session): string[] {
   return [grantKey(s.createdBy), machineKey(s.machineId), projectKey(s.machineId, s.projectId)];
@@ -183,7 +200,11 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   const { t } = useTranslation("overview");
   const st = useStore();
   const live = useMemo(() => st.sessions.filter(liveOnMap), [st.sessions]);
-  const L = useMemo(() => layout(st, live, pick), [st, live, pick]);
+  const machineOnly = st.status?.machineOnly === true;
+  const L = useMemo(
+    () => layout({ only: machineOnly, machines: st.machines, clients: st.clients, projects: st.projects, set: st.set }, live, pick),
+    [machineOnly, st.machines, st.clients, st.projects, st.set, live, pick],
+  );
   const running = live.filter((s) => s.status === SessionStatus.RUNNING || s.status === SessionStatus.PREPARING || s.status === SessionStatus.QUEUED);
   const waiting = live.filter((s) => s.status === SessionStatus.WAITING_INPUT);
   const failed = live.filter(isFailed);
@@ -285,11 +306,13 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
   // each dot gets a track of it, so the compositor moves them, not the page.
   // Made after the map is drawn; the dots stay hidden until then.
   const isRunning = (s: Session) => isActive(s);
+  // At most MAX_COMETS running paths carry comets (12 animations each): the rest are lit, still (工单 #291 #32).
+  const flying = new Set(L.paths.filter((p) => isRunning(p.s)).slice(0, MAX_COMETS).map((p) => p.s.sessionId));
   const comets = useRef<HTMLDivElement>(null);
-  const flights = L.paths.map((p, i) => (isRunning(p.s) ? `${i}:${p.d}` : "")).join("|");
+  const still = useReducedMotion();
+  const flights = L.paths.map((p, i) => (flying.has(p.s.sessionId) ? `${i}:${p.d}` : "")).join("|");
   useEffect(() => {
     if (!comets.current) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const anims: Animation[] = [];
     const now = new Map<string, Track>();
     comets.current.querySelectorAll<HTMLElement>("[data-i]").forEach((g) => {
@@ -319,7 +342,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
     });
     tracks = now;
     return () => anims.forEach((a) => a.cancel());
-  }, [flights]);
+  }, [flights, still]);
 
   // The card floats over the map and what follows it, under its grant (the
   // stage is scaled about its top centre), so the map keeps its height.
@@ -379,7 +402,7 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
           </svg>
           <div className="lmap-comets" ref={comets} aria-hidden="true">
             {L.paths.map((p, i) =>
-              !isRunning(p.s)
+              !flying.has(p.s.sessionId)
                 ? null
                 : [0, 1].map((j) => (
                     <div key={`${p.s.sessionId}-${j}`} className="lm-comet" style={cometColor(st, p.s)} data-i={i} data-o={j / 2} data-dur={4200 + i * 600}>

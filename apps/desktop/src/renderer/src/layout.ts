@@ -18,6 +18,28 @@ export const cardRoom = 270;
 /** The least a conversation needs: a composer with its controls, and a message column that still reads as one. */
 export const conversationMin = 560;
 
+/**
+ * The widths where the layout can change (工单 #291 #27): the conversation with the card, with the sidebar, with both,
+ * and each with the task column. Between two of them layoutOf gives the same, whatever the person chose.
+ */
+const breakpoints = [
+  conversationMin + cardRoom,
+  sidebarWidth + conversationMin,
+  sidebarWidth + conversationMin + cardRoom,
+  listWidth + conversationMin + cardRoom,
+  sidebarWidth + listWidth + conversationMin + cardRoom,
+].sort((a, b) => a - b);
+
+/**
+ * The window's width as the layout needs it: the widest breakpoint it reaches (0 below all). Kept in place of the
+ * pixels, so that a window being resized lays the page out again only when it crosses one (工单 #291 #27).
+ */
+export function widthTier(px: number): number {
+  let tier = 0;
+  for (const b of breakpoints) if (px >= b) tier = b;
+  return tier;
+}
+
 /** What is over the conversation for now, though there is no room for it beside it. */
 export type Peek = "sidebar" | "card" | null;
 

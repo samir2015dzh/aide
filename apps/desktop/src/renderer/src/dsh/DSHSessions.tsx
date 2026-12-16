@@ -5,6 +5,8 @@ import { ToolRow } from "./ToolRow";
 import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
+import { ReadRows, turnShows } from "../session/ReadRows";
+import { readRows, type ReadRow } from "../session/readOnlyRows";
 import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { WritesTo } from "../MachineTag";
 import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
@@ -126,6 +128,12 @@ export function DSHTranscript({
   const [more, setMore] = useState(false);
   const [error, setError] = useState(s.error);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The scroller as an element too, for the rows' window (ReadRows).
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const scrollTo = useCallback((el: HTMLDivElement | null) => {
+    scrollRef.current = el;
+    setScroller(el);
+  }, []);
   // first: the first event held when it was taken; the place is kept once an earlier page went before it.
   const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
   const read = useCallback(
@@ -166,11 +174,58 @@ export function DSHTranscript({
     else void read(0n);
   }, [read, readOn, s.lastActivityAt?.seconds]);
   const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
-  const items = transcript(events, running);
+  // Worked out again only as events come, not as the page around them draws again (工单 #291 #31).
+  const items = useMemo(() => transcript(events, running), [events, running]);
   // Each finished turn's words, as a session's page has them: Copy Turn, and what the reply handed over (工单 #248).
   const turns = useMemo(() => turnTexts(groupSteps(transcript(events, running)), running), [events, running]);
+  // Rows that draw nothing left out (an empty row would still take a gap).
+  const rows = useMemo(() => readRows(items, !running).filter((r) => dshDraws(r) && turnShows(r)), [items, running]);
+  const row = useCallback(
+    ({ it, i, previous, end }: ReadRow) => {
+      switch (it.kind) {
+        case "turn":
+          return <TimeLine at={it.at} previous={previous} />;
+        case "user": {
+          // Typed in DSH, or sent from Aide (taken over): by the owner, or by one of their agents, named.
+          const via =
+            it.from === "owner"
+              ? t("dsh.viaAide")
+              : it.from !== ""
+                ? t("dsh.viaAideBy", { name: it.fromName || it.from })
+                : undefined;
+          return (
+            <div className="dsh-msg user">
+              <UserBubble text={it.text} at={it.at} by={via} />
+            </div>
+          );
+        }
+        case "agent":
+          return <AgentText text={it.text} end={end} turn={end ? turns.get(it.seq) : undefined} at={it.at} seq={it.seq} />;
+        case "tool":
+          return <ToolRow call={it.call} result={it.result} />;
+        case "turnEnd":
+          // A turn stopped (in DSH, or from here) or cut short by DSH's process exiting is said as DSH says it, not
+          // as a failure (工单 #171): with what came after, both sides' words explain each other.
+          if (isInterruption(it.end.failure)) return <p className="dsh-msg end tnote">{t("dsh.turnStopped")}</p>;
+          if (it.end.failure?.kind === FailureKind.AGENT_CRASHED)
+            return (
+              <p className="dsh-msg end tnote">
+                {t("dsh.turnCut")}
+                {items.slice(i + 1).some((x) => x.kind === "turn") && <> {t("dsh.turnCutResumed")}</>}
+              </p>
+            );
+          // 工单 #105: what happened in words, DSH's own message folded under Details.
+          return it.end.isError ? (
+            <FailLine id={`dsh:${s.sessionId}:${it.seq}`} title={it.end.failure ? failureHeadline(it.end.failure.kind, "DSH", it.end.failure.provider) : t("dsh.turnFailed")} message={it.end.failure?.message ?? ""} />
+          ) : null;
+        default:
+          return null;
+      }
+    },
+    [t, turns, items, s.sessionId],
+  );
   // At the end it follows what comes in; read above, it stays, and the way back counts what came (工单 #241).
-  const follow = useFollowEnd(scrollRef, followRows(items));
+  const follow = useFollowEnd(scrollRef, useMemo(() => followRows(items), [items]));
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -219,7 +274,7 @@ export function DSHTranscript({
     <>
       <DSHHead entry={entry} state={stateText} line={shortMeta} lineTitle={fullMeta} onBack={onBack} />
       <ContextStrip path={s.cwd} tag={t(takeover ? "readOnly.takenOver" : "readOnly.tag")} tone={takeover ? "accent" : ""} />
-      <div className="dsh-scroll" ref={scrollRef}>
+      <div className="dsh-scroll" ref={scrollTo}>
         <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
           {error && <p className="dsh-msg end err">{error}</p>}
           {more && (
@@ -227,69 +282,8 @@ export function DSHTranscript({
               {t("dsh.earlier")}
             </button>
           )}
-          {items.map((it, i) => {
-            switch (it.kind) {
-              case "turn": {
-                let prev: Date | undefined;
-                for (let j = i - 1; j >= 0; j--) {
-                  const p = items[j];
-                  if (p.kind === "turn") {
-                    prev = p.at;
-                    break;
-                  }
-                }
-                return <TimeLine key={String(it.seq)} at={it.at} previous={prev} />;
-              }
-              case "user": {
-                // Typed in DSH, or sent from Aide (taken over): by the owner, or by one of their agents, named.
-                const via =
-                  it.from === "owner"
-                    ? t("dsh.viaAide")
-                    : it.from !== ""
-                      ? t("dsh.viaAideBy", { name: it.fromName || it.from })
-                      : undefined;
-                return (
-                  <div key={String(it.seq)} className="dsh-msg user">
-                    <UserBubble text={it.text} at={it.at} by={via} />
-                  </div>
-                );
-              }
-              case "agent": {
-                let end = !running;
-                for (let j = i + 1; j < items.length; j++) {
-                  const k = items[j].kind;
-                  if (k === "agent") {
-                    end = false;
-                    break;
-                  }
-                  if (k === "user" || k === "turn" || k === "turnEnd") {
-                    end = true;
-                    break;
-                  }
-                }
-                return <AgentText key={String(it.seq)} text={it.text} end={end} turn={end ? turns.get(it.seq) : undefined} at={it.at} seq={it.seq} />;
-              }
-              case "tool":
-                return <ToolRow key={String(it.seq)} call={it.call} result={it.result} />;
-              case "turnEnd":
-                // A turn stopped (in DSH, or from here) or cut short by DSH's process exiting is said as DSH says it, not
-                // as a failure (工单 #171): with what came after, both sides' words explain each other.
-                if (isInterruption(it.end.failure)) return <p key={String(it.seq)} className="dsh-msg end tnote">{t("dsh.turnStopped")}</p>;
-                if (it.end.failure?.kind === FailureKind.AGENT_CRASHED)
-                  return (
-                    <p key={String(it.seq)} className="dsh-msg end tnote">
-                      {t("dsh.turnCut")}
-                      {items.slice(i + 1).some((x) => x.kind === "turn") && <> {t("dsh.turnCutResumed")}</>}
-                    </p>
-                  );
-                // 工单 #105: what happened in words, DSH's own message folded under Details.
-                return it.end.isError ? (
-                  <FailLine key={String(it.seq)} id={`dsh:${s.sessionId}:${it.seq}`} title={it.end.failure ? failureHeadline(it.end.failure.kind, "DSH", it.end.failure.provider) : t("dsh.turnFailed")} message={it.end.failure?.message ?? ""} />
-                ) : null;
-              default:
-                return null;
-            }
-          })}
+          {/* Only the rows near what is in sight drawn (工单 #291 #31). */}
+          <ReadRows scroller={scroller} rows={rows} row={row} />
           {items.length === 0 && !error && <p className="dsh-empty">{t("dsh.empty")}</p>}
         </div>
         <ToBottomStick follow={follow} />
@@ -309,6 +303,12 @@ export function DSHTranscript({
       />
     </>
   );
+}
+
+/** Whether a row of DSH's draws anything: a turn that ended well needs no line. */
+function dshDraws({ it }: ReadRow): boolean {
+  if (it.kind === "turnEnd") return isInterruption(it.end.failure) || it.end.failure?.kind === FailureKind.AGENT_CRASHED || it.end.isError;
+  return it.kind === "turn" || it.kind === "user" || it.kind === "agent" || it.kind === "tool";
 }
 
 /**

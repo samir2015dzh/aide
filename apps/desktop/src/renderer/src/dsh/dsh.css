@@ -57,7 +57,9 @@
 .dsh-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -24px;padding:0 24px}
 .dsh-col{width:100%;max-width:var(--conversation-width);margin:0 auto;padding:18px 0 24px;display:flex;flex-direction:column;gap:var(--sp-2)}
 .dsh-col .dsh-earlier{align-self:center;margin-bottom:var(--sp-2)}
-.dsh-col>.dsh-msg.user{display:flex;flex-direction:column;align-items:flex-end;width:100%;max-width:none;margin:0;padding:0;background:none;border-radius:0;white-space:normal}
+/* Its rows, only those near what is in sight drawn (ReadRows, 工单 #291 #31), spaced as the column spaces them. */
+.dsh-col .rrows{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dsh-col>.dsh-msg.user,.dsh-col .rrow>.dsh-msg.user{display:flex;flex-direction:column;align-items:flex-end;width:100%;max-width:none;margin:0;padding:0;background:none;border-radius:0;white-space:normal}
 .dsh-col .dsh-msg.tool{max-width:none;margin:0}
 .dsh-col .dsh-msg.tool summary{border-radius:var(--radius-control)}
 .dsh-col .dsh-msg.tool summary:hover{background:var(--surface-hover)}
