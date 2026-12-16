@@ -1,6 +1,9 @@
 /* The settings window, as System Settings: the pages in a sidebar (the main
    window's .side and .nav-i), the page on the right under its title bar. */
-.settings{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;position:relative}
+/* The sidebar as the design has it, the main window's width (工单 #291 #58); a narrow window keeps the page its room
+   with the narrower sidebar it had. */
+.settings{display:grid;grid-template-columns:var(--size-nav-pane) minmax(0,1fr);height:100%;position:relative}
+@media (max-width:859px){.settings{grid-template-columns:220px minmax(0,1fr)}}
 .set-side-top{height:var(--size-titlebar);flex:none}
 .set-soon{margin-left:auto;font-size:12px;font-weight:600;color:var(--orange-t);background:var(--orange-bg);padding:1px 8px;border-radius:var(--radius-pill)}
 /* Fluent 设置页：无框云母侧栏 + 圆角浮岛舞台，表单单栏 ≤640px */

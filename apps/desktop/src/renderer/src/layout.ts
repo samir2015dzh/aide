@@ -10,10 +10,14 @@ import type { Store } from "./store";
 // still be asked for: it then shows over the conversation instead of beside
 // it (a peek) until it is put away, or the selection changes.
 
-/** Widths (px): the sidebar's column, the session list column (全部任务), and the room the info card keeps on the right. */
-export const sidebarWidth = 272;
+/**
+ * Widths (px): the sidebar's column, the session list column (全部任务), and the room the info card keeps on the right,
+ * as the styles draw them (--size-nav-pane, --size-list-pane: 工单 #291 #56 #57), so a conversation is never squeezed
+ * under conversationMin by what was counted narrower than it is.
+ */
+export const sidebarWidth = 280;
 export const listWidth = 288;
-export const cardRoom = 270;
+export const cardRoom = 288;
 
 /** The least a conversation needs: a composer with its controls, and a message column that still reads as one. */
 export const conversationMin = 560;

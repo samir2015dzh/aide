@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import type { LoginItem } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { newer } from "../../shared/update";
+import { pageBackground } from "../../shared/pageColors";
 import { dataDir, socketPath, testDataDir } from "../paths";
 import { envPrefix } from "../legacy";
 import type { Platform, WindowKind } from "./types";
@@ -218,6 +219,12 @@ const powershell = (script: string, timeout = 20_000) =>
   promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout });
 
 const symbols = () => (nativeTheme.shouldUseDarkColors ? "#ffffff" : "#1a1a1a");
+// The page's background (--surface-page) for the theme in use, so a window and its page are one colour (工单 #291 #59).
+const pageColor = () => (nativeTheme.shouldUseDarkColors ? pageBackground.dark : pageBackground.light);
+const opaquePage = (c: string) => {
+  const rgb = c.toLowerCase().replace(/^#ff([0-9a-f]{6})$/, "#$1"); // #RRGGBB, or #AARRGGBB when opaque
+  return rgb === pageBackground.light || rgb === pageBackground.dark;
+};
 /** Mica, behind the sidebar as macOS's vibrancy is: Windows 11 22H2 (build 22621) and later. */
 const mica = Number(os.release().split(".")[2] ?? 0) >= 22621;
 /**
@@ -258,6 +265,8 @@ export const win: Platform = {
         } catch {
           // A window without the overlay (the notification area's panel).
         }
+        // An opaque window follows the theme too; a Mica one stays clear (工单 #291 #59).
+        if (!w.isDestroyed() && opaquePage(w.getBackgroundColor())) w.setBackgroundColor(pageColor());
       }
     });
   },
@@ -384,8 +393,9 @@ export const win: Platform = {
   },
 
   frame(kind: WindowKind) {
-    // The page's own background from the first frame (--win), for no white flash in the dark.
-    const backgroundColor = nativeTheme.shouldUseDarkColors ? "#1b1a19" : "#f3f2f1";
+    // The page's own background from the first frame (--win, that is --surface-page), for no flash of another colour
+    // on opening or resizing (工单 #291 #59).
+    const backgroundColor = pageColor();
     if (kind === "panel") return { backgroundColor };
     // Windows draws the caption buttons over the page's top band, whose toolbar rows are the drag area;
     // Mica shows where the page is clear (the sidebar), as on the Mac.

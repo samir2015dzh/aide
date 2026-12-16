@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { cardRoom, conversationMin, layoutOf, listWidth, sidebarWidth, widthTier, type Peek } from "./layout.ts";
 
 const at = (width: number, peek: Peek = null, sidebar = true, inspector = true, listed = false) =>
   layoutOf({ width, peek, sidebar, inspector, listed });
-const both = sidebarWidth + conversationMin + cardRoom; // 1102
-const sidebarOnly = sidebarWidth + conversationMin; // 832
+const both = sidebarWidth + conversationMin + cardRoom; // 1128
+const sidebarOnly = sidebarWidth + conversationMin; // 840
 
 test("layoutOf: wide, both sit beside the conversation as the person chose", () => {
   assert.deepEqual(at(1240), { sidebar: "docked", card: "docked" });
@@ -21,8 +22,11 @@ test("layoutOf: narrowing, the card gives way first, then the sidebar: hidden, n
 });
 
 test("layoutOf: with the sidebar hidden, the page has its room: the card keeps its place beside the conversation", () => {
+  // The conversation and the card alone (848, as wide as they are drawn: 工单 #291 #57).
+  const alone = conversationMin + cardRoom;
   assert.deepEqual(at(both - 1, null, false), { sidebar: "hidden", card: "docked" });
-  assert.deepEqual(at(sidebarOnly, null, false), { sidebar: "hidden", card: "docked" });
+  assert.deepEqual(at(alone, null, false), { sidebar: "hidden", card: "docked" });
+  assert.deepEqual(at(alone - 1, null, false), { sidebar: "hidden", card: "hidden" });
   assert.deepEqual(at(sidebarOnly - 1, null, false), { sidebar: "hidden", card: "hidden" });
 });
 
@@ -61,4 +65,13 @@ test("widthTier: the layout at a width's tier is the layout at the width, whatev
   }
   // Few tiers: dragging the window's edge crosses one now and then, not at every pixel.
   assert.equal(new Set(Array.from({ length: 2201 }, (_, w) => widthTier(w))).size, 6);
+});
+
+test("the widths counted are the widths drawn: the sidebar, the list column, the docked card (工单 #291 #56 #57)", () => {
+  const css = fs.readFileSync(new URL("./styles/fluent-tokens.css", import.meta.url), "utf8");
+  const token = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(css)?.[1]);
+  assert.equal(sidebarWidth, token("--size-nav-pane"));
+  assert.equal(listWidth, token("--size-list-pane"));
+  // The card docks in the list pane's width (.dwrap.dock .insp-col).
+  assert.equal(cardRoom, token("--size-list-pane"));
 });

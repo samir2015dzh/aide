@@ -504,11 +504,11 @@ test("a narrow window hides the info card, then the sidebar; asked for, they sho
   await showSidebar.click();
   expect(await docked()).toEqual({ sidebar: true, card: true });
 
-  // The window goes no narrower than the conversation alone.
+  // The window goes no narrower than the conversation alone (560, 工单 #291 #56).
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(300, 800));
-  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize()[0])).toBe(480);
-  await resize(480);
-  await snap(page, "layout-480");
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize()[0])).toBe(560);
+  await resize(560);
+  await snap(page, "layout-560");
   // The overview fits it too: nothing wider than the window.
   await showSidebar.click();
   await sidebar.getByRole("navigation", { name: "导航" }).getByRole("button", { name: /^概览/ }).click();
@@ -517,6 +517,6 @@ test("a narrow window hides the info card, then the sidebar; asked for, they sho
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".content *")]
     .filter((e) => !e.closest(".u-heat") && e.getBoundingClientRect().right > innerWidth + 1)
     .map((e) => ({ tag: e.tagName, class: e.getAttribute("class"), right: e.getBoundingClientRect().right })))).toEqual([]);
-  await snap(page, "layout-480-overview");
+  await snap(page, "layout-560-overview");
   await app.close();
 });
