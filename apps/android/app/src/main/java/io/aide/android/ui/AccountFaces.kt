@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,18 @@ internal object Faces {
     fun paths(kind: String, f: FaceDrawing): List<Path> = paths.getOrPut(kind) { f.paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
+/** What a face shows, as a screen reader says it. */
+private fun faceWord(key: String): String = when (key) {
+    "person" -> t("Account", "账号")
+    "android" -> t("Android phone", "安卓手机")
+    "iphone" -> "iPhone"
+    "tablet" -> t("Tablet", "平板")
+    "windows" -> t("Windows computer", "Windows 电脑")
+    "mac" -> "Mac"
+    "linux" -> t("Linux computer", "Linux 电脑")
+    else -> t("Device", "设备")
+}
+
 /** A face (kind: "person", or deviceKind's), with its state's dot on the corner when online is given. */
 @Composable
 fun DeviceFace(kind: String, size: Int, online: Boolean? = null) {
@@ -58,7 +71,9 @@ fun DeviceFace(kind: String, size: Int, online: Boolean? = null) {
     val color = Color(android.graphics.Color.parseColor(f.color))
     val glyph = Faces.paths(key, f)
     val dark = isSystemInDarkTheme()
-    Box(Modifier.size(size.dp).semantics { contentDescription = "face:$key" }) {
+    // Said as what it is (and whether it is online), not its file's key (工单 #288 #37); the key stays as a test tag.
+    val said = faceWord(key) + when (online) { true -> t(", online", "，在线"); false -> t(", offline", "，离线"); null -> "" }
+    Box(Modifier.size(size.dp).testTag("face:$key").semantics { contentDescription = said }) {
         Canvas(Modifier.size(size.dp)) {
             val side = this.size.minDimension
             val corner = if (f.round) side / 2 else floor(size * book.corner).dp.toPx()

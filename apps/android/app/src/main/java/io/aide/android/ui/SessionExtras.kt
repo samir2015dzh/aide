@@ -198,7 +198,7 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                 LazyColumn(
                     Modifier.fillMaxWidth()
                         .heightIn(max = 380.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(Radius.Md))
                         .background(aide.fill)
                         .horizontalScroll(wide),
                     contentPadding = PaddingValues(10.dp),

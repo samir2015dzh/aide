@@ -117,7 +117,7 @@ class QuotaWarmupTest {
         rule.waitForIdle()
         scrollTo("每天这些时刻")
         rule.onNodeWithText("等读数：这台机器上还没有它的用量读数").assertExists()
-        assertEquals("nothing to fold with no detail", 0, count("▸ 原始信息"))
+        assertEquals("nothing to fold with no detail", 0, count("原始信息"))
         // Its daily times, saved sorted, each once.
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("13:00, 07:30, 13:00")
         rule.waitForIdle()
@@ -147,10 +147,10 @@ class QuotaWarmupTest {
         world.value = world(QuotaWarmup(enabled = true, onReset = true, dailyTimes = listOf("09:00"), state = "waiting_reading",
             reason = "refresh_failed", detail = "antigravity /usage: not started", rereadAt = "2026-12-14T06:30:00Z"))
         show { BotSettingsPage(model, "m:m1/claude", edit = {}) {} }
-        scrollTo("▸ 原始信息")
+        scrollTo("原始信息")
         assertEquals(1, rule.onAllNodes(hasText("等读数：上次刷新用量失败；每日定时照常发；", substring = true).and(hasText("再读一次", substring = true))).fetchSemanticsNodes().size)
         assertEquals("the raw words stay folded", 0, count("antigravity /usage: not started"))
-        rule.onNodeWithText("▸ 原始信息").performClick()
+        rule.onNodeWithText("原始信息").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("antigravity /usage: not started").assertExists()
     }

@@ -446,8 +446,8 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             // What the reading or the agent said, as it was, folded under the words (工单 #278).
             if (w.state == "waiting_reading" && w.detail.isNotEmpty()) {
-                Text((if (raw) "▾ " else "▸ ") + t("As it was said", "原始信息"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pressable { raw = !raw }.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp))
+                ExpandLink(t("As it was said", "原始信息"), raw, Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp),
+                    style = MaterialTheme.typography.labelSmall) { raw = !raw }
                 if (raw) Text(w.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
             }

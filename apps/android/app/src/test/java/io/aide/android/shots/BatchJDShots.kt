@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -130,10 +130,10 @@ class BatchJDShots {
     // 工单 #100 / #103 / #106: Fluent DeviceFace for account & devices + app version in Settings.
     @Test fun versionAndFaces() = model().let { m ->
         show(waitFor = "我的手机") { SettingsTab(m) }
-        assertTrue(rule.onAllNodesWithContentDescription("face:person").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("face:android").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("face:tablet").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(rule.onAllNodesWithContentDescription("face:windows").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithTag("face:person", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithTag("face:android", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithTag("face:tablet", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithTag("face:windows", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(BuildConfig.VERSION_NAME, substring = true))
         assertTrue(rule.onAllNodesWithText(BuildConfig.VERSION_NAME, substring = true).fetchSemanticsNodes().isNotEmpty())
         snap("batchj-d-settings-version")

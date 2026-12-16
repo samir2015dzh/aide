@@ -101,7 +101,7 @@ fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Qui
             HSpace(8)
             Text(
                 tag,
-                Modifier.clip(RoundedCornerShape(9.dp)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone)).padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone)).padding(horizontal = 8.dp, vertical = 2.dp),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = toneColor(tone),

@@ -148,7 +148,7 @@ fun SettingsTab(model: AppModel) {
                         Text(t("Aide on this phone", "这台手机上的 Aide"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         // The connection's state, said here once (工单 #193: no row under it says it again).
                         val link by model.link.collectAsState()
-                        if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), Tone.Quiet)
+                        if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), if (link == io.aide.android.connection.Link.Reconnecting) Tone.Warn else Tone.Bad)
                     }
                     // The app's own version, as installed (工单 #103; the same VERSION stamps its core), and its
                     // updates (工单 #192): the latest release's signed feed names its APK, which the app downloads,

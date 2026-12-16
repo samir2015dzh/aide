@@ -74,7 +74,7 @@ internal fun ParamButton(described: String, tuned: Boolean, caution: Boolean = f
         else -> aide.fill
     }
     Row(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(9.dp)).background(bg)
+        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(bg)
             .semantics(mergeDescendants = true) { contentDescription = described }
             .pressable(onClick).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

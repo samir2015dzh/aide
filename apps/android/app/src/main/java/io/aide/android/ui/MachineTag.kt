@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -83,7 +84,7 @@ internal fun FilterCapsule(label: String, count: Int? = null, picked: Boolean, o
     Row(
         Modifier.clip(CircleShape).background(bg)
             .border(if (picked) 0.dp else 1.dp, if (picked) Color.Transparent else aide.cardEdge, CircleShape)
-            .semantics { text = AnnotatedString(combined) }
+            .semantics { text = AnnotatedString(combined); selected = picked }
             .dimPress(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

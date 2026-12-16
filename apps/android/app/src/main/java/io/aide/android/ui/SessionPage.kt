@@ -27,6 +27,7 @@ import io.aide.android.api.ReceiptRecipient
 import io.aide.android.api.UnfinishedReason
 import io.aide.android.model.World
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -301,12 +302,14 @@ fun SessionPage(
                     else SessionTitle(
                         displayTitle(s),
                         // Both parts of its state, and when its machine was last out of touch (docs/session-states.md);
-                        // then what runs it and the project, as on every session page (统一稿 B).
+                        // then what runs it. The project is said once, in the strip under the bar (工单 #288 #40), and
+                        // here only when that strip has no project to show.
                         subLine(
                             statusLine(s, world),
                             lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s),
                             s.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
-                            world.projectTitle(s.machineId, s.projectId),
+                            if (world.projects.any { it.machineId == s.machineId && it.projectId == s.projectId && it.title().isNotEmpty() }) ""
+                            else world.projectTitle(s.machineId, s.projectId),
                         ),
                         world,
                         s.machineId,
@@ -655,17 +658,14 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                     Hairline()
                     checklist.items.forEach { item ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val badge = when (item.state) {
-                                ChecklistState.Completed -> "✓"
-                                ChecklistState.InProgress -> "◐"
-                                ChecklistState.Pending -> "○"
-                            }
                             val tint = when (item.state) {
                                 ChecklistState.Completed -> Positive
                                 ChecklistState.InProgress -> MaterialTheme.colorScheme.primary
                                 ChecklistState.Pending -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
-                            Text(badge, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = tint, modifier = Modifier.width(18.dp))
+                            Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
+                                StepMark(done = item.state == ChecklistState.Completed, going = item.state == ChecklistState.InProgress, tint = tint)
+                            }
                             Text(
                                 item.text,
                                 style = MaterialTheme.typography.bodySmall,
@@ -1467,14 +1467,15 @@ private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) 
 @Composable
 private fun DeliverableTag(d: Deliverable, onClick: () -> Unit) {
     val file = d.kind == Deliverable.Kind.FILE
-    val mark = if (!file) "↗" else when (deliverableFile(d.target)) { "page" -> "◫"; "package" -> "▣"; else -> "▤" }
+    // A line icon, as everywhere else, not a typed glyph (工单 #288 #39): a link, a folder for a package, else a file.
+    val mark = if (!file) AideIcons.Link else when (deliverableFile(d.target)) { "package" -> AideIcons.Folder; else -> AideIcons.File }
     Surface(
         color = aide.card,
         shape = RoundedCornerShape(Radius.Inner),
         modifier = Modifier.widthIn(max = 260.dp).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Inner)).dimPress(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(mark, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Icon(mark, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
                 d.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium.let { if (file) it.copy(fontFamily = FontFamily.Monospace) else it },
@@ -1515,9 +1516,10 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val who = agent.ifEmpty { t("The agent", "agent") }
-    Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().aideCard()) {
-        Box(Modifier.width(3.dp).heightIn(min = 56.dp).background(aide.red))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // The red bar runs the card's whole height, however long the card grows (工单 #288 #38): drawn behind, not a box of its own.
+    val bar = aide.red
+    Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().aideCard().heightIn(min = 56.dp).drawBehind { drawRect(bar, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }) {
+        Column(Modifier.weight(1f).padding(start = 15.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(failureHeadline(kind, who, provider), color = aide.redText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             failureAdvice(kind, who, provider).takeIf { it.isNotEmpty() && (toldApart(kind) || raw.isNotBlank()) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1530,7 +1532,12 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
                 }
             }
             if (raw.isNotBlank()) {
-                Row(Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable(onClickLabel = if (open) t("Collapse", "收起") else t("Expand", "展开")) { open = !open }
+                        .semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(t("Details", "详情"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.primary)
                 }
@@ -1569,7 +1576,9 @@ private fun ToolsView(item: Item.Tools) {
     Surface(
         color = aide.card, shape = RoundedCornerShape(Radius.Md),
         modifier = Modifier.padding(horizontal = 12.dp).then(if (open) Modifier.fillMaxWidth() else Modifier)
-            .clip(RoundedCornerShape(Radius.Md)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Md)).clickable { open = !open },
+            .clip(RoundedCornerShape(Radius.Md)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Md))
+            .clickable(onClickLabel = if (open) t("Collapse", "收起") else t("Expand", "展开")) { open = !open }
+            .semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") },
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1691,7 +1700,7 @@ private fun SentFiles(files: List<AttachmentInfo>) {
     FlowRow(Modifier.widthIn(max = 320.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (f in files) {
             val kind = attachKind(PendingFile(f.name, f.mediaType, f.size))
-            Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
+            Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.Tile)).background(aide.fill2)) {
                 if (kind != AttachKind.IMAGE || !SentPicture(f.sha256, f.name, f.size)) Column(Modifier.widthIn(max = 200.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(f.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${kindWord(kind)} · ${sizeText(f.size)}", fontSize = 11.sp, color = aide.faint, maxLines = 1)

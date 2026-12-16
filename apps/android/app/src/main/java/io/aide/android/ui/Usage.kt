@@ -151,7 +151,7 @@ private fun SilentBurnCard(
             Text(listOf(if (alert.agent.isNotEmpty()) agentTitle(alert.agent) else "", machineName).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (stoppedNote != null) {
-                Text(stoppedNote, style = MaterialTheme.typography.bodySmall, color = aide.green)
+                Text(stoppedNote, style = MaterialTheme.typography.bodySmall, color = aide.greenText)
             } else {
                 Text(text.what, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (text.evidence.isNotEmpty()) Text(text.evidence, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)

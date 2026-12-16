@@ -416,11 +416,10 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
             // only grows; opened, every one, and those of them archived apart (in no bucket, never lost from here).
             val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
             if (convs.others.isNotEmpty() || handedArchived.isNotEmpty()) {
-                Text(
-                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}") + if (c.showOthers) " ▾" else " ▸",
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.dimPress { c.showOthers = !c.showOthers }.padding(vertical = 6.dp, horizontal = 16.dp),
-                )
+                ExpandLink(
+                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}"), c.showOthers,
+                    Modifier.padding(vertical = 6.dp, horizontal = 16.dp),
+                ) { c.showOthers = !c.showOthers }
                 if (c.showOthers) {
                     if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
                     if (handedArchived.isNotEmpty()) {

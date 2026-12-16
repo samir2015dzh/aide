@@ -89,7 +89,7 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
     val line = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
-            Modifier.size(96.dp).clip(RoundedCornerShape(22.dp)).background(aide.card).semantics { contentDescription = t("Poke it", "戳它一下") }.pressable { poke++ },
+            Modifier.size(96.dp).clip(RoundedCornerShape(Radius.Bar)).background(aide.card).semantics { contentDescription = t("Poke it", "戳它一下") }.pressable { poke++ },
             contentAlignment = Alignment.Center,
         ) { GrokMark(seed, look, BotMood("idle"), 72, follow = true, poke = poke) }
         Column(Modifier.clip(RoundedCornerShape(Radius.Lg)).background(aide.card).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -98,8 +98,8 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
                     row.forEach { s ->
                         val on = s == look.shape
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) aide.inset else Color.Transparent)
-                                .then(if (on) Modifier.border(2.dp, line, RoundedCornerShape(12.dp)) else Modifier)
+                            Modifier.size(48.dp).clip(RoundedCornerShape(Radius.Tile)).background(if (on) aide.inset else Color.Transparent)
+                                .then(if (on) Modifier.border(2.dp, line, RoundedCornerShape(Radius.Tile)) else Modifier)
                                 .semantics { contentDescription = shapeName(s); selected = on }
                                 .pressable { onChange(look.copy(shape = s)); poke++ },
                             contentAlignment = Alignment.Center,

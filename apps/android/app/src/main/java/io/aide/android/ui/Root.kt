@@ -403,7 +403,7 @@ private fun SideTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
 private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (picked) aide.accentSubtle else Color.Transparent)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Tile)).background(if (picked) aide.accentSubtle else Color.Transparent)
             .selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -432,13 +432,13 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
     val at by animateFloatAsState(tabs.indexOf(tab).toFloat(), spring(0.62f, 420f), label = "tabPill")
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
-            .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
-            .clip(RoundedCornerShape(22.dp)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(22.dp))
+            .shadow(14.dp, RoundedCornerShape(Radius.Bar), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
+            .clip(RoundedCornerShape(Radius.Bar)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Bar))
             .height(fontScaled(64.dp)).padding(6.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth / tabs.size
-            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(aide.accentSubtle))
+            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).background(aide.accentSubtle))
         }
         Row(Modifier.fillMaxSize()) {
             TabItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
@@ -455,7 +455,7 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, i
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
     val lift by animateFloatAsState(if (picked) 1f else 0f, spring(0.5f, 500f), label = "tabLift")
     Column(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box {

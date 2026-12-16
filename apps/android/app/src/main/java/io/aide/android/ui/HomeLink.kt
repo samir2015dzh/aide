@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +47,13 @@ fun HomeLinkCard(roster: Roster, sessions: Collection<Session>, modifier: Modifi
     val online = machines.count { it.machine.online }
     val summary = t("$online of ${machines.size} machines connected", "${machines.size} 台机器，${online} 台在线")
     val live = sessions.filter { it.status != SessionStatus.ARCHIVED }
-    Column(modifier.fillMaxWidth().aideCard().padding(16.dp).clearAndSetSemantics { contentDescription = summary }) {
+    // Read as one block, but every machine in it said, with its work (工单 #288 #37): not only the count online.
+    val said = buildList {
+        add(if (connected) t("Phone connected", "手机已连上") else t("Phone not connected", "手机没连上"))
+        add(summary)
+        machines.forEach { g -> add(machineSaid(g, live.filter { it.machineId == g.machine.machineId })) }
+    }.joinToString(t(". ", "。"))
+    Column(modifier.fillMaxWidth().aideCard().padding(16.dp).clearAndSetSemantics { contentDescription = said }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("Link", "链路"), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f))
@@ -93,7 +98,7 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
         if (running + waiting + failed > 0) {
             Spacer(Modifier.width(4.dp))
             Row(Modifier.clip(CircleShape).background(aide.card).padding(horizontal = 6.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(Triple(running, aide.accent, aide.blueOnSubtle), Triple(waiting, Color(0xFFF7A60C), aide.orangeText), Triple(failed, aide.red, aide.redText))
+                listOf(Triple(running, aide.accent, aide.blueOnSubtle), Triple(waiting, aide.orange, aide.orangeText), Triple(failed, aide.red, aide.redText))
                     .filter { it.first > 0 }.forEachIndexed { i, (n, dot, text) ->
                         if (i > 0) Spacer(Modifier.width(5.dp))
                         Box(Modifier.size(5.dp).background(dot, CircleShape))
@@ -102,6 +107,22 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
             }
         }
     }
+}
+
+/** A machine's capsule as a screen reader says it: its name, on or off, and what runs there. */
+private fun machineSaid(g: MachineBots, sessions: List<Session>): String {
+    val m = g.machine
+    val name = m.machineName.ifEmpty { m.machineId.take(8) }
+    if (!m.online) return t("$name, off", "$name，离线")
+    val running = sessions.count { isLive(it) }
+    val waiting = sessions.count { it.status == SessionStatus.WAITING_INPUT }
+    val failed = sessions.count { LiveNotices.failed(it) && !isLive(it) }
+    val work = listOfNotNull(
+        running.takeIf { it > 0 }?.let { t("$it running", "$it 个运行中") },
+        waiting.takeIf { it > 0 }?.let { t("$it waiting for you", "$it 个等你") },
+        failed.takeIf { it > 0 }?.let { t("$it failed", "$it 个出错") },
+    )
+    return if (work.isEmpty()) t("$name, online", "$name，在线") else t("$name, online, ", "$name，在线，") + work.joinToString(t(", ", "，"))
 }
 
 /** The quiet line under a tab's title, said as a chip with a dot: what shows is not current yet, and why. */

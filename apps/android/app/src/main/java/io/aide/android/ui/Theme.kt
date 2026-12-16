@@ -176,10 +176,14 @@ object Radius {
     val Sm = 6.dp
     val Inner = 8.dp
     val Md = 10.dp
+    /** A 48dp tile or a field-sized control (工单 #288 #39: was written as 12dp in place). */
+    val Tile = 12.dp
     val Lg = 16.dp
     val Bubble = 18.dp
     val BubbleTail = 6.dp
     val Xl = 24.dp
+    /** The floating tab bar and the large face tile. */
+    val Bar = 22.dp
 }
 
 private fun scheme(dark: Boolean, k: AideTokens) = if (dark) {

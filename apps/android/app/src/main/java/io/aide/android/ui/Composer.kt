@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -352,7 +354,7 @@ fun Composer(
         }
         val fieldInteraction = remember { MutableInteractionSource() }
         val focused by fieldInteraction.collectIsFocusedAsState()
-        val boxShape = RoundedCornerShape(18.dp)
+        val boxShape = RoundedCornerShape(Radius.Bubble)
         val borderColor by animateColorAsState(
             targetValue = if (focused && enabled) aide.accent else aide.cardEdge,
             animationSpec = tween(Motion.Short, easing = Motion.EaseOut),
@@ -477,7 +479,7 @@ private val MicIcon: ImageVector = ImageVector.Builder("Mic", 24.dp, 24.dp, 24f,
 @Composable
 private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: () -> Unit) {
     // At least 52dp, taller with a large system font so its second line isn't cut (工单 #288).
-    Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
+    Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.Tile)).background(aide.fill2)) {
         if (d.thumb != null) Image(d.thumb, d.name, Modifier.size(52.dp), contentScale = ContentScale.Crop)
         else Column(Modifier.widthIn(max = 200.dp).padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)) {
             Text(d.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -518,7 +520,7 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
         else -> Color.Transparent
     }
     val fg = if (filled && enabled) Color.White else if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
-    val btnShape = if (filled) CircleShape else RoundedCornerShape(10.dp)
+    val btnShape = if (filled) CircleShape else RoundedCornerShape(Radius.Md)
     Box(
         Modifier.size(32.dp).clip(btnShape).background(bg).then(if (enabled) Modifier.pressable(onClick) else Modifier),
         contentAlignment = Alignment.Center,
@@ -533,7 +535,7 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
 @Composable
 fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, notes: List<String> = emptyList(), chip: ((T) -> String?)? = null, onChange: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(Radius.Inner)
     val bg = if (open) aide.accentSubtle else Color.Transparent
     val fg = if (open) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     Box {
@@ -686,7 +688,7 @@ fun ComposerTelemetryBar(
             val canTap = model != null && agent != null && !refreshing
             val tapMod = if (canTap) {
                 Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Radius.Sm))
                     .semantics { contentDescription = t("Refresh plan usage", "刷新套餐用量") }
                     .pressable {
                         refreshing = true
@@ -781,12 +783,16 @@ fun ComposerTelemetryBar(
 /** A chip that is on or off (a room's @): Fluent subtle accent fill when on. */
 @Composable
 fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        if (on) "✓ $label" else label,
-        Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill).pressable(onClick).padding(horizontal = 11.dp, vertical = 5.dp),
-        style = IosType.Footnote, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val fg = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    // The check is the line icon, not a typed ✓ (工单 #288 #39); read as selected, not only seen.
+    Row(
+        Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill).pressable(onClick)
+            .semantics { selected = on }.padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (on) { Icon(AideIcons.Check, null, Modifier.size(13.dp), tint = fg); Spacer(Modifier.width(3.dp)) }
+        Text(label, style = IosType.Footnote, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = fg)
+    }
 }
 
 /** Shows what is said; one with an action (Undo, 工单 #165) for 5.2 seconds, as the desktop's toast, and runs it when tapped. */

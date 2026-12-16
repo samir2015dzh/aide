@@ -516,7 +516,7 @@ private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackBorder = lerp(aide.controlStrong, aide.accent, pos)
     val knobColor = lerp(aide.controlStrong, Color.White, pos)
     Row(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(9.dp)).background(pillBg)
+        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(pillBg)
             .toggleable(
                 value = checked,
                 interactionSource = remember { MutableInteractionSource() },

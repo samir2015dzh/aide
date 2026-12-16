@@ -648,12 +648,12 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
     val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
         (if (!many) " · ${ups.first().machine.machineName}" else "")
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(Radius.Lg))
             .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))).padding(14.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.Md)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = Color.White)
         }
         Spacer(Modifier.width(12.dp))
@@ -667,7 +667,7 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         }
         Spacer(Modifier.width(10.dp))
         Box(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
+            Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
                 .clickable(enabled = !busy, role = Role.Button) {
                     busy = true; failed = emptyList()
                     val run = ups
