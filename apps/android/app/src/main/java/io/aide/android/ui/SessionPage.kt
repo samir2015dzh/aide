@@ -542,6 +542,34 @@ private fun WokenLine(item: Item.Woken, pad: Modifier) {
     }
 }
 
+/** A card's head, as the desktop's .msg-head: a small grey icon, then its title in semibold. */
+@Composable
+private fun CardHead(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(6.dp))
+        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * A quiet note in the conversation (an agent stopped it for the owner, a rollback, a cache warmup), as the desktop's
+ * .tnote: a grey pill in the middle, not a line of loose text.
+ */
+@Composable
+private fun NotePill(text: String, pad: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, warn: Boolean = false) {
+    Box(pad.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(aide.fill).padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val color = if (warn) Warning else MaterialTheme.colorScheme.onSurfaceVariant
+            if (icon != null) { Icon(icon, null, Modifier.size(12.dp), tint = color); Spacer(Modifier.width(5.dp)) }
+            Text(text, style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 /** Pinned stage checklist card extracted from assistant Markdown task lists (#209). */
 @Composable
 internal fun StageChecklistCard(checklist: StageChecklist) {
@@ -1222,10 +1250,14 @@ internal fun ItemView(
         }
         is Item.Draft -> MarkdownText(item.text, pad, color = MaterialTheme.colorScheme.onSurfaceVariant, selectable = false)
         is Item.Tools -> ToolsView(item)
-        is Item.Asked -> Surface(pad, color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(Radius.Lg)) {
-            Column(Modifier.padding(12.dp)) {
-                Text(t("Question", "提问") + (item.resolution?.let { " · " + resolutionText(it) } ?: ""), style = MaterialTheme.typography.labelMedium)
-                item.question.items.forEach { Text(it.text.ifEmpty { it.header }) }
+        // A question the agent asked, as the desktop's card shows it: what it asked, then what became of it.
+        is Item.Asked -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+            .padding(horizontal = 14.dp, vertical = 10.dp)) {
+            CardHead(AideIcons.Question, t("Agent asked", "Agent 提问"))
+            Spacer(Modifier.height(4.dp))
+            item.question.items.forEach { Text(it.text.ifEmpty { it.header }, style = MaterialTheme.typography.bodyLarge) }
+            item.resolution?.let {
+                Text(resolutionText(it), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         // A message between this session and another of the owner's agents, as the desktop shows it (所有者 2026-12-16:
@@ -1234,28 +1266,20 @@ internal fun ItemView(
             pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(AideIcons.Mail, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (item.sent) t("Message to ${item.from}", "发给 ${item.from} 的消息") else t("Message from ${item.from}", "来自 ${item.from} 的消息"),
-                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            CardHead(AideIcons.Mail, if (item.sent) t("Message to ${item.from}", "发给 ${item.from} 的消息") else t("Message from ${item.from}", "来自 ${item.from} 的消息"))
             Spacer(Modifier.height(4.dp))
             MarkdownText(item.text)
             // The files that came with it (工单 #240), as the owner's own are shown.
             if (item.files.isNotEmpty()) SentFiles(item.files)
         }
-        is Item.Workspace -> Column(pad) {
+        // A managed workspace's request, a card as a message is (the desktop's): what is asked, where it stands and who asked.
+        is Item.Workspace -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+            .padding(horizontal = 14.dp, vertical = 10.dp)) {
             val r = item.request
             val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 Agent 提出") else r.fromName.ifEmpty { r.from }
-            Text(
-                t("Workspace request: ", "工作区申请：") + workspaceKind(r.kind) + " " + r.item + " · " + workspaceStatus(r.status) + " · " + by,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-            )
-            if (r.note.isNotBlank()) MarkdownText(r.note)
+            CardHead(AideIcons.Mail, t("Workspace request: ", "工作区申请：") + workspaceKind(r.kind) + " " + r.item)
+            Text(workspaceStatus(r.status) + " · " + by, Modifier.padding(start = 20.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (r.note.isNotBlank()) { Spacer(Modifier.height(4.dp)); MarkdownText(r.note) }
         }
         is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
         is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
@@ -1264,14 +1288,11 @@ internal fun ItemView(
             val at = instantOrNull(item.ts)
             val what = if (item.archived) t("${item.name}, your agent, archived this session for you.", "你的 Agent ${item.name} 代你归档了这个会话。")
             else t("${item.name}, your agent, stopped this session for you.", "你的 Agent ${item.name} 代你停下了这个会话。")
-            Text(
-                if (at != null) "$what · ${agoText(at, Instant.now())}" else what,
-                pad, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
-        is Item.Rollback -> Text(
+        is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
-            pad, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            pad,
         )
         is Item.Rescued -> {
             val r = item.info
@@ -1324,7 +1345,7 @@ internal fun ItemView(
                 w.hit -> t("hit (${tokensText(w.usage?.cacheReadTokens ?: 0)} read)", "命中（读取 ${tokensText(w.usage?.cacheReadTokens ?: 0)}）")
                 else -> t("done", "完成")
             }
-            Text("$kind · $detail", pad, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NotePill("$kind · $detail", pad, icon = if (w.error.isEmpty()) AideIcons.Bolt else null, warn = w.error.isNotEmpty())
         }
     }
 }
