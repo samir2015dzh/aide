@@ -85,10 +85,13 @@ test("a round table of a personal agent and a coding agent, handing on to each o
   await expect(acts.getByRole("button", { name: "删除房间…" })).toHaveCount(0);
   await acts.getByRole("button", { name: "更多" }).click();
   const menu = page.getByRole("menu", { name: "更多" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["重命名…", "删除房间…"]);
+  // Its webhooks (工单 #281) between renaming and deleting.
+  await expect(menu.getByRole("menuitem")).toHaveText(["重命名…", "Webhook 入口", "删除房间…"]);
   await expect(menu.getByRole("menuitem", { name: "删除房间…" })).toHaveClass(/danger/);
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "重命名…" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Webhook 入口" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "删除房间…" })).toBeFocused();
   await page.keyboard.press("Escape");
