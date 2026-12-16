@@ -329,7 +329,8 @@ fun <T> GroupRows(items: List<T>, modifier: Modifier = Modifier, inset: Dp = 16.
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     val i = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(i.toFloat(), tween(Motion.Short, easing = Motion.EaseOut), label = "segment")
-    BoxWithConstraints(modifier.height(36.dp).clip(CircleShape).background(aide.fill).padding(3.dp)) {
+    // Taller with a large system font (工单 #288), so its labels aren't cut.
+    BoxWithConstraints(modifier.height(fontScaled(36.dp)).clip(CircleShape).background(aide.fill).padding(3.dp)) {
         val w = maxWidth / options.size
         Box(
             Modifier.offset { IntOffset((w * at).roundToPx(), 0) }.width(w).fillMaxHeight()
@@ -664,3 +665,7 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
         }
     }
 }
+
+/** [base] grown with the system's font size, up to 1.6× (工单 #288): a fixed height that still fits its text. */
+@Composable
+fun fontScaled(base: Dp): Dp = base * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)

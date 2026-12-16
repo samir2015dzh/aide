@@ -1,5 +1,11 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.semantics.contentDescription
@@ -224,6 +230,22 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
         model.opened()
     }
+    val doorbells by model.doorbells.collectAsState()
+    val needs = world.buckets.needsYou.size + doorbells.count
+    val updates = io.aide.android.model.pendingUpdates(world.machines).size
+    // A tab picked from the side bar while pages show over the tabs: the pages go, as a tab tapped would show it.
+    fun pickTab(to: Tab) {
+        while (stack.isNotEmpty()) pop()
+        tab = to
+    }
+    // Wide (a tablet, an unfolded phone, a phone on its side; 工单 #288, 所有者「改成侧栏」): the tabs as a side bar in their
+    // order, beside what shows, and what shows no wider than reads well, centred.
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val wide = maxWidth >= WIDE_AT
+    Row(Modifier.fillMaxSize()) {
+    if (wide) SideTabs(tab, needs, updates, ::pickTab)
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.widthIn(max = CONTENT_MAX).fillMaxSize()) {
     AnimatedContent(
         targetState = PageAt(stack.lastOrNull(), stack.size),
         transitionSpec = {
@@ -310,8 +332,6 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
         return@AnimatedContent
     }
-    val doorbells by model.doorbells.collectAsState()
-    val needs = world.buckets.needsYou.size + doorbells.count
     // The redesign (安卓重新设计稿 v1): the page's cool mica with its slowly breathing glow behind every tab, and a
     // floating tab bar whose soft blue pill springs to the picked tab.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -320,7 +340,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         containerColor = Color.Transparent,
         snackbarHost = { IosSnackbarHost(snackbar) },
         bottomBar = {
-            FloatingTabs(tab, needs, io.aide.android.model.pendingUpdates(world.machines).size) { tab = it }
+            if (!wide) FloatingTabs(tab, needs, updates) { tab = it }
         },
     ) { pad ->
         AnimatedContent(
@@ -346,6 +366,63 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     }
     }
     }
+    }
+    }
+    }
+    }
+}
+
+/** Wider than this, the tabs are a side bar (工单 #288). */
+private val WIDE_AT = 600.dp
+
+/** The widest a page's content goes on a wide screen (工单 #288): lists, replies and cards stay readable, centred. */
+private val CONTENT_MAX = 840.dp
+
+/**
+ * The tabs as a side bar on a wide screen (工单 #288): the same four, in the same order, with the same counts, the
+ * picked one in the bar's soft blue.
+ */
+@Composable
+private fun SideTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().width(216.dp).background(aide.card)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+            .padding(horizontal = 10.dp, vertical = 12.dp).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Aide", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp).semantics { heading() })
+        SideItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
+        SideItem("Bot", AideIcons.Bot, tab == Tab.Bots) { pick(Tab.Bots) }
+        SideItem(t("Machines", "机器"), AideIcons.Machine, tab == Tab.Devices, badge = updates, blue = true) { pick(Tab.Devices) }
+        SideItem(t("Settings", "设置"), AideIcons.Settings, tab == Tab.Settings) { pick(Tab.Settings) }
+    }
+    Box(Modifier.fillMaxHeight().width(1.dp).background(aide.separator))
+}
+
+@Composable
+private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (picked) aide.accentSubtle else Color.Transparent)
+            .selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = tint)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (badge > 0) TabBadge(badge, blue)
+    }
+}
+
+/** A tab's count: yellow for what waits on the owner, blue ([blue]) for updates; said as what it counts (工单 #288). */
+@Composable
+private fun TabBadge(badge: Int, blue: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
+            .semantics { contentDescription = if (blue) t("$badge can be updated", "$badge 项可以更新") else t("$badge need you", "$badge 项需要你处理") },
+        contentAlignment = Alignment.Center,
+    ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
@@ -357,7 +434,7 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
             .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
             .clip(RoundedCornerShape(22.dp)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(22.dp))
-            .height(64.dp).padding(6.dp),
+            .height(fontScaled(64.dp)).padding(6.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth / tabs.size
@@ -383,11 +460,7 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, i
     ) {
         Box {
             Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
-            if (badge > 0) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
-                    .then(if (blue) Modifier.semantics { contentDescription = t("$badge can be updated", "$badge 项可以更新") } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
+            if (badge > 0) TabBadge(badge, blue, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp))
         }
         Text(label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }

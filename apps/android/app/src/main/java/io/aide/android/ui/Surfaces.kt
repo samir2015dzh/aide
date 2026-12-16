@@ -266,7 +266,8 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, of: St
             Text(value, style = IosType.Title1.copy(fontWeight = FontWeight.Bold), color = if (tone == Tone.Quiet || tone == Tone.Live) MaterialTheme.colorScheme.onSurface else toneColor(tone), maxLines = 1, softWrap = false)
             of?.let { Text(" / $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 4.dp)) }
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        // Two lines with a large system font, rather than cut to its first word (工单 #288).
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

@@ -110,7 +110,8 @@ private fun LoadRing(running: Int, max: Int) {
     val frac by androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), androidx.compose.animation.core.tween(600, easing = Motion.EaseOut), label = "load")
     val track = aide.fill2
     val c = if (running >= max) aide.orange else aide.accent
-    Box(Modifier.size(38.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    // Grows with a large system font, so "10/10" stays inside the ring (工单 #288).
+    Box(Modifier.size(fontScaled(38.dp)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val w = 3.5.dp.toPx()
             val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)

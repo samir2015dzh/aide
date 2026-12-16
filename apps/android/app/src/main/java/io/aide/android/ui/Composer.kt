@@ -476,7 +476,8 @@ private val MicIcon: ImageVector = ImageVector.Builder("Mic", 24.dp, 24.dp, 24f,
  */
 @Composable
 private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: () -> Unit) {
-    Box(Modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
+    // At least 52dp, taller with a large system font so its second line isn't cut (工单 #288).
+    Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
         if (d.thumb != null) Image(d.thumb, d.name, Modifier.size(52.dp), contentScale = ContentScale.Crop)
         else Column(Modifier.widthIn(max = 200.dp).padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)) {
             Text(d.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

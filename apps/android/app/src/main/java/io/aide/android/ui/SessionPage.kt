@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
@@ -604,7 +606,9 @@ private fun NotePill(text: String, pad: Modifier, icon: androidx.compose.ui.grap
 /** Pinned stage checklist card extracted from assistant Markdown task lists (#209). */
 @Composable
 internal fun StageChecklistCard(checklist: StageChecklist) {
-    var expanded by remember(checklist.allDone) { mutableStateOf(!checklist.allDone) }
+    // On a short screen (a phone on its side) it starts folded, and opens shorter, so the talk keeps its room (工单 #288).
+    val short = shortScreen()
+    var expanded by remember(checklist.allDone) { mutableStateOf(!checklist.allDone && !short) }
     val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "checklistChevron")
     val activeItem = checklist.items.firstOrNull { it.state == ChecklistState.InProgress }
         ?: checklist.items.firstOrNull { it.state == ChecklistState.Pending }
@@ -615,7 +619,9 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) t("Collapse", "收起") else t("Expand", "展开")) { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -643,7 +649,7 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                 exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
             ) {
                 Column(
-                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = if (short) 96.dp else 180.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Hairline()
@@ -1643,7 +1649,9 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
     // inset group with a tick on the picked, a field for its own answer, the buttons under them.
     Column(Modifier.imePadding().background(aide.grouped)) {
         Hairline()
-        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // At most half the screen's height (工单 #288), so on a short screen the talk above still shows.
+        val most = minOf(420, LocalConfiguration.current.screenHeightDp / 2).dp
+        Column(Modifier.fillMaxWidth().heightIn(max = most).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("${agentTitle(s.agent)} asks", "${agentTitle(s.agent)} 在问"), style = MaterialTheme.typography.labelLarge, color = Warning)
             q.items.forEach { item ->
                 if (item.header.isNotEmpty()) Text(item.header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1692,3 +1700,7 @@ private fun SentFiles(files: List<AttachmentInfo>) {
         }
     }
 }
+
+/** A short screen (a phone on its side, a small window): under 520dp tall (工单 #288). */
+@Composable
+internal fun shortScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 520
