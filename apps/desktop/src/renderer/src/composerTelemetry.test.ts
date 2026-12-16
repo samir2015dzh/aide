@@ -164,7 +164,7 @@ test("the live rate of a reply after a tool call is measured from that reply's s
   }
 });
 
-test("resolveContextWindow falls back to gemini/claude/deepseek family windows when contextWindow is 0 (#218)", () => {
+test("resolveContextWindow guesses no family window: unknown is 0; a [1m] id says its own (#218, #287)", () => {
   const zeroModels = {
     name: "antigravity",
     models: [
@@ -174,11 +174,41 @@ test("resolveContextWindow falls back to gemini/claude/deepseek family windows w
     ],
     modelCatalogs: [],
   } as never;
-  assert.equal(resolveContextWindow(zeroModels, "gemini-2.5-pro"), 1_000_000);
-  assert.equal(resolveContextWindow(zeroModels, "claude-sonnet-4-5"), 200_000);
-  assert.equal(resolveContextWindow(zeroModels, '["deepseek","deepseek-reasoner"]'), 128_000);
-  assert.equal(resolveContextWindow(undefined, "", "gemini-2.5-flash"), 1_000_000);
+  assert.equal(resolveContextWindow(zeroModels, "gemini-2.5-pro"), 0);
+  assert.equal(resolveContextWindow(zeroModels, "claude-sonnet-4-5"), 0);
+  assert.equal(resolveContextWindow(zeroModels, '["deepseek","deepseek-reasoner"]'), 0);
+  assert.equal(resolveContextWindow(undefined, "", "gemini-2.5-flash"), 0);
+  assert.equal(resolveContextWindow(undefined, "", "claude-opus-5-5[1m]"), 1_000_000);
   assert.equal(formatCountdown(252), "4:12");
   assert.equal(formatUsageClock(undefined), "");
   assert.match(formatUsageClock({ seconds: 1_700_000_000n, nanos: 0 }), /^\d{2}:\d{2}$/);
+});
+
+// 工单 #287: DSH running the owner's own model group/deepseek-v4.1, set to 1M: no catalog knows it, the agent says 1048576.
+test("the window the agent says comes before any catalog's or guess; none said, none made up (#287)", () => {
+  const dsh = { name: "dsh", models: [{ id: "group/deepseek-v4.1", resolved: "", contextWindow: 0 }], modelCatalogs: [] } as never;
+  const turn = (contextTokens: bigint, contextWindow: bigint) =>
+    [
+      { seq: 1n, ts: { seconds: 1000n, nanos: 0 }, kind: { case: "turnStarted", value: {} } },
+      { seq: 2n, ts: { seconds: 1010n, nanos: 0 }, kind: { case: "turnCompleted", value: { usage: { contextTokens, contextWindow, outputTokens: 0n } } } },
+    ] as never;
+  const said = computeTelemetry({ agent: dsh, modelId: "group/deepseek-v4.1", session: { model: "group/deepseek-v4.1" } as never, events: turn(52_000n, 1_048_576n), windowLabel: winLabel });
+  assert.equal(said.contextMax, 1_048_576);
+  assert.ok(Math.abs(said.contextRatio - 52_000 / 1_048_576) < 1e-6);
+  // Not said in the events loaded: the session's latest.
+  const fromProgress = computeTelemetry({
+    agent: dsh,
+    session: { model: "group/deepseek-v4.1", progress: { usage: { contextTokens: 52_000n, contextWindow: 1_048_576n } } } as never,
+    windowLabel: winLabel,
+  });
+  assert.equal(fromProgress.contextMax, 1_048_576);
+  // Never said: unknown (0), not a DeepSeek's usual 128K; how full it is still shows.
+  const unsaid = computeTelemetry({ agent: dsh, modelId: "group/deepseek-v4.1", session: { model: "group/deepseek-v4.1" } as never, events: turn(52_000n, 0n), windowLabel: winLabel });
+  assert.equal(unsaid.contextMax, 0);
+  assert.equal(unsaid.contextUsed, 52_000);
+  // The agent's word beats a catalog's figure for the model it runs.
+  const listed = { name: "dsh", models: [{ id: "deepseek-v4", resolved: "", contextWindow: 128_000 }], modelCatalogs: [] } as never;
+  assert.equal(computeTelemetry({ agent: listed, modelId: "deepseek-v4", session: { model: "deepseek-v4" } as never, events: turn(1n, 1_048_576n), windowLabel: winLabel }).contextMax, 1_048_576);
+  // Another model picked for the next turn: the catalog's for it, not the running one's word.
+  assert.equal(computeTelemetry({ agent: listed, modelId: "deepseek-v4", session: { model: "group/deepseek-v4.1" } as never, events: turn(1n, 1_048_576n), windowLabel: winLabel }).contextMax, 128_000);
 });

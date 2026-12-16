@@ -3864,6 +3864,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 			CostUsd:          costUSD,
 			CostEstimated:    costEstimated,
 			ContextTokens:    e.Usage.ContextTokens,
+			ContextWindow:    e.Usage.ContextWindow,
 			CacheReadTokens:  e.Usage.CacheReadTokens,
 			CacheWriteTokens: e.Usage.CacheWriteTokens,
 			ThinkingTokens:   e.Usage.ThinkingTokens,
@@ -3953,6 +3954,9 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	}
 	if tc.Usage.ContextTokens > 0 { // the latest, not a sum; a turn that says none leaves the context as it was
 		p.Usage.ContextTokens = tc.Usage.ContextTokens
+	}
+	if tc.Usage.ContextWindow > 0 { // likewise the latest the agent said (工单 #287)
+		p.Usage.ContextWindow = tc.Usage.ContextWindow
 	}
 	p.LastFailure = tc.Failure
 	l.row.Result = e.Text

@@ -1246,6 +1246,9 @@ type session struct {
 	// Per-turn timestamps for TTFT and streaming duration (工单 #208 / #214).
 	promptSentAt  time.Time
 	firstOutputAt time.Time
+	// ctxWindow: how large the agent says its context is, the latest
+	// usage_update's size (工单 #287); 0 until one says.
+	ctxWindow uint64
 	// The current turn: streamed message text not yet emitted, and the
 	// last complete message (the turn's result).
 	msg  strings.Builder
@@ -1934,6 +1937,7 @@ func (s *session) turnDone(r rpcResult) {
 	last := s.last
 	promptSentAt := s.promptSentAt
 	firstOutputAt := s.firstOutputAt
+	ctxWindow := s.ctxWindow
 	s.mu.Unlock()
 	e := provider.Event{Kind: provider.EventTurnCompleted, Text: last}
 	if r.err != nil {
@@ -1976,6 +1980,7 @@ func (s *session) turnDone(r rpcResult) {
 		CacheWriteTokens: p.Usage.CachedWriteTokens,
 		ThinkingTokens:   cmp.Or(p.Usage.ThinkingTokens, p.Usage.ThoughtTokens),
 		ContextTokens:    totalInput,
+		ContextWindow:    ctxWindow,
 		TtftMs:           ttftMs,
 		StreamingMs:      streamingMs,
 	}
@@ -2104,6 +2109,8 @@ func (s *session) handleUpdate(params json.RawMessage) {
 			SessionUpdate string          `json:"sessionUpdate"`
 			Content       json.RawMessage `json:"content"`
 			ConfigOptions json.RawMessage `json:"configOptions"`
+			// usage_update: how large the context is (size) and how full (used).
+			Size uint64 `json:"size"`
 			toolCall
 		} `json:"update"`
 	}
@@ -2115,6 +2122,14 @@ func (s *session) handleUpdate(params json.RawMessage) {
 		s.woke.Store(time.Now().UnixNano())
 	}
 	switch u.SessionUpdate {
+	case "usage_update":
+		// The window the agent's model really has (DSH: what the owner set for a model of their own), which no
+		// catalog may know (工单 #287): kept for the turn's usage.
+		if u.Size > 0 {
+			s.mu.Lock()
+			s.ctxWindow = u.Size
+			s.mu.Unlock()
+		}
 	case "config_option_update":
 		if s.catalog != nil {
 			s.catalog(paramsForOptions(u.ConfigOptions), false)

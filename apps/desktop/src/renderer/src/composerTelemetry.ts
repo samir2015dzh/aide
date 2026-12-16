@@ -72,21 +72,18 @@ function tsMs(ts: { seconds: bigint; nanos: number } | undefined): number {
   return Number(ts.seconds) * 1000 + Math.round(ts.nanos / 1_000_000);
 }
 
-function fallbackModelContextWindow(modelId: string): number {
-  const s = modelId.trim();
-  if (!s) return 0;
-  if (/\[1m\]$/i.test(s)) return 1_000_000;
-  const normalized = s.replace(/^\[\s*"[^"]*"\s*,\s*"([^"]*)"\s*\]$/, "$1").toLowerCase();
-  const base = normalized.split(/[/:]/).pop() ?? normalized;
-  if (base.startsWith("gemini") || normalized.startsWith("gemini")) return 1_000_000;
-  if (base.startsWith("claude") || normalized.startsWith("claude")) return 200_000;
-  if (base.startsWith("deepseek") || normalized.startsWith("deepseek")) return 128_000;
-  return 0;
+/**
+ * A window a model's id itself says ("…[1m]"). No more is guessed from the id: a family's usual window (DeepSeek
+ * 128K, say) is not the model's, and the owner's own model can have another (工单 #287: a DeepSeek set to 1M showed
+ * 128K). Without a figure from the agent or a catalog, the window is unknown, and shown as such.
+ */
+function statedModelContextWindow(modelId: string): number {
+  return /\[1m\]$/i.test(modelId.trim()) ? 1_000_000 : 0;
 }
 
-/** Resolves the effective model's context window from AgentStatus + catalog models (or [1m] / family fallback when 0, 工单 #218). */
+/** Resolves the effective model's context window from AgentStatus + catalog models (or a [1m] id); 0: unknown (工单 #218, #287). */
 export function resolveContextWindow(agent: AgentStatus | undefined, modelId = "", sessionModel = ""): number {
-  if (!agent) return fallbackModelContextWindow(modelId || sessionModel);
+  if (!agent) return statedModelContextWindow(modelId || sessionModel);
   let models = agent.models ?? [];
   let fallbackOwn = agent.own?.model ?? "";
   if (models.length === 0 && agent.modelCatalogs?.length) {
@@ -101,14 +98,27 @@ export function resolveContextWindow(agent: AgentStatus | undefined, modelId = "
   if (target) {
     const found = models.find((m) => m.id === target || m.resolved === target);
     if (found && found.contextWindow > 0) return found.contextWindow;
-    const fb = fallbackModelContextWindow(found?.resolved || target);
-    if (fb > 0) return fb;
-  } else if (models.length > 0) {
+    return statedModelContextWindow(found?.resolved || target);
+  }
+  if (models.length > 0) {
     if (models[0].contextWindow > 0) return models[0].contextWindow;
-    const fb = fallbackModelContextWindow(models[0].resolved || models[0].id);
-    if (fb > 0) return fb;
+    return statedModelContextWindow(models[0].resolved || models[0].id);
   }
   return 0;
+}
+
+/**
+ * How large the agent said the session's context is (工单 #287): the latest turn's that said it, else the session's.
+ * What the model really has (DSH: what the owner set for a model of their own), before any catalog's figure.
+ */
+export function reportedContextWindow(events: readonly SessionEvent[] | undefined, session: Session | undefined): number {
+  for (let i = (events?.length ?? 0) - 1; i >= 0; i--) {
+    const ev = events![i];
+    if (ev.kind.case !== "turnCompleted") continue;
+    const w = Number(ev.kind.value.usage?.contextWindow ?? 0n);
+    if (w > 0) return w;
+  }
+  return Number(session?.progress?.usage?.contextWindow ?? 0n);
 }
 
 /**
@@ -134,7 +144,12 @@ export function computeTelemetry({
   nowMs?: number;
   windowLabel: (key: string) => string;
 }): TelemetrySnapshot {
-  const contextMax = resolveContextWindow(agent, modelId, session?.model ?? "");
+  // The agent's own word on its window, while the model it is for is the one shown: another picked for the next
+  // turn has the catalog's (or none).
+  const sessionModel = session?.model ?? "";
+  const sameModel =
+    !modelId || !sessionModel || modelId === sessionModel || (agent?.models ?? []).some((m) => m.id === modelId && m.resolved === sessionModel);
+  const contextMax = (sameModel ? reportedContextWindow(events, session) : 0) || resolveContextWindow(agent, modelId, sessionModel);
 
   // A turn's input/output add up every model request of the turn (and the session's, every turn):
   // they are not how full the context is. Only contextTokens is; without it the meter has no reading.

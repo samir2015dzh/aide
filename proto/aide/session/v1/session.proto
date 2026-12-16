@@ -521,6 +521,11 @@ message Usage {
   uint64 thinking_tokens = 8;
   uint64 ttft_ms = 9;
   uint64 streaming_ms = 10;
+  // How large the agent says its context is (ACP usage_update.size, 工单
+  // #287): the window the context_tokens above fill; 0 when it does not
+  // say. As context_tokens, in SessionProgress.usage the latest turn's that
+  // said it. A client shows it before any catalog figure for the model.
+  uint64 context_window = 11;
 }
 
 message SessionProgress {

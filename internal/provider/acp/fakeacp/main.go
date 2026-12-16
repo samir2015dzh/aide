@@ -881,6 +881,9 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 			if thinking > 0 {
 				usage["thinkingTokens"] = thinking
 			}
+		case "context-size": // ACP usage_update: how large the context is, how full (工单 #287)
+			size, _ := strconv.ParseUint(arg, 10, 64)
+			update(sid, map[string]any{"sessionUpdate": "usage_update", "used": 1200, "size": size})
 		case "model-options":
 			update(sid, map[string]any{"sessionUpdate": "config_option_update", "configOptions": json.RawMessage(arg)})
 		case "say":

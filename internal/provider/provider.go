@@ -301,6 +301,9 @@ type Usage struct {
 	// last model request (cached tokens included); 0 when the agent does
 	// not say. Not a sum: the turn's input counts every request.
 	ContextTokens uint64
+	// ContextWindow is how large the agent says its context is (ACP
+	// usage_update.size, 工单 #287); 0 when it does not say.
+	ContextWindow uint64
 	TtftMs        uint64
 	StreamingMs   uint64
 }

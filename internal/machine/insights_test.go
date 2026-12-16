@@ -212,10 +212,15 @@ func TestProgressContextTokens(t *testing.T) {
 	if u.InputTokens != 130 || u.OutputTokens != 60 || u.ContextTokens != 4000 {
 		t.Fatalf("after a turn that says no context: %v", u)
 	}
-	h.send(id, "tokens 20 5 6000\nsay three")
+	h.send(id, "tokens 20 5 6000 1048576\nsay three")
 	u = h.wait(id, idle).Progress.Usage
-	if u.InputTokens != 150 || u.OutputTokens != 65 || u.ContextTokens != 6000 {
+	if u.InputTokens != 150 || u.OutputTokens != 65 || u.ContextTokens != 6000 || u.ContextWindow != 1048576 {
 		t.Fatalf("usage %v", u)
+	}
+	// How large the context is, as the agent said it (工单 #287): the latest that said it, as how full.
+	h.send(id, "tokens 10 5\nsay four")
+	if u = h.wait(id, idle).Progress.Usage; u.ContextTokens != 6000 || u.ContextWindow != 1048576 {
+		t.Fatalf("after a turn that says no window: %v", u)
 	}
 	var turns []uint64
 	for _, e := range h.events(id) {
@@ -223,7 +228,7 @@ func TestProgressContextTokens(t *testing.T) {
 			turns = append(turns, tc.Usage.GetContextTokens())
 		}
 	}
-	if !slices.Equal(turns, []uint64{4000, 0, 6000}) {
+	if !slices.Equal(turns, []uint64{4000, 0, 6000, 0}) {
 		t.Fatalf("turns' context %v", turns)
 	}
 	in, err := h.s.Insights(context.Background(), h.p, &sessionv1.GetSessionInsightsRequest{SessionId: id})

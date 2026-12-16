@@ -535,6 +535,7 @@ export class Usage {
   thinkingTokens: number = 0;
   ttftMs: number = 0;
   streamingMs: number = 0;
+  contextWindow: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -548,6 +549,7 @@ export class Usage {
     if (!(this.thinkingTokens === 0)) w.tagged(8, WIRE_VARINT).varint(this.thinkingTokens);
     if (!(this.ttftMs === 0)) w.tagged(9, WIRE_VARINT).varint(this.ttftMs);
     if (!(this.streamingMs === 0)) w.tagged(10, WIRE_VARINT).varint(this.streamingMs);
+    if (!(this.contextWindow === 0)) w.tagged(11, WIRE_VARINT).varint(this.contextWindow);
     return w.finish();
   }
 
@@ -604,6 +606,11 @@ export class Usage {
         case 10:
           if (r.wire === WIRE_VARINT) {
             m.streamingMs = r.varint();
+          } else r.skip();
+          break;
+        case 11:
+          if (r.wire === WIRE_VARINT) {
+            m.contextWindow = r.varint();
           } else r.skip();
           break;
         default:

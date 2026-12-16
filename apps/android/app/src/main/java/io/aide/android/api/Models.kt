@@ -474,6 +474,8 @@ data class SessionUsage(
     @Serializable(with = Int64::class) val thinkingTokens: Long = 0,
     @Serializable(with = Int64::class) val ttftMs: Long = 0,
     @Serializable(with = Int64::class) val streamingMs: Long = 0,
+    /** How large the agent says its context is (ACP usage_update.size, 工单 #287); 0: it doesn't say. The latest, as contextTokens. */
+    @Serializable(with = Int64::class) val contextWindow: Long = 0,
 )
 
 typealias Usage = SessionUsage

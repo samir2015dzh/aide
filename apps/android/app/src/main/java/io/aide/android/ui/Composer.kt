@@ -591,7 +591,13 @@ fun ComposerTelemetryBar(
 ) {
     val scope = rememberCoroutineScope()
     val targetId = modelId.ifEmpty { session?.model.orEmpty() }.ifEmpty { agent?.defaults?.model.orEmpty() }.ifEmpty { agent?.own?.model.orEmpty() }
-    val contextMax = remember(agent, targetId) {
+    // How large the context is: the agent's own word first (工单 #287: DSH running the owner's own model, set to 1M,
+    // which no catalog knows), while the model it is for is the one shown; then the catalog's; else unknown, no guess.
+    val sessionModel = session?.model.orEmpty()
+    val sameModel = modelId.isEmpty() || sessionModel.isEmpty() || modelId == sessionModel ||
+        agent?.models.orEmpty().any { it.id == modelId && it.resolved == sessionModel }
+    val reported = if (!sameModel) 0L else (feedTelemetry?.window ?: 0L).takeIf { it > 0L } ?: (session?.progress?.usage?.contextWindow ?: 0L)
+    val catalogMax = remember(agent, targetId) {
         val fromModel = if (targetId.isNotEmpty()) {
             agent?.models?.firstOrNull { it.id == targetId || it.resolved == targetId }?.contextWindow ?: 0
         } else {
@@ -603,6 +609,7 @@ fun ComposerTelemetryBar(
             else -> 0L
         }
     }
+    val contextMax = if (reported > 0L) reported else catalogMax
     // How full the context is, as the agent says (the session's summed tokens never are); 0: unknown.
     val contextUsed = when {
         (feedTelemetry?.usedTokens ?: 0L) > 0L -> feedTelemetry!!.usedTokens
@@ -656,9 +663,10 @@ fun ComposerTelemetryBar(
                     }
                 }
                 val label = when {
-                    contextUsed > 0L && contextMax > 0L -> "${formatCompactTokens(contextUsed)} / ${formatCompactTokens(contextMax)}"
+                    // The window as the desktop writes it (1048576: "1M"), as the model menu does.
+                    contextUsed > 0L && contextMax > 0L -> "${formatCompactTokens(contextUsed)} / ${io.aide.android.model.formatContextWindow(contextMax.toInt())}"
                     contextUsed > 0L -> "${formatCompactTokens(contextUsed)} tok"
-                    else -> t("Context ${formatCompactTokens(contextMax)}", "上下文 ${formatCompactTokens(contextMax)}")
+                    else -> t("Context ${io.aide.android.model.formatContextWindow(contextMax.toInt())}", "上下文 ${io.aide.android.model.formatContextWindow(contextMax.toInt())}")
                 }
                 Text(label, fontSize = 11.sp, color = if (ratio >= 0.75f) ringColor else muted, maxLines = 1)
             }

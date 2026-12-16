@@ -6,6 +6,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
@@ -247,7 +252,10 @@ class EnhancementsBatchTest {
         rule.waitUntil(5_000) { navigatedTo == "resc-1" }
         assertTrue(synchronized(asked) { asked["RescueSession"] != null })
 
-        // Inline Edit & Branch (#206)
+        // Inline Edit & Branch (#206), on the message's long press (所有者 2026-12-16).
+        rule.onNodeWithText("原位编辑").assertDoesNotExist()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick) and hasAnyDescendant(hasText("先检查配置"))).performSemanticsAction(SemanticsActions.OnLongClick)
+        rule.waitForIdle()
         rule.onNodeWithText("原位编辑").performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("改用新方案检查配置")

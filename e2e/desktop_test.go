@@ -157,6 +157,9 @@ func TestDesktop(t *testing.T) {
 			if name == "batchj-failures" { // DSH failing its turns, for the words its failures are told in (工单 #105)
 				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
 			}
+			if name == "context287" { // DSH saying how large its context is, as it does of the owner's own model (工单 #287)
+				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
+			}
 			if name == "batchi-projects" { // DeepSeek Harness with its permission presets (工单 #89)
 				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "FAKE_ACP_PRESETS=")
 			}
