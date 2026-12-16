@@ -226,7 +226,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
                 },
                 back = { pop() },
             )
-            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, back = { pop() })
+            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
             is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
             is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
             Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })

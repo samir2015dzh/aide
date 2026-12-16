@@ -52,3 +52,19 @@ test("the window opens at the size it had last time, loading in the middle until
   expect(await width(app)).toBeGreaterThan(900);
   await app.close();
 });
+
+// The owner, 2026-12-16: a click on the notification area's icon opens the main window itself, with no panel first
+// (the panel was one more step, and the window says all it said); its right-click menu still has the rest.
+test("a click on the notification area's icon opens the main window, no panel first", async () => {
+  type ClickHook = { aideTest: { tray(): { view: { state: string }; click(): void; open: boolean }; mainWindow(): { close(): void } | undefined } };
+  const { app } = await launch();
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as ClickHook).aideTest.tray().view.state)).toBe("ok");
+  await app.evaluate(() => (globalThis as unknown as ClickHook).aideTest.mainWindow()?.close());
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(0);
+  await app.evaluate(() => (globalThis as unknown as ClickHook).aideTest.tray().click());
+  const shown = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).map((w) => w.webContents.getURL()));
+  await expect.poll(async () => (await shown()).length).toBe(1);
+  expect((await shown())[0]).not.toMatch(/#tray$/);
+  expect(await app.evaluate(() => (globalThis as unknown as ClickHook).aideTest.tray().open)).toBe(false);
+  await app.close();
+});

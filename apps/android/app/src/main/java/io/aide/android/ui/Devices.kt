@@ -95,19 +95,27 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     codingBots.forEach { b ->
                         val rowIdx = idx++
                         item(key = "ag-${m.machineId}-${b.key}", contentType = "machine-agent") {
-                            val entry = agents.firstOrNull { it.agent == b.agent }
-                            Column(Modifier.groupRow(rowIdx, totalRows).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                // Under its machine's head: its name without the machine (Bot.shortName), its version under it, said once.
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    BotAvatar(b, 30, still = true)
-                                    HSpace(10)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(b.shortName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        entry?.status?.version?.takeIf { it.isNotEmpty() }?.let { Text("v$it", style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1) }
+                            val a = agents.firstOrNull { it.agent == b.agent }?.status
+                            // Which coding agents the machine has, a row each (所有者 2026-12-16): its name without the
+                            // machine, its version, its state; the rest (its parts, sign-in, updating it) on its page.
+                            Row(
+                                Modifier.groupRow(rowIdx, totalRows).rowPress { openSettings(b.key) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BotAvatar(b, 30, still = true)
+                                HSpace(10)
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.shortName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val out = a?.update?.takeIf { it.state == "AGENT_UPDATE_STATE_AVAILABLE" }?.latest
+                                    val version = a?.version?.takeIf { it.isNotEmpty() }?.let { "v$it" }
+                                    if (version != null || out != null) Row {
+                                        version?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1) }
+                                        out?.let { Text((if (version != null) " · " else "") + t("$it is out", "有新版 $it"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
                                     }
-                                    BotPill(b)
                                 }
-                                entry?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
+                                BotPill(b)
+                                HSpace(6)
+                                Chevron()
                             }
                         }
                     }

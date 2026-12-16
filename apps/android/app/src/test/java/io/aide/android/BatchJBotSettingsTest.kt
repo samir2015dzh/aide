@@ -169,9 +169,10 @@ class BatchJBotSettingsTest {
     @Test fun aMachinesAgentLinksToItsSettings() {
         var opened = ""
         show { DevicesTab(model, openSettings = { opened = it }) {} }
-        rule.onAllNodesWithText("设置").onFirst().performClick()
+        // Its row is the link (所有者 2026-12-16: the card lists the agents, each a row to its page).
+        rule.onNodeWithText("Claude Code").performClick()
         rule.waitForIdle()
-        assertTrue("opened a bot's settings: $opened", opened.startsWith("m:m1/"))
+        assertEquals("m:m1/claude", opened)
         scrollTo("重新检查 Agent")
         assertEquals(1, count("重新检查 Agent"))
         assertEquals(0, count("重新检测"))

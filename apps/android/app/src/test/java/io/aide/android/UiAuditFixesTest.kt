@@ -202,6 +202,7 @@ class UiAuditFixesTest {
         val projects = hasText("项目") and hasText("5") // its heading: the name and a count badge
         rule.onAllNodes(hasScrollAction().and(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))).onFirst().performScrollToNode(projects)
         rule.onNode(projects).assertIsDisplayed()
+        scrollTo("核心项目 2")
         rule.onNodeWithText("核心项目 1").assertIsDisplayed()
         rule.onNodeWithText("核心项目 2").assertIsDisplayed()
         assertEquals(0, count("核心项目 5"))

@@ -29,6 +29,7 @@ import io.aide.android.createMainThreadComposeRule
 import io.aide.android.model.AppModel
 import io.aide.android.model.World
 import io.aide.android.ui.AideTheme
+import io.aide.android.ui.BotSettingsPage
 import io.aide.android.ui.DevicesTab
 import io.aide.android.ui.GrokEngine
 import io.aide.android.ui.HomeLinkCard
@@ -82,6 +83,8 @@ class MachinePageShots {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         captureScreenRoboImage("build/outputs/roborazzi/286-project-sheet.png")
     }
+
+    @Test fun agentPage() = model().let { m -> shot("286-agent-page") { BotSettingsPage(m, "m:m1/claude", edit = {}) {} } }
 
     @Test fun link() = shot("286-link") {
         Box(Modifier.padding(16.dp)) { HomeLinkCard(world().machines, emptyList()) }

@@ -210,17 +210,23 @@ fun connTone(s: ConnState): Tone = when (s) {
 private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 /**
- * What a coding agent's bot page keeps of it (工单 #57, from the machine page's entry, 工单 #53): what its state means,
+ * A coding agent's connection, at the top of its settings page (moved there from the machine card, 所有者 2026-12-16; 工单 #57, #53): what its state means,
  * its parts (Claude Desktop and the command line, DSH's bridge plugin) and its account (DSH's DeepSeek), said quietly
  * without a second state; signing it in from here (工单 #51); whether it is paused, and the way to its bot's settings,
  * where pausing and hiding it live (工单 #193: one home; checking again is the machine's, once, under its agents).
  */
 @Composable
-internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}, openSettings: () -> Unit = {}) {
+internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val now = Instant.now()
-    // Under its name, no box of its own (工单 #286 同批): its version is said once, under its name in the row's head.
-    Column(Modifier.fillMaxWidth().padding(start = 40.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Its version, unless a part below already says it (命令行 · 2.1.333).
+        e.status?.version?.takeIf { v -> v.isNotEmpty() && e.parts.none { it.text.contains(v) } }?.let { v ->
+            Row {
+                Text(t("Version", "版本"), style = MaterialTheme.typography.bodySmall, color = aide.faint, modifier = Modifier.weight(0.42f), maxLines = 1)
+                Text(v, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.58f))
+            }
+        }
         e.account?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
@@ -255,11 +261,8 @@ internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSess
         e.status?.let { a -> if (a.available && a.update != null) AgentUpdateLine(model, m, a, a.update) }
         // A relogin under way shows in its account's section below (工单 #238), not twice.
         if (e.login && e.status?.login?.let { it.relogin && it.state == "AGENT_LOGIN_STATE_WAITING" } != true) AgentSignIn(model, m)
-        e.status?.let { a -> SignedInAccount(model, m, a) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(e.checkedAt?.let { t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测") } ?: "", style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.weight(1f))
-            PlainButton(onClick = openSettings, contentPadding = PaddingValues(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Text(t("Settings", "设置")) }
-        }
+        // Its account is the page's own section, below (工单 #238).
+        e.checkedAt?.let { Text(t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测"), style = MaterialTheme.typography.labelSmall, color = aide.faint) }
     }
 }
 
