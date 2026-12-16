@@ -52,7 +52,10 @@ class RedesignTest {
             Machine(machineId = "m2", machineName = "laptop-1", online = false),
         )
         rule.setContent { AideTheme { HomeLinkCard(io.aide.android.model.roster(machines, emptyList(), emptyList(), java.time.Instant.now()), emptyList()) } }
-        rule.onNodeWithContentDescription("2 台机器，1 台在线").assertIsDisplayed()
+        // The count is said once, then each machine in its own words (工单 #288 #37), not only the count.
+        rule.onNodeWithContentDescription("2 台机器，1 台在线", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("workstation-1，在线", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("laptop-1，离线", substring = true).assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithText("laptop-1").fetchSemanticsNodes().size)
     }
 
