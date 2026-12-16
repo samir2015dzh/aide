@@ -66,7 +66,7 @@ class AgentUpdateTest {
     @Test fun aNewerReleaseIsUpdatedWithItsOwnUpdater() {
         val a = AgentStatus("codex", available = true, version = "0.170.0", update = AgentUpdate("AGENT_UPDATE_STATE_AVAILABLE", latest = "0.171.0"))
         rule.setContent { AideTheme { Column { AgentUpdateLine(model, m, a, a.update!!) } } }
-        rule.onNodeWithText("有新版 0.171.0（这台机器上是 0.170.0）").assertExists()
+        rule.onNodeWithText("有新版 0.171.0").assertExists()
         rule.onNodeWithText("更新").performClick()
         rule.waitUntil(5_000) { count("已更新到 0.171.0：新开的会话用新版；正在跑的会话保持旧版，重启后生效。") > 0 }
         rule.onNodeWithText("Updating Codex via npm…\nUpdated to 0.171.0").assertExists()

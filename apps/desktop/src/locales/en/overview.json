@@ -156,5 +156,16 @@
     "safetyTitle": "Safety Monitor · {{title}}",
     "stopNow": "Stop Now",
     "stopped": "Stopped “{{title}}”"
+  },
+  "updates": {
+    "title_one": "{{count}} update available",
+    "title_other": "{{count}} updates available",
+    "dshPlugin": "DSH plugin",
+    "on": "{{name}} ({{machine}})",
+    "all": "Update all",
+    "one": "Update",
+    "running": "Updating…",
+    "failed_one": "{{count}} didn't update: see why in its machine's settings",
+    "failed_other": "{{count}} didn't update: see why in their machines' settings"
   }
 }

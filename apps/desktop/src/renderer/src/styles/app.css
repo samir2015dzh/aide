@@ -240,6 +240,8 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .dot-w{width:7px;height:7px;border-radius:50%;background:var(--orange);flex:none;display:inline-block}
 /* 黄底计数徽标配深字 #201f1e（9.55:1，DESIGN-107 §0.6） */
 .cnt-w{min-width:20px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--color-caution);color:#201f1e;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.cnt-u{min-width:20px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--color-accent,#0078d4);color:#fff;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.nav-i .nav-count.cnt-u.after{margin-left:4px}
 .dot-r{width:7px;height:7px;border-radius:50%;background:var(--red);flex:none;display:inline-block}
 .dot-u{width:7px;height:7px;border-radius:50%;background:var(--color-fluent-blue);flex:none;display:inline-block}
 .busy{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--l2);font-variant-numeric:tabular-nums}

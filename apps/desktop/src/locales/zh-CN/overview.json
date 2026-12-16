@@ -142,5 +142,14 @@
     "safetyTitle": "安全守护升级预警 · {{title}}",
     "stopNow": "立即停止",
     "stopped": "已停止「{{title}}」"
+  },
+  "updates": {
+    "title_other": "有 {{count}} 项可以更新",
+    "dshPlugin": "DSH 插件",
+    "on": "{{name}}（{{machine}}）",
+    "all": "全部更新",
+    "one": "更新",
+    "running": "正在更新…",
+    "failed_other": "{{count}} 项没更新成功，到对应机器的设置里看原因"
   }
 }

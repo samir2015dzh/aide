@@ -13,9 +13,10 @@ import { ours, showMain, showSettings, trayPanel } from "./windows";
 
 // The menu bar extra: a panel under the icon with how many sessions need the
 // owner and how many run, whether agents can reach this Mac, settings and
-// quit, also while no window is open. On Windows the same panel opens above
-// the notification area's icon, and a right click opens a short menu
-// (docs/windows.md §5.2).
+// quit, also while no window is open. On Windows a click on the notification
+// area's icon opens the main window itself, with no panel first (the owner,
+// 2026-12-16: the panel was one more step to the window, and the window says
+// all it said), and a right click opens a short menu (docs/windows.md §5.2).
 
 const mac = platform.token === "mac";
 let tray: Tray | undefined;
@@ -31,7 +32,7 @@ let blurredAt = 0;
 export function showTray() {
   tray = new Tray(icon(false, true));
   tray.setToolTip("Aide");
-  tray.on("click", toggle);
+  tray.on("click", mac ? toggle : () => showMain());
   tray.on("right-click", mac ? toggle : () => tray?.popUpContextMenu(contextMenu()));
   // Windows: the icon in the taskbar's colours, light or dark.
   if (!mac) nativeTheme.on("updated", () => ((shownIcon = "*"), update()));
@@ -59,7 +60,7 @@ export function showTray() {
 
 /** For tests: what the panel shows, whether it is open, and whether the icon shows its dot. */
 export function trayState() {
-  return { view: view(), open: !!panel && !panel.isDestroyed() && panel.isVisible(), badge: shownIcon.startsWith("dot"), panel: () => panel, toggle, menu: contextMenu };
+  return { view: view(), open: !!panel && !panel.isDestroyed() && panel.isVisible(), badge: shownIcon.startsWith("dot"), panel: () => panel, toggle, menu: contextMenu, click: () => tray?.emit("click") };
 }
 
 function update() {

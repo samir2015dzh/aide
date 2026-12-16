@@ -1,6 +1,7 @@
 package io.aide.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,7 +42,7 @@ import java.time.Instant
 
 /** The page: from the bot page's Settings, back to it. */
 @Composable
-fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, back: () -> Unit) {
+fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openSession: (String) -> Unit = {}, back: () -> Unit) {
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
@@ -65,6 +66,15 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, back:
         }
         val agent = m?.status?.agents.orEmpty().firstOrNull { it.name == b.agent }
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+            // Its connection first (from the machine card, 所有者 2026-12-16): its parts, signing in, updating it.
+            if (m != null && b.coding) io.aide.android.model.machineAgents(m, Instant.now()).firstOrNull { it.agent == b.agent }?.let { e ->
+                item(key = "connection") {
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader(t("Connection", "连接"))
+                        Box(Modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 12.dp)) { AgentConnection(model, m, e, openSession) }
+                    }
+                }
+            }
             if (m != null && b.coding) item(key = "names") { NamesAndFaces(world, b, m, edit) }
             // A coding agent's own settings, taking it off Aide among them (#93).
             if (m != null && b.coding && agent != null) item(key = "agent") { AgentSettings(model, b, m) }

@@ -58,7 +58,8 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
         SyncLine(model)
         if (manyMachines(r.machines.size)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterCapsule(t("All", "全部"), r.machines.size, pickedMachine == null) { pickedMachine = null }
+                // Every capsule counts the same thing, the coding agents (工单 #286 同批): "全部" all of them, a machine its own.
+                FilterCapsule(t("All", "全部"), r.machines.sumOf { g -> g.bots.count { it.coding } }, pickedMachine == null) { pickedMachine = null }
                 r.machines.forEach { g ->
                     val m = g.machine
                     FilterCapsule(m.machineName.ifEmpty { m.machineId.take(12) }, g.bots.count { it.coding }, pickedMachine == m.machineId) { pickedMachine = m.machineId }
@@ -67,6 +68,9 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
         }
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
+                // What can be updated, above all (所有者 2026-12-16, 样式 A).
+                val ups = io.aide.android.model.pendingUpdates(world.machines)
+                if (ups.isNotEmpty()) item(key = "updates") { UpdatesBanner(model, ups) }
                 if (r.all.isNotEmpty()) item(key = "counts") {
                     // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart.
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -94,14 +98,30 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     codingBots.forEach { b ->
                         val rowIdx = idx++
                         item(key = "ag-${m.machineId}-${b.key}", contentType = "machine-agent") {
-                            Column(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    BotAvatar(b, 28, still = true)
-                                    HSpace(10)
-                                    Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    BotPill(b)
+                            val a = agents.firstOrNull { it.agent == b.agent }?.status
+                            // Which coding agents the machine has, a row each (所有者 2026-12-16): its name without the
+                            // machine, its version, its state; the rest (its parts, sign-in, updating it) on its page.
+                            Row(
+                                Modifier.groupRow(rowIdx, totalRows).rowPress { openSettings(b.key) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BotAvatar(b, 30, still = true)
+                                HSpace(10)
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.shortName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val out = a?.update?.takeIf { it.state == "AGENT_UPDATE_STATE_AVAILABLE" }?.latest
+                                    val version = a?.version?.takeIf { it.isNotEmpty() }?.let { "v$it" }
+                                    // Ready and a newer version out: the pill says that (样式 A), its state goes without saying.
+                                    val pill = out != null && b.state.usable == io.aide.android.model.Usable.YES
+                                    if (version != null || out != null) Row {
+                                        version?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1) }
+                                        if (!pill) out?.let { Text((if (version != null) " · " else "") + t("$it is out", "有新版 $it"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
+                                    }
                                 }
-                                agents.firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
+                                val latest = a?.update?.takeIf { it.state == "AGENT_UPDATE_STATE_AVAILABLE" }?.latest
+                                if (latest != null && b.state.usable == io.aide.android.model.Usable.YES) NewVersionPill(latest) else BotPill(b)
+                                HSpace(6)
+                                Chevron()
                             }
                         }
                     }

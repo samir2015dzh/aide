@@ -1,5 +1,13 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
@@ -17,6 +25,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +92,8 @@ internal fun MachineHead(m: Machine, devices: List<Device>, modifier: Modifier) 
             // Its load at a glance (安卓重新设计稿 v1): a ring of the sessions running against its limit.
             s?.takeIf { it.maxSessions > 0 }?.let { LoadRing(it.runningSessions, it.maxSessions); HSpace(10) }
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                s?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个进行中")) }
+                // "0 running" on an idle machine says nothing: the count shows once something runs, or beside its limit.
+                s?.takeIf { it.runningSessions > 0 || it.maxSessions > 0 }?.let { FactChip(t("${it.runningSessions} running", "${it.runningSessions} 个进行中")) }
                 s?.maxSessions?.takeIf { it > 0 }?.let { FactChip(t("up to $it", "上限 $it 个")) }
                 (s?.version ?: m.version).takeIf { it.isNotEmpty() }?.let { FactChip("v$it") }
                 if (s?.paused == true) FactChip(t("taking no new sessions", "暂停接收新会话"))
@@ -208,18 +218,24 @@ fun connTone(s: ConnState): Tone = when (s) {
 private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 /**
- * What a coding agent's bot page keeps of it (工单 #57, from the machine page's entry, 工单 #53): what its state means,
+ * A coding agent's connection, at the top of its settings page (moved there from the machine card, 所有者 2026-12-16; 工单 #57, #53): what its state means,
  * its parts (Claude Desktop and the command line, DSH's bridge plugin) and its account (DSH's DeepSeek), said quietly
  * without a second state; signing it in from here (工单 #51); whether it is paused, and the way to its bot's settings,
  * where pausing and hiding it live (工单 #193: one home; checking again is the machine's, once, under its agents).
  */
 @Composable
-internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}, openSettings: () -> Unit = {}) {
+internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val now = Instant.now()
-    Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val rest = e.text.substringAfter(" · ", "")
-        listOfNotNull(rest.ifEmpty { null }?.let { "v$it" }, e.account).joinToString(" · ").ifEmpty { null }?.let {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Its version, unless a part below already says it (命令行 · 2.1.333).
+        e.status?.version?.takeIf { v -> v.isNotEmpty() && e.parts.none { it.text.contains(v) } }?.let { v ->
+            Row {
+                Text(t("Version", "版本"), style = MaterialTheme.typography.bodySmall, color = aide.faint, modifier = Modifier.weight(0.42f), maxLines = 1)
+                Text(v, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.58f))
+            }
+        }
+        e.account?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
         // What its state means is said once, under its name at the top of its page (BotState.line).
@@ -253,11 +269,8 @@ internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSess
         e.status?.let { a -> if (a.available && a.update != null) AgentUpdateLine(model, m, a, a.update) }
         // A relogin under way shows in its account's section below (工单 #238), not twice.
         if (e.login && e.status?.login?.let { it.relogin && it.state == "AGENT_LOGIN_STATE_WAITING" } != true) AgentSignIn(model, m)
-        e.status?.let { a -> SignedInAccount(model, m, a) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(e.checkedAt?.let { t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测") } ?: "", style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.weight(1f))
-            PlainButton(onClick = openSettings, contentPadding = PaddingValues(start = 10.dp, top = 8.dp, bottom = 8.dp)) { Text(t("Settings", "设置")) }
-        }
+        // Its account is the page's own section, below (工单 #238).
+        e.checkedAt?.let { Text(t("Checked ${agoText(it, now)}", "${agoText(it, now)}检测"), style = MaterialTheme.typography.labelSmall, color = aide.faint) }
     }
 }
 
@@ -272,18 +285,22 @@ internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: Age
     var busy by remember(a.name) { mutableStateOf(false) }
     var res by remember(a.name) { mutableStateOf<UpdateAgentResponse?>(null) }
     val available = u.state == "AGENT_UPDATE_STATE_AVAILABLE"
-    Text(
-        when (u.state) {
-            "AGENT_UPDATE_STATE_AVAILABLE" -> t("${u.latest} is out (${a.version} on this machine)", "有新版 ${u.latest}（这台机器上是 ${a.version}）")
-            "AGENT_UPDATE_STATE_CURRENT" -> t("Up to date (${a.version})", "已是最新版（${a.version}）")
-            else -> t("Latest version unknown: ${u.detail}", "最新版未知：${u.detail}")
-        },
-        style = MaterialTheme.typography.bodySmall, color = if (available) MaterialTheme.colorScheme.onSurface else aide.faint,
-    )
-    if (available && m.online && m.unreachable.isEmpty()) PlainButton(
-        enabled = !busy, contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp),
-        onClick = { busy = true; scope.launch { res = model.updateAgent(m.machineId, a.name); busy = false } },
-    ) { Text(if (busy) t("Updating…", "正在更新…") else t("Update", "更新")) }
+    // One row: what is out, and the button to it beside it (工单 #286 同批), not a link on a line of its own.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when (u.state) {
+                // The version here is said under its name, above: not again here.
+                "AGENT_UPDATE_STATE_AVAILABLE" -> t("${u.latest} is out", "有新版 ${u.latest}")
+                "AGENT_UPDATE_STATE_CURRENT" -> t("Up to date", "已是最新版")
+                else -> t("Latest version unknown: ${u.detail}", "最新版未知：${u.detail}")
+            },
+            style = MaterialTheme.typography.bodySmall, color = if (available) MaterialTheme.colorScheme.onSurface else aide.faint, modifier = Modifier.weight(1f),
+        )
+        if (available && m.online && m.unreachable.isEmpty()) TintedButton(
+            enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.padding(start = 8.dp),
+            onClick = { busy = true; scope.launch { res = model.updateAgent(m.machineId, a.name); busy = false } },
+        ) { Text(if (busy) t("Updating…", "正在更新…") else t("Update", "更新")) }
+    }
     res?.let { r ->
         Text(
             if (r.succeeded) t("Updated to ${r.version.ifEmpty { "?" }}: new sessions use the new version; running sessions keep theirs until they restart.", "已更新到 ${r.version.ifEmpty { "?" }}：新开的会话用新版；正在跑的会话保持旧版，重启后生效。")
@@ -364,6 +381,7 @@ internal fun SignedInAccount(model: AppModel, m: Machine, a: AgentStatus) {
     if (!a.available || a.capabilities?.loginInAide != true) return
     val scope = rememberCoroutineScope()
     var asking by remember(a.name) { mutableStateOf(false) }
+    var howTo by remember(a.name) { mutableStateOf(false) }
     val title = agentTitle(a.name)
     val reachable = m.online && m.unreachable.isEmpty()
     val signedIn = a.loggedIn || a.loginUnconfirmed
@@ -374,15 +392,21 @@ internal fun SignedInAccount(model: AppModel, m: Machine, a: AgentStatus) {
     val gone = a.login?.takeIf { it.relogin && it.state == "AGENT_LOGIN_STATE_SUCCEEDED" && it.modelGone.isNotEmpty() && a.defaults?.model == it.modelGone }?.modelGone
     val small = MaterialTheme.typography.bodySmall
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            when {
-                a.signedInAs.isNotEmpty() -> t("$title is signed in as ${a.signedInAs}", "$title 现在登录的是 ${a.signedInAs}")
-                !signedIn -> t("$title is not signed in.", "$title 现在没有登录。")
-                a.name == "antigravity" -> t("Antigravity doesn't say which Google account it is signed in to, and Aide doesn't read its credentials. After switching, check that its model list changed.", "Antigravity 不报出登录的是哪个 Google 账号，Aide 也不去读它的凭据。换号后可看模型清单是否跟着变了来确认。")
-                else -> t("Claude Code doesn't say which account it is signed in to (it doesn't with an API key or a third-party provider).", "Claude Code 没有报出登录的是哪个账号（用 API 密钥或第三方服务登录时它不报）。")
-            },
-            style = small, color = MaterialTheme.colorScheme.onSurface,
-        )
+        // The account it is signed in to, as one more row of its parts' table (工单 #286 同批): "账号" and the address,
+        // or, said as short, that it names none.
+        if (!signedIn) Text(t("$title is not signed in.", "$title 现在没有登录。"), style = small, color = MaterialTheme.colorScheme.onSurface)
+        else Row(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(t("Account", "账号"), style = small, color = aide.faint, modifier = Modifier.weight(0.42f), maxLines = 1)
+            Text(
+                when {
+                    a.signedInAs.isNotEmpty() -> a.signedInAs
+                    a.name == "antigravity" -> t("Not said", "不报出")
+                    else -> t("Not said (API key or third-party provider)", "未报出（API 密钥或第三方登录）")
+                },
+                style = small, color = if (a.signedInAs.isNotEmpty()) MaterialTheme.colorScheme.onSurface else aide.faint,
+                modifier = Modifier.weight(0.58f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (waiting) Text(
             if (l?.noCode == true) t("Signed out of the old account. Finish signing in with the Google account to switch to in the browser on ${m.machineName} (if the old account is picked, choose \"Use another account\").", "已退出原来的账号。在 ${m.machineName} 的浏览器里用要换成的 Google 账号完成授权（若默认选中了原来的账号，在授权页上点「使用其他账号」）。")
             else t("Signed out of the old account. Open the sign-in address below, sign in with the account to switch to, then enter the code the page shows.", "已退出原来的账号。打开下面的登录地址，用要换成的账号登录，再把页面给出的授权码填回来。"),
@@ -405,11 +429,12 @@ internal fun SignedInAccount(model: AppModel, m: Machine, a: AgentStatus) {
         }
         when {
             waiting -> AgentSignIn(model, m, a.name)
-            a.capabilities?.relogin != true -> Text(
-                if (a.name == "antigravity") t("The Antigravity ACP server on ${m.machineName} has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server from Aide's Connect page on a computer first; or send /logout in an Antigravity task on ${m.machineName}, then sign in here.", "${m.machineName} 上的 Antigravity ACP 服务端不支持退出登录（ACP logout），Aide 没法替它换号。要换号：先在电脑上的 Aide「连接」页把 Antigravity ACP 服务端更新到新版；或在 ${m.machineName} 上的一个 Antigravity 任务里发送 /logout，再回到这里登录。")
+            // Why Aide can't switch it, and how to by hand: a tap away, not a paragraph on every machine card.
+            a.capabilities?.relogin != true -> if (howTo || !signedIn) Text(
+                if (a.name == "antigravity") t("Antigravity doesn't say which Google account it is signed in to, and Aide doesn't read its credentials. The Antigravity ACP server on ${m.machineName} has no sign-out (ACP logout), so Aide can't switch its account. To switch: update the Antigravity ACP server from Aide's Connect page on a computer first; or send /logout in an Antigravity task on ${m.machineName}, then sign in here. After switching, check that its model list changed.", "Antigravity 不报出登录的是哪个 Google 账号，Aide 也不去读它的凭据。${m.machineName} 上的 Antigravity ACP 服务端不支持退出登录（ACP logout），Aide 没法替它换号。要换号：先在电脑上的 Aide「连接」页把 Antigravity ACP 服务端更新到新版；或在 ${m.machineName} 上的一个 Antigravity 任务里发送 /logout，再回到这里登录。换号后可看模型清单是否跟着变了来确认。")
                 else t("Aide can't sign $title out: sign it out of its account in a terminal on ${m.machineName}, then come back to sign it in.", "Aide 没法替 $title 退出登录：请在 ${m.machineName} 的终端里先退出它当前的账号，再回来登录。"),
                 style = MaterialTheme.typography.labelSmall, color = aide.faint,
-            )
+            ) else if (signedIn) PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { howTo = true }) { Text(t("How to switch account…", "怎么换号…")) }
             !reachable -> Unit
             signedIn && asking -> {
                 Text(t("$title is signed out on ${m.machineName} first, then signed in afresh. Until that's done it is signed out, and new tasks for it fail; tasks already running are not affected.", "会先在 ${m.machineName} 上退出 $title 现在的账号，再发起一次全新登录。登录完成前它是未登录的，这期间派给它的新任务会失败；正在跑的任务不受影响。"), style = small)
@@ -437,19 +462,20 @@ private fun PauseLine(a: AgentStatus) {
 }
 
 /**
- * Projects on this machine (#210 project-level auto-allow, #216 .antigravityignore viewer/editor).
- * Placed below coding agents on the machine card so agent actions keep their exact order.
+ * Projects on this machine (#210 project-level auto-allow, #216 .antigravityignore viewer/editor), below its coding
+ * agents. The list says what tells them apart, nothing more (工单 #286): a row each, its name and its path, and its
+ * auto-allow only when it is not the default. What is set on one, its auto-allow and its ignore rules, is in its sheet,
+ * a tap away; a file name is never put on the list.
  */
 @Composable
 internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide.android.api.Project>) {
     if (projects.isEmpty()) return
-    val scope = rememberCoroutineScope()
-    var editingIgnore by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
+    var opened by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
     var expanded by remember(m.machineId) { mutableStateOf(false) }
     val collapsible = projects.size > 3
     val shown = if (!collapsible || expanded) projects else projects.take(2)
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             // How many, as every section's heading gives it: a count badge after the name, not "（n）".
             Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Projects", "项目"), style = MaterialTheme.typography.labelLarge, color = aide.faint)
@@ -468,79 +494,76 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 }
             }
         }
-        shown.forEach { p ->
-            var menuOpen by remember(p.projectId) { mutableStateOf(false) }
-            val currentAutoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
-            val pTitle = p.name.ifEmpty { p.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p.projectId } }
-            Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        pTitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+        shown.forEachIndexed { i, p ->
+            if (i > 0) Hairline(Modifier.padding(start = 40.dp))
+            val autoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Sm)).rowPress { opened = p }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconTile(AideIcons.Folder, aide.fill, MaterialTheme.colorScheme.onSurfaceVariant, size = 30.dp, iconSize = 16.dp, corner = 8.dp)
+                HSpace(10)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(projectTitle(p), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (p.path.isNotEmpty()) Text(p.path, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    if (autoAllow != "off") Text(
+                        t("Auto-allow: ", "自动放行：") + io.aide.android.model.autoAllowLabel(autoAllow),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    if (p.hasAntigravityIgnore) {
-                        StatusPill(t("Ignore active", "已配忽略"), Tone.Good)
-                    }
                 }
-                if (p.path.isNotEmpty()) {
-                    Text(p.path, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                        Row(
-                            Modifier.clip(RoundedCornerShape(Radius.Sm)).rowPress { if (m.online) menuOpen = true }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(t("Auto-allow: ", "自动放行："), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                            Text(
-                                io.aide.android.model.autoAllowLabel(currentAutoAllow),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (m.online) {
-                                HSpace(4)
-                                Chevron()
-                            }
-                        }
-                        IosMenu(menuOpen, { menuOpen = false }, io.aide.android.model.autoAllowOptions().map { (id, label) ->
-                            MenuEntry(label, checked = id == currentAutoAllow) {
-                                menuOpen = false
-                                if (id != currentAutoAllow) {
-                                    scope.launch {
-                                        if (model.setProjectAutoAllow(m.machineId, p.projectId, id)) {
-                                            model.say(t("Project auto-allow is now $label", "项目自动放行已改为 $label"))
-                                        }
-                                    }
-                                }
-                            }
-                        })
-                    }
-                    PlainButton(
-                        onClick = { editingIgnore = p },
-                        enabled = m.online,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(".antigravityignore", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                    }
-                }
+                HSpace(6)
+                Chevron()
             }
         }
     }
-    editingIgnore?.let { proj ->
-        ProjectIgnoreDialog(model, m.machineId, proj) { editingIgnore = null }
+    opened?.let { p ->
+        // Read from the list as it is now, so a change made in the sheet shows there at once.
+        ProjectSheet(model, m, projects.firstOrNull { it.projectId == p.projectId } ?: p) { opened = null }
     }
+}
+
+/** A project's name: the one the owner gave it, else its folder's, else its id. */
+private fun projectTitle(p: io.aide.android.api.Project): String =
+    p.name.ifEmpty { p.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { p.projectId } }
+
+/**
+ * One project's sheet (工单 #286): where it is, its auto-allow (#210) as a choice of three, and its ignore rules (#216)
+ * said as whether there are any, the editor a tap away. With its machine offline, nothing here can be changed.
+ */
+@Composable
+private fun ProjectSheet(model: AppModel, m: Machine, p: io.aide.android.api.Project, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var editingIgnore by remember { mutableStateOf(false) }
+    val autoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
+    IosSheet(onDismissRequest = onDismiss, title = projectTitle(p)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (p.path.isNotEmpty()) Text(p.path, style = MaterialTheme.typography.bodySmall, color = aide.faint, modifier = Modifier.fillMaxWidth())
+            if (!m.online) Text(t("${m.machineName} is offline: these can be changed once it's back.", "${m.machineName} 离线，回来后才能修改。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionHeader(t("Auto-allow", "自动放行"))
+            GroupRows(io.aide.android.model.autoAllowOptions()) { (id, label) ->
+                CheckRow(label, checked = id == autoAllow) {
+                    if (m.online && id != autoAllow) scope.launch {
+                        if (model.setProjectAutoAllow(m.machineId, p.projectId, id)) model.say(t("Project auto-allow is now $label", "项目自动放行已改为 $label"))
+                    }
+                }
+            }
+            SectionHeader(t("Antigravity context", "Antigravity 上下文"))
+            Row(
+                Modifier.fillMaxWidth().aideCard().rowPress { if (m.online) editingIgnore = true }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Ignore rules", "忽略规则"), style = IosType.Body)
+                    Text(
+                        if (p.hasAntigravityIgnore) t("Set: some paths are kept out of its context", "已设置：部分路径不进它的上下文") else t("None: every path can be read", "未设置：所有路径都会读取"),
+                        style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (m.online) Chevron()
+            }
+        }
+    }
+    if (editingIgnore) ProjectIgnoreDialog(model, m.machineId, p) { editingIgnore = false }
 }
 
 /** Viewer and editor dialog for a project's `.antigravityignore` file (#216). */
@@ -556,7 +579,7 @@ internal fun ProjectIgnoreDialog(
     var saving by remember(project.projectId) { mutableStateOf(false) }
     var path by remember(project.projectId) { mutableStateOf("") }
     var content by remember(project.projectId) { mutableStateOf("") }
-    val pTitle = project.name.ifEmpty { project.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifEmpty { project.projectId } }
+    val pTitle = projectTitle(project)
 
     androidx.compose.runtime.LaunchedEffect(machineId, project.projectId) {
         loading = true
@@ -570,7 +593,7 @@ internal fun ProjectIgnoreDialog(
 
     IosAlert(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = "$pTitle · .antigravityignore",
+        title = t("Ignore rules · $pTitle", "忽略规则 · $pTitle"),
         message = path.ifEmpty { t("Patterns excluded from Antigravity context indexing in this project.", "排除在 Antigravity 上下文索引之外的路径规则（一行一条，留空保存则移除文件）。") },
         actions = listOf(
             AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !saving, onClick = onDismiss),
@@ -580,7 +603,7 @@ internal fun ProjectIgnoreDialog(
                     val saved = model.setProjectIgnore(machineId, project.projectId, content)
                     saving = false
                     if (saved != null) {
-                        model.say(t("Saved .antigravityignore", "已保存 .antigravityignore"))
+                        model.say(t("Saved the ignore rules", "已保存忽略规则"))
                         onDismiss()
                     }
                 }
@@ -602,3 +625,71 @@ internal fun ProjectIgnoreDialog(
         }
     }
 }
+
+/**
+ * What can be updated, at the top of the 机器 page (所有者 2026-12-16, 样式 A): a blue banner, "有 N 项可以更新", what they
+ * are, and one button for all of them. Blue, not orange: orange is only for what waits on the owner. Each also says so on
+ * its own row, and the 机器 tab carries their count.
+ */
+@Composable
+internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.PendingUpdate>) {
+    if (ups.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(0) }
+    val many = ups.map { it.machine.machineId }.distinct().size > 1
+    val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
+        (if (!many) " · ${ups.first().machine.machineName}" else "")
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))).padding(14.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(
+                if (failed > 0) t("$failed didn't update: open its agent to see why", "$failed 项没更新成功，点进对应的 Agent 看原因") else what,
+                color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
+                .clickable(enabled = !busy, role = Role.Button) {
+                    busy = true; failed = 0
+                    scope.launch {
+                        // One at a time: each is its own request to its machine, said done or not by what it answers.
+                        for (u in ups) {
+                            val ok = when (u.kind) {
+                                io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
+                                io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
+                                io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
+                            }
+                            if (!ok) failed++
+                        }
+                        // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
+                        ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
+                        busy = false
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Text(
+                when { busy -> t("Updating…", "正在更新…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
+                color = Color(0xFF0063B1), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** A blue "新版 X" on an agent's row (样式 A): white words on the accent, as the tab's count. */
+@Composable
+internal fun NewVersionPill(latest: String) = Text(
+    t("New $latest", "新版 $latest"), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    modifier = Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 8.dp, vertical = 3.dp),
+)
