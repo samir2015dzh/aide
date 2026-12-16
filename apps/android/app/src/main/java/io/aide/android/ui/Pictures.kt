@@ -1,5 +1,14 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectTransformGestures
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -59,6 +68,8 @@ import io.aide.android.model.ReplyPicture
 import io.aide.android.model.SentPictures
 import io.aide.android.model.sizeText
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 // A session's pictures on the phone (工单 #156, #158): the thumbnails of what a message attached, from the machine
 // when sent from elsewhere; the pictures a reply shows, under it, each once; full screen over a blurred page on a tap.
@@ -68,8 +79,8 @@ class PictureSource(val sessionId: String, val read: suspend (String, String, St
 
 val LocalPictureSource = compositionLocalOf<PictureSource?> { null }
 
-/** A picture to draw: null while it comes; gone: the machine can't give it back. */
-private class Fetched(val pic: ImageBitmap?, val gone: Boolean)
+/** A picture to draw: null while it comes; gone: the machine can't give it back. small: what a row draws of it. */
+private class Fetched(val pic: ImageBitmap?, val gone: Boolean, val small: ImageBitmap? = pic)
 
 @Composable
 private fun picture(sha: String, path: String): Fetched {
@@ -78,14 +89,11 @@ private fun picture(sha: String, path: String): Fetched {
     var got by remember(key) { mutableStateOf(SentPictures.of(key)?.let { Fetched(it, false) } ?: Fetched(null, src == null)) }
     LaunchedEffect(key, src) {
         if (src == null) return@LaunchedEffect
-        val full = SentPictures.ofFull(key)
+        val full = SentPictures.ofFull(key) ?: SentPictures.fetch(src.sessionId, sha, path, src.read)
         if (full != null) {
-            got = Fetched(full, false)
-            return@LaunchedEffect
-        }
-        val fetched = SentPictures.fetch(src.sessionId, sha, path, src.read)
-        if (fetched != null) {
-            got = Fetched(fetched, false)
+            // Rows draw a copy no larger than they need (工单 #288); full screen draws the picture itself.
+            val small = withContext(Dispatchers.Default) { SentPictures.smallOf(key, full) }
+            got = Fetched(full, false, small)
         } else if (got.pic == null) {
             got = Fetched(null, true)
         }
@@ -99,7 +107,7 @@ internal fun SentPicture(sha: String, name: String, size: Long): Boolean {
     val got = picture(sha, "")
     val pic = got.pic ?: return false
     var open by remember { mutableStateOf(false) }
-    Image(pic, name, Modifier.size(96.dp).clickable { open = true }, contentScale = ContentScale.Crop)
+    Image(got.small ?: pic, name, Modifier.size(96.dp).clickable { open = true }, contentScale = ContentScale.Crop)
     if (open) Lightbox(pic, name, size, path = "") { open = false }
     return true
 }
@@ -126,14 +134,14 @@ private fun ReplyPictureView(p: ReplyPicture) {
         val pic = got.pic
         when {
             pic != null -> Image(
-                pic, p.alt.ifEmpty { name },
+                got.small ?: pic, p.alt.ifEmpty { name },
                 Modifier.heightIn(max = 220.dp).clip(shape).background(aide.fill2).clickable { open = true },
                 contentScale = ContentScale.Fit,
             )
-            got.gone -> Text(t("Picture not available now", "现在取不到这张图片") + " · " + name, fontSize = 12.sp, color = aide.faint, modifier = Modifier.clip(shape).background(aide.fill2).padding(10.dp))
+            got.gone -> Text(t("Picture not available now", "现在取不到这张图片") + " · " + name, style = IosType.Caption, color = aide.faint, modifier = Modifier.clip(shape).background(aide.fill2).padding(10.dp))
             else -> Box(Modifier.size(160.dp, 120.dp).clip(shape).background(aide.fill2))
         }
-        if (p.alt.isNotEmpty()) Text(p.alt, fontSize = 11.sp, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
+        if (p.alt.isNotEmpty()) Text(p.alt, style = IosType.Micro, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
         if (open && pic != null) {
             val sizeKey = SentPictures.key(src?.sessionId.orEmpty(), sha, relPath)
             Lightbox(pic, name, SentPictures.sizeOf(sizeKey), p.path) { open = false }
@@ -157,21 +165,51 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                 }
             }
         }
-        var zoom by remember { mutableStateOf(false) }
+        // Pinched to zoom (1–5×) and dragged while zoomed, kept inside its edges; a double tap zooms in or back (工单 #288).
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        var box by remember { mutableStateOf(IntSize.Zero) }
+        fun clamp(o: Offset, s: Float): Offset {
+            val mx = box.width * (s - 1f) / 2f
+            val my = box.height * (s - 1f) / 2f
+            return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+        }
         var menu by remember { mutableStateOf(false) }
+        // What came of Save or Copy, said over the picture: the page's own notices are under this window.
+        var said by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(said) { if (said != null) { kotlinx.coroutines.delay(2_000); said = null } }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures(onTap = { close() }) }) {
             Image(
                 pic, name,
-                Modifier.align(Alignment.Center).fillMaxWidth().padding(16.dp)
-                    .graphicsLayer { val s = if (zoom) 2.4f else 1f; scaleX = s; scaleY = s }
-                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = !zoom }) },
+                Modifier.align(Alignment.Center).fillMaxWidth().padding(16.dp).onSizeChanged { box = it }
+                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.4f
+                        })
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoomBy, _ ->
+                            val s = (scale * zoomBy).coerceIn(1f, 5f)
+                            offset = if (s == 1f) Offset.Zero else clamp(offset + pan * s, s)
+                            scale = s
+                        }
+                    },
                 contentScale = ContentScale.Fit,
             )
+            said?.let { line ->
+                Text(
+                    line, color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)
+                        .clip(RoundedCornerShape(Radius.Lg)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BarButton(close) { Icon(AideIcons.Close, t("Close", "关闭"), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                    Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), style = IosType.Caption)
                 }
                 Box {
                     BarButton({ menu = true }) { Icon(AideIcons.More, t("More", "更多"), tint = Color.White) }
@@ -181,11 +219,15 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                         listOfNotNull(
                             MenuEntry(t("Save to Photos", "存储到相册")) {
                                 menu = false
-                                scope.launch(kotlinx.coroutines.Dispatchers.IO) { savePicture(context, pic, name) }
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) { savePicture(context, pic, name) }
+                                    said = if (ok) t("Saved to Photos", "已存到相册") else t("Couldn't save it to Photos", "没能存到相册")
+                                }
                             },
                             if (path.isNotEmpty()) MenuEntry(t("Copy path", "拷贝路径")) {
                                 menu = false
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("path", path))
+                                said = t("Copied the path", "已拷贝路径")
                             } else null,
                         ),
                     )
@@ -195,15 +237,14 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
     }
 }
 
-/** Saves a picture to Photos (Pictures/Aide), no permission needed from Android 10. */
-private fun savePicture(context: Context, pic: ImageBitmap, name: String) {
+/** Saves a picture to Photos (Pictures/Aide), no permission needed from Android 10; whether it was written. */
+private fun savePicture(context: Context, pic: ImageBitmap, name: String): Boolean =
     runCatching {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name.substringBeforeLast('.') + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Aide")
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        context.contentResolver.openOutputStream(uri)?.use { pic.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-}
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { pic.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+    }.getOrDefault(false)

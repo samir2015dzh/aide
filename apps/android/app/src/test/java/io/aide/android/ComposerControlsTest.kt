@@ -222,7 +222,8 @@ class ComposerControlsTest {
         val mic = rule.onNodeWithContentDescription("语音输入").getUnclippedBoundsInRoot()
         val send = rule.onNodeWithContentDescription("发送").getUnclippedBoundsInRoot()
         assertTrue("in order, apart", controls.zipWithNext().all { (x, y) -> x.right <= y.left })
-        assertTrue("before the microphone: ${controls.last().right} ≤ ${mic.left}", controls.last().right <= mic.left)
+        // The microphone is drawn 32dp wide and answers taps 8dp beyond each side (工单 #288 #18): its drawn edge is what follows the controls.
+        assertTrue("before the microphone: ${controls.last().right} ≤ ${mic.left + 8.dp}", controls.last().right <= mic.left + 8.dp)
         assertTrue("one line", (controls + mic + send).all { it.top < send.bottom && it.bottom > send.top })
         val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
         assertTrue("the box keeps its width: ${field.right - field.left}", field.right - field.left >= 280.dp)

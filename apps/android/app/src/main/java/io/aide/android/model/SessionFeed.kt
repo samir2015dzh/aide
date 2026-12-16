@@ -86,6 +86,12 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
     private var saveDirty = false
     private val _items = MutableStateFlow<List<Item>>(emptyList())
     val items = _items.asStateFlow()
+    /** [items] without the draft being written: changes only when a stored event does (what is worked out from it). */
+    private val _stored = MutableStateFlow<List<Item>>(emptyList())
+    val stored = _stored.asStateFlow()
+    // A draft's pieces shown at most every DRAFT_EVERY_MS, the last one always (a stored event shows at once).
+    private var draftShow: Job? = null
+    private var shownAtMs = 0L
     private val _telemetry = MutableStateFlow(FeedTelemetry())
     val telemetry = _telemetry.asStateFlow()
     private var draftStartMs = 0L
@@ -145,6 +151,24 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         }
     }
 
+    private fun show(t: Transcript = transcript) {
+        draftShow?.cancel()
+        draftShow = null
+        _stored.value = t.stored()
+        _items.value = t.items()
+        shownAtMs = System.currentTimeMillis()
+    }
+
+    private fun showDraft(scope: CoroutineScope) {
+        val wait = DRAFT_EVERY_MS - (System.currentTimeMillis() - shownAtMs)
+        if (wait <= 0) show()
+        else if (draftShow?.isActive != true) draftShow = scope.launch {
+            delay(wait)
+            draftShow = null
+            show()
+        }
+    }
+
     fun start(scope: CoroutineScope): Job = scope.launch {
         val held = withContext(Dispatchers.IO) { loadCachedEvents() }
         // The stream's transcript shows once it gets here: past what was held, read again from the start.
@@ -152,7 +176,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         if (held.events.isNotEmpty()) {
             val shown = Transcript()
             for (e in held.events) shown.add(e)
-            _items.value = shown.items()
+            show(shown)
             _telemetry.value = measureEventsTelemetry(held.events)
             _loading.value = false
             lastSeq = held.events.last().seq
@@ -208,7 +232,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                         }
                     }
                     if (caughtUp) {
-                        _items.value = transcript.items()
+                        if (e.agentDraft == null) show() else showDraft(scope)
                         _loading.value = false
                     }
                     _error.value = null
@@ -232,6 +256,8 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
 
     companion object {
         const val MAX_CACHED_EVENTS = 250
+        /** How often a draft being written shows, at most (about 12 a second): smooth, without redoing the page per piece. */
+        const val DRAFT_EVERY_MS = 80L
         /** The conversations kept on disk at most, the ones opened last (as the desktop keeps 10). */
         const val MAX_CACHED_SESSIONS = 10
         private const val SAVE_DELAY_MS = 300L

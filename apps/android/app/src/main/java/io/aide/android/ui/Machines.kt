@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,7 +110,8 @@ private fun LoadRing(running: Int, max: Int) {
     val frac by androidx.compose.animation.core.animateFloatAsState((running.toFloat() / max).coerceIn(0f, 1f), androidx.compose.animation.core.tween(600, easing = Motion.EaseOut), label = "load")
     val track = aide.fill2
     val c = if (running >= max) aide.orange else aide.accent
-    Box(Modifier.size(38.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    // Grows with a large system font, so "10/10" stays inside the ring (工单 #288).
+    Box(Modifier.size(fontScaled(38.dp)).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val w = 3.5.dp.toPx()
             val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -119,7 +121,7 @@ private fun LoadRing(running: Int, max: Int) {
             drawArc(track, 0f, 360f, false, tl, sz, style = st)
             if (frac > 0f) drawArc(c, -90f, 360f * frac, false, tl, sz, style = st)
         }
-        Text("$running/$max", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text("$running/$max", style = IosType.Badge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -330,7 +332,7 @@ internal fun AgentSignIn(model: AppModel, m: Machine, agent: String = "claude") 
     val waiting = login?.state == "AGENT_LOGIN_STATE_WAITING"
     val uri = LocalUriHandler.current
     val context = LocalContext.current
-    var code by remember { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     if (waiting) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (login.url.isNotEmpty()) {
             Text(login.url, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.semantics { contentDescription = t("Sign-in address", "登录地址") })
@@ -345,7 +347,10 @@ internal fun AgentSignIn(model: AppModel, m: Machine, agent: String = "claude") 
                         model.say(t("Refused to open an unsupported link scheme.", "已拒绝打开不受支持的链接协议。"))
                     }
                 }) { Text(t("Open the sign-in address", "打开登录地址")) }
-                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url)) }) { Text(t("Copy address", "复制地址")) }
+                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url))
+                    model.say(t("Copied the sign-in address", "已复制登录地址"))
+                }) { Text(t("Copy address", "复制地址")) }
             }
             if (!login.codeSent && !login.noCode) {
                 IosField(code, { code = it }, Modifier.fillMaxWidth(), label = t("Code", "授权码"), placeholder = t("Paste the code the page shows", "粘贴页面给出的授权码"))
@@ -636,42 +641,56 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
     if (ups.isEmpty()) return
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(0) }
+    // What didn't update, by name (工单 #288), and the one being updated now with its place in the run.
+    var failed by remember { mutableStateOf(emptyList<String>()) }
+    var doing by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     val many = ups.map { it.machine.machineId }.distinct().size > 1
     val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
         (if (!many) " · ${ups.first().machine.machineName}" else "")
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(Radius.Lg))
             .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))).padding(14.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.Md)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = Color.White)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, style = IosType.Label)
             Text(
-                if (failed > 0) t("$failed didn't update: open its agent to see why", "$failed 项没更新成功，点进对应的 Agent 看原因") else what,
-                color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                doing?.let { (i, n, name) -> t("Updating $i of $n: $name", "正在更新 $i/$n：$name") }
+                    ?: if (failed.isNotEmpty()) t("Didn't update: ${failed.joinToString(", ")}. Open its agent to see why.", "没更新成功：${failed.joinToString("、")}。点进对应的 Agent 看原因。") else what,
+                color = Color.White.copy(alpha = 0.88f), style = IosType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(10.dp))
         Box(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
+            Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
                 .clickable(enabled = !busy, role = Role.Button) {
-                    busy = true; failed = 0
+                    busy = true; failed = emptyList()
+                    val run = ups
                     scope.launch {
                         // One at a time: each is its own request to its machine, said done or not by what it answers.
-                        for (u in ups) {
+                        val names = run.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") }
+                        val missed = mutableListOf<String>()
+                        for ((i, u) in run.withIndex()) {
+                            doing = Triple(i + 1, run.size, names[i])
                             val ok = when (u.kind) {
                                 io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
                                 io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
                                 io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
                             }
-                            if (!ok) failed++
+                            if (!ok) missed += names[i]
                         }
+                        doing = null
+                        failed = missed
+                        // Said when it ends, as the banner may be gone by then (all updated).
+                        model.say(
+                            if (missed.isEmpty()) t("Updated ${run.size}", "已更新 ${run.size} 项")
+                            else t("${run.size - missed.size} of ${run.size} updated; didn't update: ${missed.joinToString(", ")}", "更新了 ${run.size - missed.size}/${run.size} 项，没成功：${missed.joinToString("、")}"),
+                        )
                         // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
                         ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
                         busy = false
@@ -680,8 +699,8 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Text(
-                when { busy -> t("Updating…", "正在更新…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
-                color = Color(0xFF0063B1), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                when { busy -> t("Updating…", "更新中…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
+                color = Color(0xFF0063B1), style = IosType.Footnote, fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -690,6 +709,6 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
 /** A blue "新版 X" on an agent's row (样式 A): white words on the accent, as the tab's count. */
 @Composable
 internal fun NewVersionPill(latest: String) = Text(
-    t("New $latest", "新版 $latest"), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    t("New $latest", "新版 $latest"), color = Color.White, style = IosType.Micro, fontWeight = FontWeight.SemiBold, maxLines = 1,
     modifier = Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 8.dp, vertical = 3.dp),
 )

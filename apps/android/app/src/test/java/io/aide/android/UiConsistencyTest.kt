@@ -68,4 +68,20 @@ class UiConsistencyTest {
         rule.onNode(reply).assertIsOff()
         assertEquals("no Material checkbox left", 0, rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).fetchSemanticsNodes().size)
     }
+
+    /** 工单 #288 (#6): another session updating while the sheet is open moves neither the pick nor the words being edited. */
+    @Test fun forwardSheetKeepsItsPickWhenTheListMoves() {
+        val m = model()
+        rule.setContent { AideTheme { ForwardMessageSheet(m, m.world.value.sessions.getValue("s1"), emptyList()) {} } }
+        rule.onNodeWithText("批 G 名册复核").performClick()
+
+        @Suppress("UNCHECKED_CAST")
+        val flow = AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(m) as MutableStateFlow<World>
+        val w = flow.value
+        flow.value = w.copy(sessions = w.sessions + ("s4" to Session(sessionId = "s4", machineId = "m1", agent = "claude", title = "刚更新的会话", updatedAt = "2026-12-11T07:00:00Z")))
+        rule.waitForIdle()
+
+        rule.onNode(hasText("批 G 名册复核") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsSelected()
+        rule.onNode(hasText("刚更新的会话") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsNotSelected()
+    }
 }

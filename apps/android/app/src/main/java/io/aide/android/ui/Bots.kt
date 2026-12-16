@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import io.aide.android.model.backgroundWaiting
 import io.aide.android.model.unfinishedShown
 import androidx.compose.animation.core.tween
@@ -111,7 +113,7 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
     LaunchedEffect(Unit) { model.loadPersonas() }
     // A personal agent whose doorbell doesn't get through says so on its row (工单 #229): never broken in silence.
     val doorbells by model.doorbells.collectAsState()
-    val r = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    val r = rememberRoster(world, personas)
     val list = rememberLazyListState()
     var removing by remember { mutableStateOf<Bot?>(null) }
     Column(Modifier.fillMaxSize()) {
@@ -152,7 +154,9 @@ private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, o
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BotRow(b: Bot, short: Boolean = false, bell: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val press = if (onLongClick == null) Modifier.rowPress(onClick) else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Delete from the roster", "从名册删除"), onLongClick = onLongClick, onClick = onClick)
+    // A long press is felt, as in a session's own menu (工单 #288).
+    val haptic = LocalHapticFeedback.current
+    val press = if (onLongClick == null) Modifier.rowPress(onClick) else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Delete from the roster", "从名册删除"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() }, onClick = onClick)
     Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         BotAvatar(b, 40, b.state.presence)
         HSpace(12)
@@ -235,8 +239,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
-    val now = Instant.now()
-    val b = roster(world.machines, world.clients, world.sessions.values, now, personas.orEmpty()).all.firstOrNull { it.key == key }
+    val b = rememberRoster(world, personas).all.firstOrNull { it.key == key }
     val m = b?.let { x -> world.machines.firstOrNull { it.machineId == x.machineId } }
     Scaffold(
         snackbarHost = { PageFeedback(model) },
@@ -262,8 +265,13 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val peerShadows = world.rooms.filter { it.shadow && it.members.any { mem -> mem.botKey == b.key } }
         val conv = if (m != null && b.coding) rememberConversation(model, b, m) else null
         val own = if (m != null && b.coding) rememberOwnSessions(model, b) else null
+        // A personal agent's chat follows its newest message as a room does (工单 #241): what was sent and what comes
+        // back in view, with the pill back to the end once the owner has scrolled up.
+        val list = rememberLazyListState()
+        val follow = if (chat != null) rememberFollowEnd(list, remember(chat.messages) { chat.messages.map { "m-${it.messageId}" } }) else null
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         // A tap on its face changes its look (工单 #83): its contact, or a new one with its name and face.
@@ -291,8 +299,10 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                 if (conv != null) conversationItems(model, conv, b, openSession)
                 if (own != null && m != null) ownSessionItems(own, b, m.machineName, openOwn, model = model, openSearchHit = openSearchHit)
             }
+            if (follow != null) ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+            }
             if (conv != null && m != null) ConversationComposer(model, conv, b, m)
-            if (chat != null) ChatCompose(model, chat, b)
+            if (chat != null) ChatCompose(model, chat, b) { follow?.toEnd(smooth = true) }
         }
     }
 }
@@ -312,7 +322,7 @@ private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, 
     if (rows.isEmpty()) item(key = "tasks-none") {
         Text(t("No task for ${b.name} yet.", "${b.name} 还没有任务。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, world, { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
         Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
@@ -406,20 +416,19 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
             // only grows; opened, every one, and those of them archived apart (in no bucket, never lost from here).
             val handedArchived = io.aide.android.model.handedArchived(b.machineId, b.agent, world.sessions.values)
             if (convs.others.isNotEmpty() || handedArchived.isNotEmpty()) {
-                Text(
-                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}") + if (c.showOthers) " ▾" else " ▸",
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.dimPress { c.showOthers = !c.showOthers }.padding(vertical = 6.dp, horizontal = 16.dp),
-                )
+                ExpandLink(
+                    t("Handed to it by other agents · ${convs.others.size}", "别的 Agent 派给它的 · ${convs.others.size}"), c.showOthers,
+                    Modifier.padding(vertical = 6.dp, horizontal = 16.dp),
+                ) { c.showOthers = !c.showOthers }
                 if (c.showOthers) {
-                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
+                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
                     if (handedArchived.isNotEmpty()) {
                         Text(
                             if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.dimPress { c.showOthersArchived = !c.showOthersArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
                         )
-                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, world, null) { openSession(s.sessionId) } } } }
+                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), null) { openSession(s.sessionId) } } } }
                     }
                 }
             }
@@ -975,7 +984,7 @@ private suspend fun deleteChatMessage(model: AppModel, chat: DirectChat, m: io.a
 }
 
 @Composable
-private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
+private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     var key by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
@@ -987,6 +996,7 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
                 chat.mutVersion++
                 chat.put = chat.put - r.roomId
                 if (chat.room?.roomId == r.roomId) {
+                    sent()
                     chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
                 }
                 text = ""
@@ -1005,4 +1015,22 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
         enabled = chat.room != null && !cant,
         why = if (cant) ComposerWhy(b.state.line, warn = true) else if (chat.lightChat) ComposerWhy(t("Light chat: quick reply with minimal context", "轻聊模式：快速交流，不拖带长上下文")) else null,
     )
+}
+
+/**
+ * The roster, worked out again only when the world or the contacts change, or the minute turns: its "ago" words and its
+ * stale checks count minutes, so a recomposition for anything else (a key pressed, a scroll) reuses it.
+ */
+@Composable
+internal fun rememberRoster(world: io.aide.android.model.World, personas: List<Persona>?): io.aide.android.model.Roster {
+    var minute by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() / 60_000) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000 - System.currentTimeMillis() % 60_000)
+            minute = System.currentTimeMillis() / 60_000
+        }
+    }
+    return remember(world.machines, world.clients, world.sessions, personas, minute) {
+        roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    }
 }

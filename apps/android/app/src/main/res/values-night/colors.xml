@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark page colour (AideTokens.grouped): no white flash on a cold start in dark mode. -->
+    <color name="window_background">#11141C</color>
+</resources>

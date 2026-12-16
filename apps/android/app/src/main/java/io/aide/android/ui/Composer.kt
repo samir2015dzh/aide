@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -335,7 +337,7 @@ fun Composer(
                 Text(w.text, style = MaterialTheme.typography.labelMedium, color = if (w.warn) Warning else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
                 w.action?.let { (label, run) ->
                     HSpace(8)
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable(run))
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressableArea(Modifier, onClick = run))
                 }
             }
         }
@@ -352,7 +354,7 @@ fun Composer(
         }
         val fieldInteraction = remember { MutableInteractionSource() }
         val focused by fieldInteraction.collectIsFocusedAsState()
-        val boxShape = RoundedCornerShape(18.dp)
+        val boxShape = RoundedCornerShape(Radius.Bubble)
         val borderColor by animateColorAsState(
             targetValue = if (focused && enabled) aide.accent else aide.cardEdge,
             animationSpec = tween(Motion.Short, easing = Motion.EaseOut),
@@ -448,7 +450,7 @@ fun Composer(
                             state is ComposerState.Done -> StateLine(state.text, Positive)
                             state is ComposerState.Failed -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(state.text, style = MaterialTheme.typography.labelMedium, color = Warning, modifier = Modifier.weight(1f, fill = false))
-                                state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressable(it)) }
+                                state.retry?.let { HSpace(8); Text(t("Retry", "重试"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.pressableArea(Modifier, onClick = it)) }
                             }
                             else -> {}
                         }
@@ -476,27 +478,31 @@ private val MicIcon: ImageVector = ImageVector.Builder("Mic", 24.dp, 24.dp, 24f,
  */
 @Composable
 private fun FileChip(d: Draft, asText: (() -> Unit)?, images: Boolean, remove: () -> Unit) {
-    Box(Modifier.height(52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
+    // At least 52dp, taller with a large system font so its second line isn't cut (工单 #288).
+    Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.Tile)).background(aide.fill2)) {
         if (d.thumb != null) Image(d.thumb, d.name, Modifier.size(52.dp), contentScale = ContentScale.Crop)
         else Column(Modifier.widthIn(max = 200.dp).padding(start = 10.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(d.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(d.name, style = IosType.Caption, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val pasted = d.pasted
             if (pasted != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val n = pasted.length
-                    Text(t("$n characters", "$n 个字符"), fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                    Text(t("$n characters", "$n 个字符"), style = IosType.Micro, color = aide.faint, maxLines = 1)
                     if (asText != null) {
-                        Text(" · ", fontSize = 11.sp, color = aide.faint, maxLines = 1)
-                        Text(t("Insert as text", "转为文本"), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.pressable(asText))
+                        Text(" · ", style = IosType.Micro, color = aide.faint, maxLines = 1)
+                        Text(t("Insert as text", "转为文本"), style = IosType.Micro, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.pressable(asText))
                     }
                 }
             } else {
-                Text("${kindWord(d.kind)} · ${sizeText(d.bytes.size.toLong())}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                Text("${kindWord(d.kind)} · ${sizeText(d.bytes.size.toLong())}", style = IosType.Micro, color = aide.faint, maxLines = 1)
             }
         }
         attachmentNote(d.pending, images).takeIf { it.isNotEmpty() }?.let { Box(Modifier.align(Alignment.BottomStart).size(6.dp).clip(CircleShape).background(Warning)) }
-        Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)).pressable(remove), contentAlignment = Alignment.Center) {
-            Icon(AideIcons.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
+        // The 18dp dot as drawn, pressed anywhere in the corner's 36dp (工单 #288): the tile under it opens the file.
+        Box(Modifier.align(Alignment.TopEnd).size(36.dp).pressable(remove), contentAlignment = Alignment.TopEnd) {
+            Box(Modifier.padding(3.dp).size(18.dp).clip(CircleShape).background(Color(0x8C000000)), contentAlignment = Alignment.Center) {
+                Icon(AideIcons.Close, t("Remove ${d.name}", "移除 ${d.name}"), Modifier.size(12.dp), tint = Color.White)
+            }
         }
     }
 }
@@ -514,9 +520,10 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
         else -> Color.Transparent
     }
     val fg = if (filled && enabled) Color.White else if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else aide.disabled
-    val btnShape = if (filled) CircleShape else RoundedCornerShape(10.dp)
+    val btnShape = if (filled) CircleShape else RoundedCornerShape(Radius.Md)
     Box(
-        Modifier.size(32.dp).clip(btnShape).background(bg).then(if (enabled) Modifier.pressable(onClick) else Modifier),
+        // Drawn at 32dp; taps land within 48dp of it (工单 #288 #18).
+        Modifier.pressableArea(Modifier.size(32.dp).clip(btnShape).background(bg), enabled, onClick),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) { content() }
@@ -529,12 +536,12 @@ private fun RoundButton(enabled: Boolean, filled: Boolean, onClick: () -> Unit, 
 @Composable
 fun <T> ChipPicker(label: String, value: T, options: List<Pair<T, String>>, notes: List<String> = emptyList(), chip: ((T) -> String?)? = null, onChange: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(Radius.Inner)
     val bg = if (open) aide.accentSubtle else Color.Transparent
     val fg = if (open) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
     Box {
         Row(
-            Modifier.heightIn(min = 28.dp).clip(shape).background(bg).pressable { open = true }.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
+            Modifier.pressableArea(Modifier.heightIn(min = 28.dp).clip(shape).background(bg)) { open = true }.padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -668,13 +675,13 @@ fun ComposerTelemetryBar(
                     contextUsed > 0L -> "${formatCompactTokens(contextUsed)} tok"
                     else -> t("Context ${io.aide.android.model.formatContextWindow(contextMax.toInt())}", "上下文 ${io.aide.android.model.formatContextWindow(contextMax.toInt())}")
                 }
-                Text(label, fontSize = 11.sp, color = if (ratio >= 0.75f) ringColor else muted, maxLines = 1)
+                Text(label, style = IosType.Micro, color = if (ratio >= 0.75f) ringColor else muted, maxLines = 1)
             }
         }
 
         if (rateStr.isNotEmpty()) {
             Sep()
-            Text("$rateStr tok/s", fontSize = 11.sp, color = muted, maxLines = 1)
+            Text("$rateStr tok/s", style = IosType.Micro, color = muted, maxLines = 1)
         }
 
         if (hasUsageBlock) {
@@ -682,7 +689,7 @@ fun ComposerTelemetryBar(
             val canTap = model != null && agent != null && !refreshing
             val tapMod = if (canTap) {
                 Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Radius.Sm))
                     .semantics { contentDescription = t("Refresh plan usage", "刷新套餐用量") }
                     .pressable {
                         refreshing = true
@@ -735,7 +742,7 @@ fun ComposerTelemetryBar(
                             Box(Modifier.fillMaxHeight().fillMaxWidth(rem / 100f).clip(CircleShape).background(barColor))
                         }
                         val txt = if (prefix.isNotEmpty()) t("$prefix $rem% left", "$prefix 剩余 $rem%") else t("$rem% left", "剩余 $rem%")
-                        Text(txt, fontSize = 11.sp, color = if (rem <= 25) barColor else muted, maxLines = 1)
+                        Text(txt, style = IosType.Micro, color = if (rem <= 25) barColor else muted, maxLines = 1)
                     }
                 }
 
@@ -747,24 +754,24 @@ fun ComposerTelemetryBar(
                     } else {
                         t("Refresh quota", "刷新额度")
                     }
-                    Text(unavailText, fontSize = 11.sp, color = if (usage?.detail?.isNotEmpty() == true) Warning else muted, maxLines = 1)
+                    Text(unavailText, style = IosType.Micro, color = if (usage?.detail?.isNotEmpty() == true) Warning else muted, maxLines = 1)
                 }
 
                 if (fetchedHm.isNotEmpty()) {
-                    Text(t("Updated $fetchedHm", "更新于 $fetchedHm"), fontSize = 11.sp, color = muted, maxLines = 1)
+                    Text(t("Updated $fetchedHm", "更新于 $fetchedHm"), style = IosType.Micro, color = muted, maxLines = 1)
                 }
 
                 when {
-                    refreshing -> Text(t("Refreshing…", "刷新中…"), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                    refreshing -> Text(t("Refreshing…", "刷新中…"), style = IosType.Micro, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                     refreshOutcome != null -> Text(
                         refreshOutcome!!.second,
-                        fontSize = 11.sp,
+                        style = IosType.Micro,
                         color = if (refreshOutcome!!.first) Positive else Warning,
                         maxLines = 1,
                     )
                     usage?.stale == true && usage.detail.isNotEmpty() -> Text(
                         t("Refresh failed: ${usage.detail}", "刷新失败：${usage.detail}"),
-                        fontSize = 11.sp,
+                        style = IosType.Micro,
                         color = Warning,
                         maxLines = 1,
                     )
@@ -777,12 +784,16 @@ fun ComposerTelemetryBar(
 /** A chip that is on or off (a room's @): Fluent subtle accent fill when on. */
 @Composable
 fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        if (on) "✓ $label" else label,
-        Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill).pressable(onClick).padding(horizontal = 11.dp, vertical = 5.dp),
-        style = IosType.Footnote, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val fg = if (on) aide.blueOnSubtle else MaterialTheme.colorScheme.onSurfaceVariant
+    // The check is the line icon, not a typed ✓ (工单 #288 #39); read as selected, not only seen.
+    Row(
+        Modifier.pressableArea(Modifier.clip(CircleShape).background(if (on) aide.accentSubtle else aide.fill), onClick = onClick)
+            .semantics { selected = on }.padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (on) { Icon(AideIcons.Check, null, Modifier.size(13.dp), tint = fg); Spacer(Modifier.width(3.dp)) }
+        Text(label, style = IosType.Footnote, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = fg)
+    }
 }
 
 /** Shows what is said; one with an action (Undo, 工单 #165) for 5.2 seconds, as the desktop's toast, and runs it when tapped. */

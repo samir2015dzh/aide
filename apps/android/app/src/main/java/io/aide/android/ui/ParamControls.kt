@@ -74,7 +74,7 @@ internal fun ParamButton(described: String, tuned: Boolean, caution: Boolean = f
         else -> aide.fill
     }
     Row(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(9.dp)).background(bg)
+        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(bg)
             .semantics(mergeDescendants = true) { contentDescription = described }
             .pressable(onClick).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +88,7 @@ internal fun ParamButton(described: String, tuned: Boolean, caution: Boolean = f
 @Composable
 internal fun Mark(text: String) {
     if (text.isEmpty()) return
-    Text(text, Modifier.clearAndSetSemantics {}, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+    Text(text, Modifier.clearAndSetSemantics {}, style = IosType.Micro, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
 }
 
 /** A control's choices in full, the current one ticked; pick null: none to make here, only what it runs with and why. */
@@ -127,7 +127,7 @@ fun ProjectControl(projects: List<ParamOption>, value: String, onChange: (String
             Text(
                 name,
                 Modifier.clearAndSetSemantics {}.widthIn(max = 88.dp),
-                fontSize = 11.sp,
+                style = IosType.Micro,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

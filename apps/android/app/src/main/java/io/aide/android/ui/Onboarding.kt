@@ -25,6 +25,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.aide.android.model.AppModel
@@ -67,7 +71,8 @@ fun Onboarding(model: AppModel, snackbar: SnackbarHostState) {
 @Composable
 private fun SignedOutPanel(model: AppModel, account: String) {
     val scope = rememberCoroutineScope()
-    var busy by rememberSaveable { mutableStateOf(false) }
+    // Not saved: a sign-in under way does not outlive the screen, and a saved "busy" would leave its button dead.
+    var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     Text(t("Signed out", "已退出登录"), style = MaterialTheme.typography.headlineSmall)
     Text(
@@ -125,9 +130,22 @@ private fun Start(model: AppModel) {
     // Not saved: a password is not kept past the screen.
     var password by remember { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    // Not saved: a sign-in under way does not outlive the screen, and a saved "busy" would leave its button dead.
+    var busy by remember { mutableStateOf(false) }
+    var reveal by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val setUp = way == Way.SetUp
+    val canGo = !busy && address.isNotBlank() && account.isNotBlank() && password.isNotEmpty() && (!setUp || setupCode.isNotBlank())
+    fun go() {
+        val server = serverURL(address) ?: return run { error = t("That isn’t a server address.", "这不是服务器地址。") }
+        if (setUp) newLoginProblem(account, password)?.let { return run { error = it } }
+        busy = true
+        scope.launch {
+            error = if (setUp) model.setUp(server, setupCode, account, password) else model.logIn(server, account, password)
+            busy = false
+            if (error == null) password = ""
+        }
+    }
     Text(if (setUp) t("Set up a new server", "设置新的服务器") else t("Log in", "登录"), style = MaterialTheme.typography.headlineSmall)
     Text(
         if (setUp) {
@@ -143,20 +161,29 @@ private fun Start(model: AppModel) {
     IosField(
         value = address, onValueChange = { address = it; error = null },
         label = t("Server", "服务器"), placeholder = "aide.example.com", modifier = Modifier.fillMaxWidth(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
     )
     if (setUp) {
-        IosField(value = setupCode, onValueChange = { setupCode = it; error = null }, label = t("Setup code", "设置码"), modifier = Modifier.fillMaxWidth())
+        IosField(
+            value = setupCode, onValueChange = { setupCode = it; error = null }, label = t("Setup code", "设置码"), modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
+        )
     }
     IosField(
         value = account, onValueChange = { account = it; error = null }, label = t("Account", "账号"),
-        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+        autofill = if (setUp) ContentType.NewUsername else ContentType.Username,
     )
+    // Shown or hidden by its eye; Done on the keyboard logs in (or sets up) as the button does.
     IosField(
         value = password, onValueChange = { password = it; error = null }, label = t("Password", "密码"),
-        modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(), visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onDone = { if (canGo) go() }),
+        autofill = if (setUp) ContentType.NewPassword else ContentType.Password,
         supportingText = passwordHint.takeIf { setUp },
+        trailing = { RevealButton(reveal) { reveal = !reveal } },
     )
     if (plainHttp(address)) {
         Text(
@@ -170,17 +197,8 @@ private fun Start(model: AppModel) {
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     FilledButton(
         large = true,
-        onClick = {
-            val server = serverURL(address) ?: return@FilledButton run { error = t("That isn’t a server address.", "这不是服务器地址。") }
-            if (setUp) newLoginProblem(account, password)?.let { return@FilledButton run { error = it } }
-            busy = true
-            scope.launch {
-                error = if (setUp) model.setUp(server, setupCode, account, password) else model.logIn(server, account, password)
-                busy = false
-                if (error == null) password = ""
-            }
-        },
-        enabled = !busy && address.isNotBlank() && account.isNotBlank() && password.isNotEmpty() && (!setUp || setupCode.isNotBlank()),
+        onClick = { go() },
+        enabled = canGo,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(if (setUp) t("Set Up", "设置") else t("Log In", "登录")) }
     if (busy) ActivityIndicator(size = 24.dp)

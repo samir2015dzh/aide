@@ -484,11 +484,7 @@ fun AntigravitySessionPage(
                     }
                     if (more) {
                         item(key = "earlier") {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
-                                    Text(t("Earlier", "更早"))
-                                }
-                            }
+                            EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                         }
                     }
                     items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("antigravity")) }
@@ -719,9 +715,7 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                 ) {
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) item(key = "earlier") {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) { Text(t("Earlier", "更早")) }
-                        }
+                        EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                     }
                     items(items, key = { it.key }) { ItemView(it, dsh = true, agent = agentTitle("claude")) }
                     if (entry.lost) {
@@ -747,6 +741,25 @@ fun ClaudeSessionPage(model: AppModel, entry: ClaudeSessionEntry, back: () -> Un
                 }
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
+        }
+    }
+}
+
+/**
+ * Earlier events of a log (工单 #288): while they are read, a spinner in its place, so a second tap can't ask again.
+ * Read in [scope], the page's, so the read finishes even if this row scrolls away.
+ */
+@Composable
+internal fun EarlierButton(scope: kotlinx.coroutines.CoroutineScope, read: suspend () -> Unit) {
+    var reading by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+        if (reading) {
+            ActivityIndicator()
+        } else {
+            PlainButton(onClick = {
+                reading = true
+                scope.launch { try { read() } finally { reading = false } }
+            }) { Text(t("Earlier", "更早")) }
         }
     }
 }

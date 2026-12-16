@@ -1,5 +1,13 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.spring
@@ -64,7 +72,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,26 +85,38 @@ import androidx.compose.ui.unit.dp
 import io.aide.android.connection.Link
 import io.aide.android.model.AppModel
 
-/** A page over the tabs. */
+/** A page over the tabs. Kept as JSON across a configuration change or the process being recreated (see [pagesSaver]). */
+@Serializable
 sealed interface Route {
-    data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    @Serializable data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
     /** One of a coding agent's own sessions, from its bot's page (工单 #76, #207): DSH's, Claude's, Antigravity's. */
-    data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
-    data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
-    data class AntigravitySession(val entry: io.aide.android.api.AntigravitySessionEntry, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    @Serializable data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
+    @Serializable data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
+    @Serializable data class AntigravitySession(val entry: io.aide.android.api.AntigravitySessionEntry, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
     /** A contact, from its bot's page (docs/personas.md); an empty one adds. */
-    data class EditContact(val persona: io.aide.android.api.Persona) : Route
+    @Serializable data class EditContact(val persona: io.aide.android.api.Persona) : Route
     /** A bot's own page (工单 #57). */
-    data class Bot(val key: String) : Route
+    @Serializable data class Bot(val key: String) : Route
     /** A bot's settings, a page of their own from its page (工单 #97). */
-    data class BotSettings(val key: String) : Route
+    @Serializable data class BotSettings(val key: String) : Route
     /** A room of several bots (G2-b/c), and making one. */
-    data class Room(val machineId: String, val roomId: String) : Route
-    data object NewRoom : Route
+    @Serializable data class Room(val machineId: String, val roomId: String) : Route
+    @Serializable data object NewRoom : Route
 }
 
 /** 4 Fluent tabs (工单 #106): Home (overview + needs you + tasks) opens by default, then Bot, Machines, Settings. */
 enum class Tab { Home, Bots, Devices, Settings }
+
+private val routeJson = Json { ignoreUnknownKeys = true }
+
+/** The pages over the tabs, saved as JSON so a rotation, a switch to dark or a new font size does not drop them. */
+private val pagesSaver = listSaver<SnapshotStateList<Route>, String>(
+    save = { pages -> pages.map { routeJson.encodeToString(Route.serializer(), it) } },
+    restore = { saved -> mutableStateListOf<Route>().apply { saved.forEach { s -> runCatching { routeJson.decodeFromString(Route.serializer(), s) }.getOrNull()?.let(::add) } } },
+)
+
+/** What a page at [depth] keeps (its scroll, what was typed) while a page over it shows. */
+private fun pageKey(depth: Int, route: Route) = "page:$depth:${route.hashCode()}"
 
 /** The page shown over the tabs (none: the tabs), and how deep in the stack, so a transition knows forward from back. */
 private data class PageAt(val route: Route?, val depth: Int)
@@ -110,6 +135,7 @@ fun Root(model: AppModel) {
                 // The bots' faces read their states from the sessions (工单 #83).
                 val world by model.world.collectAsState()
                 CompositionLocalProvider(LocalSessions provides world.sessions.values) { Home(model, snackbar) }
+                NotificationAsk(model)
                 BackgroundGuide(model)
                 // An agent's doorbell, to approve (工单 #228): from its link, its notification or Needs You.
                 val wakeOpen by model.wakeOpen.collectAsState()
@@ -124,11 +150,47 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     val world by model.world.collectAsState()
     // Opens on Home (首页) by default per owner's #106 decision (overrides #57).
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    val stack = remember { mutableStateListOf<Route>() }
+    val stack = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }
+    // Each tab and each page keeps its scroll and what was picked while a page over it shows (back to Home lands
+    // where it was); a page taken off drops what it kept.
+    val saved = rememberSaveableStateHolder()
+    // A tab's cards rise in once, not again each time the owner comes back to it.
+    val risen = remember { mutableSetOf<Any>() }
     fun pop() {
-        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+        if (stack.isNotEmpty()) {
+            val depth = stack.size
+            saved.removeState(pageKey(depth, stack.removeAt(stack.lastIndex)))
+        }
     }
-    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    // A page shown in another's place (a session continued, another topic of a room): what the old one kept goes.
+    fun replaceTop(route: Route) {
+        if (stack.isEmpty()) { stack.add(route); return }
+        val depth = stack.size
+        saved.removeState(pageKey(depth, stack[stack.lastIndex]))
+        stack[stack.lastIndex] = route
+    }
+    // Back to the page under it, following the gesture (工单 #288: Android 14 and later preview it): the page on top
+    // shrinks a little and moves aside as the back swipe goes, and comes back if it is let go. A page's own back (an
+    // editor, a sheet) is registered after this, so it is asked first.
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = stack.isNotEmpty()) { progress ->
+        try {
+            progress.collect { backProgress = it.progress }
+            backProgress = 0f
+            pop()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            backProgress = 0f
+            throw e
+        }
+    }
+    val still = reducedMotion()
+    // Settings asked for (a notice's Update): its tab, over no page.
+    LaunchedEffect(Unit) {
+        model.toSettings.collect {
+            while (stack.isNotEmpty()) pop()
+            tab = Tab.Settings
+        }
+    }
     // A notification tapped: what it is about.
     val opening by model.opening.collectAsState()
     LaunchedEffect(opening, world.watched, world.machines) {
@@ -168,6 +230,22 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         }
         model.opened()
     }
+    val doorbells by model.doorbells.collectAsState()
+    val needs = world.buckets.needsYou.size + doorbells.count
+    val updates = io.aide.android.model.pendingUpdates(world.machines).size
+    // A tab picked from the side bar while pages show over the tabs: the pages go, as a tab tapped would show it.
+    fun pickTab(to: Tab) {
+        while (stack.isNotEmpty()) pop()
+        tab = to
+    }
+    // Wide (a tablet, an unfolded phone, a phone on its side; 工单 #288, 所有者「改成侧栏」): the tabs as a side bar in their
+    // order, beside what shows, and what shows no wider than reads well, centred.
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val wide = maxWidth >= WIDE_AT
+    Row(Modifier.fillMaxSize()) {
+    if (wide) SideTabs(tab, needs, updates, ::pickTab)
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.widthIn(max = CONTENT_MAX).fillMaxSize()) {
     AnimatedContent(
         targetState = PageAt(stack.lastOrNull(), stack.size),
         transitionSpec = {
@@ -187,8 +265,25 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     ) { at ->
     val top = at.route
     if (top != null) {
+        Box(
+            Modifier.fillMaxSize().then(
+                if (!still && at.depth == stack.size) {
+                    Modifier.graphicsLayer {
+                        val p = backProgress
+                        scaleX = 1f - 0.08f * p
+                        scaleY = 1f - 0.08f * p
+                        translationX = p * 32.dp.toPx()
+                        shape = RoundedCornerShape(Radius.Xl * p)
+                        clip = p > 0f
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        ) {
+        saved.SaveableStateProvider(pageKey(at.depth, top)) {
         when (top) {
-            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { if (stack.isNotEmpty()) stack[stack.lastIndex] = Route.Session(it) else stack.add(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
+            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
             is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { pop() })
             is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { pop() })
             is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { pop() })
@@ -230,13 +325,13 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             )
             is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
             is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
-            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
+            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, openTopic = { h, id -> replaceTop(Route.Room(h, id)) }, back = { pop() })
             Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })
+        }
+        }
         }
         return@AnimatedContent
     }
-    val doorbells by model.doorbells.collectAsState()
-    val needs = world.buckets.needsYou.size + doorbells.count
     // The redesign (安卓重新设计稿 v1): the page's cool mica with its slowly breathing glow behind every tab, and a
     // floating tab bar whose soft blue pill springs to the picked tab.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -245,7 +340,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         containerColor = Color.Transparent,
         snackbarHost = { IosSnackbarHost(snackbar) },
         bottomBar = {
-            FloatingTabs(tab, needs, io.aide.android.model.pendingUpdates(world.machines).size) { tab = it }
+            if (!wide) FloatingTabs(tab, needs, updates) { tab = it }
         },
     ) { pad ->
         AnimatedContent(
@@ -257,16 +352,77 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             },
             label = "tab",
         ) { currentTab ->
+            saved.SaveableStateProvider("tab:$currentTab") {
+            CompositionLocalProvider(LocalRisen provides risen) {
             when (currentTab) {
                 Tab.Home -> SessionsTab(model) { stack.add(Route.Session(it)) }
                 Tab.Bots -> BotsTab(model, openRoom = { stack.add(Route.Room(it.hostMachineId, it.roomId)) }, newRoom = { stack.add(Route.NewRoom) }) { stack.add(Route.Bot(it)) }
                 Tab.Devices -> DevicesTab(model, openSettings = { stack.add(Route.BotSettings(it)) }) { stack.add(Route.Session(it)) }
                 Tab.Settings -> SettingsTab(model)
             }
+            }
+            }
         }
     }
     }
     }
+    }
+    }
+    }
+    }
+}
+
+/** Wider than this, the tabs are a side bar (工单 #288). */
+private val WIDE_AT = 600.dp
+
+/** The widest a page's content goes on a wide screen (工单 #288): lists, replies and cards stay readable, centred. */
+private val CONTENT_MAX = 840.dp
+
+/**
+ * The tabs as a side bar on a wide screen (工单 #288): the same four, in the same order, with the same counts, the
+ * picked one in the bar's soft blue.
+ */
+@Composable
+private fun SideTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().width(216.dp).background(aide.card)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+            .padding(horizontal = 10.dp, vertical = 12.dp).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("Aide", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp).semantics { heading() })
+        SideItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
+        SideItem("Bot", AideIcons.Bot, tab == Tab.Bots) { pick(Tab.Bots) }
+        SideItem(t("Machines", "机器"), AideIcons.Machine, tab == Tab.Devices, badge = updates, blue = true) { pick(Tab.Devices) }
+        SideItem(t("Settings", "设置"), AideIcons.Settings, tab == Tab.Settings) { pick(Tab.Settings) }
+    }
+    Box(Modifier.fillMaxHeight().width(1.dp).background(aide.separator))
+}
+
+@Composable
+private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "sideTint")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radius.Tile)).background(if (picked) aide.accentSubtle else Color.Transparent)
+            .selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = tint)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = tint, style = IosType.Label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (badge > 0) TabBadge(badge, blue)
+    }
+}
+
+/** A tab's count: yellow for what waits on the owner, blue ([blue]) for updates; said as what it counts (工单 #288). */
+@Composable
+private fun TabBadge(badge: Int, blue: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
+            .semantics { contentDescription = if (blue) t("$badge can be updated", "$badge 项可以更新") else t("$badge need you", "$badge 项需要你处理") },
+        contentAlignment = Alignment.Center,
+    ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, style = IosType.Badge, fontWeight = FontWeight.SemiBold) }
 }
 
 /** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
@@ -276,13 +432,13 @@ private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit
     val at by animateFloatAsState(tabs.indexOf(tab).toFloat(), spring(0.62f, 420f), label = "tabPill")
     Box(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 4.dp)
-            .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
-            .clip(RoundedCornerShape(22.dp)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(22.dp))
-            .height(64.dp).padding(6.dp),
+            .shadow(14.dp, RoundedCornerShape(Radius.Bar), ambientColor = Color(0xFF1E3264), spotColor = Color(0xFF1E3264))
+            .clip(RoundedCornerShape(Radius.Bar)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Bar))
+            .height(fontScaled(64.dp)).padding(6.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = maxWidth / tabs.size
-            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(aide.accentSubtle))
+            Box(Modifier.offset(x = w * at).width(w).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).background(aide.accentSubtle))
         }
         Row(Modifier.fillMaxSize()) {
             TabItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
@@ -299,18 +455,14 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, i
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
     val lift by animateFloatAsState(if (picked) 1f else 0f, spring(0.5f, 500f), label = "tabLift")
     Column(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Radius.Lg)).selectable(picked, remember { MutableInteractionSource() }, Highlight(aide.pressed), role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box {
             Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
-            if (badge > 0) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
-                    .then(if (blue) Modifier.semantics { contentDescription = t("$badge can be updated", "$badge 项可以更新") } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
+            if (badge > 0) TabBadge(badge, blue, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp))
         }
-        Text(label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+        Text(label, color = tint, style = IosType.Micro, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

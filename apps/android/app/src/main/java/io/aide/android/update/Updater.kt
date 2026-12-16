@@ -159,6 +159,15 @@ class Updater(
         }
     }
 
+    /** The download stopped by the owner (工单 #288): what was fetched is dropped, and the release is offered again. */
+    fun cancelDownload() {
+        val d = _state.value as? AppUpdate.Downloading ?: return
+        job?.cancel()
+        job = null
+        runCatching { dir.deleteRecursively() }
+        _state.value = AppUpdate.Available(d.release)
+    }
+
     /** Whether the owner lets Aide install apps ("Install unknown apps"); without it the installer refuses. */
     fun mayInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 

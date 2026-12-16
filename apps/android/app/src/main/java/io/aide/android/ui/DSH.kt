@@ -316,11 +316,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) {
                         item(key = "earlier") {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
-                                    Text(t("Earlier", "更早"))
-                                }
-                            }
+                            EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                         }
                     }
                     items(items, key = { it.key }) {
@@ -520,7 +516,7 @@ private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackBorder = lerp(aide.controlStrong, aide.accent, pos)
     val knobColor = lerp(aide.controlStrong, Color.White, pos)
     Row(
-        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(9.dp)).background(pillBg)
+        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(Radius.Md)).background(pillBg)
             .toggleable(
                 value = checked,
                 interactionSource = remember { MutableInteractionSource() },
@@ -543,7 +539,7 @@ private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         }
         Text(
             t("Take over", "接管"),
-            fontSize = 12.sp,
+            style = IosType.Caption,
             fontWeight = FontWeight.Medium,
             color = pillFg,
             maxLines = 1,

@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.border
 
 import androidx.compose.ui.graphics.graphicsLayer
@@ -135,7 +137,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
             item(key = "overview") { Column {
-                if (picked == null) HomeLinkCard(io.aide.android.model.roster(world.machines, world.clients, world.sessions.values, java.time.Instant.now(), personas.orEmpty()), world.sessions.values, Modifier.padding(top = 6.dp).riseIn("link", 0), connected = link == io.aide.android.connection.Link.Connected)
+                if (picked == null) HomeLinkCard(rememberRoster(world, personas), world.sessions.values, Modifier.padding(top = 6.dp).riseIn("link", 0), connected = link == io.aide.android.connection.Link.Connected)
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
@@ -281,22 +283,42 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
-            SessionRow(s, world, archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }) { open(s.sessionId) }
+            SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }) { open(s.sessionId) }
         }
     }
 }
+
+/**
+ * What a session's row says that comes from the rest of the world (who sent it, where, its state's words, its
+ * machine), worked out before the row (工单 #288 #14): the row takes only these and redraws only when they change,
+ * not on every change anywhere in the world.
+ */
+@androidx.compose.runtime.Immutable
+data class RowWords(val who: String, val status: String, val machine: String?)
+
+fun rowWords(s: Session, world: World): RowWords = RowWords(
+    "${world.senderName(s)} → ${agentTitle(s.agent)} · ${world.projectTitle(s.machineId, s.projectId)}",
+    statusLine(s, world),
+    if (manyMachines(world.machines.size)) world.machineName(s.machineId) else null,
+)
+
+@Composable
+fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, onClick: () -> Unit) =
+    SessionRow(s, rowWords(s, world), archive, quickAnswer, onClick)
 
 @Composable
 /** archive: a long press offers it (工单 #165), when given; one that can't be archived now (a turn running) says so. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 /** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. */
-fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, onClick: () -> Unit) {
+fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, onClick: () -> Unit) {
     val waits = needsYou(s)
     val quick = if (quickAnswer != null && s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion?.let(::quickChoiceItem) else null
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // A long press is felt, as in a session's own menu (工单 #288).
+    val haptic = LocalHapticFeedback.current
     val press = if (archive == null) Modifier.rowPress(onClick)
-    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { menu = true }, onClick = onClick)
+    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = onClick)
     Box(Modifier.fillMaxWidth()) {
         if (archive != null) IosMenu(menu, { menu = false }, listOf(
             if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
@@ -315,16 +337,16 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                     Text(relativeTime(s.updatedAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 Text(
-                    "${world.senderName(s)} → ${agentTitle(s.agent)} · ${world.projectTitle(s.machineId, s.projectId)}",
+                    words.who,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusPill(statusLine(s, world), sessionTone(s), Modifier.weight(1f, fill = false))
+                    StatusPill(words.status, sessionTone(s), Modifier.weight(1f, fill = false))
                     BackgroundChip(s, Modifier.padding(start = 8.dp))
                     UnfinishedChip(s, Modifier.padding(start = 8.dp))
-                    if (manyMachines(world.machines.size)) {
+                    if (words.machine != null) {
                         HSpace(8)
-                        Text(world.machineName(s.machineId), style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(words.machine, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (quick != null && quickAnswer != null) {
@@ -335,13 +357,13 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
                     FlowRow(Modifier.padding(top = 6.dp).alpha(if (answering) 0.5f else 1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         quick.options.forEach { o ->
                             Box(
-                                Modifier.clip(RoundedCornerShape(Radius.Md)).background(aide.card).border(1.dp, aide.controlBorder, RoundedCornerShape(Radius.Md))
-                                    .pressable {
-                                        if (!answering) {
-                                            answering = true
-                                            quickAnswer(quick, o.label).invokeOnCompletion { answering = false }
-                                        }
-                                    }.padding(horizontal = 11.dp, vertical = 5.dp),
+                                // Drawn about 28dp tall; taps land within 48dp of it (工单 #288 #18).
+                                Modifier.pressableArea(Modifier.clip(RoundedCornerShape(Radius.Md)).background(aide.card).border(1.dp, aide.controlBorder, RoundedCornerShape(Radius.Md))) {
+                                    if (!answering) {
+                                        answering = true
+                                        quickAnswer(quick, o.label).invokeOnCompletion { answering = false }
+                                    }
+                                }.padding(horizontal = 11.dp, vertical = 5.dp),
                             ) {
                                 Text(o.label, style = IosType.Footnote, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                             }

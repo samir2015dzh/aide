@@ -67,6 +67,10 @@ data class Tool(val callId: String, val name: String, val summary: String, val r
  */
 class Transcript {
     private val items = mutableListOf<Item>()
+    // The stored items as one list, made again only when a stored event changed them: a draft growing keeps the same
+    // instance, so what is worked out from the stored items (a turn's words, the stage checklist) is not redone for
+    // every piece of the draft (工单 #288).
+    private var snapshot: List<Item>? = null
     private var draft: String? = null
     private var currentTurn: Int = 0
     var lastSeq: Long = 0
@@ -80,6 +84,7 @@ class Transcript {
         if (e.seq != 0L && e.seq <= lastSeq) return // seen already (a stream again after a reconnect)
         if (e.seq != 0L) lastSeq = e.seq
         draft = null
+        snapshot = null
         val key = "e${e.seq}"
         when {
             e.turnStarted != null -> {
@@ -140,7 +145,10 @@ class Transcript {
     }
 
     /** What to show now: the stored items, then the draft. */
-    fun items(): List<Item> = draft?.takeIf { it.isNotBlank() }?.let { items + Item.Draft("draft", it) } ?: items.toList()
+    fun items(): List<Item> = stored().let { done -> draft?.takeIf { it.isNotBlank() }?.let { done + Item.Draft("draft", it) } ?: done }
+
+    /** The stored items alone, the same instance until a stored event changes them. */
+    fun stored(): List<Item> = snapshot ?: items.toList().also { snapshot = it }
 }
 
 // What the machine adds after a message's words, for its agent, listing the files that went with it

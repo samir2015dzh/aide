@@ -1,5 +1,6 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,7 +154,11 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
             if (a.name == "antigravity") {
                 Hairline(Modifier.padding(start = 16.dp))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val press = remember { MutableInteractionSource() }
+                    Row(
+                        Modifier.switchRow(a.kickoffPack, enabled = liveMachine.online, interaction = press) { on -> scope.launch { model.setAgentKickoffPack(m.machineId, a.name, on) } },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(t("Kickoff Pack", "开场加速包"), style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -162,11 +167,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IosSwitch(
-                            checked = a.kickoffPack,
-                            enabled = liveMachine.online,
-                            onCheckedChange = { on -> scope.launch { model.setAgentKickoffPack(m.machineId, a.name, on) } },
-                        )
+                        IosSwitch(checked = a.kickoffPack, enabled = liveMachine.online, onCheckedChange = null, interaction = press)
                     }
                     val guidance = a.kickoffGuidance.trim().ifEmpty {
                         t(
@@ -408,9 +409,14 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
     val can = online && !busy
     SectionHeader(t("Automatic warm-up", "自动预热"))
     Column(Modifier.fillMaxWidth().aideCard()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val pressOn = remember { MutableInteractionSource() }
+        Row(
+            Modifier.fillMaxWidth().switchRow(w.enabled, enabled = can, interaction = pressOn) { on -> save(enabled = on, said = if (on) t("Automatic warm-up on", "已开启自动预热") else t("Automatic warm-up off", "已关闭自动预热")) }
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(t("Automatic warm-up", "自动预热"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            IosSwitch(checked = w.enabled, enabled = can, onCheckedChange = { on -> save(enabled = on, said = if (on) t("Automatic warm-up on", "已开启自动预热") else t("Automatic warm-up off", "已关闭自动预热")) })
+            IosSwitch(checked = w.enabled, enabled = can, onCheckedChange = null, interaction = pressOn)
         }
         Text(
             t("The moment a usage window may start, this machine sends it one “hi” on its cheapest model, with no tools and no project, so the window counts from then. Each warm-up uses a little of its plan.",
@@ -419,9 +425,14 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
         )
         if (w.enabled) {
             Hairline(Modifier.padding(start = 16.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val pressReset = remember { MutableInteractionSource() }
+            Row(
+                Modifier.fillMaxWidth().switchRow(w.onReset, enabled = can, interaction = pressReset) { on -> save(onReset = on, said = t("Warm-up saved", "预热设置已保存")) }
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(t("When its 5-hour or weekly window resets", "5 小时或每周额度刷新时"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                IosSwitch(checked = w.onReset, enabled = can, onCheckedChange = { on -> save(onReset = on, said = t("Warm-up saved", "预热设置已保存")) })
+                IosSwitch(checked = w.onReset, enabled = can, onCheckedChange = null, interaction = pressReset)
             }
             Hairline(Modifier.padding(start = 16.dp))
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -435,8 +446,8 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             // What the reading or the agent said, as it was, folded under the words (工单 #278).
             if (w.state == "waiting_reading" && w.detail.isNotEmpty()) {
-                Text((if (raw) "▾ " else "▸ ") + t("As it was said", "原始信息"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pressable { raw = !raw }.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp))
+                ExpandLink(t("As it was said", "原始信息"), raw, Modifier.padding(start = 16.dp, end = 16.dp, bottom = if (raw) 4.dp else 10.dp),
+                    style = MaterialTheme.typography.labelSmall) { raw = !raw }
                 if (raw) Text(w.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
             }

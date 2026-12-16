@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,8 +56,13 @@ fun SettingsTab(model: AppModel) {
     var login by remember { mutableStateOf<GetLoginResponse?>(null) }
     // Bumped after a change: the account is read again.
     var version by remember { mutableIntStateOf(0) }
+    // Reading, or read and failed (工单 #288): the account's own rows say so, with a retry, instead of going missing.
+    var loginState by remember { mutableStateOf(LoginRead.Reading) }
     LaunchedEffect(version) {
-        login = model.login()
+        if (login == null) loginState = LoginRead.Reading
+        val got = model.login()
+        if (got != null) login = got
+        loginState = if (login != null) LoginRead.Read else LoginRead.Failed
         if (version == 0) model.refreshDevices()
     }
     var editing by remember { mutableStateOf<AccountChange?>(null) }
@@ -79,6 +85,19 @@ fun SettingsTab(model: AppModel) {
                             Text(l?.server?.ifEmpty { null } ?: st.relayUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
+                    if (l == null) {
+                        Hairline(Modifier.padding(start = 16.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (loginState == LoginRead.Failed) {
+                                Text(t("Couldn't read the account's settings", "读不到账号设置"), style = MaterialTheme.typography.bodyMedium, color = aide.redText, modifier = Modifier.weight(1f))
+                                PlainButton(onClick = { version++ }) { Text(t("Retry", "重试")) }
+                            } else {
+                                ActivityIndicator()
+                                HSpace(10)
+                                Text(t("Reading the account's settings…", "正在读取账号设置…"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                     if (l != null && l.convert) {
                         Hairline(Modifier.padding(start = 16.dp))
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -91,7 +110,8 @@ fun SettingsTab(model: AppModel) {
                     }
                     if (l != null && !l.convert) {
                         Hairline(Modifier.padding(start = 16.dp))
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val press = remember { MutableInteractionSource() }
+                        Row(Modifier.fillMaxWidth().switchRow(!l.off, interaction = press) { editing = AccountChange.Logins(off = !it) }.padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(t("Logging in", "允许登录"), style = MaterialTheme.typography.bodyLarge)
                                 Text(
@@ -104,7 +124,7 @@ fun SettingsTab(model: AppModel) {
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
-                            IosSwitch(checked = !l.off, onCheckedChange = { editing = AccountChange.Logins(off = !it) })
+                            IosSwitch(checked = !l.off, onCheckedChange = null, interaction = press)
                         }
                         Hairline(Modifier.padding(start = 16.dp))
                         ActionLine(t("Change account name…", "修改账号…")) { editing = AccountChange.Name }
@@ -128,7 +148,7 @@ fun SettingsTab(model: AppModel) {
                         Text(t("Aide on this phone", "这台手机上的 Aide"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         // The connection's state, said here once (工单 #193: no row under it says it again).
                         val link by model.link.collectAsState()
-                        if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), Tone.Quiet)
+                        if (link == io.aide.android.connection.Link.Connected) StatusPill(t("Connected", "已连接"), Tone.Good) else StatusPill(linkText(link), if (link == io.aide.android.connection.Link.Reconnecting) Tone.Warn else Tone.Bad)
                     }
                     // The app's own version, as installed (工单 #103; the same VERSION stamps its core), and its
                     // updates (工单 #192): the latest release's signed feed names its APK, which the app downloads,
@@ -337,3 +357,6 @@ private fun SignOutDialog(model: AppModel, d: Device, herDataOnItsMachine: Boole
         }),
     )
 }
+
+/** How far reading the account's settings got (工单 #288). */
+private enum class LoginRead { Reading, Read, Failed }

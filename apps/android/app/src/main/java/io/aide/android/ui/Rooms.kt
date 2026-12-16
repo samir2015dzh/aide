@@ -44,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -147,14 +148,20 @@ fun LazyListScope.roomItems(rooms: List<Room>, open: (Room) -> Unit, create: () 
     }
 }
 
-/** A bot handing the turn on (安卓重新设计稿 v1): a soft blue chip whose little arrow's dashes flow toward the next. */
+/** A delivery still on its way: sent, queued, or taken and not answered. */
+private val HANDING_ON = setOf("ROOM_DELIVERY_STATE_SENT", "ROOM_DELIVERY_STATE_QUEUED", "ROOM_DELIVERY_STATE_TAKEN")
+
+/**
+ * A bot handing the turn on (安卓重新设计稿 v1): a soft blue chip whose little arrow's dashes flow toward the next
+ * while the turn is on its way ([flowing]: some delivery not answered yet), and stand still once it has arrived, so the
+ * history is not all moving (工单 #288). The dash phase is read where it is drawn, not by recomposing.
+ */
 @Composable
-private fun HandOnChip(text: String) {
-    val still = reducedMotion() || LocalScrolling.current
-    val flow = if (still) 0f else {
+private fun HandOnChip(text: String, flowing: Boolean) {
+    val still = reducedMotion() || LocalScrolling.current || !flowing
+    val flowState: androidx.compose.runtime.State<Float> = if (still) remember { mutableFloatStateOf(0f) } else {
         val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "handOn")
-        val v by tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
-        v
+        tr.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "handOnT")
     }
     val c = aide.blueOnSubtle
     Row(
@@ -162,6 +169,7 @@ private fun HandOnChip(text: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.foundation.Canvas(Modifier.size(width = 18.dp, height = 10.dp)) {
+            val flow = flowState.value
             val y = size.height / 2f
             val w = 1.5.dp.toPx()
             drawLine(c, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width - 3.dp.toPx(), y), w, androidx.compose.ui.graphics.StrokeCap.Round,
@@ -238,14 +246,14 @@ fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
         if (r.members.size > 2) Box(
             Modifier.align(Alignment.BottomStart).size(16.dp).background(aide.accent, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, style = IosType.Tiny, fontWeight = FontWeight.Bold) }
     }
 }
 
 /** A room's page: its members and how it is run at the top, its timeline, a box to say something and whom it wakes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, back: () -> Unit) {
+fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, openTopic: ((hostMachineId: String, roomId: String) -> Unit)? = null, back: () -> Unit) {
     val world by model.world.collectAsState()
     var room by remember(machineId, roomId) { mutableStateOf<Room?>(null) }
     var msgs by remember(machineId, roomId) { mutableStateOf<List<RoomMessage>>(emptyList()) }
@@ -280,7 +288,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            val topBots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
+            val topBots = rememberRoster(world, personas).all
             NavBar(
                 back,
                 // Only icons on the right (统一稿 A): deleting is in the ⋯ menu, red, and asks first as before.
@@ -332,7 +340,7 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
         if (deleting) DeleteRoomDialog(model, r, { deleting = false }) { deleting = false; back() }
         val mode = r.mode.ifEmpty { MANUAL }
         val table = mode == ROUNDTABLE
-        val bots = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all
+        val bots = rememberRoster(world, personas).all
         fun nameOf(key: String) = r.members.firstOrNull { it.botKey == key }?.name ?: key
         fun update(p: RoomPatch) = scope.launch {
             mutVersion.incrementAndGet()
@@ -353,14 +361,29 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                         val rootId = r.parentRoomId.ifEmpty { r.roomId }
                         val topics = world.rooms.filter { !it.shadow && (it.roomId == rootId || it.parentRoomId == rootId) }
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // Wraps on a narrow screen (工单 #288): the state, then what can be done to it.
+                            var stopping by remember { mutableStateOf(false) }
+                            if (stopping) {
+                                IosAlert(
+                                    onDismissRequest = { stopping = false },
+                                    title = t("Stop this room?", "停止这个房间？"),
+                                    message = t("The agents stop taking turns here. What was said stays.", "Agent 们不再在这里轮流发言，已经说过的内容会保留。"),
+                                    actions = listOf(
+                                        AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { stopping = false },
+                                        AlertAction(t("Stop", "停止"), AlertRole.Destructive) {
+                                            stopping = false
+                                            scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() }
+                                        },
+                                    ),
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                 StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
-                                Spacer(Modifier.weight(1f))
                                 if (!r.shadow && r.run == "ROOM_RUN_RUNNING") {
                                     if (table) {
                                         TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.pauseRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Pause", "暂停")) }
                                     }
-                                    TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
+                                    TintedButton(onClick = { stopping = true }, destructive = true) { Text(t("Stop…", "停止…")) }
                                 }
                                 if (!r.shadow && r.run == "ROOM_RUN_PAUSED") {
                                     TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.resumeRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Resume", "继续")) }
@@ -374,7 +397,11 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                                     topics.forEach { tp ->
                                         val label = if (tp.parentRoomId.isNotEmpty()) tp.topicTitle.ifEmpty { tp.name } else t("Main", "主话题")
                                         FilterCapsule(label, null, tp.roomId == r.roomId) {
-                                            if (tp.roomId != r.roomId) {
+                                            // Another topic is its own room: opened in this page's place, so the room's reading,
+                                            // sending, pausing and stopping all follow it (read in place, the next poll took it back
+                                            // to the room the page was opened on).
+                                            if (tp.roomId != r.roomId && openTopic != null) openTopic(tp.hostMachineId, tp.roomId)
+                                            else if (tp.roomId != r.roomId) {
                                                 scope.launch {
                                                     model.readRoom(tp.hostMachineId, tp.roomId)?.let {
                                                         room = it.room
@@ -630,7 +657,10 @@ private fun RoomMessageView(model: AppModel, r: Room, m: RoomMessage, repliedTo:
             MarkdownText(m.text, Modifier.fillMaxWidth().padding(vertical = 2.dp), color = if (m.late) aide.faint else MaterialTheme.colorScheme.onSurface)
         }
         if (mine) OwnDeliveries(m, r.shadow, { nameOf(it) }, { resend(m) }, { delete(m) })
-        if (!mine && !r.shadow && m.deliveries.isNotEmpty()) HandOnChip(t("handed on to ${m.deliveries.joinToString(", ") { nameOf(it.botKey) }}", "转交给 ${m.deliveries.joinToString("、") { nameOf(it.botKey) }}"))
+        if (!mine && !r.shadow && m.deliveries.isNotEmpty()) HandOnChip(
+            t("handed on to ${m.deliveries.joinToString(", ") { nameOf(it.botKey) }}", "转交给 ${m.deliveries.joinToString("、") { nameOf(it.botKey) }}"),
+            flowing = m.deliveries.any { it.state in HANDING_ON },
+        )
         if (!mine && !r.shadow && member?.sessionId?.isNotEmpty() == true) PlainButton(onClick = { openSession(member.sessionId) }) { Text(t("Open its session", "打开它的会话")) }
         if (!r.shadow) m.asks.forEach { k ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -825,12 +855,12 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
     val scope = rememberCoroutineScope()
-    val r = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    val r = rememberRoster(world, personas)
     val bots = r.all.filter { it.personal || (it.coding && it.key.startsWith("m:")) }
     var name by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(MANUAL) }
     var maxRounds by rememberSaveable { mutableStateOf(6) }
-    var picked by remember { mutableStateOf(mapOf<String, String>()) } // bot key → project ("" for a personal agent)
+    var picked by rememberSaveable { mutableStateOf(mapOf<String, String>()) } // bot key → project ("" for a personal agent)
     var pickingProjectFor by remember { mutableStateOf<Bot?>(null) }
     var busy by remember { mutableStateOf(false) }
     // Each member picked is asked of for real (工单 #159), not taken from the roster: bot key → its check (absent while
@@ -846,6 +876,8 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         return res
     }
     val ready = name.isNotBlank() && picked.isNotEmpty() && picked.all { (k, p) -> k.startsWith("c:") || p.isNotEmpty() }
+    // Back with a name or members picked asks first (工单 #288).
+    val leave = DiscardGuard(enabled = !busy, dirty = name.isNotBlank() || picked.isNotEmpty() || mode != MANUAL || maxRounds != 6, leave = back)
     val memberGroups: List<Pair<String?, List<Bot>>> = if (io.aide.android.model.manyMachines(world.machines.size)) {
         buildList {
             val personal = r.personal.filter { it.personal }
@@ -862,7 +894,7 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         snackbarHost = { PageFeedback(model) },
         topBar = {
             NavBar(
-                back,
+                leave,
                 actions = {
                     PlainButton(enabled = ready && !busy, onClick = {
                         busy = true

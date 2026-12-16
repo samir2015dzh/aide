@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,7 +89,7 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
     val line = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
-            Modifier.size(96.dp).clip(RoundedCornerShape(22.dp)).background(aide.card).semantics { contentDescription = t("Poke it", "戳它一下") }.pressable { poke++ },
+            Modifier.size(96.dp).clip(RoundedCornerShape(Radius.Bar)).background(aide.card).semantics { contentDescription = t("Poke it", "戳它一下") }.pressable { poke++ },
             contentAlignment = Alignment.Center,
         ) { GrokMark(seed, look, BotMood("idle"), 72, follow = true, poke = poke) }
         Column(Modifier.clip(RoundedCornerShape(Radius.Lg)).background(aide.card).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -97,8 +98,8 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
                     row.forEach { s ->
                         val on = s == look.shape
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) aide.inset else Color.Transparent)
-                                .then(if (on) Modifier.border(2.dp, line, RoundedCornerShape(12.dp)) else Modifier)
+                            Modifier.size(48.dp).clip(RoundedCornerShape(Radius.Tile)).background(if (on) aide.inset else Color.Transparent)
+                                .then(if (on) Modifier.border(2.dp, line, RoundedCornerShape(Radius.Tile)) else Modifier)
                                 .semantics { contentDescription = shapeName(s); selected = on }
                                 .pressable { onChange(look.copy(shape = s)); poke++ },
                             contentAlignment = Alignment.Center,
@@ -130,6 +131,12 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
     }
 }
 
+private val personaJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+private val personaSaver = androidx.compose.runtime.saveable.Saver<Persona, String>(
+    save = { personaJson.encodeToString(Persona.serializer(), it) },
+    restore = { runCatching { personaJson.decodeFromString(Persona.serializer(), it) }.getOrNull() },
+)
+
 private enum class ContactPicker { Machine, Agent, Project, Model, Effort, Mode }
 
 /** Adding (an empty contact) or changing one. */
@@ -137,7 +144,8 @@ private enum class ContactPicker { Machine, Agent, Project, Model, Effort, Mode 
 @Composable
 fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     val world by model.world.collectAsState()
-    var p by remember { mutableStateOf(start.copy(machineId = start.machineId.ifEmpty { world.machines.firstOrNull { it.local }?.machineId ?: world.machines.firstOrNull()?.machineId.orEmpty() })) }
+    // What was changed stays through a rotation or a switch to dark (kept as JSON: a contact is not a Bundle value).
+    var p by rememberSaveable(stateSaver = personaSaver) { mutableStateOf(start.copy(machineId = start.machineId.ifEmpty { world.machines.firstOrNull { it.local }?.machineId ?: world.machines.firstOrNull()?.machineId.orEmpty() })) }
     val c = personaChoices(world, p)
     // Its look (工单 #83): the seed is its bot's; the look kept is the one shown (the seed's until another is picked).
     val seed = "m:${p.machineId}/${p.agent}"
@@ -158,6 +166,9 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     // Known before anything is filled in: the server keeps no contacts (工单 #61 §2).
     val unavailable by model.personasError.collectAsState()
     val savable = personaSavable(start, p) && !busy
+    // Back with changes not saved asks first (工单 #288).
+    val fresh = rememberSaveable(saver = personaSaver) { p }
+    val back = DiscardGuard(enabled = true, dirty = p != fresh) { done(null) }
     fun save() {
         if (!savable) return
         busy = true
@@ -179,7 +190,7 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar({ done(null) }) { Text(if (start.personaId.isEmpty()) t("Add Contact", "添加联系人") else t("Edit Contact", "编辑联系人")) }
+            NavBar(back) { Text(if (start.personaId.isEmpty()) t("Add Contact", "添加联系人") else t("Edit Contact", "编辑联系人")) }
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

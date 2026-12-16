@@ -1,5 +1,12 @@
 package io.aide.android.ui
 
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,13 +48,14 @@ import java.time.Instant
 // what runs, each coding agent's connection in full (versions, parts, sign-in, the bridge plugin, pause, checked when),
 // checking again and the hidden ones, and Aide's own client connected there (工单 #64: a connection, no bot).
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession: (String) -> Unit) {
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
     val now = Instant.now()
-    val r = roster(world.machines, world.clients, world.sessions.values, now, personas.orEmpty())
+    val r = rememberRoster(world, personas)
     val counts = botCounts(r.all)
     val list = rememberLazyListState()
     var pickedMachine by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,6 +74,14 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                 }
             }
         }
+        // Pulled down: read again now, as on Home (工单 #288).
+        var refreshing by remember { mutableStateOf(false) }
+        val pull = rememberPullToRefreshState()
+        val scope = rememberCoroutineScope()
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; model.refresh(); refreshing = false } }, modifier = Modifier.fillMaxSize(), state = pull, indicator = {
+            val shown by remember { derivedStateOf { refreshing || pull.distanceFraction > 0f } }
+            if (shown) ActivityIndicator(Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = pull.distanceFraction.coerceAtMost(1f) * 56.dp.toPx() - 8.dp.toPx(); alpha = if (refreshing) 1f else pull.distanceFraction.coerceAtMost(1f) }, size = 24.dp)
+        }) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
                 // What can be updated, above all (所有者 2026-12-16, 样式 A).
@@ -150,6 +166,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     elsewhere.forEachIndexed { i, a -> item(key = "c-${a.client.clientId}") { Box(Modifier.groupRow(i, elsewhere.size).padding(horizontal = 16.dp, vertical = 8.dp)) { AideClientRow(a, now) } } }
                 }
             }
+        }
         }
     }
 }

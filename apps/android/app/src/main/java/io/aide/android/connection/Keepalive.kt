@@ -27,9 +27,19 @@ class Keepalive(context: Context) {
         _guided.value = true
     }
 
+    private val _notifyAsked = MutableStateFlow(prefs.getBoolean(NOTIFY_ASKED, false))
+    /** The leave to notify was asked for once, after logging in (工单 #288): not asked unprompted again. */
+    val notifyAsked = _notifyAsked.asStateFlow()
+
+    fun notifyAskDone() {
+        prefs.edit().putBoolean(NOTIFY_ASKED, true).apply()
+        _notifyAsked.value = true
+    }
+
     private companion object {
         const val ENABLED = "enabled"
         const val GUIDED = "guided"
+        const val NOTIFY_ASKED = "notify_asked"
     }
 }
 

@@ -1,5 +1,8 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
@@ -24,6 +27,7 @@ import io.aide.android.api.ReceiptRecipient
 import io.aide.android.api.UnfinishedReason
 import io.aide.android.model.World
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +94,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.modeLabel
 import io.aide.android.model.attachKind
@@ -175,6 +181,17 @@ import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@Composable
+private fun FeedEmptyNote(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(horizontal = 32.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
 /**
  * A session's whole conversation, live, with the agent's question to answer and a way to interrupt it; the owner's
  * own goes on from the box at its foot (工单 #91/#92). One tap away, the sessions to switch to, by project; its
@@ -200,8 +217,11 @@ fun SessionPage(
         onDispose { job.cancel() }
     }
     val items by feed.items.collectAsState()
+    // What is worked out from the stored items is redone when they change, not for each piece of a draft (工单 #288).
+    val stored by feed.stored.collectAsState()
     val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
+    val feedError by feed.error.collectAsState()
     val list = rememberLazyListState()
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -254,10 +274,10 @@ fun SessionPage(
     }
     val checklist = remember(items) { extractStageChecklist(items) }
     // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over.
-    val turns = remember(items, s?.status) { turnTexts(items, s != null && isLive(s)) }
-    val userTurnOrdinal = remember(items) {
+    val turns = remember(stored, s?.status) { turnTexts(stored, s != null && isLive(s)) }
+    val userTurnOrdinal = remember(stored) {
         var n = 0
-        items.mapNotNull { it as? Item.User }.associate { u ->
+        stored.mapNotNull { it as? Item.User }.associate { u ->
             n++
             u.key to (if (u.turn > 0) u.turn else n)
         }
@@ -282,12 +302,14 @@ fun SessionPage(
                     else SessionTitle(
                         displayTitle(s),
                         // Both parts of its state, and when its machine was last out of touch (docs/session-states.md);
-                        // then what runs it and the project, as on every session page (统一稿 B).
+                        // then what runs it. The project is said once, in the strip under the bar (工单 #288 #40), and
+                        // here only when that strip has no project to show.
                         subLine(
                             statusLine(s, world),
                             lostSpanText(world.machines.firstOrNull { it.machineId == s.machineId }, s),
                             s.model.takeIf { it.isNotEmpty() }?.let { modelTitle(it) }.orEmpty(),
-                            world.projectTitle(s.machineId, s.projectId),
+                            if (world.projects.any { it.machineId == s.machineId && it.projectId == s.projectId && it.title().isNotEmpty() }) ""
+                            else world.projectTitle(s.machineId, s.projectId),
                         ),
                         world,
                         s.machineId,
@@ -309,7 +331,7 @@ fun SessionPage(
                 ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } })
+                        isLive(s) -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
                             Hairline()
@@ -353,44 +375,30 @@ fun SessionPage(
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null) ContinueStrip(model, s, world, open)
-            if (s != null && s.forkedFromSessionId.isNotEmpty()) {
-                val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
-                val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
-                val nativePart = if (s.forkNative) t(" · native fork", " · 原生分支") else ""
-                Row(
-                    Modifier.fillMaxWidth().background(aide.fill)
-                        .then(if (s.forkedFromSessionId in world.sessions) Modifier.clickable { open(s.forkedFromSessionId) } else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t("Branched from “$parentTitle”$turnPart$nativePart", "分支自「$parentTitle」$turnPart$nativePart"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            // The notes over the talk, folded into one line on a short screen (工单 #288 #34).
+            if (s != null) {
+                val notes = buildList {
+                    if (s.forkedFromSessionId.isNotEmpty()) {
+                        val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
+                        val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
+                        val nativePart = if (s.forkNative) t(" · native fork", " · 原生分支") else ""
+                        val words = t("Branched from “$parentTitle”$turnPart$nativePart", "分支自「$parentTitle」$turnPart$nativePart")
+                        val parent = s.forkedFromSessionId
+                        add(PageNote(words) { LinkNote(words, MaterialTheme.colorScheme.primary, if (parent in world.sessions) ({ open(parent) }) else null) })
+                    }
+                    if (s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
+                        val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
+                        val words = t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」")
+                        val parent = s.rescuedFromSessionId
+                        add(PageNote(words) { LinkNote(words, Positive, if (parent in world.sessions) ({ open(parent) }) else null) })
+                    }
+                    val background = backgroundWaiting(s)
+                    if (background.isNotEmpty()) add(PageNote(backgroundTip(background)) { BackgroundTip(background) })
+                    val unfinished = unfinishedShown(s)
+                    if (unfinished.isNotEmpty()) add(PageNote(unfinishedTitle()) { UnfinishedTip(unfinished) })
                 }
+                PageNotes(notes)
             }
-            if (s != null && s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
-                val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
-                Row(
-                    Modifier.fillMaxWidth().background(aide.fill)
-                        .then(if (s.rescuedFromSessionId in world.sessions) Modifier.clickable { open(s.rescuedFromSessionId) } else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Positive,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (s != null) BackgroundTip(backgroundWaiting(s))
-            if (s != null) UnfinishedTip(unfinishedShown(s))
             if (checklist != null) {
                 StageChecklistCard(checklist)
             }
@@ -425,6 +433,13 @@ fun SessionPage(
                 }
                 if (loading && items.isEmpty() && queued.isEmpty()) {
                     ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
+                } else if (items.isEmpty() && queued.isEmpty() && (feedError != null || (s == null && world.watched))) {
+                    // Nothing to show, and why: not a blank page. The feed keeps retrying by itself (SessionFeed's backoff).
+                    FeedEmptyNote(
+                        if (feedError != null) t("Couldn't load this session: $feedError. Retrying…", "加载这个会话失败：$feedError。正在重试…")
+                        else t("This session isn't here. It may have been deleted, or not synced yet.", "找不到这个会话。它可能已被删除，或还没有同步过来。"),
+                        Modifier.align(Alignment.Center),
+                    )
                 } else {
                     // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
                     val m = world.machines.firstOrNull { it.machineId == s?.machineId }
@@ -445,9 +460,9 @@ fun SessionPage(
                             )
                         }
                     }) else null
-                    CompositionLocalProvider(LocalPictureSource provides pictures) {
+                    CompositionLocalProvider(LocalPictureSource provides pictures, LocalScrolling provides list.isScrollInProgress) {
                         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(items, key = { it.key }) {
+                            items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
                                     ItemView(
@@ -518,6 +533,54 @@ internal fun BackgroundTip(tasks: List<String>) {
     }
 }
 
+/** One note over a conversation: [summary] is its one line when the notes are folded; [show] draws it in full. */
+internal class PageNote(val summary: String, val show: @Composable () -> Unit)
+
+/**
+ * The notes over a conversation (where it branched or was rescued from, work left in the background, a turn that ended
+ * unfinished). On a short screen they fold into one line, the first note's words and how many more, opened on a tap,
+ * so the talk keeps its room (工单 #288 #34); elsewhere each shows in full, as before.
+ */
+@Composable
+internal fun PageNotes(notes: List<PageNote>) {
+    if (notes.isEmpty()) return
+    if (!shortScreen()) {
+        notes.forEach { it.show() }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(aide.fill).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            if (notes.size > 1) t("${notes.first().summary} · ${notes.size - 1} more", "${notes.first().summary} · 另有 ${notes.size - 1} 条") else notes.first().summary,
+            Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        ExpandLink(if (open) t("Fold", "收起") else t("Show", "展开"), open, style = MaterialTheme.typography.labelSmall) { open = !open }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = androidx.compose.animation.expandVertically(tween(if (reducedMotion()) 0 else Motion.Medium)),
+        exit = androidx.compose.animation.shrinkVertically(tween(if (reducedMotion()) 0 else Motion.Short)),
+    ) { Column { notes.forEach { it.show() } } }
+}
+
+/** A one-line note that names another session, opened on a tap when it is here to open. */
+@Composable
+private fun LinkNote(words: String, color: Color, onOpen: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().background(aide.fill)
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(words, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Under the header while its last turn ended without its work being done (工单 #277): why, and what to do. */
 @Composable
 internal fun UnfinishedTip(reasons: List<UnfinishedReason>) {
@@ -580,18 +643,19 @@ private fun NotePill(text: String, pad: Modifier, icon: androidx.compose.ui.grap
 /** Pinned stage checklist card extracted from assistant Markdown task lists (#209). */
 @Composable
 internal fun StageChecklistCard(checklist: StageChecklist) {
-    var expanded by remember(checklist.allDone) { mutableStateOf(!checklist.allDone) }
+    // On a short screen (a phone on its side) it starts folded, and opens shorter, so the talk keeps its room (工单 #288).
+    val short = shortScreen()
+    var expanded by remember(checklist.allDone) { mutableStateOf(!checklist.allDone && !short) }
     val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "checklistChevron")
     val activeItem = checklist.items.firstOrNull { it.state == ChecklistState.InProgress }
         ?: checklist.items.firstOrNull { it.state == ChecklistState.Pending }
-    Surface(
-        color = aide.card,
-        shape = RoundedCornerShape(Radius.Lg),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg)),
-    ) {
+    // The page's one card style (工单 #288 #39), not a hand-made one.
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().aideCard()) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) t("Collapse", "收起") else t("Expand", "展开")) { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -619,23 +683,20 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
                 exit = shrinkVertically(Motion.snappy(IntSize.VisibilityThreshold)) + fadeOut(tween(Motion.Short)),
             ) {
                 Column(
-                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                    Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = if (short) 96.dp else 180.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Hairline()
                     checklist.items.forEach { item ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val badge = when (item.state) {
-                                ChecklistState.Completed -> "✓"
-                                ChecklistState.InProgress -> "◐"
-                                ChecklistState.Pending -> "○"
-                            }
                             val tint = when (item.state) {
                                 ChecklistState.Completed -> Positive
                                 ChecklistState.InProgress -> MaterialTheme.colorScheme.primary
                                 ChecklistState.Pending -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
-                            Text(badge, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = tint, modifier = Modifier.width(18.dp))
+                            Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterStart) {
+                                StepMark(done = item.state == ChecklistState.Completed, going = item.state == ChecklistState.InProgress, tint = tint)
+                            }
                             Text(
                                 item.text,
                                 style = MaterialTheme.typography.bodySmall,
@@ -708,16 +769,14 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
         ) {
             Text(if (warming) t("Warming…", "预热中…") else t("Warm once", "预热一次"), style = MaterialTheme.typography.labelSmall)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val press = remember { MutableInteractionSource() }
+        Row(
+            Modifier.heightIn(min = 48.dp).switchRow(cs?.autoWarmup == true, interaction = press) { on -> scope.launch { model.setSessionAutoWarmup(s, on)?.let(model::say) } }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(t("Auto warmup", "自动预热"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IosSwitch(
-                checked = cs?.autoWarmup == true,
-                onCheckedChange = { on ->
-                    scope.launch {
-                        model.setSessionAutoWarmup(s, on)?.let(model::say)
-                    }
-                },
-            )
+            IosSwitch(checked = cs?.autoWarmup == true, onCheckedChange = null, interaction = press)
         }
     }
 }
@@ -1196,6 +1255,8 @@ internal fun ItemView(
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
             if (item.files.isNotEmpty()) SentFiles(item.files)
             if (editing && onEditAndBranch != null) {
+                // Back leaves the editing, not the page; with changes, it asks first (工单 #288).
+                DiscardGuard(enabled = true, dirty = draftText != item.text) { editing = false; draftText = item.text }
                 Column(Modifier.widthIn(max = 330.dp).aideCard().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     IosField(
                         value = draftText,
@@ -1271,7 +1332,7 @@ internal fun ItemView(
         is Item.Draft -> MarkdownText(item.text, pad, color = MaterialTheme.colorScheme.onSurfaceVariant, selectable = false)
         is Item.Tools -> ToolsView(item)
         // A question the agent asked, as the desktop's card shows it: what it asked, then what became of it.
-        is Item.Asked -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+        is Item.Asked -> Column(pad.fillMaxWidth().aideCard()
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             CardHead(AideIcons.Question, t("Agent asked", "Agent 提问"))
             Spacer(Modifier.height(4.dp))
@@ -1283,7 +1344,7 @@ internal fun ItemView(
         // A message between this session and another of the owner's agents, as the desktop shows it (所有者 2026-12-16:
         // 「这个界面也挺丑的，桌面端不是挺好看的吗」): a card, who it is from or to over it, the words as the agent's are.
         is Item.Message -> Column(
-            pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+            pad.fillMaxWidth().aideCard()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             CardHead(AideIcons.Mail, if (item.sent) t("Message to ${item.from}", "发给 ${item.from} 的消息") else t("Message from ${item.from}", "来自 ${item.from} 的消息"))
@@ -1293,7 +1354,7 @@ internal fun ItemView(
             if (item.files.isNotEmpty()) SentFiles(item.files)
         }
         // A managed workspace's request, a card as a message is (the desktop's): what is asked, where it stands and who asked.
-        is Item.Workspace -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+        is Item.Workspace -> Column(pad.fillMaxWidth().aideCard()
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             val r = item.request
             val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 Agent 提出") else r.fromName.ifEmpty { r.from }
@@ -1316,7 +1377,7 @@ internal fun ItemView(
         )
         is Item.Rescued -> {
             val r = item.info
-            Surface(color = aide.card, shape = RoundedCornerShape(Radius.Lg), modifier = pad.fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))) {
+            Box(pad.fillMaxWidth().aideCard()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val src = r.fromTitle.ifEmpty { r.fromSessionId.take(12) }
                     Text(
@@ -1437,14 +1498,15 @@ private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) 
 @Composable
 private fun DeliverableTag(d: Deliverable, onClick: () -> Unit) {
     val file = d.kind == Deliverable.Kind.FILE
-    val mark = if (!file) "↗" else when (deliverableFile(d.target)) { "page" -> "◫"; "package" -> "▣"; else -> "▤" }
+    // A line icon, as everywhere else, not a typed glyph (工单 #288 #39): a link, a folder for a package, else a file.
+    val mark = if (!file) AideIcons.Link else when (deliverableFile(d.target)) { "package" -> AideIcons.Folder; else -> AideIcons.File }
     Surface(
         color = aide.card,
         shape = RoundedCornerShape(Radius.Inner),
         modifier = Modifier.widthIn(max = 260.dp).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Inner)).dimPress(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(mark, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Icon(mark, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
                 d.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium.let { if (file) it.copy(fontFamily = FontFamily.Monospace) else it },
@@ -1485,9 +1547,10 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val who = agent.ifEmpty { t("The agent", "agent") }
-    Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().aideCard()) {
-        Box(Modifier.width(3.dp).heightIn(min = 56.dp).background(aide.red))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // The red bar runs the card's whole height, however long the card grows (工单 #288 #38): drawn behind, not a box of its own.
+    val bar = aide.red
+    Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().aideCard().heightIn(min = 56.dp).drawBehind { drawRect(bar, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }) {
+        Column(Modifier.weight(1f).padding(start = 15.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(failureHeadline(kind, who, provider), color = aide.redText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             failureAdvice(kind, who, provider).takeIf { it.isNotEmpty() && (toldApart(kind) || raw.isNotBlank()) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1500,7 +1563,12 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
                 }
             }
             if (raw.isNotBlank()) {
-                Row(Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable(onClickLabel = if (open) t("Collapse", "收起") else t("Expand", "展开")) { open = !open }
+                        .semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(t("Details", "详情"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Icon(AideIcons.ChevronRight, null, Modifier.size(16.dp).rotate(turn), tint = MaterialTheme.colorScheme.primary)
                 }
@@ -1539,7 +1607,9 @@ private fun ToolsView(item: Item.Tools) {
     Surface(
         color = aide.card, shape = RoundedCornerShape(Radius.Md),
         modifier = Modifier.padding(horizontal = 12.dp).then(if (open) Modifier.fillMaxWidth() else Modifier)
-            .clip(RoundedCornerShape(Radius.Md)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Md)).clickable { open = !open },
+            .clip(RoundedCornerShape(Radius.Md)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Md))
+            .clickable(onClickLabel = if (open) t("Collapse", "收起") else t("Expand", "展开")) { open = !open }
+            .semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") },
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1619,7 +1689,9 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
     // inset group with a tick on the picked, a field for its own answer, the buttons under them.
     Column(Modifier.imePadding().background(aide.grouped)) {
         Hairline()
-        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // At most half the screen's height (工单 #288), so on a short screen the talk above still shows.
+        val most = minOf(420, LocalConfiguration.current.screenHeightDp / 2).dp
+        Column(Modifier.fillMaxWidth().heightIn(max = most).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(t("${agentTitle(s.agent)} asks", "${agentTitle(s.agent)} 在问"), style = MaterialTheme.typography.labelLarge, color = Warning)
             q.items.forEach { item ->
                 if (item.header.isNotEmpty()) Text(item.header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1659,12 +1731,16 @@ private fun SentFiles(files: List<AttachmentInfo>) {
     FlowRow(Modifier.widthIn(max = 320.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (f in files) {
             val kind = attachKind(PendingFile(f.name, f.mediaType, f.size))
-            Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(aide.fill2)) {
+            Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.Tile)).background(aide.fill2)) {
                 if (kind != AttachKind.IMAGE || !SentPicture(f.sha256, f.name, f.size)) Column(Modifier.widthIn(max = 200.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(f.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${kindWord(kind)} · ${sizeText(f.size)}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                    Text(f.name, style = IosType.Caption, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${kindWord(kind)} · ${sizeText(f.size)}", style = IosType.Micro, color = aide.faint, maxLines = 1)
                 }
             }
         }
     }
 }
+
+/** A short screen (a phone on its side, a small window): under 520dp tall (工单 #288). */
+@Composable
+internal fun shortScreen(): Boolean = LocalConfiguration.current.screenHeightDp < 520

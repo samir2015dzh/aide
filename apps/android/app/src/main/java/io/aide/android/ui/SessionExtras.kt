@@ -1,5 +1,8 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,9 @@ import io.aide.android.model.AppModel
 import io.aide.android.model.Item
 import io.aide.android.model.agentTitle
 import io.aide.android.model.displayTitle
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Parsed unified-diff file entry for Android read-only step-by-file review (#255). */
@@ -90,14 +96,33 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
     var selectedTurn by remember(s.sessionId) { mutableIntStateOf(0) }
     var diffText by remember(s.sessionId) { mutableStateOf("") }
     var loading by remember(s.sessionId) { mutableStateOf(true) }
+    var failed by remember(s.sessionId) { mutableStateOf(false) }
+    var unavailable by remember(s.sessionId) { mutableStateOf(false) }
+    var nextOffset by remember(s.sessionId) { mutableStateOf<Long?>(null) }
     var fileIndex by remember(s.sessionId) { mutableIntStateOf(0) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
 
-    fun load(turn: Int) {
-        loading = true
-        scope.launch {
-            val res = model.getDiff(s.sessionId, turn = turn)
-            diffText = res?.diff.orEmpty()
-            fileIndex = 0
+    // One request at a time: a tap on another turn drops the one before, so a slow answer never lands on the wrong
+    // turn. More of a cut diff comes from where it stopped (nextOffset), added to what is shown.
+    fun load(turn: Int, more: Boolean = false) {
+        loadJob?.cancel()
+        if (!more) {
+            loading = true
+            failed = false
+        }
+        loadJob = scope.launch {
+            val res = model.getDiff(s.sessionId, turn = turn, offset = if (more) nextOffset ?: 0 else 0)
+            if (res == null) {
+                if (!more) {
+                    diffText = ""
+                    failed = true
+                }
+            } else {
+                diffText = if (more) diffText + res.diff else res.diff
+                unavailable = !res.available
+                nextOffset = res.nextOffset.takeIf { res.truncated && it > 0 }
+                if (!more) fileIndex = 0
+            }
             loading = false
         }
     }
@@ -133,6 +158,17 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     ActivityIndicator(size = 24.dp)
                 }
+            } else if (failed || (files.isEmpty() && unavailable)) {
+                // Not "no changes": the changes could not be read (an error is said too), and can be asked again.
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (failed) t("Couldn't load the changes.", "变更加载失败。")
+                        else t("The changes of this turn can't be read now.", "这一轮的变更暂时读不到。"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TintedButton(onClick = { load(selectedTurn) }) { Text(t("Try again", "重试")) }
+                }
             } else if (files.isEmpty()) {
                 Text(
                     t("No diff changes recorded for this turn.", "该轮次暂无代码变更。"),
@@ -157,17 +193,19 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                         Text(t("Next", "下一个"))
                     }
                 }
-                Column(
+                // Only the lines in view are drawn (a file of thousands of lines no longer stalls the sheet); none is cut.
+                val wide = rememberScrollState()
+                LazyColumn(
                     Modifier.fillMaxWidth()
                         .heightIn(max = 380.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(Radius.Md))
                         .background(aide.fill)
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState())
-                        .padding(10.dp),
+                        .horizontalScroll(wide),
+                    contentPadding = PaddingValues(10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    cur.lines.take(400).forEach { line ->
+                    items(cur.lines.size) { i ->
+                        val line = cur.lines[i]
                         val bg = when {
                             line.startsWith("+") && !line.startsWith("+++") -> aide.green.copy(alpha = 0.14f)
                             line.startsWith("-") && !line.startsWith("---") -> aide.red.copy(alpha = 0.14f)
@@ -177,8 +215,20 @@ fun ChangesSheet(model: AppModel, s: Session, close: () -> Unit) {
                         Text(
                             line,
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            softWrap = false,
                             modifier = Modifier.background(bg).padding(horizontal = 4.dp, vertical = 1.dp),
                         )
+                    }
+                }
+                if (nextOffset != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            t("The diff is large; only its start is shown.", "变更较大，只显示了前面一部分。"),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TintedButton(onClick = { load(selectedTurn, more = true) }) { Text(t("Load more", "加载更多")) }
                     }
                 }
             }
@@ -204,12 +254,16 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
             }
         }.orEmpty()
     }
-    var targetId by remember(targets) { mutableStateOf(targets.firstOrNull()?.sessionId.orEmpty()) }
-    var text by remember(latestText) { mutableStateOf(latestText) }
+    // Picked once: a session updating elsewhere reorders the list, and must not move the pick, nor the words being
+    // edited, to something the owner did not choose.
+    var targetId by remember { mutableStateOf(targets.firstOrNull()?.sessionId.orEmpty()) }
+    var text by remember { mutableStateOf(latestText) }
+    var query by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var expectReply by remember { mutableStateOf(true) }
     var includeAttachments by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var why by remember { mutableStateOf<String?>(null) }
 
     IosSheet(onDismissRequest = close, title = t("Forward message", "转发消息")) {
         Column(
@@ -221,7 +275,22 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
             if (targets.isEmpty()) {
                 Text(t("No other sessions available.", "暂无其他可转发的会话。"), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                GroupRows(targets.take(10)) { target ->
+                if (targets.size > 10) {
+                    IosField(query, { query = it }, Modifier.fillMaxWidth(), label = t("Search sessions", "搜索会话"))
+                }
+                val q = query.trim()
+                val matched = if (q.isEmpty()) targets else targets.filter { target ->
+                    displayTitle(target).contains(q, ignoreCase = true) ||
+                        world.machineName(target.machineId).contains(q, ignoreCase = true) ||
+                        agentTitle(target.agent).contains(q, ignoreCase = true)
+                }
+                // The pick stays in view however far down the list it fell.
+                val picked = targets.firstOrNull { it.sessionId == targetId }
+                val shown = matched.take(10).let { top -> if (picked != null && picked !in top && q.isEmpty()) listOf(picked) + top.take(9) else top }
+                if (shown.isEmpty()) {
+                    Text(t("No session matches.", "没有匹配的会话。"), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                GroupRows(shown) { target ->
                     CheckRow(
                         displayTitle(target),
                         target.sessionId == targetId,
@@ -245,6 +314,7 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                     IosSwitch(checked = on, onCheckedChange = null)
                 }
             }
+            why?.let { Text(it, color = aide.redText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
                 FilledButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -252,8 +322,9 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                     enabled = targetId.isNotEmpty() && text.isNotBlank() && !busy,
                     onClick = {
                         busy = true
+                        why = null
                         scope.launch {
-                            val res = model.forwardSessionMessage(
+                            val (res, err) = model.forwardSessionMessageOrWhy(
                                 ForwardSessionMessageRequest(
                                     sourceSessionId = s.sessionId,
                                     text = text.trim(),
@@ -264,6 +335,7 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                                 ),
                             )
                             busy = false
+                            why = err?.let { t("Couldn't forward it: $it", "没转发成功：$it") }
                             if (res != null) {
                                 model.say(t("Forwarded (${res.attachmentCount} attachment(s))", "已转发（含 ${res.attachmentCount} 个附件）"))
                                 close()

@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -94,16 +96,17 @@ fun Modifier.riseIn(key: Any, index: Int = 0): Modifier = composed {
 @Composable
 fun MicaBackdrop(modifier: Modifier = Modifier) {
     val dark = isSystemInDarkTheme()
-    val still = reducedMotion()
-    val breathe = if (still) 0f else {
+    // Still while the page scrolls, as every looping motion (Motion); the value is read where it is drawn, so its
+    // frames redraw the backdrop without recomposing the page (工单 #288).
+    val still = reducedMotion() || LocalScrolling.current
+    val breathe: State<Float> = if (still) Still else {
         val tr = rememberInfiniteTransition(label = "mica")
-        val v by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
-        v
+        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = Motion.EaseOut), RepeatMode.Reverse), label = "micaBreath")
     }
     val a = if (dark) 0.55f else 1f
     Canvas(modifier.fillMaxWidth().height(360.dp)) {
         val w = size.width
-        val s = 1f + 0.04f * breathe
+        val s = 1f + 0.04f * breathe.value
         fun pool(c: Color, cx: Float, cy: Float, r: Float) = drawCircle(
             Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(cx, cy), r * s), r * s, Offset(cx, cy),
         )
@@ -113,17 +116,21 @@ fun MicaBackdrop(modifier: Modifier = Modifier) {
     }
 }
 
+// A looping motion held still: its frame never changes, read where it is drawn as a running one is.
+private val Still: State<Float> = mutableFloatStateOf(0f)
+private val StillSweep: State<Float> = mutableFloatStateOf(0.3f)
+
 /** A dot that pulses outward while what it marks is running (a ring growing and fading, 1.4s). */
 @Composable
 fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsing: Boolean = true) {
     val still = reducedMotion() || LocalScrolling.current || !pulsing
-    val t = if (still) 0f else {
+    val pulse: State<Float> = if (still) Still else {
         val tr = rememberInfiniteTransition(label = "pulse")
-        val v by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "pulseT")
-        v
+        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "pulseT")
     }
     Box(
         modifier.size(size).drawBehind {
+            val t = pulse.value
             if (t > 0f) drawCircle(color.copy(alpha = 0.45f * (1f - t)), radius = this.size.minDimension / 2f + t * 7.dp.toPx())
         }.background(color, CircleShape),
     )
@@ -133,13 +140,13 @@ fun PulseDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier, pulsi
 fun Modifier.sweepBar(color: Color, running: Boolean, thickness: Dp = 2.dp): Modifier = composed {
     val still = reducedMotion() || LocalScrolling.current || !running
     if (!running) return@composed this
-    val t = if (still) 0.3f else {
+    val sweep: State<Float> = if (still) StillSweep else {
         val tr = rememberInfiniteTransition(label = "sweep")
-        val v by tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(1600, easing = Motion.EaseOut)), label = "sweepT")
-        v
+        tr.animateFloat(-0.35f, 1f, infiniteRepeatable(tween(1600, easing = Motion.EaseOut)), label = "sweepT")
     }
     this.drawWithContent {
         drawContent()
+        val t = sweep.value
         val h = thickness.toPx()
         drawRect(color.copy(alpha = 0.12f), Offset(0f, size.height - h), Size(size.width, h))
         drawRect(
@@ -163,7 +170,7 @@ fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier, live: B
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (ring) Box(Modifier.size(7.dp).border(1.5.dp, toneDotColor(tone), CircleShape))
         else PulseDot(toneDotColor(tone), 7.dp, pulsing = live)
-        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = toneColor(tone), style = IosType.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

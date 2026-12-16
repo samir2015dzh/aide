@@ -22,6 +22,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -53,6 +54,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +63,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -94,7 +99,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -152,8 +159,10 @@ private fun IosButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.snappy(), label = "press")
     Row(
-        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.heightIn(min = minHeight).clip(shape).background(bg)
-            .clickable(interaction, Highlight(if (bg == Color.Transparent) Color.Transparent else aide.pressed), enabled = enabled, role = Role.Button, onClick = onClick)
+        // Drawn at its own height (36dp for most); taps land within 48dp of it (工单 #288 #18).
+        modifier.tapArea(interaction, enabled, onClick = onClick)
+            .graphicsLayer { scaleX = scale; scaleY = scale }.heightIn(min = minHeight).clip(shape).background(bg)
+            .indication(interaction, Highlight(if (bg == Color.Transparent) Color.Transparent else aide.pressed))
             .graphicsLayer { alpha = if (pressed && bg == Color.Transparent) 0.3f else 1f }
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -240,8 +249,7 @@ fun NavBar(back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, l
 
 /** Fluent toggle switch (工单 #106): 40×20dp pill track, 12dp circle thumb, outlined off / #0078d4 filled on. */
 @Composable
-fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val interaction = remember { MutableInteractionSource() }
+fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val pressed by interaction.collectIsPressedAsState()
     val pos by animateFloatAsState(if (checked) 1f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "switch")
     val stretch by animateDpAsState(if (pressed && enabled) 4.dp else 0.dp, tween(Motion.Short, easing = Motion.EaseOut), label = "knob")
@@ -259,6 +267,25 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
                 .size(knob, 12.dp).background(knobColor, CircleShape),
         )
     }
+}
+
+/**
+ * A settings row that flips a switch (工单 #288): the whole row is the target, words and all, and a screen reader says
+ * the row's words with the switch's state. Pair it with an [IosSwitch] that only shows, passed the same [interaction]
+ * so its thumb still stretches while the row is pressed.
+ */
+@Composable
+fun Modifier.switchRow(checked: Boolean, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }, onChange: (Boolean) -> Unit): Modifier =
+    this.toggleable(value = checked, interactionSource = interaction, indication = Highlight(aide.pressed), enabled = enabled, role = Role.Switch, onValueChange = onChange)
+
+/**
+ * Puts [text] on the clipboard marked sensitive (工单 #288), so Android 13 and later don't show it in their clipboard
+ * preview, nor keyboards in their suggestions. For a secret, a password or a key.
+ */
+fun copySensitive(context: android.content.Context, label: String, text: String) {
+    val clip = android.content.ClipData.newPlainText(label, text)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(clip)
 }
 
 /** A Fluent checkbox/radio tick: 20dp rounded square or circle, #0078d4 filled with white tick when checked. */
@@ -305,7 +332,8 @@ fun <T> GroupRows(items: List<T>, modifier: Modifier = Modifier, inset: Dp = 16.
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     val i = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(i.toFloat(), tween(Motion.Short, easing = Motion.EaseOut), label = "segment")
-    BoxWithConstraints(modifier.height(36.dp).clip(CircleShape).background(aide.fill).padding(3.dp)) {
+    // Taller with a large system font (工单 #288), so its labels aren't cut.
+    BoxWithConstraints(modifier.height(fontScaled(36.dp)).clip(CircleShape).background(aide.fill).padding(3.dp)) {
         val w = maxWidth / options.size
         Box(
             Modifier.offset { IntOffset((w * at).roundToPx(), 0) }.width(w).fillMaxHeight()
@@ -332,7 +360,7 @@ fun IosStepper(minusEnabled: Boolean, plusEnabled: Boolean, onMinus: () -> Unit,
         @Composable fun Half(text: String, enabled: Boolean, onClick: () -> Unit) = Box(
             Modifier.width(44.dp).fillMaxHeight().clickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Text(text, fontSize = 18.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled) }
+        ) { Text(text, style = IosType.Glyph, color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled) }
         Half("−", minusEnabled, onMinus)
         Box(Modifier.width(1.dp).height(18.dp).background(aide.separator))
         Half("+", plusEnabled, onPlus)
@@ -346,6 +374,10 @@ fun IosField(
     enabled: Boolean = true, singleLine: Boolean = true, password: Boolean = false, visualTransformation: VisualTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, supportingText: (@Composable () -> Unit)? = null,
     minLines: Int = 1, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    // What autofill may put here (a user name, a password), and a control at the field's end (a password's eye).
+    autofill: ContentType? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val fieldShape = RoundedCornerShape(Radius.Md)
     val dark = isSystemInDarkTheme()
@@ -365,11 +397,16 @@ fun IosField(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         label?.let { Text(it, style = IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)) }
         BasicTextField(
-            value, onValueChange, Modifier.fillMaxWidth().semantics { label?.let { contentDescription = it } }, enabled = enabled, singleLine = singleLine,
+            value, onValueChange,
+            Modifier.fillMaxWidth().semantics {
+                label?.let { contentDescription = it }
+                autofill?.let { contentType = it }
+            },
+            enabled = enabled, singleLine = singleLine,
             minLines = minLines, maxLines = maxLines,
             textStyle = IosType.Subheadline.copy(color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled),
             visualTransformation = visualTransformation ?: if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = keyboardOptions, interactionSource = interaction, cursorBrush = SolidColor(aide.accent),
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, interactionSource = interaction, cursorBrush = SolidColor(aide.accent),
             decorationBox = { inner ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(fieldShape).background(fieldBg)
@@ -380,15 +417,32 @@ fun IosField(
                                 drawRect(accentLineColor, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                        .padding(start = 12.dp, end = if (trailing != null) 0.dp else 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (value.isEmpty() && placeholder != null) Text(placeholder, style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (singleLine) 1 else 3, overflow = TextOverflow.Ellipsis)
-                    inner()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+                            if (value.isEmpty() && placeholder != null) Text(placeholder, style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (singleLine) 1 else 3, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
+                        trailing?.invoke()
+                    }
                 }
             },
         )
         supportingText?.let { CompositionLocalProvider(LocalTextStyle provides IosType.Caption, LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Box(Modifier.padding(start = 2.dp)) { it() } } }
+    }
+}
+
+/** A password's eye at its field's end (工单 #288): shows or hides what was typed; as tall as the field, to tap. */
+@Composable
+fun RevealButton(shown: Boolean, onToggle: () -> Unit) {
+    val desc = if (shown) t("Hide password", "隐藏密码") else t("Show password", "显示密码")
+    Box(
+        Modifier.size(44.dp).clickable(role = Role.Button, onClickLabel = desc, onClick = onToggle).semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (shown) AideIcons.EyeOff else AideIcons.Eye, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -428,14 +482,16 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
-                    .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape).padding(horizontal = 16.dp, vertical = 12.dp),
+                    .clip(shape).background(aide.menu).border(1.dp, aide.cardEdge, shape)
+                    .padding(start = 16.dp, end = if (d.visuals.actionLabel != null) 4.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(d.visuals.message, Modifier.weight(1f, fill = false), style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurface)
-                // Its action (Undo, 工单 #165), at its end.
+                Text(d.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 12.dp), style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurface)
+                // Its action (Undo, 工单 #165), at its end: pressed across the banner's height and a margin each side
+                // (工单 #288), drawn where it was.
                 d.visuals.actionLabel?.let { a ->
-                    Spacer(Modifier.width(16.dp))
-                    Text(a, Modifier.dimPress { d.performAction() }, style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
+                    Spacer(Modifier.width(4.dp))
+                    Text(a, Modifier.dimPress { d.performAction() }.padding(horizontal = 12.dp, vertical = 12.dp), style = IosType.Subheadline, fontWeight = FontWeight.SemiBold, color = aide.blueOnSubtle)
                 }
             }
         }
@@ -445,10 +501,14 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
 /** Fluent bottom sheet (工单 #106): 24dp top corners, 32×4dp pill grabber, elevated Fluent surface. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val k = aide.elevated(isSystemInDarkTheme())
+    // Held open (工单 #288: something shown only once, not yet kept): a swipe, the scrim or back asks [onHeld] instead.
+    val hold by rememberUpdatedState(holdOpen)
+    val held by rememberUpdatedState(onHeld)
+    val state = rememberModalBottomSheetState(confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
+        onDismissRequest = onDismissRequest, sheetState = state, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = Radius.Xl, topEnd = Radius.Xl), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
         dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(32.dp, 4.dp).clip(CircleShape).background(k.controlAccentLine)) },
     ) {
@@ -608,3 +668,7 @@ fun IosMenu(expanded: Boolean, onDismissRequest: () -> Unit, entries: List<MenuE
         }
     }
 }
+
+/** [base] grown with the system's font size, up to 1.6× (工单 #288): a fixed height that still fits its text. */
+@Composable
+fun fontScaled(base: Dp): Dp = base * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)

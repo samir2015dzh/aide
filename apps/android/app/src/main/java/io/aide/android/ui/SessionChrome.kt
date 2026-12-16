@@ -101,8 +101,8 @@ fun SessionContextStrip(path: String, tag: String? = null, tone: Tone = Tone.Qui
             HSpace(8)
             Text(
                 tag,
-                Modifier.clip(RoundedCornerShape(9.dp)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone)).padding(horizontal = 8.dp, vertical = 2.dp),
-                fontSize = 11.sp,
+                Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (tone == Tone.Quiet) aide.inset else toneSubtleFill(tone)).padding(horizontal = 8.dp, vertical = 2.dp),
+                style = IosType.Micro,
                 fontWeight = FontWeight.SemiBold,
                 color = toneColor(tone),
                 maxLines = 1,
