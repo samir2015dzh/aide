@@ -29,6 +29,8 @@
     "interruptedByYou": "你打断了这一轮。任务还在，{{grant}} 再发消息就会接着做。",
     "interrupted": "这一轮被打断了。任务还在，{{grant}} 再发消息就会接着做。",
     "interruptedBy": "{{name}} 打断了这一轮。任务还在，{{grant}} 再发消息就会接着做。",
+    "agentStopped": "你的 Agent {{name}} 代你停下了这个会话。",
+    "agentArchived": "你的 Agent {{name}} 代你归档了这个会话。",
     "turnFailed": "第 {{turn}} 轮：{{title}}",
     "copy": "拷贝",
     "inProgress": "进行中",

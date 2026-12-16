@@ -55,7 +55,9 @@ export type TranscriptItem =
   /** Prompt cache keepalive warmup record (工单 #214). */
   | { kind: "cacheWarmup"; seq: bigint; warmup: CacheWarmupEvent; at: Date | undefined }
   /** Work left running in the background stopped with its agent's process, and won't wake the session (工单 #276). */
-  | { kind: "backgroundStopped"; seq: bigint; tasks: string[]; reason: string };
+  | { kind: "backgroundStopped"; seq: bigint; tasks: string[]; reason: string }
+  /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who (client id, its name then) and when. */
+  | { kind: "agentControl"; seq: bigint; action: "interrupt" | "archive"; by: string; byName: string; at: Date | undefined };
 
 /** Extracts scoped read-only auto-allow trace info when decision === "allow" and reason carries auto-allow / session-allow (工单 #210). */
 export function autoAllowTrace(call: { decision?: string; reason?: string; kind?: string }): { scope: "once" | "session"; category: string } | undefined {
@@ -154,6 +156,11 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
       case "backgroundStopped":
         items.push({ kind: "backgroundStopped", seq, tasks: e.kind.value.tasks, reason: e.kind.value.reason });
         break;
+      case "agentControl": {
+        const c = e.kind.value;
+        if (c.action === "interrupt" || c.action === "archive") items.push({ kind: "agentControl", seq, action: c.action, by: c.by, byName: c.byName, at });
+        break;
+      }
     }
   }
   return items;

@@ -768,6 +768,9 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 /** Work left in the background stopped with its agent's process, and won't wake the session (工单 #276): "idle", "released" or "exited". */
 @Serializable data class BackgroundStopped(val tasks: List<String> = emptyList(), val reason: String = "")
 
+/** One of the owner's agents stopped ("interrupt") or archived ("archive") the session for the owner (工单 #284): its client id and its name then. */
+@Serializable data class AgentControl(val action: String = "", val by: String = "", val byName: String = "")
+
 @Serializable
 data class SessionEvent(
     @Serializable(with = Int64::class) val seq: Long = 0,
@@ -791,6 +794,7 @@ data class SessionEvent(
     val sessionRescued: SessionRescued? = null,
     val cacheWarmup: CacheWarmupEvent? = null,
     val backgroundStopped: BackgroundStopped? = null,
+    val agentControl: AgentControl? = null,
 )
 
 // Requests and the answers the app reads.

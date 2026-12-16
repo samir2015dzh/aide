@@ -365,14 +365,18 @@ func TestMCPGateway(t *testing.T) {
 	if doc = callTool(t, session, "session_list", nil); !doc.OK || !strings.Contains(string(doc.raw), other) || !strings.Contains(string(doc.raw), id) {
 		t.Fatalf("session_list sees every session: %s", doc.raw)
 	}
-	// Another client's session takes its message as a turn of its own; it
-	// still can't interrupt or archive it.
+	// Another client's session takes its message as a turn of its own. As a
+	// personal agent of the owner's it may stop it for the owner (工单
+	// #284), and no more: it still can't roll it back.
 	if doc = callTool(t, session, "message_send", map[string]any{"to": other, "message": "say from the assistant", "wait": true}); !doc.OK ||
 		!strings.Contains(string(doc.raw), `"delivered":"turn"`) || !strings.Contains(string(doc.raw), "from the assistant") {
 		t.Fatalf("writing to another client's session: %s", doc.raw)
 	}
-	if doc = callTool(t, session, "session_interrupt", map[string]any{"session_id": other}); doc.OK || doc.Error.Kind != "denied" {
-		t.Fatalf("interrupting another client's session: %s", doc.raw)
+	if doc = callTool(t, session, "session_interrupt", map[string]any{"session_id": other}); !doc.OK {
+		t.Fatalf("a personal agent interrupting another client's session for the owner: %s", doc.raw)
+	}
+	if doc = callTool(t, session, "session_rollback", map[string]any{"session_id": other, "turn": 0, "yes": true}); doc.OK || doc.Error.Kind != "denied" {
+		t.Fatalf("rolling back another client's session: %s", doc.raw)
 	}
 
 	// Refresh rotates; the old refresh token is honoured once as a retry,

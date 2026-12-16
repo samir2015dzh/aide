@@ -613,7 +613,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
+const rowHeights: Record<string, number> = { agentControl: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -738,6 +738,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
     }
     case "rollback":
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;
+    case "agentControl":
+      return <AgentControlNote action={it.action} name={agentName(clients.find((c) => c.clientId === it.by)?.label || it.byName || it.by)} at={it.at} />;
     case "rescued":
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
@@ -1151,6 +1153,18 @@ function InterruptNote({ failure, clients, grant }: { failure: Failure | undefin
   if (by === "owner") return <div className="tnote">{t("chat.interruptedByYou", { grant })}</div>;
   const label = clients.find((c) => c.clientId === by)?.label;
   return <div className="tnote">{label ? t("chat.interruptedBy", { name: agentName(label), grant }) : t("chat.interrupted", { grant })}</div>;
+}
+
+/** One of your agents stopped or archived this session for you (工单 #284): who, and when, so it never just goes quiet. */
+function AgentControlNote({ action, name, at }: { action: "interrupt" | "archive"; name: string; at: Date | undefined }) {
+  const { t } = useTranslation("session");
+  const now = useNow(60_000);
+  return (
+    <div className="tnote" role="note" data-testid="agent-control" title={at ? at.toLocaleString() : undefined}>
+      {t(action === "archive" ? "chat.agentArchived" : "chat.agentStopped", { name })}
+      {at && <span className="tnote-at"> · {agoText(at, now)}</span>}
+    </div>
+  );
 }
 
 /** A time line before a turn, for the first one and after a pause. */

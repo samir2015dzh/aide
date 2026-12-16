@@ -46,6 +46,7 @@ export function registerAll(): void {
   REENCODE.set("aide.session.v1.WatchSessionsResponse", (b: Uint8Array): Uint8Array => session.WatchSessionsResponse.decode(b).encode());
   REENCODE.set("aide.session.v1.StreamEventsRequest", (b: Uint8Array): Uint8Array => session.StreamEventsRequest.decode(b).encode());
   REENCODE.set("aide.session.v1.SessionEvent", (b: Uint8Array): Uint8Array => session.SessionEvent.decode(b).encode());
+  REENCODE.set("aide.session.v1.AgentControl", (b: Uint8Array): Uint8Array => session.AgentControl.decode(b).encode());
   REENCODE.set("aide.session.v1.BackgroundStopped", (b: Uint8Array): Uint8Array => session.BackgroundStopped.decode(b).encode());
   REENCODE.set("aide.session.v1.RolledBack", (b: Uint8Array): Uint8Array => session.RolledBack.decode(b).encode());
   REENCODE.set("aide.session.v1.StatusChanged", (b: Uint8Array): Uint8Array => session.StatusChanged.decode(b).encode());

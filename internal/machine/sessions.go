@@ -202,6 +202,9 @@ type Sessions struct {
 	mcp func(sessionID string) []provider.MCPServer
 	// requester is a client's name ("" when unknown); nil in tests.
 	requester func(clientID string) string
+	// ownerID is the account this machine is the owner's of: an agent of it
+	// may stop its sessions for the owner (工单 #284); nil: none may.
+	ownerID func() string
 	// gone lets the machine forget what it keeps per session once one is
 	// archived or deleted (work order #40: nothing per session outlives
 	// it); nil in tests.
@@ -564,6 +567,50 @@ func (s *Sessions) canWrite(p *Principal, r *sessionRow) bool {
 		return false
 	}
 	return r.CreatedBy == p.ClientID || p.Grant.GetHerMachineId() != "" && s.canRead(p, r)
+}
+
+// canControl: who may interrupt or archive r. The owner, on any session;
+// whoever may write it; and the owner's personal agents, which act for the
+// owner (工单 #284, 所有者 2026-12-16): on any session of the account they can
+// see, within their grant's projects and agents, whoever started it. An agent
+// of another account never has a grant here; one with a grant of another
+// account is refused all the same. A coding agent on a machine keeps to the
+// sessions it started.
+func (s *Sessions) canControl(p *Principal, r *sessionRow) bool {
+	return p.Kind == PrincipalOwner || s.canWrite(p, r) || s.forOwner(p, r)
+}
+
+// forOwner: p is a personal agent of this machine's owner that may stop r for
+// the owner, though it did not start r (canControl).
+func (s *Sessions) forOwner(p *Principal, r *sessionRow) bool {
+	if p.Kind != PrincipalClient || r.CreatedBy == p.ClientID || !identity.PersonalAgent(p.Grant) {
+		return false
+	}
+	if s.ownerID == nil || p.Grant.GetOwnerId() == "" || p.Grant.GetOwnerId() != s.ownerID() {
+		return false
+	}
+	return s.canRead(p, r) && identity.Allows(p.Grant.ProjectIds, r.ProjectID) && identity.Allows(p.Grant.Agents, r.Agent)
+}
+
+// findToControl is find for an interrupt or an archive (canControl).
+func (s *Sessions) findToControl(p *Principal, id string) (*live, *sessionRow, error) {
+	l, r, err := s.find(p, id, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !s.canControl(p, r) {
+		return nil, nil, cerr(connect.CodePermissionDenied, "only the client that started the session, the owner or the owner's personal agents may stop or archive it")
+	}
+	return l, r, nil
+}
+
+// controlledFor records in r's session that an agent stopped or archived it
+// for the owner (工单 #284): the owner sees who, and when, in its record.
+func (s *Sessions) controlledFor(l *live, p *Principal, r *sessionRow, action string) {
+	if p.Kind != PrincipalClient || r.CreatedBy == p.ClientID {
+		return
+	}
+	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_AgentControl{AgentControl: &sessionv1.AgentControl{Action: action, By: p.ClientID, ByName: p.Name()}}})
 }
 
 func (s *Sessions) find(p *Principal, id string, write bool) (*live, *sessionRow, error) {
@@ -1682,7 +1729,7 @@ func (s *Sessions) nextTurn(ctx context.Context, l *live, m message) error {
 // Interrupt stops the turn in progress (or about to start). The session
 // stays, idle, and the next message goes on in the same conversation.
 func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*sessionv1.Session, error) {
-	l, _, err := s.find(p, id, p.Kind != PrincipalOwner)
+	l, r, err := s.findToControl(p, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1690,6 +1737,7 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived", id)
 	}
 	s.interrupt(l, "interrupted by "+p.ID())
+	s.controlledFor(l, p, r, "interrupt")
 	detail := ""
 	if s.releaseIdle(l) {
 		detail = "idle agent process let go"
@@ -1810,7 +1858,7 @@ func (s *Sessions) InterruptByClient(clientID, reason string) {
 // have (Workspace.Unsaved) is kept instead, and archived with it: the
 // session says so (Session.workspace_kept), and Unarchive goes on in it.
 func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessionv1.Session, error) {
-	l, r, err := s.find(p, id, p.Kind != PrincipalOwner)
+	l, r, err := s.findToControl(p, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1870,6 +1918,7 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 	}
 	s.archiveInAgent(ctx, row, true)
 	if changed {
+		s.controlledFor(l, p, r, "archive")
 		why := "archived by " + p.ID()
 		if kept != "" {
 			why += "; worktree kept: " + kept

@@ -352,6 +352,7 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.agyFolders = n.agyFoldersForAccount
 	n.sessions.burnAck = n.acknowledgeBurnForSession
 	n.sessions.requester = func(id string) string { return n.knownClients()[id].Label }
+	n.sessions.ownerID = n.OwnerID
 	if c, ok := cfg.Providers["claude"].(*claude.Provider); ok && c.Log == nil {
 		c.Log = n.log
 	}

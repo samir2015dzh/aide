@@ -290,6 +290,9 @@ esac
 				prSessions(t, f, ghDir)
 				f.GhDir = ghDir
 			}
+			if name == "agentcontrol284" {
+				agentControlSessions(t, f)
+			}
 			file := filepath.Join(t.TempDir(), "fixture.json")
 			b, _ := json.Marshal(f)
 			os.WriteFile(file, b, 0o644)
@@ -553,6 +556,44 @@ func repoSession(t *testing.T, f desktopFixture) {
 	}
 	f.Sessions["来自 GitHub"] = s.SessionID
 	ownerOpened(t, w, s.SessionID)
+}
+
+// agentControlSessions (工单 #284): two sessions the owner started in the
+// app, one Muse (a personal agent of the owner's that sees every session)
+// stopped in its turn, the other it archived, both for the owner.
+func agentControlSessions(t *testing.T, f desktopFixture) {
+	w := f.owner
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	museEnv := []string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}
+	w.loginAgent(museEnv, "Muse", &localv1.GrantSpec{Agents: []string{"gemini"}, TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL})
+	muse := func(args ...string) {
+		t.Helper()
+		if r := run(t, museEnv, time.Minute, filepath.Join(w.bin, "aide"), args...); r.code != 0 {
+			t.Fatalf("Muse: aide %v: %+v", args, r)
+		}
+	}
+	for _, c := range []struct{ title, prompt, verb string }{{"代停示例", "sleep 120s", "interrupt"}, {"代归档示例", "say 好了", "archive"}} {
+		started, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId,
+			Session: &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "gemini", Title: c.title, Prompt: c.prompt}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := started.Session.SessionId
+		want := "running"
+		if c.verb == "archive" {
+			want = "idle"
+		}
+		eventually(t, time.Minute, c.title+" "+want, func() bool {
+			r := run(t, museEnv, 30*time.Second, filepath.Join(w.bin, "aide"), "session", "get", id, "-o", "json")
+			return firstSession(r.stdout).Status == want
+		})
+		muse("session", c.verb, id)
+		f.Sessions[c.title] = id
+	}
 }
 
 // desktopSessions starts a session in every state the app shows and

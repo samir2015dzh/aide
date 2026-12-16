@@ -920,7 +920,20 @@ message SessionEvent {
     SessionRestarted session_restarted = 27;
     AgentTodoEvent agent_todo = 28;
     BackgroundStopped background_stopped = 29;
+    AgentControl agent_control = 30;
   }
+}
+
+// One of the owner's agents stopped or archived, for the owner, a session it
+// did not start (工单 #284): the owner's personal agents may interrupt and
+// archive any session of the account they can see, as the owner may. Who did
+// it is kept in the session's record; the event's ts says when.
+message AgentControl {
+  // "interrupt" or "archive".
+  string action = 1;
+  // The agent's client id, and the name its grant gave it then.
+  string by = 2;
+  string by_name = 3;
 }
 
 // Work its agent had left running in the background stopped with its agent

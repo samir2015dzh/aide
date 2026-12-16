@@ -1,10 +1,12 @@
 package io.aide.android.ui
 
+import io.aide.android.model.agoText
 import io.aide.android.model.backgroundStoppedLine
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
 import io.aide.android.model.backgroundWaiting
+import io.aide.android.model.instantOrNull
 import io.aide.android.model.wokenTitle
 import io.aide.android.model.receiptRedirected
 import io.aide.android.model.receiptStateTitle
@@ -1243,6 +1245,16 @@ internal fun ItemView(
         }
         is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
         is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
+        is Item.Controlled -> {
+            // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
+            val at = instantOrNull(item.ts)
+            val what = if (item.archived) t("${item.name}, your agent, archived this session for you.", "你的 Agent ${item.name} 代你归档了这个会话。")
+            else t("${item.name}, your agent, stopped this session for you.", "你的 Agent ${item.name} 代你停下了这个会话。")
+            Text(
+                if (at != null) "$what · ${agoText(at, Instant.now())}" else what,
+                pad, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         is Item.Rollback -> Text(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

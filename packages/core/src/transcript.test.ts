@@ -222,3 +222,17 @@ describe("ACP auto-allow trace, rescued sessions, and cache warmups (#210, #211,
     }
   });
 });
+
+describe("an agent's stop for the owner (工单 #284)", () => {
+  test("is in the transcript: who, what and when", () => {
+    const items = transcript([
+      ev(1, { case: "agentControl", value: { action: "interrupt", by: "c_muse", byName: "Muse" } }),
+      ev(2, { case: "agentControl", value: { action: "archive", by: "c_muse", byName: "Muse" } }),
+      ev(3, { case: "agentControl", value: { action: "something else", by: "c_muse", byName: "Muse" } }),
+    ], false);
+    expect(items.map((i) => (i.kind === "agentControl" ? `${i.byName} ${i.action} ${i.at?.getTime()}` : i.kind))).toEqual([
+      `Muse interrupt ${at(1).getTime()}`,
+      `Muse archive ${at(2).getTime()}`,
+    ]);
+  });
+});

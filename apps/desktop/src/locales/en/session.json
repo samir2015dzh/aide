@@ -30,6 +30,8 @@
     "interruptedByYou": "You interrupted this turn. The task remains open, and {{grant}} can send another message to continue.",
     "interrupted": "This turn was interrupted. The task remains open, and {{grant}} can send another message to continue.",
     "interruptedBy": "{{name}} interrupted this turn. The task remains open, and {{grant}} can send another message to continue.",
+    "agentStopped": "{{name}}, your agent, stopped this session for you.",
+    "agentArchived": "{{name}}, your agent, archived this session for you.",
     "turnFailed": "Turn {{turn}}: {{title}}",
     "copy": "Copy",
     "inProgress": "In progress",
