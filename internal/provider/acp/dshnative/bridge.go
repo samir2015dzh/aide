@@ -330,6 +330,20 @@ func (c *Bridge) Attach(ctx context.Context, sessionID, title string) (*Attached
 	return &a, nil
 }
 
+// Archive archives a session in DSH Desktop's sidebar, or brings it back
+// (archived false), through DSH's own workspace registry: DSH writes its own
+// workspace file, as when the owner archives there. Already so is no error.
+// The bridge's refusals: "not-found" (DSH knows no such session), "busy"
+// (the session is at work in DSH Desktop: archiving does not stop it),
+// "unavailable" (no workspaces in that profile). ErrBridgeTooOld from a
+// bridge without "archive".
+func (c *Bridge) Archive(ctx context.Context, sessionID string, archived bool) error {
+	if !c.Hello.Has("archive") {
+		return ErrBridgeTooOld
+	}
+	return c.call(ctx, "archive", map[string]any{"sessionId": sessionID, "archived": archived}, nil)
+}
+
 // Cancel stops the session's current turn; false when no Agent runs it in
 // the Host.
 func (c *Bridge) Cancel(ctx context.Context, sessionID string) (bool, error) {

@@ -530,7 +530,7 @@ type Archiver interface {
 	Archive(ctx context.Context, ref string, archived bool, env []string) error
 }
 
-// ArchiveReader is an Archiver whose apps keep whether each conversation is
+// ArchiveReader is a Provider whose apps keep whether each conversation is
 // archived, which the owner can change there: Aide follows it (工单 #67,
 // archived on one side is archived on the other). Archived answers for the
 // refs its apps know, leaving out those they don't; nil when its apps are

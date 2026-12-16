@@ -38,6 +38,8 @@ type fakeBridge struct {
 	features  []string // as the plugin's hello lists them; nil: an older plugin
 	attached  []map[string]any
 	attachErr map[string]string // session → the code attach answers it with
+	archived  []map[string]any
+	archErr   map[string]string // session → the code archive answers it with
 }
 
 func startFakeBridge(t *testing.T, home string) *fakeBridge {
@@ -128,6 +130,14 @@ func (f *fakeBridge) serve(c net.Conn) {
 			}
 			f.attached = append(f.attached, req.Params)
 			reply(map[string]any{"result": map[string]any{"workspaceId": "w_" + id, "path": "/work", "title": "", "created": true, "added": true}})
+		case "archive":
+			id, _ := req.Params["sessionId"].(string)
+			if code := f.archErr[id]; code != "" {
+				reply(map[string]any{"error": map[string]string{"code": code, "message": code}})
+				break
+			}
+			f.archived = append(f.archived, req.Params)
+			reply(map[string]any{"result": map[string]any{"archived": req.Params["archived"], "changed": true}})
 		case "cancel":
 			id, _ := req.Params["sessionId"].(string)
 			ok := f.live[id]

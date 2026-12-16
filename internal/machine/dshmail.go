@@ -224,6 +224,7 @@ func (n *Machine) serveDSH(ctx context.Context) {
 			if err == nil {
 				n.flushDSHPending()
 				n.attachDSHSessions(ctx, b, &placing)
+				n.archiveDSHSessions(ctx, b, &placing)
 				if b.Hello.Has("outbox") {
 					n.followDSHOutbox(ctx, b, home, &stamp, &placing)
 				}
@@ -259,6 +260,7 @@ func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home
 		n.flushDSHPending()
 		if !first {
 			n.attachDSHSessions(ctx, b, placing)
+			n.archiveDSHSessions(ctx, b, placing)
 			n.releaseBridgeProject()
 		}
 		first = false

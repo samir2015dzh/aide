@@ -142,6 +142,9 @@ type Sessions struct {
 	// agent process (nextTurn, a retry, a fresh restart), before it starts
 	// (工单 #239 S-L03).
 	queued func()
+	// preparing, when set (tests), runs as dispatch has made a queued
+	// session preparing, before prepare starts its agent.
+	preparing func(id string)
 	// storing, when set (tests), runs as an RPC stores the row it changed
 	// of a session it found live (工单 #239 S-L06).
 	storing func()
@@ -2321,8 +2324,18 @@ func rollbackNotice(turn, last uint32) string {
 
 // archiveInAgent archives (or unarchives) the session's conversation in the
 // agent's own apps, where it has one (Codex), so their lists keep to the
-// sessions in use. A failure only leaves those lists as they were.
+// sessions in use. A failure only leaves those lists as they were. A DSH
+// session is archived in DSH Desktop's sidebar by the Aide plugin there,
+// when it next answers (archiveDSHSessions): it is noted for it.
 func (s *Sessions) archiveInAgent(ctx context.Context, r *sessionRow, archived bool) {
+	if r.Agent == dshAgent {
+		if r.ProviderRef != "" {
+			if err := s.st.Set(dshArchiveKey(r.ProviderRef), dshArchiveValue(archived)); err != nil {
+				s.log.Warn("archiving in DSH Desktop's sidebar", "session", r.ID, "archived", archived, "err", err)
+			}
+		}
+		return
+	}
 	a, ok := s.provider(r.Agent).(provider.Archiver)
 	if !ok || r.ProviderRef == "" {
 		return
@@ -2900,8 +2913,19 @@ func (s *Sessions) dispatch() {
 			l.heldMemory = false
 			s.log.Info("memory is back: the session starts", "session", l.id, "waited", time.Since(l.queuedAt).Round(time.Second))
 		}
+		// Preparing under the same lock as the check: an interrupt in
+		// between would find it queued, drop what it was to run and end
+		// the turn, and this start would go on over it, an empty turn
+		// (TestSL03InterruptAsATurnIsRequeuedStopsIt's flake). Now the
+		// interrupt finds it preparing, and prepare stops it.
+		changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_PREPARING)
 		l.mu.Unlock()
-		s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, "")
+		if s.preparing != nil {
+			s.preparing(l.id)
+		}
+		if changed {
+			s.statusChanged(l, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, "")
+		}
 		running++
 		s.prepWG.Add(1)
 		go func(l *live) {
@@ -2966,6 +2990,9 @@ func (s *Sessions) prepare(l *live) {
 		return
 	}
 	l.prepCancel, l.prepStarted = cancel, time.Now()
+	// An interrupt since dispatch made it preparing found nothing to
+	// cancel yet; one from now on cancels ctx.
+	stoppedEarly := l.stop != nil
 	id, projectID, prompt, resume, restarting := l.row.ID, l.row.ProjectID, l.pending, l.resume, l.restarting
 	worktree := l.row.Worktree
 	needWorktree := l.row.Worktree == "" || !s.ws.Exists(id)
@@ -3014,6 +3041,10 @@ func (s *Sessions) prepare(l *live) {
 		}
 		s.log.Warn("session failed to start", "session", id, "err", err)
 		failed(provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
+	}
+	if stoppedEarly { // nothing is started for it
+		failed(nil)
+		return
 	}
 	proj, err := s.sessionProject(projectID, worktree)
 	if err != nil || proj == nil {

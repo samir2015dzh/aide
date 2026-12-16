@@ -30,12 +30,13 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
   text, model?: {provider, model, effort?}, permission?}`, `options
   {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
   {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session Aide
-  started, in DSH Desktop's sidebar, §7.2).
+  started, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
+  (plugin 0.5.0: archived in Aide, archived there, §7.3).
 - **Agents both ways** (plugin 0.3.0, features `from` and `outbox`;
   docs/agent-messages.md §15.3): `prompt` may carry `from: {address,
   name}` and `messageId`, which the plugin puts before the text for the
@@ -329,6 +330,33 @@ another instance of the app is using it. Continued in DSH Desktop, it is
 held there in turn, and DSH refuses Aide's next turn in it the same way
 until DSH Desktop lets it go.
 
+### 7.3 Archived in Aide, archived in DSH Desktop (工单 #67; plugin 0.5.0)
+
+Archived on one side is archived on the other. DSH Desktop to Aide is a
+read: aided looks at `global.archivedSessionIds` in DSH's
+`storages/workspace.json` every 30 s (SyncArchives). Aide to DSH Desktop
+used to be a write of that file by aided, which DSH Desktop does not
+expect: its workspace registry keeps the state in memory and writes it
+whole on its next change, so while DSH Desktop ran, aided's write was
+lost, or lost one of the owner's own (a pin, an archive) made meanwhile.
+
+So aided writes nothing of DSH's for it now. Archiving or unarchiving a DSH
+session in Aide notes it (`dsh-archive/<ref>`: `1` or `0`, the latest
+winning), and once the plugin answers, then between two outbox waits,
+aided asks the plugin (`archive {sessionId, archived}`, feature
+`archive`) for each note. The plugin asks DSH's own registry
+(`workspaceRegistry.archiveSession`, `unarchiveSession`, both in
+0.2.2-rc.1 and 0.3.0-rc.2), which writes its file as when the owner
+archives in DSH Desktop. Without `stopActivity`: a session at work in DSH
+Desktop is refused (`WorkspaceActiveSessionError`, "busy") and asked again
+a minute later, never stopped. One DSH does not know
+(`WorkspaceUnknownSessionError`, "not-found": it ended before its first
+message) has nothing to archive: its note goes. Done, the note goes too,
+unless the owner changed it again meanwhile. A note made while DSH Desktop
+is closed, or its plugin predates 0.5.0, waits for it (aided says once
+that the plugin is too old; the Connect page already reminds the owner to
+update it).
+
 ## 8. Not known yet (to check on the owner's computer)
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
@@ -341,3 +369,6 @@ until DSH Desktop lets it go.
 - That on DSH 0.3.0 DSH Desktop installs plugin 0.4.0, and a DSH task Aide
   starts shows in its sidebar within about 20 s, in its folder's workspace,
   and opens there (§7.2).
+- That with plugin 0.5.0 a DSH task archived in Aide is archived in DSH
+  Desktop's sidebar within about 20 s while DSH Desktop is open, and stays
+  so after DSH Desktop restarts (§7.3).

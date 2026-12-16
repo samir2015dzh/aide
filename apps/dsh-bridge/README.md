@@ -29,6 +29,12 @@ DSH's back.
   when there is none, through DSH's own workspace registry, and the plugin
   tells open windows of it as DSH does of a new session
   (`api-session/added`).
+- **Archived in Aide, archived in DSH Desktop** (0.5.0): aided asks the
+  plugin (`archive`) to archive or unarchive a session Aide runs as the
+  owner did in Aide; the plugin asks DSH's own workspace registry
+  (`archiveSession`, `unarchiveSession`), which writes DSH's file itself.
+  A session at work in DSH Desktop is not stopped: the plugin says it is
+  busy, and aided asks again later.
 - **DSH 0.3.0** (0.4.0): `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`; checked
   against 0.3.0-rc.2 in Aide's `docs/dsh-takeover.md` §7.
 - **What it does not do**: read or write DSH's files (sessions, workspaces:

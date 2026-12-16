@@ -2,14 +2,16 @@
 // itself exposes in-process (the same ones Agents Anywhere's bridge calls):
 // the session controller's prompt, in queue mode, and the live Agent's
 // cancel; and the workspace registry's attachSession, which puts a session
-// Aide started in DSH Desktop's sidebar (工单 #279). Nothing here reads or
+// Aide started in DSH Desktop's sidebar (工单 #279), and its archiveSession
+// and unarchiveSession, which archive one as Aide does. Nothing here reads or
 // writes DSH's files, and nothing takes a session's write lock behind DSH's
 // back: a prompt goes to the Host that owns the session, as one typed in its
 // own window would.
 //
 // Checked against DSH 0.2.2-rc.5 and 0.3.0-rc.2 (工单 #279): every service
 // below has the same shape in both, but sessionProjections.snapshot, which
-// 0.3.0 keeps as a deprecated name of getProjections.
+// 0.3.0 keeps as a deprecated name of getProjections. The archive set and
+// its errors (by name) are the same in 0.2.2-rc.1 and 0.3.0-rc.2.
 
 /** The parts of a Cordis context the bridge uses. */
 export interface DshContext {
@@ -103,6 +105,13 @@ interface SessionPersistence {
 interface WorkspaceRegistry {
   resolveByPath(path: string): Promise<Workspace | undefined>;
   create(path: string, title?: string): Promise<Workspace>;
+  // The registry-global archive set DSH Desktop's sidebar hides. archiveSession
+  // refuses an unknown session (WorkspaceUnknownSessionError) and, without
+  // stopActivity, an active one (WorkspaceActiveSessionError); an id already
+  // archived, or not archived for unarchiveSession, resolves without writing.
+  archiveSession?(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>;
+  unarchiveSession?(sessionId: string): Promise<void>;
+  readonly archivedSessionIds?: readonly string[];
 }
 
 interface Workspace {
@@ -150,6 +159,12 @@ export interface Host {
    * groups its history.
    */
   attach(sessionId: string, title?: string): Promise<Attached>;
+  /**
+   * Archives a session in DSH Desktop's sidebar, or brings it back (archived
+   * false), through DSH's own workspace registry, so DSH writes its own
+   * workspace file. changed: false when it already was so.
+   */
+  archive(sessionId: string, archived: boolean): Promise<{ archived: boolean; changed: boolean }>;
 }
 
 /** The Host as DSH's own services give it. */
@@ -227,6 +242,25 @@ export class DshHost implements Host {
     }
     if (added) await this.publish(sessionId);
     return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added };
+  }
+
+  async archive(sessionId: string, archived: boolean) {
+    const registry = this.get<WorkspaceRegistry>("workspaceRegistry");
+    if (typeof registry?.archiveSession !== "function" || typeof registry.unarchiveSession !== "function") {
+      throw new BridgeError("unavailable", "this DSH keeps no archive a plugin can set (not DSH Desktop's profile?)");
+    }
+    const was = registry.archivedSessionIds?.includes(sessionId);
+    try {
+      // No stopActivity: a session at work in DSH stays as it is, and Aide asks again later.
+      if (archived) await registry.archiveSession(sessionId);
+      else await registry.unarchiveSession(sessionId);
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      if (name === "WorkspaceUnknownSessionError") throw new BridgeError("not-found", dshMessage(e));
+      if (name === "WorkspaceActiveSessionError") throw new BridgeError("busy", dshMessage(e));
+      throw new BridgeError("failed", `DSH did not ${archived ? "archive" : "unarchive"} the session: ${dshMessage(e)}`);
+    }
+    return { archived, changed: was === undefined ? true : was !== archived };
   }
 
   // An open DSH Desktop window lists a session another process wrote only

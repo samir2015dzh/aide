@@ -41,6 +41,12 @@ class FakeHost implements Host {
     this.attached.push({ sessionId, ...(title ? { title } : {}) });
     return { workspaceId: "w1", path: "/work", title: title ?? "work", created: true, added: true };
   }
+  archives: { sessionId: string; archived: boolean }[] = [];
+  async archive(sessionId: string, archived: boolean) {
+    if (this.fail) throw this.fail;
+    this.archives.push({ sessionId, archived });
+    return { archived, changed: true };
+  }
 }
 
 /** A client speaking the bridge's protocol, one request at a time. */
@@ -211,7 +217,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });
@@ -544,6 +550,75 @@ test("attach over the wire: the title is one short line; DSH's refusal comes bac
     assert.equal(((await c.call("attach", { sessionId: "../x" })).error as { code: string }).code, "bad-request");
     host.fail = new BridgeError("gone", "the folder is gone");
     assert.deepEqual((await c.call("attach", { sessionId: "s3" })).error, { code: "gone", message: "the folder is gone" });
+  } finally {
+    c.close();
+    await server.close();
+  }
+});
+
+// DSH's archive set as @deepseek-ai/dsh-workspace keeps it: an unknown
+// session and an active one are refused with DSH's own errors, by name.
+function fakeArchive(known: Set<string>, active: Set<string>) {
+  const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+  const writes: string[][] = [];
+  const reg = {
+    archivedSessionIds: [] as string[],
+    writes,
+    async archiveSession(id: string, options?: { stopActivity?: boolean }) {
+      if (options?.stopActivity) throw new Error("Aide never stops a session's work to archive it");
+      if (reg.archivedSessionIds.includes(id)) return;
+      if (!known.has(id)) throw named("WorkspaceUnknownSessionError", `cannot archive session '${id}': no such session`);
+      if (active.has(id)) throw named("WorkspaceActiveSessionError", `cannot archive session '${id}': the session is active (turn)`);
+      reg.archivedSessionIds = [...reg.archivedSessionIds, id];
+      writes.push(reg.archivedSessionIds);
+    },
+    async unarchiveSession(id: string) {
+      if (!reg.archivedSessionIds.includes(id)) return;
+      reg.archivedSessionIds = reg.archivedSessionIds.filter((x) => x !== id);
+      writes.push(reg.archivedSessionIds);
+    },
+  };
+  return reg;
+}
+
+test("DshHost.archive: DSH's own registry archives and unarchives; an unknown or active session is refused with a code", async () => {
+  const reg = fakeArchive(new Set(["s1", "s2", "s_busy"]), new Set(["s_busy"]));
+  const host = new DshHost({ get: (n) => (n === "workspaceRegistry" ? reg : undefined) });
+
+  assert.deepEqual(await host.archive("s1", true), { archived: true, changed: true });
+  assert.deepEqual(await host.archive("s1", true), { archived: true, changed: false });
+  assert.deepEqual(await host.archive("s2", true), { archived: true, changed: true });
+  assert.deepEqual(await host.archive("s1", false), { archived: false, changed: true });
+  assert.deepEqual(await host.archive("s1", false), { archived: false, changed: false });
+  assert.deepEqual(reg.archivedSessionIds, ["s2"]);
+  assert.equal(reg.writes.length, 3, "DSH writes only what changed");
+
+  await assert.rejects(host.archive("s_gone", true), (e: BridgeError) => e.code === "not-found");
+  await assert.rejects(host.archive("s_busy", true), (e: BridgeError) => e.code === "busy");
+  assert.deepEqual(reg.archivedSessionIds, ["s2"]);
+
+  // Anything else DSH throws is a failure, with DSH's words.
+  const broken = { ...reg, archiveSession: async () => Promise.reject(new Error("disk full")) };
+  await assert.rejects(new DshHost({ get: () => broken }).archive("s1", true), (e: BridgeError) => e.code === "failed" && e.message.includes("disk full"));
+  // A profile without workspaces, or an older registry without an archive, says so.
+  await assert.rejects(new DshHost({ get: () => undefined }).archive("s1", true), (e: BridgeError) => e.code === "unavailable");
+  await assert.rejects(new DshHost({ get: () => fakeRegistry(new Map()) }).archive("s1", true), (e: BridgeError) => e.code === "unavailable");
+});
+
+test("archive over the wire: archived must be a boolean; DSH's refusal comes back with its code", async () => {
+  const host = new FakeHost();
+  const { server, r } = await started(host);
+  const c = await client(r);
+  try {
+    assert.deepEqual((await c.call("archive", { sessionId: "s1", archived: true })).result, { archived: true, changed: true });
+    await c.call("archive", { sessionId: "s1", archived: false });
+    assert.deepEqual(host.archives, [{ sessionId: "s1", archived: true }, { sessionId: "s1", archived: false }]);
+    assert.equal(((await c.call("archive", { sessionId: "s1", archived: "yes" })).error as { code: string }).code, "bad-request");
+    assert.equal(((await c.call("archive", { sessionId: "s1" })).error as { code: string }).code, "bad-request");
+    assert.equal(((await c.call("archive", { sessionId: "../x", archived: true })).error as { code: string }).code, "bad-request");
+    assert.equal(host.archives.length, 2);
+    host.fail = new BridgeError("busy", "the session is active");
+    assert.deepEqual((await c.call("archive", { sessionId: "s2", archived: true })).error, { code: "busy", message: "the session is active" });
   } finally {
     c.close();
     await server.close();
