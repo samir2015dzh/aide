@@ -1,5 +1,14 @@
 {
-  "0.2.34": {
+  "0.2.35": {
+      "improvements": [
+          "On desktop, the 'Downloading' indicator in the sidebar is now a ring with the download arrow inside it.",
+          "On Android, the session page now follows the desktop layout: messages from other agents are shown as cards, and runs of consecutive tool calls collapse into a single small chip.",
+          "On Android, prompts such as workspace requests and questions now look the same as on desktop, and per-turn actions like Copy and Edit in place have moved into a long-press menu, keeping the conversation uncluttered."
+      ],
+      "fixes": [
+          "The context size shown on the session page now uses the value reported by the agent itself. Custom models outside Aide's built-in catalog no longer fall back to a family default, so a model with a 1M context window is no longer shown as 128K."
+      ]
+  },    "0.2.34": {
       "improvements": [
           "Project cards no longer show the raw .antigravityignore file name: on Android each project is one clean row (name and path), and the ignore rules live in the project panel as a readable 'Set / Not set' status you can tap through to edit; on desktop the file-name tag is gone from project rows, with the ignore list still in the More menu.",
           "Android machine cards are tidier: every coding agent is a single row - avatar, name and version, with 'New version X' on the same line when one exists - and its connection details (version, parts, updates, sign-in, the DSH plugin) moved into a new Connection section on its settings page. On Windows, clicking the notification-area icon now opens the main window directly.",
