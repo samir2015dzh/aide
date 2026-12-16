@@ -28,7 +28,10 @@ export function UpdateReminder() {
   if (u.state === "downloading") {
     return (
       <button className="update-reminder downloading" onClick={() => window.aide?.openUpdates()}>
-        <span className="mini-spin" aria-hidden="true" />
+        <span className="upd-dl" aria-hidden="true">
+          <svg className="upd-dl-ring" viewBox="0 0 28 28"><circle className="upd-dl-track" cx="14" cy="14" r="12" /><circle className="upd-dl-arc" cx="14" cy="14" r="12" /></svg>
+          <Icon name="arrowD" />
+        </span>
         <span><b>{t("downloading", { version: u.version })}</b><small>{t("background")}</small></span>
       </button>
     );

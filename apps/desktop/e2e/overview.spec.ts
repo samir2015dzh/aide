@@ -377,3 +377,28 @@ test("collapsed sidebar machine group keeps its waiting badge and narrow BotPage
     await app.close();
   }
 });
+
+test("an update downloading in the background: the sidebar's reminder turns a round ring around its arrow, light and dark (所有者 2026-12-16)", async () => {
+  const { app, page } = await launch();
+  try {
+    await expect(await sessionList(page)).toBeVisible();
+    // What the updater sends while it downloads, sent here as it would be: this machine's build has no feed to download from.
+    await app.evaluate(({ BrowserWindow }) => {
+      const info = { version: "0.2.32", autoDownload: true, checkedAt: Date.now(), attemptedAt: Date.now(), snoozedVersion: "", snoozedUntil: 0, notes: [], update: { state: "downloading", version: "0.2.33" } };
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update", info);
+    });
+    const reminder = page.getByRole("button", { name: /正在下载 0\.2\.33/ });
+    await expect(reminder).toBeVisible();
+    await expect(reminder).toContainText("可以关闭此窗口，下载会在后台继续。");
+    const ring = (await reminder.locator(".upd-dl").boundingBox())!;
+    expect(ring.width).toBeGreaterThanOrEqual(24);
+    expect(Math.abs(ring.width - ring.height)).toBeLessThan(1);
+    const text = (await reminder.locator("b").boundingBox())!;
+    expect(ring.x + ring.width).toBeLessThanOrEqual(text.x); // beside the words, not under them
+    await snap(page, "update-downloading");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await snap(page, "update-downloading-dark");
+  } finally {
+    await app.close();
+  }
+});
