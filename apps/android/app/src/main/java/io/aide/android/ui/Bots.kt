@@ -111,7 +111,7 @@ fun BotsTab(model: AppModel, openRoom: (io.aide.android.api.Room) -> Unit = {}, 
     LaunchedEffect(Unit) { model.loadPersonas() }
     // A personal agent whose doorbell doesn't get through says so on its row (工单 #229): never broken in silence.
     val doorbells by model.doorbells.collectAsState()
-    val r = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    val r = rememberRoster(world, personas)
     val list = rememberLazyListState()
     var removing by remember { mutableStateOf<Bot?>(null) }
     Column(Modifier.fillMaxSize()) {
@@ -235,8 +235,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
-    val now = Instant.now()
-    val b = roster(world.machines, world.clients, world.sessions.values, now, personas.orEmpty()).all.firstOrNull { it.key == key }
+    val b = rememberRoster(world, personas).all.firstOrNull { it.key == key }
     val m = b?.let { x -> world.machines.firstOrNull { it.machineId == x.machineId } }
     Scaffold(
         snackbarHost = { PageFeedback(model) },
@@ -1013,4 +1012,22 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> U
         enabled = chat.room != null && !cant,
         why = if (cant) ComposerWhy(b.state.line, warn = true) else if (chat.lightChat) ComposerWhy(t("Light chat: quick reply with minimal context", "轻聊模式：快速交流，不拖带长上下文")) else null,
     )
+}
+
+/**
+ * The roster, worked out again only when the world or the contacts change, or the minute turns: its "ago" words and its
+ * stale checks count minutes, so a recomposition for anything else (a key pressed, a scroll) reuses it.
+ */
+@Composable
+internal fun rememberRoster(world: io.aide.android.model.World, personas: List<Persona>?): io.aide.android.model.Roster {
+    var minute by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() / 60_000) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000 - System.currentTimeMillis() % 60_000)
+            minute = System.currentTimeMillis() / 60_000
+        }
+    }
+    return remember(world.machines, world.clients, world.sessions, personas, minute) {
+        roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty())
+    }
 }

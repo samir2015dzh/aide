@@ -85,6 +85,26 @@ class GrokFrame(val side: Float, val ops: List<GrokOp>)
 
 private fun pathOf(d: String): Path = PathParser().parsePathString(d).toPath()
 
+// The shapes a face draws repeat from frame to frame (the same eyes, the same mouth): each, once parsed (its holes cut,
+// its fill rule set), is kept and drawn again rather than parsed again each frame for each face (工单 #288). Paths are
+// never changed once kept.
+private val shapes = object : LinkedHashMap<String, Path>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>?) = size > 512
+}
+
+private fun shapeOf(d: String, holes: String, evenOdd: Boolean): Path {
+    val key = "$evenOdd|$d|$holes"
+    synchronized(shapes) { shapes[key]?.let { return it } }
+    var p = pathOf(d)
+    if (evenOdd) p.fillType = PathFillType.EvenOdd
+    // Its mask's holes (the eyes), cut out of it.
+    if (holes.isNotEmpty()) p = Path().apply { op(p, pathOf(holes), PathOperation.Difference) }
+    synchronized(shapes) { shapes[key] = p }
+    return p
+}
+
+private fun lineOf(d: String): Path = shapeOf(d, "", false)
+
 /** A frame as host.js flattens it. */
 fun grokFrame(j: JsonObject): GrokFrame {
     val ops = j["ops"]!!.jsonArray.map { e ->
@@ -98,14 +118,11 @@ fun grokFrame(j: JsonObject): GrokFrame {
         val d = o["d"]?.jsonPrimitive?.contentOrNull.orEmpty()
         when (o["k"]!!.jsonPrimitive.content) {
             "p" -> {
-                var p = pathOf(d)
-                if (o["e"]?.jsonPrimitive?.booleanOrNull == true) p.fillType = PathFillType.EvenOdd
-                // Its mask's holes (the eyes), cut out of it.
-                o["h"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { h -> p = Path().apply { op(p, pathOf(h), PathOperation.Difference) } }
+                val p = shapeOf(d, o["h"]?.jsonPrimitive?.contentOrNull.orEmpty(), o["e"]?.jsonPrimitive?.booleanOrNull == true)
                 val grey = o["f"]?.jsonPrimitive?.contentOrNull?.removePrefix("#")?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
                 GrokOp.Fill(p, grey, m, alpha)
             }
-            "s" -> GrokOp.Line(pathOf(d), o["w"]!!.jsonPrimitive.float, m, alpha)
+            "s" -> GrokOp.Line(lineOf(d), o["w"]!!.jsonPrimitive.float, m, alpha)
             else -> GrokOp.Dot(
                 o["x"]!!.jsonPrimitive.float, o["y"]!!.jsonPrimitive.float, o["r"]!!.jsonPrimitive.float,
                 o["w"]?.jsonPrimitive?.floatOrNull, o["a"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.floatOrNull, m, alpha,
@@ -158,6 +175,8 @@ interface GrokSource {
     fun poke(id: String, kind: String)
     /** Each face that moved, by dt seconds: its frame. */
     suspend fun tick(dt: Double): Map<String, JsonObject>
+    /** No face left for a while: what it holds (the engine's page) let go. */
+    fun close() {}
 }
 
 /** The engine as a page's script: its module's exports as the global G (assets/grok/host.js reads them so). */
@@ -227,6 +246,17 @@ private class PageSource(private val appContext: Context) : GrokSource {
     override fun gaze(id: String, x: Float?, y: Float?) = run("aide.gaze(${q(id)},${x ?: "null"},${y ?: "null"})")
     override fun poke(id: String, kind: String) = run("aide.poke(${q(id)},${q(kind)})")
 
+    override fun close() {
+        pendingTick?.let { cont ->
+            pendingTick = null
+            if (cont.isActive) cont.resume(emptyMap())
+        }
+        loaded = false
+        queue.clear()
+        activeOpts.clear()
+        runCatching { page.destroy() }
+    }
+
     override suspend fun tick(dt: Double): Map<String, JsonObject> {
         if (!loaded || !ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return emptyMap()
         return suspendCancellableCoroutine { c ->
@@ -248,7 +278,10 @@ object GrokEngine {
     var source: GrokSource? = null
     private val frames = mutableMapOf<String, MutableState<GrokFrame?>>()
     private val fast = mutableSetOf<String>()
+    // Faces of a row's size or less (a list's, a room's member) move at a lower rate when no larger one is on screen.
+    private val small = mutableSetOf<String>()
     private var loop: Job? = null
+    private var release: Job? = null
     private var next = 0
     private val foreground = kotlinx.coroutines.flow.MutableStateFlow(true)
     private var lifecycleWatched = false
@@ -270,10 +303,13 @@ object GrokEngine {
 
     fun set(context: Context, id: String, o: GrokOpts) {
         watchLifecycle()
+        release?.cancel()
+        release = null
         val s = source ?: PageSource(context.applicationContext).also { source = it }
         val state = frames.getOrPut(id) { mutableStateOf(null) }
         s.set(id, o)?.let { state.value = grokFrame(it) }
         if (o.size >= 48) fast += id else fast -= id
+        if (o.size <= 32) small += id else small -= id
         if (loop?.isActive != true) loop = MainScope().launch { run() }
     }
 
@@ -281,6 +317,7 @@ object GrokEngine {
         source?.drop(id)
         frames.remove(id)
         fast -= id
+        small -= id
     }
 
     fun hold(id: String, held: Boolean) = source?.hold(id, held)
@@ -302,10 +339,25 @@ object GrokEngine {
                 val parsed = withContext(Dispatchers.Default) { out.mapValues { runCatching { grokFrame(it.value) }.getOrNull() } }
                 parsed.forEach { (id, f) -> if (f != null) frames[id]?.value = f }
             }
-            val frameMs = if (fast.isEmpty()) 33L else 16L
+            val frameMs = when {
+                fast.isNotEmpty() -> 16L
+                small.size == frames.size -> 50L
+                else -> 33L
+            }
             delay((frameMs - (System.nanoTime() - start) / 1_000_000).coerceAtLeast(4))
         }
+        // No face for half a minute: the engine's page is let go (made again with the next face). A test's frames stay.
+        release = MainScope().launch {
+            delay(IDLE_MS)
+            val s = source
+            if (frames.isEmpty() && s is PageSource) {
+                s.close()
+                source = null
+            }
+        }
     }
+
+    private const val IDLE_MS = 30_000L
 }
 
 /** The sessions the faces read their bots' states from (Root provides the world's). */

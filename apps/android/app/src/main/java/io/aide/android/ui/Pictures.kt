@@ -59,6 +59,8 @@ import io.aide.android.model.ReplyPicture
 import io.aide.android.model.SentPictures
 import io.aide.android.model.sizeText
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 // A session's pictures on the phone (工单 #156, #158): the thumbnails of what a message attached, from the machine
 // when sent from elsewhere; the pictures a reply shows, under it, each once; full screen over a blurred page on a tap.
@@ -68,8 +70,8 @@ class PictureSource(val sessionId: String, val read: suspend (String, String, St
 
 val LocalPictureSource = compositionLocalOf<PictureSource?> { null }
 
-/** A picture to draw: null while it comes; gone: the machine can't give it back. */
-private class Fetched(val pic: ImageBitmap?, val gone: Boolean)
+/** A picture to draw: null while it comes; gone: the machine can't give it back. small: what a row draws of it. */
+private class Fetched(val pic: ImageBitmap?, val gone: Boolean, val small: ImageBitmap? = pic)
 
 @Composable
 private fun picture(sha: String, path: String): Fetched {
@@ -78,14 +80,11 @@ private fun picture(sha: String, path: String): Fetched {
     var got by remember(key) { mutableStateOf(SentPictures.of(key)?.let { Fetched(it, false) } ?: Fetched(null, src == null)) }
     LaunchedEffect(key, src) {
         if (src == null) return@LaunchedEffect
-        val full = SentPictures.ofFull(key)
+        val full = SentPictures.ofFull(key) ?: SentPictures.fetch(src.sessionId, sha, path, src.read)
         if (full != null) {
-            got = Fetched(full, false)
-            return@LaunchedEffect
-        }
-        val fetched = SentPictures.fetch(src.sessionId, sha, path, src.read)
-        if (fetched != null) {
-            got = Fetched(fetched, false)
+            // Rows draw a copy no larger than they need (工单 #288); full screen draws the picture itself.
+            val small = withContext(Dispatchers.Default) { SentPictures.smallOf(key, full) }
+            got = Fetched(full, false, small)
         } else if (got.pic == null) {
             got = Fetched(null, true)
         }
@@ -99,7 +98,7 @@ internal fun SentPicture(sha: String, name: String, size: Long): Boolean {
     val got = picture(sha, "")
     val pic = got.pic ?: return false
     var open by remember { mutableStateOf(false) }
-    Image(pic, name, Modifier.size(96.dp).clickable { open = true }, contentScale = ContentScale.Crop)
+    Image(got.small ?: pic, name, Modifier.size(96.dp).clickable { open = true }, contentScale = ContentScale.Crop)
     if (open) Lightbox(pic, name, size, path = "") { open = false }
     return true
 }
@@ -126,7 +125,7 @@ private fun ReplyPictureView(p: ReplyPicture) {
         val pic = got.pic
         when {
             pic != null -> Image(
-                pic, p.alt.ifEmpty { name },
+                got.small ?: pic, p.alt.ifEmpty { name },
                 Modifier.heightIn(max = 220.dp).clip(shape).background(aide.fill2).clickable { open = true },
                 contentScale = ContentScale.Fit,
             )

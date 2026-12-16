@@ -46,7 +46,7 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openS
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
-    val b = roster(world.machines, world.clients, world.sessions.values, Instant.now(), personas.orEmpty()).all.firstOrNull { it.key == key }
+    val b = rememberRoster(world, personas).all.firstOrNull { it.key == key }
     val m = b?.let { x -> world.machines.firstOrNull { it.machineId == x.machineId } }
     var removing by remember { mutableStateOf(false) }
     Scaffold(

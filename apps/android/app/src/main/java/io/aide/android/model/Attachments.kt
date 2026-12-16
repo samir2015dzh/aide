@@ -3,6 +3,7 @@ package io.aide.android.model
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.aide.android.api.ReadAttachmentResponse
 import io.aide.android.api.Session
@@ -167,12 +168,23 @@ fun sessionsByProject(open: Session, sessions: Collection<Session>): List<Projec
 object SentPictures {
     private const val MOST = 60
     private const val MAX_SIDE = 1600
+    /** The side of what a conversation draws in its rows (a 96dp thumbnail, a reply's picture at most 260dp wide). */
+    private const val SMALL_SIDE = 640
+    // Pictures are kept by the memory they take, not only by how many (工单 #288): a few large ones never push the app
+    // out of memory on a small phone. The full ones get an eighth of what the app may use, at most 64MB; the small ones
+    // a third of that.
+    private val budget: Long = (Runtime.getRuntime().maxMemory() / 8).coerceIn(8L shl 20, 64L shl 20)
     private val kept = LinkedHashMap<String, ImageBitmap>()
+    private val small = LinkedHashMap<String, ImageBitmap>()
     private val thumbs = LinkedHashMap<String, ImageBitmap>()
     private val sizes = HashMap<String, Long>()
+    private var keptBytes = 0L
+    private var smallBytes = 0L
     /** At most this many are asked for at once, so that large ones never hold up a session's events on a slow link. */
     private val asking = Semaphore(3)
     @Volatile private var generation = 0
+
+    private fun bytesOf(pic: ImageBitmap): Long = runCatching { pic.asAndroidBitmap().allocationByteCount.toLong() }.getOrDefault(pic.width.toLong() * pic.height * 4)
 
     fun sha256(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -190,13 +202,34 @@ object SentPictures {
     }
 
     @Synchronized private fun keepFull(key: String, pic: ImageBitmap, size: Long) {
-        kept.remove(key)
+        kept.remove(key)?.let { keptBytes -= bytesOf(it) }
         kept[key] = pic
+        keptBytes += bytesOf(pic)
         sizes[key] = size
-        while (kept.size > MOST) kept.keys.first().let { old ->
-            kept.remove(old)
+        while (kept.size > 1 && (kept.size > MOST || keptBytes > budget)) kept.keys.first().let { old ->
+            kept.remove(old)?.let { keptBytes -= bytesOf(it) }
             if (old !in thumbs) sizes.remove(old)
         }
+    }
+
+    /**
+     * What a conversation's row draws of [full]: at most [SMALL_SIDE] pixels a side, made once (off the main thread,
+     * by the caller) and kept by its memory; the full picture is drawn only full screen.
+     */
+    fun smallOf(key: String, full: ImageBitmap): ImageBitmap {
+        synchronized(this) { small[key]?.let { small.remove(key); small[key] = it; return it } }
+        val side = maxOf(full.width, full.height)
+        val pic = if (side <= SMALL_SIDE) full else runCatching {
+            val f = SMALL_SIDE.toFloat() / side
+            android.graphics.Bitmap.createScaledBitmap(full.asAndroidBitmap(), (full.width * f).toInt().coerceAtLeast(1), (full.height * f).toInt().coerceAtLeast(1), true).asImageBitmap()
+        }.getOrDefault(full)
+        synchronized(this) {
+            small.remove(key)?.let { smallBytes -= bytesOf(it) }
+            small[key] = pic
+            smallBytes += bytesOf(pic)
+            while (small.size > 1 && smallBytes > budget / 3) small.keys.first().let { old -> small.remove(old)?.let { smallBytes -= bytesOf(it) } }
+        }
+        return pic
     }
 
     @Synchronized fun of(sha: String): ImageBitmap? = kept[sha] ?: thumbs[sha]
@@ -207,6 +240,9 @@ object SentPictures {
     @Synchronized fun clear() {
         generation++
         kept.clear()
+        small.clear()
+        keptBytes = 0
+        smallBytes = 0
         thumbs.clear()
         sizes.clear()
     }
@@ -243,6 +279,14 @@ object SentPictures {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        // Sampling halves only: what is still past MAX_SIDE (up to twice it) is scaled the rest of the way.
+        val side = maxOf(bmp.width, bmp.height)
+        if (side <= MAX_SIDE) bmp.asImageBitmap()
+        else {
+            val f = MAX_SIDE.toFloat() / side
+            android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt().coerceAtLeast(1), (bmp.height * f).toInt().coerceAtLeast(1), true)
+                .also { if (it !== bmp) bmp.recycle() }.asImageBitmap()
+        }
     }.getOrNull()
 }

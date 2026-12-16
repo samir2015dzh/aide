@@ -47,7 +47,7 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
     val now = Instant.now()
-    val r = roster(world.machines, world.clients, world.sessions.values, now, personas.orEmpty())
+    val r = rememberRoster(world, personas)
     val counts = botCounts(r.all)
     val list = rememberLazyListState()
     var pickedMachine by rememberSaveable { mutableStateOf<String?>(null) }

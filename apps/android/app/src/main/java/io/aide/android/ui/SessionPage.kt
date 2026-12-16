@@ -213,6 +213,8 @@ fun SessionPage(
         onDispose { job.cancel() }
     }
     val items by feed.items.collectAsState()
+    // What is worked out from the stored items is redone when they change, not for each piece of a draft (工单 #288).
+    val stored by feed.stored.collectAsState()
     val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
@@ -268,10 +270,10 @@ fun SessionPage(
     }
     val checklist = remember(items) { extractStageChecklist(items) }
     // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over.
-    val turns = remember(items, s?.status) { turnTexts(items, s != null && isLive(s)) }
-    val userTurnOrdinal = remember(items) {
+    val turns = remember(stored, s?.status) { turnTexts(stored, s != null && isLive(s)) }
+    val userTurnOrdinal = remember(stored) {
         var n = 0
-        items.mapNotNull { it as? Item.User }.associate { u ->
+        stored.mapNotNull { it as? Item.User }.associate { u ->
             n++
             u.key to (if (u.turn > 0) u.turn else n)
         }
@@ -323,7 +325,7 @@ fun SessionPage(
                 ) {
                     when {
                         q != null -> QuestionPanel(model, s, q)
-                        isLive(s) -> RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } })
+                        isLive(s) -> CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) { RunBar(statusLine(s, world), { scope.launch { model.interrupt(s) } }) }
                         // Archived with its worktree kept (Session.workspace_kept): said here, as on the desktop.
                         s.status == SessionStatus.ARCHIVED && s.workspaceKept && s.continuedToSessionId.isEmpty() -> Column(Modifier.background(aide.bar)) {
                             Hairline()
@@ -466,9 +468,9 @@ fun SessionPage(
                             )
                         }
                     }) else null
-                    CompositionLocalProvider(LocalPictureSource provides pictures) {
+                    CompositionLocalProvider(LocalPictureSource provides pictures, LocalScrolling provides list.isScrollInProgress) {
                         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(items, key = { it.key }) {
+                            items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
                                     ItemView(
