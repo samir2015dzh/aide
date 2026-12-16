@@ -77,6 +77,9 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
     var check by remember(open) { mutableStateOf<WakeCheck?>(null) }
     var saved by remember(open) { mutableStateOf(false) }
     var secret by remember(open) { mutableStateOf("") }
+    // The signing secret shows only once (工单 #288): closing before it is copied asks first.
+    var copied by remember(open) { mutableStateOf(false) }
+    var leaving by remember(open) { mutableStateOf(false) }
     LaunchedEffect(open) {
         val api = model.api ?: return@LaunchedEffect
         try {
@@ -123,7 +126,26 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
         WakeStage.Approve -> t("Approve ${r?.name?.ifEmpty { null } ?: who}’s doorbell", "批准 ${r?.name?.ifEmpty { null } ?: who} 的门铃")
         else -> t("Wake ${who.ifEmpty { "it" }}", "叫醒 ${who.ifEmpty { "它" }}")
     }
-    IosSheet(onDismissRequest = { model.closeWake() }, title = title) {
+    val unkept = stage == WakeStage.Done && saved && secret.isNotEmpty() && !copied
+    val copySecret = {
+        copySensitive(context, "Signing secret", secret)
+        copied = true
+        model.say(t("Copied the signing secret", "已复制签名密钥"))
+    }
+    if (leaving) {
+        IosAlert(
+            onDismissRequest = { leaving = false },
+            title = t("Copy the signing secret first?", "先复制签名密钥？"),
+            actions = listOf(
+                AlertAction(t("Keep it open", "继续查看"), AlertRole.Cancel) { leaving = false },
+                AlertAction(t("Close without copying", "不复制，关闭"), AlertRole.Destructive) { leaving = false; model.closeWake() },
+                AlertAction(t("Copy and close", "复制并关闭"), AlertRole.Preferred) { copySecret(); leaving = false; model.closeWake() },
+            ),
+        ) {
+            Text(t("It shows only this once: once closed, Aide can't show it again.", "它只显示这一次，关掉后 Aide 无法再显示。"))
+        }
+    }
+    IosSheet(onDismissRequest = { model.closeWake() }, title = title, holdOpen = unkept, onHeld = { leaving = true }) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -203,17 +225,15 @@ fun WakeSheet(model: AppModel, open: AppModel.WakeOpen) {
                     if (saved && secret.isNotEmpty() && !hostOf(activeUrl).endsWith("cursor.sh")) {
                         Column(Modifier.fillMaxWidth().aideInset().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Fact(t("Signing secret (shown once)", "签名密钥（仅显示这一次）"), secret, mono = true)
-                            PlainButton(contentPadding = PaddingValues(vertical = 4.dp), onClick = {
-                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                    .setPrimaryClip(ClipData.newPlainText("Signing secret", secret))
-                                model.say(t("Copied signing secret", "已复制签名密钥"))
-                            }) { Text(t("Copy signing secret", "复制签名密钥")) }
+                            PlainButton(contentPadding = PaddingValues(vertical = 4.dp), onClick = { copySecret() }) {
+                                Text(if (copied) t("Copied · copy again", "已复制 · 再复制一次") else t("Copy signing secret", "复制签名密钥"))
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!ok && !saved && c != null) PlainButton(onClick = { save(keep = true, asGiven = given) }) { Text(t("Save anyway", "仍然保存")) }
                         Spacer(Modifier.weight(1f))
-                        if (ok || saved || r == null) FilledButton(onClick = { model.closeWake() }) { Text(t("Done", "完成")) }
+                        if (ok || saved || r == null) FilledButton(onClick = { if (unkept) leaving = true else model.closeWake() }) { Text(t("Done", "完成")) }
                         else FilledButton(onClick = { stage = if (given) WakeStage.Approve else WakeStage.Manual }) { Text(t("Go back", "返回修改")) }
                     }
                 }

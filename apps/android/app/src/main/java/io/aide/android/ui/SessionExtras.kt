@@ -1,5 +1,8 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -260,6 +263,7 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
     var expectReply by remember { mutableStateOf(true) }
     var includeAttachments by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var why by remember { mutableStateOf<String?>(null) }
 
     IosSheet(onDismissRequest = close, title = t("Forward message", "转发消息")) {
         Column(
@@ -310,6 +314,7 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                     IosSwitch(checked = on, onCheckedChange = null)
                 }
             }
+            why?.let { Text(it, color = aide.redText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
                 FilledButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -317,8 +322,9 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                     enabled = targetId.isNotEmpty() && text.isNotBlank() && !busy,
                     onClick = {
                         busy = true
+                        why = null
                         scope.launch {
-                            val res = model.forwardSessionMessage(
+                            val (res, err) = model.forwardSessionMessageOrWhy(
                                 ForwardSessionMessageRequest(
                                     sourceSessionId = s.sessionId,
                                     text = text.trim(),
@@ -329,6 +335,7 @@ fun ForwardMessageSheet(model: AppModel, s: Session, items: List<Item>, close: (
                                 ),
                             )
                             busy = false
+                            why = err?.let { t("Couldn't forward it: $it", "没转发成功：$it") }
                             if (res != null) {
                                 model.say(t("Forwarded (${res.attachmentCount} attachment(s))", "已转发（含 ${res.attachmentCount} 个附件）"))
                                 close()

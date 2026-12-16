@@ -361,14 +361,29 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                         val rootId = r.parentRoomId.ifEmpty { r.roomId }
                         val topics = world.rooms.filter { !it.shadow && (it.roomId == rootId || it.parentRoomId == rootId) }
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // Wraps on a narrow screen (工单 #288): the state, then what can be done to it.
+                            var stopping by remember { mutableStateOf(false) }
+                            if (stopping) {
+                                IosAlert(
+                                    onDismissRequest = { stopping = false },
+                                    title = t("Stop this room?", "停止这个房间？"),
+                                    message = t("The agents stop taking turns here. What was said stays.", "Agent 们不再在这里轮流发言，已经说过的内容会保留。"),
+                                    actions = listOf(
+                                        AlertAction(t("Cancel", "取消"), AlertRole.Cancel) { stopping = false },
+                                        AlertAction(t("Stop", "停止"), AlertRole.Destructive) {
+                                            stopping = false
+                                            scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() }
+                                        },
+                                    ),
+                                )
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                 StatusPill(if (r.shadow) t("Read-only · Agent conversation", "只读 · Agent 间对话") else roomLine(r), if (!r.shadow && r.run == "ROOM_RUN_RUNNING") Tone.Live else Tone.Quiet)
-                                Spacer(Modifier.weight(1f))
                                 if (!r.shadow && r.run == "ROOM_RUN_RUNNING") {
                                     if (table) {
                                         TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.pauseRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Pause", "暂停")) }
                                     }
-                                    TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.stopRoom(machineId, roomId)?.let { room = it }; read() } }, destructive = true) { Text(t("Stop", "停止")) }
+                                    TintedButton(onClick = { stopping = true }, destructive = true) { Text(t("Stop…", "停止…")) }
                                 }
                                 if (!r.shadow && r.run == "ROOM_RUN_PAUSED") {
                                     TintedButton(onClick = { scope.launch { mutVersion.incrementAndGet(); model.resumeRoom(machineId, roomId)?.let { room = it }; read() } }) { Text(t("Resume", "继续")) }
@@ -861,6 +876,8 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         return res
     }
     val ready = name.isNotBlank() && picked.isNotEmpty() && picked.all { (k, p) -> k.startsWith("c:") || p.isNotEmpty() }
+    // Back with a name or members picked asks first (工单 #288).
+    val leave = DiscardGuard(enabled = !busy, dirty = name.isNotBlank() || picked.isNotEmpty() || mode != MANUAL || maxRounds != 6, leave = back)
     val memberGroups: List<Pair<String?, List<Bot>>> = if (io.aide.android.model.manyMachines(world.machines.size)) {
         buildList {
             val personal = r.personal.filter { it.personal }
@@ -877,7 +894,7 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
         snackbarHost = { PageFeedback(model) },
         topBar = {
             NavBar(
-                back,
+                leave,
                 actions = {
                     PlainButton(enabled = ready && !busy, onClick = {
                         busy = true

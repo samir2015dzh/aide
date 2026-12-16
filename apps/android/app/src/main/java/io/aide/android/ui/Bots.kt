@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import io.aide.android.model.backgroundWaiting
 import io.aide.android.model.unfinishedShown
 import androidx.compose.animation.core.tween
@@ -152,7 +154,9 @@ private fun LazyListScope.botGroup(id: String, title: String, bots: List<Bot>, o
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BotRow(b: Bot, short: Boolean = false, bell: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val press = if (onLongClick == null) Modifier.rowPress(onClick) else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Delete from the roster", "从名册删除"), onLongClick = onLongClick, onClick = onClick)
+    // A long press is felt, as in a session's own menu (工单 #288).
+    val haptic = LocalHapticFeedback.current
+    val press = if (onLongClick == null) Modifier.rowPress(onClick) else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = t("Delete from the roster", "从名册删除"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() }, onClick = onClick)
     Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         BotAvatar(b, 40, b.state.presence)
         HSpace(12)

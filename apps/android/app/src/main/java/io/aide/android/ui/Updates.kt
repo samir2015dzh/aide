@@ -1,5 +1,14 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -65,6 +74,19 @@ fun VersionRows(updates: Updater) {
     if (line.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val failed = u as? AppUpdate.Failed
         Text(line, style = MaterialTheme.typography.bodySmall, color = if (failed != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        // The download's progress as a bar, with a way to stop it (工单 #288).
+        (u as? AppUpdate.Downloading)?.let { d ->
+            val fraction = if (d.release.size > 0) (d.done.toFloat() / d.release.size).coerceIn(0f, 1f) else 0f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.weight(1f).height(4.dp).clip(CircleShape).background(aide.fill)
+                        .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+                ) {
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(aide.accent))
+                }
+                PlainButton(onClick = { updates.cancelDownload() }) { Text(t("Cancel", "取消")) }
+            }
+        }
         failed?.message?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
         }

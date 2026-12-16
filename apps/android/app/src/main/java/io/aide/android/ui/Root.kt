@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.spring
@@ -161,7 +163,28 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         saved.removeState(pageKey(depth, stack[stack.lastIndex]))
         stack[stack.lastIndex] = route
     }
-    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    // Back to the page under it, following the gesture (工单 #288: Android 14 and later preview it): the page on top
+    // shrinks a little and moves aside as the back swipe goes, and comes back if it is let go. A page's own back (an
+    // editor, a sheet) is registered after this, so it is asked first.
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = stack.isNotEmpty()) { progress ->
+        try {
+            progress.collect { backProgress = it.progress }
+            backProgress = 0f
+            pop()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            backProgress = 0f
+            throw e
+        }
+    }
+    val still = reducedMotion()
+    // Settings asked for (a notice's Update): its tab, over no page.
+    LaunchedEffect(Unit) {
+        model.toSettings.collect {
+            while (stack.isNotEmpty()) pop()
+            tab = Tab.Settings
+        }
+    }
     // A notification tapped: what it is about.
     val opening by model.opening.collectAsState()
     LaunchedEffect(opening, world.watched, world.machines) {
@@ -220,6 +243,22 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     ) { at ->
     val top = at.route
     if (top != null) {
+        Box(
+            Modifier.fillMaxSize().then(
+                if (!still && at.depth == stack.size) {
+                    Modifier.graphicsLayer {
+                        val p = backProgress
+                        scaleX = 1f - 0.08f * p
+                        scaleY = 1f - 0.08f * p
+                        translationX = p * 32.dp.toPx()
+                        shape = RoundedCornerShape(Radius.Xl * p)
+                        clip = p > 0f
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        ) {
         saved.SaveableStateProvider(pageKey(at.depth, top)) {
         when (top) {
             is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
@@ -266,6 +305,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
             is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, openTopic = { h, id -> replaceTop(Route.Room(h, id)) }, back = { pop() })
             Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })
+        }
         }
         }
         return@AnimatedContent

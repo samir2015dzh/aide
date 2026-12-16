@@ -62,6 +62,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -271,6 +274,16 @@ fun IosSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier:
 @Composable
 fun Modifier.switchRow(checked: Boolean, enabled: Boolean = true, interaction: MutableInteractionSource = remember { MutableInteractionSource() }, onChange: (Boolean) -> Unit): Modifier =
     this.toggleable(value = checked, interactionSource = interaction, indication = Highlight(aide.pressed), enabled = enabled, role = Role.Switch, onValueChange = onChange)
+
+/**
+ * Puts [text] on the clipboard marked sensitive (工单 #288), so Android 13 and later don't show it in their clipboard
+ * preview, nor keyboards in their suggestions. For a secret, a password or a key.
+ */
+fun copySensitive(context: android.content.Context, label: String, text: String) {
+    val clip = android.content.ClipData.newPlainText(label, text)
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(clip)
+}
 
 /** A Fluent checkbox/radio tick: 20dp rounded square or circle, #0078d4 filled with white tick when checked. */
 @Composable
@@ -484,10 +497,14 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
 /** Fluent bottom sheet (工单 #106): 24dp top corners, 32×4dp pill grabber, elevated Fluent surface. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val k = aide.elevated(isSystemInDarkTheme())
+    // Held open (工单 #288: something shown only once, not yet kept): a swipe, the scrim or back asks [onHeld] instead.
+    val hold by rememberUpdatedState(holdOpen)
+    val held by rememberUpdatedState(onHeld)
+    val state = rememberModalBottomSheetState(confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
+        onDismissRequest = onDismissRequest, sheetState = state, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = Radius.Xl, topEnd = Radius.Xl), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
         dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(32.dp, 4.dp).clip(CircleShape).background(k.controlAccentLine)) },
     ) {

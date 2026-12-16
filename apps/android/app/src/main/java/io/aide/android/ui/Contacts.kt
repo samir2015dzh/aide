@@ -166,6 +166,9 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     // Known before anything is filled in: the server keeps no contacts (工单 #61 §2).
     val unavailable by model.personasError.collectAsState()
     val savable = personaSavable(start, p) && !busy
+    // Back with changes not saved asks first (工单 #288).
+    val fresh = rememberSaveable(saver = personaSaver) { p }
+    val back = DiscardGuard(enabled = true, dirty = p != fresh) { done(null) }
     fun save() {
         if (!savable) return
         busy = true
@@ -187,7 +190,7 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
-            NavBar({ done(null) }) { Text(if (start.personaId.isEmpty()) t("Add Contact", "添加联系人") else t("Edit Contact", "编辑联系人")) }
+            NavBar(back) { Text(if (start.personaId.isEmpty()) t("Add Contact", "添加联系人") else t("Edit Contact", "编辑联系人")) }
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

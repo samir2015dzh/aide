@@ -183,8 +183,14 @@ fun UsageCard(model: AppModel, openSession: (String) -> Unit = {}, showSilentBur
     val world by model.world.collectAsState()
     val today = LocalDate.now()
     var res by remember { mutableStateOf<QueryWorkResponse?>(null) }
-    LaunchedEffect(today, world.workVersion, world.watched) {
-        model.queryWork(usageRequest(today))?.let { res = it }
+    // Not read yet shows a dash, not a 0; not read at all says so with a retry (工单 #288). A later failure keeps the
+    // last figures.
+    var failed by remember { mutableStateOf(false) }
+    var tries by remember { mutableStateOf(0) }
+    LaunchedEffect(today, world.workVersion, world.watched, tries) {
+        val got = model.queryWork(usageRequest(today))
+        if (got != null) res = got
+        failed = got == null && res == null
     }
     var group by rememberSaveable { mutableStateOf(usageGroups.first()) }
     val totals = remember(res, today) { usageTotals(res, today) }
@@ -198,11 +204,11 @@ fun UsageCard(model: AppModel, openSession: (String) -> Unit = {}, showSilentBur
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Text(t("Past year · tokens", "近一年 · tokens"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(tokensText(totals.total), style = IosType.Title1)
+                    Text(if (res == null) "—" else tokensText(totals.total), style = IosType.Title1)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(t("Today", "今天"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(tokensText(totals.today), style = IosType.Headline)
+                    Text(if (res == null) "—" else tokensText(totals.today), style = IosType.Headline)
                 }
             }
             if (totals.total > 0) {
@@ -216,6 +222,11 @@ fun UsageCard(model: AppModel, openSession: (String) -> Unit = {}, showSilentBur
                         ),
                         style = IosType.Caption, color = aide.faint,
                     )
+                }
+            } else if (failed) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("Couldn't read usage", "读取失败"), style = IosType.Footnote, color = aide.redText, modifier = Modifier.weight(1f))
+                    PlainButton(onClick = { failed = false; tries++ }) { Text(t("Retry", "重试")) }
                 }
             } else if (res != null) {
                 Text(t("Once you start, the days light up here one by one.", "开始用之后，这里会一天天点亮。"), style = IosType.Footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)

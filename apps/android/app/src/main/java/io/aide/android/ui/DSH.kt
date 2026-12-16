@@ -316,11 +316,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                     error?.let { item(key = "err") { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
                     if (more) {
                         item(key = "earlier") {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PlainButton(onClick = { follow.hold(); scope.launch { read(events.firstOrNull()?.seq ?: 0) } }) {
-                                    Text(t("Earlier", "更早"))
-                                }
-                            }
+                            EarlierButton(scope) { follow.hold(); read(events.firstOrNull()?.seq ?: 0) }
                         }
                     }
                     items(items, key = { it.key }) {

@@ -346,7 +346,10 @@ internal fun AgentSignIn(model: AppModel, m: Machine, agent: String = "claude") 
                         model.say(t("Refused to open an unsupported link scheme.", "已拒绝打开不受支持的链接协议。"))
                     }
                 }) { Text(t("Open the sign-in address", "打开登录地址")) }
-                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url)) }) { Text(t("Copy address", "复制地址")) }
+                PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("sign-in", login.url))
+                    model.say(t("Copied the sign-in address", "已复制登录地址"))
+                }) { Text(t("Copy address", "复制地址")) }
             }
             if (!login.codeSent && !login.noCode) {
                 IosField(code, { code = it }, Modifier.fillMaxWidth(), label = t("Code", "授权码"), placeholder = t("Paste the code the page shows", "粘贴页面给出的授权码"))
@@ -637,7 +640,9 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
     if (ups.isEmpty()) return
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(0) }
+    // What didn't update, by name (工单 #288), and the one being updated now with its place in the run.
+    var failed by remember { mutableStateOf(emptyList<String>()) }
+    var doing by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     val many = ups.map { it.machine.machineId }.distinct().size > 1
     val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
         (if (!many) " · ${ups.first().machine.machineName}" else "")
@@ -654,7 +659,8 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         Column(Modifier.weight(1f)) {
             Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
             Text(
-                if (failed > 0) t("$failed didn't update: open its agent to see why", "$failed 项没更新成功，点进对应的 Agent 看原因") else what,
+                doing?.let { (i, n, name) -> t("Updating $i of $n: $name", "正在更新 $i/$n：$name") }
+                    ?: if (failed.isNotEmpty()) t("Didn't update: ${failed.joinToString(", ")}. Open its agent to see why.", "没更新成功：${failed.joinToString("、")}。点进对应的 Agent 看原因。") else what,
                 color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -662,17 +668,28 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         Box(
             Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
                 .clickable(enabled = !busy, role = Role.Button) {
-                    busy = true; failed = 0
+                    busy = true; failed = emptyList()
+                    val run = ups
                     scope.launch {
                         // One at a time: each is its own request to its machine, said done or not by what it answers.
-                        for (u in ups) {
+                        val names = run.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") }
+                        val missed = mutableListOf<String>()
+                        for ((i, u) in run.withIndex()) {
+                            doing = Triple(i + 1, run.size, names[i])
                             val ok = when (u.kind) {
                                 io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
                                 io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
                                 io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
                             }
-                            if (!ok) failed++
+                            if (!ok) missed += names[i]
                         }
+                        doing = null
+                        failed = missed
+                        // Said when it ends, as the banner may be gone by then (all updated).
+                        model.say(
+                            if (missed.isEmpty()) t("Updated ${run.size}", "已更新 ${run.size} 项")
+                            else t("${run.size - missed.size} of ${run.size} updated; didn't update: ${missed.joinToString(", ")}", "更新了 ${run.size - missed.size}/${run.size} 项，没成功：${missed.joinToString("、")}"),
+                        )
                         // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
                         ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
                         busy = false
@@ -681,7 +698,7 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {
             Text(
-                when { busy -> t("Updating…", "正在更新…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
+                when { busy -> t("Updating…", "更新中…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
                 color = Color(0xFF0063B1), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             )
         }

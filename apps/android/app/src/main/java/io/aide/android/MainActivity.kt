@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.aide.android.model.AppModel
+import io.aide.android.model.Notice
 import io.aide.android.push.Push
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.Root
@@ -27,7 +28,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         // A newer release, looked for at most once a day (update/Updater.kt); only a new version is said.
         model.updates.checkQuietly { r ->
-            model.say(t("Aide ${r.version} is out: update it in Settings.", "Aide ${r.version} 已发布：可在「设置」里更新。"))
+            model.say(Notice(t("Aide ${r.version} is out.", "Aide ${r.version} 已发布。"), t("Update", "去更新")) { model.openSettings() })
         }
         // The leave to notify is asked for once logged in, with what it is for (ui/Connection.kt NotificationAsk, 工单 #288).
     }

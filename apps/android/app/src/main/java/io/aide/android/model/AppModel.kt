@@ -436,6 +436,14 @@ class AppModel(private val context: Context) {
         _opening.value = null
     }
 
+    private val _toSettings = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** The Settings tab asked for, as a notice's action does (工单 #288: a new version's Update). */
+    val toSettings = _toSettings.asSharedFlow()
+
+    fun openSettings() {
+        _toSettings.tryEmit(Unit)
+    }
+
     /**
      * Where what is said goes (工单 #61, the owner's rule: "a message shows on the screen whose action made it"): the
      * page open on top has its own place to say it (PageFeedback), registered while it shows; with none, the tabs'.
@@ -737,6 +745,13 @@ class AppModel(private val context: Context) {
     }
     suspend fun restartSession(sessionId: String): io.aide.android.api.RestartSessionResponse? = report { api!!.restartSession(sessionId) }
     suspend fun forwardSessionMessage(req: io.aide.android.api.ForwardSessionMessageRequest): io.aide.android.api.ForwardSessionMessageResponse? = report { api!!.forwardSessionMessage(req) }
+
+    /** Forwarding, why it failed handed back (工单 #288): said in its sheet, where the page's notices would be under the scrim. */
+    suspend fun forwardSessionMessageOrWhy(req: io.aide.android.api.ForwardSessionMessageRequest): Pair<io.aide.android.api.ForwardSessionMessageResponse?, String?> = try {
+        api!!.forwardSessionMessage(req) to null
+    } catch (e: Exception) {
+        null to humanError(e)
+    }
     suspend fun getDiff(sessionId: String, turn: Int = 0, offset: Long = 0): io.aide.android.api.GetDiffResponse? = report { api!!.getDiff(sessionId, turn, offset) }
     suspend fun listSessionCheckpoints(sessionId: String): List<io.aide.android.api.SessionCheckpoint> =
         runCatching { api!!.listSessionCheckpoints(sessionId).checkpoints }.getOrDefault(emptyList())

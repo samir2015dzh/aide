@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.border
 
 import androidx.compose.ui.graphics.graphicsLayer
@@ -295,8 +297,10 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
     val quick = if (quickAnswer != null && s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion?.let(::quickChoiceItem) else null
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    // A long press is felt, as in a session's own menu (工单 #288).
+    val haptic = LocalHapticFeedback.current
     val press = if (archive == null) Modifier.rowPress(onClick)
-    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { menu = true }, onClick = onClick)
+    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = onClick)
     Box(Modifier.fillMaxWidth()) {
         if (archive != null) IosMenu(menu, { menu = false }, listOf(
             if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }

@@ -1,5 +1,14 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectTransformGestures
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -156,16 +165,46 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                 }
             }
         }
-        var zoom by remember { mutableStateOf(false) }
+        // Pinched to zoom (1–5×) and dragged while zoomed, kept inside its edges; a double tap zooms in or back (工单 #288).
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        var box by remember { mutableStateOf(IntSize.Zero) }
+        fun clamp(o: Offset, s: Float): Offset {
+            val mx = box.width * (s - 1f) / 2f
+            val my = box.height * (s - 1f) / 2f
+            return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+        }
         var menu by remember { mutableStateOf(false) }
+        // What came of Save or Copy, said over the picture: the page's own notices are under this window.
+        var said by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(said) { if (said != null) { kotlinx.coroutines.delay(2_000); said = null } }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures(onTap = { close() }) }) {
             Image(
                 pic, name,
-                Modifier.align(Alignment.Center).fillMaxWidth().padding(16.dp)
-                    .graphicsLayer { val s = if (zoom) 2.4f else 1f; scaleX = s; scaleY = s }
-                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { zoom = !zoom }) },
+                Modifier.align(Alignment.Center).fillMaxWidth().padding(16.dp).onSizeChanged { box = it }
+                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            if (scale > 1f) { scale = 1f; offset = Offset.Zero } else scale = 2.4f
+                        })
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoomBy, _ ->
+                            val s = (scale * zoomBy).coerceIn(1f, 5f)
+                            offset = if (s == 1f) Offset.Zero else clamp(offset + pan * s, s)
+                            scale = s
+                        }
+                    },
                 contentScale = ContentScale.Fit,
             )
+            said?.let { line ->
+                Text(
+                    line, color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)
+                        .clip(RoundedCornerShape(Radius.Lg)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 BarButton(close) { Icon(AideIcons.Close, t("Close", "关闭"), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -180,11 +219,15 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                         listOfNotNull(
                             MenuEntry(t("Save to Photos", "存储到相册")) {
                                 menu = false
-                                scope.launch(kotlinx.coroutines.Dispatchers.IO) { savePicture(context, pic, name) }
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) { savePicture(context, pic, name) }
+                                    said = if (ok) t("Saved to Photos", "已存到相册") else t("Couldn't save it to Photos", "没能存到相册")
+                                }
                             },
                             if (path.isNotEmpty()) MenuEntry(t("Copy path", "拷贝路径")) {
                                 menu = false
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("path", path))
+                                said = t("Copied the path", "已拷贝路径")
                             } else null,
                         ),
                     )
@@ -194,15 +237,14 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
     }
 }
 
-/** Saves a picture to Photos (Pictures/Aide), no permission needed from Android 10. */
-private fun savePicture(context: Context, pic: ImageBitmap, name: String) {
+/** Saves a picture to Photos (Pictures/Aide), no permission needed from Android 10; whether it was written. */
+private fun savePicture(context: Context, pic: ImageBitmap, name: String): Boolean =
     runCatching {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name.substringBeforeLast('.') + ".png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Aide")
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
-        context.contentResolver.openOutputStream(uri)?.use { pic.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-}
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { pic.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+    }.getOrDefault(false)

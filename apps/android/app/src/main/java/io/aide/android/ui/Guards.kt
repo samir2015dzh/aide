@@ -10,12 +10,13 @@ import androidx.compose.runtime.setValue
 /**
  * Back, while something is being edited (工单 #288): it leaves the editing, not the page, and when there are changes it
  * asks first, so a slip of the back gesture never throws away what was typed. [leave] is what back does once allowed
- * (close the editor, or pop the page).
+ * (close the editor, or pop the page). What it returns does the same for a page's own back button.
  */
 @Composable
-fun DiscardGuard(enabled: Boolean, dirty: Boolean, leave: () -> Unit) {
+fun DiscardGuard(enabled: Boolean, dirty: Boolean, leave: () -> Unit): () -> Unit {
     var asking by remember { mutableStateOf(false) }
-    BackHandler(enabled = enabled) { if (dirty) asking = true else leave() }
+    val tryLeave = { if (dirty) asking = true else leave() }
+    BackHandler(enabled = enabled) { tryLeave() }
     if (asking) {
         IosAlert(
             onDismissRequest = { asking = false },
@@ -30,4 +31,5 @@ fun DiscardGuard(enabled: Boolean, dirty: Boolean, leave: () -> Unit) {
             ),
         )
     }
+    return tryLeave
 }

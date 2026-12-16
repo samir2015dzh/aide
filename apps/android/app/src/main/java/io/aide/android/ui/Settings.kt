@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,8 +56,13 @@ fun SettingsTab(model: AppModel) {
     var login by remember { mutableStateOf<GetLoginResponse?>(null) }
     // Bumped after a change: the account is read again.
     var version by remember { mutableIntStateOf(0) }
+    // Reading, or read and failed (工单 #288): the account's own rows say so, with a retry, instead of going missing.
+    var loginState by remember { mutableStateOf(LoginRead.Reading) }
     LaunchedEffect(version) {
-        login = model.login()
+        if (login == null) loginState = LoginRead.Reading
+        val got = model.login()
+        if (got != null) login = got
+        loginState = if (login != null) LoginRead.Read else LoginRead.Failed
         if (version == 0) model.refreshDevices()
     }
     var editing by remember { mutableStateOf<AccountChange?>(null) }
@@ -77,6 +83,19 @@ fun SettingsTab(model: AppModel) {
                         Column(Modifier.weight(1f)) {
                             Text(account, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(l?.server?.ifEmpty { null } ?: st.relayUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (l == null) {
+                        Hairline(Modifier.padding(start = 16.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (loginState == LoginRead.Failed) {
+                                Text(t("Couldn't read the account's settings", "读不到账号设置"), style = MaterialTheme.typography.bodyMedium, color = aide.redText, modifier = Modifier.weight(1f))
+                                PlainButton(onClick = { version++ }) { Text(t("Retry", "重试")) }
+                            } else {
+                                ActivityIndicator()
+                                HSpace(10)
+                                Text(t("Reading the account's settings…", "正在读取账号设置…"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     if (l != null && l.convert) {
@@ -338,3 +357,6 @@ private fun SignOutDialog(model: AppModel, d: Device, herDataOnItsMachine: Boole
         }),
     )
 }
+
+/** How far reading the account's settings got (工单 #288). */
+private enum class LoginRead { Reading, Read, Failed }
