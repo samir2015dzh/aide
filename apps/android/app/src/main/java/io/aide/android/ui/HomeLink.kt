@@ -55,7 +55,7 @@ fun HomeLinkCard(roster: Roster, sessions: Collection<Session>, modifier: Modifi
             PulseDot(if (connected) aide.green else aide.red, 7.dp, pulsing = false)
             Spacer(Modifier.width(6.dp))
             Text(
-                if (connected) t("Phone connected · end-to-end encrypted", "手机已连上 · 端到端加密") else t("Phone not connected", "手机没连上"),
+                if (connected) t("Phone connected", "手机已连上") else t("Phone not connected", "手机没连上"),
                 fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (connected) MaterialTheme.colorScheme.onSurfaceVariant else aide.redText,
             )
