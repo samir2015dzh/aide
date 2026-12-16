@@ -1,5 +1,15 @@
 {
-  "0.2.32": {
+  "0.2.33": {
+      "improvements": [
+          "Installing the DSH bridge now says where the work happens first: the install card names the dedicated folder inside the DSH directory, and no leftover project stays in your list afterwards.",
+          "An out-of-date DSH bridge plugin now speaks up: the roster flags it as out of date with a direct path to install the new version, and the first time it is detected you also get an attention item and a system notification - no need to open the connection page to find out.",
+          "Your personal agents can now stop or archive a session you started from another client on the same account (for example the phone app), and the session record shows who stopped it. Agents belonging to other accounts are still refused."
+      ],
+      "fixes": [
+          "A finished session no longer stays marked as not seen once your agent has picked up its result and reported it to you - no more opening every finished session by hand just to clear the mark.",
+          "Fixed finished sessions whose not-seen mark would not clear after opening them, which could happen after the machine-side service restarted."
+      ]
+  },    "0.2.32": {
       "improvements": [
           "External events now reach your chats in seconds: services such as GitHub can post webhooks straight into a chosen chat, verified and deduplicated, instead of waiting for the next scheduled check.",
           "Agents are woken the moment something happens: a message landing in an agent's inbox rings it immediately, and a session you dispatched pushes its result back the instant its turn ends."
