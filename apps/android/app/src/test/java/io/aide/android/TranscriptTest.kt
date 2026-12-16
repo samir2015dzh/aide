@@ -17,6 +17,8 @@ import io.aide.android.api.UserMessage
 import io.aide.android.api.WorkspaceRequest
 import io.aide.android.model.Item
 import io.aide.android.model.Transcript
+import io.aide.android.model.stepSummary
+import io.aide.android.model.unnamed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +31,26 @@ class TranscriptTest {
         val items = t.items()
         assertEquals(listOf("pending", "approved"), items.map { (it as Item.Workspace).request.status })
         assertEquals("muse", (items[1] as Item.Workspace).request.fromName)
+    }
+
+    // 所有者 2026-12-16: a run of calls an agent named only by their kind ("other", as DSH's are) reads as the desktop's
+    // line, "使用了 10 个工具", never "10 次工具调用 · other"; a run of kinds counts each, in the order they came.
+    @Test fun aRunOfCallsSaysWhatTheyDidAsTheDesktop() {
+        val t = Transcript()
+        (1..10).forEach { t.add(SessionEvent(seq = it.toLong(), toolCall = ToolCall(callId = "a$it", kind = "other"))) }
+        val run = (t.items().single() as Item.Tools).calls
+        assertTrue(run.all { it.unnamed })
+        assertEquals("使用了 10 个工具", stepSummary(run, zh = true))
+        assertEquals("Used 10 tools", stepSummary(run, zh = false))
+        val mixed = Transcript().apply {
+            add(SessionEvent(seq = 1, toolCall = ToolCall(callId = "r1", kind = "read", name = "Read")))
+            add(SessionEvent(seq = 2, toolCall = ToolCall(callId = "s1", kind = "shell", name = "Bash")))
+            add(SessionEvent(seq = 3, toolCall = ToolCall(callId = "r2", kind = "read", name = "Read")))
+            add(SessionEvent(seq = 4, toolCall = ToolCall(callId = "d1", kind = "edit", name = "Edit", decision = "deny")))
+        }.items().single() as Item.Tools
+        assertEquals("读取了 2 个文件、运行了 1 条命令、拒绝了 1 个操作", stepSummary(mixed.calls, zh = true))
+        assertEquals("Read 2 files · Ran 1 command · Denied 1 action", stepSummary(mixed.calls, zh = false))
+        assertTrue(mixed.calls.none { it.unnamed })
     }
 
     // 工单 #240: a message an agent sent the session lists the files that came with it.
