@@ -1,5 +1,13 @@
 {
-  "0.2.33": {
+  "0.2.34": {
+      "improvements": [
+          "Project cards no longer show the raw .antigravityignore file name: on Android each project is one clean row (name and path), and the ignore rules live in the project panel as a readable 'Set / Not set' status you can tap through to edit; on desktop the file-name tag is gone from project rows, with the ignore list still in the More menu.",
+          "Android machine cards are tidier: every coding agent is a single row - avatar, name and version, with 'New version X' on the same line when one exists - and its connection details (version, parts, updates, sign-in, the DSH plugin) moved into a new Connection section on its settings page. On Windows, clicking the notification-area icon now opens the main window directly.",
+          "The Android link card has a new layout: the header says whether your phone is connected, and every machine is a capsule - green with its agents and live counts when online, grey 'Offline' when not. Update reminders are new too: Aide counts pending updates of three kinds (a newer coding agent, an out-of-date DSH bridge plugin, a newer Aide) and shows them in a blue banner with an 'Update all' button - on Android's Machines page and the machine tab, and on desktop at the top of the Overview and beside it in the sidebar."
+      ],
+      "fixes": [
+      ]
+  },    "0.2.33": {
       "improvements": [
           "Installing the DSH bridge now says where the work happens first: the install card names the dedicated folder inside the DSH directory, and no leftover project stays in your list afterwards.",
           "An out-of-date DSH bridge plugin now speaks up: the roster flags it as out of date with a direct path to install the new version, and the first time it is detected you also get an attention item and a system notification - no need to open the connection page to find out.",
