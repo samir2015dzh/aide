@@ -101,6 +101,13 @@ import io.aide.android.model.OutboxStatus
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Composable
@@ -1215,37 +1222,50 @@ internal fun ItemView(
                     }
                 }
             } else {
-                if (item.text.isNotEmpty()) Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
-                    SelectionContainer { Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble) }
-                }
-                if (!dsh && (onEditAndBranch != null || onBranchHere != null)) {
-                    Row(Modifier.padding(top = 2.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (onEditAndBranch != null && item.text.isNotEmpty()) {
-                            Text(
-                                t("Edit & Branch", "原位编辑"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.dimPress { draftText = item.text; editing = true },
-                            )
-                        }
-                        if (onBranchHere != null) {
-                            Text(
-                                t("Branch here", "从此轮分支"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.dimPress(onClick = onBranchHere),
-                            )
+                // Its actions on a long press (所有者 2026-12-16: the desktop shows them only on hover; under every message
+                // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
+                if (item.text.isNotEmpty()) {
+                    var selecting by remember(item.key) { mutableStateOf(false) }
+                    val context = LocalContext.current
+                    PressMenu(
+                        t("Message actions", "消息操作"),
+                        buildList {
+                            add(MenuEntry(t("Copy", "拷贝")) { copyText(context, "message", item.text); say(t("Copied", "已拷贝")) })
+                            if (!dsh && onEditAndBranch != null) add(MenuEntry(t("Edit & Branch", "原位编辑")) { draftText = item.text; editing = true })
+                            if (!dsh && onBranchHere != null) add(MenuEntry(t("Branch here", "从此轮分支"), onClick = onBranchHere))
+                            add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
+                        },
+                    ) {
+                        Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
+                            Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble)
                         }
                     }
+                    if (selecting) SelectTextSheet(item.text, markdown = false) { selecting = false }
                 }
             }
         }
         is Item.Agent -> Column(pad) {
-            MarkdownText(item.text)
+            // Its actions on a long press, as the owner's message's (所有者 2026-12-16): Copy, Copy Turn when it ends a
+            // finished turn (工单 #248), Select Text.
+            var selecting by remember(item.key) { mutableStateOf(false) }
+            val context = LocalContext.current
+            PressMenu(
+                t("Reply actions", "回复操作"),
+                buildList {
+                    add(MenuEntry(t("Copy", "拷贝")) { copyText(context, "reply", turn?.reply ?: item.text); say(t("Copied", "已拷贝")) })
+                    if (turn != null) add(MenuEntry(t("Copy Turn", "拷贝整轮")) {
+                        copyText(context, "turn", turnCopyText(turn, t("Question:", "提问："), t("Answer:", "回答：")))
+                        say(t("Copied the question and answer", "已拷贝这一轮的提问和回答"))
+                    })
+                    add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
+                },
+                Modifier.fillMaxWidth(),
+            ) { MarkdownText(item.text, selectable = false) }
+            if (selecting) SelectTextSheet(item.text, markdown = true) { selecting = false }
             // The pictures it shows (工单 #158), each once, under it.
             val pictures = remember(item.text, item.kept) { replyPictures(item.text, item.kept) }
             ReplyPictures(pictures, Modifier.padding(top = 6.dp))
-            // The last words of a finished turn (工单 #248): what it handed over, then Copy and Copy Turn.
+            // The last words of a finished turn (工单 #248): what it handed over (Copy and Copy Turn are on a long press).
             if (turn != null) TurnFoot(turn, say)
         }
         is Item.Draft -> MarkdownText(item.text, pad, color = MaterialTheme.colorScheme.onSurfaceVariant, selectable = false)
@@ -1362,7 +1382,7 @@ private fun TurnFoot(turn: TurnText, say: (String) -> Unit) {
     val uri = LocalUriHandler.current
     val handed = remember(turn.reply) { replyDeliverables(turn.reply) }
     fun copy(label: String, text: String, done: String) {
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText(label, text))
+        copyText(context, label, text)
         say(done)
     }
     if (handed.isNotEmpty()) {
@@ -1376,13 +1396,40 @@ private fun TurnFoot(turn: TurnText, say: (String) -> Unit) {
             }
         }
     }
-    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        val style = MaterialTheme.typography.labelSmall
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
-        Text(t("Copy", "拷贝"), style = style, color = color, modifier = Modifier.dimPress { copy("reply", turn.reply, t("Copied", "已拷贝")) })
-        Text(t("Copy Turn", "拷贝整轮"), style = style, color = color, modifier = Modifier.dimPress {
-            copy("turn", turnCopyText(turn, t("Question:", "提问："), t("Answer:", "回答：")), t("Copied the question and answer", "已拷贝这一轮的提问和回答"))
-        })
+}
+
+private fun copyText(context: Context, label: String, text: String) {
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/**
+ * A message's actions on a long press (所有者 2026-12-16: 「收进长按菜单吧」): the menu where the finger is, a tick of
+ * the phone as it opens; for TalkBack, the long-click action by its label. An entry closes the menu as it acts.
+ */
+@Composable
+private fun PressMenu(label: String, entries: List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var at by remember { mutableStateOf(Offset.Zero) }
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); at = it; open = true }) }
+            .semantics { onLongClick(label) { at = Offset.Zero; open = true; true } },
+    ) {
+        content()
+        Box(Modifier.offset { IntOffset(at.x.toInt(), at.y.toInt()) }.size(1.dp)) {
+            IosMenu(open, { open = false }, entries.map { e -> e.copy(onClick = { open = false; e.onClick() }) })
+        }
+    }
+}
+
+/** A message's words to select a part of, in a sheet (what a long press did before it opened the menu). */
+@Composable
+private fun SelectTextSheet(text: String, markdown: Boolean, close: () -> Unit) {
+    IosSheet(close, title = t("Select Text", "选择文字")) {
+        Box(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+            if (markdown) MarkdownText(text) else SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge) }
+        }
     }
 }
 
