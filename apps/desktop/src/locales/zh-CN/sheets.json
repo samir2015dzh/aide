@@ -184,7 +184,8 @@
     "copySecret": "拷贝签名密钥",
     "unsavedSecret": "签名密钥只显示这一次，还没拷贝。仍然关闭？",
     "copySecret_win": "复制签名密钥",
-    "unsavedSecret_win": "签名密钥只显示这一次，还没复制。仍然关闭？"
+    "unsavedSecret_win": "签名密钥只显示这一次，还没复制。仍然关闭？",
+    "webhookSub_win": "在 Grok 桌面版里打开 bot 刚建的任务，点 Webhook 里的「POST to」和「key」就会复制。"
   },
   "erase": {
     "title": "全部清空 Aide？",
@@ -273,13 +274,13 @@
     "save": "保存",
     "description": "简介",
     "descriptionPlaceholder": "说明这个预设智能体擅长什么…",
-    "rolePrompt": "角色设定 Prompt",
+    "rolePrompt": "角色设定提示词",
     "rolePromptPlaceholder": "每次派单、拉群或编排时自动注入的角色说明…",
     "defaultWorkspace": "默认工作区",
     "defaultWorkspacePlaceholder": "可选默认目录或分支",
-    "skills": "绑定 Skills",
+    "skills": "绑定技能",
     "mcpServers": "绑定 MCP 服务",
-    "missingSkills": "目标机器未找到以下 Skill：{{items}}",
+    "missingSkills": "目标机器未找到以下技能：{{items}}",
     "missingMcps": "目标机器未配置以下 MCP：{{items}}",
     "pinned": "置顶到常用",
     "deleteAsk": "删除「{{name}}」？",
@@ -426,5 +427,7 @@
   "machineOffline": {
     "tag": "离线",
     "why": "{{machine}} 离线了，连上后才能继续。"
-  }
+  },
+  "copy_win": "复制",
+  "copied_win": "已复制"
 }

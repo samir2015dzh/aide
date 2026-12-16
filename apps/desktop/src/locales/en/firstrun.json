@@ -238,7 +238,22 @@
     "defaultTag": "Default",
     "accountUnsaid": "account not named",
     "removeAsk": "Remove “{{name}}” from Aide? Its folder stays",
-    "removeConfirm": "Remove"
+    "removeConfirm": "Remove",
+    "catalogScope": {
+      "isolated": "A probe with no project",
+      "workspace": "A working folder",
+      "session": "Task “{{title}}” in {{project}}",
+      "sessionUntitled": "A task in {{project}}",
+      "other": "Other"
+    },
+    "catalogFrom": {
+      "acp_initialize": "At start-up",
+      "acp_options": "Its model options",
+      "acp_session": "A task",
+      "acp_update": "An update during a task",
+      "none": "Unknown",
+      "other": "Other"
+    }
   },
   "erased": {
     "done": "Aide erased everything",
@@ -267,5 +282,7 @@
     "account": "Account",
     "password": "Password (8 characters or more)",
     "plain": "Not encrypted (HTTP). Tasks stay end-to-end encrypted, but the setup code, your password as you log in and which machines are online travel in plain text for anyone on the network to read, and Claude and ChatGPT won’t connect. Try it on a trusted network only; for ongoing use, give the server a domain with HTTPS."
-  }
+  },
+  "copy_win": "Copy",
+  "copied_win": "Copied"
 }

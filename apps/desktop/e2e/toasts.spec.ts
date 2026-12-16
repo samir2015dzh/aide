@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { launch, sessionList } from "./app";
+import { launch, sessionList, sys } from "./app";
 
 // UI 普查: an action that failed says so with a warning, never with the check a done action's toast has.
 test("a failed action's toast warns, red, as an alert; not a done action's check", async () => {
@@ -41,8 +41,8 @@ test("a failed action's toast warns, red, as an alert; not a done action's check
   await command("addMachine");
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("radiogroup", { name: "安装方式" }).getByRole("radio", { name: "终端命令" }).click();
-  await sheet.getByRole("button", { name: "拷贝" }).click();
-  await expect(page.locator(".toast")).toHaveText("已拷贝");
+  await sheet.getByRole("button", { name: sys("拷贝", "复制") }).click();
+  await expect(page.locator(".toast")).toHaveText(sys("已拷贝", "已复制"));
   await expect(page.locator(".toast")).not.toHaveClass(/\bfail\b/);
   await expect(page.locator(".toast")).toHaveAttribute("role", "status");
   await expect(page.locator(".toast svg.ic").first()).toHaveCSS("color", green);

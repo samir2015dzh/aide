@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { startDaemon, type Daemon } from "../perf/daemon";
 import { ids, titles } from "../perf/world";
-import { launch, navTo, sessionList, snap } from "./app";
+import { launch, navTo, sessionList, snap, sys } from "./app";
 
 // 工单 #132（含补充 P28）+ 工单 #134（含补充一/二）+ 工单 #135（P03/P04/P08/P02/P17/P25/P33）+ 工单 #138（P14/P15）+ Fluent 2 视觉与动效回归：
 // 1. #134 侧栏展开/收起图标位置守恒（切换钮/概览/搜索/账号）、左上角菜单不重复、概览无空顶栏、会话页顶栏带 agent 上下文且按钮贴齐右缘；
@@ -597,7 +597,7 @@ test("工单 #138: 执行记录摘要层、折叠详情与连接记录同源去�
     await expect(psRow.locator(".ops-script")).toBeVisible();
     await expect(psRow.locator(".ops-script")).toContainText("Write-Host 'audit complete'");
     await expect(psRow.locator(".ops-detail")).toContainText("目录：/workspace/aide");
-    await expect(psRow.getByRole("button", { name: "拷贝完整命令" })).toBeVisible();
+    await expect(psRow.getByRole("button", { name: sys("拷贝完整命令", "复制完整命令") })).toBeVisible();
     await snap(settings, "desktop-138-ops-expanded");
 
     // 收起详情

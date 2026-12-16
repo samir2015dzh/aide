@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
 import type { Project } from "@aide/proto/local";
-import { codingAgentIds, codingAgentTitle, defaultScope, scopeComplete, scopeOfClient, scopeSpec, ttlChoices, type ScopeChoice } from "@aide/core";
+import { codingAgentIds, codingAgentTitle, defaultScope, projectTitle, scopeComplete, scopeOfClient, scopeSpec, ttlChoices, type ScopeChoice } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
@@ -45,7 +45,8 @@ function projectsText(st: Store, s: ScopeChoice): string {
     }
     return i18n.t("sheets:scope.none");
   }
-  const names = picked.length <= 3 ? picked.map((p) => p.projectId).join(i18n.t("sheets:scope.separator")) : i18n.t("sheets:scope.projectCount", { count: picked.length });
+  // 项目说它的名字，不说 id（工单 #291 #65）
+  const names = picked.length <= 3 ? picked.map(projectTitle).join(i18n.t("sheets:scope.separator")) : i18n.t("sheets:scope.projectCount", { count: picked.length });
   const machines = new Set(picked.map((p) => p.machineId));
   return machines.size === 1 ? i18n.t("sheets:scope.onMachine", { machine: machineName(st, picked[0].machineId), names }) : names;
 }
@@ -103,7 +104,7 @@ export function ScopeRows({ scope, onChange, open: initialOpen = "" }: { scope: 
                   {multi && <div className="scope-mh">{machineName(st, mid)}</div>}
                   {list.map((p) => (
                     <Check key={key(p)} on={scope.allProjects || scope.projects.has(key(p))} disabled={scope.allProjects} onClick={() => onChange({ ...scope, projects: toggle(scope.projects, key(p)) })}>
-                      {machineName(st, p.machineId)} / {p.projectId} <span className="faint">{p.workspace === Workspace.IN_PLACE ? t("scope.inPlace") : t("scope.worktree")}</span>
+                      {machineName(st, p.machineId)} / {projectTitle(p)} <span className="faint">{p.workspace === Workspace.IN_PLACE ? t("scope.inPlace") : t("scope.worktree")}</span>
                     </Check>
                   ))}
                 </div>

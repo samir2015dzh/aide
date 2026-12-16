@@ -17,7 +17,7 @@
 .composer-round{flex:none;width:30px;height:30px;border-radius:10px;border:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--l2);transition:background-color var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent),transform var(--snappy-dur,var(--duration-fast)) var(--snappy,var(--ease-fluent)),box-shadow var(--duration-fast) var(--ease-fluent)}
 .composer-round:hover:not(:disabled){background:var(--surface-hover);color:var(--l1)}
 .composer-round:active:not(:disabled){transform:scale(.94)}
-.composer-send{border-radius:999px;background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
+.composer-send{border-radius:var(--radius-control);background:var(--color-fluent-blue);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary)}
 .composer-send:hover:not(:disabled){background:var(--color-accent-hover);color:var(--color-on-accent);box-shadow:var(--shadow-button-primary-hover);transform:translateY(-1px)}
 .composer-send:active:not(:disabled){background:var(--color-accent-pressed);box-shadow:none;transform:scale(.94)}
 .composer-send:disabled{background:var(--surface-hover);color:var(--color-text-disabled);box-shadow:none}

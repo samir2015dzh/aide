@@ -34,7 +34,7 @@ test("handing work to a detected agent from its page; a contact made there, writ
   await expect(pin).toHaveAttribute("aria-checked", "true");
   await pin.click();
   await expect(pin).toHaveAttribute("aria-checked", "false");
-  expect((await form.getByLabel("角色设定 Prompt").boundingBox())!.height).toBeGreaterThan(60);
+  expect((await form.getByLabel("角色设定提示词").boundingBox())!.height).toBeGreaterThan(60);
   await form.getByLabel("名字", { exact: true }).fill("前端助手");
   await form.getByRole("group", { name: "形状" }).getByRole("button", { name: "爱心" }).click();
   await expect(form.getByRole("radiogroup", { name: "机器" }).getByRole("radio", { name: "owner-mac" })).toHaveAttribute("aria-checked", "true");

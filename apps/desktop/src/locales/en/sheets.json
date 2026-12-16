@@ -187,7 +187,8 @@
     "copySecret": "Copy signing secret",
     "unsavedSecret": "The signing secret is shown only once and has not been copied. Close anyway?",
     "copySecret_win": "Copy signing secret",
-    "unsavedSecret_win": "The signing secret is shown only once and has not been copied. Close anyway?"
+    "unsavedSecret_win": "The signing secret is shown only once and has not been copied. Close anyway?",
+    "webhookSub_win": "In the Grok desktop app, open the routine the bot created. In its Webhook section, click “POST to” or “key” to copy."
   },
   "erase": {
     "title": "Erase Everything in Aide?",
@@ -430,5 +431,7 @@
   "machineOffline": {
     "tag": "offline",
     "why": "{{machine}} is offline. You can go on once it is back."
-  }
+  },
+  "copy_win": "Copy",
+  "copied_win": "Copied"
 }

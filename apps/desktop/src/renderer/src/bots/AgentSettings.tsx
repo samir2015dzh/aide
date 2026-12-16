@@ -16,6 +16,8 @@ import { GrantDetail } from "../settings/Grants";
 import { Row, Switch } from "../settings/common";
 import { blankPersona, lookFields } from "../sheets/Contacts";
 import { errorText, useNow, useStore } from "../store";
+import { shortUsageGroup } from "../composerTelemetry";
+import { usageWindow, warmupWindow } from "../plainWords";
 import { BotFace, BotPill, PersonaFace } from "./Bots";
 
 /**
@@ -404,7 +406,14 @@ function QuotaWarmupControl({ m, a }: { m: Machine; a: AgentStatus }) {
                 {[
                   when(r.at),
                   t(`quotaWarmup.trigger.${r.trigger}`, { defaultValue: r.trigger }),
-                  r.windows.join("、"),
+                  // 窗口说成话，不露原始窗口名（工单 #291 #65）
+                  r.windows
+                    .map((id) => {
+                      const { group, key } = warmupWindow(id);
+                      const w = usageWindow(key);
+                      return [shortUsageGroup(group), t(`usageWindow.${w.key}`, { count: w.count, model: w.model })].filter(Boolean).join(" ");
+                    })
+                    .join(t("listSeparator")),
                   r.model,
                   t("quotaWarmup.tokens", { in: r.inputTokens, out: r.outputTokens }),
                   r.costUsd > 0 ? `$${r.costUsd.toFixed(4)}` : "",

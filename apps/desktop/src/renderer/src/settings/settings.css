@@ -22,7 +22,7 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .settings .frow.dim{color:var(--color-text-disabled)}
 .settings .ft{flex:1;min-width:0}
 .settings .ft .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.settings .fv-side{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--l2);font-size:12.5px}
+.settings .fv-side{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--l2);font-size:var(--text-caption)}
 .settings .fv-side.warn,.settings .warn{color:var(--orange-t)}
 /* 设置里的错误行：红色、读屏播报（工单 #291 #41 #45） */
 .settings .f-err{color:var(--red-t)}
@@ -113,3 +113,7 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .quota-pick{width:200px;flex:none}
 .frow .fdesc.quota-warn{color:var(--orange-t)}
 .frow>.quota-ack{width:auto;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:400;color:var(--l1)}
+/* 备选引擎：点选这台机器上别的编码 Agent，选中的带顺位（工单 #291 #67） */
+.quota-fallback .chip{border:0;font:inherit;font-size:12px;color:var(--l1);cursor:pointer}
+.quota-fallback .chip.on{background:var(--accent-bg);color:var(--accent-t);font-weight:600}
+.quota-fallback .chip:disabled{opacity:.5;cursor:default}

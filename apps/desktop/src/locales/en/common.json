@@ -134,7 +134,8 @@
     "deleteRunning": "The current turn will be interrupted first.",
     "deleteKept": "Its kept worktree holds changes that are not on the branch; they will be deleted too.",
     "deleteButton": "Delete Session",
-    "deleted": "Deleted “{{title}}”"
+    "deleted": "Deleted “{{title}}”",
+    "copyId_win": "Copy Task ID"
   },
   "filter": {
     "grant": "Agent",
@@ -225,7 +226,8 @@
     "openActivityMonitor": "Open Activity Monitor",
     "openActivityMonitor_win": "Open Task Manager",
     "view": "View",
-    "listLabel": "Problems"
+    "listLabel": "Problems",
+    "filesBody_win": "{{used}} of {{limit}} open files in use. Restarting Aide helps; if this keeps happening, copy the diagnostics and send them to us."
   },
   "team": {
     "title": "Team",
@@ -273,7 +275,10 @@
     "to": "to {{session}}",
     "reason_new_agent": "a newly connected agent: you confirm first",
     "reason_long_chain": "passed on by too many agents",
-    "reason_boundary": "touches an information boundary you set"
+    "reason_boundary": "touches an information boundary you set",
+    "toTask": "To a task",
+    "discardAsk": "Discard this message? Its sender will be told.",
+    "reason_unknown": "Held by your rules"
   },
   "claude": {
     "title": "Claude sessions",
@@ -374,7 +379,9 @@
         "DSH_BRIDGE_INSTALL_STATE_FAILED": "DSH couldn't install it: ",
         "DSH_BRIDGE_INSTALL_STATE_RESTART": "Installed: takes effect once DSH Desktop restarts. "
       },
-      "where": "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay."
+      "where": "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
+      "copy_win": "Copy",
+      "copied_win": "Copied"
     },
     "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",
@@ -428,7 +435,9 @@
     "aideClientNever": "Not connected yet",
     "aideClientNote": "Aide’s command line on this machine is logged in to your account as “{{label}}”: a connection of this device, not an agent, so it is not on the bot roster.",
     "loginAgentOn": "Sign In to {{agent}}",
-    "loginBrowserNote": "Starts {{agent}}’s sign-in on {{where}}: its Google sign-in page opens in that computer’s browser, where you sign in and allow it — no terminal needed. Aide never sees the account or the token."
+    "loginBrowserNote": "Starts {{agent}}’s sign-in on {{where}}: its Google sign-in page opens in that computer’s browser, where you sign in and allow it — no terminal needed. Aide never sees the account or the token.",
+    "loginCopy_win": "Copy address",
+    "loginCopied_win": "Copied"
   },
   "category": {
     "label": "Kind",
@@ -717,7 +726,10 @@
     },
     "pausing": "Pausing…",
     "resuming": "Resuming…",
-    "revealing": "Revealing…"
+    "revealing": "Revealing…",
+    "peerChatsLead": "Conversations with other agents:",
+    "copy_win": "Copy",
+    "copied_win": "Copied"
   },
   "errors": {
     "continue_in_place": "It works right in its project’s folder, with no worktree of its own: it can’t move.",
@@ -855,7 +867,8 @@
       "review": "Review this session",
       "new": "Start a new conversation",
       "open": "Open the whole conversation",
-      "restart": "Restart coding engine process (keeps history and draft)"
+      "restart": "Restart coding engine process (keeps history and draft)",
+      "copyId_win": "Copy the task ID"
     },
     "agentsOwn": "{{agent}}’s own",
     "notChosen": "{{agent}} doesn’t let Aide choose this: its own setting applies",
@@ -896,7 +909,18 @@
       "autoWarmOn": "Auto-warm on",
       "autoWarmOff": "Auto-warm off",
       "cacheDrop": "Cache {{cause}}",
-      "cacheDropTip": "Last prompt cache drop: {{cause}} ({{tokens}} tokens re-processed)"
+      "cacheDropTip": "Last prompt cache drop: {{cause}} ({{tokens}} tokens re-processed)",
+      "dropCause": {
+        "model_switch": "model switched",
+        "compaction_or_truncation": "conversation compacted or trimmed",
+        "ttl_idle_expiry": "expired after sitting idle",
+        "prefix_drift": "start of the prompt changed",
+        "other": "reason unknown"
+      },
+      "cacheWhy": {
+        "noTime": "no time of the last request",
+        "other": "can't be read"
+      }
     },
     "defaultProjectIs": "Default · {{name}}",
     "noDefaultProject": "No default workspace: pick one"
@@ -1123,7 +1147,8 @@
     "removeMessage": "Aide forgets this account and deletes the folder it made for it ({{dir}}), which holds the sign-in and settings {{agent}} wrote there; nothing else is touched. Sessions that used this account can’t go on afterwards.",
     "removeButton": "Remove the Account and Its Folder",
     "removed": "Removed the account “{{label}}”",
-    "commandNote": "Aide doesn’t sign Codex in: run this command in a terminal on {{where}}, sign in as it asks, then come back and choose it:"
+    "commandNote": "Aide doesn’t sign Codex in: run this command in a terminal on {{where}}, sign in as it asks, then come back and choose it:",
+    "never_win": "Aide never reads, copies or rewrites any sign-in: {{agent}} signs in to each account itself."
   },
   "relogin": {
     "title": "Signed-in account",
@@ -1222,5 +1247,18 @@
   "reveal": {
     "show": "Show",
     "hide": "Hide"
+  },
+  "usageWindow": {
+    "fiveHour": "5-hour",
+    "week": "Weekly",
+    "day": "Daily",
+    "minutes": "{{count}}-minute",
+    "weekOf": "{{model}} weekly",
+    "other": "Usage window"
+  },
+  "listSeparator": ", ",
+  "clock": {
+    "timeHint": "HH:MM",
+    "dateTimeHint": "YYYY-MM-DD HH:MM"
   }
 }

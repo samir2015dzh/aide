@@ -1,5 +1,6 @@
 import mermaid from "mermaid";
 import { MAX_DIAGRAM_LENGTH, prepareDiagram, validDiagram } from "./diagram-source";
+import { diagramColors, readToken } from "./diagram-theme";
 
 const cache = new Map<string, string>();
 let queue: Promise<unknown> = Promise.resolve();
@@ -15,13 +16,8 @@ export function renderDiagram(source: string, dark: boolean): Promise<string> {
       startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
       theme: "base", maxTextSize: MAX_DIAGRAM_LENGTH, maxEdges: 400,
       htmlLabels: false, fontFamily: 'system-ui, "PingFang SC", sans-serif',
-      themeVariables: {
-        darkMode: dark, background: dark ? "#18181B" : "#FFFFFF",
-        primaryColor: dark ? "#232833" : "#F6F7FA", primaryTextColor: dark ? "#E8ECF4" : "#0B1633",
-        primaryBorderColor: dark ? "#7AB0FF" : "#1A5CE6", lineColor: dark ? "#9AA3B5" : "#626775",
-        secondaryColor: dark ? "#29292D" : "#F4F4F7", tertiaryColor: dark ? "#323237" : "#EBEBF0",
-        fontSize: "14px", edgeLabelBackground: dark ? "#18181B" : "#FFFFFF",
-      },
+      // Fluent 令牌的颜色，深浅各一套（工单 #291 #62）
+      themeVariables: { ...diagramColors(dark, readToken), fontSize: "14px" },
       flowchart: { htmlLabels: false, useMaxWidth: false, padding: 16 },
       sequence: { useMaxWidth: false },
     });

@@ -52,7 +52,7 @@
 .md-table-scroll{overflow:auto;max-height:520px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--surface-card);box-shadow:var(--rim-top);overscroll-behavior-x:contain}
 /* Columns share the width the conversation gives (工单 #271): long text wraps in its column instead of pushing the
    last column out of sight; only columns that cannot fit even at their floor scroll, and the line under says so. */
-.md table{width:auto;min-width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;line-height:1.55;font-variant-numeric:tabular-nums}
+.md table{width:auto;min-width:100%;border-collapse:separate;border-spacing:0;font-size:var(--text-body);line-height:1.55;font-variant-numeric:tabular-nums}
 .md :is(th,td){box-sizing:border-box;padding:9px 14px;min-width:96px;max-width:420px;border-bottom:1px solid var(--sep);border-right:1px solid var(--sep);vertical-align:top;overflow-wrap:anywhere}
 .md :is(th,td):last-child{border-right:0}
 .md th{position:sticky;top:0;background:var(--surface-table-head);color:var(--l1);z-index:1;font-weight:var(--font-weight-bold);border-bottom:1.5px solid var(--color-border);white-space:nowrap}
@@ -70,7 +70,7 @@
 /* Shown when wanted: the table itself stays a plain table. Over the header's far end
    where nothing else is free (a narrow window); beside the table in a conversation,
    so looking at a table never covers it. */
-.md-table-box>.md-table-tools{position:absolute;z-index:2;top:7px;inset-inline-end:7px;flex-wrap:nowrap;gap:2px;padding:0;border-radius:var(--r-xs);background:var(--surface-table-head);opacity:0;transition:opacity .15s}
+.md-table-box>.md-table-tools{position:absolute;z-index:2;top:7px;inset-inline-end:7px;flex-wrap:nowrap;gap:2px;padding:0;border-radius:var(--r-xs);background:var(--surface-table-head);opacity:0;transition:opacity var(--duration-fast)}
 .md-table-box:hover>.md-table-tools,.md-table-tools:focus-within{opacity:1}
 .md-table-tools button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--l3)}
 .md-table-tools button:hover{color:var(--l1)}
@@ -83,9 +83,9 @@
 .md-diagram-loading{min-height:120px;display:grid;place-items:center;color:var(--md-muted)}
 .md-render-note{font-size:13px;color:var(--md-muted)}
 /* A table or a diagram shown large, over the window. */
-.md-dialog{margin:auto;border:0;padding:0;max-width:calc(100vw - 48px);max-height:calc(100vh - 80px);overflow-y:auto;color:var(--l1);background:var(--win);border-radius:var(--r-xl);box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);animation:sheet .22s var(--ease-fluent)}
+.md-dialog{margin:auto;border:0;padding:0;max-width:calc(100vw - 48px);max-height:calc(100vh - 80px);overflow-y:auto;color:var(--l1);background:var(--win);border-radius:var(--r-xl);box-shadow:0 0 0 .5px var(--menu-bd),0 20px 60px rgba(0,0,0,.35);animation:sheet var(--duration-slow) var(--ease-fluent)}
 .md-dialog:focus-visible{outline:none}
-.md-dialog::backdrop{background:var(--scrim);-webkit-backdrop-filter:var(--scrim-blur);backdrop-filter:var(--scrim-blur);animation:fade .2s}
+.md-dialog::backdrop{background:var(--scrim);-webkit-backdrop-filter:var(--scrim-blur);backdrop-filter:var(--scrim-blur);animation:fade var(--duration-normal)}
 .md-expanded{max-width:calc(100vw - 48px);max-height:calc(100vh - 48px)}
 .md-expanded .md-dialog-in{padding:16px;overflow:auto}
 .md-expanded .md-table-scroll{max-height:calc(100vh - 150px)}
@@ -119,7 +119,8 @@
   .markdown-chat .md-table-box>.md-table-tools{top:7px;inset-inline:auto 7px;flex-direction:row;padding-inline-start:0;background:var(--surface-table-head)}
 }
 /* Scrolled well up a long conversation: a pill back to its end, over the control area when a turn is live. */
-.tobottom{position:absolute;left:50%;bottom:calc(var(--dock, 0px) + 12px + var(--sp-3));z-index:5;height:32px;padding:0 12px;gap:6px;border:0;border-radius:var(--radius-pill);background:var(--surface-flyout);box-shadow:var(--shadow-pop);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);color:var(--l1);font-size:12px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;opacity:0;transform:translate(-50%,6px);pointer-events:none;transition:opacity .18s var(--ease-fluent),transform .18s var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
+/* 能点的浮动按钮用控件圆角 8，不再胶囊（工单 #291 #64） */
+.tobottom{position:absolute;left:50%;bottom:calc(var(--dock, 0px) + 12px + var(--sp-3));z-index:5;height:32px;padding:0 12px;gap:6px;border:0;border-radius:var(--radius-control);background:var(--surface-flyout);box-shadow:var(--shadow-pop);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);color:var(--l1);font-size:12px;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;opacity:0;transform:translate(-50%,6px);pointer-events:none;transition:opacity var(--duration-normal) var(--ease-fluent),transform var(--duration-normal) var(--ease-fluent),background-color var(--duration-fast) var(--ease-fluent)}
 .tobottom.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .tobottom:hover{background:var(--menu-solid)}
 .tobottom:active{transform:translateX(-50%) scale(.97)}
@@ -128,7 +129,7 @@
 .tobottom.live .ic{color:var(--accent-t)}
 .tobottom-dot{position:relative;width:7px;height:7px;border-radius:50%;background:var(--color-fluent-blue);flex:none}
 .tobottom-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--color-fluent-blue);animation:ping 1.8s cubic-bezier(0,0,.2,1) infinite}
-.tobottom.in-dock{position:static;left:auto;bottom:auto;transform:none;height:30px;padding:0 11px;border-radius:var(--radius-pill);background:var(--accent-bg);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--accent-t)}
+.tobottom.in-dock{position:static;left:auto;bottom:auto;transform:none;height:30px;padding:0 11px;border-radius:var(--radius-control);background:var(--accent-bg);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--accent-t)}
 .tobottom.in-dock:hover{background:color-mix(in srgb,var(--color-fluent-blue) 18%,transparent)}
 .tobottom.in-dock:active{transform:scale(.97)}
 .dwrap.dock .tobottom:not(.in-dock){left:calc(50% - 144px)}
@@ -137,7 +138,7 @@
 .tobottom-stick{position:sticky;bottom:0;height:0;z-index:5;pointer-events:none;flex:none}
 .chat-col>.tobottom-stick{margin-top:-14px}
 /* Sticky top-right hover copy pill for tall completed replies so readers need not scroll to the end. */
-.am-top-copy{position:sticky;top:8px;float:right;z-index:3;margin:0 0 -28px 8px;height:26px;padding:0 9px;gap:4px;border:0;border-radius:var(--radius-pill);background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card);color:var(--l2);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;opacity:0;pointer-events:none;transition:opacity var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
+.am-top-copy{position:sticky;top:8px;float:right;z-index:3;margin:0 0 -28px 8px;height:26px;padding:0 9px;gap:4px;border:0;border-radius:var(--radius-control);background:var(--surface-flyout);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep),var(--shadow-card);color:var(--l2);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;opacity:0;pointer-events:none;transition:opacity var(--duration-fast) var(--ease-fluent),color var(--duration-fast) var(--ease-fluent)}
 .am:hover>.am-top-copy,.am-top-copy:focus-visible{opacity:1;pointer-events:auto}
 .am-top-copy:hover{color:var(--l1)}
 .am-top-copy.done{color:var(--green);opacity:1}

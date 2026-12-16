@@ -21,6 +21,7 @@ import { Icon } from "./icons";
 import { ConfirmAsk } from "./ConfirmInline";
 import { errorText, useNow, useStore, type Store } from "./store";
 import { i18n } from "../../shared/i18n";
+import { catalogScope, catalogSource } from "./plainWords";
 import "./agentlist.css";
 
 // A machine's coding agents, as the first run's "Check and Manage Available
@@ -669,18 +670,30 @@ export function PauseSection({ a, m }: { a: AgentStatus; m: Machine }) {
   );
 }
 
+/** Whose a model list is, in words: a probe, a folder, or a task by its project and title (工单 #291 #65). */
+function scopeWords(st: Store, t: T, scope: string): string {
+  const s = catalogScope(scope);
+  if (s.kind !== "session") return t(`prepare.catalogScope.${s.kind}`);
+  const p = st.projects.find((x) => x.projectId === s.projectId);
+  const project = p ? projectTitle(p) : s.projectId;
+  const title = st.lastKnown(s.sessionId)?.title ?? "";
+  return title ? t("prepare.catalogScope.session", { project, title }) : t("prepare.catalogScope.sessionUntitled", { project });
+}
+
 /** Read-only contextual observations, separate from machine-wide defaults. */
 function ModelCatalogs({ a }: { a: AgentStatus }) {
   const { t } = useTranslation("firstrun");
+  const st = useStore();
   const now = useNow(1000);
   return (
     <section aria-label={t("prepare.catalogsTitle")}>
       <div className="ag-group">{t("prepare.catalogsTitle")}</div>
       <p className="ag-note">{t("prepare.catalogsNote")}</p>
       {a.modelCatalogs.map((c) => (
-        <div className="ag-prjs ag-catalog" role="group" aria-label={c.scope} key={c.scope}>
-          <p className="ag-note">{c.scope} · {t(`prepare.catalogState.${c.state}`, { defaultValue: t("prepare.catalogState.unknown") })}</p>
-          <p className="ag-note">{t("prepare.catalogSource", { source: c.source || "—" })} · {c.observedAtUnixMs ? new Date(Number(c.observedAtUnixMs)).toLocaleString() : t("prepare.catalogNever")}</p>
+        <div className="ag-prjs ag-catalog" role="group" aria-label={scopeWords(st, t, c.scope)} key={c.scope}>
+          {/* 作用域、来源说成话，不露 scope/source 原文（工单 #291 #65） */}
+          <p className="ag-note">{scopeWords(st, t, c.scope)} · {t(`prepare.catalogState.${c.state}`, { defaultValue: t("prepare.catalogState.unknown") })}</p>
+          <p className="ag-note">{t("prepare.catalogSource", { source: t(`prepare.catalogFrom.${catalogSource(c.source)}`) })} · {c.observedAtUnixMs ? new Date(Number(c.observedAtUnixMs)).toLocaleString() : t("prepare.catalogNever")}</p>
           {c.expiresAtUnixMs > 0n && Number(c.expiresAtUnixMs) <= now.getTime() && <p className="ag-note">{t("prepare.catalogExpired")}</p>}
           {c.models.map((m) => <p className="ag-note mono" key={m.id}>{m.id}</p>)}
           {c.state === "known" && c.models.length === 0 && <p className="ag-note">{t("prepare.catalogEmpty")}</p>}

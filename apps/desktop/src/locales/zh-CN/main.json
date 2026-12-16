@@ -31,7 +31,8 @@
       "paste": "粘贴",
       "selectAll": "全选",
       "find": "查找任务…",
-      "search": "搜索"
+      "search": "搜索",
+      "copy_win": "复制"
     },
     "view": {
       "title": "显示",
@@ -42,7 +43,8 @@
       "hideInspector": "隐藏会话列表",
       "showSidebar": "显示边栏",
       "hideSidebar": "隐藏边栏",
-      "fullScreen": "进入全屏幕"
+      "fullScreen": "进入全屏幕",
+      "title_win": "查看"
     },
     "session": {
       "title": "任务",
@@ -50,7 +52,8 @@
       "interrupt": "打断这一轮",
       "copyId": "拷贝任务 ID",
       "archive": "归档",
-      "unarchive": "取消归档"
+      "unarchive": "取消归档",
+      "copyId_win": "复制任务 ID"
     },
     "window": {
       "title": "窗口",

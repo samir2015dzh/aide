@@ -2068,7 +2068,7 @@ function OutboxRows({ items }: { items: OutboxMessage[] }) {
                   <div className="outbox-meta">{t("chat.outbox.memoryOnly")}</div>
                 )
               )}
-              <div className="outbox-meta" style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+              <div className="outbox-meta" style={{ fontSize: "12px", marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                 <span>#{item.clientSeq} · {statusLabel}</span>
                 {/* The transport's own error is the log's (工单 #139): the state above says what it means. */}
                 {unsent && (

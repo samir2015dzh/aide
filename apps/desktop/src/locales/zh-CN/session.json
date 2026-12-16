@@ -148,7 +148,13 @@
     "forwardedFrom": "转发自 {{machine}} · {{session}}",
     "expectReply": "需回复",
     "outputCut": "…（中间 {{size}} 没有显示）…",
-    "turnEnded": "这一轮结束了"
+    "turnEnded": "这一轮结束了",
+    "copy_win": "复制",
+    "copied_win": "已复制",
+    "copyTurn_win": "复制整轮",
+    "copyTurnTip_win": "把这一轮的提问和回答一起复制",
+    "deliverableCopy_win": "复制路径 {{path}}",
+    "pathCopied_win": "已复制路径"
   },
   "control": {
     "label": "这一轮",
@@ -179,7 +185,8 @@
     "forked": "已分叉出「{{title}}」",
     "inlineEdit": "原位编辑并分支重发",
     "inlineEditCancel": "取消",
-    "inlineEditSubmit": "保存并分支重发"
+    "inlineEditSubmit": "保存并分支重发",
+    "copiedId_win": "已复制任务 ID"
   },
   "question": {
     "label": "问题",
@@ -250,14 +257,18 @@
       "title": "回执",
       "redirected": "派单方重连过，已转投它现在的连接",
       "turn": "第 {{turn}} 轮结束时的回执 · {{kind}}"
-    }
+    },
+    "copyPath_win": "复制项目路径",
+    "copyBranch_win": "复制分支名称"
   },
   "insights": {
     "title": "复盘",
     "show": "复盘这个任务",
     "copy": "拷贝复盘",
     "copyPrompt": "拷贝改进版派单提示",
-    "close": "关闭"
+    "close": "关闭",
+    "copy_win": "复制复盘",
+    "copyPrompt_win": "复制改进版派单提示"
   },
   "checkpoints": {
     "title": "检查点",
@@ -289,7 +300,11 @@
     "diagramFailed": "此图无法渲染，已在操作栏下方显示源码。",
     "rendering": "正在绘制图形…",
     "footnotes": "脚注",
-    "backToReference": "返回引用位置"
+    "backToReference": "返回引用位置",
+    "copyTable_win": "复制表格",
+    "copyAsMarkdown_win": "复制为 Markdown",
+    "copied_win": "已复制",
+    "copyFailed_win": "复制失败，请重试"
   },
   "content": {
     "copy": "拷贝",
@@ -297,7 +312,11 @@
     "hidden": "含隐藏字符",
     "hiddenTip": "这段代码里有看不见的字符，粘贴前请检查",
     "copyCode": "拷贝代码",
-    "copyCommand": "拷贝命令"
+    "copyCommand": "拷贝命令",
+    "copy_win": "复制",
+    "copied_win": "已复制",
+    "copyCode_win": "复制代码",
+    "copyCommand_win": "复制命令"
   },
   "composer": {
     "label": "发给 {{agent}} 的消息"
@@ -314,7 +333,8 @@
     "copyPath": "拷贝路径",
     "gone": "这张图片已不在那台机器上",
     "unreadable": "暂时取不到这张图片（那台机器可能不在线）",
-    "retry": "重新读取图片"
+    "retry": "重新读取图片",
+    "copyPath_win": "复制路径"
   },
   "pr": {
     "show": "查看拉取请求",
@@ -419,7 +439,9 @@
     "deliveredInPlace": "已送达给智能体",
     "sendFailed": "发送失败",
     "attachedOnSend": "发送下一条消息时将自动附带 {{count}} 条变更批注",
-    "showAllLines": "显示其余 {{count}} 行"
+    "showAllLines": "显示其余 {{count}} 行",
+    "copyPath_win": "复制路径",
+    "pathCopied_win": "已复制路径"
   },
   "extras": {
     "restartTitle": "重启引擎进程",
@@ -501,6 +523,9 @@
     "delete": "删除",
     "done": "完成",
     "refresh": "刷新",
-    "sending": "发送中…"
+    "sending": "发送中…",
+    "forwardSearch": "搜索会话",
+    "forwardNoMatch": "没有匹配的会话",
+    "copy_win": "复制"
   }
 }

@@ -82,7 +82,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   color: var(--l1);
 }
 
@@ -377,7 +377,7 @@
 
 .todo-empty {
   color: var(--l2);
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   text-align: center;
   padding: 24px 18px;
 }
@@ -441,7 +441,7 @@
 
 .mini-assist-body {
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: var(--text-caption);
   line-height: 1.5;
   overflow: auto;
   white-space: pre-wrap;

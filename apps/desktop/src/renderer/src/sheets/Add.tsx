@@ -7,7 +7,7 @@ import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Choice, Segmented } from "../Picker";
-import { useStore, type Sheet } from "../store";
+import { errorText, useStore, type Sheet } from "../store";
 import { useCloseSheet, useSheetDirty } from "./close";
 import { ErrorLine, useAction } from "./common";
 import { WhyOff } from "../components";
@@ -269,7 +269,8 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
         setBrowseFolders(res.folders.map((f) => ({ name: f.name, path: f.path, repo: f.repo, branch: f.branch, usedBy: f.usedBy ?? [] })));
         if (!browsePath && res.path) setBrowsePath(res.path);
       },
-      (e) => alive && setBrowseErr(String(e)),
+      // 原始错误不给人看，说成话（工单 #291 #65）
+      (e) => alive && setBrowseErr(errorText(e)),
     );
     return () => {
       alive = false;

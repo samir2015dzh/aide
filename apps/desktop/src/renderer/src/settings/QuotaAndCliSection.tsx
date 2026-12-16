@@ -6,8 +6,19 @@ import type { AccountSwitchRecord, QuotaRecoveryPolicy } from "@aide/proto/machi
 import { local } from "../api";
 import { Icon } from "../icons";
 import { Check, Picker } from "../Picker";
+import { usageWindow } from "../plainWords";
+import { joinFallback, splitFallback, toggleFallback } from "../quotaFallback";
+import { shortUsageGroup } from "../composerTelemetry";
 import { errorText, useNow, useStore } from "../store";
+import { i18n } from "../../../shared/i18n";
 import { SRow, Switch } from "./common";
+
+/** A usage window in words: its group of models, if any, and its length (工单 #291 #65). */
+function windowName(label: string, key: string): string {
+  const w = usageWindow(key);
+  const name = i18n.t(`common:usageWindow.${w.key}`, { count: w.count, model: w.model });
+  return [shortUsageGroup(label), name].filter(Boolean).join(" ");
+}
 
 /**
  * Quota exhaustion recovery policy + account switch audit log (#265) and
@@ -32,9 +43,10 @@ export function QuotaAndCliSection() {
     [machine],
   );
   const [agent, setAgent] = useState("");
+  // No coding agent on the machine: none chosen, nothing made up (工单 #291 #67).
   useEffect(() => {
     if (!agent || !agents.some((a) => a.name === agent)) {
-      setAgent(agents[0]?.name ?? "claude");
+      setAgent(agents[0]?.name ?? "");
     }
   }, [agent, agents]);
 
@@ -42,13 +54,28 @@ export function QuotaAndCliSection() {
   const windows = currentAgentStatus?.usage?.windows ?? [];
 
   const [policy, setPolicy] = useState<QuotaRecoveryPolicy | null>(null);
+  // Which machine and agent the policy shown was read for: until it is, its switches wait (工单 #291 #67).
+  const [readFor, setReadFor] = useState("");
+  const ready = readFor !== "" && readFor === `${machineId}/${agent}`;
+  // The fallback engines: picked from this machine's other agents, in order; any other typed by its id.
+  const othersKey = agents.filter((a) => a.name !== agent).map((a) => a.name).join(",");
+  const others = useMemo(() => (othersKey ? othersKey.split(",") : []), [othersKey]);
+  const [fallbackIds, setFallbackIds] = useState<readonly string[]>([]);
+  const [fallbackPicked, setFallbackPicked] = useState<string[]>([]);
   const [fallbackInput, setFallbackInput] = useState("");
+  // The policy's engines as read, shown as picked chips and typed ids.
+  useEffect(() => {
+    const f = splitFallback(fallbackIds, new Set(others));
+    setFallbackPicked(f.picked);
+    setFallbackInput(f.other);
+  }, [fallbackIds, others]);
   const [riskAck, setRiskAck] = useState(false);
   const [switchLogs, setSwitchLogs] = useState<AccountSwitchRecord[]>([]);
   const [quotaErr, setQuotaErr] = useState("");
   const [savingPolicy, setSavingPolicy] = useState(false);
 
   const loadQuota = useCallback(() => {
+    setReadFor("");
     if (!machineId || !agent) return;
     setQuotaErr("");
     Promise.all([
@@ -58,9 +85,10 @@ export function QuotaAndCliSection() {
       ([polRes, logRes]) => {
         const p = polRes.policies.find((x) => x.agent === agent) ?? polRes.policies[0] ?? null;
         setPolicy(p);
-        setFallbackInput((p?.fallbackAgents ?? []).join(", "));
+        setFallbackIds(p?.fallbackAgents ?? []);
         setRiskAck(Boolean(p?.autoSwitchRiskAcknowledged));
         setSwitchLogs(logRes.records);
+        setReadFor(`${machineId}/${agent}`);
       },
       (e) => setQuotaErr(errorText(e)),
     );
@@ -77,7 +105,7 @@ export function QuotaAndCliSection() {
     autoSwitchAccount: boolean;
     autoSwitchRiskAcknowledged: boolean;
   }>) => {
-    if (!machineId || !agent || savingPolicy) return;
+    if (!machineId || !agent || !ready || savingPolicy) return;
     setSavingPolicy(true);
     setQuotaErr("");
     try {
@@ -85,14 +113,14 @@ export function QuotaAndCliSection() {
         agent,
         autoResumeOnReset: patch.autoResumeOnReset ?? policy?.autoResumeOnReset ?? false,
         autoHandoffFallback: patch.autoHandoffFallback ?? policy?.autoHandoffFallback ?? false,
-        fallbackAgents: patch.fallbackAgents ?? fallbackInput.split(",").map((s) => s.trim()).filter(Boolean),
+        fallbackAgents: patch.fallbackAgents ?? joinFallback(fallbackPicked, fallbackInput, agent),
         autoSwitchAccount: patch.autoSwitchAccount ?? policy?.autoSwitchAccount ?? false,
         autoSwitchRiskAcknowledged: patch.autoSwitchRiskAcknowledged ?? riskAck,
       };
       const res = await local.setQuotaRecoveryPolicy({ machineId, policy: next });
       if (res.policy) {
         setPolicy(res.policy);
-        setFallbackInput(res.policy.fallbackAgents.join(", "));
+        setFallbackIds(res.policy.fallbackAgents);
         setRiskAck(res.policy.autoSwitchRiskAcknowledged);
       }
       st.show(t("quota.saved"));
@@ -172,7 +200,9 @@ export function QuotaAndCliSection() {
               label={t("quota.agent")}
               value={agent}
               onChange={setAgent}
-              options={agents.length === 0 ? [{ value: "claude", label: "Claude Code" }] : agents.map((a) => ({ value: a.name, label: codingAgentTitle(a.name) }))}
+              disabled={agents.length === 0}
+              placeholder={t("quota.noAgents")}
+              options={agents.map((a) => ({ value: a.name, label: codingAgentTitle(a.name) }))}
             />
           </SRow>
           {windows.length > 0 && (
@@ -183,7 +213,8 @@ export function QuotaAndCliSection() {
                 const resetDate = dateOf(w.resetsAt);
                 return (
                   <div key={w.key} className="fdesc" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <span>{w.label || w.key}: <b>{Math.round(w.utilization)}%</b></span>
+                    {/* 窗口说成话，不露原始键名（工单 #291 #65） */}
+                    <span>{t("quota.windowLine", { window: windowName(w.label, w.key) })}<b>{Math.round(w.utilization)}%</b></span>
                     <span>
                       {w.burnRatePerHour > 0 ? `${w.burnRatePerHour.toFixed(1)}%/h` : "—"}
                       {etaDate ? ` · ${t("quota.eta", { when: durationText(Math.max(0, etaDate.getTime() - now.getTime())) })}` : ""}
@@ -198,7 +229,7 @@ export function QuotaAndCliSection() {
             <Switch
               label={t("quota.waitReset")}
               on={Boolean(policy?.autoResumeOnReset)}
-              disabled={savingPolicy}
+              disabled={!ready || savingPolicy}
               set={(on) => void savePolicy({ autoResumeOnReset: on })}
             />
           </SRow>
@@ -206,7 +237,7 @@ export function QuotaAndCliSection() {
             <Switch
               label={t("quota.fallback")}
               on={Boolean(policy?.autoHandoffFallback)}
-              disabled={savingPolicy}
+              disabled={!ready || savingPolicy}
               set={(on) => void savePolicy({ autoHandoffFallback: on })}
             />
           </SRow>
@@ -215,17 +246,33 @@ export function QuotaAndCliSection() {
               <div className="fn">{t("quota.fallbackOrder")}</div>
               <div className="fdesc">{t("quota.fallbackOrderDesc")}</div>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
-              <input
-                className="field mono"
-                style={{ width: 180 }}
-                value={fallbackInput}
-                onChange={(e) => setFallbackInput(e.target.value)}
-                placeholder="codex, opencode"
-              />
-              <button type="button" className="btn sm" disabled={savingPolicy} onClick={() => void savePolicy({})}>
-                {t("quota.save")}
-              </button>
+            {/* 从这台机器上的其他编码 Agent 里点选，点的先后就是顺位；不在列表里的仍可手填 ID（工单 #291 #67） */}
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+              <div className="quota-fallback" role="group" aria-label={t("quota.fallbackOrder")} style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}>
+                {others.length === 0 && <span className="fdesc">{t("quota.noOtherAgents")}</span>}
+                {others.map((id) => {
+                  const at = fallbackPicked.indexOf(id);
+                  return (
+                    <button key={id} type="button" className={`chip ${at >= 0 ? "on" : ""}`} aria-pressed={at >= 0} disabled={!ready} onClick={() => setFallbackPicked(toggleFallback(fallbackPicked, id))}>
+                      {at >= 0 ? t("quota.fallbackNth", { n: at + 1, name: codingAgentTitle(id) }) : codingAgentTitle(id)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="field mono"
+                  style={{ width: 180 }}
+                  value={fallbackInput}
+                  disabled={!ready}
+                  aria-label={t("quota.fallbackOther")}
+                  onChange={(e) => setFallbackInput(e.target.value)}
+                  placeholder={t("quota.fallbackOther")}
+                />
+                <button type="button" className="btn sm" disabled={!ready || savingPolicy} onClick={() => void savePolicy({})}>
+                  {t("quota.save")}
+                </button>
+              </div>
             </div>
           </div>
           <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
@@ -237,7 +284,7 @@ export function QuotaAndCliSection() {
               <Switch
                 label={t("quota.autoSwitch")}
                 on={autoSwitchOn}
-                disabled={savingPolicy || (!autoSwitchOn && !riskAck)}
+                disabled={!ready || savingPolicy || (!autoSwitchOn && !riskAck)}
                 set={(on) => void savePolicy({ autoSwitchAccount: on, autoSwitchRiskAcknowledged: on ? true : riskAck })}
               />
             </div>
@@ -261,8 +308,13 @@ export function QuotaAndCliSection() {
               <div className="fn">{t("quota.auditLog")}</div>
               {switchLogs.slice(0, 8).map((rec) => (
                 <div key={rec.recordId} className="fdesc" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <span>
-                    {codingAgentTitle(rec.agent)}: {rec.fromAccount || "default"} → {rec.toAccount || "next"} ({rec.ok ? "OK" : rec.error})
+                  {/* 整句走文案，失败只说「失败」，原始错误放提示里（工单 #291 #65） */}
+                  <span title={rec.ok ? undefined : rec.error}>
+                    {t(rec.ok ? "quota.logOk" : "quota.logFailed", {
+                      agent: codingAgentTitle(rec.agent),
+                      from: rec.fromAccount || t("quota.logDefault"),
+                      to: rec.toAccount || t("quota.logNext"),
+                    })}
                   </span>
                   <span>{dateOf(rec.at) ? agoText(dateOf(rec.at)!, now) : ""}</span>
                 </div>

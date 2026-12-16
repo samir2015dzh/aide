@@ -151,7 +151,13 @@
     "forwardedFrom": "Forwarded from {{machine}} · {{session}}",
     "expectReply": "Reply requested",
     "outputCut": "… ({{size}} in the middle not shown) …",
-    "turnEnded": "This turn has ended"
+    "turnEnded": "This turn has ended",
+    "copy_win": "Copy",
+    "copied_win": "Copied",
+    "copyTurn_win": "Copy Turn",
+    "copyTurnTip_win": "Copy this turn's question and answer together",
+    "deliverableCopy_win": "Copy the path {{path}}",
+    "pathCopied_win": "Path copied"
   },
   "control": {
     "label": "This turn",
@@ -182,7 +188,8 @@
     "forked": "Forked “{{title}}”",
     "inlineEdit": "Edit & branch from here",
     "inlineEditCancel": "Cancel",
-    "inlineEditSubmit": "Save & Branch"
+    "inlineEditSubmit": "Save & Branch",
+    "copiedId_win": "Copied task ID"
   },
   "question": {
     "label": "Question",
@@ -253,14 +260,18 @@
       "title": "Receipt",
       "redirected": "Its dispatcher connected again: sent to where it is now",
       "turn": "Receipt of turn {{turn}} · {{kind}}"
-    }
+    },
+    "copyPath_win": "Copy Project Path",
+    "copyBranch_win": "Copy Branch Name"
   },
   "insights": {
     "title": "Session Insights",
     "show": "Review This Task",
     "copy": "Copy Review",
     "copyPrompt": "Copy Suggested Prompt",
-    "close": "Close"
+    "close": "Close",
+    "copy_win": "Copy Review",
+    "copyPrompt_win": "Copy Suggested Prompt"
   },
   "checkpoints": {
     "title": "Checkpoints",
@@ -292,7 +303,11 @@
     "diagramFailed": "This diagram could not be rendered. Its source is shown below the controls.",
     "rendering": "Rendering diagram…",
     "footnotes": "Footnotes",
-    "backToReference": "Back to reference"
+    "backToReference": "Back to reference",
+    "copyTable_win": "Copy table",
+    "copyAsMarkdown_win": "Copy as Markdown",
+    "copied_win": "Copied",
+    "copyFailed_win": "Could not copy. Try again."
   },
   "content": {
     "copy": "Copy",
@@ -300,7 +315,11 @@
     "hidden": "Hidden characters",
     "hiddenTip": "This code has characters you can't see. Check it before you paste it.",
     "copyCode": "Copy Code",
-    "copyCommand": "Copy Command"
+    "copyCommand": "Copy Command",
+    "copy_win": "Copy",
+    "copied_win": "Copied",
+    "copyCode_win": "Copy Code",
+    "copyCommand_win": "Copy Command"
   },
   "composer": {
     "label": "Message to {{agent}}"
@@ -317,7 +336,8 @@
     "copyPath": "Copy path",
     "gone": "This picture is no longer kept on that machine",
     "unreadable": "Can’t get this picture right now (that machine may be offline)",
-    "retry": "Try loading the picture again"
+    "retry": "Try loading the picture again",
+    "copyPath_win": "Copy path"
   },
   "pr": {
     "show": "Show Pull Request",
@@ -424,7 +444,9 @@
     "deliveredInPlace": "Delivered to agent",
     "sendFailed": "Delivery failed",
     "attachedOnSend": "{{count}} diff note(s) will be sent with your next message",
-    "showAllLines": "Show the other lines: {{count}}"
+    "showAllLines": "Show the other lines: {{count}}",
+    "copyPath_win": "Copy Path",
+    "pathCopied_win": "Path copied"
   },
   "extras": {
     "restartTitle": "Restart engine process",
@@ -506,6 +528,9 @@
     "delete": "Delete",
     "done": "Done",
     "refresh": "Refresh",
-    "sending": "Sending…"
+    "sending": "Sending…",
+    "forwardSearch": "Search sessions",
+    "forwardNoMatch": "No matching session",
+    "copy_win": "Copy"
   }
 }

@@ -45,6 +45,8 @@
     linear-gradient(180deg, #eef2f7 0%, #e9edf4 100%);
   --surface-stage: rgba(255, 255, 255, 0.8);
   --surface-composer: rgba(255, 255, 255, 0.95);
+  /* 舞台合在页底上的实色，给要盖住正文的渐变用（输入框底部）（工单 #291 #62） */
+  --surface-stage-solid: color-mix(in srgb, #ffffff 86%, #eef2f7);
   --surface-acrylic: rgba(255, 255, 255, 0.76);
   --surface-solid-white: #ffffff;
   --surface-card: var(--surface-acrylic);
@@ -156,6 +158,7 @@
       linear-gradient(180deg, #131620 0%, #0f1219 100%);
     --surface-stage: rgba(23, 27, 36, 0.86);
     --surface-composer: rgba(30, 34, 46, 0.94);
+    --surface-stage-solid: #161a24;
     --surface-acrylic: rgba(31, 35, 46, 0.74);
     --surface-solid-white: #262a36;
     --color-acrylic: rgba(31, 35, 46, 0.74);
@@ -183,7 +186,8 @@
     --surface-dialog: #242834;
     --surface-input: #242834;
     --surface-hover: rgba(255, 255, 255, 0.06);
-    --surface-pressed: rgba(255, 255, 255, 0.04);
+    /* 按下比悬停（.06）再亮一档，和浅色「按下更深」同向；原 .04 比悬停还暗，点了像灭了（工单 #291 #61） */
+    --surface-pressed: rgba(255, 255, 255, 0.09);
     --surface-selected: rgba(255, 255, 255, 0.095);
     --surface-code: #12151e;
     --surface-code-inline: rgba(255, 255, 255, 0.09);

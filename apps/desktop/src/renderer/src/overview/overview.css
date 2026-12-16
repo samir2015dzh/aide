@@ -11,7 +11,7 @@
 .ov-tile-body{display:flex;flex-direction:column;gap:2px;min-width:0}
 .ov-tile b{font-size:26px;line-height:1.12;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--l1)}
 .ov-tile b small{font-size:15px;color:var(--l2);font-weight:400}
-.ov-tile span{font-size:12.5px;font-weight:600;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-tile span{font-size:var(--text-caption);font-weight:600;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-tile em{font-style:normal;font-size:12px;color:var(--l2)}
 .ov-tile.need.on{background:linear-gradient(135deg,color-mix(in srgb,var(--color-caution) 10%,var(--surface-card)),var(--surface-card))}
 .ov-tile.need.on::before{content:"";position:absolute;left:5px;top:13px;bottom:13px;width:3.5px;border-radius:var(--radius-pill);background:var(--color-caution)}
@@ -24,7 +24,7 @@
 .ov-tile.run.on::after{content:"";position:absolute;left:0;top:0;width:50%;height:2px;background:linear-gradient(90deg,transparent,var(--live),transparent);animation:wc-sweep 2.4s linear infinite;pointer-events:none}
 .ov-tile.mach .ov-tile-ic{background:var(--surface-hover);color:var(--l1)}
 
-.ov-warn{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--radius-card);border-left:3px solid var(--color-caution);background:var(--orange-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-caution) 24%,transparent);font-size:12.5px;color:var(--orange-t)}
+.ov-warn{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--radius-card);border-left:3px solid var(--color-caution);background:var(--orange-bg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--color-caution) 24%,transparent);font-size:var(--text-caption);color:var(--orange-t)}
 .ov-warn .ic{flex:none}
 .arow .at code{font-size:12px}
 .arow .ai.r{background:var(--red-bg);color:var(--red-t)}
@@ -106,13 +106,14 @@
 .lmap-stage{position:absolute;left:50%;top:0;transform-origin:top center;margin-left:-410px}
 .lmap-stage>svg{position:absolute;left:0;top:0;overflow:visible}
 .lmap-front{pointer-events:none}
-.lm-edge{fill:none;stroke:var(--lm-line);stroke-width:1.15;transition:opacity .25s,stroke-width .2s}
+/* 过渡时长一律走 --duration-* 令牌（工单 #291 #63） */
+.lm-edge{fill:none;stroke:var(--lm-line);stroke-width:1.15;transition:opacity var(--duration-slow),stroke-width var(--duration-normal)}
 .lm-edge.off{stroke-dasharray:2 5;opacity:.75}
 /* Connected reads as connected without a hover (工单 #43): optical gradient fiber when online, grey dashed when offline. */
 .lm-edge.up{stroke:url(#lm-grad-up);stroke-width:1.5}
 .lm-edge.scope{stroke:var(--live);stroke-dasharray:3 4;stroke-width:1.4;opacity:.85}
-.lm-glow{fill:none;stroke:var(--live);stroke-width:6;stroke-linecap:round;opacity:.16;pointer-events:none;transition:opacity .25s}
-.lm-flow{fill:none;stroke:url(#lm-grad-run);stroke-width:1.85;stroke-linecap:round;opacity:.78;transition:opacity .25s}
+.lm-glow{fill:none;stroke:var(--live);stroke-width:6;stroke-linecap:round;opacity:.16;pointer-events:none;transition:opacity var(--duration-slow)}
+.lm-flow{fill:none;stroke:url(#lm-grad-run);stroke-width:1.85;stroke-linecap:round;opacity:.78;transition:opacity var(--duration-slow)}
 .lm-flow.wait{stroke:var(--live-wait);stroke-dasharray:2.5 4.5;opacity:.82}
 .lm-flow.fail{stroke:var(--live-fail);stroke-dasharray:2.5 4.5;opacity:.72}
 .lmap-comets,.lmap-pings,.lm-comet,.lm-comet i,.lmap-pings>span{position:absolute;left:0;top:0}
@@ -128,7 +129,7 @@
 .lmap-aura.on{animation:lm-breathe 3.6s ease-in-out infinite}
 @keyframes lm-breathe{0%,100%{opacity:.24;transform:scale(.94)}50%{opacity:.48;transform:scale(1.08)}}
 .lmap-hub{position:absolute;display:flex;flex-direction:column;align-items:center;gap:2px}
-.lmap-orbit{position:absolute;top:-8px;left:-8px;width:88px;height:88px;border-radius:27%;background:var(--lm-orbit-bg);border:1px solid var(--lm-orbit);pointer-events:none;transition:border-color .25s,transform .25s}
+.lmap-orbit{position:absolute;top:-8px;left:-8px;width:88px;height:88px;border-radius:27%;background:var(--lm-orbit-bg);border:1px solid var(--lm-orbit);pointer-events:none;transition:border-color var(--duration-slow),transform var(--duration-slow)}
 .lmap-orbit.on{box-shadow:0 0 22px color-mix(in srgb,var(--live) 20%,transparent)}
 .lmap-hub.back:hover .lmap-orbit{border-color:var(--live);transform:scale(1.03)}
 .lmap-icon{position:relative;z-index:1;border-radius:24%;display:flex;align-items:center;justify-content:center;margin-bottom:8px;
@@ -140,11 +141,11 @@
 :root[data-theme="dark"] .lmap-icon{
   background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,0) 45%),linear-gradient(180deg,#262833,#0d0f18);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 8px 22px rgba(0,0,0,.42)}
-.lmap-hub b{position:relative;z-index:1;font-size:12.5px;font-weight:600;white-space:nowrap}
+.lmap-hub b{position:relative;z-index:1;font-size:var(--text-caption);font-weight:600;white-space:nowrap}
 .lmap-hub span{position:relative;z-index:1;display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--l2);white-space:nowrap}
 .lmap-hub span.lmap-enc{padding:1px 7px;border-radius:999px;background:var(--lm-tray)}
-.lm-node{position:absolute;display:flex;align-items:center;gap:9px;padding:0 10px 0 9px;border-radius:12px;border:0;background:var(--lm-node);box-shadow:var(--lm-node-sh);text-align:left;color:var(--l1);transition:opacity .25s,box-shadow .18s var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
-.lm-node.g::after,.lm-node.m::before,.lm-node.m::after,.lm-node.p::before{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--lm-port);box-shadow:0 0 0 1.3px var(--lm-port-bd);pointer-events:none;transition:box-shadow .18s,background-color .18s}
+.lm-node{position:absolute;display:flex;align-items:center;gap:9px;padding:0 10px 0 9px;border-radius:12px;border:0;background:var(--lm-node);box-shadow:var(--lm-node-sh);text-align:left;color:var(--l1);transition:opacity var(--duration-slow),box-shadow var(--duration-normal) var(--ease-fluent),transform var(--duration-fast) var(--ease-fluent)}
+.lm-node.g::after,.lm-node.m::before,.lm-node.m::after,.lm-node.p::before{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--lm-port);box-shadow:0 0 0 1.3px var(--lm-port-bd);pointer-events:none;transition:box-shadow var(--duration-normal),background-color var(--duration-normal)}
 .lm-node.g::after,.lm-node.m::after{right:-3px}
 .lm-node.m::before,.lm-node.p::before{left:-3px}
 .lm-node.off::before,.lm-node.off::after{box-shadow:0 0 0 1.2px var(--lm-line)}
@@ -155,7 +156,7 @@
 .lm-node.off{opacity:.44}
 .lm-node.off:hover{opacity:.72}
 .lm-node .lm-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.lm-node .lm-t b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-node .lm-t b{font-size:var(--text-caption);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* One line, a node's height whatever its text (工单 #119): "DSH · work-pc" never breaks at the dot; too long, it ends in an ellipsis. */
 .lm-node .lm-t small{font-size:10.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lm-node .lm-t small.soon{color:var(--orange-t)}
@@ -201,7 +202,7 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .lmap-hub span.bad,.lm-meta.bad{color:var(--red-t)}
 .lmap-hub span.warn,.lm-meta.warn{color:var(--orange-t)}
 .dotc.bad{background:var(--red)}
-.lm-card{position:absolute;width:300px;padding:13px 16px 12px;border-radius:var(--r-panel);background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--shadow-pop);font-size:12.5px;z-index:3}
+.lm-card{position:absolute;width:300px;padding:13px 16px 12px;border-radius:var(--r-panel);background:var(--menu);-webkit-backdrop-filter:var(--material);backdrop-filter:var(--material);box-shadow:var(--shadow-pop);font-size:var(--text-caption);z-index:3}
 .lm-card-h{display:flex;align-items:center;gap:10px}
 .lm-card-h b{font-size:14px;font-weight:600}
 .lm-card-sub{margin:2px 0 10px 36px;color:var(--l2);font-size:11.5px}
@@ -245,7 +246,7 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .wst.w{color:var(--orange-t)}.wst.r{color:var(--red-t)}
 .wc-time{font-size:20px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .wc-why{font-size:12px;color:var(--red-t);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wc-title{font-weight:500;font-size:13.5px;line-height:1.35;min-height:36px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wc-title{font-weight:500;font-size:var(--text-body);line-height:1.35;min-height:36px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .wc-foot{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;min-width:0}
 .wc-foot i{font-style:normal;color:var(--l3);flex:none}
 .wc-foot b{font-weight:500;color:var(--l1);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -260,8 +261,8 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .wnone{color:var(--l2);padding:var(--sp-2) var(--sp-3)}
 .wrest{display:flex;flex-direction:column;align-items:center;gap:6px;padding:30px var(--sp-3) 28px;text-align:center}
 .wrest-mark{margin-bottom:6px}
-.wrest b{font-size:13.5px;font-weight:600}
-.wrest p{margin:0;color:var(--l2);font-size:12.5px;max-width:46ch}
+.wrest b{font-size:var(--text-body);font-weight:600}
+.wrest p{margin:0;color:var(--l2);font-size:var(--text-caption);max-width:46ch}
 @media (prefers-reduced-motion:no-preference){.wrest-mark{animation:wrest-breathe 3.2s ease-in-out infinite alternate}}
 @keyframes wrest-breathe{from{opacity:.55}to{opacity:1}}
 
@@ -285,7 +286,7 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .u-months span{white-space:nowrap}
 .u-wd{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:3px;font-size:10px;color:var(--l3);align-items:center}
 .u-cells{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));grid-template-rows:repeat(7,auto);grid-auto-flow:column;gap:3px}
-.u-cells div{aspect-ratio:1;border-radius:3px;transition:transform .12s}
+.u-cells div{aspect-ratio:1;border-radius:3px;transition:transform var(--duration-fast)}
 .u-cells div:not(.none):hover{transform:scale(1.35);box-shadow:0 0 0 1.5px var(--win2);position:relative;z-index:1}
 .u-cells div.today{box-shadow:0 0 0 1.5px var(--l1)}
 .u-cells .l0,.u-scale .l0{background:var(--heat0)}.u-cells .l1,.u-scale .l1{background:var(--heat1)}.u-cells .l2,.u-scale .l2{background:var(--heat2)}
@@ -316,13 +317,14 @@ button.lm-node.more:hover{color:var(--accent-t)}
 
 
 /* 更新提醒（所有者 2026-12-16，样式 A，与安卓机器页同款）：蓝色横幅，一键全部更新；蓝色只表示可以更新，橙色仍只表示等你处理 */
-.ov-upd{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--radius-card);background:linear-gradient(120deg,#2b88d8,#0063b1);color:#fff;box-shadow:0 6px 18px rgba(0,99,177,.22)}
+/* 白字对比度 ≥4.5：渐变从主蓝 #0078d4（4.53）到按下蓝 #005a9e（7.1），小字不再减透明（工单 #291 #60） */
+.ov-upd{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:var(--radius-card);background:linear-gradient(120deg,var(--color-fluent-blue),var(--color-accent-pressed));color:var(--color-on-accent);box-shadow:0 6px 18px rgba(0,99,177,.22)}
 .ov-upd-ic{flex:none;width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
 .ov-upd-ic .ic{width:18px;height:18px;color:#fff}
 .ov-upd-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ov-upd-t b{font-size:14px;font-weight:600}
-.ov-upd-t span{font-size:12px;opacity:.88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ov-upd-b{flex:none;border:0;border-radius:8px;background:#fff;color:#0063b1;font:inherit;font-size:12.5px;font-weight:600;padding:6px 14px;cursor:pointer}
+.ov-upd-t span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ov-upd-b{flex:none;border:0;border-radius:8px;background:#fff;color:#0063b1;font:inherit;font-size:var(--text-caption);font-weight:600;padding:6px 14px;cursor:pointer}
 .ov-upd-b:hover{background:#f0f6fc}
 .ov-upd-b:disabled{opacity:.7;cursor:default}
 /* 首次读完前（工单 #291 #40） */

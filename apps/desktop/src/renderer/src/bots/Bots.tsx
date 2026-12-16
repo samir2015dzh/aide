@@ -1333,7 +1333,7 @@ function DirectChat({ b }: { b: Bot }) {
       </div>
       {peerShadows.length > 0 && (
         <div className="bot-peer-strip" role="region" aria-label={t("rooms.peerChats")}>
-          <span className="muted">{t("rooms.peerChats")}：</span>
+          <span className="muted">{t("rooms.peerChatsLead")}</span>
           {peerShadows.map((sr) => (
             <button key={sr.roomId} type="button" className="chip" onClick={() => st.set({ selection: { kind: "room", machineId: sr.hostMachineId, roomId: sr.roomId } })}>
               {sr.name} · {t("rooms.shadowBadge")}

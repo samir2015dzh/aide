@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { i18n } from "../../shared/i18n";
 import { menuKeys, useLeaving } from "./components";
 import { Icon } from "./icons";
 
@@ -108,7 +109,8 @@ export function Picker<T extends string | number>({
             {chosen?.icon ?? leadIcon}
             {showLabel && <span className="picker-k">{label}</span>}
             <span className="picker-v" id={valueId}>{chosen?.label ?? placeholder}</span>
-            <Icon name={chip ? "chevD" : "chevUD"} className="sm picker-c" />
+            {/* 下拉一律单箭头，不用 macOS 的上下双箭头（工单 #291 #64） */}
+            <Icon name="chevD" className="sm picker-c" />
           </>
         )}
       </button>
@@ -373,7 +375,7 @@ export function ClockField({ id, kind, value, onChange, label, width }: {
       inputMode="numeric"
       aria-label={label}
       aria-invalid={value !== "" && !clockValid(kind, value)}
-      placeholder={kind === "time" ? "HH:MM" : "YYYY-MM-DD HH:MM"}
+      placeholder={i18n.t(kind === "time" ? "common:clock.timeHint" : "common:clock.dateTimeHint")} /* 走文案（工单 #291 #66） */
       style={width ? { width } : undefined}
       value={shown}
       onChange={(e) => {

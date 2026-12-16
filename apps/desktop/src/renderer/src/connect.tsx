@@ -21,11 +21,12 @@ export function useConnect() {
   const [kindId, setKindId] = useState(personalAgents[0].id);
   const kind = personalAgents.find((k) => k.id === kindId) ?? personalAgents[0];
   const other = kind.id === "other";
-  const [otherName, setOtherName] = useState("My Agent");
+  // 默认名走文案（工单 #291 #66）
+  const [otherName, setOtherName] = useState(() => i18n.t("connect:assistants.defaultName"));
   const [copied, setCopied] = useState(false);
   // The agents there when this was opened: one logging in after is the one connected.
   const [before] = useState(() => new Set(st.clients.map((c) => c.clientId)));
-  const label = (other ? otherName.trim() : kind.name) || "My Agent";
+  const label = (other ? otherName.trim() : kind.name) || i18n.t("connect:assistants.defaultName");
   const mcp = byMCP.has(kind.id);
   const text = mcp ? (st.status?.mcpUrl ?? "") : connectMessage(st.status, label);
   const shown = assistantSteps(kind.id, mcpState(st.status));
@@ -71,7 +72,7 @@ export function Assistants({ c, size = 44 }: { c: ReturnType<typeof useConnect>;
           <Icon name="check" />
         </span>
         <b style={{ fontSize: 15 }}>{t("assistants.connected", { name: c.arrived.label })}</b>
-        <span className="muted" style={{ fontSize: 12.5 }}>{t("assistants.connectedBody")}</span>
+        <span className="muted" style={{ fontSize: "var(--text-caption)" }}>{t("assistants.connectedBody")}</span>
         <button className="link" onClick={() => st.set({ sheet: { kind: "scope", clientId: c.arrived!.clientId, renew: false } })}>
           {t("assistants.scope")}
         </button>

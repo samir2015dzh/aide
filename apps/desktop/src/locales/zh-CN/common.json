@@ -131,7 +131,8 @@
     "deleteRunning": "这一轮还在进行，会先被打断。",
     "deleteKept": "保留着的工作区里有不在分支上的改动，也会一起删掉。",
     "deleteButton": "删除任务",
-    "deleted": "已删除「{{title}}」"
+    "deleted": "已删除「{{title}}」",
+    "copyId_win": "复制任务 ID"
   },
   "filter": {
     "grant": "授权",
@@ -221,7 +222,8 @@
     "openActivityMonitor": "打开活动监视器",
     "openActivityMonitor_win": "打开任务管理器",
     "view": "查看",
-    "listLabel": "问题"
+    "listLabel": "问题",
+    "filesBody_win": "打开的文件数 {{used}} / {{limit}}。重新启动 Aide 可以缓解；如果反复出现，请复制诊断信息发给我们。"
   },
   "team": {
     "title": "团队",
@@ -264,7 +266,10 @@
     "to": "写给 {{session}}",
     "reason_new_agent": "刚接入不久的 Agent，先经你确认",
     "reason_long_chain": "经过太多 Agent 转手",
-    "reason_boundary": "碰到你定的信息边界"
+    "reason_boundary": "碰到你定的信息边界",
+    "toTask": "写给一个任务",
+    "discardAsk": "丢弃这条消息？发信方会收到说明。",
+    "reason_unknown": "按你的规则先拦下"
   },
   "claude": {
     "title": "Claude 会话",
@@ -363,7 +368,9 @@
         "DSH_BRIDGE_INSTALL_STATE_FAILED": "DSH 没装成功：",
         "DSH_BRIDGE_INSTALL_STATE_RESTART": "已装好，重启 DSH Desktop 后生效。"
       },
-      "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。"
+      "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+      "copy_win": "复制",
+      "copied_win": "已复制"
     },
     "takeoverToSend": "开启接管后可向此会话发送消息",
     "toolArgs": "参数",
@@ -417,7 +424,9 @@
     "aideClientNever": "还没连上过",
     "aideClientNote": "这台机器上的 Aide 命令行以「{{label}}」登录你的账号：它是这台设备的连接，不是 Agent，不会出现在 Bot 名册里。",
     "loginAgentOn": "登录 {{agent}}",
-    "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。"
+    "loginBrowserNote": "在{{where}}上启动 {{agent}} 的登录，会在那台电脑的浏览器里打开 Google 账号授权页，你登录授权即可，不用开终端；Aide 不经手账号和令牌。",
+    "loginCopy_win": "复制地址",
+    "loginCopied_win": "已复制"
   },
   "category": {
     "label": "类别",
@@ -699,7 +708,10 @@
     },
     "pausing": "正在暂停…",
     "resuming": "正在继续…",
-    "revealing": "正在揭晓…"
+    "revealing": "正在揭晓…",
+    "peerChatsLead": "与别的 Agent 的对话：",
+    "copy_win": "复制",
+    "copied_win": "已复制"
   },
   "errors": {
     "continue_in_place": "它直接在项目目录里工作，没有自己的工作区：不能迁移。",
@@ -837,7 +849,8 @@
       "review": "复盘这个会话",
       "new": "开启新对话",
       "open": "打开完整对话",
-      "restart": "原地重启底层编码引擎进程（保留历史与草稿）"
+      "restart": "原地重启底层编码引擎进程（保留历史与草稿）",
+      "copyId_win": "复制任务 ID"
     },
     "agentsOwn": "跟随 {{agent}}",
     "notChosen": "{{agent}} 不让在 Aide 里选这一项：按它自己的设置",
@@ -878,7 +891,18 @@
       "autoWarmOn": "已开启自动预热",
       "autoWarmOff": "已关闭自动预热",
       "cacheDrop": "缓存失温：{{cause}}",
-      "cacheDropTip": "最近一次缓存失温原因：{{cause}}（重算 {{tokens}} tokens）"
+      "cacheDropTip": "最近一次缓存失温原因：{{cause}}（重算 {{tokens}} tokens）",
+      "dropCause": {
+        "model_switch": "换了模型",
+        "compaction_or_truncation": "对话被压缩或截断",
+        "ttl_idle_expiry": "闲置太久过期",
+        "prefix_drift": "提示开头变了",
+        "other": "原因不明"
+      },
+      "cacheWhy": {
+        "noTime": "没有上次请求的时间",
+        "other": "读不到"
+      }
     },
     "defaultProjectIs": "默认 · {{name}}",
     "noDefaultProject": "未设默认工作区：请选一个"
@@ -1101,7 +1125,8 @@
     "removeMessage": "Aide 会忘掉这个账号，并删掉它为这个账号建的文件夹（{{dir}}），里面是 {{agent}} 自己写的登录和设置；别的文件一概不动。用过这个账号的会话之后不能再继续。",
     "removeButton": "删除账号和它的文件夹",
     "removed": "已删除账号「{{label}}」",
-    "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它："
+    "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它：",
+    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。"
   },
   "relogin": {
     "title": "登录账号",
@@ -1198,5 +1223,18 @@
   "reveal": {
     "show": "显示明文",
     "hide": "隐藏明文"
+  },
+  "usageWindow": {
+    "fiveHour": "5 小时",
+    "week": "每周",
+    "day": "每天",
+    "minutes": "{{count}} 分钟",
+    "weekOf": "{{model}} 每周",
+    "other": "额度窗口"
+  },
+  "listSeparator": "、",
+  "clock": {
+    "timeHint": "时:分",
+    "dateTimeHint": "年-月-日 时:分"
   }
 }

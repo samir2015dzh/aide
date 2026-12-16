@@ -5,7 +5,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { answerMenu, cli, fixture, gitRepo, launch, onWindows, pick, pickAnswers, snap, thisComputer } from "./app";
+import { answerMenu, cli, fixture, gitRepo, launch, onWindows, pick, pickAnswers, snap, thisComputer, sys } from "./app";
 import { navTo } from "./sessions";
 
 // The settings window: a window of its own (⌘,), laid out as System
@@ -520,12 +520,12 @@ test("settings 账号与设备 shows the identity, the devices logged in, the ac
   await expect(panel).toContainText("已连接");
   await expect(panel).toContainText(`aided login ${status.relayUrl} --account ${status.account}`);
   await expect(panel).toContainText(`aide auth login ${status.relayUrl} --account ${status.account}`);
-  await panel.getByRole("button", { name: "拷贝身份 ID" }).click();
-  await expect(settings.getByRole("status")).toContainText("已拷贝");
+  await panel.getByRole("button", { name: sys("拷贝身份 ID", "复制身份 ID") }).click();
+  await expect(settings.getByRole("status")).toContainText(sys("已拷贝", "已复制"));
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(status.ownerId);
   // This server's MCP address, with its key in it.
   expect(status.mcpUrl).toMatch(/\/mcp\/[0-9a-z]{26}$/);
-  await panel.getByRole("button", { name: "拷贝MCP 地址" }).click();
+  await panel.getByRole("button", { name: sys("拷贝MCP 地址", "复制MCP 地址") }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(status.mcpUrl);
   await snap(settings, "settings-account-advanced");
 
