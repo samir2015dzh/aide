@@ -97,7 +97,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   // (the next event's), so finishing it keeps its code, tables and diagrams as they are.
   const settled = useMemo(() => rowsOf(items, turns, current), [items, turns, current?.kind, current?.message]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
-  // The reply being written is one row whose words it reads itself (LiveAgentText): the list changes only as it starts
+  // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
   // and ends, not with each word (工单 #291 #26).
   const rows = useMemo(() => (drafting ? [...settled, draftRow(next)] : settled), [settled, drafting, next]);
 
@@ -530,7 +530,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
           {foot}
         </div>}
       </div>
-      <span className="sr-only" role="status">{ended}</span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{ended}</span>
       {!mergeJump && <ToBottomButton on={away} unread={unreadCount} live={live} onClick={toEnd} style={{ "--dock": `${bottom}px` } as CSSProperties} />}
       {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
@@ -611,7 +611,7 @@ function Unread({ s, failed }: { s: Session; failed?: ReadFailure }) {
   // The wait in words too, not the animation alone (工单 #291 #50).
   if (!why)
     return (
-      <div className="empty" role="status">
+      <div className="empty" aria-live="polite">
         <Mark size={40} variant="pulse" />
         <span>{t("chat.unread.loading")}</span>
       </div>
@@ -695,7 +695,7 @@ function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | 
 
 /**
  * The row of the reply the agent is still writing: keyed as its stored message will be, the event after the last. Its
- * words are not in it: its row reads them as they grow (LiveAgentText, 工单 #291 #26).
+ * words are not in it: its row reads them as they grow (AgentRowText, 工单 #291 #26).
  */
 function draftRow(seq: bigint): ChatRow {
   return { key: String(seq), kind: "agent", it: { kind: "agent", seq, text: "", at: undefined }, end: false, live: true, previous: undefined };
@@ -704,10 +704,17 @@ function draftRow(seq: bigint): ChatRow {
 /** The reply being written, for what shows it: its row, the checklist over the conversation, the composer's rate (工单 #291 #26). */
 const LiveDraftContext = createContext<LiveDraft>({ get: () => "", subscribe: () => () => {} });
 
-/** The reply being written, drawn again as it grows: only this, not the page. */
-function LiveAgentText({ seq }: { seq: bigint }) {
-  const text = useLiveDraft(useContext(LiveDraftContext));
-  return <AgentText text={text} end={false} live seq={seq} />;
+const noDraft: LiveDraft = { get: () => "", subscribe: () => () => {} };
+
+/**
+ * A reply's row. While it is being written it reads its words as they grow (only this row is drawn again, not the
+ * page); when the stored message takes its place it is the same component, so its code blocks, tables and diagrams
+ * stay as drawn (工单 #291 #26).
+ */
+function AgentRowText(props: Parameters<typeof AgentText>[0]) {
+  const live = useContext(LiveDraftContext);
+  const draft = useLiveDraft(props.live ? live : noDraft);
+  return <AgentText {...props} text={props.live ? draft : props.text} />;
 }
 
 /** The checklist over the conversation: the stored events', or a newer one the reply being written holds (#209). */
@@ -796,8 +803,7 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
-      if (live) return <LiveAgentText seq={it.seq} />;
-      return <AgentText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
+      return <AgentRowText text={it.text} end={end} turn={turn} at={it.at} live={live} seq={it.seq} />;
     case "tools":
       return it.calls.length === 1 ? (
         <ToolRow id={String(it.calls[0].seq)} call={it.calls[0].call} result={it.calls[0].result} resultSeq={it.calls[0].resultSeq} running={it.calls[0].running} sessionId={sessionId} />
