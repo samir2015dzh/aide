@@ -20,12 +20,16 @@ import kotlinx.serialization.json.JsonArray
 import java.io.File
 import java.time.Instant
 
-/** usedTokens: how full the context is (the latest turn's contextTokens); 0 when no turn says. */
-data class FeedTelemetry(val usedTokens: Long = 0, val tokPerSec: Double = 0.0)
+/**
+ * usedTokens: how full the context is (the latest turn's contextTokens); 0 when no turn says. window: how large the
+ * agent says it is (the latest turn's contextWindow, 工单 #287); 0 when no turn says.
+ */
+data class FeedTelemetry(val usedTokens: Long = 0, val tokPerSec: Double = 0.0, val window: Long = 0)
 
 internal fun measureEventsTelemetry(events: List<SessionEvent>): FeedTelemetry {
     // A turn's input/output add up every model request of it: they are not how full the context is.
     var used = 0L
+    var window = 0L
     var rate = 0.0
     var rateDone = false
     for (i in events.indices.reversed()) {
@@ -33,6 +37,7 @@ internal fun measureEventsTelemetry(events: List<SessionEvent>): FeedTelemetry {
         val u = tc.usage
         val outTok = u?.outputTokens ?: 0L
         if (used == 0L) used = u?.contextTokens ?: 0L
+        if (window == 0L) window = u?.contextWindow ?: 0L
         if (!rateDone && outTok > 0L) {
             rateDone = true // the latest turn's rate, or none
             val endMs = runCatching { Instant.parse(events[i].ts).toEpochMilli() }.getOrDefault(0L)
@@ -47,9 +52,9 @@ internal fun measureEventsTelemetry(events: List<SessionEvent>): FeedTelemetry {
             val dtSec = if (startMs > 0L && endMs > startMs) (endMs - startMs) / 1000.0 else 0.0
             if (dtSec >= 0.15) rate = outTok / dtSec
         }
-        if (used > 0L && rateDone) break
+        if (used > 0L && rateDone && window > 0L) break
     }
-    return FeedTelemetry(usedTokens = used, tokPerSec = rate)
+    return FeedTelemetry(usedTokens = used, tokPerSec = rate, window = window)
 }
 
 /**

@@ -449,11 +449,13 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 		case "tokens":
 			in, out, _ := strings.Cut(arg, " ")
 			out, full, _ := strings.Cut(out, " ")
+			full, window, _ := strings.Cut(full, " ") // window: how large the agent says its context is (工单 #287)
 			i, _ := strconv.ParseUint(in, 10, 64)
 			o, _ := strconv.ParseUint(out, 10, 64)
 			c, _ := strconv.ParseUint(full, 10, 64)
+			w, _ := strconv.ParseUint(window, 10, 64)
 			s.mu.Lock()
-			s.usage = provider.Usage{InputTokens: i, OutputTokens: o, ContextTokens: c}
+			s.usage = provider.Usage{InputTokens: i, OutputTokens: o, ContextTokens: c, ContextWindow: w}
 			s.mu.Unlock()
 		case "sleep":
 			d, _ := time.ParseDuration(arg)

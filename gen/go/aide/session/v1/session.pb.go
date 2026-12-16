@@ -1749,8 +1749,13 @@ type Usage struct {
 	ThinkingTokens   uint64 `protobuf:"varint,8,opt,name=thinking_tokens,json=thinkingTokens,proto3" json:"thinking_tokens,omitempty"`
 	TtftMs           uint64 `protobuf:"varint,9,opt,name=ttft_ms,json=ttftMs,proto3" json:"ttft_ms,omitempty"`
 	StreamingMs      uint64 `protobuf:"varint,10,opt,name=streaming_ms,json=streamingMs,proto3" json:"streaming_ms,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// How large the agent says its context is (ACP usage_update.size, 工单
+	// #287): the window the context_tokens above fill; 0 when it does not
+	// say. As context_tokens, in SessionProgress.usage the latest turn's that
+	// said it. A client shows it before any catalog figure for the model.
+	ContextWindow uint64 `protobuf:"varint,11,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Usage) Reset() {
@@ -1849,6 +1854,13 @@ func (x *Usage) GetTtftMs() uint64 {
 func (x *Usage) GetStreamingMs() uint64 {
 	if x != nil {
 		return x.StreamingMs
+	}
+	return 0
+}
+
+func (x *Usage) GetContextWindow() uint64 {
+	if x != nil {
+		return x.ContextWindow
 	}
 	return 0
 }
@@ -10490,7 +10502,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\n" +
 	"insertions\x18\x02 \x01(\rR\n" +
 	"insertions\x12\x1c\n" +
-	"\tdeletions\x18\x03 \x01(\rR\tdeletions\"\xf7\x02\n" +
+	"\tdeletions\x18\x03 \x01(\rR\tdeletions\"\x9e\x03\n" +
 	"\x05Usage\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x04R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x04R\foutputTokens\x12\x19\n" +
@@ -10502,7 +10514,8 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x0fthinking_tokens\x18\b \x01(\x04R\x0ethinkingTokens\x12\x17\n" +
 	"\attft_ms\x18\t \x01(\x04R\x06ttftMs\x12!\n" +
 	"\fstreaming_ms\x18\n" +
-	" \x01(\x04R\vstreamingMs\"\xae\x04\n" +
+	" \x01(\x04R\vstreamingMs\x12%\n" +
+	"\x0econtext_window\x18\v \x01(\x04R\rcontextWindow\"\xae\x04\n" +
 	"\x0fSessionProgress\x12\x1d\n" +
 	"\n" +
 	"turn_count\x18\x01 \x01(\rR\tturnCount\x12\x14\n" +

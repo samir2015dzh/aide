@@ -937,6 +937,28 @@ func TestUsageCacheTimingAndThinking(t *testing.T) {
 	}
 }
 
+// 工单 #287: the window the agent says its context has (usage_update.size; DSH: what the owner set for a model of
+// their own) goes with the turn's usage, and stays for a later turn that says none; none said, none given.
+func TestUsageContextWindowFromAgent(t *testing.T) {
+	f := newFixture(t)
+	s, err := f.start("stream hello", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, done := collect(t, s); done.Usage.ContextWindow != 0 {
+		t.Fatalf("no usage_update: window %d, want 0", done.Usage.ContextWindow)
+	}
+	s.Send(context.Background(), provider.Input{Text: "context-size 1048576\nstream hello"})
+	if _, done := collect(t, s); done.Usage.ContextWindow != 1048576 {
+		t.Fatalf("usage_update size 1048576: window %d", done.Usage.ContextWindow)
+	}
+	s.Send(context.Background(), provider.Input{Text: "stream again"})
+	if _, done := collect(t, s); done.Usage.ContextWindow != 1048576 {
+		t.Fatalf("a later turn that says none: window %d, want 1048576 kept", done.Usage.ContextWindow)
+	}
+}
+
 // 工单 #212: Classify recognizes Aide MCP batch tools, extracts apply_edits
 // paths (array and JSON-stringified array, resolved against rawInput.cwd) for
 // PresetGate workspace checks, and treats apply_edits with verify as ToolShell.
