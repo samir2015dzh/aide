@@ -76,4 +76,7 @@ object AideIcons {
     val Clock = line("Clock", "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z", "M12 7v5l3 2", width = 2f)
     val Woken = line("Woken", "M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7", width = 2f)
     val Link = line("Link", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")
+    // A password shown or hidden (工单 #288): an eye, and the eye struck through.
+    val Eye = line("Eye", "M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7s-7.5-2.5-10-7z", "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z")
+    val EyeOff = line("EyeOff", "M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7s-7.5-2.5-10-7z", "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z", "M4 4l16 16")
 }

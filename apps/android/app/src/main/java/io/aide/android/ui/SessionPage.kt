@@ -90,6 +90,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.modeLabel
 import io.aide.android.model.attachKind
@@ -175,6 +177,17 @@ import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@Composable
+private fun FeedEmptyNote(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(horizontal = 32.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
 /**
  * A session's whole conversation, live, with the agent's question to answer and a way to interrupt it; the owner's
  * own goes on from the box at its foot (工单 #91/#92). One tap away, the sessions to switch to, by project; its
@@ -202,6 +215,7 @@ fun SessionPage(
     val items by feed.items.collectAsState()
     val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
+    val feedError by feed.error.collectAsState()
     val list = rememberLazyListState()
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -425,6 +439,13 @@ fun SessionPage(
                 }
                 if (loading && items.isEmpty() && queued.isEmpty()) {
                     ActivityIndicator(Modifier.align(Alignment.Center), size = 28.dp)
+                } else if (items.isEmpty() && queued.isEmpty() && (feedError != null || (s == null && world.watched))) {
+                    // Nothing to show, and why: not a blank page. The feed keeps retrying by itself (SessionFeed's backoff).
+                    FeedEmptyNote(
+                        if (feedError != null) t("Couldn't load this session: $feedError. Retrying…", "加载这个会话失败：$feedError。正在重试…")
+                        else t("This session isn't here. It may have been deleted, or not synced yet.", "找不到这个会话。它可能已被删除，或还没有同步过来。"),
+                        Modifier.align(Alignment.Center),
+                    )
                 } else {
                     // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
                     val m = world.machines.firstOrNull { it.machineId == s?.machineId }
@@ -1196,6 +1217,8 @@ internal fun ItemView(
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
             if (item.files.isNotEmpty()) SentFiles(item.files)
             if (editing && onEditAndBranch != null) {
+                // Back leaves the editing, not the page; with changes, it asks first (工单 #288).
+                DiscardGuard(enabled = true, dirty = draftText != item.text) { editing = false; draftText = item.text }
                 Column(Modifier.widthIn(max = 330.dp).aideCard().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     IosField(
                         value = draftText,

@@ -245,7 +245,7 @@ fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
 /** A room's page: its members and how it is run at the top, its timeline, a box to say something and whom it wakes. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, back: () -> Unit) {
+fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (String) -> Unit, openTopic: ((hostMachineId: String, roomId: String) -> Unit)? = null, back: () -> Unit) {
     val world by model.world.collectAsState()
     var room by remember(machineId, roomId) { mutableStateOf<Room?>(null) }
     var msgs by remember(machineId, roomId) { mutableStateOf<List<RoomMessage>>(emptyList()) }
@@ -374,7 +374,11 @@ fun RoomPage(model: AppModel, machineId: String, roomId: String, openSession: (S
                                     topics.forEach { tp ->
                                         val label = if (tp.parentRoomId.isNotEmpty()) tp.topicTitle.ifEmpty { tp.name } else t("Main", "主话题")
                                         FilterCapsule(label, null, tp.roomId == r.roomId) {
-                                            if (tp.roomId != r.roomId) {
+                                            // Another topic is its own room: opened in this page's place, so the room's reading,
+                                            // sending, pausing and stopping all follow it (read in place, the next poll took it back
+                                            // to the room the page was opened on).
+                                            if (tp.roomId != r.roomId && openTopic != null) openTopic(tp.hostMachineId, tp.roomId)
+                                            else if (tp.roomId != r.roomId) {
                                                 scope.launch {
                                                     model.readRoom(tp.hostMachineId, tp.roomId)?.let {
                                                         room = it.room
@@ -830,7 +834,7 @@ fun NewRoomPage(model: AppModel, opened: (Room) -> Unit, back: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(MANUAL) }
     var maxRounds by rememberSaveable { mutableStateOf(6) }
-    var picked by remember { mutableStateOf(mapOf<String, String>()) } // bot key → project ("" for a personal agent)
+    var picked by rememberSaveable { mutableStateOf(mapOf<String, String>()) } // bot key → project ("" for a personal agent)
     var pickingProjectFor by remember { mutableStateOf<Bot?>(null) }
     var busy by remember { mutableStateOf(false) }
     // Each member picked is asked of for real (工单 #159), not taken from the roster: bot key → its check (absent while

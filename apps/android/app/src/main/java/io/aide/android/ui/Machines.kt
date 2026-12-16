@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -330,7 +331,7 @@ internal fun AgentSignIn(model: AppModel, m: Machine, agent: String = "claude") 
     val waiting = login?.state == "AGENT_LOGIN_STATE_WAITING"
     val uri = LocalUriHandler.current
     val context = LocalContext.current
-    var code by remember { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     if (waiting) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (login.url.isNotEmpty()) {
             Text(login.url, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.semantics { contentDescription = t("Sign-in address", "登录地址") })

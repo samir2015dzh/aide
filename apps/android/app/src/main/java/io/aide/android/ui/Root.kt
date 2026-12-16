@@ -64,7 +64,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,26 +77,38 @@ import androidx.compose.ui.unit.dp
 import io.aide.android.connection.Link
 import io.aide.android.model.AppModel
 
-/** A page over the tabs. */
+/** A page over the tabs. Kept as JSON across a configuration change or the process being recreated (see [pagesSaver]). */
+@Serializable
 sealed interface Route {
-    data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    @Serializable data class Session(val id: String, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
     /** One of a coding agent's own sessions, from its bot's page (工单 #76, #207): DSH's, Claude's, Antigravity's. */
-    data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
-    data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
-    data class AntigravitySession(val entry: io.aide.android.api.AntigravitySessionEntry, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
+    @Serializable data class DSHSession(val entry: io.aide.android.api.DSHSessionEntry) : Route
+    @Serializable data class ClaudeSession(val entry: io.aide.android.api.ClaudeSessionEntry) : Route
+    @Serializable data class AntigravitySession(val entry: io.aide.android.api.AntigravitySessionEntry, val initialTurn: Int = 0, val initialSeq: Long = 0) : Route
     /** A contact, from its bot's page (docs/personas.md); an empty one adds. */
-    data class EditContact(val persona: io.aide.android.api.Persona) : Route
+    @Serializable data class EditContact(val persona: io.aide.android.api.Persona) : Route
     /** A bot's own page (工单 #57). */
-    data class Bot(val key: String) : Route
+    @Serializable data class Bot(val key: String) : Route
     /** A bot's settings, a page of their own from its page (工单 #97). */
-    data class BotSettings(val key: String) : Route
+    @Serializable data class BotSettings(val key: String) : Route
     /** A room of several bots (G2-b/c), and making one. */
-    data class Room(val machineId: String, val roomId: String) : Route
-    data object NewRoom : Route
+    @Serializable data class Room(val machineId: String, val roomId: String) : Route
+    @Serializable data object NewRoom : Route
 }
 
 /** 4 Fluent tabs (工单 #106): Home (overview + needs you + tasks) opens by default, then Bot, Machines, Settings. */
 enum class Tab { Home, Bots, Devices, Settings }
+
+private val routeJson = Json { ignoreUnknownKeys = true }
+
+/** The pages over the tabs, saved as JSON so a rotation, a switch to dark or a new font size does not drop them. */
+private val pagesSaver = listSaver<SnapshotStateList<Route>, String>(
+    save = { pages -> pages.map { routeJson.encodeToString(Route.serializer(), it) } },
+    restore = { saved -> mutableStateListOf<Route>().apply { saved.forEach { s -> runCatching { routeJson.decodeFromString(Route.serializer(), s) }.getOrNull()?.let(::add) } } },
+)
+
+/** What a page at [depth] keeps (its scroll, what was typed) while a page over it shows. */
+private fun pageKey(depth: Int, route: Route) = "page:$depth:${route.hashCode()}"
 
 /** The page shown over the tabs (none: the tabs), and how deep in the stack, so a transition knows forward from back. */
 private data class PageAt(val route: Route?, val depth: Int)
@@ -124,9 +141,24 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     val world by model.world.collectAsState()
     // Opens on Home (首页) by default per owner's #106 decision (overrides #57).
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    val stack = remember { mutableStateListOf<Route>() }
+    val stack = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }
+    // Each tab and each page keeps its scroll and what was picked while a page over it shows (back to Home lands
+    // where it was); a page taken off drops what it kept.
+    val saved = rememberSaveableStateHolder()
+    // A tab's cards rise in once, not again each time the owner comes back to it.
+    val risen = remember { mutableSetOf<Any>() }
     fun pop() {
-        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+        if (stack.isNotEmpty()) {
+            val depth = stack.size
+            saved.removeState(pageKey(depth, stack.removeAt(stack.lastIndex)))
+        }
+    }
+    // A page shown in another's place (a session continued, another topic of a room): what the old one kept goes.
+    fun replaceTop(route: Route) {
+        if (stack.isEmpty()) { stack.add(route); return }
+        val depth = stack.size
+        saved.removeState(pageKey(depth, stack[stack.lastIndex]))
+        stack[stack.lastIndex] = route
     }
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
     // A notification tapped: what it is about.
@@ -187,8 +219,9 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     ) { at ->
     val top = at.route
     if (top != null) {
+        saved.SaveableStateProvider(pageKey(at.depth, top)) {
         when (top) {
-            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { if (stack.isNotEmpty()) stack[stack.lastIndex] = Route.Session(it) else stack.add(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
+            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
             is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { pop() })
             is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { pop() })
             is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { pop() })
@@ -230,8 +263,9 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             )
             is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
             is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
-            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
+            is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, openTopic = { h, id -> replaceTop(Route.Room(h, id)) }, back = { pop() })
             Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })
+        }
         }
         return@AnimatedContent
     }
@@ -257,11 +291,15 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             },
             label = "tab",
         ) { currentTab ->
+            saved.SaveableStateProvider("tab:$currentTab") {
+            CompositionLocalProvider(LocalRisen provides risen) {
             when (currentTab) {
                 Tab.Home -> SessionsTab(model) { stack.add(Route.Session(it)) }
                 Tab.Bots -> BotsTab(model, openRoom = { stack.add(Route.Room(it.hostMachineId, it.roomId)) }, newRoom = { stack.add(Route.NewRoom) }) { stack.add(Route.Bot(it)) }
                 Tab.Devices -> DevicesTab(model, openSettings = { stack.add(Route.BotSettings(it)) }) { stack.add(Route.Session(it)) }
                 Tab.Settings -> SettingsTab(model)
+            }
+            }
             }
         }
     }

@@ -53,6 +53,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +95,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -346,6 +349,10 @@ fun IosField(
     enabled: Boolean = true, singleLine: Boolean = true, password: Boolean = false, visualTransformation: VisualTransformation? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default, supportingText: (@Composable () -> Unit)? = null,
     minLines: Int = 1, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    // What autofill may put here (a user name, a password), and a control at the field's end (a password's eye).
+    autofill: ContentType? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val fieldShape = RoundedCornerShape(Radius.Md)
     val dark = isSystemInDarkTheme()
@@ -365,11 +372,16 @@ fun IosField(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         label?.let { Text(it, style = IosType.Subheadline.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 2.dp)) }
         BasicTextField(
-            value, onValueChange, Modifier.fillMaxWidth().semantics { label?.let { contentDescription = it } }, enabled = enabled, singleLine = singleLine,
+            value, onValueChange,
+            Modifier.fillMaxWidth().semantics {
+                label?.let { contentDescription = it }
+                autofill?.let { contentType = it }
+            },
+            enabled = enabled, singleLine = singleLine,
             minLines = minLines, maxLines = maxLines,
             textStyle = IosType.Subheadline.copy(color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled),
             visualTransformation = visualTransformation ?: if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = keyboardOptions, interactionSource = interaction, cursorBrush = SolidColor(aide.accent),
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, interactionSource = interaction, cursorBrush = SolidColor(aide.accent),
             decorationBox = { inner ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(fieldShape).background(fieldBg)
@@ -380,15 +392,32 @@ fun IosField(
                                 drawRect(accentLineColor, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                        .padding(start = 12.dp, end = if (trailing != null) 0.dp else 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    if (value.isEmpty() && placeholder != null) Text(placeholder, style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (singleLine) 1 else 3, overflow = TextOverflow.Ellipsis)
-                    inner()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+                            if (value.isEmpty() && placeholder != null) Text(placeholder, style = IosType.Subheadline, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (singleLine) 1 else 3, overflow = TextOverflow.Ellipsis)
+                            inner()
+                        }
+                        trailing?.invoke()
+                    }
                 }
             },
         )
         supportingText?.let { CompositionLocalProvider(LocalTextStyle provides IosType.Caption, LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Box(Modifier.padding(start = 2.dp)) { it() } } }
+    }
+}
+
+/** A password's eye at its field's end (工单 #288): shows or hides what was typed; as tall as the field, to tap. */
+@Composable
+fun RevealButton(shown: Boolean, onToggle: () -> Unit) {
+    val desc = if (shown) t("Hide password", "隐藏密码") else t("Show password", "显示密码")
+    Box(
+        Modifier.size(44.dp).clickable(role = Role.Button, onClickLabel = desc, onClick = onToggle).semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (shown) AideIcons.EyeOff else AideIcons.Eye, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

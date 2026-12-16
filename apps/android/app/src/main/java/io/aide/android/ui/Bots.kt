@@ -262,8 +262,13 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val peerShadows = world.rooms.filter { it.shadow && it.members.any { mem -> mem.botKey == b.key } }
         val conv = if (m != null && b.coding) rememberConversation(model, b, m) else null
         val own = if (m != null && b.coding) rememberOwnSessions(model, b) else null
+        // A personal agent's chat follows its newest message as a room does (工单 #241): what was sent and what comes
+        // back in view, with the pill back to the end once the owner has scrolled up.
+        val list = rememberLazyListState()
+        val follow = if (chat != null) rememberFollowEnd(list, remember(chat.messages) { chat.messages.map { "m-${it.messageId}" } }) else null
         Column(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 item(key = "head") {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         // A tap on its face changes its look (工单 #83): its contact, or a new one with its name and face.
@@ -291,8 +296,10 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                 if (conv != null) conversationItems(model, conv, b, openSession)
                 if (own != null && m != null) ownSessionItems(own, b, m.machineName, openOwn, model = model, openSearchHit = openSearchHit)
             }
+            if (follow != null) ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+            }
             if (conv != null && m != null) ConversationComposer(model, conv, b, m)
-            if (chat != null) ChatCompose(model, chat, b)
+            if (chat != null) ChatCompose(model, chat, b) { follow?.toEnd(smooth = true) }
         }
     }
 }
@@ -975,7 +982,7 @@ private suspend fun deleteChatMessage(model: AppModel, chat: DirectChat, m: io.a
 }
 
 @Composable
-private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
+private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     var key by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
@@ -987,6 +994,7 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot) {
                 chat.mutVersion++
                 chat.put = chat.put - r.roomId
                 if (chat.room?.roomId == r.roomId) {
+                    sent()
                     chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
                 }
                 text = ""

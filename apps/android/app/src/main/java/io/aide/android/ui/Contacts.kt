@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -130,6 +131,12 @@ fun AvatarEditor(seed: String, look: BotLook, onChange: (BotLook) -> Unit) {
     }
 }
 
+private val personaJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+private val personaSaver = androidx.compose.runtime.saveable.Saver<Persona, String>(
+    save = { personaJson.encodeToString(Persona.serializer(), it) },
+    restore = { runCatching { personaJson.decodeFromString(Persona.serializer(), it) }.getOrNull() },
+)
+
 private enum class ContactPicker { Machine, Agent, Project, Model, Effort, Mode }
 
 /** Adding (an empty contact) or changing one. */
@@ -137,7 +144,8 @@ private enum class ContactPicker { Machine, Agent, Project, Model, Effort, Mode 
 @Composable
 fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     val world by model.world.collectAsState()
-    var p by remember { mutableStateOf(start.copy(machineId = start.machineId.ifEmpty { world.machines.firstOrNull { it.local }?.machineId ?: world.machines.firstOrNull()?.machineId.orEmpty() })) }
+    // What was changed stays through a rotation or a switch to dark (kept as JSON: a contact is not a Bundle value).
+    var p by rememberSaveable(stateSaver = personaSaver) { mutableStateOf(start.copy(machineId = start.machineId.ifEmpty { world.machines.firstOrNull { it.local }?.machineId ?: world.machines.firstOrNull()?.machineId.orEmpty() })) }
     val c = personaChoices(world, p)
     // Its look (工单 #83): the seed is its bot's; the look kept is the one shown (the seed's until another is picked).
     val seed = "m:${p.machineId}/${p.agent}"
