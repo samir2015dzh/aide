@@ -672,6 +672,8 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
                             }
                             if (!ok) failed++
                         }
+                        // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
+                        ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
                         busy = false
                     }
                 }

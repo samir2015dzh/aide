@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -191,6 +194,12 @@ esac
 				env, claudeDir = addressLoginClaude(t)
 				more = append(more, env...)
 			}
+			if name == "updates286" { // Codex 0.170.0 here, 0.171.0 out on its release channel (所有者 2026-12-16, 更新提醒样式 A)
+				if runtime.GOOS == "windows" {
+					t.Skip("a shell script stands in for Codex")
+				}
+				more = append(more, codexUpdateWorld(t)...)
+			}
 			var dshHome string
 			if name == "states" { // a short stall limit, so a quiet turn reads stalled within the spec
 				more = append(more, "AIDE_STALL_AFTER=5")
@@ -361,7 +370,15 @@ func desktopWorld(t *testing.T, fresh, limited, wake bool, more ...string) deskt
 	env := append([]string{"AIDE_GEMINI_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp"), "FAKE_ACP_MODELS=gemini-3-pro"}, more...)
 	github := t.TempDir()
 	env = append(env, githubEnv(github)...)
-	if runtime.GOOS != "windows" { // a shell script
+	brings := func(name string) bool {
+		return slices.ContainsFunc(more, func(e string) bool { return strings.HasPrefix(e, name+"=") })
+	}
+	if !brings("AIDE_NPM_REGISTRY") { // no release channel says anything newer: the overview's update banner (#286) only where a spec asks for it
+		npm := httptest.NewServer(http.NotFoundHandler())
+		t.Cleanup(npm.Close)
+		env = append(env, "AIDE_NPM_REGISTRY="+npm.URL)
+	}
+	if runtime.GOOS != "windows" && !brings("AIDE_CODEX_BIN") { // a shell script, unless the spec brings its own Codex
 		env = append(env, "AIDE_CODEX_BIN="+codex)
 	}
 	w := newOwnerMac(t, env, &localv1.GrantSpec{Agents: []string{"gemini"}}, "--retry-delay", "0") // its rate limit fails at once
@@ -735,4 +752,32 @@ func newFreshOwner(t *testing.T, w *ownerMac, name string, gated, bare bool) fre
 // reads them in its arguments.
 func onlySpec(file string) string {
 	return `[\\/]` + regexp.QuoteMeta(file) + `$`
+}
+
+// codexUpdateWorld is Codex 0.170.0 on this Mac with 0.171.0 out on its
+// release channel (npm, a server of the test's), whose own updater takes it
+// to 0.171.0, as TestAgentCLIUpdate has it: the update reminder's world
+// (updates286.spec.ts).
+func codexUpdateWorld(t *testing.T) []string {
+	npm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.EscapedPath() != "/@openai%2Fcodex/latest" {
+			http.Error(w, "no", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(`{"name":"@openai/codex","version":"0.171.0"}`))
+	}))
+	t.Cleanup(npm.Close)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "version"), []byte("0.170.0\n"), 0o600)
+	codex := filepath.Join(dir, "codex")
+	os.WriteFile(codex, []byte(`#!/bin/sh
+d=$(dirname "$0")
+case "$1" in
+--version) echo "codex-cli $(cat "$d/version")";;
+login) echo "Logged in using ChatGPT";;
+update) echo 0.171.0 > "$d/version"; echo "Updated to 0.171.0";;
+*) exec `+filepath.Join(binaries(t), "fakecodex")+` "$@";;
+esac
+`), 0o755)
+	return []string{"AIDE_CODEX_BIN=" + codex, "AIDE_NPM_REGISTRY=" + npm.URL}
 }

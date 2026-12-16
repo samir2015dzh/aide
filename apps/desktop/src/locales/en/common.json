@@ -69,7 +69,9 @@
     "connect": "Connect Agents",
     "howToConnect": "How to Connect DSH, Claude Desktop…",
     "nav": "Navigation",
-    "botcomms": "Bot Comms"
+    "botcomms": "Bot Comms",
+    "updates_one": "{{count}} update available",
+    "updates_other": "{{count}} updates available"
   },
   "accountMenu": {
     "settings": "Settings…",

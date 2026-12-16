@@ -67,7 +67,8 @@
     "connect": "连接 Agent",
     "howToConnect": "怎么连接 DSH、Claude Desktop…",
     "nav": "导航",
-    "botcomms": "Bot 通信"
+    "botcomms": "Bot 通信",
+    "updates_other": "{{count}} 项可以更新"
   },
   "accountMenu": {
     "settings": "设置…",

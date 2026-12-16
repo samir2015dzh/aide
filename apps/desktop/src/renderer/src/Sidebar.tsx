@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
   backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
-  durationText, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
+  durationText, pendingUpdates, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
 } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
@@ -252,11 +252,11 @@ function SideNav() {
   const { t } = useTranslation("common");
   const marks = overviewMarks(st, useNow(30_000));
   const items = [
-    { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: marks.waits },
+    { id: "overview" as const, icon: "grid", shortcut: keys("CmdOrCtrl+1"), count: marks.waits, updates: st.status?.machineOnly ? 0 : pendingUpdates(st.machines).length },
     ...(st.status?.machineOnly
       ? []
       : [
-          { id: "botcomms" as const, icon: "mail", shortcut: "", count: 0 },
+          { id: "botcomms" as const, icon: "mail", shortcut: "", count: 0, updates: 0 },
         ]),
   ];
   return (
@@ -268,6 +268,8 @@ function SideNav() {
             <Icon name={it.icon} />
             <span>{t(`sidebar.${it.id}`)}</span>
             {it.count > 0 && <span className="nav-count cnt-w">{it.count}</span>}
+            {/* What can be updated (所有者 2026-12-16, 样式 A): blue, apart from what waits on the owner. */}
+            {it.updates > 0 && <span className={`nav-count cnt-u ${it.count > 0 ? "after" : ""}`} aria-label={t("sidebar.updates", { count: it.updates })} role="img">{it.updates}</span>}
           </button>
         );
       })}
