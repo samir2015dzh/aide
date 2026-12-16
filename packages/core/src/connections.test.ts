@@ -3,11 +3,12 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { MachineSchema, type Machine } from "@aide/proto/local";
 import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeState } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentEntry, bridgeView, clientCategory, grantCategory, grantsByCategory, machineConnections, rowPresence } from "./connections";
+import { agentEntry, bridgeReminders, bridgeView, clientCategory, grantCategory, grantsByCategory, machineConnections, rowPresence } from "./connections";
 import { codingAgentShort, codingAgentTitle } from "./agents";
 import { FailureKind, FailureSchema } from "@aide/proto/session";
 import { codingBotState, personalBotState } from "./roster";
 import { failureAdvice, shortTime } from "./text";
+import { bridgeOutdatedNotices } from "./notices";
 
 const now = new Date("2026-11-22T10:00:00Z");
 const checked = timestampFromDate(new Date("2026-11-22T09:58:00Z"));
@@ -323,5 +324,46 @@ describe("the kind the owner set (工单 #52)", () => {
     expect(clientCategory({ label: "DSH on work-pc", category: "", categoryMachineId: "" }, [m])).toEqual({ category: "local", machine: "work-pc", set: false });
     const g = grantsByCategory([{ clientId: "a", label: "Muse", category: "local", categoryMachineId: "m1" }] as never, [m]);
     expect(g.local.get("m1")?.map((c) => c.clientId)).toEqual(["a"]);
+  });
+
+  // 工单 #283: the plugin out of date is DSH's own word on the roster, with the way to install the new one — never a
+  // silent PARTIAL; and one reminder for the moment its machine found it so.
+  test("DSH's plugin out of date: 插件过旧 on its bot, the install its fix, one reminder a moment", () => {
+    const at = timestampFromDate(new Date("2026-11-22T09:00:00Z"));
+    const dshWith = (bridge: object, over: Partial<Machine> = {}) =>
+      machine([{ name: "deepseek", available: true, loggedIn: true, version: "1.4.0", dshBridge: { latestVersion: "0.4.0", ...bridge } }], over);
+    const old = dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", outdated: true, outdatedSince: at });
+    const b = codingBotState(old, "deepseek", now)!;
+    expect([b.word, b.state, b.usable, b.presence, b.fix, b.alert]).toEqual(["插件过旧", "partial", "yes", "unconfirmed", "installBridge", "bridgeOutdated"]);
+    expect(b.line).toBe("DSH 的 Aide 插件过旧（0.3.0，最新 0.4.0）：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。");
+    // An older machine says no outdated: compared here, the same way.
+    expect(codingBotState(dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0" }), "deepseek", now)!.word).toBe("插件过旧");
+    // The machine's word counts even where the versions alone would not say it.
+    expect(bridgeView({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.4.0", latestVersion: "0.4.0", outdated: true } as never)).toBe("outdated");
+    // Up to date, not running, or its machine away: no such word.
+    expect(codingBotState(dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.4.0" }), "deepseek", now)!.word).toBe("已登录");
+    expect(codingBotState(dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_NOT_RUNNING }), "deepseek", now)!.alert).toBeUndefined();
+    const away = dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", outdated: true, outdatedSince: at }, { online: false });
+    expect(codingBotState(away, "deepseek", now)!.alert).toBeUndefined();
+    expect(bridgeReminders([away])).toEqual([]);
+    // Paused is the owner's own say: it stays the word.
+    const paused = machine([{ name: "deepseek", available: true, loggedIn: true, pause: { until: at }, dshBridge: { state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", latestVersion: "0.4.0", outdated: true } }]);
+    expect(codingBotState(paused, "deepseek", now)!.word).toBe("已暂停");
+
+    // The reminder: one, keyed by the moment; told once, and not for a moment from before the first look.
+    const [r] = bridgeReminders([old]);
+    expect([r.key, r.version, r.latest, r.since?.toISOString()]).toEqual(["m1:" + String(at.seconds), "0.3.0", "0.4.0", "2026-11-22T09:00:00.000Z"]);
+    const told = new Set<string>();
+    const first = bridgeOutdatedNotices([old], told, new Date("2026-11-22T08:59:00Z"));
+    expect(first).toEqual([{ key: r.key, machineId: "m1", title: "work-pc 上 DSH 的 Aide 插件过旧", body: "插件 0.3.0，最新 0.4.0：旧版接管不了 DSH 的会话。点这里去安装新版。" }]);
+    told.add(first[0].key);
+    expect(bridgeOutdatedNotices([old], told, new Date("2026-11-22T08:59:00Z"))).toEqual([]);
+    expect(bridgeOutdatedNotices([old], new Set(), new Date("2026-11-22T09:30:00Z"))).toEqual([]);
+    // A new moment (up to date in between, behind again) is a new reminder.
+    const again = dshWith({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", outdated: true, outdatedSince: timestampFromDate(new Date("2026-11-22T09:50:00Z")) });
+    expect(bridgeOutdatedNotices([again], told, new Date("2026-11-22T08:59:00Z"))).toHaveLength(1);
+    // Hidden DSH: nothing.
+    const hidden = machine([{ name: "deepseek", hidden: true, available: true, dshBridge: { state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", latestVersion: "0.4.0", outdated: true } }]);
+    expect(bridgeReminders([hidden])).toEqual([]);
   });
 });

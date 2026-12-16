@@ -238,6 +238,14 @@ internal fun AgentWorkbench(model: AppModel, m: Machine, e: AgentEntry, openSess
                         }
                         if (p.installSession.isNotEmpty()) PlainButton(onClick = { openSession(p.installSession) }) { Text(t("Open the install task", "看安装任务")) }
                     }
+                    // Where the install works (工单 #283): Aide's own project, named, and what becomes of it.
+                    if (p.was == null && p.install) Text(
+                        t(
+                            "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
+                            "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+                        ),
+                        style = MaterialTheme.typography.labelSmall, color = aide.faint,
+                    )
                 }
             }
         }

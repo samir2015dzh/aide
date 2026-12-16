@@ -335,7 +335,9 @@
       "notInstalled": "DSH Desktop doesn't have the Aide plugin yet, so messages can't go.",
       "notRunning": "The Aide plugin in DSH Desktop doesn't answer, so messages can't go.",
       "incompatible": "The Aide plugin in DSH Desktop can't be used.",
-      "unknown": "Not known yet whether the Aide plugin in DSH Desktop runs."
+      "unknown": "Not known yet whether the Aide plugin in DSH Desktop runs.",
+      "outdated": "The Aide plugin in DSH Desktop is out of date ({{version}}; latest {{latest}}): messages may not go, and sessions can’t be taken over. Install the new one first.",
+      "outdatedBare": "The Aide plugin in DSH Desktop is out of date: messages may not go, and sessions can’t be taken over. Install the new one first."
     },
     "viaAide": "Sent from Aide",
     "viaAideBy": "{{name}} via Aide",
@@ -364,7 +366,8 @@
         "DSH_BRIDGE_INSTALL_STATE_RUNNING": "DSH is installing it and tells Aide when it is done. ",
         "DSH_BRIDGE_INSTALL_STATE_FAILED": "DSH couldn't install it: ",
         "DSH_BRIDGE_INSTALL_STATE_RESTART": "Installed: takes effect once DSH Desktop restarts. "
-      }
+      },
+      "where": "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay."
     },
     "takeoverToSend": "Turn on Take Over to send this session messages",
     "toolArgs": "Arguments",

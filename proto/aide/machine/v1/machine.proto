@@ -1495,6 +1495,16 @@ message DSHBridge {
   string latest_version = 5;
   // The last install handed to DSH (InstallDSHBridge), if any.
   DSHBridgeInstall install = 6;
+  // The plugin is out of date (工单 #283): it answers with a version older
+  // than latest_version, or answers in a way this aided can't use
+  // (INCOMPATIBLE). Worked out here, so the roster, the machine page and
+  // the phone say the same; the fix is installing the new one.
+  bool outdated = 7;
+  // While outdated: when it was first found so (the moment it went from not
+  // out of date to out of date). Kept by the machine, across restarts; the
+  // owner's devices remind the owner of it once per such moment (its value
+  // is the reminder's identity), until the plugin answers up to date again.
+  google.protobuf.Timestamp outdated_since = 8;
 }
 
 // DSHBridgeInstall is how the last install handed to DSH went (工单 #59).

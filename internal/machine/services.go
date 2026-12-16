@@ -248,7 +248,9 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 	active := s.n.sessions.ActiveByProject()
 	out := &machinev1.ListProjectsResponse{}
 	for _, pr := range projects {
-		if p.Kind == PrincipalClient && (pr.ID == aideBridgeProject || !identity.Allows(p.Grant.ProjectIds, pr.ID)) {
+		// The DSH plugin's install project is Aide's own, in no one's list,
+		// the owner's included (工单 #283): the install card says it is used.
+		if pr.ID == aideBridgeProject || p.Kind == PrincipalClient && !identity.Allows(p.Grant.ProjectIds, pr.ID) {
 			continue
 		}
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,

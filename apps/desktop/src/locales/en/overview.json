@@ -35,7 +35,12 @@
     "wakeApprove": "Check and approve",
     "wakeSetUp": "Set up",
     "wakeBroken": "{{agent}}’s doorbell stopped",
-    "wakeFailing": "{{agent}}’s doorbell isn’t getting through ({{n}} in a row)"
+    "wakeFailing": "{{agent}}’s doorbell isn’t getting through ({{n}} in a row)",
+    "bridgeOutdated": "DSH’s Aide plugin on {{machine}} is out of date",
+    "bridgeOutdatedVersions": "plugin {{version}}, latest {{latest}}",
+    "bridgeOutdatedDetail": "tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over",
+    "bridgeOutdatedSince": "found {{when}}",
+    "bridgeOutdatedInstall": "Install the new one"
   },
   "map": {
     "title": "Connections",

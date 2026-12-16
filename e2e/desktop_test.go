@@ -191,7 +191,7 @@ esac
 			if name == "states" { // a short stall limit, so a quiet turn reads stalled within the spec
 				more = append(more, "AIDE_STALL_AFTER=5")
 			}
-			if name == "dsh" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through
+			if name == "dsh" || name == "dsh283" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through; dsh283: the plugin out of date
 				dshHome = dshDesktopHome(t)
 				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
 			}
@@ -259,6 +259,10 @@ esac
 				log := dshDesktopSession(t, dshHome)
 				dshDesktopStoppedSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log), dshHome, log
+			}
+			if name == "dsh283" { // the Aide plugin in DSH Desktop older than the one Aide ships (工单 #283)
+				log := dshDesktopSession(t, dshHome)
+				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
 			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
 				f.OtherMac = otherMacSession(t, f)

@@ -115,7 +115,10 @@
     "quietTitle": "{{agent}} has been quiet for two minutes",
     "quietBody": "“{{title}}” was handed out two minutes ago and nothing has come from it yet.",
     "silentBurnTitle": "{{agent}} is burning tokens unattended",
-    "silentBurnBody": "“{{title}}”: {{what}}. {{evidence}}"
+    "silentBurnBody": "“{{title}}”: {{what}}. {{evidence}}",
+    "bridgeOutdatedTitle": "DSH’s Aide plugin on {{machine}} is out of date",
+    "bridgeOutdatedBody": "Plugin {{version}}, latest {{latest}}: the old one can’t take over DSH’s sessions. Click to install the new one.",
+    "bridgeOutdatedBodyBare": "The old one can’t take over DSH’s sessions. Click to install the new one."
   },
   "resolution": {
     "answeredByYou": "You answered: {{answers}}",
@@ -290,7 +293,10 @@
     "countOf": "of {{count}}",
     "reconnecting": "Reconnecting",
     "reconnectingLine": "The link to Aide on this computer broke and is being restored; what it showed before is not known to be current.",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "bridgeOutdated": "Plugin out of date",
+    "bridgeOutdatedLine": "DSH’s Aide plugin is out of date ({{version}}; latest {{latest}}): tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
+    "bridgeOutdatedLineBare": "DSH’s Aide plugin is out of date and Aide can’t use it: tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one."
   },
   "attach": {
     "kind": {

@@ -45,6 +45,9 @@
 .bot-head-l1 h1{margin:0;font-size:var(--fs-title2);font-weight:600;letter-spacing:-.01em}
 .bot-head-l2{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--l2)}
 .bot-where{display:inline-flex;align-items:center;gap:5px}
+/* A bot's alert under its head (工单 #283: DSH's plugin out of date), with its fix. */
+.bot-alert{margin:12px 24px 0;padding:10px 14px;border-radius:var(--radius-card);background:var(--surface-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--sep)}
+.bot-alert .dsh-install{margin:0}
 .bot-body{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--size-board);grid-template-rows:minmax(0,1fr)}
 /* No task board when it would hold nothing (工单 #140 P26) or peeks over a narrow window: the conversation takes the room. */
 .bot-body:not(:has(> .bot-board:not(.over))){grid-template-columns:minmax(0,1fr)}

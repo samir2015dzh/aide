@@ -107,6 +107,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
       return open(st, arg);
     case "botSettings":
       return st.set({ selection: { kind: "bot", key: arg, pane: "settings" } });
+    case "bot":
+      return st.set({ selection: { kind: "bot", key: arg } });
   }
 }
 

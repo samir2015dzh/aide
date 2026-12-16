@@ -137,6 +137,13 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             model.opened()
             return@LaunchedEffect
         }
+        // A bot's page (工单 #283: DSH's, where its plugin's new version is installed).
+        if (o.bot.isNotEmpty()) {
+            stack.clear()
+            stack.add(Route.Bot(o.bot))
+            model.opened()
+            return@LaunchedEffect
+        }
         if (o.room.isNotEmpty()) {
             if (!world.watched) return@LaunchedEffect
             val allRooms = world.machines.flatMap { it.status?.rooms.orEmpty() }

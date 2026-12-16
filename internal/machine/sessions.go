@@ -2948,6 +2948,7 @@ func (s *Sessions) prepare(l *live) {
 	}
 	l.prepCancel, l.prepStarted = cancel, time.Now()
 	id, projectID, prompt, resume, restarting := l.row.ID, l.row.ProjectID, l.pending, l.resume, l.restarting
+	worktree := l.row.Worktree
 	needWorktree := l.row.Worktree == "" || !s.ws.Exists(id)
 	inPlace := l.row.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE
 	l.mu.Unlock()
@@ -2995,7 +2996,7 @@ func (s *Sessions) prepare(l *live) {
 		s.log.Warn("session failed to start", "session", id, "err", err)
 		failed(provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_START_FAILED))
 	}
-	proj, err := s.st.Project(projectID)
+	proj, err := s.sessionProject(projectID, worktree)
 	if err != nil || proj == nil {
 		fail(fmt.Errorf("project %q no longer exists", projectID))
 		return

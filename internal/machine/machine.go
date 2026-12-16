@@ -209,6 +209,11 @@ type Machine struct {
 	// heldMu: one change to the messages held for the owner at a time (held.go).
 	heldMu sync.Mutex
 	dshOut map[string][]time.Time
+	// dshOutdatedMu: one look at the DSH plugin's out-of-date state at a
+	// time (dshoutdated.go); dshProjectMu: the plugin's install project is
+	// registered for an install, or let go once it ends, one at a time
+	// (dshinstall.go).
+	dshOutdatedMu, dshProjectMu sync.Mutex
 	// tools is the sessions' own tools socket (sessiontools.go).
 	tools sessionTools
 	// wsReqs are the managed workspaces' requests (workspacereq.go).
