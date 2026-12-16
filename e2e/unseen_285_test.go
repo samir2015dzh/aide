@@ -55,6 +55,11 @@ func TestUnseenClearedByAgentAck285(t *testing.T) {
 	w.relay.stop()
 	w.relayArgs = append(w.relayArgs, "--mcp")
 	w.startRelay()
+	// The Mac comes back to the restarted relay on its own time: the sessions below start on it, which the relay
+	// refuses while it is not back ("no project "demo" on the machines online now; offline: owner-mac").
+	eventually(t, 60*time.Second, "the Mac back online", func() bool {
+		return !strings.Contains(w.cli(30*time.Second, "project", "list").stdout, "offline")
+	})
 
 	app := newOAuthApp(t, mcpAddress(t, w.app), "Muse")
 	token := app.finish(app.connect(app.authorize())).Access
