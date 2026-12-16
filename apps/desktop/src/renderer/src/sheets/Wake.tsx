@@ -5,6 +5,9 @@ import { agoText, dateOf } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { CopyButton } from "../components";
+import { ConfirmInline } from "../ConfirmInline";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { useNow, useStore, type Sheet } from "../store";
 import { ErrorLine, useAction } from "./common";
 import { problemText, stepText, urlProblem } from "../doorbells";
@@ -104,7 +107,16 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
   const [saved, setSaved] = useState(false);
   const [secret, setSecret] = useState("");
   const act = useAction();
-  const close = () => st.set({ sheet: null });
+  // The signing secret is shown once: closing before it was copied asks first (工单 #291 #6).
+  const [copied, setCopied] = useState(false);
+  const showSecret = saved && !!secret && !isGrok(given ? (req?.url ?? "") : url.trim());
+  // A URL or key typed and not saved yet, or a secret not copied, asks before closing (工单 #291 #3).
+  useSheetDirty(
+    showSecret && !copied
+      ? { ask: t("wake.unsavedSecret"), keep: t("hooks.goCopy"), drop: t("hooks.closeAnyway") }
+      : !saved && (url.trim() !== "" || key.trim() !== ""),
+  );
+  const close = useCloseSheet();
   const who = name || sheet.agent;
   const replacing = !!sheet.wake;
   useEffect(() => {
@@ -159,16 +171,12 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
       setWake(res.wake);
       setCheck(res.check);
     });
+  // Asked in place: cancelling keeps this sheet (工单 #291 #5).
   const remove = () =>
-    st.set({
-      sheet: {
-        kind: "confirm",
-        title: t("wake.removeTitle", { name: who }),
-        message: t("wake.removeMessage"),
-        button: t("wake.removeButton"),
-        done: t("wake.removed", { name: who }),
-        run: () => local.clearWake({ clientId: sheet.clientId, name }),
-      },
+    act.go(async () => {
+      await local.clearWake({ clientId: sheet.clientId, name });
+      st.show(t("wake.removed", { name: who }));
+      st.set({ sheet: null });
     });
   // Either box takes both at once.
   const paste = (text: string, into: "url" | "key") => {
@@ -215,7 +223,9 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
         {check?.ok && <p className="sheet-note muted">{t("wake.checkedOK")}</p>}
         <ErrorLine text={act.error} />
         <div className="sheet-foot">
-          <button className="btn left" onClick={remove}>{t("wake.remove")}</button>
+          <span className="left">
+            <ConfirmInline label={t("wake.remove")} ask={`${t("wake.removeTitle", { name: who })} ${t("wake.removeMessage")}`} confirm={t("wake.removeButton")} disabled={act.busy} run={remove} />
+          </span>
           <button className="btn" disabled={act.busy} onClick={checkNow}>{t("wake.tryNow")}</button>
           <button className="btn" onClick={() => setStep("webhook")}>{t("wake.replace")}</button>
           <button className="btn primary" onClick={close}>{t("done")}</button>
@@ -294,11 +304,13 @@ export function WakeSheet({ sheet }: { sheet: Extract<Sheet, { kind: "wake" }> }
               <span className="muted" style={{ fontSize: 12.5 }}>{check ? wakeReason(check.status, check.reason, check.step, check.target) : act.error}</span>
             </div>
           )}
-          {saved && secret && !isGrok(given ? (req?.url ?? "") : url.trim()) && (
-            <details className="wk-how">
-              <summary>{t("wake.secret")}</summary>
-              <div className="msgbox">{secret}</div>
-            </details>
+          {/* In view with its copy button: it is not shown again (工单 #291 #6). */}
+          {showSecret && (
+            <div className="wk-how">
+              <p className="sheet-note">{t("wake.secret")}</p>
+              <div className="msgbox sel-text">{secret}</div>
+              <CopyButton text={secret} label={t("wake.copySecret")} onCopied={() => setCopied(true)} />
+            </div>
           )}
           {!act.busy && (
             <div className="sheet-foot">

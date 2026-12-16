@@ -213,11 +213,17 @@ function AccountLogin() {
   const [form, setForm] = useState<LoginForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const load = () => local.getLogin({}).then((r) => setInfo({ account: r.account, server: r.server, convert: r.convert, off: r.off }), () => {});
+  // Not read yet, or not readable: the block says so, with a retry, instead of not being there (工单 #291 #18).
+  const [readErr, setReadErr] = useState("");
+  const load = () =>
+    local.getLogin({}).then(
+      (r) => (setReadErr(""), setInfo({ account: r.account, server: r.server, convert: r.convert, off: r.off })),
+      (e) => setReadErr(errorText(e)),
+    );
   useEffect(() => {
     load();
   }, []);
-  if (!info) return null;
+  if (!info) return <Reading title={t("account.login.title")} error={readErr} retry={() => (setReadErr(""), void load())} />;
   const open = (kind: LoginForm["kind"]) => (setError(""), setForm({ kind, current: "", account: info.account, password: "", again: "" }));
   const save = async () => {
     if (!form) return;
@@ -274,7 +280,12 @@ function AccountLogin() {
           </SRow>
         )}
         {form && (
-          <form className="pw-form" onSubmit={(e) => (e.preventDefault(), !busy && save())}>
+          <form
+            className="pw-form"
+            onSubmit={(e) => (e.preventDefault(), !busy && save())}
+            // Escape leaves the form, as its Cancel does, and not the Settings window (工单 #291 #2).
+            onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), setForm(null))}
+          >
             {fields.map((k) => (
               <div className="frow" key={k}>
                 <label className="fl" htmlFor={`pw-${k}`}>
@@ -313,6 +324,28 @@ function AccountLogin() {
   );
 }
 
+/** A block of the page not read yet: its head, then reading, or why it failed with a retry (工单 #291 #18). */
+function Reading({ title, error, retry }: { title: string; error: string; retry: () => void }) {
+  const { t } = useTranslation("settings");
+  return (
+    <div>
+      <div className="fhead">{title}</div>
+      <div className="fgroup">
+        {error ? (
+          <div className="frow" role="alert">
+            <span className="warn">{t("load.failed", { why: error })}</span>
+            <button type="button" className="btn sm" onClick={retry}>
+              {t("load.retry")}
+            </button>
+          </div>
+        ) : (
+          <div className="frow muted">{t("load.reading")}</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CopyRow({ k, text }: { k: string; text: string }) {
   const { t } = useTranslation("settings");
   const st = useStore();
@@ -342,10 +375,15 @@ function LocalCLIRow() {
   const [cli, setCli] = useState<LocalCLI>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Failed, it says so with a retry (工单 #291 #18); while reading, and with no aide CLI on this computer, nothing (most
+  // computers have none: a block that came and went would jump the page).
+  const [readErr, setReadErr] = useState("");
+  const read = () => local.getLocalCLI({}).then((c) => (setReadErr(""), setCli(c)), (e) => setReadErr(errorText(e)));
   useEffect(() => {
-    local.getLocalCLI({}).then(setCli, () => {});
+    void read();
   }, []);
-  if (!cli || !cli.found) return null;
+  if (!cli) return readErr ? <Reading title={t("account.cli.title")} error={readErr} retry={() => (setReadErr(""), void read())} /> : null;
+  if (!cli.found) return null;
   const act = async (out: boolean) => {
     setBusy(true);
     setError("");

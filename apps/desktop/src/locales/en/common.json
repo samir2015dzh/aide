@@ -500,7 +500,8 @@
       "waiting": "Waiting / needs a look",
       "running": "In progress",
       "done": "Done lately"
-    }
+    },
+    "chatReading": "Reading the conversation…"
   },
   "avatar": {
     "shapes": "Shape",
@@ -701,7 +702,9 @@
     "hooksTip": "Webhooks into this conversation: outside events land here and wake the agent",
     "hookTag": "External event",
     "hookTest": "Webhook test",
-    "hookTip": "Came in through a webhook: outside data, not your words"
+    "hookTip": "Came in through a webhook: outside data, not your words",
+    "stopTitle": "Stop “{{name}}”?",
+    "stopMessage": "No one else is called on, and agents at work are interrupted. Replies that come in later are kept but passed to no one."
   },
   "errors": {
     "continue_in_place": "It works right in its project’s folder, with no worktree of its own: it can’t move.",
@@ -932,7 +935,9 @@
     "none": "No sessions of {{app}}'s own here.",
     "back": "Back to the conversations",
     "gone": "This session isn't there any more.",
-    "noteAgy": "Conversations the Antigravity app has on this machine, not started by Aide. Read only: to go on with one, go back to the Antigravity app."
+    "noteAgy": "Conversations the Antigravity app has on this machine, not started by Aide. Read only: to go on with one, go back to the Antigravity app.",
+    "reading": "Reading this session…",
+    "retry": "Try again"
   },
   "agentSettings": {
     "canUse": "What it can use",
@@ -1177,12 +1182,27 @@
       "replied": "Replied",
       "offline": "Offline",
       "blocked": "Blocked"
-    }
+    },
+    "allowAllConfirm": "Allow all",
+    "matrixAll": "{{count}} bots; scroll the table sideways to see them all.",
+    "more": "Show more",
+    "capped": "Showing the latest {{count}} only",
+    "allowAllAsk_one": "This turns {{count}} closed direction on this machine back on. Go ahead?",
+    "allowAllAsk_other": "This turns {{count}} closed directions on this machine back on. Go ahead?"
   },
   "readOnly": {
     "tag": "Read only",
     "takenOver": "Taken over",
     "claude": "Read only: go on in Claude on the computer",
     "agy": "Read only: go on in Antigravity on the computer"
-  }
+  },
+  "pageFailed": "This page ran into a problem and could not be shown.",
+  "pageRetry": "Show it again",
+  "copied": "Copied",
+  "copyFailed": "Could not copy",
+  "confirmInline": {
+    "cancel": "Cancel"
+  },
+  "copied_win": "Copied",
+  "copyFailed_win": "Could not copy"
 }

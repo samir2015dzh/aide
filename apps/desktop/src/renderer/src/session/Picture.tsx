@@ -5,7 +5,7 @@ import type { AttachmentInfo } from "@aide/proto/session";
 import { Icon } from "../icons";
 import { sizeText } from "@aide/core";
 import { DraftContext, useContentSession } from "./scope";
-import { usePicture, type Picture as Pic } from "./sentFiles";
+import { retryPictures, usePicture, type Picture as Pic } from "./sentFiles";
 import { asWritten, isLocal, type ShownPictures } from "./pictures";
 
 export { firstPictures, isLocal, shownPictures } from "./pictures";
@@ -42,6 +42,16 @@ export function ReplyPicture({ src: given, alt, at }: { src: string; alt: string
       <span className="rp-gone" title={t("picture.gone")}>
         <Icon name="image" className="sm" />
         {alt || name}
+      </span>
+    );
+  // Not for good: its machine could not be asked now, and it is asked again (工单 #291 #22).
+  if (pic === "unreadable") return (
+      <span className="rp-gone" title={t("picture.unreadable")}>
+        <Icon name="image" className="sm" />
+        {alt || name}
+        <button type="button" className="tb" title={t("picture.retry")} aria-label={t("picture.retry")} onClick={retryPictures}>
+          <Icon name="retry" className="sm" />
+        </button>
       </span>
     );
   if (again) {

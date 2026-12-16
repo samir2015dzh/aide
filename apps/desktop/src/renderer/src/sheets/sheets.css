@@ -94,3 +94,6 @@
 .sheet .hook-test.ok{color:var(--green)}
 .sheet .hook-test.bad{color:var(--red-t)}
 .sheet .hook-card .frow .ft{display:flex;flex-direction:column;gap:2px}
+/* Cancelling a sheet with unsaved input asks first (工单 #291 #3). */
+.sheet .sheet-discard{display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;border-radius:var(--radius-control);background:var(--color-caution-tint);color:var(--color-text)}
+.sheet .sheet-discard span{flex:1;font-size:13px}

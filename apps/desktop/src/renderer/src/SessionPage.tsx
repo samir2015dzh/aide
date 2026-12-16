@@ -30,7 +30,8 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const { t } = useTranslation("session");
   const { t: tc } = useTranslation("common");
   const st = useStore();
-  const { events, draft } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
+  // failed: why its events could not be read, said with a retry in place of a wait without end (工单 #291 #21).
+  const { events, draft, failed } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
   // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
   const { card } = layoutOf({ ...st, listed });
@@ -207,7 +208,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
-            <Chat key={s.sessionId} s={s} events={events} draft={draft} />
+            <Chat key={s.sessionId} s={s} events={events} draft={draft} failed={failed} />
           </OpenInChanges.Provider>
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}

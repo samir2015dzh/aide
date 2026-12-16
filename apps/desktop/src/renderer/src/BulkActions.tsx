@@ -32,6 +32,9 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
       got.failed === 0
         ? t("bulk.readDone", { count: got.ok.length })
         : t("bulk.readSome", { count: got.ok.length, failed: got.failed, why: errorText(got.why) }),
+      undefined,
+      // Some failed: a warning, never the check of a success (工单 #291 #16).
+      got.failed === 0 ? undefined : "error",
     );
   };
 
@@ -48,6 +51,7 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
         ? t("bulk.archiveDone", { count: got.ok.length })
         : t("bulk.archiveSome", { count: got.ok.length, failed: got.failed, why: errorText(got.why) }),
       got.ok.length > 0 ? undo : undefined,
+      got.failed === 0 ? undefined : "error", // (工单 #291 #16)
     );
   };
 

@@ -9,8 +9,10 @@ import { errorText, useStore } from "../store";
 import {
   anchorOf,
   fileNamed,
+  followOutbox,
   groupByDir,
   loadNotes,
+  markNotesSent,
   noteOn,
   notesMessage,
   openNotes,
@@ -23,7 +25,7 @@ import {
   type DiffNote,
   type NoteSide,
 } from "../diffNotes";
-import { desktopOutbox } from "./outbox";
+import { desktopOutbox, useSessionOutbox } from "./outbox";
 import "./changes.css";
 
 /** base..head: the snapshot the pages are of; a page of another is not joined to them. */
@@ -61,8 +63,9 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const [selectedTurn, setSelectedTurn] = useState<number>(0); // 0 = all cumulative changes
   const [stepMode, setStepMode] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
-  const [sendStatus, setSendStatus] = useState<"" | "sending" | "delivered" | "failed">("");
-  const [sendError, setSendError] = useState("");
+  // The message the notes last went in: how it went is the queued message's, as its notes follow it (工单 #291 #9).
+  const [sentId, setSentId] = useState("");
+  const [enqueueError, setEnqueueError] = useState("");
   // Directories folded by the owner; the file asked for, shown, and the one asked for that is not among them.
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState("");
@@ -183,23 +186,36 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
   const running = [SessionStatus.QUEUED, SessionStatus.PREPARING, SessionStatus.RUNNING, SessionStatus.WAITING_INPUT].includes(s.status);
   const where = (n: DiffNote) =>
     t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "new" ? "changes.sideNew" : "changes.sideOld") });
+  // Delivered once the queued message went, failed while it failed, nothing once cancelled (工单 #291 #9).
+  const carried = sentId ? notes.filter((n) => n.outboxId === sentId) : [];
+  const sendStatus: "" | "sending" | "delivered" | "failed" =
+    enqueueError !== "" ? "failed"
+      : carried.length === 0 ? ""
+        : carried.some((n) => n.delivery === "failed") ? "failed"
+          : carried.some((n) => n.delivery !== "delivered") ? "sending"
+            : "delivered";
+  const queue = useSessionOutbox(s.sessionId);
+  const sendError = enqueueError || (queue.find((x) => x.id === sentId)?.error ?? "");
+  const told = useRef("");
+  useEffect(() => {
+    if (sendStatus !== "delivered" || told.current === sentId) return;
+    told.current = sentId;
+    st.show(t("changes.sent", { count: carried.length }));
+  }, [sendStatus, sentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     if (open.length === 0 || why !== "" || sendStatus === "sending") return;
-    const ids = new Set(open.map((n) => n.id));
-    setSendStatus("sending");
-    setSendError("");
-    setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "sending" } : n)));
+    setEnqueueError("");
     try {
       const payload = notesMessage(open, t("changes.intro", { count: open.length }), where);
-      desktopOutbox().enqueue(s.sessionId, payload, [], s.progress?.lastEventSeq);
-      setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "delivered" } : n)));
-      setSendStatus("delivered");
-      st.show(t("changes.sent", { count: open.length }));
+      const item = desktopOutbox().enqueue(s.sessionId, payload, [], s.progress?.lastEventSeq);
+      // In the queue is not delivered: the notes follow the message from here (工单 #291 #9).
+      let next = markNotesSent(s.sessionId, open.map((n) => n.id), item.id);
+      const now = desktopOutbox().outcome(item.id);
+      if (now && now !== "sending") saveNotes(s.sessionId, (next = followOutbox(next, { [item.id]: now })));
+      setNotes(next);
+      setSentId(item.id);
     } catch (e) {
-      const msg = errorText(e);
-      setSendStatus("failed");
-      setSendError(msg);
-      setNotes((ns) => ns.map((n) => (ids.has(n.id) ? { ...n, delivery: "failed" } : n)));
+      setEnqueueError(errorText(e));
     }
   };
 
@@ -208,10 +224,11 @@ export function Changes({ s, focus }: { s: Session; focus?: ChangesFocus }) {
     const body = editing.body.trim();
     if (body === "") return setEditing(undefined);
     const { id, at } = editing;
-    if (id) setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, body, delivery: "pending" } : n)));
+    // Changed, it goes again: no longer the one a message carried (工单 #291 #9).
+    if (id) setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, body, delivery: "pending", outboxId: undefined } : n)));
     else if (at) setNotes((ns) => [...ns, { id: crypto.randomUUID(), ...at, body, resolved: false, stale: false, at: Date.now(), turn: activeTurn || undefined, delivery: "pending" }]);
     setEditing(undefined);
-    setSendStatus("");
+    setEnqueueError("");
   };
   const actions: NoteActions = {
     edit: (n) => setEditing({ id: n.id, body: n.body }),

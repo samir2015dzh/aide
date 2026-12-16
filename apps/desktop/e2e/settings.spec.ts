@@ -208,6 +208,8 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     expect(calls.map((c) => c.type)).toEqual(["aide.check", "aide.check"]);
     await snap(page, "main-wake-ok");
     await dialog.getByRole("button", { name: "完成" }).click();
+    // A signing secret not copied asks before the sheet closes (工单 #291 #6).
+    await dialog.getByRole("button", { name: "仍然关闭" }).click({ timeout: 3_000 }).catch(() => {});
 
     await openBot();
     const row = wake.getByRole("button", { name: /叫醒 bot/ });
@@ -229,8 +231,9 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     await expect(recent.getByRole("listitem").first()).toContainText("tech-demos 有新消息 · 收到了");
     await expect(recent).toContainText("试一次 · 收到了");
     await snap(settings, "settings-wake-manage");
+    // Asked in place, in the sheet (工单 #291 #5).
     await sheet.getByRole("button", { name: "停止叫醒…" }).click();
-    await settings.getByRole("dialog", { name: "不再叫醒 bot？" }).getByRole("button", { name: "停止叫醒" }).click();
+    await sheet.getByRole("group", { name: /^不再叫醒 bot？/ }).getByRole("button", { name: "停止叫醒", exact: true }).click();
     await expect(wake).toHaveCount(0);
 
     // One bot of several sharing the connection asks for itself: its link names it.
@@ -240,6 +243,8 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     await dialog.getByRole("button", { name: "叫醒一次试试" }).click();
     await expect(dialog).toContainText("设置好了");
     await dialog.getByRole("button", { name: "完成" }).click();
+    // A signing secret not copied asks before the sheet closes (工单 #291 #6).
+    await dialog.getByRole("button", { name: "仍然关闭" }).click({ timeout: 3_000 }).catch(() => {});
     await openBot();
     await expect(wake.getByRole("button", { name: /叫醒 research/ })).toBeVisible();
     await expect(wake.getByRole("button")).toHaveCount(1);
@@ -268,6 +273,8 @@ test("only an agent that asked to be woken has a wake group: its link opens the 
     await dialog.getByRole("button", { name: "批准并试叫一次" }).click();
     await expect(dialog).toContainText("设置好了");
     await dialog.getByRole("button", { name: "完成" }).click();
+    // A signing secret not copied asks before the sheet closes (工单 #291 #6).
+    await dialog.getByRole("button", { name: "仍然关闭" }).click({ timeout: 3_000 }).catch(() => {});
     await expect(needs.getByText("bot · ops 请求设置门铃")).toHaveCount(0, { timeout: 45_000 });
   } finally {
     await app.close();
@@ -365,6 +372,8 @@ test("settings 机器 opens this Mac: its sharing, its agents each opening a pag
     await expect(agents.getByRole("group", { name: `left-${process.pid}` })).toHaveCount(0);
     await answerMenu(app, "remove");
     await left.getByRole("button", { name: "更多" }).click();
+    // Removing asks in its row first (工单 #291 #13).
+    await left.getByRole("group", { name: /^从 Aide 移除/ }).getByRole("button", { name: "移除", exact: true }).click();
     await expect(left).toHaveCount(0);
   }
 
@@ -423,6 +432,8 @@ test("settings 机器 opens this Mac: its sharing, its agents each opening a pag
   expect((await projects(page)).find((p) => p.path === repo)?.agents).toEqual(["gemini"]);
   await answerMenu(app, "remove");
   await project.getByRole("button", { name: "更多" }).click();
+  // Removing asks in its row first (工单 #291 #13).
+  await project.getByRole("group", { name: /^从 Aide 移除/ }).getByRole("button", { name: "移除", exact: true }).click();
   await expect(project).toHaveCount(0);
   expect((await projects(page)).some((p) => p.path === repo)).toBe(false);
   await app.close();

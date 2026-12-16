@@ -21,7 +21,7 @@ import { consumeSessionJump, peekSessionJump, subscribeSessionJump } from "../ag
 import { local } from "../api";
 import { StatusDot, useStateView } from "../components";
 import { formatCompactTokens } from "../composerTelemetry";
-import { loadNotes, openNotes, takePendingNotesForMessage } from "../diffNotes";
+import { followOutbox, loadNotes, markNotesSent, notesToSend, pendingNotesForMessage, saveNotes } from "../diffNotes";
 import { Icon } from "../icons";
 import { HEAVY_ROWS, releaseAfterLeaving } from "../memory";
 import { keys } from "../platform";
@@ -30,7 +30,9 @@ import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ReadOnlyFoot, StopButton } from "../SessionHead";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
-import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
+import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "../bots/Composer";
+import { afterSend } from "./drafts";
+import type { ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
@@ -51,7 +53,7 @@ import { useRowState } from "./useRowState";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
-import { rememberSent, usePicture } from "./sentFiles";
+import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { freshModels } from "../agents";
 /**
@@ -59,7 +61,7 @@ import { freshModels } from "../agents";
  * still writing (draft); while a turn is live, the control area sits over
  * its bottom edge.
  */
-export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[]; draft: string }) {
+export function Chat({ s, events, draft, failed }: { s: Session; events: SessionEvent[]; draft: string; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
@@ -235,7 +237,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
           </>
         }
         jump={jumpTarget}
-        unread={unread ? <Unread s={s} /> : undefined}
+        unread={unread ? <Unread s={s} failed={failed} /> : undefined}
         head={
           <>
             {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
@@ -277,7 +279,7 @@ export function Chat({ s, events, draft }: { s: Session; events: SessionEvent[];
         foot={
           <>
             {outbox.length > 0 && <OutboxRows items={outbox} />}
-            <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} />
+            <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} failed={failed} />
             {isFailed(s) && (failure || s.error !== "" || s.status === SessionStatus.CRASHED) && <Failed s={s} failure={failure} grant={who} />}
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
           </>
@@ -546,13 +548,41 @@ function useUnreadable(s: Session, behind: boolean): Unreadable | undefined {
   return behind && now.getTime() - since >= unreadWait ? { kind: "noAnswer" } : undefined;
 }
 
+/** Why a conversation's events could not be read, and a way to try again now (工单 #291 #21). */
+function ReadFailed({ failed, line = false }: { failed: ReadFailure; line?: boolean }) {
+  const { t } = useTranslation("session");
+  const retry = (
+    <button className="btn sm" disabled={failed.retrying} onClick={failed.retry} data-testid="events-retry">
+      {failed.retrying ? t("chat.unread.retrying") : t("chat.retry")}
+    </button>
+  );
+  if (line)
+    return (
+      <div className="livebar stale" role="alert" style={{ justifyContent: "center", paddingTop: 18 }}>
+        <Icon name="warn" className="sm" />
+        <span title={errorText(failed.error)}>{t("chat.unread.failed")}</span>
+        {retry}
+      </div>
+    );
+  return (
+    <div className="empty" role="alert" data-testid="events-failed">
+      <Mark size={40} variant="wait" />
+      <b>{t("chat.unread.failed")}</b>
+      <span className="sel-text">{errorText(failed.error)}</span>
+      {retry}
+    </div>
+  );
+}
+
 /** In place of a conversation not read yet: why, or the wait. */
-function Unread({ s }: { s: Session }) {
+function Unread({ s, failed }: { s: Session; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const why = useUnreadable(s, true);
   const now = useNow(30_000);
   const name = machineName(st, s.machineId);
+  // Reading broke on a machine that is there (this one's own, say): said so, not a wait without end (工单 #291 #21).
+  if (!why && failed) return <ReadFailed failed={failed} />;
   if (!why) return <div className="empty"><Mark size={40} variant="pulse" /></div>;
   let title: string, detail: string;
   if (why.kind === "notConnected") {
@@ -576,10 +606,11 @@ function Unread({ s }: { s: Session }) {
 }
 
 /** Under a conversation kept from before that can't be brought up to date now: a quiet line that says why it may be old. */
-function Stale({ s, behind }: { s: Session; behind: boolean }) {
+function Stale({ s, behind, failed }: { s: Session; behind: boolean; failed?: ReadFailure }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const why = useUnreadable(s, behind);
+  if (!why && failed && behind) return <ReadFailed failed={failed} line />; // 工单 #291 #21
   if (!why) return null;
   return (
     <div className="livebar stale" role="status" style={{ justifyContent: "center", paddingTop: 18 }}>
@@ -1044,6 +1075,7 @@ function SentFiles({ files }: { files: AttachmentInfo[] }) {
 
 function SentFile({ f }: { f: AttachmentInfo }) {
   const { t } = useTranslation("common");
+  const ts = useTranslation("session").t;
   const sessionId = useContentSession();
   const kind = attachmentKind({ name: f.name, type: f.mediaType });
   const got = usePicture(sessionId, f.sha256, "", kind !== "image");
@@ -1065,6 +1097,12 @@ function SentFile({ f }: { f: AttachmentInfo }) {
             <b>{f.name}</b>
             <span>{t(`composer.attach.${kind}`)} · {sizeText(Number(f.size))}</span>
           </span>
+          {/* Could not be read now, not gone: asked again on a click (工单 #291 #22). */}
+          {got === "unreadable" && (
+            <button type="button" className="tb" title={ts("picture.unreadable")} aria-label={ts("picture.retry")} onClick={retryPictures}>
+              <Icon name="retry" className="sm" />
+            </button>
+          )}
         </>
       )}
     </li>
@@ -1595,11 +1633,12 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
 function MessageBox({ s, events, draft, onHeight }: { s: Session; events: SessionEvent[]; draft: string; onHeight: (h: number) => void }) {
   const { t } = useTranslation("session");
   const st = useStore();
-  const [text, setText] = useState("");
+  // What is being written, and the files, kept per conversation while the owner looks elsewhere (工单 #291 #7).
+  const [text, setText] = useComposerDraft(`session:${s.sessionId}`);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // After a rollback, the first discarded turn's message, to edit and send again.
   usePrefill(s.sessionId, setText);
-  const attach = useAttachments();
+  const attach = useAttachments(`session:${s.sessionId}`);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -1684,16 +1723,18 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     }
   };
 
-  const [pendingNotesCount, setPendingNotesCount] = useState(() => openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+  // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
+  const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
+  const [pendingNotesCount, setPendingNotesCount] = useState(notesNow);
   useEffect(() => {
-    const sync = () => setPendingNotesCount(openNotes(loadNotes(s.sessionId)).filter((n) => n.delivery !== "delivered").length);
+    const sync = () => setPendingNotesCount(notesNow());
     sync();
     const onChange = (e: Event) => {
       if ((e as CustomEvent<string>).detail === s.sessionId) sync();
     };
     window.addEventListener("aide-diffnotes-changed", onChange);
     return () => window.removeEventListener("aide-diffnotes-changed", onChange);
-  }, [s.sessionId]);
+  }, [s.sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const { commands: chatCommands, reload: reloadCommands } = useChatCommands(s.projectId);
 
   const send = async (overrideText?: string) => {
@@ -1701,13 +1742,17 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
     setState({ kind: "sending" });
     try {
       const baseText = overrideText ?? text;
-      const notesChunk = takePendingNotesForMessage(
+      // The notes go with it but are marked only once it went (工单 #291 #9): a failed send takes them again.
+      const notes = pendingNotesForMessage(
         s.sessionId,
         (count) => t("changes.intro", { count }),
         (n) => t(n.stale ? "changes.whereStale" : "changes.where", { path: n.path, line: n.line, side: t(n.side === "old" ? "changes.sideOld" : "changes.sideNew") }),
+        (id) => desktopOutbox().queued(id),
       );
+      const notesChunk = notes.text;
       const finalText = notesChunk ? (baseText.trim() ? `${baseText}\n\n${notesChunk}` : notesChunk) : baseText;
-      const attachments = await attachmentsOf(attach.files);
+      const sentFiles = attach.files;
+      const attachments = await attachmentsOf(sentFiles);
       await rememberSent(attachments);
       if (other) {
         const to = (
@@ -1736,11 +1781,17 @@ function MessageBox({ s, events, draft, onHeight }: { s: Session; events: Sessio
           st.show(tc("composer.newBecause", { what: whatChanged }));
           st.select(to.sessionId, to);
         }
+        markNotesSent(s.sessionId, notes.ids);
       } else {
-        desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        // From here they follow the queued message: delivered once it went, pending again if cancelled (工单 #291 #9).
+        markNotesSent(s.sessionId, notes.ids, item.id);
+        const now = desktopOutbox().outcome(item.id);
+        if (now && now !== "sending") saveNotes(s.sessionId, followOutbox(loadNotes(s.sessionId), { [item.id]: now }));
       }
-      if (overrideText === undefined) setText("");
-      attach.clear();
+      // Only what this send took: words and files added while it went stay (工单 #291 #8).
+      if (overrideText === undefined) setText((cur) => afterSend(cur, baseText));
+      attach.clear(sentFiles.map((d) => d.id));
       setState({ kind: "idle" });
     } catch (e) {
       setState({ kind: "error", text: errorText(e), retry: () => void send(overrideText) });

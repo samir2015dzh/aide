@@ -236,7 +236,9 @@
     "setDefaultItem": "Set as Default Workspace",
     "unsetDefaultItem": "Default Workspace (Click to Unset)",
     "defaultTag": "Default",
-    "accountUnsaid": "account not named"
+    "accountUnsaid": "account not named",
+    "removeAsk": "Remove “{{name}}” from Aide? Its folder stays",
+    "removeConfirm": "Remove"
   },
   "erased": {
     "done": "Aide erased everything",

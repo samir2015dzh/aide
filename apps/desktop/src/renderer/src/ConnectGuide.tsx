@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { CopyButton } from "./components";
 import { Check, Choice } from "./Picker";
 import { useTranslation } from "react-i18next";
 import { AgentUpdateState, type ACPRegistryEntry, type AgentStatus, type CustomAgent, type ListACPRegistryResponse, type UpdateAgentResponse } from "@aide/proto/machine";
@@ -279,14 +280,10 @@ function AgentUpdateLine({ m, a }: { m: Machine; a: AgentStatus }) {
 /** A command to type, and a button that copies it. */
 function CopyLine({ text }: { text: string }) {
   const { t } = useTranslation("firstrun");
-  const [copied, setCopied] = useState(false);
   return (
     <span className="cg-copy">
       <code className="am-chip sel-text">{text}</code>
-      <button className="btn sm" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-        <Icon name={copied ? "check" : "copy"} />
-        {copied ? t("copied") : t("copy")}
-      </button>
+      <CopyButton text={text} label={t("copy")} />
     </span>
   );
 }

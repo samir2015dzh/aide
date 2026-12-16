@@ -216,6 +216,8 @@ export type DiffNote = {
   turn?: number;
   /** Delivery state when sent back to the agent (工单 #255). */
   delivery?: "pending" | "sending" | "delivered" | "failed";
+  /** The queued message that carries it: its delivery follows that message's (工单 #291 #9). */
+  outboxId?: string;
 };
 
 /** Where a note on this line goes: a removed line's old number, any other line's new one. */
@@ -313,20 +315,64 @@ export function saveNotes(sessionId: string, notes: DiffNote[]) {
   }
 }
 
+/** What became of a queued message that carries notes (工单 #291 #9): gone from the queue as echoed, or cancelled. */
+export type NotesOutcome = "sending" | "delivered" | "failed" | "cancelled";
+
 /**
- * Formats open, undelivered diff notes for a session and marks them delivered so
- * they ride along with the owner's next message to the Bot (工单 #255).
+ * The notes once their messages moved on (工单 #291 #9): a note follows the queued message that carries it, so it is
+ * delivered only once that message went, failed while it failed, and pending again when it was cancelled.
  */
-export function takePendingNotesForMessage(sessionId: string, intro: (count: number) => string, where: (n: DiffNote) => string): string {
-  const all = loadNotes(sessionId);
-  const pending = openNotes(all).filter((n) => n.delivery !== "delivered");
-  if (pending.length === 0) return "";
-  const formatted = notesMessage(pending, intro(pending.length), where);
-  const ids = new Set(pending.map((n) => n.id));
-  saveNotes(
-    sessionId,
-    all.map((n) => (ids.has(n.id) ? { ...n, delivery: "delivered" as const } : n)),
-  );
-  return formatted;
+export function followOutbox(notes: DiffNote[], outcomes: Record<string, NotesOutcome>): DiffNote[] {
+  let changed = false;
+  const next = notes.map((n) => {
+    const o = n.outboxId === undefined ? undefined : outcomes[n.outboxId];
+    if (o === undefined) return n;
+    const was = n.delivery;
+    const m: DiffNote =
+      o === "cancelled" ? { ...n, delivery: "pending", outboxId: undefined } : { ...n, delivery: o };
+    if (was === m.delivery && m.outboxId === n.outboxId) return n;
+    changed = true;
+    return m;
+  });
+  return changed ? next : notes;
 }
 
+/**
+ * The open notes the next message should carry (工单 #291 #9): those not delivered, leaving out any still riding on a
+ * message waiting in the queue (`queued`), which goes with them; a failed one's, or one no longer queued, goes again.
+ */
+export function notesToSend(notes: DiffNote[], queued: (outboxId: string) => boolean): DiffNote[] {
+  return openNotes(notes).filter(
+    (n) => n.delivery !== "delivered" && !(n.delivery === "sending" && n.outboxId !== undefined && queued(n.outboxId)),
+  );
+}
+
+/**
+ * The open diff notes the owner's next message to the agent carries (工单 #255), as text, and their ids: nothing is
+ * marked yet, so a send that fails takes them again (工单 #291 #9; see markNotesSent).
+ */
+export function pendingNotesForMessage(
+  sessionId: string,
+  intro: (count: number) => string,
+  where: (n: DiffNote) => string,
+  queued: (outboxId: string) => boolean = () => false,
+): { text: string; ids: string[] } {
+  const pending = notesToSend(loadNotes(sessionId), queued);
+  if (pending.length === 0) return { text: "", ids: [] };
+  return { text: notesMessage(pending, intro(pending.length), where), ids: pending.map((n) => n.id) };
+}
+
+/**
+ * Marks the notes a message carried once it was handed on (工单 #291 #9): riding on queued message `outboxId` (its
+ * delivery then follows that message's, see followOutbox), or delivered outright when there is none to follow.
+ */
+export function markNotesSent(sessionId: string, ids: readonly string[], outboxId?: string): DiffNote[] {
+  const all = loadNotes(sessionId);
+  if (ids.length === 0) return all;
+  const which = new Set(ids);
+  const next = all.map((n) =>
+    which.has(n.id) ? { ...n, delivery: outboxId ? ("sending" as const) : ("delivered" as const), outboxId } : n,
+  );
+  saveNotes(sessionId, next);
+  return next;
+}

@@ -664,6 +664,7 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .livebar .stale-state{font-weight:600;color:var(--l1)}
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--l2);height:100%;text-align:center;padding:40px}
 .empty b{color:var(--l1);font-size:15px}
+.page-failed{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;padding:40px;text-align:center;color:var(--l1)}
 /* Fluent 设置分组卡片（DESIGN-107 §8 / §9）：12 圆角、亚克力底、行高 ≥48 */
 .form{display:flex;flex-direction:column;gap:20px}
 .fgroup{background:var(--win2);-webkit-backdrop-filter:blur(var(--blur-acrylic));backdrop-filter:blur(var(--blur-acrylic));border-radius:var(--radius-card);box-shadow:var(--rim-top),inset 0 0 0 1px var(--border-acrylic),0 0 0 1px var(--sep),var(--shadow-card);overflow:hidden}

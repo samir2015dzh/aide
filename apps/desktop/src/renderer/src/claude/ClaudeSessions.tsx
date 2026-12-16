@@ -14,6 +14,7 @@ import type { ClaudeSessionEntry } from "@aide/proto/local";
 import { EventView, type SessionEvent } from "@aide/proto/session";
 import { local } from "../api";
 import { errorText, useNow, useStore } from "../store";
+import { withEarlier, withLater } from "../eventPages";
 import "../dsh/dsh.css";
 
 // The Claude Code sessions the Claude desktop app lists on the owner's machines, which Aide did not start
@@ -69,12 +70,15 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   const [error, setError] = useState(s.error);
   const [read, setRead] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const prependSnap = useRef<{ height: number; top: number } | null>(null);
+  // first: the first event held when it was taken; the place is kept once an earlier page went before it.
+  const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
   const page = useCallback(
     (beforeSeq: bigint) =>
       local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
-          setEvents((old) => (beforeSeq > 0n ? [...r.events, ...old] : r.events));
+          // An earlier page goes in once, before what is held (工单 #291 #15).
+          if (beforeSeq === 0n) prependSnap.current = null;
+          setEvents((old) => (beforeSeq > 0n ? withEarlier(old, r.events, beforeSeq) : r.events));
           setMore(r.hasMoreBefore);
           setError(r.session?.error ?? "");
           setRead(true);
@@ -96,7 +100,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
       local.readClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, afterSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
           if (r.hasMoreAfter) return page(0n); // more came than a page: its last page, as when opened
-          if (r.events.length) setEvents((old) => [...old, ...r.events.filter((e) => e.seq > (old.at(-1)?.seq ?? 0n))]);
+          if (r.events.length) setEvents((old) => withLater(old, r.events));
           setError(r.session?.error ?? "");
         },
         (e) => setError(errorText(e)),
@@ -115,8 +119,9 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (prependSnap.current) {
-      el.scrollTop = el.scrollHeight - prependSnap.current.height + prependSnap.current.top;
+    const snap = prependSnap.current;
+    if (snap && events.length && events[0].seq !== snap.first) {
+      el.scrollTop = el.scrollHeight - snap.height + snap.top;
       prependSnap.current = null;
       return;
     }
@@ -131,11 +136,16 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // One earlier page at a time: the button waits for it (工单 #291 #15).
+  const [earlier, setEarlier] = useState(false);
+  const earlierRef = useRef(false);
   const loadEarlier = () => {
-    if (!events.length) return;
+    if (!events.length || earlierRef.current) return;
     const el = scrollRef.current;
-    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
-    void page(events[0].seq);
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop, first: events[0].seq };
+    earlierRef.current = true;
+    setEarlier(true);
+    void page(events[0].seq).finally(() => ((earlierRef.current = false), setEarlier(false)));
   };
   const state = useClaudeState()(entry);
   const headLine = [state, s.model ? modelTitle(s.model) : "", s.repo || baseName(s.cwd)].filter(Boolean).join(" · ");
@@ -170,7 +180,7 @@ export function ClaudeTranscript({ entry, line, onBack }: { entry: ClaudeSession
             <>
               {error && <p className="dsh-msg end err">{error}</p>}
               {more && (
-                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier}>
+                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier} disabled={earlier} aria-busy={earlier}>
                   {t("dsh.earlier")}
                 </button>
               )}

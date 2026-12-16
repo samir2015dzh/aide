@@ -541,7 +541,8 @@ export function LinkMap({ pick, onPick, now }: { pick: string; onPick: (key: str
           <svg className="lmap-front" viewBox={`0 0 ${W} ${L.H}`} width={W} height={L.H} aria-hidden="true">
             {L.paths.map((p) => {
               const a = L.at.get(p.keys[0])!;
-              const c = L.at.get(p.keys[2])!;
+              // The project is the last node: a machine-only path has two (工单 #291 #1).
+              const c = L.at.get(p.keys[p.keys.length - 1])!;
               if (p.s.status === SessionStatus.WAITING_INPUT)
                 return (
                   <g key={p.s.sessionId} className={`lm-mark wait ${onPath(p.keys)}`}>

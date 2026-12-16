@@ -69,6 +69,8 @@ export function QuestionPanel({ s, q }: { s: Session; q: Question }) {
       const k = keys.current;
       if (k.blocked || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+      // Return on a focused button, link or other control presses that control, not Answer (工单 #291 #10)
+      if (e.key === "Enter" && focusOnControl(document.activeElement)) return;
       const first = q.items[0];
       if (first && /^[1-9]$/.test(e.key) && Number(e.key) <= first.options.length) {
         e.preventDefault();
@@ -144,6 +146,16 @@ export function QuestionPanel({ s, q }: { s: Session; q: Question }) {
       </div>
     </div>
   );
+}
+
+const controlRoles = /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|checkbox|radio|switch|tab|combobox|textbox|slider|spinbutton|treeitem)$/;
+
+/** Whether focus sits on something Return already acts on (工单 #291 #10). */
+function focusOnControl(el: Element | null): boolean {
+  if (!el || el === document.body) return false;
+  if (/^(BUTTON|A|SUMMARY|INPUT|TEXTAREA|SELECT|OPTION)$/.test(el.tagName)) return true;
+  if ((el as HTMLElement).isContentEditable) return true;
+  return controlRoles.test(el.getAttribute("role") ?? "");
 }
 
 const ring = 2 * Math.PI * 6;

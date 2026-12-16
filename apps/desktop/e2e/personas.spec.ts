@@ -73,6 +73,8 @@ test("handing work to a detected agent from its page; a contact made there, writ
   await page.getByRole("region", { name: "前端助手二号", exact: true }).getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("region", { name: "前端助手二号 的设置" }).getByRole("region", { name: "名字和头像" }).getByRole("button", { name: "修改「前端助手二号」" }).click();
   await page.getByRole("dialog", { name: "编辑联系人" }).getByRole("button", { name: "删除联系人" }).click();
+  // It asks first, in place (工单 #291 #13).
+  await page.getByRole("dialog", { name: "编辑联系人" }).getByRole("group", { name: "删除「前端助手二号」？" }).getByRole("button", { name: "删除", exact: true }).click();
   await expect(here.getByRole("button", { name: /^Gemini CLI/ })).toBeVisible();
   const list = await sessionList(page);
   await expect(list.getByText("say 直接派活")).toBeVisible();

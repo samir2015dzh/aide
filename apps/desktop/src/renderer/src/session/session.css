@@ -76,3 +76,5 @@
 .outbox-item .outbox-meta .link{color:inherit;text-decoration:underline}
 .outbox-item.outbox-failed .outbox-meta{color:var(--red-t)}
 .outbox-list>.outbox-meta{align-self:center;font-size:12px;color:var(--red-t)}
+/* Asking again for a sent picture that could not be read now (工单 #291 #22). */
+.um-file .tb{flex:none;height:24px;min-width:24px;padding:0;margin-left:auto}

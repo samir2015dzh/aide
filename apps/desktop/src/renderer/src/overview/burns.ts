@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { silentBurnsOf, silentBurnText, type SilentBurnEntry, type SilentBurnText } from "@aide/core";
 import { local } from "../api";
 import { i18n } from "../../../shared/i18n";
@@ -17,13 +17,25 @@ export type BurnRow = SilentBurnEntry & {
 type Held = { entry: SilentBurnEntry; state: "stopping" | "stopped"; note: string; until: number };
 
 /**
+ * The alerts being stopped or just stopped, one for the whole window (工单 #291 #20): Needs You and Usage show the
+ * same row in the same state, and one 立即停止 is sent once whichever is pressed.
+ */
+let heldNow: ReadonlyMap<string, Held> = new Map();
+const watchers = new Set<() => void>();
+function setHeld(f: (m: ReadonlyMap<string, Held>) => ReadonlyMap<string, Held>) {
+  heldNow = f(heldNow);
+  for (const w of watchers) w();
+}
+const watch = (w: () => void) => (watchers.add(w), () => void watchers.delete(w));
+
+/**
  * The silent burn alerts as every screen shows them (Needs You, usage), each in words (core
  * silentBurnText), with 立即停止: while it runs the row says so, and once it took the row stays a moment saying what
  * became of it (the turn interrupted, or the agent process let go) though the machine has dropped the alert.
  */
 export function useBurns(now: Date): { rows: BurnRow[]; stop: (entry: SilentBurnEntry) => void } {
   const st = useStore();
-  const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
+  const held = useSyncExternalStore(watch, () => heldNow);
   const live = useMemo(() => silentBurnsOf(st.machines), [st.machines]);
 
   // A stopped row goes once its moment is over.
@@ -44,7 +56,8 @@ export function useBurns(now: Date): { rows: BurnRow[]; stop: (entry: SilentBurn
 
   const stop = (entry: SilentBurnEntry) => {
     const { alert } = entry;
-    if (!alert.sessionId || held.get(entry.key)?.state === "stopping") return;
+    // Read from the shared map, not this render's: the other screen may have just pressed it.
+    if (!alert.sessionId || heldNow.get(entry.key)?.state === "stopping") return;
     setHeld((m) => new Map(m).set(entry.key, { entry, state: "stopping", note: "", until: 0 }));
     local
       .interruptSession({ sessionId: alert.sessionId })

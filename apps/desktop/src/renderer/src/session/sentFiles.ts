@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { local } from "../api";
+import { pictureGone } from "./pictures";
 
 // Pictures of a session, as their thumbnails (工单 #143, #156, #158): found by their SHA-256 (the machine keeps the
 // file, and its name may change; its content does not). One this window sent is here at once; any other (sent from
@@ -33,6 +34,7 @@ export function clearSentFiles() {
   for (const p of kept.values()) urls.add(p.url);
   kept.clear();
   asked.clear();
+  gone.clear();
   for (const u of urls) URL.revokeObjectURL(u);
 }
 
@@ -52,11 +54,31 @@ export function sentPicture(sha: string): string {
   return kept.get(sha)?.url ?? "";
 }
 
+/**
+ * What a picture's read came to (工单 #291 #22): the picture; "gone", the machine keeps no such file (for good, so
+ * not asked again); "unreadable", it could not be asked now (offline, a timeout): asked again on retryPictures.
+ */
+export type PictureState = Picture | "loading" | "gone" | "unreadable";
+
+const gone = new Set<string>();
+
+// Each retryPictures asks again for every picture that could not be read (工单 #291 #22).
+let round = 0;
+const rounds = new Set<() => void>();
+export function retryPictures() {
+  round++;
+  for (const fn of rounds) fn();
+}
+const onRound = (fn: () => void) => (rounds.add(fn), () => void rounds.delete(fn));
+const roundNow = () => round;
+// Connectivity back: the ones that could not be read are asked for again.
+if (typeof window !== "undefined") window.addEventListener("online", retryPictures);
+
 // At most this many pictures are asked for at once, so that large ones never hold up a session's events on a slow link.
 const atOnce = 3;
 let asking = 0;
 const queue: (() => void)[] = [];
-const asked = new Map<string, Promise<Picture | null>>();
+const asked = new Map<string, Promise<Picture | "gone" | "unreadable">>();
 
 async function slot<T>(f: () => Promise<T>): Promise<T> {
   while (asking >= atOnce) await new Promise<void>((go) => queue.push(go));
@@ -69,23 +91,31 @@ async function slot<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-/** A picture of the session by its SHA-256 or, for one a reply showed that no turn kept yet, by its path; null when the machine has none (or can't say, being too old). */
-function fetchPicture(sessionId: string, sha: string, path: string): Promise<Picture | null> {
+/**
+ * A picture of the session by its SHA-256 or, for one a reply showed that no turn kept yet, by its path; "gone" when
+ * the machine has none (or can't say, being too old), "unreadable" when it could not be asked now (工单 #291 #22).
+ */
+function fetchPicture(sessionId: string, sha: string, path: string): Promise<Picture | "gone" | "unreadable"> {
   const key = sha || `${sessionId}\0${path}`;
   const have = kept.get(key);
   if (have) return Promise.resolve(have);
+  if (gone.has(key)) return Promise.resolve("gone");
   let p = asked.get(key);
   if (!p) {
     const g = generation;
     p = slot(() => local.readAttachment({ sessionId, sha256: sha, path }))
-      .then((res) => {
-        if (g !== generation) return null;
+      .then((res): Picture | "gone" => {
+        if (g !== generation) return "gone";
         const pic = { url: URL.createObjectURL(new Blob([res.data as Uint8Array<ArrayBuffer>], { type: res.mediaType })), name: res.name, size: Number(res.size), sha256: res.sha256 };
         keep(key, pic);
         if (!sha && res.sha256) keep(res.sha256, pic);
         return pic;
       })
-      .catch(() => null)
+      .catch((err): "gone" | "unreadable" => {
+        if (g !== generation || !pictureGone(err)) return "unreadable"; // offline or a moment's error: not for good
+        gone.add(key);
+        return "gone";
+      })
       .finally(() => {
         if (asked.get(key) === p) asked.delete(key);
       });
@@ -94,19 +124,26 @@ function fetchPicture(sessionId: string, sha: string, path: string): Promise<Pic
   return p;
 }
 
-/** A picture to draw: "loading" until it comes, "gone" when the machine can't give it back (or it isn't asked for: off). */
-export function usePicture(sessionId: string, sha: string, path: string, off = false): Picture | "loading" | "gone" {
+/**
+ * A picture to draw: "loading" until it comes, "gone" when the machine no longer keeps it (or it isn't asked for:
+ * off), "unreadable" when it could not be asked now: asked again on retryPictures (工单 #291 #22).
+ */
+export function usePicture(sessionId: string, sha: string, path: string, off = false): PictureState {
   const key = sha || `${sessionId}\0${path}`;
-  const [got, setGot] = useState<{ key: string; pic: Picture | null } | undefined>(() => (kept.has(key) ? { key, pic: kept.get(key)! } : undefined));
+  const now = useSyncExternalStore(onRound, roundNow);
+  const [got, setGot] = useState<{ key: string; pic: Picture | "gone" | "unreadable"; round: number } | undefined>(() =>
+    kept.has(key) ? { key, pic: kept.get(key)!, round } : undefined,
+  );
+  const stale = got?.key !== key || (got.pic === "unreadable" && got.round !== now);
   useEffect(() => {
-    if (off || !sessionId || (!sha && !path) || got?.key === key) return;
+    if (off || !sessionId || (!sha && !path) || !stale) return;
     let live = true;
-    void fetchPicture(sessionId, sha, path).then((pic) => live && setGot({ key, pic }));
+    void fetchPicture(sessionId, sha, path).then((pic) => live && setGot({ key, pic, round: now }));
     return () => {
       live = false;
     };
-  }, [key, off, sessionId, sha, path, got?.key]);
+  }, [key, off, sessionId, sha, path, stale, now]);
   if (off) return "gone";
-  if (got?.key !== key) return kept.get(key) ?? "loading";
-  return got.pic ?? "gone";
+  if (stale || !got) return kept.get(key) ?? (gone.has(key) ? "gone" : "loading");
+  return got.pic;
 }

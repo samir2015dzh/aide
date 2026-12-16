@@ -394,5 +394,10 @@
     "openImported": "Open session"
   },
   "removeDeviceButton": "Sign Out Device",
-  "removeMachineButton": "Remove Machine"
+  "removeMachineButton": "Remove Machine",
+  "load": {
+    "reading": "Reading…",
+    "failed": "Couldn’t read it: {{why}}",
+    "retry": "Try again"
+  }
 }

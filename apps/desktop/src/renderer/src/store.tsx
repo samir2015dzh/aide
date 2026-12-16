@@ -48,12 +48,16 @@ export type Selection =
   /** Bot-to-bot communications ledger and directional permission matrix (工单 #257). */
   | { kind: "botcomms" };
 
+/** What New Session held when it went to add a project (工单 #291 #4). */
+export type NewSessionDraft = { prompt: string; files: File[]; project?: string };
+
 export type Sheet =
   | { kind: "newGrant" }
   | { kind: "addMachine" }
-  | { kind: "addProject"; machineId?: string; agent?: string }
-  /** New Session (docs/technical-design.md §3.4): a machine and agent picked first when given. */
-  | { kind: "newSession"; machineId?: string; agent?: string }
+  /** `back`: the sheet it was opened from, shown again when it is done or cancelled (工单 #291 #4). */
+  | { kind: "addProject"; machineId?: string; agent?: string; back?: Sheet }
+  /** New Session (docs/technical-design.md §3.4): a machine and agent picked first when given; `draft`, what was typed before it went to add a project. */
+  | { kind: "newSession"; machineId?: string; agent?: string; draft?: NewSessionDraft }
   /** Contacts (docs/personas.md): write to one, which goes on in its task or starts one. */
   /** A contact, from its bot's page (工单 #57); a blank one adds. */
   | { kind: "persona"; draft: PersonaDraft }
@@ -156,7 +160,8 @@ export type Store = Data &
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-    show: (text: string, undo?: () => void) => void;
+    /** A note at the bottom; tone "error" for one that reports something that failed (工单 #291 #16). */
+    show: (text: string, undo?: () => void, tone?: "error") => void;
     /** Says that an action failed: why, as errorText words it, with a warning, never a check. */
     fail: (e: unknown) => void;
   };
@@ -304,7 +309,7 @@ export function AideProvider({ children }: { children: ReactNode }) {
     setUI((u) => ({ ...u, toast: { text, undo, id, tone } }));
     toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), 5200);
   }, []);
-  const show = useCallback((text: string, undo?: () => void) => toast(text, undo), [toast]);
+  const show = useCallback((text: string, undo?: () => void, tone?: "error") => toast(text, undo, tone), [toast]);
   const fail = useCallback((e: unknown) => toast(errorText(e), undefined, "error"), [toast]);
 
   const run = useCallback(

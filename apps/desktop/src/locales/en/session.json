@@ -66,7 +66,9 @@
       "notConnectedDetail": "This conversation is stored on {{name}} and will appear once this Mac reconnects.",
       "notConnectedDetail_win": "This conversation is stored on {{name}} and will appear once this PC reconnects.",
       "noAnswer": "{{name}} isn’t responding",
-      "noAnswerDetail": "This conversation is stored on that machine. Retrying automatically; it will appear once the machine responds."
+      "noAnswerDetail": "This conversation is stored on that machine. Retrying automatically; it will appear once the machine responds.",
+      "failed": "Couldn’t read this conversation",
+      "retrying": "Retrying…"
     },
     "stale": {
       "notConnected": "Can’t reach Aide. Showing last synced messages.",
@@ -310,7 +312,9 @@
     "open": "Open {{name}}",
     "save": "Save",
     "copyPath": "Copy path",
-    "gone": "This picture can't be fetched from the machine now (it is offline, or no longer keeps it)"
+    "gone": "This picture is no longer kept on that machine",
+    "unreadable": "Can’t get this picture right now (that machine may be offline)",
+    "retry": "Try loading the picture again"
   },
   "pr": {
     "show": "Show Pull Request",

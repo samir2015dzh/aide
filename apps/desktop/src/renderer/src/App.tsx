@@ -7,7 +7,7 @@ import { clearPersonaCache } from "./bots/Bots";
 import { Upgrade } from "./firstrun/SignIn";
 import { MainWindow } from "./MainWindow";
 import { SettingsWindow } from "./Settings";
-import { AideProvider, useStore } from "./store";
+import { AideProvider, errorText, useStore } from "./store";
 import { guardLocalConversations } from "./session/outbox";
 import { clearSentFiles } from "./session/sentFiles";
 import { TrayPanel } from "./TrayPanel";
@@ -93,10 +93,13 @@ function DaemonUnavailable() {
       const res = await window.aide?.restartDaemon();
       if (res && !res.ok) {
         if (res.needsApproval) setApproval(true);
-        setRestartErr({ reason: res.reason, needsApproval: res.needsApproval, canOpenLogs: res.canOpenLogs });
+        // Its own words when it has them; a command's raw output goes to the log, never on the page (工单 #291 #17).
+        const worded = (["daemon.needsApproval", "daemon.restartDev", "daemon.restartTimedOut", "daemon.restartFailed"] as const).map((k) => t(k));
+        if (!worded.includes(res.reason)) console.warn("restart failed", res.reason);
+        setRestartErr({ reason: worded.includes(res.reason) ? res.reason : t("daemon.restartFailed"), needsApproval: res.needsApproval, canOpenLogs: res.canOpenLogs });
       }
     } catch (e) {
-      setRestartErr({ reason: e instanceof Error ? e.message : String(e), canOpenLogs: true });
+      setRestartErr({ reason: errorText(e), canOpenLogs: true });
     } finally {
       setRestarting(false);
     }
@@ -123,8 +126,9 @@ function DaemonUnavailable() {
                 <button className="btn" onClick={() => window.aide?.openDaemonLogs()}>{t("daemon.openLogs")}</button>
               )}
             </div>
+            {/* Red text in the error text colour, readable at 4.5:1 (工单 #291 #17). */}
             {restartErr && (
-              <span role="alert" style={{ color: "var(--red)", maxWidth: 380, textAlign: "center" }}>{restartErr.reason}</span>
+              <span role="alert" style={{ color: "var(--red-t)", maxWidth: 380, textAlign: "center" }}>{restartErr.reason}</span>
             )}
           </>
         )

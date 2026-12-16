@@ -174,7 +174,11 @@
         "invalid": "签名密钥格式不对：应为 whsec_ 加 base64"
       }
     },
-    "secretGiven": "签名密钥（它自己的）"
+    "secretGiven": "签名密钥（它自己的）",
+    "copySecret": "拷贝签名密钥",
+    "unsavedSecret": "签名密钥只显示这一次，还没拷贝。仍然关闭？",
+    "copySecret_win": "复制签名密钥",
+    "unsavedSecret_win": "签名密钥只显示这一次，还没复制。仍然关闭？"
   },
   "erase": {
     "title": "全部清空 Aide？",
@@ -271,7 +275,9 @@
     "mcpServers": "绑定 MCP 服务",
     "missingSkills": "目标机器未找到以下 Skill：{{items}}",
     "missingMcps": "目标机器未配置以下 MCP：{{items}}",
-    "pinned": "置顶到常用"
+    "pinned": "置顶到常用",
+    "deleteAsk": "删除「{{name}}」？",
+    "deleteConfirm": "删除"
   },
   "working": "正在处理…",
   "agentScope": {
@@ -398,6 +404,21 @@
     "namePlaceholder": "名称，如：部署通知",
     "newGeneric": "新建通用入口",
     "newGitHub": "新建 GitHub 入口",
-    "external": "每个入口每分钟最多 30 条；每次请求最大 64 KiB（GitHub 最大 2 MiB）。"
+    "external": "每个入口每分钟最多 30 条；每次请求最大 64 KiB（GitHub 最大 2 MiB）。",
+    "renewAsk": "换新令牌后，「{{name}}」的旧令牌立即失效，用它的服务要改成新令牌。",
+    "unsavedSecret": "令牌只显示这一次，还没拷贝。仍然关闭？",
+    "goCopy": "回去拷贝",
+    "closeAnyway": "仍然关闭",
+    "unsavedSecret_win": "令牌只显示这一次，还没复制。仍然关闭？",
+    "goCopy_win": "回去复制"
+  },
+  "discard": {
+    "ask": "放弃修改？刚才填的内容不会保存。",
+    "keep": "继续编辑",
+    "drop": "放弃"
+  },
+  "machineOffline": {
+    "tag": "离线",
+    "why": "{{machine}} 离线了，连上后才能继续。"
   }
 }

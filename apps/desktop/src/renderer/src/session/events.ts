@@ -6,8 +6,14 @@ import { local } from "../api";
 import { keptRecord, readKeptRecord, resumeAfter } from "./keep";
 import { followAgainIn } from "./retry";
 
-/** A session's stored events, and the reply the agent is still writing ("" when none). */
-export type Conversation = { events: SessionEvent[]; draft: string };
+/**
+ * A session's stored events, and the reply the agent is still writing ("" when none); failed: why its events could
+ * not be read (工单 #291 #21), until some are, with a way to try again now (it tries again by itself meanwhile).
+ */
+export type Conversation = { events: SessionEvent[]; draft: string; failed?: ReadFailure };
+
+/** The events could not be read: the error, and whether a try asked for is under way. */
+export type ReadFailure = { error: unknown; retrying: boolean; retry: () => void };
 
 /**
  * The conversations opened last, the newest last: going back to one shows
@@ -101,6 +107,8 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
   const [got, setGot] = useState<Conversation & { id: string }>(() => ({ id: sessionId, events: cached(sessionId).events, draft: "" }));
   const known = useRef(last);
   const wakeRef = useRef<(() => void) | null>(null);
+  // Why reading broke, while nothing has come since (工单 #291 #21).
+  const [broke, setBroke] = useState<{ id: string; error: unknown; retrying: boolean }>();
   known.current = last;
   useEffect(() => {
     wakeRef.current?.();
@@ -144,8 +152,11 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
       let broken = 0; // times in a row the stream broke with nothing received
       while (!stop.signal.aborted) {
         let again = 3000;
+        // A stream that stays open a moment without failing is healthy again, even with nothing new to send (工单 #291 #21).
+        const healthy = broken > 0 ? setTimeout(() => ((broken = 0), setBroke(undefined)), 2000) : undefined;
         try {
           for await (const e of local.streamSessionEvents({ sessionId, afterSeq: after, follow: true, partial: true, view: EventView.BASIC }, { signal: stop.signal })) {
+            if (broken > 0) setBroke(undefined);
             broken = 0;
             if (e.kind.case === "agentDraft") {
               draft = e.kind.value.whole ? e.kind.value.text : draft + e.kind.value.text;
@@ -164,8 +175,10 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
               flush();
             } else timer ??= setTimeout(flush, caughtUp ? 30 : 1000);
           }
-        } catch {
+        } catch (err) {
+          clearTimeout(healthy);
           again = followAgainIn(broken++);
+          if (!stop.signal.aborted) setBroke({ id: sessionId, error: err, retrying: false });
         }
         if (stop.signal.aborted) break;
         if (draft !== "") {
@@ -193,5 +206,11 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
       clearTimeout(timer);
     };
   }, [sessionId]);
-  return got.id === sessionId ? got : { events: cached(sessionId).events, draft: "" };
+  const conv = got.id === sessionId ? got : { events: cached(sessionId).events, draft: "" };
+  if (!broke || broke.id !== sessionId) return conv;
+  const retry = () => {
+    setBroke((b) => (b ? { ...b, retrying: true } : b));
+    wakeRef.current?.();
+  };
+  return { ...conv, failed: { error: broke.error, retrying: broke.retrying, retry } };
 }

@@ -235,7 +235,9 @@
     "setDefaultItem": "设为默认工作区",
     "unsetDefaultItem": "默认工作区（点按取消）",
     "defaultTag": "默认",
-    "accountUnsaid": "未报出账号"
+    "accountUnsaid": "未报出账号",
+    "removeAsk": "从 Aide 移除「{{name}}」？文件夹不动",
+    "removeConfirm": "移除"
   },
   "erased": {
     "done": "Aide 已全部清空",

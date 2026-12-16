@@ -50,3 +50,14 @@ export function firstPictures(text: string, kept: Map<string, AttachmentInfo> | 
   }
   return first;
 }
+
+/**
+ * Whether a picture that could not be read is gone for good (工单 #291 #22): its machine said it keeps no such file,
+ * or can't be asked for it (too old, not allowed); anything else (offline, a timeout, a broken link) is for now only,
+ * asked again later.
+ */
+export function pictureGone(err: unknown): boolean {
+  const code = typeof err === "object" && err !== null && "code" in err ? String((err as { code?: unknown }).code).toLowerCase() : "";
+  // Connect's codes, by number and by name: not_found 5, invalid_argument 3, permission_denied 7, unimplemented 12.
+  return ["5", "3", "7", "12", "not_found", "invalid_argument", "permission_denied", "unimplemented"].includes(code);
+}

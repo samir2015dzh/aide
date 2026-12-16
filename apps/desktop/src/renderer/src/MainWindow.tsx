@@ -15,7 +15,7 @@ import { SheetHost } from "./Sheets";
 import { ContinuePicker } from "./ContinueOn";
 import { Sidebar, TaskColumn } from "./Sidebar";
 import { useCommands } from "./commands";
-import { useLeaving } from "./components";
+import { PageBoundary, useLeaving } from "./components";
 import { Icon } from "./icons";
 import { layoutOf, setSidebar, usePeekEnd } from "./layout";
 import { keys, ownKeys, platform } from "./platform";
@@ -138,6 +138,7 @@ export function MainWindow() {
           }
           className="page-stage"
         >
+          <PageBoundary page={st.selection.kind}>
           {st.selection.kind === "sessions" ? null : session ? (
             <SessionPage s={session} listed={listed} />
           ) : st.selection.kind === "held" ? (
@@ -151,6 +152,7 @@ export function MainWindow() {
           ) : (
             <Overview />
           )}
+          </PageBoundary>
         </div>
       </section>
       {search.shown !== null && <SearchPalette key={search.shown} leaving={search.leaving} />}

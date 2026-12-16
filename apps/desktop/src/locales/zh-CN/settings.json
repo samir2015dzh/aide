@@ -391,5 +391,10 @@
     "openImported": "打开会话"
   },
   "removeDeviceButton": "登出设备",
-  "removeMachineButton": "移除机器"
+  "removeMachineButton": "移除机器",
+  "load": {
+    "reading": "正在读取…",
+    "failed": "没读出来：{{why}}",
+    "retry": "重试"
+  }
 }

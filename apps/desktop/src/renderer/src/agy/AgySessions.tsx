@@ -24,6 +24,7 @@ import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
 import { errorText, useNow, useStore } from "../store";
+import { withEarlier } from "../eventPages";
 import { consumeSessionJump, setPendingSessionJump, subscribeSessionJump } from "./searchJump";
 import "../dsh/dsh.css";
 
@@ -68,21 +69,36 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
   const [read, setRead] = useState(false);
   const [highlightedSeq, setHighlightedSeq] = useState<string>("");
   const containerRef = useRef<HTMLDivElement>(null);
+  // first: the first event held when it was taken; the place is kept once an earlier page went before it (工单 #291 #15).
+  const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
 
   const page = useCallback(
     (beforeSeq: bigint) =>
       local.readAntigravitySession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
-          setEvents((old) => (beforeSeq > 0n ? [...r.events, ...old] : r.events));
+          // An earlier page goes in once, before what is held (工单 #291 #15).
+          if (beforeSeq === 0n) prependSnap.current = null;
+          setEvents((old) => (beforeSeq > 0n ? withEarlier(old, r.events, beforeSeq) : r.events));
           if (r.stats) setStats(r.stats);
           setMore(r.hasMoreBefore);
           setError("");
           setRead(true);
         },
-        (e) => (setError(errorText(e)), setRead(true)),
+        (e) => ((prependSnap.current = null), setError(errorText(e)), setRead(true)),
       ),
     [entry.machineId, s.sessionId],
   );
+  // One earlier page at a time: the button waits for it (工单 #291 #15).
+  const [earlier, setEarlier] = useState(false);
+  const earlierRef = useRef(false);
+  const loadEarlier = () => {
+    if (!events.length || earlierRef.current) return;
+    const el = containerRef.current;
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop, first: events[0].seq };
+    earlierRef.current = true;
+    setEarlier(true);
+    void page(events[0].seq).finally(() => ((earlierRef.current = false), setEarlier(false)));
+  };
 
   useEffect(() => {
     if (s.source) void page(0n);
@@ -93,6 +109,13 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
   // (工单 #241).
   const follow = useFollowEnd(containerRef, followRows(items));
   useLayoutEffect(() => {
+    const el = containerRef.current;
+    const snap = prependSnap.current;
+    if (el && snap && events.length && events[0].seq !== snap.first) {
+      el.scrollTop = el.scrollHeight - snap.height + snap.top;
+      prependSnap.current = null;
+      return;
+    }
     follow.stick();
   }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -161,7 +184,7 @@ export function AgyTranscript({ entry, line, onBack }: { entry: AntigravitySessi
               {s.error && <p className="dsh-msg end err">{s.error}</p>}
               {error && <p className="dsh-msg end err">{error}</p>}
               {more && (
-                <button type="button" className="btn sm dsh-earlier" onClick={() => events.length && void page(events[0].seq)}>
+                <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier} disabled={earlier} aria-busy={earlier}>
                   {t("dsh.earlier")}
                 </button>
               )}

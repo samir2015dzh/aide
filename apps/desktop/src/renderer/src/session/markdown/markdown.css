@@ -153,3 +153,5 @@
 .md .rp-chip,.md .rp-gone{display:inline-flex;align-items:center;gap:4px;padding:0 8px;border:0;border-radius:var(--radius-pill);background:var(--surface-hover);color:var(--l1);font:inherit;font-size:.92em;vertical-align:baseline}
 .md .rp-chip{cursor:zoom-in}
 .md .rp-gone{color:var(--l2)}
+/* Asking again for a picture that could not be read now (工单 #291 #22). */
+.md .rp-gone .tb{height:20px;min-width:20px;padding:0;margin-right:-4px}

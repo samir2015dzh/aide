@@ -2,7 +2,7 @@ import { shortPath } from "./agentPath";
 import { lines } from "./connectGuideLogic";
 import { missingAction, missingAgents } from "./missingAgents";
 import { needsUpdate } from "./skew";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
@@ -18,6 +18,7 @@ import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView, SignedInAc
 import { presenceDot } from "./presence";
 import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
+import { ConfirmAsk } from "./ConfirmInline";
 import { errorText, useNow, useStore } from "./store";
 import "./agentlist.css";
 
@@ -821,6 +822,9 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
   const st = useStore();
   // Its name as the owner knows it (工单 #50): changed in place; empty goes back to its id.
   const [naming, setNaming] = useState<string>();
+  // Removing it asks in its row first (工单 #291 #13).
+  const [removing, setRemoving] = useState(false);
+  const moreBtn = useRef<HTMLButtonElement>(null);
   const rename = async (name: string) => {
     setNaming(undefined);
     if (name.trim() === (p.name ?? "")) return;
@@ -896,7 +900,7 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
       if (next.length > 0) await st.run(() => save(p, next));
     }
     if (id === "default") await setDefault(isDefault ? "" : p.projectId);
-    if (id === "remove") await st.run(() => local.removeProject({ machineId: p.machineId, projectId: p.projectId }));
+    if (id === "remove") setRemoving(true);
   };
   return (
     <div className="ag-prj" role="group" aria-label={projectTitle(p)}>
@@ -937,9 +941,18 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
           {p.path}
         </span>
       </div>
-      <button className="tb" aria-label={t("prepare.more")} onClick={more}>
-        <Icon name="more" />
-      </button>
+      {removing ? (
+        <ConfirmAsk
+          ask={t("prepare.removeAsk", { name: projectTitle(p) })}
+          confirm={t("prepare.removeConfirm")}
+          cancel={() => (setRemoving(false), requestAnimationFrame(() => moreBtn.current?.focus()))}
+          run={() => (setRemoving(false), st.run(() => local.removeProject({ machineId: p.machineId, projectId: p.projectId })))}
+        />
+      ) : (
+        <button ref={moreBtn} className="tb" aria-label={t("prepare.more")} onClick={more}>
+          <Icon name="more" />
+        </button>
+      )}
     </div>
   );
 }

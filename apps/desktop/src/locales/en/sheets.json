@@ -177,7 +177,11 @@
         "invalid": "The signing secret isn’t a Standard Webhooks secret: give it as whsec_ and its base64"
       }
     },
-    "secretGiven": "Signing secret (its own)"
+    "secretGiven": "Signing secret (its own)",
+    "copySecret": "Copy signing secret",
+    "unsavedSecret": "The signing secret is shown only once and has not been copied. Close anyway?",
+    "copySecret_win": "Copy signing secret",
+    "unsavedSecret_win": "The signing secret is shown only once and has not been copied. Close anyway?"
   },
   "erase": {
     "title": "Erase Everything in Aide?",
@@ -274,7 +278,9 @@
     "mcpServers": "MCP servers",
     "missingSkills": "Not installed on target machine: {{items}}",
     "missingMcps": "Not configured on target machine: {{items}}",
-    "pinned": "Pin to quick-pick"
+    "pinned": "Pin to quick-pick",
+    "deleteAsk": "Delete “{{name}}”?",
+    "deleteConfirm": "Delete"
   },
   "working": "Working…",
   "agentScope": {
@@ -402,6 +408,21 @@
     "namePlaceholder": "Name, e.g. Deploys",
     "newGeneric": "New webhook",
     "newGitHub": "New GitHub webhook",
-    "external": "At most 30 events a minute per hook; each request up to 64 KiB (GitHub’s up to 2 MiB)."
+    "external": "At most 30 events a minute per hook; each request up to 64 KiB (GitHub’s up to 2 MiB).",
+    "renewAsk": "With a new token, the old one for \"{{name}}\" stops working at once; anything using it needs the new one.",
+    "unsavedSecret": "This token is shown only once and has not been copied. Close anyway?",
+    "goCopy": "Go back and copy",
+    "closeAnyway": "Close anyway",
+    "unsavedSecret_win": "This token is shown only once and has not been copied. Close anyway?",
+    "goCopy_win": "Go back and copy"
+  },
+  "discard": {
+    "ask": "Discard your changes? What you entered will not be saved.",
+    "keep": "Keep editing",
+    "drop": "Discard"
+  },
+  "machineOffline": {
+    "tag": "offline",
+    "why": "{{machine}} is offline. You can go on once it is back."
   }
 }

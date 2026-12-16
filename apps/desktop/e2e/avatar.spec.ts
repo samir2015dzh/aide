@@ -89,6 +89,8 @@ test("the roster's faces are live characters moved by real state; the look picke
   await here.getByRole("button", { name: /^形象测试/ }).click();
   await page.getByRole("region", { name: "形象测试" }).getByRole("button", { name: "换头像", exact: true }).click();
   await page.getByRole("dialog", { name: "编辑联系人" }).getByRole("button", { name: "删除联系人" }).click();
+  // It asks first, in place (工单 #291 #13).
+  await page.getByRole("dialog", { name: "编辑联系人" }).getByRole("group", { name: "删除「形象测试」？" }).getByRole("button", { name: "删除", exact: true }).click();
   await expect(here.getByRole("button", { name: /^Gemini CLI/ })).toBeVisible();
   await app.close();
 });

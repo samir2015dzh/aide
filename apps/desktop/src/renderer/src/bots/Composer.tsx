@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import {
   admitAttachments, attachmentKind, attachmentNote, attachmentNotes, freshFiles, longPaste, pasteAttaches, pastedAsText, pastedFileName, pastedType, sizeText, withPasted, type AttachmentKind,
 } from "@aide/core";
 import { Icon } from "../icons";
+import { readDraft, readDraftFiles, writeDraft, writeDraftFiles } from "../session/drafts";
 import "./composer.css";
 
 // The box to write in (工单 #92, after Claude's input box; one for a session's page, a bot's page, a personal agent's
@@ -30,17 +31,61 @@ export type Attachments = {
   /** Words pasted at once that go as a text file (工单 #182): the same words pasted again go once. */
   addText: (text: string) => void;
   remove: (id: string) => void;
-  clear: () => void;
+  /** ids: only these (the ones a message took), so files added while it went stay (工单 #291 #8). */
+  clear: (ids?: readonly string[]) => void;
   /** Why some were not added, in words naming their kind (shown in the box until the next change). */
   refused: string[];
 };
 
-export function useAttachments(): Attachments {
-  const [files, setFiles] = useState<Draft[]>([]);
+/**
+ * The words being written to a conversation (工单 #291 #7), kept by its key while the owner looks elsewhere and
+ * back when they return; a new key (another conversation in the same box) shows that one's.
+ */
+export function useComposerDraft(key: string): [string, Dispatch<SetStateAction<string>>] {
+  const [box, setBox] = useState(() => ({ key, text: readDraft(key) }));
+  let cur = box;
+  if (box.key !== key) {
+    cur = { key, text: readDraft(key) };
+    setBox(cur);
+  }
+  const now = useRef(cur);
+  now.current = cur;
+  // Kept as it is set, under the key it was written for, even when the key changes in the same update; written at
+  // once too, as a box that goes away in that update (a send that opens another conversation) never runs it.
+  const set = useCallback<Dispatch<SetStateAction<string>>>((v) => {
+    const at = now.current;
+    writeDraft(at.key, typeof v === "function" ? v(at.text) : v);
+    setBox((b) => {
+      const text = typeof v === "function" ? v(b.text) : v;
+      if (text !== b.text) writeDraft(b.key, text);
+      return text === b.text ? b : { ...b, text };
+    });
+  }, []);
+  return [cur.text, set];
+}
+
+/** key: the conversation they go to, kept in memory under it while the box is gone (工单 #291 #7); none, the box's own. */
+export function useAttachments(key?: string): Attachments {
+  const [box, setBox] = useState<{ key?: string; files: Draft[] }>(() => ({ key, files: key ? readDraftFiles<Draft>(key) : [] }));
+  let cur = box;
+  if (box.key !== key) {
+    cur = { key, files: key ? readDraftFiles<Draft>(key) : [] };
+    setBox(cur);
+  }
+  const files = cur.files;
   const [refused, setRefused] = useState<string[]>([]);
   const live = useRef(files);
   live.current = files;
-  useEffect(() => () => live.current.forEach((d) => d.url && URL.revokeObjectURL(d.url)), []);
+  const setFiles = useCallback((f: (x: Draft[]) => Draft[]) => {
+    setBox((b) => {
+      const next = f(b.files);
+      if (b.key) writeDraftFiles(b.key, next);
+      return { ...b, files: next };
+    });
+  }, []);
+  // Kept ones keep their previews for when the conversation is back (工单 #291 #7).
+  const keyed = key !== undefined;
+  useEffect(() => () => void (!keyed && live.current.forEach((d) => d.url && URL.revokeObjectURL(d.url))), [keyed]);
   const add = useCallback((more: File[]) => {
     const pending = (fs: File[]) => fs.map((file) => ({ file, name: file.name || "file", type: file.type, size: file.size }));
     // The same file pasted or dropped twice goes once (工单 #143).
@@ -53,7 +98,7 @@ export function useAttachments(): Attachments {
     live.current = [...live.current, ...drafts];
     setFiles((x) => [...x, ...drafts]);
     setRefused(refused);
-  }, []);
+  }, [setFiles]);
   // Its own name for each paste (pasted-text.txt, pasted-text-2.txt…), so two pastes of the same size both go.
   const addText = useCallback((text: string) => {
     const name = pastedFileName(live.current.map((d) => ({ name: d.file.name, pasted: d.pasted })), text);
@@ -65,7 +110,7 @@ export function useAttachments(): Attachments {
     live.current = [...live.current, ...drafts];
     setFiles((x) => [...x, ...drafts]);
     setRefused(refused);
-  }, []);
+  }, [setFiles]);
   const remove = useCallback((id: string) => {
     setFiles((x) => {
       const gone = x.find((d) => d.id === id);
@@ -73,12 +118,18 @@ export function useAttachments(): Attachments {
       return x.filter((d) => d.id !== id);
     });
     setRefused([]);
-  }, []);
-  const clear = useCallback(() => {
-    live.current.forEach((d) => d.url && URL.revokeObjectURL(d.url));
-    setFiles([]);
+  }, [setFiles]);
+  const keyNow = useRef(key);
+  keyNow.current = key;
+  const clear = useCallback((ids?: readonly string[]) => {
+    const which = ids ? new Set(ids) : undefined;
+    const gone = which ? live.current.filter((d) => which.has(d.id)) : live.current;
+    gone.forEach((d) => d.url && URL.revokeObjectURL(d.url));
+    // At once too: a box that goes away in this update never runs setFiles (工单 #291 #7).
+    if (keyNow.current) writeDraftFiles(keyNow.current, which ? live.current.filter((d) => !which.has(d.id)) : []);
+    setFiles((x) => (which ? x.filter((d) => !which.has(d.id)) : []));
     setRefused([]);
-  }, []);
+  }, [setFiles]);
   return { files, add, addText, remove, clear, refused };
 }
 

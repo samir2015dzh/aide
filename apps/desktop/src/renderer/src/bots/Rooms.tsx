@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "../sheets/close";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { agoText, allBots, dateOf, displayTitle, listTime, projectTitle, type Bot } from "@aide/core";
@@ -17,7 +18,7 @@ import { reachProblem, unreachableKey } from "../roomReach";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { machineName } from "../Sidebar";
 import { BotFace, deliveryWords, useRoster } from "./Bots";
-import { Composer, type ComposerState } from "./Composer";
+import { Composer, useComposerDraft, type ComposerState } from "./Composer";
 
 // Rooms (ROOMS-DESIGN-2026-11-22, G2-b/c): the owner and several bots, kept on a machine of the owner's (the host).
 // In the roster beside the bots, each with its last line and what the owner has not read; a room's page has its
@@ -383,7 +384,8 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   // A shadow conversation's: the owner's machines that keep a copy and did not answer (工单 #164).
   const [unreached, setUnreached] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [text, setText] = useState("");
+  // Kept per room while you look elsewhere (工单 #291 #7).
+  const [text, setText] = useComposerDraft(`room:${roomId}`);
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -581,7 +583,17 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     setRenaming(null);
     if (keep && n && n !== room.name) void update({ name: n });
   };
-  const stopRoom = () => local.stopRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }));
+  // Stopping ends the run for every member: it asks first (工单 #291 #13, as Android #26).
+  const stopRoom = () =>
+    st.set({
+      sheet: {
+        kind: "confirm",
+        title: t("rooms.stopTitle", { name: room.name }),
+        message: t("rooms.stopMessage"),
+        button: t("rooms.stop"),
+        run: () => local.stopRoom(ref).then((r) => (setRoom(r), read())),
+      },
+    });
   const roomMenu: MenuEntry[] = [
     { id: "rename", label: t("rooms.renameMenu"), icon: "edit", run: () => setRenaming(room.name) },
     ...(table && room.run === RoomRun.RUNNING ? [{ id: "stop", label: t("rooms.stopTable"), icon: "stop", run: () => void stopRoom() }] : []),
@@ -874,6 +886,9 @@ export function NewRoomSheet() {
   const bots = allBots(useRoster()).filter((b) => b.kind === "personal" || (b.agent && b.key.startsWith("m:")));
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({}); // bot key → project ("" for a personal agent)
+  // Cancelled with a name or members picked, it asks first (工单 #291 #3).
+  useSheetDirty(name.trim() !== "" || Object.keys(picked).length > 0);
+  const close = useCloseSheet();
   const [mode, setMode] = useState(RoomMode.MANUAL);
   const [maxRounds, setMaxRounds] = useState(6);
   const [busy, setBusy] = useState(false);
@@ -1020,7 +1035,7 @@ export function NewRoomSheet() {
       )}
       {error && <p className="err" role="alert">{error}</p>}
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("rooms.cancel")}</button>
+        <button type="button" className="btn" onClick={close}>{t("rooms.cancel")}</button>
         <button type="submit" className="btn primary" disabled={!ready || busy}>{busy ? t("rooms.creating") : t(warned ? "rooms.createAnyway" : "rooms.create")}</button>
       </div>
     </form>

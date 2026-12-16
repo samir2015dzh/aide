@@ -4,7 +4,7 @@ import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
 import { botLook, grantLook, type BotLook, type BotMood } from "@aide/core/avatar";
 import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
@@ -264,6 +264,78 @@ export function ConnectLink({ line, children }: { line?: string; children: React
   return (
     <button type="button" className="link" onClick={() => window.aide?.openSettings(line ? `connect/${line}` : "connect")}>
       {children}
+    </button>
+  );
+}
+
+/**
+ * A page that fails to draw says so, with a way to draw it again, instead of blanking the window (工单 #291 #1).
+ * It starts over when what it shows changes (`page`).
+ */
+export class PageBoundary extends Component<{ page: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.error("page failed to draw", e);
+  }
+  componentDidUpdate(previous: { page: string }) {
+    if (this.state.failed && previous.page !== this.props.page) this.setState({ failed: false });
+  }
+  render() {
+    return this.state.failed ? <PageFailed retry={() => this.setState({ failed: false })} /> : this.props.children;
+  }
+}
+
+function PageFailed({ retry }: { retry: () => void }) {
+  const { t } = useTranslation("common");
+  return (
+    <div className="page-failed" role="alert">
+      <p>{t("pageFailed")}</p>
+      <button type="button" className="btn" onClick={retry}>
+        {t("pageRetry")}
+      </button>
+    </div>
+  );
+}
+
+type CopyState = "idle" | "copied" | "failed";
+
+/**
+ * Copies text and says so for a moment, then goes back; a copy the system refused says that instead of
+ * "Copied" (工单 #291 #19). One hook for every copy button.
+ */
+export function useCopy(ms = 2000): { state: CopyState; copy: (text: string) => Promise<boolean> } {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = useCallback(
+    async (text: string) => {
+      let ok = true;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        ok = false;
+      }
+      setState(ok ? "copied" : "failed");
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setState("idle"), ms);
+      return ok;
+    },
+    [ms],
+  );
+  return { state, copy };
+}
+
+/** A copy button: its label, then "Copied" (or that it could not) for a moment. */
+export function CopyButton({ text, label, onCopied, className = "btn sm", icon = true }: { text: string; label: string; onCopied?: () => void; className?: string; icon?: boolean }) {
+  const { t } = useTranslation("common");
+  const { state, copy } = useCopy();
+  return (
+    <button type="button" className={className} onClick={() => void copy(text).then((ok) => ok && onCopied?.())}>
+      {icon && <Icon name={state === "copied" ? "check" : "copy"} className="sm" />}
+      {state === "copied" ? t("copied") : state === "failed" ? t("copyFailed") : label}
     </button>
   );
 }

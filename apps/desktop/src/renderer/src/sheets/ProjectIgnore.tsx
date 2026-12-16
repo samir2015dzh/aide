@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { useTranslation } from "react-i18next";
 import { local } from "../api";
 import { errorText, useStore, type Sheet } from "../store";
@@ -29,7 +30,11 @@ export function ProjectIgnoreSheet({ sheet }: { sheet: Extract<Sheet, { kind: "p
   const [filePath, setFilePath] = useState("");
   const [exists, setExists] = useState(false);
   const [content, setContent] = useState("");
+  const [loaded, setLoaded] = useState("");
   const act = useAction();
+  // Cancelled with the rules changed, it asks first (工单 #291 #3).
+  useSheetDirty(!loading && content !== loaded);
+  const close = useCloseSheet();
 
   useEffect(() => {
     let alive = true;
@@ -43,6 +48,7 @@ export function ProjectIgnoreSheet({ sheet }: { sheet: Extract<Sheet, { kind: "p
           setFilePath(res.path);
           setExists(res.exists);
           setContent(res.content);
+          setLoaded(res.content);
           setLoading(false);
         },
         (e) => {
@@ -135,7 +141,7 @@ export function ProjectIgnoreSheet({ sheet }: { sheet: Extract<Sheet, { kind: "p
       )}
       <ErrorLine text={loadErr || act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>
+        <button type="button" className="btn" onClick={close}>
           {t("cancel")}
         </button>
         <button type="submit" className="btn primary" disabled={loading || act.busy || Boolean(loadErr)}>

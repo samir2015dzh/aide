@@ -8,7 +8,8 @@ import { attachmentNotes, codingAgentTitle, displayTitle, hasPermissionPresets, 
 import { AgentLogo } from "@aide/ui";
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
-import { useStore } from "../store";
+import { useStore, type NewSessionDraft } from "../store";
+import { useCloseSheet, useSheetDirty } from "./close";
 import { ErrorLine, useAction } from "./common";
 import { freshModels } from "../agents";
 import { AttachedFiles, attachmentsOf, useAttachments } from "../bots/Composer";
@@ -21,15 +22,21 @@ import { rememberSent } from "../session/sentFiles";
  * (工单 #240: what does not fit, and how an agent that takes no images gets them, said here before it starts). The
  * machine checks it all; what it refuses stays here as it said it. Started, the session opens once the list has it.
  */
-export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: string; agent?: string }) {
+export function NewSessionSheet({ machineId, agent: agentAsked, draft }: { machineId?: string; agent?: string; draft?: NewSessionDraft }) {
   const { t } = useTranslation("sheets");
   const tf = useTranslation("firstrun").t;
   const tc = useTranslation("common").t;
   const st = useStore();
-  const online = st.machines.filter((m) => m.online || m.local);
   const [chosen, setMid] = useState(machineId);
+  // The machine chosen stays chosen when it goes offline: listed, said offline, nothing starts on it (工单 #291 #12).
+  const online = st.machines.filter((m) => m.online || m.local || m.machineId === chosen);
   const machine = online.find((m) => m.machineId === chosen) ?? online.find((m) => m.local) ?? online[0];
   const mid = machine?.machineId ?? "";
+  const away = !!machine && !machine.online && !machine.local;
+  // The one shown first counts as chosen, so it is kept too.
+  useEffect(() => {
+    if (chosen === undefined && mid) setMid(mid);
+  }, [chosen, mid]);
   const agents = (machine?.status?.agents ?? []).filter((a) => a.available);
   const [agentChosen, setAgent] = useState(agentAsked);
   // A paused agent is listed, but no new session starts with it (SetAgentPaused).
@@ -38,7 +45,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const agent = a?.name ?? "";
   const projects = projectsFor(st.projects.filter((p) => p.machineId === mid), agent);
   const [fromRepo, setFromRepo] = useState(false);
-  const [projectChosen, setProject] = useState("");
+  const [projectChosen, setProject] = useState(draft?.project ?? "");
   // Not picked: the agent's default workspace (工单 #230), shown as picked; without one, none until picked, never the
   // list's first.
   const project = (projects.find((p) => p.projectId === projectChosen) ?? projects.find((p) => p.projectId === a?.defaults?.project))?.projectId ?? "";
@@ -47,8 +54,16 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [mode, setMode] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(draft?.prompt ?? "");
   const attach = useAttachments();
+  // Back from adding a project: what was attached before is attached again (工单 #291 #4).
+  const { add: attachAgain } = attach;
+  useEffect(() => {
+    if (draft?.files.length) attachAgain(draft.files);
+  }, [draft, attachAgain]);
+  // Cancelled with something typed or attached, it asks first (工单 #291 #3).
+  useSheetDirty(prompt.trim() !== "" || attach.files.length > 0);
+  const close = useCloseSheet();
   const pick = useRef<HTMLInputElement>(null);
   const images = a?.capabilities?.images ?? true;
   const notes = attachmentNotes(attach.files.map((d) => ({ name: d.file.name, type: d.file.type, size: d.file.size })), images);
@@ -75,7 +90,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
     return () => clearTimeout(late);
   }, [started, has, set]);
 
-  const ready = !!mid && !!agent && (prompt.trim() !== "" || attach.files.length > 0) && (fromRepo ? repo.trim() !== "" : project !== "");
+  const ready = !!mid && !away && !!agent && (prompt.trim() !== "" || attach.files.length > 0) && (fromRepo ? repo.trim() !== "" : project !== "");
   // DSH's permission next to the project's (工单 #89): its default named, a choice above it said.
   const permission = modeChoice(agent, mode, fromRepo ? undefined : projects.find((p) => p.projectId === project), a?.modes ?? []);
   const start = async (e: FormEvent) => {
@@ -120,6 +135,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
                 options={online.map((m) => ({
                   value: m.machineId,
                   label: m.machineName,
+                  sub: !m.online && !m.local ? t("machineOffline.tag") : undefined,
                   icon: <Icon name={m.local ? "laptop" : (m.status?.platform ?? "").startsWith("darwin") ? "mini" : "server"} />,
                 }))}
               />
@@ -128,6 +144,7 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
                 {t("newSession.noMachines")} <ConnectLink>{t("newSession.howToConnect")}</ConnectLink>
               </>
             )}
+            {away && <span className="sub" role="note">{t("machineOffline.why", { machine: machine?.machineName ?? "" })}</span>}
           </span>
         </div>
         {machine && (
@@ -182,7 +199,18 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
                   ) : (
                     <>
                       {t("newSession.noProjects", { machine: machine!.machineName, agent: title })}
-                      <button type="button" className="link" onClick={() => st.set({ sheet: { kind: "addProject", machineId: mid, agent } })}>{t("newSession.addProject")}</button>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() =>
+                          st.set({
+                            // What was typed comes back with the new project picked (工单 #291 #4).
+                            sheet: { kind: "addProject", machineId: mid, agent, back: { kind: "newSession", machineId: mid, agent, draft: { prompt, files: attach.files.map((d) => d.file) } } },
+                          })
+                        }
+                      >
+                        {t("newSession.addProject")}
+                      </button>
                     </>
                   )}
                 </span>
@@ -269,8 +297,8 @@ export function NewSessionSheet({ machineId, agent: agentAsked }: { machineId?: 
       )}
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={() => st.set({ sheet: null })}>{t("cancel")}</button>
-        <button type="submit" className="btn primary" disabled={busy || !ready}>
+        <button type="button" className="btn" onClick={close}>{t("cancel")}</button>
+        <button type="submit" className="btn primary" disabled={busy || !ready} title={away ? t("machineOffline.why", { machine: machine?.machineName ?? "" }) : undefined}>
           {busy ? t("newSession.starting") : t("newSession.start")}
         </button>
       </div>

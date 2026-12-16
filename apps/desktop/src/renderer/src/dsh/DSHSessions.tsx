@@ -19,6 +19,7 @@ import { bridgeView, dshEffortFor, dshModelChoices, dshModelValue, dshPickedMode
 import { effortMark } from "../modelOptions";
 import { Switch } from "../settings/common";
 import { errorText, useNow } from "../store";
+import { withEarlier, withLater } from "../eventPages";
 import "./dsh.css";
 
 // DeepSeek Harness's own sessions on the owner's machines: those opened in DSH Desktop, or by another
@@ -125,12 +126,15 @@ export function DSHTranscript({
   const [more, setMore] = useState(false);
   const [error, setError] = useState(s.error);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const prependSnap = useRef<{ height: number; top: number } | null>(null);
+  // first: the first event held when it was taken; the place is kept once an earlier page went before it.
+  const prependSnap = useRef<{ height: number; top: number; first: bigint } | null>(null);
   const read = useCallback(
     (beforeSeq: bigint) =>
       local.readDSHSession({ machineId: entry.machineId, sessionId: s.sessionId, beforeSeq, limit: pageSize, view: EventView.FULL }).then(
         (r) => {
-          setEvents((old) => (beforeSeq > 0n ? [...r.events, ...old] : r.events));
+          // An earlier page goes in once, before what is held (工单 #291 #15).
+          if (beforeSeq === 0n) prependSnap.current = null;
+          setEvents((old) => (beforeSeq > 0n ? withEarlier(old, r.events, beforeSeq) : r.events));
           setMore(r.hasMoreBefore);
           setError(r.session?.error ?? "");
         },
@@ -141,9 +145,26 @@ export function DSHTranscript({
       ),
     [entry.machineId, s.sessionId],
   );
+  // Once read, what DSH wrote since is read after the last event shown, as on Claude Code's page: the earlier pages
+  // read stay, and so does the place (工单 #291 #15). DSH's log only grows.
+  const lastSeq = useRef(0n);
+  lastSeq.current = events.length ? events[events.length - 1].seq : 0n;
+  const readOn = useCallback(
+    (afterSeq: bigint) =>
+      local.readDSHSession({ machineId: entry.machineId, sessionId: s.sessionId, afterSeq, limit: pageSize, view: EventView.FULL }).then(
+        (r) => {
+          if (r.hasMoreAfter) return read(0n); // more came than a page: its last page, as when opened
+          if (r.events.length) setEvents((old) => withLater(old, r.events));
+          setError(r.session?.error ?? "");
+        },
+        (e) => setError(errorText(e)),
+      ),
+    [entry.machineId, s.sessionId, read],
+  );
   useEffect(() => {
-    read(0n);
-  }, [read, s.lastActivityAt?.seconds]);
+    if (lastSeq.current > 0n) void readOn(lastSeq.current);
+    else void read(0n);
+  }, [read, readOn, s.lastActivityAt?.seconds]);
   const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
   const items = transcript(events, running);
   // Each finished turn's words, as a session's page has them: Copy Turn, and what the reply handed over (工单 #248).
@@ -153,8 +174,9 @@ export function DSHTranscript({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (prependSnap.current) {
-      el.scrollTop = el.scrollHeight - prependSnap.current.height + prependSnap.current.top;
+    const snap = prependSnap.current;
+    if (snap && events.length && events[0].seq !== snap.first) {
+      el.scrollTop = el.scrollHeight - snap.height + snap.top;
       prependSnap.current = null;
       return;
     }
@@ -169,11 +191,16 @@ export function DSHTranscript({
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => ro.disconnect();
   }, []);
+  // One earlier page at a time: the button waits for it (工单 #291 #15).
+  const [earlier, setEarlier] = useState(false);
+  const earlierRef = useRef(false);
   const loadEarlier = () => {
-    if (!events.length) return;
+    if (!events.length || earlierRef.current) return;
     const el = scrollRef.current;
-    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop };
-    void read(events[0].seq);
+    if (el) prependSnap.current = { height: el.scrollHeight, top: el.scrollTop, first: events[0].seq };
+    earlierRef.current = true;
+    setEarlier(true);
+    void read(events[0].seq).finally(() => ((earlierRef.current = false), setEarlier(false)));
   };
   const [takeover, setTakeover] = useState(s.takeover);
   const [asking, setAsking] = useState(false);
@@ -196,7 +223,7 @@ export function DSHTranscript({
         <div className="dsh-col" role="log" aria-label={s.title || t("dsh.title")}>
           {error && <p className="dsh-msg end err">{error}</p>}
           {more && (
-            <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier}>
+            <button type="button" className="btn sm dsh-earlier" onClick={loadEarlier} disabled={earlier} aria-busy={earlier}>
               {t("dsh.earlier")}
             </button>
           )}

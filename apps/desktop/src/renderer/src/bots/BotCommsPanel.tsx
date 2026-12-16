@@ -9,6 +9,7 @@ import { Check, Picker, Segmented } from "../Picker";
 import { Switch } from "../settings/common";
 import { useNow, useStore } from "../store";
 import { useRoster } from "./Bots";
+import { ConfirmInline } from "../ConfirmInline";
 import "../workspaces.css";
 
 /**
@@ -18,6 +19,12 @@ import "../workspaces.css";
  *   1-click allow-all local + per-direction switches (on = allowed, off = forbidden; 工单 #270 §5).
  * The page's head is the overview's: a large title and a line, the content 980 wide in the middle.
  */
+/** The ledger's first read, and the most aided gives in one (it caps a limit at 200). */
+const ledgerFirst = 100;
+const ledgerMost = 200;
+/** Past this many bots, the matrix says it scrolls. */
+const matrixWide = 8;
+
 export function BotCommsPanel() {
   const { t } = useTranslation("common");
   const st = useStore();
@@ -29,6 +36,8 @@ export function BotCommsPanel() {
   const [crossOnly, setCrossOnly] = useState(false);
   const [botFilter, setBotFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  // The ledger reads the newest 100, then up to the 200 aided gives at most (工单 #291 #23).
+  const [limit, setLimit] = useState(ledgerFirst);
 
   const localMachine = st.machines.find((m) => m.local) ?? st.machines[0];
 
@@ -36,7 +45,7 @@ export function BotCommsPanel() {
     setBusy(true);
     try {
       const [commsRes, dirRes] = await Promise.all([
-        local.listBotComms({ botKey: botFilter, crossMachineOnly: crossOnly, limit: 100 }),
+        local.listBotComms({ botKey: botFilter, crossMachineOnly: crossOnly, limit }),
         local.getBotDirections({}),
       ]);
       setEntries(commsRes.entries);
@@ -46,7 +55,7 @@ export function BotCommsPanel() {
     } finally {
       setBusy(false);
     }
-  }, [botFilter, crossOnly, st]);
+  }, [botFilter, crossOnly, limit, st]);
 
   useEffect(() => {
     void load();
@@ -85,15 +94,19 @@ export function BotCommsPanel() {
     }
   };
 
+  // Every bot, the table scrolling sideways past the page's width (工单 #291 #23: it showed the first 14 only).
   const matrixBots = useMemo(
     () =>
-      bots.slice(0, 14).map((b) => ({
+      bots.map((b) => ({
         key: b.key,
         name: b.name,
         machineId: b.machineId ?? "",
       })),
     [bots],
   );
+  // The directions between this machine's bots now off: what allowing them all overrides (工单 #291 #13).
+  const localKeys = new Set(matrixBots.filter((b) => b.machineId === localMachine?.machineId).map((b) => b.key));
+  const localOff = disabled.filter((d) => localKeys.has(d.fromBotKey) && localKeys.has(d.toBotKey)).length;
 
   return (
     <div className="ws-page">
@@ -196,6 +209,14 @@ export function BotCommsPanel() {
                 );
               })
             )}
+            {entries.length >= limit &&
+              (limit < ledgerMost ? (
+                <button type="button" className="btn sm" style={{ alignSelf: "center" }} disabled={busy} onClick={() => setLimit(ledgerMost)}>
+                  {t("botComms.more")}
+                </button>
+              ) : (
+                <span className="ws-head-sub" style={{ alignSelf: "center" }}>{t("botComms.capped", { count: ledgerMost })}</span>
+              ))}
           </>
         ) : (
           <>
@@ -205,10 +226,26 @@ export function BotCommsPanel() {
                   <b>{t("botComms.matrixHeading")}</b>
                   <div className="ws-head-sub">{t("botComms.matrixHint")}</div>
                 </div>
-                <button type="button" className="btn sm" onClick={() => void allowAllLocal()}>
-                  <Icon name="shield" className="sm" />
-                  {t("botComms.allowAllLocal")}
-                </button>
+                {/* Over directions turned off, it asks first: it turns them back on (工单 #291 #13). */}
+                {localOff > 0 ? (
+                  <ConfirmInline
+                    className="btn sm"
+                    label={
+                      <>
+                        <Icon name="shield" className="sm" />
+                        {t("botComms.allowAllLocal")}
+                      </>
+                    }
+                    ask={t("botComms.allowAllAsk", { count: localOff })}
+                    confirm={t("botComms.allowAllConfirm")}
+                    run={allowAllLocal}
+                  />
+                ) : (
+                  <button type="button" className="btn sm" onClick={() => void allowAllLocal()}>
+                    <Icon name="shield" className="sm" />
+                    {t("botComms.allowAllLocal")}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -218,6 +255,7 @@ export function BotCommsPanel() {
               </div>
             ) : (
               <div className="ws-matrix-wrap">
+                {matrixBots.length > matrixWide && <p className="ws-head-sub" style={{ margin: "10px 12px 0" }}>{t("botComms.matrixAll", { count: matrixBots.length })}</p>}
                 <table className="ws-matrix" aria-label={t("botComms.matrixTab")}>
                   <thead>
                     <tr>
@@ -230,7 +268,8 @@ export function BotCommsPanel() {
                   <tbody>
                     {matrixBots.map((row) => (
                       <tr key={row.key}>
-                        <th title={row.key}>{row.name}</th>
+                        {/* The sender's name stays in view as the table scrolls sideways. */}
+                        <th title={row.key} style={{ position: "sticky", left: 0, background: "var(--win2)", zIndex: 1 }}>{row.name}</th>
                         {matrixBots.map((col) => {
                           if (row.key === col.key) {
                             return <td key={col.key} className="self">—</td>;

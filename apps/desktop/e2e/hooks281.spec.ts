@@ -35,7 +35,9 @@ test("a webhook into a personal agent's conversation: made, tested in place, and
   // The token is masked once the sheet is read again.
   await expect(card).not.toContainText(token);
   await snap(page, "hooks-sheet");
+  // The token was not copied: closing asks first (工单 #291 #6).
   await sheet.getByRole("button", { name: "关闭" }).click();
+  await sheet.getByRole("alertdialog").getByRole("button", { name: "仍然关闭" }).click();
 
   // From outside, as curl would.
   const sent = Date.now();

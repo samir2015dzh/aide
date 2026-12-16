@@ -7,7 +7,7 @@ import { agentName, AgentLogo } from "@aide/ui";
 import { agentEntry, agoText, clientCategory, codingAgentTitle, dateOf, grantsByCategory, machineConnections, rowPresence, type BotState, type ConnRow } from "@aide/core";
 import { Install } from "./dsh/DSHSessions";
 import { local } from "./api";
-import { GrantAvatar } from "./components";
+import { CopyButton, GrantAvatar } from "./components";
 import { Icon } from "./icons";
 import { presenceDot } from "./presence";
 import { accountKey, goneModel, reloginShown, reloginWaiting, signsInFromAide } from "./relogin";
@@ -238,7 +238,6 @@ export function AgentLogin({ m, agent, waiting, account }: { m: Machine; agent: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-  const [copied, setCopied] = useState(false);
   const login = m.status?.agents.find((a) => a.name === agent)?.login;
   const url = waiting ? login?.url ?? "" : "";
   const browser = agent !== "claude"; // finishes in the browser on that computer: no code to give back
@@ -257,7 +256,7 @@ export function AgentLogin({ m, agent, waiting, account }: { m: Machine; agent: 
         <div className="conn-login" role="group" aria-label={t("conn.loginOpen")}>
           <code className="am-chip sel-text conn-login-url">{url}</code>
           <button className="btn sm primary" onClick={() => window.aide?.openExternal(url)}>{t("conn.loginOpen")}</button>
-          <button className="btn sm" onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true))}>{copied ? t("conn.loginCopied") : t("conn.loginCopy")}</button>
+          <CopyButton icon={false} text={url} label={t("conn.loginCopy")} />
           {!login?.codeSent && !browser && !login?.noCode && (
             <form className="conn-login-code" onSubmit={(e) => (e.preventDefault(), code.trim() && go(false, code.trim()))}>
               <input className="field" aria-label={t("conn.loginCode")} placeholder={t("conn.loginCodePlaceholder")} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} />

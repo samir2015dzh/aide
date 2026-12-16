@@ -65,7 +65,9 @@
       "notConnectedDetail": "这个任务的内容保存在 {{name}} 上，这台 Mac 连上后会自动显示。",
       "notConnectedDetail_win": "这个任务的内容保存在 {{name}} 上，这台电脑连上后会自动显示。",
       "noAnswer": "{{name}} 暂时没有回应",
-      "noAnswerDetail": "这个任务的内容保存在那台机器上。正在重试，读到后会自动显示。"
+      "noAnswerDetail": "这个任务的内容保存在那台机器上。正在重试，读到后会自动显示。",
+      "failed": "读不出这段对话",
+      "retrying": "正在重试…"
     },
     "stale": {
       "notConnected": "暂时连不上 Aide，这里是上次读到的内容。",
@@ -307,7 +309,9 @@
     "open": "打开 {{name}}",
     "save": "存储",
     "copyPath": "拷贝路径",
-    "gone": "现在取不到这张图片（机器不在线，或已不再保存它）"
+    "gone": "这张图片已不在那台机器上",
+    "unreadable": "暂时取不到这张图片（那台机器可能不在线）",
+    "retry": "重新读取图片"
   },
   "pr": {
     "show": "查看拉取请求",

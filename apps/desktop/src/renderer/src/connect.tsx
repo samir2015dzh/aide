@@ -50,9 +50,12 @@ export function useConnect() {
       setOtherName(name);
       setCopied(false);
     },
+    // Copied only once the system took it; a refused copy says so (工单 #291 #19).
     copy() {
-      navigator.clipboard.writeText(text).catch(() => {});
-      setCopied(true);
+      navigator.clipboard.writeText(text).then(
+        () => setCopied(true),
+        () => st.show(i18n.t("common:copyFailed"), undefined, "error"),
+      );
     },
   };
 }

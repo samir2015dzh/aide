@@ -122,7 +122,10 @@
     "sessions_one": " · {{count}} task",
     "sessions_other": " · {{count}} tasks",
     "syncing": "Syncing {{machines}}’s work…",
-    "behind": "{{machines}} counted up to {{time}}"
+    "behind": "{{machines}} counted up to {{time}}",
+    "loading": "Reading usage…",
+    "failed": "Couldn’t read usage.",
+    "retry": "Try again"
   },
   "card": {
     "ownKey": "Personal agent · holds its own key",

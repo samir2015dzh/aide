@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CopyButton } from "../components";
 import { useTranslation } from "react-i18next";
 import { codingAgentTitle } from "@aide/core";
 import { AgentAccountSignIn, AgentLoginState, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
@@ -86,7 +87,6 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
   const st = useStore();
   const [renaming, setRenaming] = useState("");
   const [editing, setEditing] = useState(false);
-  const [copied, setCopied] = useState(false);
   const active = a.activeAccount === x.id;
   const label = x.id ? x.label : t("accounts.default");
   const name = codingAgentTitle(a.name);
@@ -150,7 +150,7 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
         <div className="acct-cmd">
           <span className="muted">{t("accounts.commandNote", { where: m.local ? t("conn.thisComputer") : m.machineName })}</span>
           <code className="am-chip sel-text conn-login-url">{x.loginCommand}</code>
-          <button className="btn sm" onClick={() => navigator.clipboard.writeText(x.loginCommand).then(() => setCopied(true))}>{copied ? t("conn.loginCopied") : t("conn.loginCopy")}</button>
+          <CopyButton icon={false} text={x.loginCommand} label={t("conn.loginCopy")} />
         </div>
       )}
       {(canLogin || loginWaiting) && <AgentLogin m={m} agent={a.name} account={x.id} waiting={loginWaiting} />}
