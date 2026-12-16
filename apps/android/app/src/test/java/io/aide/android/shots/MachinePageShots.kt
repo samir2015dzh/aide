@@ -32,7 +32,12 @@ import io.aide.android.ui.AideTheme
 import io.aide.android.ui.BotSettingsPage
 import io.aide.android.ui.DevicesTab
 import io.aide.android.ui.GrokEngine
+import io.aide.android.api.Client
+import io.aide.android.api.Session
+import io.aide.android.api.SessionStatus
+import io.aide.android.api.SelfUpdate
 import io.aide.android.ui.HomeLinkCard
+import io.aide.android.model.roster
 import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,8 +91,48 @@ class MachinePageShots {
 
     @Test fun agentPage() = model().let { m -> shot("286-agent-page") { BotSettingsPage(m, "m:m1/claude", edit = {}) {} } }
 
+    @Test fun updateReminder() {
+        val m = model()
+        @Suppress("UNCHECKED_CAST")
+        (AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(m) as MutableStateFlow<World>).value = updatesWorld()
+        @Suppress("UNCHECKED_CAST")
+        (AppModel::class.java.getDeclaredField("_phase").apply { isAccessible = true }.get(m) as MutableStateFlow<AppModel.Phase>).value = AppModel.Phase.Ready
+        // Connected, and the background guide seen, as on the owner's phone.
+        for (f in listOf("_active", "_online")) {
+            @Suppress("UNCHECKED_CAST")
+            (AppModel::class.java.getDeclaredField(f).apply { isAccessible = true }.get(m) as MutableStateFlow<Boolean>).value = true
+        }
+        m.keepalive.guideDone()
+        shot("286-update-home") { io.aide.android.ui.Root(m) }
+        rule.onNodeWithText("机器").performClick()
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/286-update-machines.png")
+    }
+
     @Test fun link() = shot("286-link") {
-        Box(Modifier.padding(16.dp)) { HomeLinkCard(world().machines, emptyList()) }
+        Box(Modifier.padding(16.dp)) { HomeLinkCard(roster(world().machines, emptyList(), emptyList(), Instant.now()), emptyList()) }
+    }
+
+    @Test fun linkBusy() = shot("286-link-busy") { Box(Modifier.padding(16.dp)) { BusyLink() } }
+
+    @Config(qualifiers = "+night")
+    @Test fun linkBusyDark() = shot("286-link-busy-dark") { Box(Modifier.padding(16.dp)) { BusyLink() } }
+
+    /** Three personal agents, two at work on work-pc (one running, one asking), home-pc off. */
+    @Composable private fun BusyLink() {
+        val w = world()
+        val clients = listOf(
+            Client("c1", "g1", "Claude (claude.ai)", category = "personal", online = true),
+            Client("c2", "g2", "ChatGPT (chatgpt.com)", category = "personal", online = true),
+            Client("c3", "g3", "Muse", category = "personal"),
+        )
+        val now = Instant.now().toString()
+        val sessions = listOf(
+            Session("s1", "m1", "aide", "claude", SessionStatus.RUNNING, createdBy = "c1", createdAt = now, updatedAt = now),
+            Session("s2", "m1", "workspace", "deepseek", SessionStatus.WAITING_INPUT, createdBy = "c2", createdAt = now, updatedAt = now),
+            Session("s3", "m1", "notes", "claude", SessionStatus.IDLE, createdBy = "c1", createdAt = now, updatedAt = now),
+        )
+        HomeLinkCard(roster(w.machines, clients, sessions, Instant.now()), sessions)
     }
 
     companion object {
@@ -123,6 +168,20 @@ class MachinePageShots {
                 ),
                 watched = true,
             )
+        }
+
+        /** work-pc: Claude Code's 2.1.348 out, DSH's plugin out of date, Aide 0.2.33 found; home-pc off, with one out too. */
+        fun updatesWorld(): World {
+            val w = world()
+            val work = w.machines.first { it.machineId == "m1" }
+            val agents = work.status!!.agents.map { a ->
+                if (a.name == "deepseek") a.copy(dshBridge = DSHBridge("DSH_BRIDGE_STATE_RUNNING", version = "0.3.1", latestVersion = "0.3.2")) else a
+            }
+            val home = Machine(
+                machineId = "m2", machineName = "home-pc", online = false,
+                status = MachineStatus(agents = listOf(AgentStatus("claude", available = true, version = "2.1.300", update = AgentUpdate("AGENT_UPDATE_STATE_AVAILABLE", latest = "2.1.348")))),
+            )
+            return w.copy(machines = listOf(work.copy(status = work.status.copy(agents = agents, selfUpdate = SelfUpdate(available = "0.2.33"))), home))
         }
     }
 }

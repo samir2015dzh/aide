@@ -1,5 +1,7 @@
 package io.aide.android.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -243,7 +245,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         containerColor = Color.Transparent,
         snackbarHost = { IosSnackbarHost(snackbar) },
         bottomBar = {
-            FloatingTabs(tab, needs) { tab = it }
+            FloatingTabs(tab, needs, io.aide.android.model.pendingUpdates(world.machines).size) { tab = it }
         },
     ) { pad ->
         AnimatedContent(
@@ -269,7 +271,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
 
 /** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
 @Composable
-private fun FloatingTabs(tab: Tab, needs: Int, pick: (Tab) -> Unit) {
+private fun FloatingTabs(tab: Tab, needs: Int, updates: Int, pick: (Tab) -> Unit) {
     val tabs = listOf(Tab.Home, Tab.Bots, Tab.Devices, Tab.Settings)
     val at by animateFloatAsState(tabs.indexOf(tab).toFloat(), spring(0.62f, 420f), label = "tabPill")
     Box(
@@ -285,15 +287,15 @@ private fun FloatingTabs(tab: Tab, needs: Int, pick: (Tab) -> Unit) {
         Row(Modifier.fillMaxSize()) {
             TabItem(t("Home", "首页"), AideIcons.Home, tab == Tab.Home, badge = needs) { pick(Tab.Home) }
             TabItem("Bot", AideIcons.Bot, tab == Tab.Bots) { pick(Tab.Bots) }
-            TabItem(t("Machines", "机器"), AideIcons.Machine, tab == Tab.Devices) { pick(Tab.Devices) }
+            TabItem(t("Machines", "机器"), AideIcons.Machine, tab == Tab.Devices, badge = updates, blue = true) { pick(Tab.Devices) }
             TabItem(t("Settings", "设置"), AideIcons.Settings, tab == Tab.Settings) { pick(Tab.Settings) }
         }
     }
 }
 
-/** One tab: a 24dp line icon over an 11sp label, blue when picked; a yellow count when something waits on the owner. */
+/** One tab: a 24dp line icon over an 11sp label, blue when picked; a yellow count when something waits on the owner, a blue one ([blue]) for updates. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, icon: ImageVector, picked: Boolean, badge: Int = 0, blue: Boolean = false, onClick: () -> Unit) {
     val tint by animateColorAsState(if (picked) aide.blueOnSubtle else aide.gray, tween(Motion.Medium, easing = Motion.EaseOut), label = "tabTint")
     val lift by animateFloatAsState(if (picked) 1f else 0f, spring(0.5f, 500f), label = "tabLift")
     Column(
@@ -303,9 +305,10 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, i
         Box {
             Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
             if (badge > 0) Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).background(aide.orange, CircleShape).padding(horizontal = 4.dp),
+                Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp).heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
+                    .then(if (blue) Modifier.semantics { contentDescription = t("$badge can be updated", "$badge 项可以更新") } else Modifier),
                 contentAlignment = Alignment.Center,
-            ) { Text("$badge", color = aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
         Text(label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }

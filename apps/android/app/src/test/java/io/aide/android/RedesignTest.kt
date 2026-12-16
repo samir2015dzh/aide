@@ -51,7 +51,7 @@ class RedesignTest {
             Machine(machineId = "m1", machineName = "workstation-1", online = true),
             Machine(machineId = "m2", machineName = "laptop-1", online = false),
         )
-        rule.setContent { AideTheme { HomeLinkCard(machines, emptyList()) } }
+        rule.setContent { AideTheme { HomeLinkCard(io.aide.android.model.roster(machines, emptyList(), emptyList(), java.time.Instant.now()), emptyList()) } }
         rule.onNodeWithContentDescription("2 台机器，1 台在线").assertIsDisplayed()
         assertEquals(0, rule.onAllNodesWithText("laptop-1").fetchSemanticsNodes().size)
     }

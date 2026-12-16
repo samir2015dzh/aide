@@ -1,5 +1,13 @@
 package io.aide.android.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
@@ -617,3 +625,69 @@ internal fun ProjectIgnoreDialog(
         }
     }
 }
+
+/**
+ * What can be updated, at the top of the 机器 page (所有者 2026-12-16, 样式 A): a blue banner, "有 N 项可以更新", what they
+ * are, and one button for all of them. Blue, not orange: orange is only for what waits on the owner. Each also says so on
+ * its own row, and the 机器 tab carries their count.
+ */
+@Composable
+internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.PendingUpdate>) {
+    if (ups.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(0) }
+    val many = ups.map { it.machine.machineId }.distinct().size > 1
+    val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
+        (if (!many) " · ${ups.first().machine.machineName}" else "")
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))).padding(14.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Icon(AideIcons.Refresh, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(
+                if (failed > 0) t("$failed didn't update: open its agent to see why", "$failed 项没更新成功，点进对应的 Agent 看原因") else what,
+                color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
+                .clickable(enabled = !busy, role = Role.Button) {
+                    busy = true; failed = 0
+                    scope.launch {
+                        // One at a time: each is its own request to its machine, said done or not by what it answers.
+                        for (u in ups) {
+                            val ok = when (u.kind) {
+                                io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
+                                io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
+                                io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
+                            }
+                            if (!ok) failed++
+                        }
+                        busy = false
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Text(
+                when { busy -> t("Updating…", "正在更新…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
+                color = Color(0xFF0063B1), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** A blue "新版 X" on an agent's row (样式 A): white words on the accent, as the tab's count. */
+@Composable
+internal fun NewVersionPill(latest: String) = Text(
+    t("New $latest", "新版 $latest"), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    modifier = Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 8.dp, vertical = 3.dp),
+)

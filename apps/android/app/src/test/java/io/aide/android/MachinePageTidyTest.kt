@@ -82,9 +82,11 @@ class MachinePageTidyTest {
         rule.onNodeWithText("Claude Code").assertIsDisplayed()
         rule.onNodeWithText("Antigravity").assertIsDisplayed()
         rule.onNodeWithText("DSH").assertIsDisplayed()
-        assertEquals(0, count("Claude Code · work-pc"))
+        // Said without the machine (the banner above names it once: "Claude Code · work-pc").
+        assertEquals(1, count("Claude Code"))
         assertEquals(1, count("v2.1.333"))
-        rule.onNodeWithText(" · 有新版 2.1.348").assertIsDisplayed()
+        rule.onNodeWithText("新版 2.1.348").assertIsDisplayed()
+        rule.onNodeWithText("有 1 项可以更新").assertIsDisplayed()
         // Its parts, its account and signing in are on its page, not on the card.
         for (gone in listOf("命令行", "Claude Desktop", "账号", "owner@example.com", "切换账号", "怎么换号", "Aide 插件", "刚刚检测")) {
             assertEquals(gone, 0, count(gone, substring = true))

@@ -68,6 +68,9 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
         }
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
+                // What can be updated, above all (所有者 2026-12-16, 样式 A).
+                val ups = io.aide.android.model.pendingUpdates(world.machines)
+                if (ups.isNotEmpty()) item(key = "updates") { UpdatesBanner(model, ups) }
                 if (r.all.isNotEmpty()) item(key = "counts") {
                     // The counts (工单 #56), of the same state as each bot: ready over all, the unknown apart.
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,12 +111,15 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                                     Text(b.shortName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val out = a?.update?.takeIf { it.state == "AGENT_UPDATE_STATE_AVAILABLE" }?.latest
                                     val version = a?.version?.takeIf { it.isNotEmpty() }?.let { "v$it" }
+                                    // Ready and a newer version out: the pill says that (样式 A), its state goes without saying.
+                                    val pill = out != null && b.state.usable == io.aide.android.model.Usable.YES
                                     if (version != null || out != null) Row {
                                         version?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1) }
-                                        out?.let { Text((if (version != null) " · " else "") + t("$it is out", "有新版 $it"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
+                                        if (!pill) out?.let { Text((if (version != null) " · " else "") + t("$it is out", "有新版 $it"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
                                     }
                                 }
-                                BotPill(b)
+                                val latest = a?.update?.takeIf { it.state == "AGENT_UPDATE_STATE_AVAILABLE" }?.latest
+                                if (latest != null && b.state.usable == io.aide.android.model.Usable.YES) NewVersionPill(latest) else BotPill(b)
                                 HSpace(6)
                                 Chevron()
                             }

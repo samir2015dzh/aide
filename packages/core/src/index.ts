@@ -20,6 +20,7 @@ export * from "./team";
 export * from "./i18n";
 export * from "./world";
 export * from "./connections";
+export * from "./updates";
 export * from "./roster";
 export * from "./conversations";
 export * from "./attachments";
