@@ -767,6 +767,11 @@ message ReceiptRecipient {
     STATE_WAITING = 2;
     // It can never be delivered: reason says why.
     STATE_DROPPED = 3;
+    // The personal agent that asked for the turn took it and acknowledged
+    // it handled (message_ack): it read the result and reported it to the
+    // owner, so the turn no longer waits as a new result for the owner to
+    // open (SessionSeen.turns covers it; 工单 #285).
+    STATE_HANDLED = 4;
   }
   // The agent's inbox (client id) and the name it is written to.
   string inbox = 1;
@@ -784,8 +789,10 @@ message ReceiptRecipient {
 // its machine (docs/session-states.md §2 and §7).
 message SessionSeen {
   // The finished turns the owner has opened: progress.turn_count when a
-  // device last showed the session's page. An idle session whose last turn
-  // succeeded, with more finished turns than this, is done_unseen.
+  // device last showed the session's page, or a turn whose receipt the
+  // personal agent that asked for it acknowledged handled (工单 #285). An
+  // idle session whose last turn succeeded, with more finished turns than
+  // this, is done_unseen.
   uint32 turns = 1;
   // The pending question a desktop told the owner of, and whether the
   // owner was at a desktop while it waited (or opened the session): a

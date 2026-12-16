@@ -69,3 +69,72 @@ func TestMarkSessionSeen(t *testing.T) {
 		t.Fatalf("answered and finished: %v %v", sessionstate.StateOf(s), s.Seen)
 	}
 }
+
+// laterOrSame is whether a is no earlier a state of its session than b, by
+// the rule every holder of sessions keeps the later by (@aide/core
+// isLaterState, the owner's replica's keepLater): its last event, then
+// when it changed.
+func laterOrSame(a, b *sessionv1.Session) bool {
+	ea, eb := a.GetProgress().GetLastEventSeq(), b.GetProgress().GetLastEventSeq()
+	if ea != eb {
+		return ea > eb
+	}
+	return !a.UpdatedAt.AsTime().Before(b.UpdatedAt.AsTime())
+}
+
+// 工单 #285 ② (the root of a result that stayed new however often it was
+// opened): read back after a restart, a session is no earlier a state than
+// the one the owner's devices held before it, events after its last stored
+// row (said between turns) included; so what the owner then sees of it,
+// which moves neither its events nor its time, is taken by them.
+func TestRestartKeepsSessionsLater(t *testing.T) {
+	dir := t.TempDir()
+	n := openAt(t, dir, DefaultLimits(), &recorder{})
+	if err := n.st.PutProject(Project{ID: "demo", Path: testRepo(t), DefaultBaseRef: "HEAD"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	owner := &Principal{Kind: PrincipalOwner}
+	sess, err := n.sessions.Start(ctx, testClient, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "fake", Prompt: "say one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sess.SessionId
+	waitFor(t, "an idle session", func() bool { return statusOf(t, n, id) == idle })
+	// Said after the turn, as an agent's output between turns: an event
+	// with no row stored after it.
+	n.sessions.mu.Lock()
+	l := n.sessions.live[id]
+	n.sessions.mu.Unlock()
+	n.sessions.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: "said between turns"}}})
+	if err := n.sessions.w.sync(writeOp{}); err != nil {
+		t.Fatal(err)
+	}
+	held, _ := n.sessions.Get(owner, id)
+	if sessionstate.StateOf(held) != sessionv1.SessionState_SESSION_STATE_DONE_UNSEEN {
+		t.Fatalf("held: %v", sessionstate.StateOf(held))
+	}
+	n.Close()
+
+	n = openAt(t, dir, DefaultLimits(), &recorder{})
+	defer n.Close()
+	if err := n.sessions.Recover(); err != nil {
+		t.Fatal(err)
+	}
+	back, _ := n.sessions.Get(owner, id)
+	if !laterOrSame(back, held) {
+		t.Fatalf("read back earlier than held: seq %d at %v, held seq %d at %v", back.Progress.LastEventSeq, back.UpdatedAt.AsTime(),
+			held.Progress.LastEventSeq, held.UpdatedAt.AsTime())
+	}
+	if !back.Progress.LastEventAt.AsTime().Equal(held.Progress.LastEventAt.AsTime()) {
+		t.Fatalf("last event at %v, held %v", back.Progress.LastEventAt.AsTime(), held.Progress.LastEventAt.AsTime())
+	}
+	opened, err := n.sessions.MarkSeen(ctx, owner, &sessionv1.MarkSessionSeenRequest{SessionId: id, Opened: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !laterOrSame(opened, held) || sessionstate.StateOf(opened) != sessionv1.SessionState_SESSION_STATE_DONE {
+		t.Fatalf("opened after the restart: %v, seq %d at %v; held seq %d at %v", sessionstate.StateOf(opened),
+			opened.Progress.LastEventSeq, opened.UpdatedAt.AsTime(), held.Progress.LastEventSeq, held.UpdatedAt.AsTime())
+	}
+}

@@ -156,6 +156,25 @@ class WorldTest {
         assertEquals(setOf("o", "n"), seen.buckets.recent.map { it.sessionId }.toSet())
     }
 
+    // 工单 #285: opened after its machine restarted, a result is read back a moment earlier than it was held, and seeing
+    // moves no time: what was seen is kept all the same, and it leaves the new results; a state of other turns, or one
+    // that saw less, changes nothing of it.
+    @Test fun seenKeptFromAnEarlierState() {
+        val held = s("n", SessionStatus.IDLE, "2026-01-01T00:00:04.287Z").copy(progress = SessionProgress(turnCount = 2), seen = SessionSeen(turns = 1))
+        val opened = s("n", SessionStatus.IDLE, "2026-01-01T00:00:04Z").copy(progress = SessionProgress(turnCount = 2), seen = SessionSeen(turns = 2))
+        var w = World(sessions = mapOf("n" to held))
+        assertEquals(listOf("n"), w.buckets.unseen.map { it.sessionId })
+        w = w.apply(WatchResponse(sessions = listOf(opened)))
+        assertEquals(2, w.sessions["n"]!!.seen!!.turns)
+        assertEquals("2026-01-01T00:00:04.287Z", w.sessions["n"]!!.updatedAt)
+        assertTrue(w.buckets.unseen.isEmpty())
+        assertEquals("", openedNews(w.sessions["n"]!!))
+        val before = s("n", SessionStatus.IDLE, "2026-01-01T00:00:05Z").copy(progress = SessionProgress(turnCount = 2), seen = SessionSeen(turns = 1))
+        assertEquals(2, w.apply(WatchResponse(sessions = listOf(before))).sessions["n"]!!.seen!!.turns)
+        val next = s("n", SessionStatus.IDLE, "2026-01-01T00:00:09Z").copy(progress = SessionProgress(turnCount = 3), seen = SessionSeen(turns = 2))
+        assertEquals(listOf("n"), World(sessions = mapOf("n" to next)).apply(WatchResponse(sessions = listOf(opened))).buckets.unseen.map { it.sessionId })
+    }
+
     // A session whose machine can't be read is neither at work nor asking: its state is unknown, its time kept,
     // until the machine is back.
     @Test fun stateUnknownWhileItsMachineIsAway() {

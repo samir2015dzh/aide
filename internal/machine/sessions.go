@@ -489,6 +489,7 @@ func (s *Sessions) Recover() error {
 		r.meta = s.loadSessionMeta(r.ID)
 		r.metaLoaded = true
 		seq, _ := s.st.MaxSeq(r.ID)
+		s.catchUpProgress(r, seq)
 		s.count(r.Status, 1)
 		l := &live{id: r.ID, row: r, seq: seq, persistedSeq: seq, turn: r.Progress.GetTurnCount(), subs: map[chan *sessionv1.SessionEvent]bool{}, tools: map[string]string{}, idleSince: time.Now(),
 			lastUserAt: r.UpdatedAt, asked: s.loadAsked(r.ID), fyi: s.loadFYI(r.ID)}
@@ -536,6 +537,24 @@ func (s *Sessions) Recover() error {
 		s.dispatch()
 	}
 	return nil
+}
+
+// catchUpProgress brings a stored row's last event up to its events (工单
+// #285): the row is stored with some events only, and events after it (the
+// agent's output between turns, an error said after a turn) leave it
+// behind. Read back after a restart as it was stored, the session would be
+// an earlier state than the one its owner's devices hold, and they would
+// keep that one, and drop every change after it that is no event, such as
+// what the owner has seen of it.
+func (s *Sessions) catchUpProgress(r *sessionRow, seq uint64) {
+	p := r.Progress
+	if seq <= p.GetLastEventSeq() {
+		return
+	}
+	p.LastEventSeq = seq
+	if evs, err := s.st.Events(r.ID, seq-1, 1); err == nil && len(evs) == 1 && evs[0].Ts != nil {
+		p.LastEventAt = evs[0].Ts
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -4383,7 +4402,7 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 	}
 	return &sessionv1.Session{SessionId: r.ID, MachineId: s.machineID, ProjectId: r.ProjectID, Agent: r.Agent,
 		Status: r.Status, CreatedBy: r.CreatedBy, Progress: proto.Clone(r.Progress).(*sessionv1.SessionProgress),
-		ProviderSessionRef: r.ProviderRef, CreatedAt: timestamppb.New(r.CreatedAt), UpdatedAt: timestamppb.New(r.UpdatedAt),
+		ProviderSessionRef: r.ProviderRef, CreatedAt: shownAt(r.CreatedAt), UpdatedAt: shownAt(r.UpdatedAt),
 		Error: r.Error, Branch: r.Branch, Workspace: r.Workspace, Result: r.Result, Title: r.Title, CreatedAs: r.Conversation,
 		Model: cmp.Or(r.AgentModel, r.Model), Effort: cmp.Or(r.Effort, r.AgentEffort), Repo: r.Repo, RepoBranch: r.RepoBranch,
 		Seen: proto.Clone(cmpOrEmpty(r.Seen)).(*sessionv1.SessionSeen), WorkspaceKept: s.workspaceKept(r), Mode: r.Mode,
@@ -4397,6 +4416,20 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
 		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode}
+}
+
+// shownAt is a session's time as it is shown: in whole seconds, as the
+// store keeps it (工单 #285). Shown finer, every session read back after a
+// restart would be an earlier state than the one its owner's devices held
+// (they keep the later of two states, by last event, then by updated_at),
+// and they would keep that one, dropping each change after it that is no
+// event, such as what the owner has seen of it: a finished turn opened on
+// the device stayed "new" there. The store's second is never before the
+// one shown (it is taken as the row is written). created_at likewise, so
+// that it reads the same before and after a restart, and never after
+// updated_at.
+func shownAt(t time.Time) *timestamppb.Timestamp {
+	return timestamppb.New(t.Truncate(time.Second))
 }
 
 // workspaceKept: an archived session whose worktree is still on disk, as

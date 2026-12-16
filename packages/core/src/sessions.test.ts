@@ -233,6 +233,34 @@ describe("pushed and paged sessions", () => {
     expect(ids(mergeSessions(list, [], ["a"]))).toEqual(["b"]);
   });
 
+  test("what the owner saw is kept from a state that compares earlier (工单 #285: a result stayed new however often opened)", () => {
+    const at = (updated: number, turns: number, seen: number, seq: bigint) => {
+      const s = session("a", SessionStatus.IDLE, { updated });
+      progressOf(s).turnCount = turns;
+      progressOf(s).lastEventSeq = seq;
+      s.seen = create(SessionSeenSchema, { turns: seen });
+      return s;
+    };
+    // Held as the machine showed it before it restarted; read back after it, its time is a moment earlier, and the
+    // owner opening it then moves neither its events nor its time.
+    const held = at(-1, 2, 1, 9n);
+    const opened = at(-2, 2, 2, 9n);
+    expect(statusOf(held)).toBe("unseen");
+    const merged = mergeSessions([held], [opened])[0];
+    expect(merged.seen?.turns).toBe(2);
+    expect(statusOf(merged)).toBe("done");
+    expect(merged.updatedAt).toEqual(held.updatedAt); // the rest stays as held
+    // Opened again: no news.
+    expect(openedNews(merged)).toBe("");
+    // Seen of other turns says nothing of these: a page from before a new turn ended does not make it seen.
+    const newer = at(0, 3, 2, 12n);
+    expect(mergeSessions([newer], [opened])[0].seen?.turns).toBe(2);
+    expect(statusOf(mergeSessions([newer], [at(-5, 2, 2, 9n)])[0])).toBe("unseen");
+    // A later state that saw less (a page listed before the owner opened it, answered after): what was seen stays.
+    const before = at(0, 2, 1, 9n);
+    expect(mergeSessions([merged], [before])[0].seen?.turns).toBe(2);
+  });
+
   test("relisting the first page goes on from the newer boundary", () => {
     const cursor = (seconds: number, id: string) =>
       create(SessionCursorSchema, { updatedAt: timestampFromDate(new Date(now.getTime() + seconds * 1000)), sessionId: id });

@@ -262,22 +262,26 @@ function Receipt({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const r = s.receipt!;
-  const tone = (x: ReceiptRecipient_State) => (x === ReceiptRecipient_State.SENT ? "green" : x === ReceiptRecipient_State.DROPPED ? "red" : "gray");
+  const delivered = (x: ReceiptRecipient_State) => x === ReceiptRecipient_State.SENT || x === ReceiptRecipient_State.HANDLED;
+  const tone = (x: ReceiptRecipient_State) => (delivered(x) ? "green" : x === ReceiptRecipient_State.DROPPED ? "red" : "gray");
+  // Read and reported (工单 #285) once every agent written to acknowledged it handled.
   const worst = r.recipients.some((x) => x.state === ReceiptRecipient_State.DROPPED)
     ? ReceiptRecipient_State.DROPPED
     : r.recipients.some((x) => x.state === ReceiptRecipient_State.WAITING)
       ? ReceiptRecipient_State.WAITING
-      : ReceiptRecipient_State.SENT;
+      : r.recipients.some((x) => x.state === ReceiptRecipient_State.SENT)
+        ? ReceiptRecipient_State.SENT
+        : ReceiptRecipient_State.HANDLED;
   return (
     <aside className="insp" aria-label={t("inspector.receipt.title")}>
       <h3 className="insp-h insp-h-row">
         <span>{t("inspector.receipt.title")}</span>
-        <span className={`au-badge ${tone(worst)}`}>{receiptStateTitle(r.recipients.find((x) => x.state === worst)!)}</span>
+        <span className={`au-badge ${tone(worst)}`}>{receiptStateTitle(r.recipients.find((x) => x.state === worst) ?? r.recipients[0])}</span>
       </h3>
       <ul className="insp-facts">
         {r.recipients.map((x) => (
           <li key={x.messageId} className={`insp-rc ${tone(x.state)}`}>
-            <Icon name={x.state === ReceiptRecipient_State.SENT ? "check" : x.state === ReceiptRecipient_State.DROPPED ? "x" : "clock"} className="sm" />
+            <Icon name={delivered(x.state) ? "check" : x.state === ReceiptRecipient_State.DROPPED ? "x" : "clock"} className="sm" />
             <span className="insp-rc-t">
               <span>
                 {senderName(st, x.inbox)}

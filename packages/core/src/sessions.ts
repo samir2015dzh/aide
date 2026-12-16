@@ -106,6 +106,13 @@ export function isLaterState(a: Session, b: Session): boolean {
  * session replaces an earlier state of itself, or joins the list. An
  * earlier state than the list's is dropped: a page can arrive after a
  * watch told of something newer. Deleted sessions leave the list.
+ *
+ * What the owner has seen of a session is kept whichever state is: of the
+ * same finished turns, the more seen (工单 #285). Seeing moves neither a
+ * session's events nor its time, so a state that says it was seen can
+ * compare as earlier than the one held (the machine restarted, and an
+ * older machine reads its sessions back earlier than it showed them): its
+ * result stayed "new" here however often it was opened.
  */
 export function mergeSessions(list: Session[], changes: Session[], deleted: string[] = []): Session[] {
   if (deleted.length > 0) list = list.filter((s) => !deleted.includes(s.sessionId));
@@ -118,10 +125,19 @@ export function mergeSessions(list: Session[], changes: Session[], deleted: stri
       at.set(c.sessionId, out.length);
       out.push(c);
     } else if (isLaterState(c, out[i])) {
-      out[i] = c;
+      out[i] = withSeen(c, out[i]);
+    } else {
+      out[i] = withSeen(out[i], c);
     }
   }
   return out;
+}
+
+/** a, with what b says the owner has seen of the same finished turns when that is more (a itself otherwise). */
+export function withSeen(a: Session, b: Session): Session {
+  const turns = a.progress?.turnCount ?? 0;
+  if (!a.seen || !b.seen || (b.progress?.turnCount ?? 0) !== turns || b.seen.turns <= a.seen.turns) return a;
+  return { ...a, seen: { ...a.seen, turns: b.seen.turns } };
 }
 
 /** Where a page ends, as a date and id to compare (undefined: the end of the list, past everything). */

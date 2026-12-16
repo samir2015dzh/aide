@@ -57,9 +57,14 @@ export function unfinishedNote(): string {
   return t("unfinished.note");
 }
 
-/** The receipt card's badge for a recipient: 「已送达」「等待中继」「投递失败」. */
+/**
+ * The receipt card's badge for a recipient: 「已送达」「等待中继」「投递失败」, and 「已读并汇报」 once the agent that asked for
+ * the turn acknowledged it handled (工单 #285: the turn is no new result for the owner then).
+ */
 export function receiptStateTitle(r: ReceiptRecipient): string {
   switch (r.state) {
+    case ReceiptRecipient_State.HANDLED:
+      return t("receipt.handled");
     case ReceiptRecipient_State.SENT:
       return t("receipt.sent");
     case ReceiptRecipient_State.WAITING:

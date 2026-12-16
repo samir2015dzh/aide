@@ -1487,6 +1487,7 @@ export class ReceiptRecipient_State {
   static readonly STATE_SENT: number = 1;
   static readonly STATE_WAITING: number = 2;
   static readonly STATE_DROPPED: number = 3;
+  static readonly STATE_HANDLED: number = 4;
 }
 
 export class ReceiptRecipient {

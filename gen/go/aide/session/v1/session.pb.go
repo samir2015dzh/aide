@@ -833,6 +833,11 @@ const (
 	ReceiptRecipient_STATE_WAITING ReceiptRecipient_State = 2
 	// It can never be delivered: reason says why.
 	ReceiptRecipient_STATE_DROPPED ReceiptRecipient_State = 3
+	// The personal agent that asked for the turn took it and acknowledged
+	// it handled (message_ack): it read the result and reported it to the
+	// owner, so the turn no longer waits as a new result for the owner to
+	// open (SessionSeen.turns covers it; 工单 #285).
+	ReceiptRecipient_STATE_HANDLED ReceiptRecipient_State = 4
 )
 
 // Enum value maps for ReceiptRecipient_State.
@@ -842,12 +847,14 @@ var (
 		1: "STATE_SENT",
 		2: "STATE_WAITING",
 		3: "STATE_DROPPED",
+		4: "STATE_HANDLED",
 	}
 	ReceiptRecipient_State_value = map[string]int32{
 		"STATE_UNSPECIFIED": 0,
 		"STATE_SENT":        1,
 		"STATE_WAITING":     2,
 		"STATE_DROPPED":     3,
+		"STATE_HANDLED":     4,
 	}
 )
 
@@ -3146,8 +3153,10 @@ func (x *ReceiptRecipient) GetRedirectedFrom() string {
 type SessionSeen struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The finished turns the owner has opened: progress.turn_count when a
-	// device last showed the session's page. An idle session whose last turn
-	// succeeded, with more finished turns than this, is done_unseen.
+	// device last showed the session's page, or a turn whose receipt the
+	// personal agent that asked for it acknowledged handled (工单 #285). An
+	// idle session whose last turn succeeded, with more finished turns than
+	// this, is done_unseen.
 	Turns uint32 `protobuf:"varint,1,opt,name=turns,proto3" json:"turns,omitempty"`
 	// The pending question a desktop told the owner of, and whether the
 	// owner was at a desktop while it waited (or opened the session): a
@@ -10541,7 +10550,7 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12A\n" +
 	"\n" +
 	"recipients\x18\x03 \x03(\v2!.aide.session.v1.ReceiptRecipientR\n" +
-	"recipients\"\xdd\x02\n" +
+	"recipients\"\xf0\x02\n" +
 	"\x10ReceiptRecipient\x12\x14\n" +
 	"\x05inbox\x18\x01 \x01(\tR\x05inbox\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12=\n" +
@@ -10550,13 +10559,14 @@ const file_aide_session_v1_session_proto_rawDesc = "" +
 	"\x02at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x06 \x01(\tR\tmessageId\x12'\n" +
-	"\x0fredirected_from\x18\a \x01(\tR\x0eredirectedFrom\"T\n" +
+	"\x0fredirected_from\x18\a \x01(\tR\x0eredirectedFrom\"g\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"STATE_SENT\x10\x01\x12\x11\n" +
 	"\rSTATE_WAITING\x10\x02\x12\x11\n" +
-	"\rSTATE_DROPPED\x10\x03\"o\n" +
+	"\rSTATE_DROPPED\x10\x03\x12\x11\n" +
+	"\rSTATE_HANDLED\x10\x04\"o\n" +
 	"\vSessionSeen\x12\x14\n" +
 	"\x05turns\x18\x01 \x01(\rR\x05turns\x12\x1f\n" +
 	"\vquestion_id\x18\x02 \x01(\tR\n" +
