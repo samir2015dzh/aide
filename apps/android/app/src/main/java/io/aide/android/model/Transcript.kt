@@ -50,7 +50,7 @@ sealed interface Item {
     data class Controlled(override val key: String, val archived: Boolean, val name: String, val ts: String) : Item
 }
 
-data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "") {
+data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "", val kind: String = "") {
     /**
      * The line it shows by: the machine's title, else its summary when that reads as one (Aide's own
      * sessions), never raw arguments spread across the row (a machine from before titles): "" then,
@@ -96,7 +96,7 @@ class Transcript {
             e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn)
             e.agentMessage != null -> if (e.agentMessage.text.isNotBlank()) items += Item.Agent(key, e.agentMessage.text, e.turnId)
             e.toolCall != null -> {
-                val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title, reason = e.toolCall.reason, decision = e.toolCall.decision)
+                val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title, reason = e.toolCall.reason, decision = e.toolCall.decision, kind = e.toolCall.kind)
                 val last = items.lastOrNull()
                 if (last is Item.Tools) items[items.lastIndex] = last.copy(calls = last.calls + t) else items += Item.Tools(key, listOf(t))
             }
@@ -152,4 +152,43 @@ fun userWords(text: String, attachments: Int): String {
     if (attachments == 0) return text
     val i = text.lastIndexOf(ATTACHED_LIST)
     return if (i < 0) text else text.substring(0, i).trimEnd()
+}
+
+/** What a call did, as the desktop says it (core steps.ts): read, search, edit, shell, network, mcp, else other. */
+private val verbKinds = listOf("read", "search", "edit", "shell", "network", "mcp")
+fun Tool.verbKind(): String = if (decision == "deny") "deny" else kind.takeIf { it in verbKinds } ?: "other"
+
+/** The agent reported no name of its own, only what kind of call it was ("other"): no name to show. */
+val Tool.unnamed: Boolean get() = name.isEmpty() || name == kind
+
+/** A group's line, the desktop's (core stepSummary): "读取了 3 个文件、运行了 2 条命令", in the order the kinds first came. */
+fun stepSummary(calls: List<Tool>, zh: Boolean): String {
+    val counts = LinkedHashMap<String, Int>()
+    calls.forEach { counts[it.verbKind()] = (counts[it.verbKind()] ?: 0) + 1 }
+    return counts.entries.joinToString(if (zh) "、" else " · ") { (k, n) -> if (zh) stepCountZh(k, n) else stepCountEn(k, n) }
+}
+
+private fun stepCountZh(k: String, n: Int) = when (k) {
+    "read" -> "读取了 $n 个文件"
+    "search" -> "搜索了 $n 次"
+    "edit" -> "编辑了 $n 个文件"
+    "shell" -> "运行了 $n 条命令"
+    "network" -> "访问了 $n 个网页"
+    "mcp" -> "调用了 $n 个工具"
+    "deny" -> "拒绝了 $n 个操作"
+    else -> "使用了 $n 个工具"
+}
+
+private fun stepCountEn(k: String, n: Int): String {
+    val (verb, one, many) = when (k) {
+        "read" -> Triple("Read", "file", "files")
+        "search" -> Triple("Searched", "time", "times")
+        "edit" -> Triple("Edited", "file", "files")
+        "shell" -> Triple("Ran", "command", "commands")
+        "network" -> Triple("Visited", "page", "pages")
+        "mcp" -> Triple("Called", "tool", "tools")
+        "deny" -> Triple("Denied", "action", "actions")
+        else -> Triple("Used", "tool", "tools")
+    }
+    return "$verb $n ${if (n == 1) one else many}"
 }

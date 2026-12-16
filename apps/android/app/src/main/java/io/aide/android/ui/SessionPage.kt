@@ -1,6 +1,8 @@
 package io.aide.android.ui
 
 import io.aide.android.model.agoText
+import io.aide.android.model.stepSummary
+import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
@@ -1226,11 +1228,23 @@ internal fun ItemView(
                 item.question.items.forEach { Text(it.text.ifEmpty { it.header }) }
             }
         }
-        is Item.Message -> Column(pad) {
-            Text(
-                (if (item.sent) "→ ${item.from}: " else "${item.from} →: ") + item.text,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-            )
+        // A message between this session and another of the owner's agents, as the desktop shows it (所有者 2026-12-16:
+        // 「这个界面也挺丑的，桌面端不是挺好看的吗」): a card, who it is from or to over it, the words as the agent's are.
+        is Item.Message -> Column(
+            pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(AideIcons.Mail, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (item.sent) t("Message to ${item.from}", "发给 ${item.from} 的消息") else t("Message from ${item.from}", "来自 ${item.from} 的消息"),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            MarkdownText(item.text)
             // The files that came with it (工单 #240), as the owner's own are shown.
             if (item.files.isNotEmpty()) SentFiles(item.files)
         }
@@ -1450,26 +1464,28 @@ private fun ToolsView(item: Item.Tools) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, Motion.snappy(), label = "chevron")
     val groupTrace = item.calls.firstNotNullOfOrNull { autoAllowTraceLabel(it.reason) }
-    // One quiet row until opened, as on the desktop: a fill a step above the page, the calls folding out under it.
-    // The redesign's tool card (安卓重新设计稿 v1): a card with what kind of tool it was as an icon, folding open.
+    // One quiet row until opened, as on the desktop (所有者 2026-12-16): a small chip as wide as its words, "使用了 10 个工具",
+    // the calls folding out under it into a card as wide as the page. The agent's kind word ("other") is never a name.
+    val first = item.calls.first()
+    val single = item.calls.size == 1 && !first.unnamed
     Surface(
-        color = aide.card, shape = RoundedCornerShape(Radius.Lg),
-        modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg)).clickable { open = !open },
+        color = aide.card, shape = RoundedCornerShape(Radius.Md),
+        modifier = Modifier.padding(horizontal = 12.dp).then(if (open) Modifier.fillMaxWidth() else Modifier)
+            .clip(RoundedCornerShape(Radius.Md)).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Md)).clickable { open = !open },
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            val first = item.calls.first()
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(toolIcon(item.calls.last().name), aide.accentSubtle, aide.blueOnSubtle, size = 26.dp, iconSize = 15.dp, corner = 8.dp)
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
+                Icon(toolIcon(item.calls.last().let { if (it.unnamed) it.kind else it.name }), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Box(if (open) Modifier.weight(1f) else Modifier.weight(1f, fill = false)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.calls.size == 1 && first.line.isNotEmpty()) {
+                        if (single && first.line.isNotEmpty()) {
                             Text(first.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(first.line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         } else {
                             Text(
-                                if (item.calls.size == 1) first.name else t("${item.calls.size} tool calls", "${item.calls.size} 次工具调用") + " · ${item.calls.last().name}",
+                                if (single) first.name else stepSummary(item.calls, t("en", "zh") == "zh"),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1491,7 +1507,7 @@ private fun ToolsView(item: Item.Tools) {
                     item.calls.forEach { c ->
                         Hairline()
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(c.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text(if (c.unnamed) stepSummary(listOf(c), t("en", "zh") == "zh") else c.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                             if (c.line.isNotEmpty()) {
                                 Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(c.line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
