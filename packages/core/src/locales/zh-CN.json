@@ -361,6 +361,7 @@
     "sent": "已送达",
     "waiting": "等待中继",
     "dropped": "投递失败",
+    "handled": "已读并汇报",
     "kind": {
       "turn_done": "完成",
       "turn_unfinished": "未做完",

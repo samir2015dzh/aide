@@ -374,6 +374,7 @@
     "sent": "Delivered",
     "waiting": "Waiting for the relay",
     "dropped": "Not delivered",
+    "handled": "Read and reported",
     "kind": {
       "turn_done": "Done",
       "turn_unfinished": "Unfinished",

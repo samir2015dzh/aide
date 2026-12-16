@@ -172,16 +172,33 @@ fun <T> upsert(list: List<T>, changed: List<T>, removed: List<String>, key: (T) 
     return list.filter { key(it) !in gone } + changed.filter { key(it) !in removed.toSet() }
 }
 
-/** Sessions merged by id, the later updated_at winning, less those deleted. */
+/**
+ * Sessions merged by id, the later updated_at winning, less those deleted. What the owner has seen of the same finished
+ * turns is kept whichever state wins, the more seen (工单 #285, packages/core mergeSessions): seeing moves no session's
+ * time, so a state that says it was seen can be an earlier one than the one held (its machine restarted, or is an
+ * older one), and its result stayed new here however often it was opened.
+ */
 fun mergeSessions(held: Map<String, Session>, changed: List<Session>, deleted: List<String> = emptyList()): Map<String, Session> {
     if (changed.isEmpty() && deleted.isEmpty()) return held
     val out = held.toMutableMap()
     for (s in changed) {
         val old = out[s.sessionId]
-        if (old == null || instant(s.updatedAt) >= instant(old.updatedAt)) out[s.sessionId] = s
+        out[s.sessionId] = when {
+            old == null -> s
+            instant(s.updatedAt) >= instant(old.updatedAt) -> withSeen(s, old)
+            else -> withSeen(old, s)
+        }
     }
     deleted.forEach(out::remove)
     return out
+}
+
+/** a, with what b says the owner has seen of the same finished turns when that is more (a itself otherwise). */
+fun withSeen(a: Session, b: Session): Session {
+    val seen = a.seen ?: return a
+    val other = b.seen ?: return a
+    if ((a.progress?.turnCount ?: 0) != (b.progress?.turnCount ?: 0) || other.turns <= seen.turns) return a
+    return a.copy(seen = seen.copy(turns = other.turns))
 }
 
 fun instant(ts: String): Instant = if (ts.isEmpty()) Instant.EPOCH else runCatching { Instant.parse(ts) }.getOrDefault(Instant.EPOCH)

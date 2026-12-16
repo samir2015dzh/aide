@@ -1004,7 +1004,7 @@ private fun SettingsSheet(
 private fun ReceiptCard(r: ReceiptDelivery, world: World) {
     @Composable
     fun tone(state: String): Color = when (state) {
-        ReceiptRecipient.SENT -> Positive
+        ReceiptRecipient.SENT, ReceiptRecipient.HANDLED -> Positive
         ReceiptRecipient.DROPPED -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -1013,12 +1013,12 @@ private fun ReceiptCard(r: ReceiptDelivery, world: World) {
         Column(Modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(receiptTitle(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                StatusPill(receiptStateTitle(worst), when (worst) { ReceiptRecipient.SENT -> Tone.Good; ReceiptRecipient.DROPPED -> Tone.Bad; else -> Tone.Quiet })
+                StatusPill(receiptStateTitle(worst), when (worst) { ReceiptRecipient.SENT, ReceiptRecipient.HANDLED -> Tone.Good; ReceiptRecipient.DROPPED -> Tone.Bad; else -> Tone.Quiet })
             }
             r.recipients.forEach { x ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(
-                        when (x.state) { ReceiptRecipient.SENT -> AideIcons.Check; ReceiptRecipient.DROPPED -> AideIcons.Close; else -> AideIcons.Clock },
+                        when (x.state) { ReceiptRecipient.SENT, ReceiptRecipient.HANDLED -> AideIcons.Check; ReceiptRecipient.DROPPED -> AideIcons.Close; else -> AideIcons.Clock },
                         null, Modifier.padding(top = 2.dp).size(14.dp), tint = tone(x.state),
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

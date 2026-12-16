@@ -614,6 +614,8 @@ data class ReceiptRecipient(
         const val SENT = "STATE_SENT"
         const val WAITING = "STATE_WAITING"
         const val DROPPED = "STATE_DROPPED"
+        /** The agent that asked for the turn acknowledged it handled: read and reported (工单 #285). */
+        const val HANDLED = "STATE_HANDLED"
     }
 }
 

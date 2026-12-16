@@ -468,7 +468,12 @@ client of its own, the old one revoked) is written where it is now: the
 grant of its new client names the one it took the place of
 (`replaces_client_ids`), as its rooms move ([roommove.go](../internal/machine/roommove.go)).
 A receipt dropped as too old or among too many waiting is logged, audited
-and kept with the session as dropped, never silently. On the agent's side,
+and kept with the session as dropped, never silently. A receipt to the
+turn's asker, a personal agent, that it acknowledged as handled (`message
+ack`, not `--held`) is `handled` (「已读并汇报」), and its turn counts as seen
+by the owner, no longer a new result in the apps (工单 #285,
+docs/session-states.md §7): the machine asks the post office about it
+(`MessageService.Status`) until it is handled, refused or expired. On the agent's side,
 `message list` under a name says how many wait for its other names
 (`elsewhere`), as a receipt goes to the name the session was started
 under; a machine's news of a session is never held for a chain gone too

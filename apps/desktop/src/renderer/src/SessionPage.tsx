@@ -367,8 +367,15 @@ function useInFront(): boolean {
  */
 function useMarkSeen(s: Session) {
   const front = useInFront();
+  const { noteSession } = useStore();
   const news = openedNews(s);
   useEffect(() => {
-    if (front && news !== "") local.markSessionSeen({ sessionId: s.sessionId, opened: true }).catch(() => {});
-  }, [s.sessionId, news, front]);
+    // What the machine answers is taken in at once (工单 #285): the page and the lists say it is seen without waiting
+    // for the watch, and a mark the machine had already (nothing new written, so nothing pushed) still clears here.
+    if (front && news !== "")
+      local
+        .markSessionSeen({ sessionId: s.sessionId, opened: true })
+        .then((r) => r.session && noteSession(r.session))
+        .catch(() => {});
+  }, [s.sessionId, news, front, noteSession]);
 }

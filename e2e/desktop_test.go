@@ -47,7 +47,11 @@ type desktopFixture struct {
 	ClaudeDir string `json:"claudeDir,omitempty"`
 	// The prpanel spec: the fake gh's folder, its log of what it was asked there (fakeGhEnv).
 	GhDir string `json:"ghDir,omitempty"`
-	owner *ownerMac
+	// The unseen285 spec: a folder where a file named restart has the owner
+	// daemon (this Mac's machine with it) stop and start again while the app
+	// stays open; restarted appears once it answers again (restartOnAsk).
+	RestartDir string `json:"restartDir,omitempty"`
+	owner      *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -297,6 +301,9 @@ esac
 			if name == "agentcontrol284" {
 				agentControlSessions(t, f)
 			}
+			if name == "unseen285" { // aided restarting under the open app (工单 #285)
+				f.RestartDir = restartOnAsk(t, f.owner)
+			}
 			file := filepath.Join(t.TempDir(), "fixture.json")
 			b, _ := json.Marshal(f)
 			os.WriteFile(file, b, 0o644)
@@ -472,6 +479,33 @@ func diffNotesWorld(t *testing.T) desktopFixture {
 	ownerOpened(t, w, id)
 	f.Sessions["批注改动"] = id
 	return f
+}
+
+// restartOnAsk is a folder: a file named restart put there has the owner
+// daemon (with this Mac's machine) stop and start again, as an update or a
+// restart of the service does; restarted appears there once it answers.
+func restartOnAsk(t *testing.T, w *ownerMac) string {
+	dir := t.TempDir()
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+			if os.Remove(filepath.Join(dir, "restart")) != nil {
+				continue
+			}
+			os.Remove(filepath.Join(dir, "restarted"))
+			w.owner.stop()
+			w.startOwner()
+			w.app = newTestApp(t, w.sock) // once it answers
+			os.WriteFile(filepath.Join(dir, "restarted"), nil, 0o644)
+		}
+	}()
+	return dir
 }
 
 // otherMacSession joins a second Mac, work-mac, as a machine only, runs two

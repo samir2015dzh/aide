@@ -184,6 +184,10 @@ type Machine struct {
 	// newsOut is the session news not handed to the post office yet
 	// (newsoutbox.go, 工单 #273).
 	newsOut newsOutbox
+	// acks are the receipts the machine asks the post office after, until
+	// the personal agent that asked for the turn acknowledges one handled
+	// (receiptack.go, 工单 #285).
+	acks receiptAcks
 	// receiptPR reads the pull request of a session's branch for its
 	// turn's receipt (news.go); nil: none is read.
 	receiptPR func(ctx context.Context, session string) (*sessionv1.SessionPullRequest, error)
@@ -903,6 +907,7 @@ func (n *Machine) Run(ctx context.Context) error {
 		return err
 	}
 	n.sessions.RecoverContinues(ctx)
+	n.awaitUnseenReceipts()
 	go n.sessions.Janitor(ctx)
 	go n.sessions.CountWork(ctx)
 	go n.serveSessionTools(ctx)
@@ -911,6 +916,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveDSH(ctx)
 	go n.serveHeld(ctx)
 	go n.roomWatch(ctx)
+	go n.receiptAckWatch(ctx)
 	go n.archiveWatch(ctx)
 	go n.automationLoop(ctx)
 	go n.quotaWarmLoop(ctx)

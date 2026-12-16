@@ -58,6 +58,7 @@ describe("unfinished", () => {
     expect(receiptStateTitle(r(ReceiptRecipient_State.SENT))).toBe("已送达");
     expect(receiptStateTitle(r(ReceiptRecipient_State.WAITING))).toBe("等待中继");
     expect(receiptStateTitle(r(ReceiptRecipient_State.DROPPED))).toBe("投递失败");
+    expect(receiptStateTitle(r(ReceiptRecipient_State.HANDLED))).toBe("已读并汇报");
     expect(receiptKindTitle("turn_unfinished")).toBe("未做完");
     expect(receiptKindTitle("turn_done")).toBe("完成");
   });

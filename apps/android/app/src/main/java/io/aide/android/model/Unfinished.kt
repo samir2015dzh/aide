@@ -46,18 +46,20 @@ fun unfinishedNote(): String = t("Send it a message to have it go on.", "要它�
 /** The receipt card's title. */
 fun receiptTitle(): String = t("Receipt", "回执")
 
-/** A recipient's state, said: 「已送达」「等待中继」「投递失败」. */
+/** A recipient's state, said: 「已送达」「等待中继」「投递失败」, and 「已读并汇报」 once the agent acknowledged it handled (工单 #285). */
 fun receiptStateTitle(state: String): String = when (state) {
+    ReceiptRecipient.HANDLED -> t("Read and reported", "已读并汇报")
     ReceiptRecipient.SENT -> t("Delivered", "已送达")
     ReceiptRecipient.WAITING -> t("Waiting for the relay", "等待中继")
     ReceiptRecipient.DROPPED -> t("Not delivered", "投递失败")
     else -> ""
 }
 
-/** The worst of its recipients' states: one not delivered, then one waiting, else delivered. */
+/** The worst of its recipients' states: one not delivered, then one waiting, then one delivered, else read and reported. */
 fun receiptWorst(recipients: List<ReceiptRecipient>): String = when {
     recipients.any { it.state == ReceiptRecipient.DROPPED } -> ReceiptRecipient.DROPPED
     recipients.any { it.state == ReceiptRecipient.WAITING } -> ReceiptRecipient.WAITING
+    recipients.isNotEmpty() && recipients.all { it.state == ReceiptRecipient.HANDLED } -> ReceiptRecipient.HANDLED
     else -> ReceiptRecipient.SENT
 }
 
