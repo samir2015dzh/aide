@@ -347,7 +347,7 @@ class EnhancementsBatchTest {
         assertTrue(rule.onAllNodesWithText("开场加速包").fetchSemanticsNodes().isNotEmpty())
     }
 
-    // #216: DevicesTab -> .antigravityignore viewer/editor dialog -> Save.
+    // #216, #286: DevicesTab -> the project's sheet -> its ignore rules' editor -> Save. The list never shows the file's name.
     @Test fun projectIgnoreDialogLoadsAndSaves() {
         val agy = AgentStatus("antigravity", available = true, loggedIn = true, checkedAt = Instant.now().toString())
         world.value = World(
@@ -357,7 +357,10 @@ class EnhancementsBatchTest {
             watched = true,
         )
         show { DevicesTab(model) {} }
-        rule.onNodeWithText(".antigravityignore").performClick()
+        assertEquals(0, rule.onAllNodesWithText(".antigravityignore", substring = true).fetchSemanticsNodes().size)
+        rule.onNodeWithText("/repo/aide").performClick()
+        rule.onNodeWithText("已设置：部分路径不进它的上下文").assertExists()
+        rule.onNodeWithText("忽略规则").performClick()
         rule.waitUntil(5_000) { synchronized(asked) { asked["GetProjectIgnore"] != null } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("node_modules/", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("保存").performClick()

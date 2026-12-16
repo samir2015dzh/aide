@@ -98,6 +98,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 @Composable
 fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val world by model.world.collectAsState()
+    val link by model.link.collectAsState()
     // Several machines: the list of one, or all (the owner's rule, 2026-11-21); the buckets stay as they are.
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val ids = world.machines.map { it.machineId }
@@ -133,7 +134,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
             item(key = "overview") { Column {
-                if (picked == null) HomeLinkCard(world.machines, b.inProgress, Modifier.padding(top = 6.dp).riseIn("link", 0))
+                if (picked == null) HomeLinkCard(world.machines, b.inProgress, Modifier.padding(top = 6.dp).riseIn("link", 0), connected = link == io.aide.android.connection.Link.Connected)
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(

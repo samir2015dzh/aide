@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,12 +43,14 @@ import io.aide.android.api.Machine
 import io.aide.android.api.Session
 
 /**
- * The home page's 链路 card (安卓重新设计稿 v1): who is at work now on the left, Aide in the middle, the machines on
- * the right, joined by lines whose dashes flow while the link is up. A machine out of reach is drawn grey with its line
- * still. Seen at a glance: is everything connected, and who is working.
+ * The home page's 链路 card (安卓重新设计稿 v1; laid out again for the owner's 2026-12-16 ask): who is at work now on
+ * the left (this phone when nothing runs), Aide in the middle, the machines on the right. A link that is up is an
+ * accent line whose dashes flow; one that is down is a faint dotted line, so a solid-looking line never reads as
+ * "connected" by mistake. Aide sits halfway between the two ends, so both sides' lines are the same length.
+ * [connected]: this phone's own link to the relay, the phone's line.
  */
 @Composable
-fun HomeLinkCard(machines: List<Machine>, working: List<Session>, modifier: Modifier = Modifier) {
+fun HomeLinkCard(machines: List<Machine>, working: List<Session>, modifier: Modifier = Modifier, connected: Boolean = true) {
     if (machines.isEmpty()) return
     val agents = working.map { it.agent }.distinct().take(3)
     val shownMachines = machines.take(3)
@@ -59,52 +62,67 @@ fun HomeLinkCard(machines: List<Machine>, working: List<Session>, modifier: Modi
         v
     }
     val live = aide.accent
-    val quiet = aide.controlBorder
+    val quiet = aide.faint.copy(alpha = 0.55f)
     val summary = t("$online of ${machines.size} machines connected", "${machines.size} 台机器，${online} 台在线")
-    Column(modifier.fillMaxWidth().aideCard().padding(horizontal = 14.dp, vertical = 12.dp).clearAndSetSemantics { contentDescription = summary }) {
+    Column(modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 12.dp).clearAndSetSemantics { contentDescription = summary }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("Link", "链路"), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.weight(1f))
-            StatusLabel(summary, if (online == machines.size) Tone.Good else if (online == 0) Tone.Bad else Tone.Warn, live = false)
+            // A machine that is off is no alarm: said in a quiet word, its own dot grey below; none online is.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PulseDot(if (online == 0) aide.red else aide.green, 7.dp, pulsing = false)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    summary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = when (online) { 0 -> aide.redText; machines.size -> aide.greenText; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+                )
+            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(10.dp))
         val lefts = agents.size.coerceAtLeast(1)
         val rows = maxOf(lefts, shownMachines.size)
-        Box(Modifier.fillMaxWidth().height(if (rows > 2) 92.dp else 68.dp)) {
-            // The lines first, under the nodes: each left node to the hub, the hub to each machine's dot.
+        BoxWithConstraints(Modifier.fillMaxWidth().height(if (rows > 2) 84.dp else 60.dp)) {
+            // Where the ends are: the left node's edge, each machine's dot; Aide halfway between them.
+            val leftEdge = LEFT_NODE
+            val dotX = maxWidth - MACHINE_COL
+            val hubX = (leftEdge + dotX) / 2f
             Canvas(Modifier.matchParentSize()) {
-                val hub = Offset(size.width / 2f, size.height / 2f)
-                val leftX = 34.dp.toPx()
-                val rightX = size.width - MACHINE_COL.toPx() - 4.dp.toPx()
-                val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()), -flow * 10.dp.toPx())
-                val w = 1.6.dp.toPx()
+                val midY = size.height / 2f
+                val hub = Offset(hubX.toPx(), midY)
+                val half = HUB.toPx() / 2f + 3.dp.toPx()
+                val flowing = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()), -flow * 10.dp.toPx())
+                val dotted = PathEffect.dashPathEffect(floatArrayOf(1.5.dp.toPx(), 4.dp.toPx()))
+                fun link(from: Offset, to: Offset, up: Boolean) =
+                    drawLine(if (up) live.copy(alpha = 0.75f) else quiet, from, to, (if (up) 1.8.dp else 1.4.dp).toPx(), StrokeCap.Round, if (up) flowing else dotted)
+                val leftUp = connected
                 for (i in 0 until lefts) {
-                    val y = hub.y + rowOffset(i, lefts, LEFT_STEP).toPx()
-                    drawLine(if (agents.isEmpty()) quiet else live.copy(alpha = 0.7f), Offset(leftX, y), Offset(hub.x - 24.dp.toPx(), hub.y), w, StrokeCap.Round, if (agents.isEmpty()) null else dash)
+                    val y = midY + rowOffset(i, lefts, LEFT_STEP).toPx()
+                    link(Offset(leftEdge.toPx() + 4.dp.toPx(), y), Offset(hub.x - half, hub.y), leftUp)
                 }
                 shownMachines.forEachIndexed { i, m ->
-                    val y = hub.y + rowOffset(i, shownMachines.size, RIGHT_STEP).toPx()
-                    drawLine(if (m.online) live.copy(alpha = 0.7f) else quiet, Offset(hub.x + 24.dp.toPx(), hub.y), Offset(rightX, y), w, StrokeCap.Round, if (m.online) dash else null)
+                    val y = midY + rowOffset(i, shownMachines.size, RIGHT_STEP).toPx()
+                    link(Offset(hub.x + half, hub.y), Offset(dotX.toPx() - 4.dp.toPx(), y), connected && m.online)
                 }
             }
-            // Left: the faces at work, or this phone when nothing runs.
-            if (agents.isEmpty()) Box(Modifier.align(Alignment.CenterStart).offset(x = 2.dp)) {
-                IconTile(AideIcons.Phone, aide.fill, MaterialTheme.colorScheme.onSurfaceVariant, size = 28.dp, iconSize = 16.dp, corner = 8.dp)
+            // Left: the faces at work, or this phone when nothing runs (tinted while it is connected).
+            if (agents.isEmpty()) Box(Modifier.align(Alignment.CenterStart)) {
+                if (connected) IconTile(AideIcons.Phone, aide.accentSubtle, aide.accent, size = LEFT_NODE, iconSize = 18.dp, corner = 10.dp)
+                else IconTile(AideIcons.Phone, aide.fill, aide.faint, size = LEFT_NODE, iconSize = 18.dp, corner = 10.dp)
             } else agents.forEachIndexed { i, a ->
-                Box(Modifier.align(Alignment.CenterStart).offset(x = 2.dp, y = rowOffset(i, agents.size, LEFT_STEP))) { AgentFace(a, 26) }
+                Box(Modifier.align(Alignment.CenterStart).offset(x = (LEFT_NODE - 26.dp) / 2f, y = rowOffset(i, agents.size, LEFT_STEP))) { AgentFace(a, 26) }
             }
             // The hub.
             Box(
-                Modifier.align(Alignment.Center).size(44.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.align(Alignment.CenterStart).offset(x = hubX - HUB / 2f).size(HUB).clip(RoundedCornerShape(12.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF2B88D8), Color(0xFF0063B1)))),
                 contentAlignment = Alignment.Center,
-            ) { Text("A", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("A", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             // Right: the machines, their dots pulsing while they are online.
             shownMachines.forEachIndexed { i, m ->
                 Row(Modifier.align(Alignment.CenterEnd).width(MACHINE_COL).offset(y = rowOffset(i, shownMachines.size, RIGHT_STEP)), verticalAlignment = Alignment.CenterVertically) {
                     PulseDot(if (m.online) aide.green else aide.disabled, 7.dp, pulsing = m.online)
-                    Spacer(Modifier.width(6.dp))
-                    Text(m.machineName.ifEmpty { m.machineId.take(8) }, style = MaterialTheme.typography.labelMedium, color = if (m.online) MaterialTheme.colorScheme.onSurface else aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(7.dp))
+                    Text(m.machineName.ifEmpty { m.machineId.take(8) }, style = MaterialTheme.typography.labelLarge, color = if (m.online) MaterialTheme.colorScheme.onSurface else aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -113,8 +131,10 @@ fun HomeLinkCard(machines: List<Machine>, working: List<Session>, modifier: Modi
 }
 
 private val LEFT_STEP = 30.dp
-private val RIGHT_STEP = 24.dp
-private val MACHINE_COL = 100.dp
+private val RIGHT_STEP = 26.dp
+private val MACHINE_COL = 104.dp
+private val LEFT_NODE = 34.dp
+private val HUB = 38.dp
 
 /** Where the [i]th of [n] nodes sits from the middle, a [step] apart. */
 private fun rowOffset(i: Int, n: Int, step: androidx.compose.ui.unit.Dp) = step * (i - (n - 1) / 2f)

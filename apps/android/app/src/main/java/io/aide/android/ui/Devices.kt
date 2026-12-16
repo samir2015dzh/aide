@@ -58,7 +58,8 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
         SyncLine(model)
         if (manyMachines(r.machines.size)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterCapsule(t("All", "全部"), r.machines.size, pickedMachine == null) { pickedMachine = null }
+                // Every capsule counts the same thing, the coding agents (工单 #286 同批): "全部" all of them, a machine its own.
+                FilterCapsule(t("All", "全部"), r.machines.sumOf { g -> g.bots.count { it.coding } }, pickedMachine == null) { pickedMachine = null }
                 r.machines.forEach { g ->
                     val m = g.machine
                     FilterCapsule(m.machineName.ifEmpty { m.machineId.take(12) }, g.bots.count { it.coding }, pickedMachine == m.machineId) { pickedMachine = m.machineId }
@@ -94,14 +95,19 @@ fun DevicesTab(model: AppModel, openSettings: (String) -> Unit = {}, openSession
                     codingBots.forEach { b ->
                         val rowIdx = idx++
                         item(key = "ag-${m.machineId}-${b.key}", contentType = "machine-agent") {
-                            Column(Modifier.groupRow(rowIdx, totalRows).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val entry = agents.firstOrNull { it.agent == b.agent }
+                            Column(Modifier.groupRow(rowIdx, totalRows).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                // Under its machine's head: its name without the machine (Bot.shortName), its version under it, said once.
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    BotAvatar(b, 28, still = true)
+                                    BotAvatar(b, 30, still = true)
                                     HSpace(10)
-                                    Text(b.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(b.shortName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        entry?.status?.version?.takeIf { it.isNotEmpty() }?.let { Text("v$it", style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1) }
+                                    }
                                     BotPill(b)
                                 }
-                                agents.firstOrNull { it.agent == b.agent }?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
+                                entry?.let { AgentWorkbench(model, m, it, openSession, openSettings = { openSettings(b.key) }) }
                             }
                         }
                     }

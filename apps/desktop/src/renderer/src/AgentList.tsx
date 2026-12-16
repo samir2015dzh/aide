@@ -930,7 +930,6 @@ function ProjectRow({ p, agent }: { p: Project; agent?: string }) {
               ...(agent ? [] : p.agents.map(codingAgentTitle)),
               ...(preset ? [t("prepare.permissionTag", { preset: modeLabel(dshAgent, preset) })] : []),
               ...(autoAllowVal ? [t(`prepare.autoAllowTag.${autoAllowVal}`)] : []),
-              ...(p.hasAntigravityIgnore ? [t("prepare.ignoreTag")] : []),
             ].join(" · ")}
           </em>
         </span>
