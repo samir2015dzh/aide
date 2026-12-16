@@ -246,7 +246,7 @@ fun RoomFaces(r: Room, bots: List<Bot>, size: Int) {
         if (r.members.size > 2) Box(
             Modifier.align(Alignment.BottomStart).size(16.dp).background(aide.accent, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+        ) { Text("${r.members.size}", color = androidx.compose.ui.graphics.Color.White, style = IosType.Tiny, fontWeight = FontWeight.Bold) }
     }
 }
 

@@ -42,7 +42,7 @@ fun ExpandLink(
     val tint = MaterialTheme.colorScheme.primary
     Row(
         // The padding a caller gives goes inside the press, so the whole padded line answers a tap.
-        Modifier.dimPress(onClick = onToggle).semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") }.then(modifier),
+        Modifier.dimPressArea(onClick = onToggle).semantics { stateDescription = if (open) t("Expanded", "已展开") else t("Collapsed", "已收起") }.then(modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = style, color = tint)

@@ -9,6 +9,8 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -218,7 +220,7 @@ fun CountBadge(n: Int, tone: Tone = Tone.Quiet) {
         Tone.Quiet -> aide.fill to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).clip(CircleShape).background(bg).padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-        Text("$n", color = fg, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("$n", color = fg, style = IosType.Caption, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -278,4 +280,68 @@ fun FaceWithDot(agent: String, size: Int, presence: Presence) {
         AgentFace(agent, size)
         Box(Modifier.align(Alignment.BottomEnd).offset(x = 2.dp, y = 2.dp).size(12.dp).cornerDot(presence))
     }
+}
+
+/** Where a tap target learns the size it is drawn at, for the layer around it to keep (see [tapArea]). */
+private class DrawnSize { var width = 0; var height = 0 }
+
+/**
+ * Takes a tap over at least 48dp around what is drawn, without moving or growing anything on screen (工单 #288 #18):
+ * the modifiers after it draw at the size they would have without it, centred where they would be; only the area
+ * that answers a tap (and that a screen reader outlines) grows to the minimum. Press feedback goes after it, on what is
+ * drawn, through [interaction]: a highlight or a dim drawn by the tap area itself would show past the shape.
+ */
+@Composable
+fun Modifier.tapArea(
+    interaction: MutableInteractionSource,
+    enabled: Boolean = true,
+    role: Role? = Role.Button,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val min = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.roundToPx() }
+    val drawn = remember { DrawnSize() }
+    return this
+        // Outside: as big as what is drawn, so nothing around it moves; the tap area is placed centred over it.
+        .layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            val w = drawn.width
+            val h = drawn.height
+            layout(w, h) { p.place((w - p.width) / 2, (h - p.height) / 2) }
+        }
+        .clickable(interaction, null, enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick)
+        // Inside: measured as it would be, then given the minimum around it.
+        .layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            drawn.width = p.width
+            drawn.height = p.height
+            val w = maxOf(p.width, min)
+            val h = maxOf(p.height, min)
+            layout(w, h) { p.place((w - p.width) / 2, (h - p.height) / 2) }
+        }
+}
+
+/**
+ * [pressable] on a tap area of at least 48dp ([tapArea]): [drawn] is what shows (size, shape, fill); the scale and the
+ * highlight stay on it, the highlight over its fill and inside its clip.
+ */
+@Composable
+fun Modifier.pressableArea(drawn: Modifier, enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.snappy(), label = "press")
+    return this
+        .tapArea(interaction, enabled, onClick = onClick)
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .then(drawn)
+        .indication(interaction, Highlight(aide.pressed))
+}
+
+/** [dimPress] on a tap area of at least 48dp ([tapArea]). */
+@Composable
+fun Modifier.dimPressArea(enabled: Boolean = true, role: Role = Role.Button, onClickLabel: String? = null, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val alpha by animateFloatAsState(if (pressed) 0.35f else 1f, if (pressed) tween(0) else tween(Motion.Short, easing = Motion.EaseOut), label = "dim")
+    return this.tapArea(interaction, enabled, role, onClickLabel, onClick).graphicsLayer { this.alpha = alpha }
 }

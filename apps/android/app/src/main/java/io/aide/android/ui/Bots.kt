@@ -322,7 +322,7 @@ private fun LazyListScope.taskItems(b: Bot, world: io.aide.android.model.World, 
     if (rows.isEmpty()) item(key = "tasks-none") {
         Text(t("No task for ${b.name} yet.", "${b.name} 还没有任务。"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     }
-    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, world, { archive(s) }) { openSession(s.sessionId) } } } }
+    rows.forEachIndexed { i, s -> item(key = "t-${s.sessionId}", contentType = "session") { Box(Modifier.groupRow(i, rows.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { archive(s) }) { openSession(s.sessionId) } } } }
     if (earlier > 0) item(key = "tasks-more") {
         Text(t("$earlier earlier: on the Home tab", "还有 $earlier 个更早的：在「首页」"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp, horizontal = 16.dp))
     }
@@ -421,14 +421,14 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     Modifier.padding(vertical = 6.dp, horizontal = 16.dp),
                 ) { c.showOthers = !c.showOthers }
                 if (c.showOthers) {
-                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, world, { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
+                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
                     if (handedArchived.isNotEmpty()) {
                         Text(
                             if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.dimPress { c.showOthersArchived = !c.showOthersArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
                         )
-                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, world, null) { openSession(s.sessionId) } } } }
+                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), null) { openSession(s.sessionId) } } } }
                     }
                 }
             }

@@ -247,6 +247,12 @@ object IosType {
     val Footnote = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
     val Caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
     val Caption2 = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+    // The small sizes the pages wrote out by hand (工单 #288 #39): a value under a meter, a tab's label, a count.
+    val Label = TextStyle(fontSize = 15.sp, lineHeight = 20.sp)
+    val Micro = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
+    val Badge = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+    val Tiny = TextStyle(fontSize = 9.sp, lineHeight = 12.sp)
+    val Glyph = TextStyle(fontSize = 18.sp, lineHeight = 24.sp)
 }
 
 private val AideType = Typography().let { d ->

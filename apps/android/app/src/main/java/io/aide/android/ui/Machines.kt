@@ -121,7 +121,7 @@ private fun LoadRing(running: Int, max: Int) {
             drawArc(track, 0f, 360f, false, tl, sz, style = st)
             if (frac > 0f) drawArc(c, -90f, 360f * frac, false, tl, sz, style = st)
         }
-        Text("$running/$max", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        Text("$running/$max", style = IosType.Badge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -658,11 +658,11 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
+            Text(t("${ups.size} can be updated", "有 ${ups.size} 项可以更新"), color = Color.White, fontWeight = FontWeight.SemiBold, style = IosType.Label)
             Text(
                 doing?.let { (i, n, name) -> t("Updating $i of $n: $name", "正在更新 $i/$n：$name") }
                     ?: if (failed.isNotEmpty()) t("Didn't update: ${failed.joinToString(", ")}. Open its agent to see why.", "没更新成功：${failed.joinToString("、")}。点进对应的 Agent 看原因。") else what,
-                color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = Color.White.copy(alpha = 0.88f), style = IosType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(10.dp))
@@ -700,7 +700,7 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         ) {
             Text(
                 when { busy -> t("Updating…", "更新中…"); ups.size == 1 -> t("Update", "更新"); else -> t("Update all", "全部更新") },
-                color = Color(0xFF0063B1), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF0063B1), style = IosType.Footnote, fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -709,6 +709,6 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
 /** A blue "新版 X" on an agent's row (样式 A): white words on the accent, as the tab's count. */
 @Composable
 internal fun NewVersionPill(latest: String) = Text(
-    t("New $latest", "新版 $latest"), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    t("New $latest", "新版 $latest"), color = Color.White, style = IosType.Micro, fontWeight = FontWeight.SemiBold, maxLines = 1,
     modifier = Modifier.clip(CircleShape).background(aide.accent).padding(horizontal = 8.dp, vertical = 3.dp),
 )

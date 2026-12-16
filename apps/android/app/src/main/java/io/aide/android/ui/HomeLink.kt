@@ -61,7 +61,7 @@ fun HomeLinkCard(roster: Roster, sessions: Collection<Session>, modifier: Modifi
             Spacer(Modifier.width(6.dp))
             Text(
                 if (connected) t("Phone connected", "手机已连上") else t("Phone not connected", "手机没连上"),
-                fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = IosType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (connected) MaterialTheme.colorScheme.onSurfaceVariant else aide.redText,
             )
         }
@@ -83,12 +83,12 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
         PulseDot(if (m.online) aide.green else aide.disabled, 7.dp, pulsing = false)
         Spacer(Modifier.width(6.dp))
         Text(
-            m.machineName.ifEmpty { m.machineId.take(8) }, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+            m.machineName.ifEmpty { m.machineId.take(8) }, style = IosType.Footnote, fontWeight = FontWeight.SemiBold,
             color = if (m.online) aide.greenText else aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(6.dp))
         if (!m.online) {
-            Text(t("Off", "离线"), fontSize = 11.sp, lineHeight = 14.sp, color = aide.faint)
+            Text(t("Off", "离线"), style = IosType.Micro, color = aide.faint)
             return@Row
         }
         g.bots.map { it.agent }.filter { it.isNotEmpty() }.distinct().take(5).forEach { a -> Box(Modifier.padding(end = 2.dp)) { AgentFace(a, 14) } }
@@ -102,7 +102,7 @@ private fun MachineCapsule(g: MachineBots, sessions: List<Session>) {
                     .filter { it.first > 0 }.forEachIndexed { i, (n, dot, text) ->
                         if (i > 0) Spacer(Modifier.width(5.dp))
                         Box(Modifier.size(5.dp).background(dot, CircleShape))
-                        Text(" $n", fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = text)
+                        Text(" $n", style = IosType.Micro, fontWeight = FontWeight.SemiBold, color = text)
                     }
             }
         }

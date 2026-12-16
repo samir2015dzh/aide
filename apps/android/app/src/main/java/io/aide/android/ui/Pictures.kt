@@ -138,10 +138,10 @@ private fun ReplyPictureView(p: ReplyPicture) {
                 Modifier.heightIn(max = 220.dp).clip(shape).background(aide.fill2).clickable { open = true },
                 contentScale = ContentScale.Fit,
             )
-            got.gone -> Text(t("Picture not available now", "现在取不到这张图片") + " · " + name, fontSize = 12.sp, color = aide.faint, modifier = Modifier.clip(shape).background(aide.fill2).padding(10.dp))
+            got.gone -> Text(t("Picture not available now", "现在取不到这张图片") + " · " + name, style = IosType.Caption, color = aide.faint, modifier = Modifier.clip(shape).background(aide.fill2).padding(10.dp))
             else -> Box(Modifier.size(160.dp, 120.dp).clip(shape).background(aide.fill2))
         }
-        if (p.alt.isNotEmpty()) Text(p.alt, fontSize = 11.sp, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
+        if (p.alt.isNotEmpty()) Text(p.alt, style = IosType.Micro, color = aide.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, start = 2.dp))
         if (open && pic != null) {
             val sizeKey = SentPictures.key(src?.sessionId.orEmpty(), sha, relPath)
             Lightbox(pic, name, SentPictures.sizeOf(sizeKey), p.path) { open = false }
@@ -209,7 +209,7 @@ internal fun Lightbox(pic: ImageBitmap, name: String, size: Long, path: String, 
                 BarButton(close) { Icon(AideIcons.Close, t("Close", "关闭"), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                    Text(listOfNotNull("${pic.width}×${pic.height}", size.takeIf { it > 0 }?.let(::sizeText)).joinToString(" · "), color = Color.White.copy(alpha = 0.72f), style = IosType.Caption)
                 }
                 Box {
                     BarButton({ menu = true }) { Icon(AideIcons.More, t("More", "更多"), tint = Color.White) }

@@ -410,7 +410,7 @@ private fun SideItem(label: String, icon: ImageVector, picked: Boolean, badge: I
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = tint)
         Spacer(Modifier.width(12.dp))
-        Text(label, color = tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(label, color = tint, style = IosType.Label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (badge > 0) TabBadge(badge, blue)
     }
 }
@@ -422,7 +422,7 @@ private fun TabBadge(badge: Int, blue: Boolean, modifier: Modifier = Modifier) {
         modifier.heightIn(min = 16.dp).widthIn(min = 16.dp).background(if (blue) aide.accent else aide.orange, CircleShape).padding(horizontal = 4.dp)
             .semantics { contentDescription = if (blue) t("$badge can be updated", "$badge 项可以更新") else t("$badge need you", "$badge 项需要你处理") },
         contentAlignment = Alignment.Center,
-    ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text("$badge", color = if (blue) Color.White else aide.onCaution, style = IosType.Badge, fontWeight = FontWeight.SemiBold) }
 }
 
 /** The floating tab bar: a rounded card a little above the bottom edge, the picked tab's pill springing between tabs. */
@@ -462,7 +462,7 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(label: String, i
             Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = 1f + 0.08f * lift; scaleY = 1f + 0.08f * lift }, tint = tint)
             if (badge > 0) TabBadge(badge, blue, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-5).dp))
         }
-        Text(label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+        Text(label, color = tint, style = IosType.Micro, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

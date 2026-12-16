@@ -22,6 +22,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -158,8 +159,10 @@ private fun IosButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.snappy(), label = "press")
     Row(
-        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.heightIn(min = minHeight).clip(shape).background(bg)
-            .clickable(interaction, Highlight(if (bg == Color.Transparent) Color.Transparent else aide.pressed), enabled = enabled, role = Role.Button, onClick = onClick)
+        // Drawn at its own height (36dp for most); taps land within 48dp of it (工单 #288 #18).
+        modifier.tapArea(interaction, enabled, onClick = onClick)
+            .graphicsLayer { scaleX = scale; scaleY = scale }.heightIn(min = minHeight).clip(shape).background(bg)
+            .indication(interaction, Highlight(if (bg == Color.Transparent) Color.Transparent else aide.pressed))
             .graphicsLayer { alpha = if (pressed && bg == Color.Transparent) 0.3f else 1f }
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -357,7 +360,7 @@ fun IosStepper(minusEnabled: Boolean, plusEnabled: Boolean, onMinus: () -> Unit,
         @Composable fun Half(text: String, enabled: Boolean, onClick: () -> Unit) = Box(
             Modifier.width(44.dp).fillMaxHeight().clickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Text(text, fontSize = 18.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled) }
+        ) { Text(text, style = IosType.Glyph, color = if (enabled) MaterialTheme.colorScheme.onSurface else aide.disabled) }
         Half("−", minusEnabled, onMinus)
         Box(Modifier.width(1.dp).height(18.dp).background(aide.separator))
         Half("+", plusEnabled, onPlus)

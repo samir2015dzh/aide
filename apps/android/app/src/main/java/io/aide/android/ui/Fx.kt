@@ -170,7 +170,7 @@ fun StatusLabel(text: String, tone: Tone, modifier: Modifier = Modifier, live: B
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (ring) Box(Modifier.size(7.dp).border(1.5.dp, toneDotColor(tone), CircleShape))
         else PulseDot(toneDotColor(tone), 7.dp, pulsing = live)
-        Text(text, color = toneColor(tone), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = toneColor(tone), style = IosType.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

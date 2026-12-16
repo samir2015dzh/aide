@@ -246,12 +246,16 @@ fun ToBottomPill(follow: FollowEndState, modifier: Modifier = Modifier, streamin
         val description = toEndDescription(streaming, n)
         val tap = { follow.toEnd(smooth = true) }
         Row(
+            // Drawn about 30dp tall; taps land within 48dp of it (工单 #288 #18).
             Modifier
-                .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
-                .clip(CircleShape)
-                .background(aide.menu)
-                .border(1.dp, aide.cardEdge, CircleShape)
-                .pressable(tap)
+                .pressableArea(
+                    Modifier
+                        .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
+                        .clip(CircleShape)
+                        .background(aide.menu)
+                        .border(1.dp, aide.cardEdge, CircleShape),
+                    onClick = tap,
+                )
                 .clearAndSetSemantics {
                     contentDescription = description
                     role = Role.Button

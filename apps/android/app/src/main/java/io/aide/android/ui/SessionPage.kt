@@ -375,44 +375,30 @@ fun SessionPage(
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null) ContinueStrip(model, s, world, open)
-            if (s != null && s.forkedFromSessionId.isNotEmpty()) {
-                val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
-                val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
-                val nativePart = if (s.forkNative) t(" · native fork", " · 原生分支") else ""
-                Row(
-                    Modifier.fillMaxWidth().background(aide.fill)
-                        .then(if (s.forkedFromSessionId in world.sessions) Modifier.clickable { open(s.forkedFromSessionId) } else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t("Branched from “$parentTitle”$turnPart$nativePart", "分支自「$parentTitle」$turnPart$nativePart"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            // The notes over the talk, folded into one line on a short screen (工单 #288 #34).
+            if (s != null) {
+                val notes = buildList {
+                    if (s.forkedFromSessionId.isNotEmpty()) {
+                        val parentTitle = world.sessions[s.forkedFromSessionId]?.let(::displayTitle) ?: s.forkedFromSessionId.take(12)
+                        val turnPart = if (s.forkedFromTurn > 0) t(" · Turn ${s.forkedFromTurn}", " · 第 ${s.forkedFromTurn} 轮") else ""
+                        val nativePart = if (s.forkNative) t(" · native fork", " · 原生分支") else ""
+                        val words = t("Branched from “$parentTitle”$turnPart$nativePart", "分支自「$parentTitle」$turnPart$nativePart")
+                        val parent = s.forkedFromSessionId
+                        add(PageNote(words) { LinkNote(words, MaterialTheme.colorScheme.primary, if (parent in world.sessions) ({ open(parent) }) else null) })
+                    }
+                    if (s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
+                        val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
+                        val words = t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」")
+                        val parent = s.rescuedFromSessionId
+                        add(PageNote(words) { LinkNote(words, Positive, if (parent in world.sessions) ({ open(parent) }) else null) })
+                    }
+                    val background = backgroundWaiting(s)
+                    if (background.isNotEmpty()) add(PageNote(backgroundTip(background)) { BackgroundTip(background) })
+                    val unfinished = unfinishedShown(s)
+                    if (unfinished.isNotEmpty()) add(PageNote(unfinishedTitle()) { UnfinishedTip(unfinished) })
                 }
+                PageNotes(notes)
             }
-            if (s != null && s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
-                val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
-                Row(
-                    Modifier.fillMaxWidth().background(aide.fill)
-                        .then(if (s.rescuedFromSessionId in world.sessions) Modifier.clickable { open(s.rescuedFromSessionId) } else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Positive,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (s != null) BackgroundTip(backgroundWaiting(s))
-            if (s != null) UnfinishedTip(unfinishedShown(s))
             if (checklist != null) {
                 StageChecklistCard(checklist)
             }
@@ -547,6 +533,54 @@ internal fun BackgroundTip(tasks: List<String>) {
     }
 }
 
+/** One note over a conversation: [summary] is its one line when the notes are folded; [show] draws it in full. */
+internal class PageNote(val summary: String, val show: @Composable () -> Unit)
+
+/**
+ * The notes over a conversation (where it branched or was rescued from, work left in the background, a turn that ended
+ * unfinished). On a short screen they fold into one line, the first note's words and how many more, opened on a tap,
+ * so the talk keeps its room (工单 #288 #34); elsewhere each shows in full, as before.
+ */
+@Composable
+internal fun PageNotes(notes: List<PageNote>) {
+    if (notes.isEmpty()) return
+    if (!shortScreen()) {
+        notes.forEach { it.show() }
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().background(aide.fill).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            if (notes.size > 1) t("${notes.first().summary} · ${notes.size - 1} more", "${notes.first().summary} · 另有 ${notes.size - 1} 条") else notes.first().summary,
+            Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        ExpandLink(if (open) t("Fold", "收起") else t("Show", "展开"), open, style = MaterialTheme.typography.labelSmall) { open = !open }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = androidx.compose.animation.expandVertically(tween(if (reducedMotion()) 0 else Motion.Medium)),
+        exit = androidx.compose.animation.shrinkVertically(tween(if (reducedMotion()) 0 else Motion.Short)),
+    ) { Column { notes.forEach { it.show() } } }
+}
+
+/** A one-line note that names another session, opened on a tap when it is here to open. */
+@Composable
+private fun LinkNote(words: String, color: Color, onOpen: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().background(aide.fill)
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(words, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Under the header while its last turn ended without its work being done (工单 #277): why, and what to do. */
 @Composable
 internal fun UnfinishedTip(reasons: List<UnfinishedReason>) {
@@ -615,11 +649,8 @@ internal fun StageChecklistCard(checklist: StageChecklist) {
     val turn by animateFloatAsState(if (expanded) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "checklistChevron")
     val activeItem = checklist.items.firstOrNull { it.state == ChecklistState.InProgress }
         ?: checklist.items.firstOrNull { it.state == ChecklistState.Pending }
-    Surface(
-        color = aide.card,
-        shape = RoundedCornerShape(Radius.Lg),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg)),
-    ) {
+    // The page's one card style (工单 #288 #39), not a hand-made one.
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().aideCard()) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) t("Collapse", "收起") else t("Expand", "展开")) { expanded = !expanded }
@@ -1301,7 +1332,7 @@ internal fun ItemView(
         is Item.Draft -> MarkdownText(item.text, pad, color = MaterialTheme.colorScheme.onSurfaceVariant, selectable = false)
         is Item.Tools -> ToolsView(item)
         // A question the agent asked, as the desktop's card shows it: what it asked, then what became of it.
-        is Item.Asked -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+        is Item.Asked -> Column(pad.fillMaxWidth().aideCard()
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             CardHead(AideIcons.Question, t("Agent asked", "Agent 提问"))
             Spacer(Modifier.height(4.dp))
@@ -1313,7 +1344,7 @@ internal fun ItemView(
         // A message between this session and another of the owner's agents, as the desktop shows it (所有者 2026-12-16:
         // 「这个界面也挺丑的，桌面端不是挺好看的吗」): a card, who it is from or to over it, the words as the agent's are.
         is Item.Message -> Column(
-            pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+            pad.fillMaxWidth().aideCard()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             CardHead(AideIcons.Mail, if (item.sent) t("Message to ${item.from}", "发给 ${item.from} 的消息") else t("Message from ${item.from}", "来自 ${item.from} 的消息"))
@@ -1323,7 +1354,7 @@ internal fun ItemView(
             if (item.files.isNotEmpty()) SentFiles(item.files)
         }
         // A managed workspace's request, a card as a message is (the desktop's): what is asked, where it stands and who asked.
-        is Item.Workspace -> Column(pad.fillMaxWidth().clip(RoundedCornerShape(Radius.Lg)).background(aide.card).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))
+        is Item.Workspace -> Column(pad.fillMaxWidth().aideCard()
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
             val r = item.request
             val by = if (r.from == "agent") t("asked by this task’s agent", "由这个任务的 Agent 提出") else r.fromName.ifEmpty { r.from }
@@ -1346,7 +1377,7 @@ internal fun ItemView(
         )
         is Item.Rescued -> {
             val r = item.info
-            Surface(color = aide.card, shape = RoundedCornerShape(Radius.Lg), modifier = pad.fillMaxWidth().border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Lg))) {
+            Box(pad.fillMaxWidth().aideCard()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val src = r.fromTitle.ifEmpty { r.fromSessionId.take(12) }
                     Text(
@@ -1702,8 +1733,8 @@ private fun SentFiles(files: List<AttachmentInfo>) {
             val kind = attachKind(PendingFile(f.name, f.mediaType, f.size))
             Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(Radius.Tile)).background(aide.fill2)) {
                 if (kind != AttachKind.IMAGE || !SentPicture(f.sha256, f.name, f.size)) Column(Modifier.widthIn(max = 200.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    Text(f.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${kindWord(kind)} · ${sizeText(f.size)}", fontSize = 11.sp, color = aide.faint, maxLines = 1)
+                    Text(f.name, style = IosType.Caption, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${kindWord(kind)} · ${sizeText(f.size)}", style = IosType.Micro, color = aide.faint, maxLines = 1)
                 }
             }
         }

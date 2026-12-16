@@ -539,7 +539,7 @@ private fun TakeoverChip(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         }
         Text(
             t("Take over", "接管"),
-            fontSize = 12.sp,
+            style = IosType.Caption,
             fontWeight = FontWeight.Medium,
             color = pillFg,
             maxLines = 1,
