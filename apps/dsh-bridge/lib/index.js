@@ -2,8 +2,9 @@
 // Aide take over DSH sessions: aided asks it, over a local endpoint
 // only this user can reach, to queue the owner's message into a session or
 // stop its turn, and the Host that owns the session does it, as its own
-// window would; and to put the sessions Aide started in DSH in DSH
-// Desktop's sidebar (工单 #279). Turned off or removed in DSH's Plugins
+// window would; to put the sessions Aide started in DSH in DSH Desktop's
+// sidebar (工单 #279); and to archive them there as the owner archives them
+// in Aide. Turned off or removed in DSH's Plugins
 // page (or by aided), it leaves nothing running.
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -11,7 +12,7 @@ import { DshHost } from "./host.js";
 import { replyTool } from "./outbox.js";
 import { BridgeServer } from "./server.js";
 export const name = "aide-dsh-bridge";
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 /** Where the bridge meets aided: <DSH_HOME>/aide-bridge, as aided finds DSH's home. */
 export function bridgeHome(env = process.env) {
     let dsh = env.DSH_HOME?.trim() ?? "";

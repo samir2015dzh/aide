@@ -79,6 +79,23 @@ const services = {
       return workspaces.find((w) => w.path === real);
     },
     create: async (path, title) => workspace(realpathSync(path), title),
+    // The archive set, as @deepseek-ai/dsh-workspace keeps it: a session it
+    // does not know, or one at work here, is refused with DSH's own error names.
+    archivedSessionIds: [],
+    archiveSession: async (id, options) => {
+      const reg = services.workspaceRegistry;
+      if (reg.archivedSessionIds.includes(id)) return;
+      if (!headerOf(id) && !live.has(id)) throw Object.assign(new Error(`cannot archive session '${id}': no such session`), { name: "WorkspaceUnknownSessionError" });
+      if (live.has(id) && !options?.stopActivity) throw Object.assign(new Error(`cannot archive session '${id}': the session is active (turn)`), { name: "WorkspaceActiveSessionError" });
+      reg.archivedSessionIds = [...reg.archivedSessionIds, id];
+      out({ archived: { sessionId: id, stopActivity: options?.stopActivity === true } });
+    },
+    unarchiveSession: async (id) => {
+      const reg = services.workspaceRegistry;
+      if (!reg.archivedSessionIds.includes(id)) return;
+      reg.archivedSessionIds = reg.archivedSessionIds.filter((x) => x !== id);
+      out({ unarchived: { sessionId: id } });
+    },
   },
   sessionPersistence: {
     stat: async (id) => {

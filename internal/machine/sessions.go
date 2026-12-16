@@ -2324,8 +2324,18 @@ func rollbackNotice(turn, last uint32) string {
 
 // archiveInAgent archives (or unarchives) the session's conversation in the
 // agent's own apps, where it has one (Codex), so their lists keep to the
-// sessions in use. A failure only leaves those lists as they were.
+// sessions in use. A failure only leaves those lists as they were. A DSH
+// session is archived in DSH Desktop's sidebar by the Aide plugin there,
+// when it next answers (archiveDSHSessions): it is noted for it.
 func (s *Sessions) archiveInAgent(ctx context.Context, r *sessionRow, archived bool) {
+	if r.Agent == dshAgent {
+		if r.ProviderRef != "" {
+			if err := s.st.Set(dshArchiveKey(r.ProviderRef), dshArchiveValue(archived)); err != nil {
+				s.log.Warn("archiving in DSH Desktop's sidebar", "session", r.ID, "archived", archived, "err", err)
+			}
+		}
+		return
+	}
 	a, ok := s.provider(r.Agent).(provider.Archiver)
 	if !ok || r.ProviderRef == "" {
 		return

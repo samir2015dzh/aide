@@ -299,6 +299,12 @@ func (s *Store) Delete(key string) error {
 	return err
 }
 
+// deleteIf removes key while it still holds v, so a value set meanwhile stays.
+func (s *Store) deleteIf(key string, v []byte) error {
+	_, err := s.db.Exec(`DELETE FROM kv WHERE key=? AND value=?`, key, v)
+	return err
+}
+
 // WithPrefix is every key that starts with prefix, and its value.
 func (s *Store) WithPrefix(prefix string) (map[string][]byte, error) {
 	rows, err := s.rdb.Query(`SELECT key, value FROM kv WHERE substr(key, 1, length(?)) = ?`, prefix, prefix)

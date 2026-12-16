@@ -25,9 +25,14 @@ const dshAttachRetry = time.Minute
 
 func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 
-// dshAttacher remembers, for serveDSH's run, which sessions wait to be asked again.
+// dshAttacher remembers, for serveDSH's run, which sessions wait to be asked
+// again: to be placed (later), to be archived or unarchived (archiveLater,
+// dsharchive.go).
 type dshAttacher struct {
-	later map[string]time.Time
+	later        map[string]time.Time
+	archiveLater map[string]time.Time
+	// archiveTooOld: said once that the plugin can't archive yet.
+	archiveTooOld bool
 }
 
 type dshUnplaced struct {

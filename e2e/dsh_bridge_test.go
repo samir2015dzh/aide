@@ -254,6 +254,34 @@ func TestDSHBridgePlugin(t *testing.T) {
 		t.Fatalf("a session whose folder is gone: %v", err)
 	}
 
+	// Archived in Aide, archived in DSH Desktop's sidebar (工单 #67) by DSH's
+	// own workspace registry, never stopping work: once, then back; a session
+	// DSH does not know, or one at work here, is refused so.
+	if !b.Hello.Has("archive") {
+		t.Fatalf("features: %v", b.Hello.Features)
+	}
+	if err := b.Archive(ctx, "s-aide", true); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if m := next("the session archived"); asJSON(m["archived"]) != `{"sessionId":"s-aide","stopActivity":false}` {
+		t.Fatalf("DSH was asked %v", m)
+	}
+	if err := b.Archive(ctx, "s-aide", true); err != nil {
+		t.Fatalf("archive again: %v", err)
+	}
+	if err := b.Archive(ctx, "s-aide", false); err != nil {
+		t.Fatalf("unarchive: %v", err)
+	}
+	if m := next("the session unarchived"); asJSON(m["unarchived"]) != `{"sessionId":"s-aide"}` {
+		t.Fatalf("DSH was asked %v (archived twice?)", m)
+	}
+	if err := b.Archive(ctx, "s-unwritten", true); !errors.As(err, &be) || be.Code != "not-found" {
+		t.Fatalf("archiving a session DSH does not know: %v", err)
+	}
+	if err := b.Archive(ctx, "s_live", true); !errors.As(err, &be) || be.Code != "busy" {
+		t.Fatalf("archiving a session at work: %v", err)
+	}
+
 	// Disposed with DSH: the rendezvous goes, and nothing answers.
 	stdin.Close()
 	for m := next("disposal"); m["disposed"] != true; m = next("disposal") {

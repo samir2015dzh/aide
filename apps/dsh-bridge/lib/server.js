@@ -10,13 +10,15 @@
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
 // model?: {provider, model, effort?}, permission?}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
-// error?}; attach {sessionId, title?}. hello lists the features beyond the
-// first version ("options", "selections"; "from": a prompt may name the
-// agent it is from and its message id, which the session's model reads
-// before the text; "outbox": the session's sends through Aide, which aided
-// takes with outbox and answers with outboxDone; "attach": a session Aide
-// started goes in DSH Desktop's sidebar, 工单 #279), so aided knows what an
-// older bridge lacks. A
+// error?}; attach {sessionId, title?}; archive {sessionId, archived}. hello
+// lists the features beyond the first version ("options", "selections";
+// "from": a prompt may name the agent it is from and its message id, which
+// the session's model reads before the text; "outbox": the session's sends
+// through Aide, which aided takes with outbox and answers with outboxDone;
+// "attach": a session Aide started goes in DSH Desktop's sidebar, 工单 #279;
+// "archive": a session archived in Aide is archived in DSH Desktop through
+// DSH's own workspace registry, so aided never writes DSH's files), so
+// aided knows what an older bridge lacks. A
 // prompt waits at most promptTimeoutMs for DSH to accept it and then fails
 // as "timeout": the caller is never left with a message that silently
 // hangs.
@@ -162,10 +164,15 @@ export class BridgeServer {
     async call(method, p, connSignal) {
         switch (method) {
             case "hello":
-                return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach"] };
+                return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive"] };
             case "attach": {
                 const title = typeof p.title === "string" ? p.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) : "";
                 return await this.host.attach(id(p.sessionId, "sessionId"), title || undefined);
+            }
+            case "archive": {
+                if (typeof p.archived !== "boolean")
+                    throw new BridgeError("bad-request", "archived must be true or false");
+                return await this.host.archive(id(p.sessionId, "sessionId"), p.archived);
             }
             case "options":
                 return await this.host.options(id(p.sessionId, "sessionId"));

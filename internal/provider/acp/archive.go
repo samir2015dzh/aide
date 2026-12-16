@@ -1,27 +1,15 @@
 package acp
 
 import (
-	"context"
-
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 	"github.com/samir2015dzh/aide/internal/shellenv"
 )
 
-// Archive archives (or unarchives) a DSH session Aide runs in DSH Desktop's
-// sidebar too (工单 #67); other ACP agents keep no such list.
-func (p *Provider) Archive(_ context.Context, ref string, archived bool, _ []string) error {
-	if p.Agent.Name != "deepseek" {
-		return nil
-	}
-	home, err := dshnative.Home(shellenv.Environ())
-	if err != nil {
-		return err
-	}
-	return dshnative.SetArchived(home, ref, archived)
-}
-
 // Archived is whether DSH Desktop's sidebar has each of these sessions
-// archived; nil for another agent, or without DSH Desktop's state.
+// archived (工单 #67); nil for another agent, or without DSH Desktop's
+// state. It only reads DSH's workspace file: archiving a session there goes
+// the other way through the Aide plugin in DSH Desktop (the machine's
+// archiveDSHSessions), never by writing that file.
 func (p *Provider) Archived(refs []string) map[string]bool {
 	if p.Agent.Name != "deepseek" {
 		return nil

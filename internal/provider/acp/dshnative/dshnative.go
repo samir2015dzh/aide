@@ -1,10 +1,12 @@
 // Package dshnative reads the sessions DeepSeek Harness (DSH) keeps in its
 // home, so the owner can see those Aide did not start: the ones they
-// opened in DSH Desktop, or another tool did. It only reads DSH's files,
+// opened in DSH Desktop, or another tool did. It only reads DSH's files and
 // never takes a session's write lock (it only looks whether a process holds
-// it), and writes in its home one thing alone, at the owner's ask: whether a
-// session Aide runs is archived in DSH Desktop's sidebar (SetArchived, 工单
-// #67: archived in Aide is archived there, and back).
+// it). What Aide changes in DSH Desktop (a session in its sidebar, archived
+// there) goes through the Aide plugin in DSH Desktop and DSH's own services
+// (Bridge), never through DSH's files: DSH Desktop keeps its workspace
+// registry in memory and writes it whole, so a write behind its back is
+// lost, or loses one of its own.
 //
 // What it knows of DSH's files comes from its npm packages (0.2.2-rc.1 to
 // rc.4): @deepseek-ai/dsh-home-paths, dsh-session,
@@ -268,80 +270,6 @@ func ArchivedState(home string) (map[string]bool, bool) {
 		return nil, false
 	}
 	return archivedIDs(home), true
-}
-
-// SetArchived archives the session id in DSH Desktop's sidebar, or takes it
-// out of the archived ones: storages/workspace.json's
-// global.archivedSessionIds, everything else in the file kept as it is. It
-// is written whole under another name first, then put in place. No file
-// there (DSH Desktop never ran): nothing to do.
-func SetArchived(home, id string, archived bool) error {
-	path := filepath.Join(home, "storages", "workspace.json")
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var w map[string]any
-	if err := json.Unmarshal(b, &w); err != nil {
-		return err
-	}
-	if w == nil {
-		w = map[string]any{}
-	}
-	g, _ := w["global"].(map[string]any)
-	if g == nil {
-		g = map[string]any{}
-		w["global"] = g
-	}
-	var ids []any
-	present := false
-	if list, ok := g["archivedSessionIds"].([]any); ok {
-		for _, x := range list {
-			if x == id {
-				present = true
-				if !archived {
-					continue
-				}
-			}
-			ids = append(ids, x)
-		}
-	}
-	if present == archived {
-		return nil
-	}
-	if archived {
-		ids = append(ids, id)
-	}
-	if ids == nil {
-		ids = []any{}
-	}
-	g["archivedSessionIds"] = ids
-	out, err := json.MarshalIndent(w, "", "  ")
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "workspace.json.*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	if _, err := f.Write(out); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
 }
 
 // archivedIDs is the sessions archived in DSH Desktop's sidebar: its
