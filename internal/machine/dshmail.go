@@ -207,6 +207,8 @@ func (n *Machine) serveDSH(ctx context.Context) {
 		stamp = dshnative.ReportStamp(home)
 	}
 	for ctx.Err() == nil {
+		// The install's project, let go once its install ended (工单 #283).
+		n.releaseBridgeProject()
 		home, err := dshnative.Home(shellenv.Environ())
 		if err == nil {
 			dctx, cancel := context.WithTimeout(ctx, dshBridgeDial)
@@ -257,6 +259,7 @@ func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home
 		n.flushDSHPending()
 		if !first {
 			n.attachDSHSessions(ctx, b, placing)
+			n.releaseBridgeProject()
 		}
 		first = false
 		if s := dshnative.ReportStamp(home); !s.Equal(*stamp) {

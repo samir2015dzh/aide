@@ -3,7 +3,7 @@ import type { Client, Machine } from "@aide/proto/local";
 import { SessionStatus, type Session } from "@aide/proto/session";
 import { agentName } from "@aide/ui";
 import { codingAgentTitle } from "./agents";
-import { agentEntry, clientCategory, grantCategory, isAideClient, machineConnections, rowPresence, type ConnFix, type ConnRow, type ConnState, type MachineConnections, type Presence } from "./connections";
+import { agentEntry, bridgeView, clientCategory, grantCategory, isAideClient, machineConnections, rowPresence, type ConnFix, type ConnRow, type ConnState, type MachineConnections, type Presence } from "./connections";
 import { t } from "./i18n";
 import { displayTitle, isActive, updatedDate } from "./sessions";
 import { agoText } from "./text";
@@ -37,6 +37,11 @@ export type BotState = {
   presence: Presence;
   /** What fixes it from Aide, as its main connection row says (Claude Code's sign-in, 工单 #108). */
   fix?: ConnFix;
+  /**
+   * Something wrong besides its state, said in its word (工单 #283): DSH's Aide plugin out of date. It still takes Aide's
+   * work, but can't take over DSH's own sessions; fix: installing the new plugin.
+   */
+  alert?: "bridgeOutdated";
 };
 
 /** A coding agent on a machine as one state (工单 #56); undefined: the machine reports no such agent (hidden or absent). */
@@ -44,7 +49,21 @@ export function codingBotState(m: Machine, agent: string, now: Date, c: MachineC
   const e = agentEntry(c, agent);
   if (!e) return undefined;
   const a = m.status?.agents.find((x) => x.name === agent);
-  return { ...stateOf(e.main, c.reachable, !!a?.pause), fix: e.main.fix };
+  const s: BotState = { ...stateOf(e.main, c.reachable, !!a?.pause), fix: e.main.fix };
+  // DSH's plugin out of date (工单 #283): never a silent PARTIAL, but its own word and the way to install the new one —
+  // while what DSH's own row says is current (not stale, not away, not paused, not missing).
+  if (agent === "deepseek" && (s.state === "ok" || s.state === "partial") && s.why !== "paused" && bridgeView(a?.dshBridge) === "outdated") {
+    const b = a!.dshBridge!;
+    return {
+      ...s,
+      word: t("roster.bridgeOutdated"),
+      line: b.version && b.latestVersion ? t("roster.bridgeOutdatedLine", { version: b.version, latest: b.latestVersion }) : t("roster.bridgeOutdatedLineBare"),
+      presence: "unconfirmed",
+      fix: "installBridge",
+      alert: "bridgeOutdated",
+    };
+  }
+  return s;
 }
 
 function stateOf(main: ConnRow, reachable: boolean, paused: boolean): BotState {

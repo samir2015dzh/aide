@@ -154,6 +154,49 @@ there (aided carries it: `apps/dsh-bridge/embed.go`). The owner installs
 that file in DSH Desktop › Plugins and restarts DSH Desktop.
 `aided dsh-bridge status` says whether the plugin answers.
 
+**The install's project (工单 #283).** The install keeps working in place
+in `aide-dsh-bridge`, Aide's own project (never the default workspace: DSH
+installs from the folder that holds the package and the backups). The
+install card says so in words, on every surface that offers it ("这一单落在
+Aide 专用的项目 aide-dsh-bridge…"). The project is in none of the owner's
+lists (`ListProjects`, the watched world, `aide project list`, the config
+export) nor any agent's, and a wildcard agent (TASK_VISIBILITY_ALL) does
+not see sessions working under `<DSH home>/aide-bridge` either. aided
+registers it when an install starts and lets it go
+(`releaseBridgeProject`, audited `dsh.bridge.project`) once none of its
+sessions is at work — queued, starting, running or asking the owner —
+reported or not, success or failure: from the DSH loop (within about 20 s
+of the install's turn ending, measured 19.5–19.9 s) and at each agents
+check. Only the record goes: the folder, its package, `install.json` and
+the report stay, and so does the install's session, which is not read only
+for it (the apps never call that project gone): a turn the owner asks of
+it after runs again in the plugin's folder, the machine registering the
+project for it (still in no list) and letting it go after. The next
+install registers it again. A machine upgraded with the project left from
+an earlier install lets it go at its first look.
+
+**Out of date (工单 #283).** aided compares the running plugin's version
+with the one it carries (`latest_version`) as the apps do (dot by dot, each
+part's leading digits, a missing part 0) and says it in
+`DSHBridge.outdated`; an incompatible plugin counts as out of date too. The
+first look that finds it out of date is recorded (`dsh-bridge/outdated` in
+the machine's store, with the versions; audited `dsh.bridge.outdated`) and
+its moment is `DSHBridge.outdated_since`, the same at every look after,
+over a restart of aided, and while DSH Desktop is closed, until a look
+finds the plugin running up to date; going out of date again after that
+is a new moment. That moment is the owner's one reminder:
+
+- DSH's bot reads 插件过旧 (Plugin out of date), with the versions and
+  what it means, on the roster, its page and the machine's agent list; its
+  page has the install right under the head.
+- 需要你处理 (Needs You) has a row for it, counted in the overview's tile
+  and the sidebar, whose 去安装新版 opens DSH's bot page at the install.
+- The desktop posts one notification for each moment (none for one more
+  than a minute older than the app's start: the row says it), the phone one
+  local notification; clicking either opens DSH's bot page.
+- A taken-over DSH session's page says the plugin is out of date above the
+  box, with 让 DSH 装好它, instead of calling it fine.
+
 ## 5. Apps
 
 On a DSH session's page (desktop and Android): a 接管 switch, which asks

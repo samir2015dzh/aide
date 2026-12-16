@@ -31,6 +31,8 @@ data class BotState(
     val login: Boolean = false,
     /** Its dot, the same for the same word on every page (工单 #135 P25 / 审计 B): never worked out from the word. */
     val presence: Presence = Presence.UNKNOWN,
+    /** DSH's Aide plugin out of date (工单 #283, as core roster.ts's alert): its word says so; installing the new one fixes it. */
+    val bridgeOutdated: Boolean = false,
 )
 
 /** A coding agent on a machine as one state (工单 #56); null: the machine reports no such agent (hidden or absent). */
@@ -38,9 +40,23 @@ fun codingBotState(m: Machine, agent: String, now: Instant, c: MachineConnection
     val rows = c.rows.filter { it.agent == agent }
     if (rows.isEmpty()) return null
     val main = rows.firstOrNull { it.id == agent || it.id == "$agent-cli" } ?: rows.first()
-    val paused = m.status?.agents?.firstOrNull { it.name == agent }?.pause != null
+    val a = m.status?.agents?.firstOrNull { it.name == agent }
+    val paused = a?.pause != null
     val word = main.text.substringBefore(" · ")
-    return codingState(main, c.reachable, paused, word).copy(login = main.login)
+    val s = codingState(main, c.reachable, paused, word).copy(login = main.login)
+    // DSH's plugin out of date (工单 #283, as core roster.ts): never a silent PARTIAL, but its own word and the install.
+    val b = a?.dshBridge
+    if (agent == "deepseek" && (s.state == ConnState.OK || s.state == ConnState.PARTIAL) && s.why != NotReady.PAUSED && bridgeView(b) == BridgeView.OUTDATED) {
+        val line = if (b != null && b.version.isNotEmpty() && b.latestVersion.isNotEmpty()) t(
+            "DSH’s Aide plugin is out of date (${b.version}; latest ${b.latestVersion}): tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
+            "DSH 的 Aide 插件过旧（${b.version}，最新 ${b.latestVersion}）：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",
+        ) else t(
+            "DSH’s Aide plugin is out of date and Aide can’t use it: tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
+            "DSH 的 Aide 插件过旧，Aide 用不了它：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",
+        )
+        return s.copy(word = t("Plugin out of date", "插件过旧"), line = line, presence = Presence.UNCONFIRMED, bridgeOutdated = true)
+    }
+    return s
 }
 
 private fun codingState(main: ConnRow, reachable: Boolean, paused: Boolean, word: String): BotState {

@@ -1,7 +1,7 @@
 import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-node";
 import {
-  applyWatch, codingAgentTitle, displayTitle, emptyWorld, filterNotices, noticeDiff, noticeSnapshots, pendingQuestion, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, t as coreT,
+  applyWatch, bridgeOutdatedNotices, codingAgentTitle, displayTitle, emptyWorld, filterNotices, noticeDiff, noticeSnapshots, pendingQuestion, questionAcks, quietSessions, roomNotices, roomSnapshots, silentBurnNotices, t as coreT,
   withKnownState, type NoticeSnapshot, type RoomSnapshot,
 } from "@aide/core";
 import { LocalService, type Client, type GetStatusResponse, type Machine } from "@aide/proto/local";
@@ -221,6 +221,19 @@ function noticeSilentBurns() {
   }
 }
 
+// DSH's Aide plugin out of date on a machine (工单 #283): told once for the moment its machine found it so, its click
+// the way to install the new one (the DSH bot's page). A moment from before the app first looked is not told: Needs You
+// shows it.
+const bridgeTold = new Set<string>();
+let bridgeAfter: Date | undefined;
+function noticeBridges() {
+  bridgeAfter ??= new Date(Date.now() - 60_000);
+  for (const b of bridgeOutdatedNotices(world.machines, bridgeTold, bridgeAfter)) {
+    bridgeTold.add(b.key);
+    post(`bridge-${b.machineId}`, b.title, b.body, `bot:m:${b.machineId}/deepseek`);
+  }
+}
+
 // --- Following aided ---
 
 export function watch() {
@@ -261,6 +274,7 @@ export function watch() {
       if (w.machines !== before.machines && !world.status?.machineOnly) {
         noticeRooms();
         noticeSilentBurns();
+        noticeBridges();
       }
       if (w !== before) changed();
     },

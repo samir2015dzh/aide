@@ -889,6 +889,10 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val latestVersion: String = "",
     /** The last install handed to DSH (工单 #59). */
     val install: DSHBridgeInstall? = null,
+    /** Out of date, as the machine works it out (工单 #283): older than latestVersion, or incompatible. */
+    val outdated: Boolean = false,
+    /** While out of date: when the machine found it so (its one reminder for the owner); null: not out of date. */
+    val outdatedSince: String? = null,
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */
@@ -996,6 +1000,10 @@ data class Notice(
     val diffStat: DiffStat? = null,
     val roomId: String = "",
     val roomLine: String = "",
+    /** A bot's page a tap opens, by its roster key (工单 #283: DSH's, its plugin out of date); the phone's own notices only. */
+    val botKey: String = "",
+    /** What it says, where the phone worked it out itself (工单 #283). */
+    val line: String = "",
 )
 
 /** aide.session.v1.Attachment: a file sent with a message (工单 #91); data is its bytes, base64 as JSON carries bytes. */

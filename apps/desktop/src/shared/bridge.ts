@@ -21,6 +21,8 @@ export type Command =
   | "claude"
   /** A bot's settings page, by its roster key (工单 #193: a machine's agent page links to them). */
   | `botSettings:${string}`
+  /** A bot's page, by its roster key (工单 #283: DSH's, where its plugin's new version is installed). */
+  | `bot:${string}`
   /** A doorbell an agent asked for, by its request id (工单 #228): its approval. */
   | `wake:${string}`
   /** A room's page, from its notification (工单 #69): "room:<host machine>/<room>". */

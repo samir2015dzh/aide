@@ -5,10 +5,13 @@ import io.aide.android.api.Notice
 import io.aide.android.api.Question
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
+import io.aide.android.model.BridgeView
 import io.aide.android.model.World
+import io.aide.android.model.bridgeView
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
 import io.aide.android.model.instantOrNull
+import io.aide.android.ui.t
 import java.time.Duration
 import java.time.Instant
 
@@ -45,6 +48,8 @@ class LiveNotices {
     private var rang = setOf<String>()
     /** The quiet turns told of ("<session>@<turn start>"). */
     private var quietTold = setOf<String>()
+    /** DSH's plugin out of date, told of: "<machine>:<when its machine found it so>" (工单 #283). */
+    private var bridgeTold = setOf<String>()
 
     fun look(w: World, now: Instant = Instant.now()): Changes {
         val show = mutableListOf<Notice>()
@@ -71,6 +76,23 @@ class LiveNotices {
             }
             // Handed out and quiet two minutes since its turn started (工单 #70, as the desktop's quietSessions): once a turn.
             quietKey(s, now)?.let { k -> if (k !in quietTold) { show += notice(w, s, "quiet"); quietTold = quietTold + k } }
+        }
+        // DSH's Aide plugin out of date on a machine (工单 #283, as the desktop's bridgeOutdatedNotices): once for the
+        // moment its machine found it so (DSHBridge.outdatedSince); one from before the first look is Needs You's, not news.
+        for (m in w.machines) {
+            if (!m.online || m.unreachable.isNotEmpty()) continue
+            val a = m.status?.agents?.firstOrNull { it.name == "deepseek" } ?: continue
+            val b = a.dshBridge ?: continue
+            if (a.hidden || !a.available || bridgeView(b) != BridgeView.OUTDATED) continue
+            val at = instantOrNull(b.outdatedSince.orEmpty()) ?: continue
+            val key = "${m.machineId}:${at.epochSecond}"
+            if (key in bridgeTold) continue
+            bridgeTold = bridgeTold + key
+            if (at.isBefore((since ?: now).minusSeconds(60))) continue
+            val line = if (b.version.isNotEmpty() && b.latestVersion.isNotEmpty())
+                t("Plugin ${b.version}, latest ${b.latestVersion}: the old one can’t take over DSH’s sessions. Tap to install the new one.", "插件 ${b.version}，最新 ${b.latestVersion}：旧版接管不了 DSH 的会话。点这里去安装新版。")
+            else t("The old one can’t take over DSH’s sessions. Tap to install the new one.", "旧版接管不了 DSH 的会话。点这里去安装新版。")
+            show += Notice(kind = "bridge_outdated", machine = m.machineName, botKey = "m:${m.machineId}/deepseek", line = line)
         }
         val nowAsking = w.sessions.values.filter { pendingQuestion(it) != null }.map { it.sessionId }.toSet()
         // A question answered here or elsewhere: its notification goes (a failure since replaced it).

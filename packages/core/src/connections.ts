@@ -119,7 +119,8 @@ export function bridgeView(b: DSHBridge | undefined): BridgeView {
   }
   switch (b.state) {
     case DSHBridgeState.DSH_BRIDGE_STATE_RUNNING:
-      return b.latestVersion && b.version && newer(b.latestVersion, b.version) ? "outdated" : "installed";
+      // The machine works it out (工单 #283, DSHBridge.outdated); an older machine's, compared here as it compares.
+      return b.outdated || (b.latestVersion && b.version && newer(b.latestVersion, b.version)) ? "outdated" : "installed";
     case DSHBridgeState.DSH_BRIDGE_STATE_INCOMPATIBLE:
       return "outdated";
     case DSHBridgeState.DSH_BRIDGE_STATE_NOT_RUNNING:
@@ -131,7 +132,29 @@ export function bridgeView(b: DSHBridge | undefined): BridgeView {
   }
 }
 
-/** a is a later version than b ("0.3.0" > "0.2.9"). */
+/**
+ * The DSH plugin out of date on a machine (工单 #283), as a reminder for the owner: from when the machine found it so
+ * (DSHBridge.outdated_since, the reminder's identity: one reminder for that moment, never a second), with the
+ * versions. None while the machine can't be reached, DSH is hidden there, or its plugin is not out of date.
+ */
+export type BridgeReminder = { machine: Machine; key: string; since?: Date; version: string; latest: string };
+
+export function bridgeReminders(machines: readonly Machine[]): BridgeReminder[] {
+  const out: BridgeReminder[] = [];
+  for (const m of machines) {
+    if (!((m.online || m.local) && !m.unreachable)) continue;
+    const a = m.status?.agents.find((x) => x.name === "deepseek");
+    if (!a || a.hidden || !a.available) continue;
+    const b = a.dshBridge;
+    if (bridgeView(b) !== "outdated") continue;
+    const s = b?.outdatedSince?.seconds;
+    const since = s ? new Date(Number(s) * 1000) : undefined;
+    out.push({ machine: m, key: `${m.machineId}:${s ?? "now"}`, since, version: b?.version ?? "", latest: b?.latestVersion ?? "" });
+  }
+  return out;
+}
+
+/** a is a later version than b ("0.3.0" > "0.2.9"); internal/machine newerVersion compares the same way. */
 function newer(a: string, b: string): boolean {
   const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
   const pb = b.split(".").map((x) => parseInt(x, 10) || 0);

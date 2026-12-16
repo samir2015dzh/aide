@@ -61,10 +61,13 @@ fun currentConversation(c: BotConversations, chosen: String?): Session? {
     return chosen?.let { id -> (c.open + c.archived).firstOrNull { it.sessionId == id } } ?: c.open.firstOrNull()
 }
 
+/** DSH's Aide plugin's install project (工单 #59): in no list, let go once an install ended, taken back for a turn after (工单 #283). */
+const val DSH_BRIDGE_PROJECT = "aide-dsh-bridge"
+
 fun stuckWhy(s: Session, projects: List<Project>, m: Machine?): Stuck? = when {
     s.status == SessionStatus.ARCHIVED -> Stuck.ARCHIVED
     m?.status != null && m.status.agents.none { it.name == s.agent } -> Stuck.AGENT_GONE
-    projects.none { it.machineId == s.machineId && it.projectId == s.projectId } -> Stuck.PROJECT_GONE
+    s.projectId != DSH_BRIDGE_PROJECT && projects.none { it.machineId == s.machineId && it.projectId == s.projectId } -> Stuck.PROJECT_GONE
     else -> null
 }
 

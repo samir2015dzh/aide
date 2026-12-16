@@ -119,7 +119,7 @@ func (n *Machine) ExportConfig() (ConfigFile, error) {
 	}
 	clones := filepath.Join(n.cfg.DataDir, "repos")
 	for _, p := range projects {
-		if inRoot(clones, p.Path) {
+		if inRoot(clones, p.Path) || p.ID == aideBridgeProject { // Aide's own (工单 #283)
 			continue
 		}
 		agents := p.Agents

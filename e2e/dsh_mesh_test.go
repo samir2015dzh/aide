@@ -26,13 +26,18 @@ type dshHostIO struct {
 	done  chan struct{}
 }
 
-func startDSHHostIO(t *testing.T, home, log string) *dshHostIO {
+// startDSHHostIO starts it for home, writing prompts into log; with
+// plugin, that one (oldDSHBridge) instead of apps/dsh-bridge's.
+func startDSHHostIO(t *testing.T, home, log string, plugin ...string) *dshHostIO {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not installed")
 	}
 	entry, _ := filepath.Abs(filepath.Join("apps", "dsh-bridge", "src", "index.ts"))
+	if len(plugin) > 0 {
+		entry = plugin[0]
+	}
 	script, _ := filepath.Abs(filepath.Join("e2e", "testdata", "dsh-bridge-host.mjs"))
 	os.Remove(filepath.Join(dshnative.BridgeDir(home), "bridge.json")) // the last one's
 	h := &dshHostIO{cmd: exec.Command(node, script, entry), lines: make(chan map[string]any, 64), done: make(chan struct{})}
