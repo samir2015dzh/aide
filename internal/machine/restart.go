@@ -160,7 +160,7 @@ func (s *Sessions) Restart(ctx context.Context, p *Principal, id string) (*sessi
 	// a workspace & provider reference so PID changes immediately without
 	// spending a turn or altering conversation history.
 	var newPID int32
-	proj, projErr := s.st.Project(projectID)
+	proj, projErr := s.sessionProject(projectID, worktree)
 	if projErr == nil && proj != nil && worktree != "" && providerRef != "" {
 		tmp := filepath.Join(s.dataDir, "sessions", id, "tmp")
 		_ = os.MkdirAll(tmp, 0o700)

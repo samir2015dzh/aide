@@ -256,6 +256,10 @@ type authGrant struct {
 	Visibility  string   `json:"visibility"`
 	MaxSessions uint32   `json:"max_sessions"`
 	ExpiresAt   *string  `json:"expires_at"`
+	// One of the owner's personal agents (identity.PersonalAgent): it may
+	// interrupt and archive any session of the account it can see, for the
+	// owner, not only those it started (工单 #284).
+	PersonalAgent bool `json:"personal_agent"`
 }
 
 // identityAndGrant are this client's identity and grant as the contract shows them.
@@ -263,7 +267,8 @@ func (a *app) identityAndGrant() (*authIdentity, *authGrant) {
 	g := a.g
 	return &authIdentity{Client: g.ClientLabel, ClientID: g.ClientId, OwnerID: a.st.OwnerID, Relay: a.st.RelayURL, ConnectAddress: a.address()},
 		&authGrant{Version: g.Version, Machines: nonNil(g.MachineIds), Projects: nonNil(g.ProjectIds),
-			Agents: nonNil(g.Agents), Visibility: visibilityName(g.TaskVisibility), MaxSessions: g.MaxConcurrentSessions, ExpiresAt: tsJSON(g.ExpiresAt)}
+			Agents: nonNil(g.Agents), Visibility: visibilityName(g.TaskVisibility), MaxSessions: g.MaxConcurrentSessions, ExpiresAt: tsJSON(g.ExpiresAt),
+			PersonalAgent: identity.PersonalAgent(g)}
 }
 
 func nonNil(s []string) []string {

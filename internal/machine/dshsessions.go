@@ -77,11 +77,16 @@ func (n *Machine) externalVisible(p *Principal, agent string) (func(cwd string) 
 	if p.Kind != PrincipalClient || g.GetTaskVisibility() != identityv1.TaskVisibility_TASK_VISIBILITY_ALL || !identity.Allows(g.Agents, agent) {
 		return nil, nil
 	}
+	// Never the DSH plugin's install sessions, in its folder, whether its
+	// project is registered now or was let go after its install (工单 #283).
+	var denyRoots []string
+	if proj, err := n.st.Project(aideBridgeProject); err == nil && proj != nil && proj.Path != "" {
+		denyRoots = withReal(proj.Path)
+	}
+	if home, err := dshnative.Home(shellenv.Environ()); err == nil {
+		denyRoots = append(denyRoots, withReal(dshnative.BridgeDir(home))...)
+	}
 	if slices.Contains(g.ProjectIds, "*") {
-		var denyRoots []string
-		if proj, err := n.st.Project(aideBridgeProject); err == nil && proj != nil && proj.Path != "" {
-			denyRoots = withReal(proj.Path)
-		}
 		if len(denyRoots) == 0 {
 			return func(string) bool { return true }, nil
 		}
@@ -100,7 +105,7 @@ func (n *Machine) externalVisible(p *Principal, agent string) (func(cwd string) 
 			roots = append(roots, withReal(pr.Path)...)
 		}
 	}
-	return func(cwd string) bool { return within(roots, cwd) }, nil
+	return func(cwd string) bool { return within(roots, cwd) && !within(denyRoots, cwd) }, nil
 }
 
 // DSHSessions lists the DSH sessions in the DSH home this machine's agents

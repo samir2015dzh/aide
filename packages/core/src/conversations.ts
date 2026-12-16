@@ -51,11 +51,17 @@ export function currentConversation(c: BotConversations, chosen: string | undefi
   return picked ?? c.open[0];
 }
 
+/**
+ * The project DSH's Aide plugin is installed in (工单 #59): Aide's own, in none of the owner's lists and let go once an
+ * install ended (工单 #283); its machine takes it back for a turn asked of an install's session after.
+ */
+export const DSH_BRIDGE_PROJECT = "aide-dsh-bridge";
+
 /** Why a conversation can't go on (rule 5): archived (it can, once unarchived), its project gone, its agent gone there. */
 export function stuckWhy(s: Session, projects: readonly Project[], m: Machine | undefined): StuckWhy | undefined {
   if (s.status === SessionStatus.ARCHIVED) return "archived";
   if (m?.status && !m.status.agents.some((a) => a.name === s.agent)) return "agentGone";
-  if (!projects.some((p) => p.machineId === s.machineId && p.projectId === s.projectId)) return "projectGone";
+  if (s.projectId !== DSH_BRIDGE_PROJECT && !projects.some((p) => p.machineId === s.machineId && p.projectId === s.projectId)) return "projectGone";
   return undefined;
 }
 

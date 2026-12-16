@@ -497,6 +497,9 @@ func eventView(e *sessionv1.SessionEvent) object {
 		return typed("status", field{"status", statusName(k.Status.Status)}, field{"reason", k.Status.Reason})
 	case *sessionv1.SessionEvent_TurnStarted:
 		return typed("turn_started", field{"asker", k.TurnStarted.Asker}, field{"woken", k.TurnStarted.Woken}, field{"woken_by", k.TurnStarted.WokenBy})
+	case *sessionv1.SessionEvent_AgentControl:
+		c := k.AgentControl
+		return typed("agent_control", field{"action", c.Action}, field{"by", c.By}, field{"by_name", c.ByName})
 	case *sessionv1.SessionEvent_BackgroundStopped:
 		return typed("background_stopped", field{"tasks", append([]string{}, k.BackgroundStopped.Tasks...)}, field{"reason", k.BackgroundStopped.Reason})
 	case *sessionv1.SessionEvent_MessageReceived:

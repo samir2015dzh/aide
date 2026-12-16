@@ -96,7 +96,8 @@ fun bridgeView(b: DSHBridge?): BridgeView = if (b != null && b.state != "DSH_BRI
     }
 } else when (b?.state) {
     null -> BridgeView.UNKNOWN
-    "DSH_BRIDGE_STATE_RUNNING" -> if (b.latestVersion.isNotEmpty() && b.version.isNotEmpty() && newer(b.latestVersion, b.version)) BridgeView.OUTDATED else BridgeView.INSTALLED
+    // The machine works it out (工单 #283, DSHBridge.outdated); an older machine's, compared here as it compares.
+    "DSH_BRIDGE_STATE_RUNNING" -> if (b.outdated || (b.latestVersion.isNotEmpty() && b.version.isNotEmpty() && newer(b.latestVersion, b.version))) BridgeView.OUTDATED else BridgeView.INSTALLED
     "DSH_BRIDGE_STATE_INCOMPATIBLE" -> BridgeView.OUTDATED
     "DSH_BRIDGE_STATE_NOT_RUNNING" -> BridgeView.NOT_RUNNING
     "DSH_BRIDGE_STATE_NOT_INSTALLED" -> if (b.packagePath.isNotEmpty()) BridgeView.PREPARED else BridgeView.UNPREPARED

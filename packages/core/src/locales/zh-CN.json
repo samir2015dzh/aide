@@ -114,7 +114,10 @@
     "quietTitle": "{{agent}} 两分钟没动静",
     "quietBody": "「{{title}}」派出去两分钟了，它还没有任何动静。",
     "silentBurnTitle": "{{agent}} 正在后台持续消耗额度",
-    "silentBurnBody": "「{{title}}」：{{what}}。{{evidence}}"
+    "silentBurnBody": "「{{title}}」：{{what}}。{{evidence}}",
+    "bridgeOutdatedTitle": "{{machine}} 上 DSH 的 Aide 插件过旧",
+    "bridgeOutdatedBody": "插件 {{version}}，最新 {{latest}}：旧版接管不了 DSH 的会话。点这里去安装新版。",
+    "bridgeOutdatedBodyBare": "旧版接管不了 DSH 的会话。点这里去安装新版。"
   },
   "resolution": {
     "answeredByYou": "你回答：{{answers}}",
@@ -281,7 +284,10 @@
     "countOf": "共 {{count}}",
     "reconnecting": "正在重连",
     "reconnectingLine": "与这台电脑上 Aide 后台的连接中断，正在重连；它之前的状态现在未必还对。",
-    "version": "版本 {{version}}"
+    "version": "版本 {{version}}",
+    "bridgeOutdated": "插件过旧",
+    "bridgeOutdatedLine": "DSH 的 Aide 插件过旧（{{version}}，最新 {{latest}}）：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",
+    "bridgeOutdatedLineBare": "DSH 的 Aide 插件过旧，Aide 用不了它：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。"
   },
   "attach": {
     "kind": {
@@ -355,6 +361,7 @@
     "sent": "已送达",
     "waiting": "等待中继",
     "dropped": "投递失败",
+    "handled": "已读并汇报",
     "kind": {
       "turn_done": "完成",
       "turn_unfinished": "未做完",

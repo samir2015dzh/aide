@@ -33,7 +33,12 @@
     "wakeApprove": "核对并批准",
     "wakeSetUp": "去设置",
     "wakeBroken": "{{agent}} 的门铃已停用",
-    "wakeFailing": "{{agent}} 的门铃叫不醒它（连续 {{n}} 次）"
+    "wakeFailing": "{{agent}} 的门铃叫不醒它（连续 {{n}} 次）",
+    "bridgeOutdated": "{{machine}} 上 DSH 的 Aide 插件过旧",
+    "bridgeOutdatedVersions": "插件 {{version}}，最新 {{latest}}",
+    "bridgeOutdatedDetail": "Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话",
+    "bridgeOutdatedSince": "{{when}}发现",
+    "bridgeOutdatedInstall": "去安装新版"
   },
   "map": {
     "title": "链路",

@@ -378,6 +378,17 @@ private fun DSHComposer(
     val s = entry.session
     val running = s.state == "DSH_SESSION_STATE_RUNNING"
     val problem = if (takeover) dshBridgeProblem(bridge) else null
+    // Running, but out of date (工单 #283): messages still go; not called fine, with the way to the new one.
+    val old = bridge?.takeIf { takeover && problem == null && it.outdated }
+    val outdated = if (old != null) {
+        if (old.version.isNotEmpty() && old.latestVersion.isNotEmpty()) t(
+            "The Aide plugin in DSH Desktop is out of date (${old.version}; latest ${old.latestVersion}): messages may not go, and sessions can’t be taken over. Install the new one first.",
+            "DSH Desktop 里的 Aide 插件过旧（${old.version}，最新 ${old.latestVersion}）：消息可能发不过去，也接管不了会话。先装新版。",
+        ) else t(
+            "The Aide plugin in DSH Desktop is out of date: messages may not go, and sessions can’t be taken over. Install the new one first.",
+            "DSH Desktop 里的 Aide 插件过旧：消息可能发不过去，也接管不了会话。先装新版。",
+        )
+    } else null
     var text by remember(s.sessionId) { mutableStateOf("") }
     var reqId by remember(s.sessionId) { mutableStateOf("") }
     var busy by remember(s.sessionId) { mutableStateOf(false) }
@@ -471,7 +482,8 @@ private fun DSHComposer(
         state = composerState,
         enabled = takeover && !busy,
         canSend = problem == null,
-        why = problem?.let { ComposerWhy(it, warn = true) },
+        why = problem?.let { ComposerWhy(it, warn = true) }
+            ?: outdated?.let { ComposerWhy(it, warn = true, action = t("Have DSH install it", "让 DSH 装好它") to { scope.launch { model.installDSHBridge(entry.machineId) }; Unit }) },
         chips = {
             // The switch, beside sending: off, the box above can't be written in.
             TakeoverChip(checked = takeover, onCheckedChange = setTakeover)

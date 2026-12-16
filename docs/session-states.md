@@ -166,10 +166,39 @@ back from the machine, so all of them agree:
   `powerMonitor.getSystemIdleState(60)` is `active`); and again once the owner
   comes back while it waits (looked at every 10 s). With question notices off
   the desktop tells nothing.
+- **Reported by the owner's personal agent** (工单 #285): a turn a personal
+  agent asked for (Muse through the MCP gateway, the CLI under a personal
+  agent's name) ends with a receipt to it (docs/agent-messages.md, "A turn's
+  receipt"). Once that agent acknowledges it as handled (`message_ack`,
+  `message ack`: it read the result and told the owner), the machine counts
+  that turn as seen (`seen.turns` = the receipt's turn) and shows the
+  receipt as `handled` (「已读并汇报」). The machine asks the post office
+  what became of each such receipt every 10 s for 10 minutes after the turn,
+  every minute until an hour, then every 5 minutes, for at most 72 hours
+  (and again after a restart). Only that: a receipt taken but not
+  acknowledged, or held for the owner (`held`), refused or expired; a coding
+  agent's or another client's acknowledgement; a receipt only to the
+  session's creator; a failed or stopped turn (it is in needs you, never
+  new); and a session the owner started (no receipt) all leave it new until
+  the owner opens it. A later turn is new again until its own receipt is
+  handled or it is opened.
+
+Devices keep the later of two states of a session (by last event, then by
+`updated_at`); what the owner has seen of the same turns is kept from
+either (`seen.turns` is never lowered by a state that compares earlier),
+for a change to what was seen is no event and leaves `updated_at` as it
+was. The machine shows `updated_at` (and `created_at`) in whole seconds,
+as its store keeps it, and on starting catches each session's last event
+up to its stored events, so that a session read back after a restart is
+never earlier than what a device held before it. Before 工单 #285 it was
+(finer `updated_at`, an event after the last stored row), the devices kept
+the state they held and dropped the opened one: a result stayed new
+however often it was opened, until the app restarted.
 
 **Lists** (desktop and Android) group by state: needs you (a question; a
 failed or crashed turn), new results (`done_unseen`: until opened on any
-device, never by itself; kept while its machine is lost), in progress, the
+device, or reported by the personal agent that asked for it, never by
+itself; kept while its machine is lost), in progress, the
 rest. Lists page as before: an unopened result older than the pages loaded
 shows once they reach it. A turn started on a session
 with an unopened result is in progress again.

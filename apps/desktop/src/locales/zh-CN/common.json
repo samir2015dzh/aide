@@ -326,7 +326,9 @@
       "notInstalled": "DSH Desktop 里还没有 Aide 插件，发不了消息。",
       "notRunning": "DSH Desktop 里的 Aide 插件没有响应，发不了消息。",
       "incompatible": "DSH Desktop 里的 Aide 插件用不了。",
-      "unknown": "还不知道 DSH Desktop 里的 Aide 插件是否在运行。"
+      "unknown": "还不知道 DSH Desktop 里的 Aide 插件是否在运行。",
+      "outdated": "DSH Desktop 里的 Aide 插件过旧（{{version}}，最新 {{latest}}）：消息可能发不过去，也接管不了会话。先装新版。",
+      "outdatedBare": "DSH Desktop 里的 Aide 插件过旧：消息可能发不过去，也接管不了会话。先装新版。"
     },
     "viaAide": "经 Aide 发送",
     "viaAideBy": "{{name}} 经 Aide 发送",
@@ -354,7 +356,8 @@
         "DSH_BRIDGE_INSTALL_STATE_RUNNING": "DSH 正在安装，装完会告诉 Aide。",
         "DSH_BRIDGE_INSTALL_STATE_FAILED": "DSH 没装成功：",
         "DSH_BRIDGE_INSTALL_STATE_RESTART": "已装好，重启 DSH Desktop 后生效。"
-      }
+      },
+      "where": "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。"
     },
     "takeoverToSend": "开启接管后可向此会话发送消息",
     "toolArgs": "参数",

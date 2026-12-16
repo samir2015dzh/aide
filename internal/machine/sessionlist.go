@@ -47,7 +47,9 @@ func Past(s *sessionv1.Session, c *sessionv1.SessionCursor) bool {
 }
 
 // listPage is List with a limit: live sessions come from memory, archived
-// ones from the store (their stored updated_at is in whole seconds).
+// ones from the store; both show updated_at in whole seconds, as the store
+// keeps it (shownAt). A cursor finer than a second is an older
+// machine's.
 func (s *Sessions) listPage(p *Principal, req *sessionv1.ListSessionsRequest) ([]*sessionv1.Session, *sessionv1.SessionCursor, error) {
 	keep := func(r *sessionRow) bool {
 		return s.canRead(p, r) && (req.Status == 0 || r.Status == req.Status) && (req.Since == nil || !r.UpdatedAt.Before(req.Since.AsTime()))

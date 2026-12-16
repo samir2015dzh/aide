@@ -15,9 +15,9 @@ val noticeKinds = listOf("session_started", "question", "failure")
 fun parseNotice(json: String): Notice = ConnectClient.json.decodeFromString(Notice.serializer(), json)
 
 /** What a notice opens: a session, or a room (G2-b/c). */
-/** wake: a doorbell an agent asked for, by its request id (工单 #228): its approval. */
-data class NoticeTarget(val session: String = "", val room: String = "", val wake: String = "") {
-    val isEmpty get() = session.isEmpty() && room.isEmpty() && wake.isEmpty()
+/** wake: a doorbell an agent asked for, by its request id (工单 #228): its approval. bot: a bot's page, by its roster key (工单 #283). */
+data class NoticeTarget(val session: String = "", val room: String = "", val wake: String = "", val bot: String = "") {
+    val isEmpty get() = session.isEmpty() && room.isEmpty() && wake.isEmpty() && bot.isEmpty()
 }
 
 /**
@@ -68,6 +68,11 @@ fun show(n: Notice): Shown = when (n.kind) {
         t("${agentTitle(n.agent)} has been quiet for two minutes", "${agentTitle(n.agent)} 两分钟没动静"),
         t("“${n.title}” was handed out two minutes ago and nothing has come from it yet.", "「${n.title}」派出去两分钟了，它还没有任何动静。"),
         "quiet:${n.sessionId}", NoticeTarget(session = n.sessionId), urgent = false,
+    )
+    // DSH's Aide plugin out of date (工单 #283): once for the moment its machine found it so; a tap opens DSH's page, where it is installed.
+    "bridge_outdated" -> Shown(
+        t("DSH’s Aide plugin on ${n.machine} is out of date", "${n.machine} 上 DSH 的 Aide 插件过旧"),
+        n.line, "bridge:${n.botKey}", NoticeTarget(bot = n.botKey), urgent = false,
     )
     "room" -> Shown(n.title, n.roomLine.ifEmpty { t("Something new in the room", "房间里有新消息") }, "room:${n.roomId}", NoticeTarget(room = n.roomId), urgent = false)
     else -> Shown("Aide", t("Something needs you. Open Aide to see it.", "有事需要你处理，打开 Aide 查看。"), n.kind, NoticeTarget(), urgent = false)

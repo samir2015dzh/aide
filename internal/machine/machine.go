@@ -184,6 +184,10 @@ type Machine struct {
 	// newsOut is the session news not handed to the post office yet
 	// (newsoutbox.go, 工单 #273).
 	newsOut newsOutbox
+	// acks are the receipts the machine asks the post office after, until
+	// the personal agent that asked for the turn acknowledges one handled
+	// (receiptack.go, 工单 #285).
+	acks receiptAcks
 	// receiptPR reads the pull request of a session's branch for its
 	// turn's receipt (news.go); nil: none is read.
 	receiptPR func(ctx context.Context, session string) (*sessionv1.SessionPullRequest, error)
@@ -209,6 +213,11 @@ type Machine struct {
 	// heldMu: one change to the messages held for the owner at a time (held.go).
 	heldMu sync.Mutex
 	dshOut map[string][]time.Time
+	// dshOutdatedMu: one look at the DSH plugin's out-of-date state at a
+	// time (dshoutdated.go); dshProjectMu: the plugin's install project is
+	// registered for an install, or let go once it ends, one at a time
+	// (dshinstall.go).
+	dshOutdatedMu, dshProjectMu sync.Mutex
 	// tools is the sessions' own tools socket (sessiontools.go).
 	tools sessionTools
 	// wsReqs are the managed workspaces' requests (workspacereq.go).
@@ -352,6 +361,7 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.agyFolders = n.agyFoldersForAccount
 	n.sessions.burnAck = n.acknowledgeBurnForSession
 	n.sessions.requester = func(id string) string { return n.knownClients()[id].Label }
+	n.sessions.ownerID = n.OwnerID
 	if c, ok := cfg.Providers["claude"].(*claude.Provider); ok && c.Log == nil {
 		c.Log = n.log
 	}
@@ -897,6 +907,7 @@ func (n *Machine) Run(ctx context.Context) error {
 		return err
 	}
 	n.sessions.RecoverContinues(ctx)
+	n.awaitUnseenReceipts()
 	go n.sessions.Janitor(ctx)
 	go n.sessions.CountWork(ctx)
 	go n.serveSessionTools(ctx)
@@ -905,6 +916,7 @@ func (n *Machine) Run(ctx context.Context) error {
 	go n.serveDSH(ctx)
 	go n.serveHeld(ctx)
 	go n.roomWatch(ctx)
+	go n.receiptAckWatch(ctx)
 	go n.archiveWatch(ctx)
 	go n.automationLoop(ctx)
 	go n.quotaWarmLoop(ctx)

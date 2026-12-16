@@ -151,6 +151,8 @@ export type Store = Data &
     loadOlderSessions: () => void;
     set: (patch: Partial<UI>) => void;
     select: (id: string, session?: Session) => void;
+    /** Takes in a session as a change to it returned it, before the watch tells of it. */
+    noteSession: (session: Session) => void;
     refresh: () => Promise<void>;
     /** Runs a change against aided, then refreshes; failures become a toast. Resolves to whether it worked. */
     run: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -345,12 +347,13 @@ export function AideProvider({ children }: { children: ReactNode }) {
       width,
       set,
       select,
+      noteSession: world.noteSession,
       refresh,
       run,
       show,
       fail,
     }),
-    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.workVersion, ui, width, set, select, refresh, run, show, fail],
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

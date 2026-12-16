@@ -64,6 +64,7 @@ class UnfinishedTest {
         assertEquals("已送达", receiptStateTitle(ReceiptRecipient.SENT))
         assertEquals("等待中继", receiptStateTitle(ReceiptRecipient.WAITING))
         assertEquals("投递失败", receiptStateTitle(ReceiptRecipient.DROPPED))
+        assertEquals("已读并汇报", receiptStateTitle(ReceiptRecipient.HANDLED))
         assertEquals("被打断", receiptKindTitle("interrupted"))
         assertEquals("第 1 轮结束时的回执 · 未做完", receiptTurnLine(1, "turn_unfinished"))
     }
@@ -81,6 +82,8 @@ class UnfinishedTest {
         assertEquals(ReceiptRecipient.SENT, receiptWorst(r(ReceiptRecipient.SENT)))
         assertEquals(ReceiptRecipient.WAITING, receiptWorst(r(ReceiptRecipient.SENT, ReceiptRecipient.WAITING)))
         assertEquals(ReceiptRecipient.DROPPED, receiptWorst(r(ReceiptRecipient.WAITING, ReceiptRecipient.DROPPED, ReceiptRecipient.SENT)))
+        assertEquals(ReceiptRecipient.HANDLED, receiptWorst(r(ReceiptRecipient.HANDLED)))
+        assertEquals(ReceiptRecipient.SENT, receiptWorst(r(ReceiptRecipient.HANDLED, ReceiptRecipient.SENT)))
     }
 
     @Test fun whatARealCoreSaid() {

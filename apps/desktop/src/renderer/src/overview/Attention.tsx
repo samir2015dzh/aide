@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
-  agoText, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
+  agoText, bridgeReminders, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
 } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
@@ -40,15 +40,18 @@ export function needsYou(st: Store, now: Date) {
   // through, never left to break in silence.
   const wakeRequests = st.status?.machineOnly ? [] : st.doorbells.requests;
   const unwellBells = st.status?.machineOnly ? [] : st.doorbells.wakes.filter(unwell);
+  // DSH's Aide plugin out of date on a machine (工单 #283): the owner's reminder, until the new one is installed.
+  const bridges = bridgeReminders(st.machines);
   return {
     burns,
     sick,
+    bridges,
     waiting: team.waiting,
     failed: team.failed,
     expiring,
     wakeRequests,
     unwellBells,
-    count: burns.length + sick.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
+    count: burns.length + sick.length + bridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
   };
 }
 
@@ -62,7 +65,7 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { sick, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const { sick, bridges, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
     const c = st.clients.find((x) => x.clientId === clientId);
@@ -125,6 +128,24 @@ export function Attention({ now }: { now: Date }) {
             ) : (
               <button className="btn" onClick={() => window.aide?.openSettings(`machines/${m.machineId}`)}>{i18n.t("common:health.view")}</button>
             )}
+          </Row>
+        ))}
+        {bridges.map((r) => (
+          <Row
+            key={r.key}
+            icon="warn"
+            tint="y"
+            title={t("attention.bridgeOutdated", { machine: r.machine.machineName })}
+            detail={[
+              r.version && r.latest ? t("attention.bridgeOutdatedVersions", { version: r.version, latest: r.latest }) : "",
+              t("attention.bridgeOutdatedDetail"),
+              r.since ? t("attention.bridgeOutdatedSince", { when: agoText(r.since, now) }) : "",
+            ].filter(Boolean).join(" · ")}
+            wrap
+          >
+            <button className="btn soft-accent" data-testid="bridge-outdated-install" onClick={() => st.set({ selection: { kind: "bot", key: `m:${r.machine.machineId}/deepseek` } })}>
+              {t("attention.bridgeOutdatedInstall")}
+            </button>
           </Row>
         ))}
         {wakeRequests.map((r) => (

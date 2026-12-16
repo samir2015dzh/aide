@@ -28,6 +28,8 @@ export type Fixture = {
   claudeDir?: string;
   /** The prpanel spec: the fake gh's folder (its log of what it was asked). */
   ghDir?: string;
+  /** The unseen285 spec: a file named restart put here restarts aided under the open app; restarted appears once it answers. */
+  restartDir?: string;
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

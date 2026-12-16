@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -99,14 +100,18 @@ func dshDesktopStoppedSession(t *testing.T, home string) {
 
 // startDSHHost runs the bridge plugin for home in a stand-in DSH Host
 // writing prompts into log, until the test ends, and returns its pid once
-// the bridge listens.
-func startDSHHost(t *testing.T, home, log string) int {
+// the bridge listens. With plugin, that one (oldDSHBridge) instead of
+// apps/dsh-bridge's.
+func startDSHHost(t *testing.T, home, log string, plugin ...string) int {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not installed")
 	}
 	entry, _ := filepath.Abs(filepath.Join("apps", "dsh-bridge", "src", "index.ts"))
+	if len(plugin) > 0 {
+		entry = plugin[0]
+	}
 	script, _ := filepath.Abs(filepath.Join("e2e", "testdata", "dsh-bridge-host.mjs"))
 	cmd := exec.Command(node, script, entry)
 	cmd.Env = append(os.Environ(), "DSH_HOME="+home, "FAKE_DSH_LOG="+log)
@@ -123,4 +128,34 @@ func startDSHHost(t *testing.T, home, log string) int {
 	}
 	t.Fatal("the bridge plugin did not start")
 	return 0
+}
+
+// oldDSHBridge is the bridge plugin's source as it would be at version
+// (older than the one Aide ships, 工单 #283): apps/dsh-bridge/src copied
+// with its VERSION changed. It returns the copy's entry.
+func oldDSHBridge(t *testing.T, version string) string {
+	t.Helper()
+	src, _ := filepath.Abs(filepath.Join("apps", "dsh-bridge", "src"))
+	dir := t.TempDir()
+	files, _ := filepath.Glob(filepath.Join(src, "*.ts"))
+	for _, f := range files {
+		if strings.HasSuffix(f, ".test.ts") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Base(f) == "index.ts" {
+			re := regexp.MustCompile(`export const VERSION = "[^"]*";`)
+			if !re.Match(b) {
+				t.Fatal("the plugin's VERSION not found")
+			}
+			b = re.ReplaceAll(b, []byte(`export const VERSION = "`+version+`";`))
+		}
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(f)), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(dir, "index.ts")
 }

@@ -54,6 +54,8 @@ describe("a bot's conversations (工单 #67)", () => {
     expect(stuckWhy(s("a"), projects, m)).toBeUndefined();
     expect(stuckWhy(s("a", { status: SessionStatus.ARCHIVED }), projects, m)).toBe("archived");
     expect(stuckWhy(s("a", { projectId: "gone" }), projects, m)).toBe("projectGone");
+    // DSH's plugin's install, its project let go once it ended (工单 #283): it goes on, its machine takes the project back.
+    expect(stuckWhy(s("a", { projectId: "aide-dsh-bridge" }), projects, m)).toBeUndefined();
     expect(stuckWhy(s("a", { agent: "codex" }), projects, m)).toBe("agentGone");
   });
 

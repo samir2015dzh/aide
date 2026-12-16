@@ -47,7 +47,11 @@ type desktopFixture struct {
 	ClaudeDir string `json:"claudeDir,omitempty"`
 	// The prpanel spec: the fake gh's folder, its log of what it was asked there (fakeGhEnv).
 	GhDir string `json:"ghDir,omitempty"`
-	owner *ownerMac
+	// The unseen285 spec: a folder where a file named restart has the owner
+	// daemon (this Mac's machine with it) stop and start again while the app
+	// stays open; restarted appears once it answers again (restartOnAsk).
+	RestartDir string `json:"restartDir,omitempty"`
+	owner      *ownerMac
 }
 
 // freshOwner is an owner daemon not set up yet: its socket, a relay of its
@@ -191,7 +195,7 @@ esac
 			if name == "states" { // a short stall limit, so a quiet turn reads stalled within the spec
 				more = append(more, "AIDE_STALL_AFTER=5")
 			}
-			if name == "dsh" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through
+			if name == "dsh" || name == "dsh283" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through; dsh283: the plugin out of date
 				dshHome = dshDesktopHome(t)
 				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
 			}
@@ -260,6 +264,10 @@ esac
 				dshDesktopStoppedSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log), dshHome, log
 			}
+			if name == "dsh283" { // the Aide plugin in DSH Desktop older than the one Aide ships (工单 #283)
+				log := dshDesktopSession(t, dshHome)
+				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
+			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
 				f.OtherMac = otherMacSession(t, f)
 			}
@@ -289,6 +297,12 @@ esac
 			if name == "prpanel" {
 				prSessions(t, f, ghDir)
 				f.GhDir = ghDir
+			}
+			if name == "agentcontrol284" {
+				agentControlSessions(t, f)
+			}
+			if name == "unseen285" { // aided restarting under the open app (工单 #285)
+				f.RestartDir = restartOnAsk(t, f.owner)
 			}
 			file := filepath.Join(t.TempDir(), "fixture.json")
 			b, _ := json.Marshal(f)
@@ -467,6 +481,33 @@ func diffNotesWorld(t *testing.T) desktopFixture {
 	return f
 }
 
+// restartOnAsk is a folder: a file named restart put there has the owner
+// daemon (with this Mac's machine) stop and start again, as an update or a
+// restart of the service does; restarted appears there once it answers.
+func restartOnAsk(t *testing.T, w *ownerMac) string {
+	dir := t.TempDir()
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	go func() {
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+			if os.Remove(filepath.Join(dir, "restart")) != nil {
+				continue
+			}
+			os.Remove(filepath.Join(dir, "restarted"))
+			w.owner.stop()
+			w.startOwner()
+			w.app = newTestApp(t, w.sock) // once it answers
+			os.WriteFile(filepath.Join(dir, "restarted"), nil, 0o644)
+		}
+	}()
+	return dir
+}
+
 // otherMacSession joins a second Mac, work-mac, as a machine only, runs two
 // sessions there (在另一台 Mac 上 and 也在另一台 Mac 上, added to f's
 // sessions), and returns its daemon's process group.
@@ -553,6 +594,44 @@ func repoSession(t *testing.T, f desktopFixture) {
 	}
 	f.Sessions["来自 GitHub"] = s.SessionID
 	ownerOpened(t, w, s.SessionID)
+}
+
+// agentControlSessions (工单 #284): two sessions the owner started in the
+// app, one Muse (a personal agent of the owner's that sees every session)
+// stopped in its turn, the other it archived, both for the owner.
+func agentControlSessions(t *testing.T, f desktopFixture) {
+	w := f.owner
+	ctx := context.Background()
+	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	museEnv := []string{"AIDE_HOME=" + t.TempDir(), "AIDE_LINK=off"}
+	w.loginAgent(museEnv, "Muse", &localv1.GrantSpec{Agents: []string{"gemini"}, TaskVisibility: identityv1.TaskVisibility_TASK_VISIBILITY_ALL})
+	muse := func(args ...string) {
+		t.Helper()
+		if r := run(t, museEnv, time.Minute, filepath.Join(w.bin, "aide"), args...); r.code != 0 {
+			t.Fatalf("Muse: aide %v: %+v", args, r)
+		}
+	}
+	for _, c := range []struct{ title, prompt, verb string }{{"代停示例", "sleep 120s", "interrupt"}, {"代归档示例", "say 好了", "archive"}} {
+		started, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: st.LocalMachineId,
+			Session: &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "gemini", Title: c.title, Prompt: c.prompt}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := started.Session.SessionId
+		want := "running"
+		if c.verb == "archive" {
+			want = "idle"
+		}
+		eventually(t, time.Minute, c.title+" "+want, func() bool {
+			r := run(t, museEnv, 30*time.Second, filepath.Join(w.bin, "aide"), "session", "get", id, "-o", "json")
+			return firstSession(r.stdout).Status == want
+		})
+		muse("session", c.verb, id)
+		f.Sessions[c.title] = id
+	}
 }
 
 // desktopSessions starts a session in every state the app shows and

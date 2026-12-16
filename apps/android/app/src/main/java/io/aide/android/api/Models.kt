@@ -614,6 +614,8 @@ data class ReceiptRecipient(
         const val SENT = "STATE_SENT"
         const val WAITING = "STATE_WAITING"
         const val DROPPED = "STATE_DROPPED"
+        /** The agent that asked for the turn acknowledged it handled: read and reported (工单 #285). */
+        const val HANDLED = "STATE_HANDLED"
     }
 }
 
@@ -768,6 +770,9 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
 /** Work left in the background stopped with its agent's process, and won't wake the session (工单 #276): "idle", "released" or "exited". */
 @Serializable data class BackgroundStopped(val tasks: List<String> = emptyList(), val reason: String = "")
 
+/** One of the owner's agents stopped ("interrupt") or archived ("archive") the session for the owner (工单 #284): its client id and its name then. */
+@Serializable data class AgentControl(val action: String = "", val by: String = "", val byName: String = "")
+
 @Serializable
 data class SessionEvent(
     @Serializable(with = Int64::class) val seq: Long = 0,
@@ -791,6 +796,7 @@ data class SessionEvent(
     val sessionRescued: SessionRescued? = null,
     val cacheWarmup: CacheWarmupEvent? = null,
     val backgroundStopped: BackgroundStopped? = null,
+    val agentControl: AgentControl? = null,
 )
 
 // Requests and the answers the app reads.
@@ -889,6 +895,10 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val latestVersion: String = "",
     /** The last install handed to DSH (工单 #59). */
     val install: DSHBridgeInstall? = null,
+    /** Out of date, as the machine works it out (工单 #283): older than latestVersion, or incompatible. */
+    val outdated: Boolean = false,
+    /** While out of date: when the machine found it so (its one reminder for the owner); null: not out of date. */
+    val outdatedSince: String? = null,
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */
@@ -996,6 +1006,10 @@ data class Notice(
     val diffStat: DiffStat? = null,
     val roomId: String = "",
     val roomLine: String = "",
+    /** A bot's page a tap opens, by its roster key (工单 #283: DSH's, its plugin out of date); the phone's own notices only. */
+    val botKey: String = "",
+    /** What it says, where the phone worked it out itself (工单 #283). */
+    val line: String = "",
 )
 
 /** aide.session.v1.Attachment: a file sent with a message (工单 #91); data is its bytes, base64 as JSON carries bytes. */

@@ -94,6 +94,10 @@ type receiptTo struct {
 	At             time.Time                        `json:"at,omitzero"`
 	MessageID      string                           `json:"message_id"`
 	RedirectedFrom string                           `json:"redirected_from,omitempty"`
+	// Asker: written to as the agent that asked for the turn (not only as
+	// the session's creator); its acknowledgement counts as the owner told
+	// (receiptack.go, 工单 #285).
+	Asker bool `json:"asker,omitempty"`
 }
 
 func (r *receiptMeta) proto() *sessionv1.ReceiptDelivery {
@@ -200,6 +204,8 @@ type newsRecipient struct {
 	// redirectedFrom: the client it was for, which this one took the
 	// place of (the agent connected again).
 	redirectedFrom string
+	// asker: the agent that asked for the turn.
+	asker bool
 }
 
 // newsRecipients are whom news of s goes to: the turn's asker and the
@@ -211,11 +217,11 @@ func newsRecipients(s noticeSession, next map[string]string) []newsRecipient {
 		to = append(to, &inboxv1.Address{Inbox: s.createdBy, Session: s.creatorConv})
 	}
 	var out []newsRecipient
-	for _, a := range to {
+	for i, a := range to {
 		if !strings.HasPrefix(a.Inbox, "c_") {
 			continue
 		}
-		r := newsRecipient{addr: a}
+		r := newsRecipient{addr: a, asker: i == 0}
 		if nx := next[a.Inbox]; nx != "" && nx != a.Inbox {
 			r.redirectedFrom, a.Inbox = a.Inbox, nx
 		}

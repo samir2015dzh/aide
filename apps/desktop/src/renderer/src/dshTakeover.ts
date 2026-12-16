@@ -26,13 +26,14 @@ export function retryKeepsId(e: unknown): boolean {
   return e instanceof ConnectError && e.code === Code.DeadlineExceeded;
 }
 
-export type BridgeView = { ok: boolean; key: "running" | "notInstalled" | "notRunning" | "incompatible" | "unknown"; detail: string };
+/** outdated: it runs, but out of date (工单 #283, the machine's DSHBridge.outdated): said, with the way to the new one. */
+export type BridgeView = { ok: boolean; key: "running" | "notInstalled" | "notRunning" | "incompatible" | "unknown"; detail: string; outdated?: boolean };
 
 /** What the page says of the bridge plugin; ok: messages can go. */
-export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> | undefined): BridgeView {
+export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> & Partial<Pick<DSHBridge, "outdated">> | undefined): BridgeView {
   switch (b?.state as number | undefined) {
     case RUNNING:
-      return { ok: true, key: "running", detail: b!.version };
+      return { ok: true, key: "running", detail: b!.version, outdated: !!b!.outdated };
     case NOT_INSTALLED:
       return { ok: false, key: "notInstalled", detail: b!.detail };
     case NOT_RUNNING:

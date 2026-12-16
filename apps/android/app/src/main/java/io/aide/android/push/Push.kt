@@ -32,6 +32,7 @@ object Push {
             putExtra(EXTRA_SESSION, s.target.session)
             putExtra(EXTRA_ROOM, s.target.room)
             putExtra(EXTRA_WAKE, s.target.wake)
+            putExtra(EXTRA_BOT, s.target.bot)
         }
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_aide)
@@ -62,6 +63,7 @@ object Push {
     const val EXTRA_SESSION = "io.aide.session"
     const val EXTRA_ROOM = "io.aide.room"
     const val EXTRA_WAKE = "io.aide.wake"
+    const val EXTRA_BOT = "io.aide.bot"
 
     /** What a local notification's tap opens. */
     fun target(intent: Intent?): NoticeTarget? {
@@ -70,6 +72,7 @@ object Push {
             session = intent.getStringExtra(EXTRA_SESSION).orEmpty(),
             room = intent.getStringExtra(EXTRA_ROOM).orEmpty(),
             wake = intent.getStringExtra(EXTRA_WAKE).orEmpty(),
+            bot = intent.getStringExtra(EXTRA_BOT).orEmpty(),
         )
         return t.takeUnless { it.isEmpty }
     }

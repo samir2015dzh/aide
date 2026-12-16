@@ -2231,6 +2231,8 @@ export class DSHBridge {
   packagePath: string = "";
   latestVersion: string = "";
   install: DSHBridgeInstall | null = null;
+  outdated: boolean = false;
+  outdatedSince: Timestamp | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2241,6 +2243,9 @@ export class DSHBridge {
     if (!(this.latestVersion === "")) w.bytes(5, utf8(this.latestVersion), true);
     const f6 = this.install;
     if (f6 !== null) w.message(6, f6.encode());
+    if (!(!this.outdated)) w.tagged(7, WIRE_VARINT).varint(this.outdated ? 1 : 0);
+    const f8 = this.outdatedSince;
+    if (f8 !== null) w.message(8, f8.encode());
     return w.finish();
   }
 
@@ -2277,6 +2282,16 @@ export class DSHBridge {
         case 6:
           if (r.wire === WIRE_BYTES) {
             m.install = DSHBridgeInstall.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.outdated = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.outdatedSince = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

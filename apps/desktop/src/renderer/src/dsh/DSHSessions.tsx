@@ -334,6 +334,8 @@ export function Install({ machineId, onPrepared, packagePath, install, said = tr
         )}
         {!at && <span className="muted">{t("dsh.install.handOverNote")}</span>}
       </div>
+      {/* Where this install works (工单 #283): Aide's own project, named, and what becomes of it. */}
+      <p className="dsh-install-where muted">{t("dsh.install.where")}</p>
       {error && <span className="err" role="alert">{error}</span>}
       <details className="dsh-manual">
         <summary>{t("dsh.install.manual")}</summary>
@@ -479,7 +481,14 @@ function DSHComposer({
           </div>
         </div>
       )}
-      {takeover && (b.key === "notInstalled" || b.key === "incompatible") && (
+      {/* Running, but out of date (工单 #283): not called fine; the way to the new one beside it. */}
+      {takeover && b.ok && b.outdated && (
+        <div className="dsh-bridge warn" role="status">
+          <Icon name="alert" className="sm" />
+          <div>{bridge?.version && bridge.latestVersion ? t("dsh.bridge.outdated", { version: bridge.version, latest: bridge.latestVersion }) : t("dsh.bridge.outdatedBare")}</div>
+        </div>
+      )}
+      {takeover && (b.key === "notInstalled" || b.key === "incompatible" || (b.ok && b.outdated)) && (
         <Install machineId={entry.machineId} packagePath={bridge?.packagePath} install={bridge?.install} said={false} onPrepared={failed} />
       )}
       {asking && off && (

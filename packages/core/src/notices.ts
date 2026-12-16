@@ -3,6 +3,7 @@ import type { Machine } from "@aide/proto/local";
 import type { Room, SilentBurnAlert } from "@aide/proto/machine";
 import { FailureSchema, SessionStatus, type Session } from "@aide/proto/session";
 import { codingAgentTitle } from "./agents";
+import { bridgeReminders } from "./connections";
 import { t } from "./i18n";
 import { dateOf, displayTitle, isFailed, pendingQuestion } from "./sessions";
 import { agoText, failureAdvice, failureTitle, tokensText } from "./text";
@@ -326,6 +327,28 @@ export function silentBurnNotices(machines: readonly Machine[], told: ReadonlySe
       sessionId: alert.sessionId,
       title: t("notice.silentBurnTitle", { agent: codingAgentTitle(alert.agent || "antigravity") }),
       body: t("notice.silentBurnBody", { title: alert.title || alert.sessionId, what: said.what, evidence: said.evidence }),
+    });
+  }
+  return out;
+}
+
+/**
+ * DSH's Aide plugin out of date on a machine (工单 #283): the owner's one reminder of it, told once for the moment the
+ * machine found it so (bridgeReminders' key). after: a moment before it is from before this look began (the app
+ * started, aided started again): the owner sees it in Needs You, not told again. One the machine found no moment for
+ * (an older machine) is not told.
+ */
+export type BridgeOutdatedNotice = { key: string; machineId: string; title: string; body: string };
+
+export function bridgeOutdatedNotices(machines: readonly Machine[], told: ReadonlySet<string>, after?: Date): BridgeOutdatedNotice[] {
+  const out: BridgeOutdatedNotice[] = [];
+  for (const r of bridgeReminders(machines)) {
+    if (!r.since || told.has(r.key) || (after && r.since.getTime() < after.getTime())) continue;
+    out.push({
+      key: r.key,
+      machineId: r.machine.machineId,
+      title: t("notice.bridgeOutdatedTitle", { machine: r.machine.machineName }),
+      body: r.version && r.latest ? t("notice.bridgeOutdatedBody", { version: r.version, latest: r.latest }) : t("notice.bridgeOutdatedBodyBare"),
     });
   }
   return out;

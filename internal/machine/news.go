@@ -243,12 +243,13 @@ func (n *Machine) sessionNews(s noticeSession, e *sessionv1.SessionEvent, oc *se
 				note = &receiptMeta{Turn: m.SessionNews.Turn, Kind: m.SessionNews.Kind}
 			}
 			note.To = append(note.To, receiptTo{Inbox: r.addr.Inbox, Name: r.addr.Session, State: sessionv1.ReceiptRecipient_STATE_WAITING,
-				At: time.Now(), MessageID: m.MessageId, RedirectedFrom: r.redirectedFrom})
+				At: time.Now(), MessageID: m.MessageId, RedirectedFrom: r.redirectedFrom, Asker: r.asker})
 		}
 		out = append(out, m)
 	}
 	if receipt {
 		n.sessions.noteReceipt(s.id, note)
+		n.awaitReceiptAck(s.id, note)
 	}
 	for _, m := range out {
 		n.sendNews(m, s.id)

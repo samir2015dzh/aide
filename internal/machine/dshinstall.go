@@ -21,8 +21,24 @@ import (
 // place) whose task is dshnative.InstallPrompt. DSH reports with
 // `aided dsh-bridge report`; serveDSH checks the agents again when the report
 // comes, and when the plugin starts answering.
+//
+// The project is Aide's, not the owner's (工单 #283): the install card says
+// it is used and what for, no list of the owner's projects shows it, and it
+// is registered only while an install works in it. Once none of its sessions
+// is at work (the install reported, or ended without a report) it is let go
+// (releaseBridgeProject): only the project's record goes, never the folder,
+// which keeps the package, the backups, bridge.json and the install's record
+// and report. Its sessions stay as they were, and a later message to one
+// registers it again for that turn (Sessions.sessionProject); the next install
+// registers it again too.
 
 const aideBridgeProject = "aide-dsh-bridge"
+
+// bridgeProject is aideBridgeProject in dir, the plugin's folder.
+func bridgeProject(dir string) Project {
+	return Project{ID: aideBridgeProject, Path: dir, Workspace: identityv1.Workspace_WORKSPACE_IN_PLACE,
+		Agents: []string{"deepseek"}, Description: "Where DSH installs the Aide bridge plugin (Connect › DSH › Install)"}
+}
 
 func (s *adminService) InstallDSHBridge(ctx context.Context, _ *machinev1.InstallDSHBridgeRequest) (*machinev1.InstallDSHBridgeResponse, error) {
 	if err := ownerOnly(ctx); err != nil {
@@ -48,21 +64,25 @@ func (n *Machine) InstallDSHBridge(ctx context.Context) (*machinev1.InstallDSHBr
 	if err != nil {
 		return nil, cerr(connect.CodeFailedPrecondition, "%s", err.Error())
 	}
-	proj := Project{ID: aideBridgeProject, Path: dshnative.BridgeDir(home), Workspace: identityv1.Workspace_WORKSPACE_IN_PLACE,
-		Agents: []string{"deepseek"}, Description: "Where DSH installs the Aide bridge plugin (Connect › DSH › Install)"}
-	if err := n.sessions.st.PutProject(proj); err != nil {
-		return nil, err
-	}
-	n.sessions.changes().project(proj.ID)
 	aided, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
+	// Registered and its session started together: never let go in between.
+	n.dshProjectMu.Lock()
+	proj := bridgeProject(dshnative.BridgeDir(home))
+	if err := n.sessions.st.PutProject(proj); err != nil {
+		n.dshProjectMu.Unlock()
+		return nil, err
+	}
+	n.sessions.changes().project(proj.ID)
 	sess, err := n.sessions.Start(ctx, owner, &sessionv1.StartSessionRequest{
 		Agent: "deepseek", ProjectId: aideBridgeProject, Title: "安装 DSH 的 Aide 插件 " + p.Version,
 		Prompt: dshnative.InstallPrompt(home, p.Package, p.Version, aided),
 	})
+	n.dshProjectMu.Unlock()
 	if err != nil {
+		n.releaseBridgeProject()
 		return nil, err
 	}
 	if err := dshnative.StartInstall(home, dshnative.InstallRecord{SessionID: sess.SessionId, Package: p.Package, StartedAt: time.Now().UTC()}); err != nil {
@@ -85,10 +105,61 @@ func installing(s *sessionv1.Session) bool {
 
 // dshBridgeState is the bridge as the owner is shown it: dshBridge, with how
 // the last install handed to DSH went.
+// Whether it is out of date is noted (工单 #283), and the install's project
+// let go once no install works in it.
 func (n *Machine) dshBridgeState(ctx context.Context, home string) *machinev1.DSHBridge {
 	b := dshBridge(ctx, home)
 	b.Install = n.dshBridgeInstall(home, b.State == machinev1.DSHBridgeState_DSH_BRIDGE_STATE_RUNNING)
+	n.noteDSHBridgeOutdated(b, time.Now())
+	n.releaseBridgeProject()
 	return b
+}
+
+// releaseBridgeProject lets the install's project go when it is registered
+// and none of its sessions is at work (queued, starting, running, or asking
+// the owner): the install ended, reported or not. Only its record goes;
+// its folder and its sessions stay (工单 #283).
+func (n *Machine) releaseBridgeProject() {
+	n.dshProjectMu.Lock()
+	defer n.dshProjectMu.Unlock()
+	if p, err := n.st.Project(aideBridgeProject); err != nil || p == nil {
+		return
+	}
+	if n.sessions.ActiveByProject()[aideBridgeProject] > 0 {
+		return
+	}
+	if err := n.st.DeleteProject(aideBridgeProject); err != nil {
+		n.log.Warn("the DSH plugin's install project not let go", "err", err)
+		return
+	}
+	n.forgetDefaultProject(aideBridgeProject)
+	n.sessions.changes().project(aideBridgeProject)
+	n.audit.Log(AuditRecord{Kind: "dsh.bridge.project", Subject: "machine", Decision: "allow", Detail: "unregistered " + aideBridgeProject + " (install ended; its folder kept)"})
+}
+
+// sessionProject is the project a session works in: its own record, or, for
+// the DSH plugin's install project let go after its install
+// (releaseBridgeProject), that project registered again in the folder the
+// session works in, for a turn the owner asks of it after.
+func (s *Sessions) sessionProject(projectID, worktree string) (*Project, error) {
+	proj, err := s.st.Project(projectID)
+	if err != nil || proj != nil || projectID != aideBridgeProject {
+		return proj, err
+	}
+	dir := worktree
+	if dir == "" {
+		home, err := dshnative.Home(shellenv.Environ())
+		if err != nil {
+			return nil, nil
+		}
+		dir = dshnative.BridgeDir(home)
+	}
+	p := bridgeProject(dir)
+	if err := s.st.PutProject(p); err != nil {
+		return nil, err
+	}
+	s.changes().project(p.ID)
+	return &p, nil
 }
 
 func (n *Machine) dshBridgeInstall(home string, running bool) *machinev1.DSHBridgeInstall {

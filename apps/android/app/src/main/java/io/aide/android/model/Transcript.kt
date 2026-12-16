@@ -46,6 +46,8 @@ sealed interface Item {
     data class Woken(override val key: String, val turn: Int, val by: String) : Item
     /** That work stopped with its agent's process instead, and won't wake the session (工单 #276). */
     data class Stopped(override val key: String, val info: BackgroundStopped) : Item
+    /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who, and when (ts). */
+    data class Controlled(override val key: String, val archived: Boolean, val name: String, val ts: String) : Item
 }
 
 data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "") {
@@ -122,6 +124,8 @@ class Transcript {
             e.sessionRescued != null -> items += Item.Rescued(key, e.sessionRescued)
             e.cacheWarmup != null -> items += Item.Warmup(key, e.cacheWarmup)
             e.backgroundStopped != null -> items += Item.Stopped(key, e.backgroundStopped)
+            e.agentControl != null && (e.agentControl.action == "interrupt" || e.agentControl.action == "archive") ->
+                items += Item.Controlled(key, e.agentControl.action == "archive", e.agentControl.byName.ifEmpty { e.agentControl.by }, e.ts)
             e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty())
             e.turnCompleted != null -> {
                 if (e.turnCompleted.turn > 0) currentTurn = e.turnCompleted.turn
