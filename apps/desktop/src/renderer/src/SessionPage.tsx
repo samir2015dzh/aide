@@ -33,6 +33,11 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   // failed: why its events could not be read, said with a retry in place of a wait without end (工单 #291 #21).
   // drafting/live: the reply being written, read by what shows it, so the page does not draw again with each word (工单 #291 #26).
   const { events, drafting, live, failed } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
+  // Tells the app's notifications this session is in front: none about it while so, and what was posted goes (工单 #291 #42).
+  useEffect(() => {
+    window.aide?.sessionOpen?.(s.sessionId);
+    return () => window.aide?.sessionOpen?.("");
+  }, [s.sessionId]);
   // The card keeps the conversation clear of it when there is room beside it; over the conversation (no room) it leaves it be.
   // With the task column beside it (listed), the sessions to switch to are there: not listed again on the right (工单 #193).
   const { card } = layoutOf({ ...st, listed });

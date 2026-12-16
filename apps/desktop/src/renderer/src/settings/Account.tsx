@@ -7,6 +7,8 @@ import { local } from "../api";
 import { herDataLeft } from "../herLegacy";
 import { Icon } from "../icons";
 import { errorText, useStore } from "../store";
+import { focusNextEmpty, PasswordInput } from "../components";
+import { againDiffers } from "../passwords";
 import { copy, More, SRow, type Ask } from "./common";
 
 /**
@@ -254,6 +256,8 @@ function AccountLogin() {
     setBusy(false);
   };
   const fields: (keyof Omit<LoginForm, "kind">)[] = form?.kind === "change" ? ["current", "account", "password", "again"] : ["current"];
+  // Said as typed, red and read out, not only on Save in the warning's orange (工单 #291 #41).
+  const said = error || (form?.kind === "change" && againDiffers(form.password, form.again) ? t("account.login.mismatch") : "");
   return (
     <div>
       <div className="fhead">{t("account.login.title")}</div>
@@ -282,7 +286,13 @@ function AccountLogin() {
         {form && (
           <form
             className="pw-form"
-            onSubmit={(e) => (e.preventDefault(), !busy && save())}
+            // Return before it's complete goes on to the next field still needed (工单 #291 #41).
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (busy) return;
+              const moved = focusNextEmpty(e.currentTarget, (i) => i.id === "pw-password" || (i.id === "pw-again" && !form.password));
+              if (!moved) void save();
+            }}
             // Escape leaves the form, as its Cancel does, and not the Settings window (工单 #291 #2).
             onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), setForm(null))}
           >
@@ -292,21 +302,34 @@ function AccountLogin() {
                   {t(`account.login.field.${k}`)}
                 </label>
                 <span className="fv">
-                  <input
-                    id={`pw-${k}`}
-                    className="field"
-                    type={k === "account" ? "text" : "password"}
-                    autoComplete={k === "account" ? "username" : k === "current" ? "current-password" : "new-password"}
-                    value={form[k]}
-                    autoFocus={k === "current"}
-                    disabled={busy}
-                    onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
-                  />
+                  {k === "account" ? (
+                    <input
+                      id={`pw-${k}`}
+                      className="field"
+                      type="text"
+                      autoComplete="username"
+                      value={form[k]}
+                      disabled={busy}
+                      onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
+                    />
+                  ) : (
+                    <PasswordInput
+                      id={`pw-${k}`}
+                      className="field"
+                      autoComplete={k === "current" ? "current-password" : "new-password"}
+                      value={form[k]}
+                      autoFocus={k === "current"}
+                      disabled={busy}
+                      aria-invalid={k === "again" && said === t("account.login.mismatch") ? true : undefined}
+                      aria-describedby={k === "again" ? "pw-said" : undefined}
+                      onChange={(e) => (setError(""), setForm({ ...form, [k]: e.target.value }))}
+                    />
+                  )}
                 </span>
               </div>
             ))}
             <div className="frow">
-              <span className="fdesc">{error ? <span className="warn">{error}</span> : t(`account.login.${form.kind}Note`)}</span>
+              <span className="fdesc" id="pw-said">{said ? <span className="f-err" role="alert">{said}</span> : t(`account.login.${form.kind}Note`)}</span>
               <span className="fv">
                 <button type="button" className="btn sm" disabled={busy} onClick={() => setForm(null)}>
                   {t("cancel")}

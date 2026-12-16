@@ -79,7 +79,9 @@
     "ok": "OK"
   },
   "tray": {
-    "open": "Open Aide"
+    "open": "Open Aide",
+    "tooltip_one": "Aide · {{count}} needs you",
+    "tooltip_other": "Aide · {{count}} need you"
   },
   "wakeRequest": "{{agent}} asks for a doorbell",
   "wakeRequestBody": "Check its webhook and approve it, so Aide wakes it when messages arrive."

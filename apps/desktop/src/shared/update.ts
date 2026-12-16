@@ -13,7 +13,11 @@ export type Update =
   | { state: "current" }
   /** A newer version, not downloaded: automatic download is off. */
   | { state: "available"; version: string }
-  | { state: "downloading"; version: string }
+  /**
+   * received/total: bytes so far and in all, where the app downloads the release itself (Windows; total 0 while the
+   * server has not said); Squirrel.Mac tells neither. cancellable: Cancel Download stops it (工单 #291 #35).
+   */
+  | { state: "downloading"; version: string; received?: number; total?: number; cancellable?: boolean }
   /** Downloaded and verified: installed on quit, or now with Restart to Update. */
   | { state: "ready"; version: string }
   /** What went wrong, in words for the owner, and Squirrel's or the network's own message under Details. */
@@ -50,7 +54,11 @@ export type UpdateEvent =
   | { type: "download" }
   | { type: "downloaded"; version: string }
   | { type: "not-available" }
-  | { type: "error"; reason: UpdateFailure; message: string };
+  | { type: "error"; reason: UpdateFailure; message: string }
+  /** How far the app's own download is, and whether it can still be stopped (工单 #291 #35). */
+  | { type: "progress"; received: number; total: number; cancellable: boolean }
+  /** The owner stopped the download: the version is there to download again, from where it stopped. */
+  | { type: "cancel" };
 
 /** The next state. A downloaded update stays ready whatever happens next. */
 export function nextUpdate(u: Update, e: UpdateEvent): Update {
@@ -62,14 +70,40 @@ export function nextUpdate(u: Update, e: UpdateEvent): Update {
       if (!e.latest || !newer(e.latest, e.current)) return { state: "current" };
       return { state: e.autoDownload ? "downloading" : "available", version: e.latest };
     case "download":
-      return { state: "downloading", version: "version" in u ? u.version : "" };
+      // Squirrel.Windows taking in the package the app downloaded keeps what the download said.
+      return u.state === "downloading" ? u : { state: "downloading", version: "version" in u ? u.version : "" };
     case "downloaded":
       return { state: "ready", version: e.version || ("version" in u ? u.version : "") };
     case "not-available":
       return { state: "current" };
     case "error":
       return { state: "error", reason: e.reason, message: e.message };
+    case "progress":
+      return u.state === "downloading" ? { ...u, received: e.received, total: e.total, cancellable: e.cancellable } : u;
+    case "cancel":
+      return u.state === "downloading" ? { state: "available", version: u.version } : u;
   }
+}
+
+/** The download's share done, 0–100, or undefined while its size is not known (工单 #291 #35). */
+export function downloadPercent(u: Update): number | undefined {
+  if (u.state !== "downloading" || u.received === undefined || !u.total) return undefined;
+  return Math.min(100, Math.floor((u.received / u.total) * 100));
+}
+
+/**
+ * Where a download left off can go on (工单 #291 #35): the server answered the Range asked for (206, from that
+ * byte). Anything else — a whole file (200), another range — starts over. The total, when it says: Content-Range's,
+ * or the offset plus Content-Length; 0 when neither.
+ */
+export function resumedFrom(offset: number, status: number, contentRange: string | null, contentLength: string | null): { resume: boolean; total: number } {
+  const length = Number(contentLength);
+  if (offset > 0 && status === 206) {
+    const m = /^bytes (\d+)-\d+\/(\d+|\*)$/.exec(contentRange?.trim() ?? "");
+    if (m && Number(m[1]) === offset) return { resume: true, total: m[2] === "*" ? (Number.isFinite(length) && length > 0 ? offset + length : 0) : Number(m[2]) };
+    return { resume: false, total: 0 };
+  }
+  return { resume: false, total: Number.isFinite(length) && length > 0 ? length : 0 };
 }
 
 /**

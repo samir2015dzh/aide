@@ -6,6 +6,7 @@ import { rootPlatform } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
+import { focusNextEmpty, PasswordInput } from "../components";
 import { errorText, save, useStore } from "../store";
 import { i18n } from "../../../shared/i18n";
 import { Frame, StepIcon } from "./Frame";
@@ -157,7 +158,7 @@ function Login({ init, trouble, back, next }: FormProps) {
       <StepIcon name="key" />
       <h2 className="ob-h">{t("password.title")}</h2>
       <p className="ob-p">{t("password.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="server" label={t("password.server")} placeholder="relay.example.com" value={server} set={setServer} autoFocus={server === ""} />
         <Field id="account" label={t("password.account")} autoComplete="username" value={account} set={setAccount} autoFocus={server !== ""} />
         <Field id="password" label={t("password.password")} type="password" autoComplete="current-password" value={password} set={setPassword} />
@@ -184,7 +185,7 @@ function SetUp({ init, trouble, back, next }: FormProps) {
       <StepIcon name="server" />
       <h2 className="ob-h">{t("setUp.title")}</h2>
       <p className="ob-p">{t("setUp.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="relay" label={t("setUp.address")} placeholder="relay.example.com" value={server} set={setServer} autoFocus />
         <Field id="code" label={t("setUp.code")} mono placeholder="XXXX-XXXX-XXXX-XXXX" value={code} set={setCode} />
         <Field id="account" label={t("setUp.account")} autoComplete="username" value={account} set={setAccount} />
@@ -210,7 +211,7 @@ function useFailed(trouble: Trouble | undefined, ...values: string[]): Trouble |
 
 function Failed({ trouble }: { trouble: Trouble }) {
   return (
-    <p className="ob-warn" role="alert">
+    <p className="ob-warn ob-err" role="alert">
       <Icon name="warn" />
       <span>
         <b>{trouble.title}</b> {trouble.message}
@@ -249,16 +250,29 @@ function Field(p: {
     <div className="frow">
       <label htmlFor={p.id}>{p.label}</label>
       <span className="fv">
-        <input
-          id={p.id}
-          className={p.mono ? "field mono" : "field"}
-          type={p.type}
-          placeholder={p.placeholder}
-          autoComplete={p.autoComplete}
-          value={p.value}
-          onChange={(e) => p.set(e.target.value)}
-          autoFocus={p.autoFocus}
-        />
+        {p.type === "password" ? (
+          // Shown or hidden as the owner likes (工单 #291 #41).
+          <PasswordInput
+            id={p.id}
+            className={p.mono ? "field mono" : "field"}
+            placeholder={p.placeholder}
+            autoComplete={p.autoComplete}
+            value={p.value}
+            onChange={(e) => p.set(e.target.value)}
+            autoFocus={p.autoFocus}
+          />
+        ) : (
+          <input
+            id={p.id}
+            className={p.mono ? "field mono" : "field"}
+            type={p.type}
+            placeholder={p.placeholder}
+            autoComplete={p.autoComplete}
+            value={p.value}
+            onChange={(e) => p.set(e.target.value)}
+            autoFocus={p.autoFocus}
+          />
+        )}
       </span>
     </div>
   );
@@ -439,7 +453,7 @@ export function Upgrade({ relay, cancel }: { relay: string; cancel: () => void }
       <StepIcon name="devices" />
       <h2 className="ob-h">{t("password.title")}</h2>
       <p className="ob-p">{t("password.body")}</p>
-      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok && go())}>
+      <form className="fgroup ob-form" onSubmit={(e) => (e.preventDefault(), ok ? go() : focusNextEmpty(e.currentTarget))}>
         <Field id="account" label={t("password.account")} autoComplete="username" value={account} set={setAccount} autoFocus={account === ""} />
         <Field id="password" label={t("password.password")} type="password" autoComplete="current-password" value={password} set={setPassword} autoFocus={account !== ""} />
         <button type="submit" hidden />

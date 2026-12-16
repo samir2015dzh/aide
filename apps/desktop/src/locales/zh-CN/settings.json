@@ -297,7 +297,8 @@
     "aideNowTitle": "现在就更新 {{name}} 上的 Aide？",
     "aideNowMessage": "那台机器会重启 aided，正在跑的任务这一轮会被结束；任务本身都保留，之后可以接着发消息。",
     "aideNowDone": "{{name}} 正在更新",
-    "howToConnect": "怎么连接 DSH、Claude Desktop…"
+    "howToConnect": "怎么连接 DSH、Claude Desktop…",
+    "aideRetry": "重试更新"
   },
   "wake": {
     "title": "新消息提醒",

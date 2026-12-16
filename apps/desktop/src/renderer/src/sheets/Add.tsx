@@ -10,6 +10,7 @@ import { Choice, Segmented } from "../Picker";
 import { useStore, type Sheet } from "../store";
 import { useCloseSheet, useSheetDirty } from "./close";
 import { ErrorLine, useAction } from "./common";
+import { WhyOff } from "../components";
 
 const releases = "https://github.com/samir2015dzh/aide/releases/latest/download";
 
@@ -305,6 +306,7 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
     }
   };
 
+  const whyOff = act.busy ? "" : !mid ? t("addProject.why.machine") : !path.trim() ? t("addProject.why.folder") : !isAbsolutePath(path.trim(), platform) ? t("addProject.why.absolute") : !id.trim() ? t("addProject.why.name") : "";
   return (
     <form onSubmit={add}>
       <h3 id="sheet-title">{t("addProject.title")}</h3>
@@ -412,8 +414,10 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
       </p>
       <ErrorLine text={act.error} />
       <div className="sheet-foot">
+        {/* 灰着时说为什么（工单 #291 #37）；离线的原因已在机器一行 */}
+        <WhyOff id="pj-why" why={away ? "" : whyOff} />
         <button type="button" className="btn" onClick={close}>{t("cancel")}</button>
-        <button type="submit" className="btn primary" disabled={act.busy || !mid || away || !id.trim() || !isAbsolutePath(path.trim(), platform)} title={away ? t("machineOffline.why", { machine: machine?.machineName ?? "" }) : undefined}>
+        <button type="submit" className="btn primary" disabled={act.busy || !mid || away || !id.trim() || !isAbsolutePath(path.trim(), platform)} title={away ? t("machineOffline.why", { machine: machine?.machineName ?? "" }) : whyOff || undefined} aria-describedby={whyOff && !away ? "pj-why" : undefined}>
           {act.busy ? t("addProject.adding") : t("addProject.add")}
         </button>
       </div>

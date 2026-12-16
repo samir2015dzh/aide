@@ -21,6 +21,8 @@ html[data-platform=win] .set-top{padding-right:calc(var(--caption) + 8px)}
 .settings .ft .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .settings .fv-side{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--l2);font-size:12.5px}
 .settings .fv-side.warn,.settings .warn{color:var(--orange-t)}
+/* 设置里的错误行：红色、读屏播报（工单 #291 #41 #45） */
+.settings .f-err{color:var(--red-t)}
 .settings .frow>.psel{width:auto}
 .settings .mono.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:300px}
 .frow.go{width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit}

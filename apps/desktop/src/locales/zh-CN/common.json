@@ -17,7 +17,8 @@
     "showSidebar": "显示边栏",
     "hideSidebar": "隐藏边栏",
     "undo": "撤销",
-    "menu": "菜单"
+    "menu": "菜单",
+    "closeToast": "关闭提示"
   },
   "status": {
     "failed": "出错",
@@ -686,7 +687,15 @@
     "hookTest": "Webhook 测试",
     "hookTip": "经 Webhook 进来的：外部数据，不是你说的话",
     "stopTitle": "停止「{{name}}」？",
-    "stopMessage": "不再叫下一个成员发言，正在干活的 Agent 会被打断。之后到的回复会留下，但不再往下传。"
+    "stopMessage": "不再叫下一个成员发言，正在干活的 Agent 会被打断。之后到的回复会留下，但不再往下传。",
+    "why": {
+      "name": "先给房间起个名字",
+      "members": "至少选一位成员",
+      "project": "给每位成员选好项目"
+    },
+    "pausing": "正在暂停…",
+    "resuming": "正在继续…",
+    "revealing": "正在揭晓…"
   },
   "errors": {
     "continue_in_place": "它直接在项目目录里工作，没有自己的工作区：不能迁移。",
@@ -925,12 +934,11 @@
     "machine": "机器",
     "machineValue": "{{machine}}（它在这台上运行）",
     "rename": "名字和头像",
-    "hide": "从列表中隐藏…",
-    "hideTitle": "把 {{name}} 从列表中隐藏？",
+    "hide": "从列表中隐藏",
     "hideMessage": "它会从 Aide 的列表里拿掉；{{machine}} 上什么都不会卸载或删除，它的历史也都在。到设备页重新检查这台机器，它就会回来。",
-    "hideButton": "隐藏",
     "personalMeans": "列在你的个人 Agent 里；它仍在原来的机器上运行，给它的活也交到那台机器。",
-    "usage": "套餐用量"
+    "usage": "套餐用量",
+    "hidden": "已把 {{name}} 从列表中隐藏"
   },
   "agy": {
     "noApp": "{{name}}：没有找到 Antigravity 应用的数据。",
@@ -1118,13 +1126,17 @@
   "bulk": {
     "label": "批量处置",
     "read": "全部标为已读",
-    "reading": "正在标为已读…",
     "readDone_other": "已将 {{count}} 个完成未看的会话标为已读",
-    "readSome_other": "已标为已读 {{count}} 个，{{failed}} 个没成：{{why}}",
+    "readSome_other": "已标为已读 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
     "archive": "归档全部已完成",
-    "archiving": "正在归档…",
     "archiveDone_other": "已归档 {{count}} 个已完成的会话；在「全部任务」底部点「显示已归档」可找回",
-    "archiveSome_other": "已归档 {{count}} 个，{{failed}} 个没成：{{why}}"
+    "archiveSome_other": "已归档 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "readSome_one": "已标为已读 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "archiveSome_one": "已归档 {{count}} 个，{{failed}} 个没成（{{which}}）：{{why}}",
+    "name": "「{{name}}」",
+    "whichMore": "{{names}}等",
+    "readingOf": "正在标为已读 {{n}}/{{of}}…",
+    "archivingOf": "正在归档 {{n}}/{{of}}…"
   },
   "botComms": {
     "title": "Bot 通信与定向权限",
@@ -1178,5 +1190,9 @@
     "cancel": "取消"
   },
   "copied_win": "已复制",
-  "copyFailed_win": "没能复制"
+  "copyFailed_win": "没能复制",
+  "reveal": {
+    "show": "显示明文",
+    "hide": "隐藏明文"
+  }
 }

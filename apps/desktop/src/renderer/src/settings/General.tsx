@@ -153,6 +153,8 @@ function About() {
         <div className="frow about-said" role="status" aria-label={t("about.status")} data-state={u?.state}>
           <span className="ft">{said}</span>
           {details && <button className="link" onClick={() => window.aide?.openUpdates()}>{t(u?.state === "error" ? "about.errorDetails" : "about.details")}</button>}
+          {/* 已下载好：就地重新启动以更新（工单 #291 #36） */}
+          {u?.state === "ready" && <button className="btn sm primary" onClick={() => window.aide?.installUpdate()}>{tu("restart")}</button>}
         </div>
       )}
       <SRow title={t("update.autoDownload")} desc={t("update.autoDownloadDesc")}>

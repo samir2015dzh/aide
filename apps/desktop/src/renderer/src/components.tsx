@@ -4,7 +4,7 @@ import { useNow, useStore } from "./store";
 import { AgentLogo, AgentTile, kindNamed, type GrantLook, type PersonalAgentKind } from "@aide/ui";
 import { botLook, grantLook, type BotLook, type BotMood } from "@aide/core/avatar";
 import { BotAvatarEditor, GrokBotMark } from "@aide/ui/grok";
-import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
@@ -337,5 +337,52 @@ export function CopyButton({ text, label, onCopied, className = "btn sm", icon =
       {icon && <Icon name={state === "copied" ? "check" : "copy"} className="sm" />}
       {state === "copied" ? t("copied") : state === "failed" ? t("copyFailed") : label}
     </button>
+  );
+}
+
+/**
+ * Why the button beside it can't be pressed yet, in a few words (工单 #291 #37); the button takes it as its title and
+ * aria-describedby, so a pointer and a screen reader hear it too.
+ */
+export function WhyOff({ id, why }: { id: string; why: string }) {
+  return why ? <span id={id} className="why-off">{why}</span> : null;
+}
+
+/**
+ * Return in a form not yet complete: on to the next field still empty after the one typed in, round to the first
+ * (工单 #291 #41). skip: fields that may stay empty. Whether it moved; when not, the form is complete as far as
+ * empties go.
+ */
+export function focusNextEmpty(form: HTMLFormElement, skip: (input: HTMLInputElement) => boolean = () => false): boolean {
+  const fields = [...form.querySelectorAll<HTMLInputElement>("input")].filter(
+    (i) => !i.disabled && !i.readOnly && i.type !== "hidden" && i.type !== "checkbox" && i.type !== "radio" && !skip(i),
+  );
+  const at = fields.indexOf(document.activeElement as HTMLInputElement);
+  const order = at < 0 ? fields : [...fields.slice(at + 1), ...fields.slice(0, at + 1)];
+  const next = order.find((i) => i.value.trim() === "" && i !== document.activeElement);
+  next?.focus();
+  return next !== undefined;
+}
+
+/** A password field with its show and hide button beside it (工单 #291 #41). */
+export function PasswordInput(p: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const { t } = useTranslation("common");
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="pw-in">
+      <input {...p} type={shown ? "text" : "password"} spellCheck={false} />
+      <button
+        type="button"
+        className="pw-eye"
+        aria-label={t(shown ? "reveal.hide" : "reveal.show")}
+        title={t(shown ? "reveal.hide" : "reveal.show")}
+        aria-pressed={shown}
+        aria-controls={p.id}
+        disabled={p.disabled}
+        onClick={() => setShown((v) => !v)}
+      >
+        <Icon name={shown ? "eyeOff" : "eye"} />
+      </button>
+    </span>
   );
 }

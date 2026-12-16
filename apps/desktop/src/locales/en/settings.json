@@ -299,7 +299,8 @@
     "aideNowTitle": "Update Aide on {{name}} now?",
     "aideNowMessage": "aided restarts on that machine, which ends the turn of each session running there; the sessions stay, and you can go on in them afterwards.",
     "aideNowDone": "{{name}} is updating",
-    "howToConnect": "How to Connect DSH, Claude Desktop…"
+    "howToConnect": "How to Connect DSH, Claude Desktop…",
+    "aideRetry": "Try Again"
   },
   "wake": {
     "title": "Wake on New Messages",

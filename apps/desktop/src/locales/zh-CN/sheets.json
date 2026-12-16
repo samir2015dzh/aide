@@ -53,7 +53,13 @@
     "browse": "浏览目录…",
     "select": "选择",
     "selectThis": "使用当前目录",
-    "usedByBots": "占用中：{{bots}}"
+    "usedByBots": "占用中：{{bots}}",
+    "why": {
+      "machine": "先选一台机器",
+      "folder": "先选或填一个目录",
+      "absolute": "目录要写完整路径",
+      "name": "先填项目名"
+    }
   },
   "scope": {
     "allAgents": "所有编码 Agent（包括以后安装的）",

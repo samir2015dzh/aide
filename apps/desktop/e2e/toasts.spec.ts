@@ -14,7 +14,7 @@ test("a failed action's toast warns, red, as an alert; not a done action's check
   await expect(toast).toHaveClass(/\bfail\b/, { timeout: 30_000 });
   await expect(toast).toHaveAttribute("role", "alert");
   await expect(page.getByRole("alert")).toBeVisible();
-  const icon = toast.locator("svg.ic");
+  const icon = toast.locator("svg.ic").first(); // its tone icon; the close button has its own (工单 #291 #34)
   await expect(icon.locator("path")).toHaveCount(2);
   await expect(icon).toHaveCSS("color", await page.evaluate(() => {
     const probe = document.createElement("span");
@@ -33,6 +33,9 @@ test("a failed action's toast warns, red, as an alert; not a done action's check
     return c;
   });
   await expect(icon).not.toHaveCSS("color", green);
+  // It stays to be read, and its own button closes it (工单 #291 #34).
+  await toast.getByRole("button", { name: "关闭提示" }).click();
+  await expect(page.locator(".toast")).toHaveCount(0);
 
   // A done action's toast keeps its check, green.
   await command("addMachine");
@@ -42,5 +45,5 @@ test("a failed action's toast warns, red, as an alert; not a done action's check
   await expect(page.locator(".toast")).toHaveText("已拷贝");
   await expect(page.locator(".toast")).not.toHaveClass(/\bfail\b/);
   await expect(page.locator(".toast")).toHaveAttribute("role", "status");
-  await expect(page.locator(".toast svg.ic")).toHaveCSS("color", green);
+  await expect(page.locator(".toast svg.ic").first()).toHaveCSS("color", green);
 });

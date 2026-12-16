@@ -153,6 +153,9 @@
     "all": "全部更新",
     "one": "更新",
     "running": "正在更新…",
-    "failed_other": "{{count}} 项没更新成功，到对应机器的设置里看原因"
-  }
+    "failed_other": "{{count}} 项没更新成功：{{which}}，到对应机器的设置里看原因",
+    "failed_one": "{{which}}没更新成功，到对应机器的设置里看原因",
+    "runningOf": "正在更新 {{n}}/{{of}}…"
+  },
+  "loading": "正在读取…"
 }

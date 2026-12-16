@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Icon } from "./icons";
+import { useStore, type Toast } from "./store";
+import { toastLook } from "./toast";
+
+/**
+ * A toast as it shows (工单 #291 #34): its words wrap to three lines, the whole as its title; time stops while the
+ * pointer or focus is on it; its own close button, besides any undo.
+ */
+export function ToastCard({ toast, leaving, className = "" }: { toast: Toast; leaving: boolean; className?: string }) {
+  const st = useStore();
+  const { t } = useTranslation("common");
+  const look = toastLook(toast.tone);
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const { holdToast } = st;
+  // A new toast in its place is held too while the pointer is still on it.
+  useEffect(() => {
+    holdToast(hover || focus);
+  }, [hover, focus, holdToast, toast.id]);
+  return (
+    <div
+      className={`toast ${look.cls} ${className} ${leaving ? "leaving" : ""}`}
+      inert={leaving}
+      role={look.role}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false); }}
+    >
+      <Icon name={look.icon} />
+      <span className="toast-t" title={toast.text}>{toast.text}</span>
+      {toast.undo && (
+        <button className="btn sm" onClick={() => (st.set({ toast: null }), toast.undo?.())}>{t("window.undo")}</button>
+      )}
+      <button type="button" className="toast-x" aria-label={t("window.closeToast")} onClick={() => st.set({ toast: null })}>
+        <Icon name="x" />
+      </button>
+    </div>
+  );
+}

@@ -53,7 +53,13 @@
     "browse": "Browse…",
     "select": "Select",
     "selectThis": "Use current folder",
-    "usedByBots": "In use: {{bots}}"
+    "usedByBots": "In use: {{bots}}",
+    "why": {
+      "machine": "Choose a machine first",
+      "folder": "Choose or type a folder first",
+      "absolute": "Use the folder's full path",
+      "name": "Name the project first"
+    }
   },
   "scope": {
     "allAgents": "All coding agents (including ones installed later)",

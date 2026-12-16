@@ -51,5 +51,8 @@
     "cli": "**For your agent's CLI**: the same command, ending with `sh -s -- --cli`",
     "relay": "**On your own server**: the image `{{image}}`",
     "note": "The remaining files are used by the installer and automatic updates; you don't need to download them manually."
-  }
+  },
+  "progress": "{{received}} of {{total}} ({{percent}}%)",
+  "progressSoFar": "{{received}} downloaded",
+  "cancelDownload": "Cancel Download"
 }

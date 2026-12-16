@@ -4,7 +4,7 @@ import { type Bot, stateDetail } from "@aide/core";
 import { botLook } from "@aide/core/avatar";
 import type { Machine } from "@aide/proto/local";
 import type { AgentStatus } from "@aide/proto/machine";
-import { AgentPage, PauseSection, usageText } from "../AgentList";
+import { AgentPage, hideAgent, PauseSection, usageText } from "../AgentList";
 import { AgentAccounts } from "./AgentAccounts";
 import { local } from "../api";
 import { ClaudeLogin, claudeLoginWaiting, SignedInAccount } from "../Connections";
@@ -199,21 +199,14 @@ function Hide({ b, m }: { b: Bot; m: Machine }) {
   const { t } = useTranslation("common");
   const a = m.status?.agents.find((x) => x.name === b.agent);
   if (!a || a.hidden) return null;
-  const hide = () =>
-    st.set({
-      sheet: {
-        kind: "confirm",
-        title: t("agentSettings.hideTitle", { name: b.name }),
-        message: t("agentSettings.hideMessage", { machine: m.machineName }),
-        button: t("agentSettings.hideButton"),
-        run: () => local.setAgentHidden({ machineId: m.machineId, agent: b.agent, hidden: true }),
-      },
-    });
+  // At once, with an undo, as on the machine's agent page (工单 #291 #46).
+  const hide = () => hideAgent(st, m, b.agent, b.name);
   return (
     <section aria-label={t("agentSettings.hide")}>
       <div className="fgroup">
         <button className="frow act danger" onClick={hide}>{t("agentSettings.hide")}</button>
       </div>
+      <p className="ag-note">{t("agentSettings.hideMessage", { machine: m.machineName })}</p>
     </section>
   );
 }

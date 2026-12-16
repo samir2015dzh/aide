@@ -7,7 +7,7 @@ import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, typ
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { forgetNotes } from "../diffNotes";
-import { PopMenu, StateText, type MenuEntry } from "../components";
+import { PopMenu, StateText, WhyOff, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
@@ -388,6 +388,8 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [text, setText] = useComposerDraft(`room:${roomId}`);
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
+  // Pause, Resume and Reveal while their request is out: pressed once, the buttons wait (工单 #291 #39).
+  const [acting, setActing] = useState<"" | "pause" | "resume" | "reveal">("");
   const [key, setKey] = useState(() => crypto.randomUUID());
   const resendKeys = useRef(new Map<string, string>());
   const mutVersion = useRef(0);
@@ -583,6 +585,13 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     setRenaming(null);
     if (keep && n && n !== room.name) void update({ name: n });
   };
+  const act = (kind: "pause" | "resume" | "reveal", call: () => Promise<Room>) => {
+    if (acting) return;
+    setActing(kind);
+    call()
+      .then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))
+      .finally(() => setActing(""));
+  };
   // Stopping ends the run for every member: it asks first (工单 #291 #13, as Android #26).
   const stopRoom = () =>
     st.set({
@@ -709,16 +718,16 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
             {room.run === RoomRun.RUNNING && (
               <>
                 {table && (
-                  <button className="btn sm" onClick={() => local.pauseRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.pause")}</button>
+                  <button className="btn sm" disabled={acting !== ""} aria-busy={acting === "pause"} onClick={() => act("pause", () => local.pauseRoom(ref))}>{t(acting === "pause" ? "rooms.pausing" : "rooms.pause")}</button>
                 )}
-                <button className="btn sm" onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
+                <button className="btn sm" disabled={acting !== ""} onClick={() => void stopRoom()}>{t("rooms.stop")}</button>
               </>
             )}
             {room.run === RoomRun.PAUSED && (
-              <button className="btn sm primary" onClick={() => local.resumeRoom(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.resume")}</button>
+              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "resume"} onClick={() => act("resume", () => local.resumeRoom(ref))}>{t(acting === "resume" ? "rooms.resuming" : "rooms.resume")}</button>
             )}
             {independent && (
-              <button className="btn sm primary" onClick={() => local.revealIndependentRound(ref).then((r) => (setRoom(r), read()), (e) => setState({ kind: "error", text: errorText(e) }))}>{t("rooms.revealBlind")}</button>
+              <button className="btn sm primary" disabled={acting !== ""} aria-busy={acting === "reveal"} onClick={() => act("reveal", () => local.revealIndependentRound(ref))}>{t(acting === "reveal" ? "rooms.revealing" : "rooms.revealBlind")}</button>
             )}
           </div>
         )}
@@ -930,6 +939,8 @@ export function NewRoomSheet() {
   };
   const keys = Object.keys(picked);
   const ready = name.trim() !== "" && keys.length > 0 && keys.every((k) => k.startsWith("c:") || picked[k] !== "");
+  // Why Create can't be pressed yet (工单 #291 #37).
+  const whyOff = ready ? "" : name.trim() === "" ? t("rooms.why.name") : keys.length === 0 ? t("rooms.why.members") : t("rooms.why.project");
   const create = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready || busy) return;
@@ -1035,8 +1046,9 @@ export function NewRoomSheet() {
       )}
       {error && <p className="err" role="alert">{error}</p>}
       <div className="sheet-foot">
+        <WhyOff id="room-why" why={whyOff} />
         <button type="button" className="btn" onClick={close}>{t("rooms.cancel")}</button>
-        <button type="submit" className="btn primary" disabled={!ready || busy}>{busy ? t("rooms.creating") : t(warned ? "rooms.createAnyway" : "rooms.create")}</button>
+        <button type="submit" className="btn primary" disabled={!ready || busy} title={whyOff || undefined} aria-describedby={whyOff ? "room-why" : undefined}>{busy ? t("rooms.creating") : t(warned ? "rooms.createAnyway" : "rooms.create")}</button>
       </div>
     </form>
   );

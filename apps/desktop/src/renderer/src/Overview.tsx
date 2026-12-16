@@ -31,16 +31,23 @@ export function Overview() {
             </div>
           </div>
           <Updates />
-          <Tiles now={now} />
-          {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
-          <Attention now={now} />
-          <section aria-label={t("map.title")}>
-            <LinkMap pick={pick} onPick={setPick} now={now} />
-          </section>
-          <div id="ov-working">
-            <Working pick={pick} onClear={() => setPick("")} />
-          </div>
-          <RecentlyFinished />
+          {/* Until the first read is in, it says so, not all zeros and nothing running (工单 #291 #40). */}
+          {!st.sessionsLoaded ? (
+            <div className="card ov-loading" role="status" aria-busy="true">{t("loading")}</div>
+          ) : (
+            <>
+              <Tiles now={now} />
+              {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
+              <Attention now={now} />
+              <section aria-label={t("map.title")}>
+                <LinkMap pick={pick} onPick={setPick} now={now} />
+              </section>
+              <div id="ov-working">
+                <Working pick={pick} onClear={() => setPick("")} />
+              </div>
+              <RecentlyFinished />
+            </>
+          )}
           <Usage now={now} res={usage} />
         </div>
       </div>

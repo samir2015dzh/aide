@@ -150,6 +150,11 @@ button{font:inherit;color:inherit}
 .seg .seg-n{min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:var(--fill3);color:var(--l1);font-size:11px;font-weight:var(--font-weight-bold);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 /* Fluent 输入框：白底 1px 描边 + 底部 1px 强调线（3:1），聚焦主蓝描边 + 焦点环 */
 .field{height:var(--size-control);border-radius:var(--radius-control);border:1px solid var(--color-border);border-bottom-color:var(--color-border-strong);background:var(--surface-input);padding:0 10px;font-size:var(--fs-text);color:var(--l1);outline:none;width:100%;transition:border-color var(--duration-fast) var(--ease-fluent),box-shadow var(--duration-fast) var(--ease-fluent)}
+/* 密码框带显示/隐藏（工单 #291 #41） */
+.pw-in{position:relative;display:flex;align-items:center;width:100%;min-width:0}
+.pw-in>input{padding-right:34px;width:100%}
+.pw-eye{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:28px;height:24px;border:0;border-radius:var(--radius-small);background:transparent;color:var(--l2);display:inline-flex;align-items:center;justify-content:center}
+.pw-eye:hover{background:var(--surface-hover);color:var(--l1)}
 .field:focus{border-color:var(--color-fluent-blue);border-bottom-color:var(--color-fluent-blue);box-shadow:inset 0 -1px 0 var(--color-fluent-blue),var(--focus-ring)}
 /* #270 共用底子：小号输入（28 高，宽度随内容）；多行输入高度跟 rows；等宽框的占位提示用正文字体 */
 /* The app's own number field (Picker.tsx Stepper): the field, then − and + for the pointer. */
@@ -713,10 +718,15 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .req-t .mono{color:var(--l1)}
 .req-n{font-size:11.5px;color:var(--l2);flex:none;padding-top:2px;font-variant-numeric:tabular-nums}
 .req-acts{display:flex;justify-content:flex-end;gap:8px}
-.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis;background:var(--menu);backdrop-filter:var(--material);-webkit-backdrop-filter:var(--material);box-shadow:var(--shadow-pop);border-radius:var(--radius-pill);padding:8px 14px 8px 16px;display:flex;align-items:center;gap:10px;font-size:var(--fs-text);z-index:60;animation:pop2 var(--duration-normal) var(--ease-fluent);white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(560px,calc(100% - 32px));background:var(--menu);backdrop-filter:var(--material);-webkit-backdrop-filter:var(--material);box-shadow:var(--shadow-pop);border-radius:var(--radius-overlay);padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;font-size:var(--fs-text);z-index:60;animation:pop2 var(--duration-normal) var(--ease-fluent)}
+/* 长文字折到三行，全文在 title；自带关闭（工单 #291 #34） */
+.toast>.ic{flex:none}
+.toast-t{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}
+.toast-x{flex:none;width:28px;height:28px;border:0;border-radius:var(--radius-control);background:transparent;color:var(--l2);display:inline-flex;align-items:center;justify-content:center;transition:background-color var(--duration-fast) var(--ease-fluent)}
+.toast-x:hover{background:var(--surface-hover);color:var(--l1)}
 @keyframes pop2{from{opacity:0;transform:translate(-50%,8px)}}
-.toast .ic{color:var(--green)}
-.toast.fail .ic{color:var(--red-t)}
+.toast>.ic{color:var(--green)}
+.toast.fail>.ic{color:var(--red-t)}
 /* Fluent 对话框与弹窗（DESIGN-107 §14）：16 圆角、纯白/深灰实底、250ms 进出 */
 .sheet-scrim{position:absolute;inset:0;background:var(--scrim);-webkit-backdrop-filter:var(--scrim-blur);backdrop-filter:var(--scrim-blur);z-index:45;animation:fade var(--duration-slow)}
 .sheet{position:absolute;left:50%;top:60px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--surface-dialog);--win2:var(--surface-card);border-radius:var(--radius-dialog);box-shadow:var(--shadow-sheet);z-index:46;padding:24px;animation:sheet var(--duration-slow) var(--ease-fluent);max-height:calc(100% - 80px);overflow-y:auto}
@@ -725,6 +735,8 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .sheet .sub{margin:0 0 14px;color:var(--l2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .sheet-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;align-items:center}
 .sheet-foot .left{margin-right:auto}
+/* 提交按钮为何不能按（工单 #291 #37） */
+.why-off{flex:1 1 auto;min-width:0;text-align:right;font-size:12px;color:var(--l2)}
 /* onboarding */
 .ob-wrap{height:100%;display:flex;flex-direction:column;position:relative;background:var(--surface-page)}
 .ob-top{height:48px;display:flex;align-items:center;padding:0 18px;flex:none;position:relative}

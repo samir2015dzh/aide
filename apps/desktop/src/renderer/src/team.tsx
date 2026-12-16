@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Session } from "@aide/proto/session";
 import {
@@ -54,18 +54,25 @@ export function TagWords({ team }: { team: TeamState }) {
 export function QuickAnswer({ s }: { s: Session }) {
   const { t } = useTranslation("common");
   const st = useStore();
+  // The answer on its way: every button waits, the one pressed says so (工单 #291 #39).
+  const [sending, setSending] = useState("");
   const q = pendingQuestion(s);
   const item = q && quickChoice(q);
   if (!q || !item) return null;
-  const answer = (label: string) =>
-    st.run(
-      () => local.answerQuestion({ sessionId: s.sessionId, questionId: q.questionId, answers: [{ itemId: item.id, selected: [label], text: "" }], decline: false }),
-      t("team.answered", { answer: label }),
-    );
+  const answer = (label: string) => {
+    if (sending) return;
+    setSending(label);
+    void st
+      .run(
+        () => local.answerQuestion({ sessionId: s.sessionId, questionId: q.questionId, answers: [{ itemId: item.id, selected: [label], text: "" }], decline: false }),
+        t("team.answered", { answer: label }),
+      )
+      .finally(() => setSending(""));
+  };
   return (
-    <span className="qa">
+    <span className="qa" aria-busy={sending !== ""}>
       {item.options.map((o) => (
-        <button key={o.label} className="btn" onClick={() => answer(o.label)} title={o.description || undefined}>
+        <button key={o.label} className="btn" disabled={sending !== ""} onClick={() => answer(o.label)} title={o.description || undefined}>
           {o.label}
         </button>
       ))}

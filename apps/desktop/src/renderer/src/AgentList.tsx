@@ -19,7 +19,8 @@ import { presenceDot } from "./presence";
 import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
 import { ConfirmAsk } from "./ConfirmInline";
-import { errorText, useNow, useStore } from "./store";
+import { errorText, useNow, useStore, type Store } from "./store";
+import { i18n } from "../../shared/i18n";
 import "./agentlist.css";
 
 // A machine's coding agents, as the first run's "Check and Manage Available
@@ -595,7 +596,7 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
       {a && !a.hidden && !bare && !home && (
         <section className="ag-hide" aria-label={t("prepare.hide")}>
           <div className="fgroup">
-            <button className="frow act danger" onClick={() => void st.run(() => local.setAgentHidden({ machineId: m.machineId, agent, hidden: true }))}>
+            <button className="frow act danger" onClick={() => hideAgent(st, m, agent, title)}>
               {t("prepare.hide")}
             </button>
           </div>
@@ -604,6 +605,15 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
       )}
     </div>
   );
+}
+
+/**
+ * 从列表中隐藏, the same wherever it is (工单 #291 #46): at once, nothing asked, said with an undo; nothing on the machine
+ * is touched and it comes back with a recheck, so there is nothing to ask about.
+ */
+export function hideAgent(st: Store, m: Machine, agent: string, name: string) {
+  const set = (hidden: boolean) => st.run(() => local.setAgentHidden({ machineId: m.machineId, agent, hidden }));
+  void set(true).then((ok) => ok && st.show(i18n.t("common:agentSettings.hidden", { name }), () => void set(false)));
 }
 
 /** "Paused" on an agent's row, with when it resumes by itself if it does (SetAgentPaused). */

@@ -322,3 +322,5 @@
 .ov-upd-b{flex:none;border:0;border-radius:8px;background:#fff;color:#0063b1;font:inherit;font-size:12.5px;font-weight:600;padding:6px 14px;cursor:pointer}
 .ov-upd-b:hover{background:#f0f6fc}
 .ov-upd-b:disabled{opacity:.7;cursor:default}
+/* 首次读完前（工单 #291 #40） */
+.ov-loading{padding:28px 16px;text-align:center;color:var(--l2);font-size:13px}

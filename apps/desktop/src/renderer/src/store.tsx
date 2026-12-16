@@ -9,6 +9,7 @@ import { startPage } from "./start";
 import { useWorld } from "./useWorld";
 import { i18n } from "../../shared/i18n";
 import { needsUpdate } from "./skew";
+import { toastLife } from "./toast";
 import { errorKind } from "./errorWords";
 import { useDoorbells, type Doorbells } from "./doorbells";
 
@@ -164,6 +165,8 @@ export type Store = Data &
     show: (text: string, undo?: () => void, tone?: "error") => void;
     /** Says that an action failed: why, as errorText words it, with a warning, never a check. */
     fail: (e: unknown) => void;
+    /** Holds the toast while the pointer or focus is on it; false lets its time run on (工单 #291 #34). */
+    holdToast: (hold: boolean) => void;
   };
 
 const Ctx = createContext<Store | null>(null);
@@ -304,12 +307,27 @@ export function AideProvider({ children }: { children: ReactNode }) {
     setUI((u) => ({ ...u, ...patch }));
   }, []);
 
-  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
+  // What is left of the toast's time while it is held (工单 #291 #34).
+  const toastClock = useRef<{ id: number; left: number; at: number; held: boolean } | null>(null);
+  const runToast = useCallback((id: number, ms: number) => {
     clearTimeout(toastTimer.current);
+    toastClock.current = { id, left: ms, at: Date.now(), held: false };
+    toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), ms);
+  }, []);
+  const toast = useCallback((text: string, undo?: () => void, tone?: "error") => {
     const id = Date.now();
     setUI((u) => ({ ...u, toast: { text, undo, id, tone } }));
-    toastTimer.current = setTimeout(() => setUI((u) => (u.toast?.id === id ? { ...u, toast: null } : u)), 5200);
-  }, []);
+    runToast(id, toastLife(tone, !!undo));
+  }, [runToast]);
+  const holdToast = useCallback((hold: boolean) => {
+    const c = toastClock.current;
+    if (!c || c.held === hold) return;
+    if (hold) {
+      clearTimeout(toastTimer.current);
+      c.left -= Date.now() - c.at;
+      c.held = true;
+    } else runToast(c.id, Math.max(c.left, 2_000)); // a moment to read it once let go
+  }, [runToast]);
   const show = useCallback((text: string, undo?: () => void, tone?: "error") => toast(text, undo, tone), [toast]);
   const fail = useCallback((e: unknown) => toast(errorText(e), undefined, "error"), [toast]);
 
@@ -358,8 +376,9 @@ export function AideProvider({ children }: { children: ReactNode }) {
       run,
       show,
       fail,
+      holdToast,
     }),
-    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail],
+    [data, doorbells, sessions, lastKnown, stateLimits, world.loaded, world.status, world.next, world.loadOlder, world.noteSession, world.workVersion, ui, width, set, select, refresh, run, show, fail, holdToast],
   );
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

@@ -313,7 +313,8 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
         placeholder={t("claude.continuePlaceholder")}
         sendLabel={busy ? t("claude.continueSending") : t("claude.continueSend")}
         state={composerState}
-        disabled={busy}
+        // While it sends the box holds, keeping the focus (工单 #291 #44).
+        readOnly={busy}
         why={{ text: t("claude.continueNote", { folder: s.cwd }), tone: "quiet" }}
       />
     </section>

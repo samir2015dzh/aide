@@ -549,7 +549,9 @@ function DSHComposer({
         placeholder={off ? t("dsh.takeoverToSend") : t(running ? "dsh.placeholderRunning" : "dsh.placeholder")}
         sendLabel={t("dsh.send")}
         state={composerState}
-        disabled={off || busy}
+        disabled={off}
+        // While it sends the box holds, keeping the focus (工单 #291 #44).
+        readOnly={busy}
         canSend={b.ok}
         chips={
           <>

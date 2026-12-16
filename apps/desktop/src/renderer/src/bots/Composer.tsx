@@ -142,7 +142,7 @@ export async function attachmentsOf(files: Draft[]): Promise<{ name: string; med
 const dictation: "mac" | "win" | "" = window.aide?.platform === "darwin" ? "mac" : window.aide?.platform === "win32" ? "win" : "";
 
 export function Composer({
-  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
+  value, onChange, onSend, placeholder, ariaLabel, state, disabled = false, readOnly = false, canSend = true, why, chips, telemetry, plus, mentions, sendLabel, attach, images = true, commands, actions,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -153,6 +153,8 @@ export function Composer({
   ariaLabel?: string;
   state: ComposerState;
   disabled?: boolean;
+  /** Held while it sends: the box keeps the focus and its words, but takes no typing (工单 #291 #44). */
+  readOnly?: boolean;
   /** Extra gate on sending when the input stays editable (e.g. DSH bridge offline). */
   canSend?: boolean;
   /** A line over the box: why it can't send, or what the next message does (a new conversation…). */
@@ -312,6 +314,8 @@ export function Composer({
           placeholder={placeholderText}
           aria-label={ariaLabel ?? placeholder}
           disabled={disabled}
+          readOnly={readOnly}
+          aria-disabled={readOnly || undefined}
           onChange={(e) => (onChange(e.target.value), hint && setHint(""))}
           onPaste={paste}
           onKeyDown={(e) => {

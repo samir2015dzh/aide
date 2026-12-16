@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eachOf, finished, readable, stillUnread } from "./bulk.ts";
+import { eachOf, finished, readable, someNames, stillUnread } from "./bulk.ts";
 
 // session.proto's values (no TypeScript enums under node --test).
 const QUEUED = 1,
@@ -55,4 +55,13 @@ test("eachOf runs every item a few at a time and counts the failures", async () 
   assert.equal(got.failed, 2);
   assert.equal((got.why as Error).message, "no 4");
   assert.ok(most <= 3);
+});
+
+test("eachOf says which failed and how far it is; the line names the first few (工单 #291 #38)", async () => {
+  const seen: number[] = [];
+  const got = await eachOf([1, 2, 3, 4, 5], async (n) => { if (n % 2 === 0) throw new Error(`no ${n}`); }, 2, (n) => seen.push(n));
+  assert.deepEqual([...got.bad].sort(), [2, 4]);
+  assert.deepEqual(seen, [1, 2, 3, 4, 5]);
+  assert.deepEqual(someNames(["甲", "乙"]), { first: ["甲", "乙"], more: 0 });
+  assert.deepEqual(someNames(["a", "b", "c", "d", "e"]), { first: ["a", "b", "c"], more: 2 });
 });

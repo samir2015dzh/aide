@@ -63,9 +63,16 @@ export function trayState() {
   return { view: view(), open: !!panel && !panel.isDestroyed() && panel.isVisible(), badge: shownIcon.startsWith("dot"), panel: () => panel, toggle, menu: contextMenu, click: () => tray?.emit("click") };
 }
 
+let shownTip = "";
 function update() {
   if (!tray) return;
   const v = view();
+  // Its tooltip says how many wait on the owner (工单 #291 #43).
+  const tip = v.attention > 0 ? i18n.t("main:tray.tooltip", { count: v.attention }) : "Aide";
+  if (tip !== shownTip) {
+    tray.setToolTip(tip);
+    shownTip = tip;
+  }
   const badge = preferences().menuBadge && v.attention > 0;
   const key = `${badge ? "dot" : ""}${v.state === "ok" ? "" : "faded"}`;
   if (key !== shownIcon) {
@@ -120,6 +127,10 @@ function toggle() {
       }, 30_000);
     });
     panel.on("closed", () => (panel = undefined));
+    // Esc closes it, as a menu (工单 #291 #43).
+    panel.webContents.on("before-input-event", (_e, input) => {
+      if (input.type === "keyDown" && input.key === "Escape" && panel && !panel.isDestroyed() && panel.isVisible()) panel.hide();
+    });
   }
   if (panel.isVisible()) return panel.hide();
   if (!mac && Date.now() - blurredAt < 300) return; // the click on the icon that just closed it
@@ -184,14 +195,14 @@ function cover(r: number, d: number, scale: number): number {
  * PNGs). Not connected: 40% opacity. Something waits on the owner: a dot,
  * bottom right, with a gap that keeps it apart from the beam beneath.
  * macOS colours a template itself, the dot too; on Windows the mark is
- * white on a dark taskbar and black on a light one, and the dot is the
- * app's "needs you" orange (Apple's orange, app.css --warn, the dark or light one), so it
+ * white on a dark taskbar and black on a light one, and the dot is
+ * Fluent's attention yellow, #ffb900 (工单 #291 #43; it was Apple's orange), so it
  * reads as a state, not as part of the mark.
  */
 function icon(badge: boolean, faded: boolean): NativeImage {
   const dark = !mac && nativeTheme.shouldUseDarkColorsForSystemIntegratedUI;
   const ink = dark ? [255, 255, 255] : [0, 0, 0];
-  const dot = mac ? ink : dark ? [0xff, 0x9f, 0x0a] : [0xff, 0x95, 0x00];
+  const dot = mac ? ink : [0xff, 0xb9, 0x00];
   const img = nativeImage.createEmpty();
   [glyph1x, glyph2x].forEach((url, i) => {
     const scale = i + 1;
