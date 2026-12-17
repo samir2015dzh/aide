@@ -91,6 +91,31 @@ read once the new account's check has found it signed in.
 A test run (Run Test) or a sign-in from Aide belongs to the account that
 was active when it started, even if the owner switches while it runs.
 
+### Every account's name and usage, read only (工单 #294)
+
+Each `AgentAccount` in the status also carries the account's name as the
+agent says it (`signed_in_as`), its own plan usage (`usage`) and whether the
+agent gives none for it (`no_usage`). The apps list them on the agent's
+entry: the desktop's machine page and the agent's accounts section, the
+Android agent page. This only shows; it changes nothing about which account
+is active.
+
+- The active account's are the agent's own: its check's `signed_in_as`, its
+  usage as above. When its check names no account (Codex's), the name alone
+  is asked as below.
+- Every other account is asked with its folder, never the provider's own
+  (`provider.AccountReader`): Claude Code's `claude auth status` and the
+  usage sources above (the usage endpoint for the system default alone);
+  Codex's `app-server` `account/read` and `account/rateLimits/read`;
+  Antigravity's settings and its server's `/usage` (it never names an
+  account).
+- Paced (`machine/accountusage.go`): one round at a time reads the accounts
+  due one after another, 10 seconds apart; an account is due 15 minutes
+  after it was last asked, a reading kept from when it was active counting.
+  A read that fails keeps the last reading, stale, with when it was read.
+  Good readings are kept where the active one's are, so switching shows the
+  newest of either.
+
 ## 4. Operations (owner only)
 
 `MachineAdminService.ChangeAgentAccount` takes one change, and
