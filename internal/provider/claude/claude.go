@@ -347,6 +347,26 @@ func (p *Provider) SignedIn(ctx context.Context, home string) bool {
 	return in
 }
 
+// ReadAccount says whether Claude Code is signed in to the account whose
+// folder is home ("" its normal one) and its email, as `claude auth
+// status` says them (工单 #294). Its plan usage is the machine's to read
+// (docs/claude-usage.md): never asked here.
+func (p *Provider) ReadAccount(ctx context.Context, home, _ string, _ bool) provider.AccountReading {
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return provider.AccountReading{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	env := provider.ProbeEnv(p.PathEnv)
+	if home != "" {
+		env = append(env, HomeVar+"="+home)
+	}
+	var r provider.AccountReading
+	r.In, r.Told, r.As = authStatus(ctx, env, bin)
+	return r
+}
+
 // DefaultMode is a Claude Code session's mode when none is chosen: full
 // access, as its sessions always ran here (工单 #180 C keeps them so).
 const DefaultMode = provider.PresetFullAccess

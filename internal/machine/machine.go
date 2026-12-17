@@ -142,6 +142,9 @@ type Machine struct {
 	usageCache  cacheUsageSource            // reads what Claude Code here cached of it (工单 #104)
 	usageNoCLI  map[string]bool             // Claude Code binaries@versions without /usage outside a terminal
 	agentUsage  agentUsages                 // other agents' plan usage, as their checks answered it (工单 #143)
+	acctReads   map[string]*accountRead     // the accounts not in use, as last read (工单 #294, accountusage.go)
+	acctNoUsage map[string]bool             // accounts whose agent answered with no plan usage window (工单 #294)
+	acctRound   bool                        // the accounts not in use are being read
 	releases    map[string]releaseRead      // what agents' release channels said (工单 #178, agentupdate.go)
 	updating    map[string]bool             // agents whose CLI updater runs now
 	paused      bool
@@ -875,6 +878,7 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	}
 	st.Problems = n.health
 	kickUsage := n.usageDue()
+	kickAccounts := n.accountsDueLocked() // the accounts not in use (工单 #294)
 	n.mu.Unlock()
 	n.quotaWarmInStatus(st.Agents)
 	now := time.Now()
@@ -886,6 +890,9 @@ func (n *Machine) Status() *machinev1.MachineStatus {
 	}
 	if kickUsage {
 		go n.refreshUsage()
+	}
+	if kickAccounts {
+		go n.readAccounts()
 	}
 	st.RunningSessions = uint32(n.sessions.Running())
 	st.Sessions = n.sessions.Counts()
