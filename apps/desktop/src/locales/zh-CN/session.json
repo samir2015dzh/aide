@@ -84,6 +84,7 @@
     "turnDoneYou": "这一轮已完成。在下面再发一条消息即可在这个任务里继续。",
     "resumeYou": "你再发一条消息时，会从这里接着做，之前的改动都保留。",
     "rolledBackNote": "已回滚到第 {{turn}} 轮：上面第 {{from}}–{{to}} 轮已丢弃。",
+    "compacted": "上下文已压缩：前面的对话已由 Agent 概括成摘要，之后按摘要接着做",
     "outbox": {
       "pending": "待发",
       "waitingReconnect": "待发 · 等待重连",

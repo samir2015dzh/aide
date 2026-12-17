@@ -566,6 +566,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env,
 		bgPollDur: bgPoll, wakeQuietDur: wakeQuiet, bgLingerDur: bgLinger}
 	s.SetAutoAllow(spec.ACPAutoAllow)
+	s.compact.since = time.Now().UnixMilli()
 	if p.Name() == "antigravity" {
 		key := modelContext(bin, spec.Env)
 		scope := spec.ModelScope
@@ -1249,6 +1250,8 @@ type session struct {
 	// ctxWindow: how large the agent says its context is, the latest
 	// usage_update's size (工单 #287); 0 until one says.
 	ctxWindow uint64
+	// compact: DSH's compactions, found in its log (dshcompact.go).
+	compact dshCompact
 	// The current turn: streamed message text not yet emitted, and the
 	// last complete message (the turn's result).
 	msg  strings.Builder
@@ -1907,6 +1910,9 @@ func (s *session) Interrupt(ctx context.Context) error {
 func (s *session) turnDone(r rpcResult) {
 	endAt := time.Now()
 	s.prompting.Store(false)
+	if s.dsh {
+		s.dshTurnEnded()
+	}
 	// A turn that ends on a failure banner fails with it (工单 #182): the
 	// banner is not the agent's reply.
 	var banner *provider.Failure
@@ -2111,6 +2117,7 @@ func (s *session) handleUpdate(params json.RawMessage) {
 			ConfigOptions json.RawMessage `json:"configOptions"`
 			// usage_update: how large the context is (size) and how full (used).
 			Size uint64 `json:"size"`
+			Used uint64 `json:"used"`
 			toolCall
 		} `json:"update"`
 	}
@@ -2129,6 +2136,9 @@ func (s *session) handleUpdate(params json.RawMessage) {
 			s.mu.Lock()
 			s.ctxWindow = u.Size
 			s.mu.Unlock()
+		}
+		if s.dsh {
+			s.dshUsed(u.Used)
 		}
 	case "config_option_update":
 		if s.catalog != nil {

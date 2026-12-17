@@ -4404,6 +4404,10 @@ func (x *RolledBack) GetBy() string {
 	return ""
 }
 
+// The session's status changed; or, with no status and reason
+// "compacted", its agent compacted its context there, replacing the
+// conversation so far with a summary of it (工单 #292): the status is
+// unchanged.
 type StatusChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        SessionStatus          `protobuf:"varint,1,opt,name=status,proto3,enum=aide.session.v1.SessionStatus" json:"status,omitempty"`

@@ -1,0 +1,434 @@
+{
+ "claude": {
+  "sessionId": "s_bqsqoiya_01ma29kvxdc0t1es2t9xadyykp",
+  "machineId": "m_bqsqoiya4lxufb3oiklxl2cp",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "mode: bypassPermissions",
+   "usage": {
+    "inputTokens": "1",
+    "outputTokens": "1"
+   },
+   "lastEventSeq": "9",
+   "lastEventAt": "2026-12-17T15:23:30.654678171Z"
+  },
+  "providerSessionRef": "e022a843-c671-4d8e-b832-64a750a5d4ce",
+  "createdAt": "2026-12-17T15:23:30Z",
+  "updatedAt": "2026-12-17T15:23:30Z",
+  "branch": "aide/s_bqsqoiya_01ma29kvxdc0t1es2t9xadyykp",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "mode: bypassPermissions",
+  "title": "压缩 · Claude Code",
+  "model": "claude-fake",
+  "seen": {}
+ },
+ "claudeEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:23:30.605759505Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:23:30.606880676Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:23:30.636751740Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:23:30.636765926Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:23:30.636767956Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "请把这个工单拆成几步做完，做完前先把上下文压一下\ncompact-now",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:23:30.636794533Z",
+   "turnId": "1",
+   "status": {
+    "reason": "compacted"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:23:30.636797122Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "mode: bypassPermissions"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-17T15:23:30.654623554Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "mode: bypassPermissions",
+    "usage": {
+     "inputTokens": "1",
+     "outputTokens": "1"
+    },
+    "diffStat": {},
+    "commit": "b7e53400bcf90fdbd0d0f78177895e3548e141d6"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-17T15:23:30.654678171Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "codexEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:23:30.861367224Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:23:30.861666951Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:23:30.883281742Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:23:30.883290495Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:23:30.883291486Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "请把这个工单拆成几步做完，做完前先把上下文压一下\ncompact-now",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:23:30.884154386Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "item_1",
+    "kind": "shell",
+    "name": "shell",
+    "summary": "echo fake",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:23:30.895091040Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "item_1",
+    "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-17T15:23:30.903640140Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "item_2",
+    "kind": "edit",
+    "name": "edit",
+    "summary": "fake-turn_1-0.txt",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-17T15:23:30.912171516Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "item_2",
+    "summary": "completed"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-17T15:23:30.921385417Z",
+   "turnId": "1",
+   "status": {
+    "reason": "compacted"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-17T15:23:31.100958974Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "done: 请把这个工单拆成几步做完，做完前先把上下文压一下\ncompact-now"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-17T15:23:31.128746263Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "done: 请把这个工单拆成几步做完，做完前先把上下文压一下\ncompact-now",
+    "usage": {
+     "inputTokens": "200",
+     "outputTokens": "100",
+     "contextTokens": "100"
+    },
+    "diffStat": {
+     "filesChanged": 1,
+     "insertions": 2
+    },
+    "commit": "db4f6ce5e3a0db71ad3a95cfa72bdbb8d7fd4774"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-17T15:23:31.128778590Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "dsh": {
+  "sessionId": "s_bqsqoiya_01ma29kwjps1f02ebmdp4zq2e6",
+  "machineId": "m_bqsqoiya4lxufb3oiklxl2cp",
+  "projectId": "demo",
+  "agent": "deepseek",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "压缩后接着做完了",
+   "usage": {
+    "inputTokens": "105",
+    "outputTokens": "20",
+    "contextTokens": "105",
+    "cacheReadTokens": "5",
+    "ttftMs": "2",
+    "streamingMs": "5",
+    "contextWindow": "131072"
+   },
+   "lastEventSeq": "10",
+   "lastEventAt": "2026-12-17T15:23:31.366926532Z"
+  },
+  "providerSessionRef": "fake-30875-1797521011347420030",
+  "createdAt": "2026-12-17T15:23:31Z",
+  "updatedAt": "2026-12-17T15:23:31Z",
+  "branch": "aide/s_bqsqoiya_01ma29kwjps1f02ebmdp4zq2e6",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "压缩后接着做完了",
+  "title": "压缩 · DSH",
+  "seen": {}
+ },
+ "dshEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:23:31.286387123Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:23:31.287313128Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:23:31.349505696Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:23:31.349517998Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:23:31.349519225Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "context-size 131072\nsay 先看一遍\ncompact\nsay 压缩后接着做完了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:23:31.355215883Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "先看一遍"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:23:31.355219870Z",
+   "turnId": "1",
+   "status": {
+    "reason": "compacted"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-17T15:23:31.355586299Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "压缩后接着做完了"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-17T15:23:31.366873711Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "压缩后接着做完了",
+    "usage": {
+     "inputTokens": "105",
+     "outputTokens": "20",
+     "contextTokens": "105",
+     "cacheReadTokens": "5",
+     "ttftMs": "2",
+     "streamingMs": "5",
+     "contextWindow": "131072"
+    },
+    "diffStat": {},
+    "commit": "b7e53400bcf90fdbd0d0f78177895e3548e141d6"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-17T15:23:31.366926532Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "dshNative": {
+  "sessionId": "desktop-c1",
+  "title": "整理一下这个仓库的文档",
+  "cwd": "/work/demo",
+  "state": "DSH_SESSION_STATE_ENDED",
+  "createdAt": "2026-11-01T09:00:00Z",
+  "lastActivityAt": "2026-11-01T09:00:07Z"
+ },
+ "nativeEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-11-01T09:00:00Z",
+   "turnStarted": {
+    "turn": 1
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-11-01T09:00:01Z",
+   "userMessage": {
+    "text": "整理一下这个仓库的文档"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-11-01T09:00:02Z",
+   "toolCall": {
+    "callId": "c",
+    "kind": "other",
+    "name": "bash",
+    "summary": "{\"command\":\"ls\"}",
+    "title": "ls"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-11-01T09:00:03Z",
+   "toolResult": {
+    "callId": "c",
+    "summary": "README.md"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-11-01T09:00:04Z",
+   "agentMessage": {
+    "text": "整理好了。"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-11-01T09:00:05Z",
+   "turnCompleted": {
+    "turn": 1
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-11-01T09:00:07Z",
+   "status": {
+    "reason": "compacted"
+   }
+  }
+ ]
+}

@@ -174,7 +174,7 @@ Common fields: `seq` (number), `ts`, `turn` (number, 0 when not part of a turn),
 
 | `type` | Fields |
 |---|---|
-| `status` | `status`, `reason` |
+| `status` | `status`, `reason`; `status` `unspecified` with `reason` `compacted`: the agent compacted its context there, replacing the conversation so far with a summary of it (工单 #292) |
 | `turn_started` | `asker` (the client id whose session start or message began the turn; `""` for a turn the agent began by itself), `woken` (true: the agent began it by itself as work it left in the background ended), `woken_by` (what ended, as the agent was told; may be `""`) |
 | `background_stopped` | `tasks` (what the agent had left running in the background), `reason` (`idle`: its idle process was let go after the longest it is kept with work in the background, 2 hours; `released`: the owner stopped what the idle session did; `exited`: the agent process ended): that work stopped with the process and will not wake the session |
 | `agent_control` | `action` (`interrupt` or `archive`), `by` (the agent's client id), `by_name` (its name then): one of the owner's personal agents stopped or archived, for the owner, a session it did not start (工单 #284); `ts` says when |

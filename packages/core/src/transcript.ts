@@ -57,7 +57,9 @@ export type TranscriptItem =
   /** Work left running in the background stopped with its agent's process, and won't wake the session (工单 #276). */
   | { kind: "backgroundStopped"; seq: bigint; tasks: string[]; reason: string }
   /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who (client id, its name then) and when. */
-  | { kind: "agentControl"; seq: bigint; action: "interrupt" | "archive"; by: string; byName: string; at: Date | undefined };
+  | { kind: "agentControl"; seq: bigint; action: "interrupt" | "archive"; by: string; byName: string; at: Date | undefined }
+  /** Its agent compacted its context here, the conversation so far now a summary of it (工单 #292): a status event, reason "compacted". */
+  | { kind: "compacted"; seq: bigint; at: Date | undefined };
 
 /** Extracts scoped read-only auto-allow trace info when decision === "allow" and reason carries auto-allow / session-allow (工单 #210). */
 export function autoAllowTrace(call: { decision?: string; reason?: string; kind?: string }): { scope: "once" | "session"; category: string } | undefined {
@@ -73,7 +75,8 @@ export function autoAllowTrace(call: { decision?: string; reason?: string; kind?
 
 /**
  * transcript pairs tool calls with their results and questions with their
- * answers; status changes are left out (the header shows the status).
+ * answers; status changes are left out (the header shows the status), but
+ * for a compaction of the agent's context, said where it happened.
  * running: a turn is in progress, so its last unanswered tool call runs.
  */
 export function transcript(events: SessionEvent[], running: boolean): TranscriptItem[] {
@@ -161,6 +164,9 @@ export function transcript(events: SessionEvent[], running: boolean): Transcript
         if (c.action === "interrupt" || c.action === "archive") items.push({ kind: "agentControl", seq, action: c.action, by: c.by, byName: c.byName, at });
         break;
       }
+      case "status":
+        if (e.kind.value.reason === "compacted") items.push({ kind: "compacted", seq, at });
+        break;
     }
   }
   return items;

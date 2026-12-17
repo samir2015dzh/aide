@@ -236,3 +236,17 @@ describe("an agent's stop for the owner (工单 #284)", () => {
     ]);
   });
 });
+
+describe("a compaction of the agent's context (工单 #292)", () => {
+  test("is said where it happened; other status changes are not", () => {
+    const items = transcript([
+      ev(0, { case: "status", value: { status: 3 } }),
+      ev(1, { case: "userMessage", value: { text: "做完这个工单" } }),
+      ev(2, { case: "agentMessage", value: { text: "先看一遍" } }),
+      ev(3, { case: "status", value: { reason: "compacted" } }),
+      ev(4, { case: "agentMessage", value: { text: "接着做完了" } }),
+      ev(5, { case: "status", value: { status: 5, reason: "done" } }),
+    ], false);
+    expect(items.map((i) => (i.kind === "compacted" ? `compacted ${i.at?.getTime()}` : i.kind))).toEqual(["user", "agent", `compacted ${at(3).getTime()}`, "agent"]);
+  });
+});

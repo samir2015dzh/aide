@@ -2082,6 +2082,11 @@ export const RolledBackSchema: GenMessage<RolledBack> = /*@__PURE__*/
   messageDesc(file_aide_session_v1_session, 34);
 
 /**
+ * The session's status changed; or, with no status and reason
+ * "compacted", its agent compacted its context there, replacing the
+ * conversation so far with a summary of it (工单 #292): the status is
+ * unchanged.
+ *
  * @generated from message aide.session.v1.StatusChanged
  */
 export type StatusChanged = Message<"aide.session.v1.StatusChanged"> & {

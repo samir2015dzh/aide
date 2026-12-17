@@ -7,6 +7,7 @@ import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
+import io.aide.android.model.compactedNote
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
@@ -1375,6 +1376,7 @@ internal fun ItemView(
             else t("${item.name}, your agent, stopped this session for you.", "你的 Agent ${item.name} 代你停下了这个会话。")
             NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
+        is Item.Compacted -> NotePill(compactedNote(), pad)
         is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad,

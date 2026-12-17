@@ -880,6 +880,15 @@ func (s *session) read() {
 			if s.background(l.Subtype, b) {
 				return
 			}
+			// It compacted its context (auto, or /compact): the line after
+			// which its conversation is the summary (工单 #292). A
+			// subagent's own context is not the session's.
+			if l.Subtype == "compact_boundary" {
+				if l.ParentToolID == "" {
+					s.emit(provider.Event{Kind: provider.EventCompacted})
+				}
+				return
+			}
 			if l.Subtype == "init" && l.SessionID != "" {
 				s.listInDesktop(l.SessionID)
 				s.mu.Lock()

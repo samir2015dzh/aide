@@ -144,17 +144,27 @@ func (p *parsed) transcript(who Sender) []*sessionv1.SessionEvent {
 			json.Unmarshal(e.Data, &d)
 			ev.Kind = &sessionv1.SessionEvent_TurnCompleted{TurnCompleted: turnEnd(d.Turn, d.Reason.Kind, d.Reason.Error.Message)}
 		case "compaction/end":
-			var d struct{ Error string }
-			if json.Unmarshal(e.Data, &d) != nil || d.Error != "" {
+			st := compaction(e)
+			if st == nil {
 				continue
 			}
-			ev.Kind = &sessionv1.SessionEvent_Status{Status: &sessionv1.StatusChanged{Reason: "compacted"}}
+			ev.Kind = &sessionv1.SessionEvent_Status{Status: st}
 		default:
 			continue
 		}
 		out = append(out, ev)
 	}
 	return out
+}
+
+// compaction is e as Aide's event, when it is a compaction DSH finished
+// (one that failed changed nothing): a StatusChanged, reason "compacted".
+func compaction(e event) *sessionv1.StatusChanged {
+	var d struct{ Error string }
+	if e.Type != "compaction/end" || json.Unmarshal(e.Data, &d) != nil || d.Error != "" {
+		return nil
+	}
+	return &sessionv1.StatusChanged{Reason: "compacted"}
 }
 
 // turnEnd is a turn ended for reason (DSH's TurnEndReason kind).

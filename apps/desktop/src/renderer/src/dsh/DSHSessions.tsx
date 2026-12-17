@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Picker } from "../Picker";
 import { Icon } from "../icons";
 import { ToolRow } from "./ToolRow";
-import { AgentText, FailLine, TimeLine, UserBubble } from "../session/Chat";
+import { AgentText, CompactedNote, FailLine, TimeLine, UserBubble } from "../session/Chat";
 import { ToBottomStick, useFollowEnd } from "../session/FollowEnd";
 import { followRows } from "../session/followEndLogic";
 import { ReadRows, turnShows } from "../session/ReadRows";
@@ -203,6 +203,9 @@ export function DSHTranscript({
           return <AgentText text={it.text} end={end} turn={end ? turns.get(it.seq) : undefined} at={it.at} seq={it.seq} />;
         case "tool":
           return <ToolRow call={it.call} result={it.result} />;
+        case "compacted":
+          // DSH compacted the conversation here (工单 #292), as a session's page says it.
+          return <CompactedNote at={it.at} />;
         case "turnEnd":
           // A turn stopped (in DSH, or from here) or cut short by DSH's process exiting is said as DSH says it, not
           // as a failure (工单 #171): with what came after, both sides' words explain each other.
@@ -308,7 +311,7 @@ export function DSHTranscript({
 /** Whether a row of DSH's draws anything: a turn that ended well needs no line. */
 function dshDraws({ it }: ReadRow): boolean {
   if (it.kind === "turnEnd") return isInterruption(it.end.failure) || it.end.failure?.kind === FailureKind.AGENT_CRASHED || it.end.isError;
-  return it.kind === "turn" || it.kind === "user" || it.kind === "agent" || it.kind === "tool";
+  return it.kind === "turn" || it.kind === "user" || it.kind === "agent" || it.kind === "tool" || it.kind === "compacted";
 }
 
 /**

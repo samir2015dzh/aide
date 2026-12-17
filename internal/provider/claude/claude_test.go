@@ -234,6 +234,45 @@ func TestTurnContextIsLastRequest(t *testing.T) {
 	}
 }
 
+// A compact_boundary line is the session's context compacted (工单 #292):
+// one event, before what the turn says after it; a subagent's is its own.
+func TestCompactBoundaryIsCompacted(t *testing.T) {
+	scripted(t)
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "claude")
+	script := "#!/bin/sh\nread init\nread prompt\n" +
+		`echo '{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":180000},"parent_tool_use_id":"toolu_1"}'` + "\n" +
+		`echo '{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":190000}}'` + "\n" +
+		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"after"}]}}'` + "\n" +
+		`echo '{"type":"result","subtype":"success","result":"after","usage":{"input_tokens":1,"output_tokens":1}}'` + "\nsleep 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var kinds []provider.EventKind
+	for {
+		select {
+		case e := <-s.Events():
+			if e.Kind == provider.EventCompacted || e.Kind == provider.EventAgentMessage {
+				kinds = append(kinds, e.Kind)
+			}
+			if e.Kind != provider.EventTurnCompleted {
+				continue
+			}
+			if !slices.Equal(kinds, []provider.EventKind{provider.EventCompacted, provider.EventAgentMessage}) {
+				t.Fatalf("events %v", kinds)
+			}
+			return
+		case <-time.After(10 * time.Second):
+			t.Fatal("timed out")
+		}
+	}
+}
+
 // AskUserQuestion arrives as a permission request (with Aide as the
 // permission host); the answer goes back as the tool's input with
 // answers keyed by question text, as Claude Code 2.1.292 takes it.

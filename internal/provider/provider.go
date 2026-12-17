@@ -218,6 +218,9 @@ const (
 	// EventBackground: the work the agent leaves running in the background
 	// changed (Tasks: all of it now, what each is; none: nothing runs).
 	EventBackground
+	// EventCompacted: the agent compacted its context, replacing the
+	// conversation so far with a summary of it, as it went on (工单 #292).
+	EventCompacted
 )
 
 // Question is a question the agent asks mid-turn.
