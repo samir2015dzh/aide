@@ -3557,6 +3557,18 @@ func (o *Owner) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkSessionS
 	return o.written(req.SessionId)(n.Session.MarkSessionSeen(ctx, req))
 }
 
+// SetSessionPinned pins a session, or unpins it, on its machine (工单 #295).
+func (o *Owner) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionPinnedRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetPinned(ctx, req.SessionId, req.Pinned)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionPinned(ctx, req))
+}
+
 // AnswerQuestion answers a session's question as the owner.
 func (o *Owner) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestionRequest) (*sessionv1.Session, error) {
 	if l := o.localSession(req.SessionId); l != nil {

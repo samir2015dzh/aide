@@ -219,6 +219,9 @@ service LocalService {
   // MarkSessionSeen: aide.session.v1.SessionService's, forwarded to the
   // session's machine (docs/session-states.md §7).
   rpc MarkSessionSeen(aide.session.v1.MarkSessionSeenRequest) returns (SessionResponse);
+  // SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
+  // session's machine (工单 #295).
+  rpc SetSessionPinned(aide.session.v1.SetSessionPinnedRequest) returns (SessionResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
   rpc GetDiff(GetDiffRequest) returns (aide.session.v1.GetDiffResponse);
   // aide.session.v1.SessionService.GetSessionInsights, as the owner.

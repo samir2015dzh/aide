@@ -131,6 +131,13 @@ service SessionService {
   rpc MarkSessionSeen(MarkSessionSeenRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // SetSessionPinned pins a session to the top of the owner's lists, or
+  // unpins it (Session.pinned, 工单 #295), on its machine, so every device
+  // of the owner agrees. Only the owner's devices may pin. It is not
+  // activity: updated_at stays. An archived session is refused.
+  rpc SetSessionPinned(SetSessionPinnedRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // GetSessionInsights reviews a session from its stored events
   // (docs/session-insights.md): each turn's time, failures and retries,
   // stalls and interrupts, questions and how long they waited, tool calls,
@@ -723,6 +730,9 @@ message Session {
   string requested_model = 51;
   string requested_effort = 52;
   string requested_mode = 53;
+  // The owner pinned it to the top of the lists (SetSessionPinned, 工单
+  // #295); kept by its machine. Apart from what the owner has seen (seen).
+  bool pinned = 54;
 }
 
 // TurnUnfinished is why a turn that ended is not the end of the work (工单
@@ -1315,6 +1325,11 @@ message MarkSessionSeenRequest {
   // pending question, a failure and a background-use alert are not
   // touched. Ignored for any other session.
   bool read = 5;
+}
+
+message SetSessionPinnedRequest {
+  string session_id = 1;
+  bool pinned = 2;
 }
 
 message PushSessionResponse {

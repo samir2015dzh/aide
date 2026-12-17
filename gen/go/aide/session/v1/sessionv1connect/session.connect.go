@@ -98,6 +98,9 @@ const (
 	// SessionServiceMarkSessionSeenProcedure is the fully-qualified name of the SessionService's
 	// MarkSessionSeen RPC.
 	SessionServiceMarkSessionSeenProcedure = "/aide.session.v1.SessionService/MarkSessionSeen"
+	// SessionServiceSetSessionPinnedProcedure is the fully-qualified name of the SessionService's
+	// SetSessionPinned RPC.
+	SessionServiceSetSessionPinnedProcedure = "/aide.session.v1.SessionService/SetSessionPinned"
 	// SessionServiceGetSessionInsightsProcedure is the fully-qualified name of the SessionService's
 	// GetSessionInsights RPC.
 	SessionServiceGetSessionInsightsProcedure = "/aide.session.v1.SessionService/GetSessionInsights"
@@ -223,6 +226,11 @@ type SessionServiceClient interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionPinned pins a session to the top of the owner's lists, or
+	// unpins it (Session.pinned, 工单 #295), on its machine, so every device
+	// of the owner agrees. Only the owner's devices may pin. It is not
+	// activity: updated_at stays. An archived session is refused.
+	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -426,6 +434,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionPinned: connect.NewClient[v1.SetSessionPinnedRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionPinnedProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
+			connect.WithClientOptions(opts...),
+		),
 		getSessionInsights: connect.NewClient[v1.GetSessionInsightsRequest, v1.SessionInsights](
 			httpClient,
 			baseURL+SessionServiceGetSessionInsightsProcedure,
@@ -537,6 +551,7 @@ type sessionServiceClient struct {
 	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
 	markSessionSeen       *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
+	setSessionPinned      *connect.Client[v1.SetSessionPinnedRequest, v1.Session]
 	getSessionInsights    *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
 	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
 	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
@@ -733,6 +748,15 @@ func (c *sessionServiceClient) ClearCheckpoints(ctx context.Context, req *v1.Cle
 // MarkSessionSeen calls aide.session.v1.SessionService.MarkSessionSeen.
 func (c *sessionServiceClient) MarkSessionSeen(ctx context.Context, req *v1.MarkSessionSeenRequest) (*v1.Session, error) {
 	response, err := c.markSessionSeen.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionPinned calls aide.session.v1.SessionService.SetSessionPinned.
+func (c *sessionServiceClient) SetSessionPinned(ctx context.Context, req *v1.SetSessionPinnedRequest) (*v1.Session, error) {
+	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -946,6 +970,11 @@ type SessionServiceHandler interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionPinned pins a session to the top of the owner's lists, or
+	// unpins it (Session.pinned, 工单 #295), on its machine, so every device
+	// of the owner agrees. Only the owner's devices may pin. It is not
+	// activity: updated_at stays. An archived session is refused.
+	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -1145,6 +1174,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSetSessionPinnedHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionPinnedProcedure,
+		svc.SetSessionPinned,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceGetSessionInsightsHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceGetSessionInsightsProcedure,
 		svc.GetSessionInsights,
@@ -1275,6 +1310,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceClearCheckpointsHandler.ServeHTTP(w, r)
 		case SessionServiceMarkSessionSeenProcedure:
 			sessionServiceMarkSessionSeenHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionPinnedProcedure:
+			sessionServiceSetSessionPinnedHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionInsightsProcedure:
 			sessionServiceGetSessionInsightsHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionPullRequestProcedure:
@@ -1398,6 +1435,10 @@ func (UnimplementedSessionServiceHandler) ClearCheckpoints(context.Context, *v1.
 
 func (UnimplementedSessionServiceHandler) MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.MarkSessionSeen is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionPinned is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error) {

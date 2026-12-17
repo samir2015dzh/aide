@@ -378,6 +378,10 @@ func (l *Local) MarkSeen(ctx context.Context, req *sessionv1.MarkSessionSeenRequ
 	return l.n.sessions.MarkSeen(ctx, l.p, req)
 }
 
+func (l *Local) SetPinned(ctx context.Context, id string, pinned bool) (*sessionv1.Session, error) {
+	return l.n.sessions.SetPinned(ctx, l.p, id, pinned)
+}
+
 func (l *Local) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestionRequest) (*sessionv1.Session, error) {
 	return l.n.sessions.AnswerQuestion(ctx, l.p, req)
 }
