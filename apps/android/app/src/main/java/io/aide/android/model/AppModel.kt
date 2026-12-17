@@ -578,6 +578,12 @@ class AppModel(private val context: Context) {
         runCatching { api.markSeen(s.sessionId) }.getOrNull()?.let { replace(it) }
     }
 
+    /** Keeps a session's draft on its machine (工单 #296): the session as it kept it, or null (offline, or a machine that keeps none). */
+    suspend fun setSessionDraft(sessionId: String, text: String): Session? {
+        val api = api ?: return null
+        return runCatching { api.setSessionDraft(sessionId, text) }.getOrNull()?.also { replace(it) }
+    }
+
     suspend fun interrupt(s: Session) {
         report { api!!.interrupt(s.sessionId)?.let { replace(it) } }
     }
@@ -1157,6 +1163,23 @@ class AppModel(private val context: Context) {
         list.chunked(6).forEach { chunk -> chunk.map { s -> async { archive(s, false) } }.awaitAll().filterNotNull().firstOrNull()?.let(::say) }
     }
 
+    /**
+     * 置顶 / 取消置顶 from a row's long press (工单 #295): moved there at once, kept by its machine so every device has it;
+     * put back, and said why, when the machine did not take it.
+     */
+    fun togglePinned(s: Session) {
+        if (s.status == SessionStatus.ARCHIVED) return
+        replace(s.copy(pinned = !s.pinned))
+        scope.launch {
+            try {
+                api!!.setPinned(s.sessionId, !s.pinned)?.let { replace(it) }
+            } catch (e: Exception) {
+                replace(s)
+                say(humanError(e))
+            }
+        }
+    }
+
     /** Brings an archived conversation back from a list (工单 #242: the archive is where 归档全部已完成 puts them). */
     fun unarchiveFromList(s: Session) {
         if (s.status != SessionStatus.ARCHIVED) return
@@ -1187,6 +1210,14 @@ class AppModel(private val context: Context) {
     /** Changes a session's mode while it runs (工单 #170); null when it worked, else why. */
     suspend fun setMode(s: Session, mode: String): String? = try {
         api!!.setSessionMode(s.sessionId, mode)?.let { replace(it) }
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
+    /** A session's model and effort changed in place (工单 #296): null, or why not. */
+    suspend fun setModel(s: Session, model: String, effort: String): String? = try {
+        api!!.setSessionModel(s.sessionId, model, effort)?.let { replace(it) }
         null
     } catch (e: Exception) {
         humanError(e)

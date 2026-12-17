@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
-import { AgentProblem, type ACPRegistryEntry, type AgentStatus } from "@aide/proto/machine";
+import { AgentAccountSignIn, AgentProblem, type ACPRegistryEntry, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
 import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, sameFolder, type ConnRow, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
@@ -215,6 +215,8 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
                 </span>
                 <Icon name="chevR" className="ag-chev" />
               </button>
+              {/* Every account it has here, with its name and usage (工单 #294). */}
+              <AccountUsageList a={a} />
               {details(a.name)}
             </div>
           );
@@ -447,7 +449,7 @@ export function usageGroup(label: string): string {
     .trim();
 }
 
-export function usageText(a: AgentStatus, t: T, now = new Date()): string {
+export function usageText(a: Pick<AgentStatus, "usage">, t: T, now = new Date()): string {
   const u = a.usage;
   if (!u) return "";
   if (u.windows.length === 0) {
@@ -463,6 +465,47 @@ export function usageText(a: AgentStatus, t: T, now = new Date()): string {
   const read = !when ? "" : u.stale ? t("prepare.usageLastRead", { when }) : t("prepare.usageReadAt", { when });
   const fail = (u.stale || u.unavailable === "failed") && u.detail ? t("prepare.usageRefreshFailed", { detail: u.detail }) : "";
   return [`${t("prepare.usageLabel")} ${parts.join(" · ")}`, read, fail].filter(Boolean).join(" · ");
+}
+
+/**
+ * The account as the agent itself names it (工单 #294), once signed in: Claude Code's and Codex's address; Antigravity's
+ * server never names one, said so; another that names none (an API key) said so too. Never anything else in its place.
+ */
+export function accountName(agent: string, x: AgentAccount, t: TFunction<"common">): string {
+  if (x.signIn !== AgentAccountSignIn.SIGNED_IN) return "";
+  if (x.signedInAs) return x.signedInAs;
+  return agent === "antigravity" ? t("accounts.unnamed") : t("accounts.unsaid");
+}
+
+/** The account's own plan usage in one line (工单 #294), as the agent's is (usageText); "" none read. */
+export function accountUsage(x: AgentAccount, t: TFunction<"common">, tf: T, now: Date): string {
+  return x.noUsage ? t("accounts.noUsage") : usageText({ usage: x.usage }, tf, now);
+}
+
+/**
+ * Every account of an agent on its machine with its name and its own usage (工单 #294), read only, for its entry on the
+ * machine's page: shown once the owner added one beside the system default.
+ */
+export function AccountUsageList({ a }: { a: AgentStatus }) {
+  const { t } = useTranslation("common");
+  const tf = useTranslation("firstrun").t;
+  const now = useNow(30_000);
+  if (a.accounts.length < 2) return null;
+  return (
+    <ul className="acct-usage" aria-label={t("accounts.usageList")}>
+      {a.accounts.map((x) => {
+        const label = x.id ? x.label : t("accounts.default");
+        const parts = [accountName(a.name, x, t), accountUsage(x, t, tf, now)].filter(Boolean);
+        return (
+          <li key={x.id || "default"} aria-label={t("accounts.rowLabel", { label })}>
+            <b>{label}</b>
+            {a.activeAccount === x.id && <span className="muted"> · {t("accounts.inUse")}</span>}
+            {parts.length > 0 && <span className="mono"> · {parts.join(" · ")}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 const logins: Record<string, { key: TerminalCommand; text: string }> = {

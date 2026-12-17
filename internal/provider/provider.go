@@ -218,6 +218,9 @@ const (
 	// EventBackground: the work the agent leaves running in the background
 	// changed (Tasks: all of it now, what each is; none: nothing runs).
 	EventBackground
+	// EventCompacted: the agent compacted its context, replacing the
+	// conversation so far with a summary of it, as it went on (工单 #292).
+	EventCompacted
 )
 
 // Question is a question the agent asks mid-turn.
@@ -494,6 +497,18 @@ type AutoAllowSetter interface {
 // agent's mode is set when its process starts, and stays.
 type ModeSetter interface {
 	SetMode(ctx context.Context, mode string) error
+}
+
+// ModelSetter is a Session whose model and reasoning effort can change
+// while it runs, in the same conversation (工单 #296: an ACP agent's,
+// through session/set_model and session/set_config_option): its next turn
+// runs with them. A turn already running keeps the ones it began with as
+// far as the agent says so. SetModel gives the reasoning efforts the agent
+// offers with the model (an ACP agent tells those of the model a session
+// runs only); nil when it says none.
+type ModelSetter interface {
+	SetModel(ctx context.Context, model string) (efforts []string, err error)
+	SetEffort(ctx context.Context, effort string) error
 }
 
 // ErrModeFixed is a SetMode on an agent whose mode can't change once it runs.

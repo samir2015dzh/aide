@@ -259,3 +259,4 @@
 .agy-hit-snip{font-size:12px;color:var(--l2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agy-hit-snip mark{background:var(--orange-bg);color:var(--l1);border-radius:3px;padding:0 2px}
 
+.acct-as,.acct-use{font-size:12px;overflow-wrap:anywhere}

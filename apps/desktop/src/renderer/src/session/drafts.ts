@@ -35,6 +35,29 @@ export function writeDraft(key: string, text: string) {
 }
 
 /**
+ * The machine's copy of a session's draft this device last wrote or took (工单 #296, @aide/core followDraft's base),
+ * kept with the words on this device, under the same prefix: signing out forgets both.
+ */
+export function readDraftBase(key: string): { text: string; at: number } | undefined {
+  try {
+    const b = JSON.parse(store()?.getItem(prefix + "base:" + key) ?? "null") as { text?: unknown; at?: unknown } | null;
+    return b && typeof b.text === "string" && typeof b.at === "number" ? { text: b.text, at: b.at } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps the copy this device agrees with; none forgets it. */
+export function writeDraftBase(key: string, base: { text: string; at: number } | undefined) {
+  try {
+    if (base) store()?.setItem(prefix + "base:" + key, JSON.stringify(base));
+    else store()?.removeItem(prefix + "base:" + key);
+  } catch {
+    // Without storage it is followed as one never followed before (its words its own).
+  }
+}
+
+/**
  * The text a box shows once a send that began with `sent` went (工单 #291 #8): what was written since stays, the words
  * that went do not (工单 #297 #15); words changed within what went are the writer's, kept whole.
  */
@@ -74,6 +97,7 @@ export function dropDraftFiles<T extends { id: string }>(key: string, ids: reado
 /** A deleted conversation's draft goes with it (工单 #297 #35): its words on this device and its files in memory. */
 export function forgetDraft(key: string) {
   writeDraft(key, "");
+  writeDraftBase(key, undefined);
   readDraftFiles<{ url?: string }>(key).forEach((d) => d.url && URL.revokeObjectURL(d.url));
   writeDraftFiles(key, []);
 }

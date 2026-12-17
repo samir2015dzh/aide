@@ -130,7 +130,7 @@ export function SettingsWindow() {
         </div>
         <div className="set-body">
           <div key={`${page}:${item}`} className="page-stage">
-            {page === "general" && <General />}
+            {page === "general" && <General open={item} />}
             {page === "connect" && <Connect key={item} line={connectLine(item)} />}
             {page === "grants" && <Grants open={item} select={setItem} />}
             {page === "machines" && <Machines open={item} select={setItem} ask={setAsk} />}

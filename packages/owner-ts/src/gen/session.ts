@@ -39,6 +39,14 @@ export class FailureKind {
   static readonly FAILURE_KIND_MEMORY_LIMIT: number = 21;
 }
 
+export class ResetSource {
+  static readonly RESET_SOURCE_UNSPECIFIED: number = 0;
+  static readonly RESET_SOURCE_AGENT: number = 1;
+  static readonly RESET_SOURCE_USAGE_WINDOW: number = 2;
+  static readonly RESET_SOURCE_ESTIMATE: number = 3;
+  static readonly RESET_SOURCE_RETRY: number = 4;
+}
+
 export class QuestionResolution {
   static readonly QUESTION_RESOLUTION_UNSPECIFIED: number = 0;
   static readonly QUESTION_RESOLUTION_ANSWERED: number = 1;
@@ -67,6 +75,8 @@ export class Failure {
   hint: string = "";
   httpStatus: number = 0;
   provider: string = "";
+  resetsAt: Timestamp | null = null;
+  resetSource: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -77,6 +87,9 @@ export class Failure {
     if (!(this.hint === "")) w.bytes(5, utf8(this.hint), true);
     if (!(this.httpStatus === 0)) w.tagged(6, WIRE_VARINT).varint(this.httpStatus);
     if (!(this.provider === "")) w.bytes(7, utf8(this.provider), true);
+    const f8 = this.resetsAt;
+    if (f8 !== null) w.message(8, f8.encode());
+    if (!(this.resetSource === 0)) w.tagged(9, WIRE_VARINT).int64(this.resetSource);
     return w.finish();
   }
 
@@ -118,6 +131,16 @@ export class Failure {
         case 7:
           if (r.wire === WIRE_BYTES) {
             m.provider = r.string();
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.resetsAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_VARINT) {
+            m.resetSource = r.int64();
           } else r.skip();
           break;
         default:
@@ -1058,6 +1081,9 @@ export class Session {
   requestedModel: string = "";
   requestedEffort: string = "";
   requestedMode: string = "";
+  pinned: boolean = false;
+  quotaResumeAt: Timestamp | null = null;
+  draft: SessionDraft | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1116,6 +1142,11 @@ export class Session {
     if (!(this.requestedModel === "")) w.bytes(51, utf8(this.requestedModel), true);
     if (!(this.requestedEffort === "")) w.bytes(52, utf8(this.requestedEffort), true);
     if (!(this.requestedMode === "")) w.bytes(53, utf8(this.requestedMode), true);
+    if (!(!this.pinned)) w.tagged(54, WIRE_VARINT).varint(this.pinned ? 1 : 0);
+    const f55 = this.quotaResumeAt;
+    if (f55 !== null) w.message(55, f55.encode());
+    const f56 = this.draft;
+    if (f56 !== null) w.message(56, f56.encode());
     return w.finish();
   }
 
@@ -1355,6 +1386,56 @@ export class Session {
         case 53:
           if (r.wire === WIRE_BYTES) {
             m.requestedMode = r.string();
+          } else r.skip();
+          break;
+        case 54:
+          if (r.wire === WIRE_VARINT) {
+            m.pinned = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 55:
+          if (r.wire === WIRE_BYTES) {
+            m.quotaResumeAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 56:
+          if (r.wire === WIRE_BYTES) {
+            m.draft = SessionDraft.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SessionDraft {
+  text: string = "";
+  updatedAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.text === "")) w.bytes(1, utf8(this.text), true);
+    const f2 = this.updatedAt;
+    if (f2 !== null) w.message(2, f2.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SessionDraft {
+    const m = new SessionDraft();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.text = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.updatedAt = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

@@ -30,7 +30,9 @@ import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ReadOnlyFoot, StopButton } from "../SessionHead";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
-import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "../bots/Composer";
+import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
+import { useSessionDraft } from "./followDraft";
+import { PagePreviewButton } from "./PagePreview";
 import { afterSend } from "./drafts";
 import { useLiveDraft, type LiveDraft, type ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
@@ -50,11 +52,13 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
 import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
+import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
@@ -676,7 +680,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { agentControl: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
+const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -832,6 +836,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;
     case "agentControl":
       return <AgentControlNote action={it.action} name={agentName(clients.find((c) => c.clientId === it.by)?.label || it.byName || it.by)} at={it.at} />;
+    case "compacted":
+      return <CompactedNote at={it.at} />;
     case "rescued":
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
@@ -1040,6 +1046,23 @@ export function UserBubble({
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState(text);
   const [busy, setBusy] = useState(false);
+  // Past six lines as drawn, folded until opened (工单 #292 条目 3); opened, it stays open while scrolled away.
+  const bub = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [unfolded, setUnfolded] = useRowState(seq === undefined ? undefined : `unfold:${seq}`, false);
+  useLayoutEffect(() => {
+    const el = bub.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setLong(folds(drawnLines(el.scrollHeight, parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), parseFloat(cs.lineHeight))));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, editing]);
 
   const submitEdit = async () => {
     if (!editResend || busy || draftText.trim() === "") return;
@@ -1107,7 +1130,12 @@ export function UserBubble({
         </div>
       ) : (
         <>
-          {text !== "" && <div className="bub sel-text">{text}</div>}
+          {text !== "" && <div ref={bub} className={long && !unfolded ? "bub sel-text folded" : "bub sel-text"}>{text}</div>}
+          {long && (
+            <button type="button" className="um-fold" aria-expanded={unfolded} onClick={() => setUnfolded((was) => !was)}>
+              {t(unfolded ? "chat.foldLess" : "chat.foldMore")}
+            </button>
+          )}
           <Copy
             slot="user"
             text={text}
@@ -1223,6 +1251,8 @@ function Deliverables({ items }: { items: Deliverable[] }) {
             <span className={`am-dlv-t ${d.kind === "file" ? "mono" : ""}`}>{d.label}</span>
             <Icon name={d.kind === "link" ? "ext" : "chevR"} className="sm am-dlv-go" />
           </button>
+          {/* A page can be seen rendered too (工单 #295). */}
+          {d.kind === "file" && deliverableFile(d.target) === "page" && <PagePreviewButton path={d.target} name={d.label} />}
         </li>
       ))}
     </ul>
@@ -1263,6 +1293,16 @@ function AgentControlNote({ action, name, at }: { action: "interrupt" | "archive
     <div className="tnote" role="note" data-testid="agent-control" title={at ? at.toLocaleString() : undefined}>
       {t(action === "archive" ? "chat.agentArchived" : "chat.agentStopped", { name })}
       {at && <span className="tnote-at"> · {agoText(at, now)}</span>}
+    </div>
+  );
+}
+
+/** Where the agent compacted its context (工单 #292): the conversation before it is a summary to the agent now. */
+export function CompactedNote({ at }: { at: Date | undefined }) {
+  const { t } = useTranslation("session");
+  return (
+    <div className="tnote" role="note" data-testid="compacted" title={at ? at.toLocaleString() : undefined}>
+      {t("chat.compacted")}
     </div>
   );
 }
@@ -1529,6 +1569,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
     <FailCard
       headline={failureHeadline(kind, agent, failure?.provider)}
       hints={[advice, s.createdBy === "owner" ? t("chat.resumeYou") : t("chat.resume", { grant: agentName(grant) })]}
+      times={<ResetTimes s={s} failure={failure} />}
       message={message}
       actions={
         <>
@@ -1553,7 +1594,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
 }
 
 /** Where a conversation stopped on a failure: a quiet card with what happened, what to do (`hints`), then Details (`message`, folded) and `actions`. */
-export function FailCard({ headline, hints, message, actions }: { headline: string; hints: string[]; message: string; actions?: ReactNode }) {
+export function FailCard({ headline, hints, times, message, actions }: { headline: string; hints: string[]; times?: ReactNode; message: string; actions?: ReactNode }) {
   const { t } = useTranslation("session");
   const [open, setOpen] = useState(false);
   return (
@@ -1562,6 +1603,7 @@ export function FailCard({ headline, hints, message, actions }: { headline: stri
       <div className="qf-main">
         <b className="qf-title">{headline}</b>
         {hints.filter((h) => h !== "").map((h) => <div key={h} className="qf-hint">{h}</div>)}
+        {times}
         <div className="qf-act">
           {message !== "" && (
             <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -1590,6 +1632,7 @@ export function FailLine({ id, sessionId = "", turn, failure, title, message }: 
       <div className="qf-line">
         <Icon name="info" className="sm" />
         <span>{turn ? t("chat.turnFailed", { turn, title: what }) : what}</span>
+        <RetryAt failure={failure} />
         {message !== "" && (
           <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t("chat.details")} <Icon name="chevR" className={`sm chev ${open ? "open" : ""}`} />
@@ -1709,7 +1752,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   const { t } = useTranslation("session");
   const st = useStore();
   // What is being written, and the files, kept per conversation while the owner looks elsewhere (工单 #291 #7).
-  const [text, setText] = useComposerDraft(`session:${s.sessionId}`);
+  // Followed across the owner's devices through the session's machine (工单 #296).
+  const [text, setText] = useSessionDraft(s);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // After a rollback, the first discarded turn's message, to edit and send again.
   usePrefill(s.sessionId, setText);
@@ -1749,6 +1793,9 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   const canSetModeInPlace = (!a?.capabilities || a.capabilities.selectMode) && s.agent !== "deepseek";
   const effectiveMode = newMode ?? s.mode;
   const isAcp = (a?.protocolVersion ?? 0) > 0 || !["claude", "codex", "fake"].includes(s.agent);
+  // An ACP agent that switches models within a session takes a model or effort in place, in this conversation (工单
+  // #296); another's next message with them starts a follow-on session.
+  const switchInPlace = isAcp && Boolean(a?.capabilities?.switchModelInSession);
 
   const changed: ("model" | "effort" | "mode")[] = [
     ...(model !== runs ? (["model"] as const) : []),
@@ -1785,6 +1832,29 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
     } else {
       setNewMode(next === s.mode ? null : next);
     }
+  };
+
+  const onPickModel = (next: string) => {
+    const nextEff = modelEfforts(a, next);
+    const keptEffort = effort && nextEff.includes(effort) ? effort : "";
+    if (switchInPlace && next !== "" && model === runs) {
+      if (next === runs) return;
+      const name = modelOptions(tc, a, runs).find((x) => x?.value === next)?.label ?? next;
+      void st.run(() => local.setSessionModel({ sessionId: s.sessionId, model: next, effort: keptEffort }), t("inspector.modelChanged", { model: name }));
+      return;
+    }
+    setModel(next);
+    if (effort !== keptEffort) setEffort("");
+  };
+
+  const onPickEffort = (next: string) => {
+    if (switchInPlace && next !== "" && model === runs) {
+      if (next === s.effort) return;
+      const name = tf(`prepare.efforts.${next}`, { defaultValue: next });
+      void st.run(() => local.setSessionModel({ sessionId: s.sessionId, model: "", effort: next }), t("inspector.effortChanged", { effort: name }));
+      return;
+    }
+    setEffort(next);
   };
 
   const onPickAutoAllow = (next: string) => {
@@ -1915,11 +1985,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
                 label={tc("composer.param.model")}
                 value={model}
                 options={modelOptions(tc, a, runs)}
-                onChange={(v) => {
-                  setModel(v);
-                  const nextEff = modelEfforts(a, v);
-                  if (effort && !nextEff.includes(effort)) setEffort("");
-                }}
+                onChange={onPickModel}
                 onOpen={() => freshModels(m)}
               />
             )}
@@ -1933,7 +1999,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
                 label={tc("composer.param.effort")}
                 value={effort}
                 options={effortChoices}
-                onChange={setEffort}
+                onChange={onPickEffort}
               />
             )}
             {hasModes && (

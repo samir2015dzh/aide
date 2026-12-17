@@ -98,6 +98,12 @@ const (
 	// SessionServiceMarkSessionSeenProcedure is the fully-qualified name of the SessionService's
 	// MarkSessionSeen RPC.
 	SessionServiceMarkSessionSeenProcedure = "/aide.session.v1.SessionService/MarkSessionSeen"
+	// SessionServiceSetSessionPinnedProcedure is the fully-qualified name of the SessionService's
+	// SetSessionPinned RPC.
+	SessionServiceSetSessionPinnedProcedure = "/aide.session.v1.SessionService/SetSessionPinned"
+	// SessionServiceSetSessionDraftProcedure is the fully-qualified name of the SessionService's
+	// SetSessionDraft RPC.
+	SessionServiceSetSessionDraftProcedure = "/aide.session.v1.SessionService/SetSessionDraft"
 	// SessionServiceGetSessionInsightsProcedure is the fully-qualified name of the SessionService's
 	// GetSessionInsights RPC.
 	SessionServiceGetSessionInsightsProcedure = "/aide.session.v1.SessionService/GetSessionInsights"
@@ -110,6 +116,9 @@ const (
 	// SessionServiceSetSessionModeProcedure is the fully-qualified name of the SessionService's
 	// SetSessionMode RPC.
 	SessionServiceSetSessionModeProcedure = "/aide.session.v1.SessionService/SetSessionMode"
+	// SessionServiceSetSessionModelProcedure is the fully-qualified name of the SessionService's
+	// SetSessionModel RPC.
+	SessionServiceSetSessionModelProcedure = "/aide.session.v1.SessionService/SetSessionModel"
 	// SessionServiceRescueSessionProcedure is the fully-qualified name of the SessionService's
 	// RescueSession RPC.
 	SessionServiceRescueSessionProcedure = "/aide.session.v1.SessionService/RescueSession"
@@ -223,6 +232,17 @@ type SessionServiceClient interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionPinned pins a session to the top of the owner's lists, or
+	// unpins it (Session.pinned, 工单 #295), on its machine, so every device
+	// of the owner agrees. Only the owner's devices may pin. It is not
+	// activity: updated_at stays. An archived session is refused.
+	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
+	// SetSessionDraft keeps the words the owner is writing to the session and
+	// has not sent (Session.draft, 工单 #296), on its machine, so every
+	// device of the owner's shows them: text only, "" when there are none.
+	// Only the owner's devices may, of a session one of them started, and
+	// not of an archived one. It is not activity: updated_at stays.
+	SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -245,7 +265,10 @@ type SessionServiceClient interface {
 	// file. By path, for a picture a reply showed that no turn kept (the turn
 	// is still running, or ended before pictures were kept): the owner only,
 	// and only a picture (PNG, JPEG, GIF or WebP by its content, at most
-	// 10 MiB) that a reply in this session showed.
+	// 10 MiB) that a reply in this session showed. By path too, the owner
+	// only: a web page (.html or .htm, at most 10 MiB) a reply in this
+	// session linked to as a Markdown link, as it is now (工单 #295, a
+	// deliverable's preview), with media_type text/html.
 	ReadAttachment(context.Context, *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error)
 	// SetSessionMode changes a session's mode (an ACP agent's permission or
 	// approval preset, AgentStatus.modes) while it lives (工单 #170). One
@@ -255,6 +278,14 @@ type SessionServiceClient interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// SetSessionModel changes a session's model and reasoning effort while
+	// it lives, in the same conversation (工单 #296): an ACP agent's running
+	// session takes them now (session/set_model, session/set_config_option),
+	// its next turn running with them; one not running starts (or resumes)
+	// with them. An agent that takes them only as its process starts (Claude
+	// Code and Codex, whose next message with others starts a follow-on
+	// session instead) refuses it (reason model_fixed).
+	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error)
 	// RescueSession recovers an interrupted, crashed or backend-lost session
 	// into a new session carrying reconstructed context, completed outputs and
 	// workspace changes while leaving the original session untouched (工单 #211).
@@ -426,6 +457,18 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionPinned: connect.NewClient[v1.SetSessionPinnedRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionPinnedProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionDraft: connect.NewClient[v1.SetSessionDraftRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionDraftProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionDraft")),
+			connect.WithClientOptions(opts...),
+		),
 		getSessionInsights: connect.NewClient[v1.GetSessionInsightsRequest, v1.SessionInsights](
 			httpClient,
 			baseURL+SessionServiceGetSessionInsightsProcedure,
@@ -448,6 +491,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SessionServiceSetSessionModeProcedure,
 			connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionModel: connect.NewClient[v1.SetSessionModelRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionModelProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionModel")),
 			connect.WithClientOptions(opts...),
 		),
 		rescueSession: connect.NewClient[v1.RescueSessionRequest, v1.Session](
@@ -537,10 +586,13 @@ type sessionServiceClient struct {
 	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
 	markSessionSeen       *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
+	setSessionPinned      *connect.Client[v1.SetSessionPinnedRequest, v1.Session]
+	setSessionDraft       *connect.Client[v1.SetSessionDraftRequest, v1.Session]
 	getSessionInsights    *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
 	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
 	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
 	setSessionMode        *connect.Client[v1.SetSessionModeRequest, v1.Session]
+	setSessionModel       *connect.Client[v1.SetSessionModelRequest, v1.Session]
 	rescueSession         *connect.Client[v1.RescueSessionRequest, v1.Session]
 	setSessionAutoAllow   *connect.Client[v1.SetSessionAutoAllowRequest, v1.Session]
 	warmSessionCache      *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
@@ -739,6 +791,24 @@ func (c *sessionServiceClient) MarkSessionSeen(ctx context.Context, req *v1.Mark
 	return nil, err
 }
 
+// SetSessionPinned calls aide.session.v1.SessionService.SetSessionPinned.
+func (c *sessionServiceClient) SetSessionPinned(ctx context.Context, req *v1.SetSessionPinnedRequest) (*v1.Session, error) {
+	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionDraft calls aide.session.v1.SessionService.SetSessionDraft.
+func (c *sessionServiceClient) SetSessionDraft(ctx context.Context, req *v1.SetSessionDraftRequest) (*v1.Session, error) {
+	response, err := c.setSessionDraft.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // GetSessionInsights calls aide.session.v1.SessionService.GetSessionInsights.
 func (c *sessionServiceClient) GetSessionInsights(ctx context.Context, req *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error) {
 	response, err := c.getSessionInsights.CallUnary(ctx, connect.NewRequest(req))
@@ -769,6 +839,15 @@ func (c *sessionServiceClient) ReadAttachment(ctx context.Context, req *v1.ReadA
 // SetSessionMode calls aide.session.v1.SessionService.SetSessionMode.
 func (c *sessionServiceClient) SetSessionMode(ctx context.Context, req *v1.SetSessionModeRequest) (*v1.Session, error) {
 	response, err := c.setSessionMode.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionModel calls aide.session.v1.SessionService.SetSessionModel.
+func (c *sessionServiceClient) SetSessionModel(ctx context.Context, req *v1.SetSessionModelRequest) (*v1.Session, error) {
+	response, err := c.setSessionModel.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -946,6 +1025,17 @@ type SessionServiceHandler interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionPinned pins a session to the top of the owner's lists, or
+	// unpins it (Session.pinned, 工单 #295), on its machine, so every device
+	// of the owner agrees. Only the owner's devices may pin. It is not
+	// activity: updated_at stays. An archived session is refused.
+	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
+	// SetSessionDraft keeps the words the owner is writing to the session and
+	// has not sent (Session.draft, 工单 #296), on its machine, so every
+	// device of the owner's shows them: text only, "" when there are none.
+	// Only the owner's devices may, of a session one of them started, and
+	// not of an archived one. It is not activity: updated_at stays.
+	SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -968,7 +1058,10 @@ type SessionServiceHandler interface {
 	// file. By path, for a picture a reply showed that no turn kept (the turn
 	// is still running, or ended before pictures were kept): the owner only,
 	// and only a picture (PNG, JPEG, GIF or WebP by its content, at most
-	// 10 MiB) that a reply in this session showed.
+	// 10 MiB) that a reply in this session showed. By path too, the owner
+	// only: a web page (.html or .htm, at most 10 MiB) a reply in this
+	// session linked to as a Markdown link, as it is now (工单 #295, a
+	// deliverable's preview), with media_type text/html.
 	ReadAttachment(context.Context, *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error)
 	// SetSessionMode changes a session's mode (an ACP agent's permission or
 	// approval preset, AgentStatus.modes) while it lives (工单 #170). One
@@ -978,6 +1071,14 @@ type SessionServiceHandler interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// SetSessionModel changes a session's model and reasoning effort while
+	// it lives, in the same conversation (工单 #296): an ACP agent's running
+	// session takes them now (session/set_model, session/set_config_option),
+	// its next turn running with them; one not running starts (or resumes)
+	// with them. An agent that takes them only as its process starts (Claude
+	// Code and Codex, whose next message with others starts a follow-on
+	// session instead) refuses it (reason model_fixed).
+	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error)
 	// RescueSession recovers an interrupted, crashed or backend-lost session
 	// into a new session carrying reconstructed context, completed outputs and
 	// workspace changes while leaving the original session untouched (工单 #211).
@@ -1145,6 +1246,18 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSetSessionPinnedHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionPinnedProcedure,
+		svc.SetSessionPinned,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionDraftProcedure,
+		svc.SetSessionDraft,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceGetSessionInsightsHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceGetSessionInsightsProcedure,
 		svc.GetSessionInsights,
@@ -1167,6 +1280,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		SessionServiceSetSessionModeProcedure,
 		svc.SetSessionMode,
 		connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSetSessionModelHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionModelProcedure,
+		svc.SetSessionModel,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionModel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	sessionServiceRescueSessionHandler := connect.NewUnaryHandlerSimple(
@@ -1275,6 +1394,10 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceClearCheckpointsHandler.ServeHTTP(w, r)
 		case SessionServiceMarkSessionSeenProcedure:
 			sessionServiceMarkSessionSeenHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionPinnedProcedure:
+			sessionServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionDraftProcedure:
+			sessionServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionInsightsProcedure:
 			sessionServiceGetSessionInsightsHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionPullRequestProcedure:
@@ -1283,6 +1406,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionModeProcedure:
 			sessionServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionModelProcedure:
+			sessionServiceSetSessionModelHandler.ServeHTTP(w, r)
 		case SessionServiceRescueSessionProcedure:
 			sessionServiceRescueSessionHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionAutoAllowProcedure:
@@ -1400,6 +1525,14 @@ func (UnimplementedSessionServiceHandler) MarkSessionSeen(context.Context, *v1.M
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.MarkSessionSeen is not implemented"))
 }
 
+func (UnimplementedSessionServiceHandler) SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionPinned is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionDraft is not implemented"))
+}
+
 func (UnimplementedSessionServiceHandler) GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.GetSessionInsights is not implemented"))
 }
@@ -1414,6 +1547,10 @@ func (UnimplementedSessionServiceHandler) ReadAttachment(context.Context, *v1.Re
 
 func (UnimplementedSessionServiceHandler) SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionMode is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionModel is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.Session, error) {

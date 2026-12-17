@@ -281,6 +281,8 @@ type sessionJSON struct {
 		Message   string `json:"message"`
 		Retryable bool   `json:"retryable"`
 		Hint      string `json:"hint"`
+		// When the provider said it can be retried (工单 #292: ACP -32003).
+		RetryAfter uint32 `json:"retry_after_seconds"`
 	} `json:"last_failure"`
 	// Its state and freshness (docs/session-states.md).
 	State        string  `json:"state"`

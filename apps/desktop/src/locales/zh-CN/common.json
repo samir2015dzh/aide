@@ -121,6 +121,8 @@
     "rename": "重命名",
     "archive": "归档",
     "unarchive": "取消归档",
+    "pin": "置顶",
+    "unpin": "取消置顶",
     "copyId": "拷贝任务 ID",
     "delete": "删除…",
     "more": "更多操作",
@@ -1126,7 +1128,11 @@
     "removeButton": "删除账号和它的文件夹",
     "removed": "已删除账号「{{label}}」",
     "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它：",
-    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。"
+    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。",
+    "unnamed": "不报出账号",
+    "unsaid": "未报出账号",
+    "noUsage": "该 Agent 不提供用量",
+    "usageList": "各账号用量"
   },
   "relogin": {
     "title": "登录账号",
@@ -1165,7 +1171,9 @@
     "name": "「{{name}}」",
     "whichMore": "{{names}}等",
     "readingOf": "正在标为已读 {{n}}/{{of}}…",
-    "archivingOf": "正在归档 {{n}}/{{of}}…"
+    "archivingOf": "正在归档 {{n}}/{{of}}…",
+    "projectMenu": "项目「{{project}}」的操作",
+    "projectArchive": "归档该项目全部已完成（{{count}}）"
   },
   "botComms": {
     "title": "Bot 通信与定向权限",

@@ -127,9 +127,17 @@ class LocalApi(port: Long, token: String) {
     suspend fun markSeen(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, opened = true)).session
 
+    /** Keeps the words being written to the session on its machine (工单 #296); "" once they went. */
+    suspend fun setSessionDraft(sessionId: String, text: String): Session? =
+        call<SetSessionDraftRequest, SessionResponse>("SetSessionDraft", SetSessionDraftRequest(sessionId, text)).session
+
     /** Marked read from a list, not opened (工单 #242's 全部标为已读): what finished well is seen, nothing else. */
     suspend fun markRead(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, read = true)).session
+
+    /** Pins a session to the top of the lists, or unpins it (工单 #295), on its machine. */
+    suspend fun setPinned(sessionId: String, pinned: Boolean): Session? =
+        call<SetSessionPinnedRequest, SessionResponse>("SetSessionPinned", SetSessionPinnedRequest(sessionId, pinned)).session
 
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
@@ -190,6 +198,10 @@ class LocalApi(port: Long, token: String) {
     /** Its mode changed while it runs (工单 #170): from its next tool call, or its agent's next step; DSH says mode_fixed. */
     suspend fun setSessionMode(sessionId: String, mode: String): Session? =
         call<SetSessionModeRequest, SessionResponse>("SetSessionMode", SetSessionModeRequest(sessionId, mode)).session
+
+    /** Its model and reasoning effort changed in place, in the same conversation (工单 #296): an ACP agent's that switches models within a session; others say model_fixed. */
+    suspend fun setSessionModel(sessionId: String, model: String, effort: String): Session? =
+        call<SetSessionModelRequest, SessionResponse>("SetSessionModel", SetSessionModelRequest(sessionId, model, effort)).session
 
     /** The machines a session can go on on (工单 #250), each checked through the relay. */
     suspend fun listContinueTargets(sessionId: String): ListContinueTargetsResponse =

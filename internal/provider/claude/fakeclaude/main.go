@@ -13,7 +13,9 @@
 // FAKE_CLAUDE_DIR/args, runs in the mode --permission-mode names (bypass
 // with --dangerously-skip-permissions), says it in its init line, answers
 // each message "mode: <mode>", and takes a set_permission_mode, saying the
-// new mode in a status line. FAKE_CLAUDE_NO_MODE names a mode it does not
+// new mode in a status line; a message holding "compact-now" is answered
+// after a compact_boundary line, as Claude Code compacts its context
+// (工单 #292). FAKE_CLAUDE_NO_MODE names a mode it does not
 // have (as auto, where the account or model has none): asked for it, it
 // runs in manual ("default") instead, as Claude Code does.
 package main
@@ -108,6 +110,9 @@ func session(dir string, args []string) {
 		case l.Type == "user":
 			text := "mode: " + mode
 			out.Encode(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "x"}, "isReplay": true})
+			if strings.Contains(in.Text(), "compact-now") {
+				out.Encode(map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": id, "compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": 180000}})
+			}
 			out.Encode(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}})
 			out.Encode(map[string]any{"type": "result", "subtype": "success", "result": text, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}})
 		}

@@ -5,9 +5,10 @@ import { codingAgentTitle } from "@aide/core";
 import { AgentAccountSignIn, AgentLoginState, type AgentAccount, type AgentStatus } from "@aide/proto/machine";
 import type { Machine } from "@aide/proto/local";
 import { local } from "../api";
+import { accountName, accountUsage } from "../AgentList";
 import { AgentLogin } from "../Connections";
 import { Icon } from "../icons";
-import { errorText, useStore } from "../store";
+import { errorText, useNow, useStore } from "../store";
 
 /** One change to an agent's accounts (ChangeAgentAccountRequest.change). */
 type Change =
@@ -84,6 +85,8 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
   run: (p: Promise<unknown>, done: string) => Promise<unknown>; change: (c: Change) => Promise<unknown>;
 }) {
   const { t } = useTranslation("common");
+  const tf = useTranslation("firstrun").t;
+  const now = useNow(30_000);
   const st = useStore();
   const [renaming, setRenaming] = useState("");
   const [editing, setEditing] = useState(false);
@@ -155,6 +158,9 @@ function AccountRow({ m, a, x, busy, choose, run, change }: {
           <button className="btn sm" type="button" onClick={cancel}>{t("accounts.cancel")}</button>
         </form>
       )}
+      {/* Its own name and usage, read only (工单 #294). */}
+      {accountName(a.name, x, t) && <span className="mono acct-as">{accountName(a.name, x, t)}</span>}
+      {accountUsage(x, t, tf, now) && <span className="mono acct-use">{accountUsage(x, t, tf, now)}</span>}
       {x.dir && <span className="muted mono acct-dir">{x.dir}</span>}
       {x.loginCommand && x.signIn !== AgentAccountSignIn.SIGNED_IN && (
         <div className="acct-cmd">

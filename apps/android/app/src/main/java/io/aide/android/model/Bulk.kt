@@ -20,6 +20,10 @@ fun finished(s: Session): Boolean {
     return s.status == SessionStatus.IDLE && s.progress?.pendingQuestion == null && (f == null || f.kind == "FAILURE_KIND_INTERRUPTED")
 }
 
+/** What 归档该项目全部已完成 takes (工单 #292 条目 5): what finished, as 归档全部已完成 takes it, of one machine's project alone. */
+fun finishedOf(sessions: Collection<Session>, machineId: String, projectId: String): List<Session> =
+    sessions.filter { it.machineId == machineId && it.projectId == projectId && finished(it) }
+
 /**
  * What a silent burn alert says in words (工单 #243, as packages/core silentBurnText): what is using quota, the evidence
  * (when it was last at it, what it used meanwhile) and, apart, what the session's finished turns used — no background

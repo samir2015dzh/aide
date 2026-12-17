@@ -116,13 +116,26 @@ func ReadAs(home, id string, who Sender) (*machinev1.DSHSession, []*sessionv1.Se
 	if id == "" {
 		return nil, nil, ErrNotFound
 	}
+	log, dir, err := find(home, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	s := describe(home, dir, log.summary(), archivedIDs(home), lockProbe())
+	if log.problem != "" {
+		return s, nil, nil
+	}
+	return s, log.transcript(who), nil
+}
+
+// find reads the log of session id, and the directory it is in.
+func find(home, id string) (*parsed, string, error) {
 	root := filepath.Join(home, "sessions")
 	projects, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, ErrNotFound
+		return nil, "", ErrNotFound
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, "", err
 	}
 	for _, p := range projects {
 		dir := filepath.Join(root, p.Name(), encodeSegment(id))
@@ -132,18 +145,37 @@ func ReadAs(home, id string, who Sender) (*machinev1.DSHSession, []*sessionv1.Se
 		}
 		log, err := parse(path)
 		if err != nil {
-			return nil, nil, err
+			return nil, "", err
 		}
 		if log.header.ID != id {
 			continue
 		}
-		s := describe(home, dir, log.summary(), archivedIDs(home), lockProbe())
-		if log.problem != "" {
-			return s, nil, nil
-		}
-		return s, log.transcript(who), nil
+		return log, dir, nil
 	}
-	return nil, nil, ErrNotFound
+	return nil, "", ErrNotFound
+}
+
+// Compactions counts the compactions of session id's context that DSH
+// finished at or after since (Unix ms), as its log has them: DSH says
+// nothing of them over ACP (工单 #292).
+func Compactions(home, id string, since int64) (int, error) {
+	if id == "" {
+		return 0, ErrNotFound
+	}
+	log, _, err := find(home, id)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range log.events {
+		if e.Time < since {
+			continue
+		}
+		if compaction(e) != nil {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // summary is what a list shows of a log.

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import io.aide.android.api.AgentCapabilities
 import io.aide.android.api.AgentDefaults
 import io.aide.android.api.AgentMode
 import io.aide.android.api.AgentModel
@@ -101,6 +102,12 @@ class ComposerControlsTest {
                         val effort = s["effort"]?.jsonPrimitive?.content.orEmpty()
                         val mode = s["mode"]?.jsonPrimitive?.content.orEmpty()
                         """{"session":{"sessionId":"n1","machineId":"m1","projectId":"aide","agent":"$ag","status":"SESSION_STATUS_RUNNING","createdBy":"owner","title":"跑一下","model":"$mdl","effort":"$effort","mode":"$mode","createdAt":"${Instant.now()}","updatedAt":"${Instant.now()}"}}"""
+                    }
+                    "SetSessionModel" -> { // 工单 #296: the session as it now runs
+                        val r = Json.parseToJsonElement(body).jsonObject
+                        val mdl = r["model"]?.jsonPrimitive?.content.orEmpty().ifEmpty { "beta" }
+                        val effort = r["effort"]?.jsonPrimitive?.content.orEmpty()
+                        """{"session":{"sessionId":"q1","machineId":"m1","projectId":"aide","agent":"qwen","status":"SESSION_STATUS_IDLE","createdBy":"owner","title":"换模型","model":"$mdl","effort":"$effort","createdAt":"${Instant.now()}","updatedAt":"${Instant.now()}"}}"""
                     }
                     else -> "{}"
                 }
@@ -249,6 +256,49 @@ class ComposerControlsTest {
         rule.waitForIdle()
         tap("低")
         assertTrue(count("将按新参数开启接续会话") > 0)
+    }
+
+    // 工单 #296: an ACP agent that switches models within a session changes its model, then its effort, in place — the
+    // same session, no follow-on one — and the page reads back what it now runs; one that does not keeps the follow-on.
+    @Test fun anAcpSessionSwitchesModelAndEffortInPlace() {
+        val qwen = AgentStatus(
+            "qwen", available = true, loggedIn = true, checkedAt = Instant.now().toString(), own = AgentDefaults(model = "alpha"), protocolVersion = 1,
+            models = listOf(AgentModel("alpha"), AgentModel("beta", efforts = listOf("low", "high"))),
+            capabilities = AgentCapabilities(selectModel = true, switchModelInSession = true),
+        )
+        val s = Session(sessionId = "q1", machineId = "m1", projectId = "aide", agent = "qwen", status = SessionStatus.IDLE, createdBy = "owner", title = "换模型", model = "alpha", createdAt = "2026-11-30T05:00:00Z", updatedAt = "2026-11-30T05:01:00Z")
+        world.value = world(listOf(s), agents = listOf(qwen))
+        show { SessionPage(model, "q1", back = {}) }
+        control("模型：alpha").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        tap("beta")
+        rule.waitUntil(5_000) { synchronized(asked) { asked["SetSessionModel"] != null } }
+        val req = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SetSessionModel").single() }).jsonObject
+        assertEquals("q1", req["sessionId"]?.jsonPrimitive?.content)
+        assertEquals("beta", req["model"]?.jsonPrimitive?.content)
+        rule.waitUntil(5_000) { count("模型已改为 beta：下一轮起按它跑，仍在本会话") > 0 }
+        control("模型：beta").assertIsDisplayed()
+        assertEquals(0, count("将按新参数开启接续会话"))
+        control("推理强度：").performClick()
+        rule.waitForIdle()
+        tap("高")
+        rule.waitUntil(5_000) { synchronized(asked) { asked.getValue("SetSessionModel").size == 2 } }
+        val effortReq = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SetSessionModel").last() }).jsonObject
+        assertEquals("", effortReq["model"]?.jsonPrimitive?.content.orEmpty())
+        assertEquals("high", effortReq["effort"]?.jsonPrimitive?.content)
+        // The chip reads the session the machine answers with and settles after the menu closes: wait for it.
+        rule.waitUntil(5_000) { runCatching { control("推理强度：高").assertIsDisplayed() }.isSuccess }
+        assertEquals(0, count("将按新参数开启接续会话"))
+        assertTrue(synchronized(asked) { asked["StartSession"] == null })
+
+        // Without the capability: the next message starts a follow-on session, as before.
+        world.value = world(listOf(s), agents = listOf(qwen.copy(capabilities = AgentCapabilities(selectModel = true))))
+        rule.waitForIdle()
+        control("模型：alpha").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        tap("beta")
+        assertTrue(count("将按新参数开启接续会话") > 0)
+        assertEquals(2, synchronized(asked) { asked.getValue("SetSessionModel").size })
     }
 
     // #218: DSH SessionPage renders Model, Effort, and Permission controls; changing Effort/Permission starts a follow-on session and navigates to it.

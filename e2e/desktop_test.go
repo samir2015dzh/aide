@@ -141,6 +141,11 @@ func TestDesktop(t *testing.T) {
 			if name == "sessionmode" { // its Gemini offers modes, to change a session's while it runs (工单 #170)
 				more = append(more, "FAKE_ACP_MODES=ask,auto")
 			}
+			if name == "modelswitch296" && runtime.GOOS != "windows" { // Qwen with models and efforts, to change a session's in place (工单 #296)
+				qwen := filepath.Join(t.TempDir(), "qwen")
+				os.WriteFile(qwen, []byte("#!/bin/sh\nFAKE_ACP_CONFIG=1 FAKE_ACP_MODELS=alpha,beta FAKE_ACP_EFFORTS='beta=low|high' exec "+filepath.Join(binaries(t), "fakeacp")+` "$@"`+"\n"), 0o755)
+				more = append(more, "AIDE_QWEN_BIN="+qwen)
+			}
 			if name == "connect" { // DeepSeek Harness is there; Claude Code is not, whatever this computer has
 				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_CLAUDE_BIN="+filepath.Join(t.TempDir(), "claude"))
 				// Antigravity's server is not, and the Connect page installs it from a registry of the test's into a home of its own (工单 #133).
@@ -211,6 +216,12 @@ esac
 				dshHome = dshDesktopHome(t)
 				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
 			}
+			if name == "compaction292" { // DSH compacting its context (in its log), and the owner's own DSH session that did (工单 #292)
+				home := dshDesktopHome(t)
+				writeDSHLog(t, home, map[string]any{"id": "dsh-compacted", "cwd": "/work/demo"}, append(dshTurn(0, 1, "整理一下这个仓库的文档", "整理好了。"),
+					dshEvents(6, dshEvent("compaction/start", map[string]any{"compactionId": "k", "turn": 1}), dshEvent("compaction/end", map[string]any{"compactionId": "k", "turn": 1}))...))
+				more = append(more, "DSH_HOME="+home, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
+			}
 			if name == "held" { // the owner's ruling as it stands: a new agent's message to another's session waits for them
 				more = append(more, "AIDE_TEST_NEW_AGENT_DAYS=")
 			}
@@ -249,6 +260,9 @@ esac
 				ghDir, env = fakeGhEnv(t)
 				more = append(more, env...)
 			}
+			if name == "accounts294" { // Claude Code and Codex naming each account and reading its usage in its folder (工单 #294)
+				more = append(more, accounts294World(t)...)
+			}
 			if name == "accounts" { // Antigravity here, keeping each account's sign-in in its folder (工单 #191)
 				more = append(more, accountsWorld(t)...)
 			}
@@ -259,10 +273,12 @@ esac
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
-			} else if name == "rollback" || name == "batch248" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too
+			} else if name == "rollback" || name == "batch248" || name == "share" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too; 工单 #295/#296 write and link a page
 				f = rollbackWorld(t)
 			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
 				f = backgroundWorld(t)
+			} else if name == "quota293" { // the scripted fake agent hitting its quota, and a rate limit it retries (工单 #293)
+				f = quota293World(t)
 			} else if name == "receipts277" { // an agent's session whose turn ended with its work not done (工单 #277)
 				f = receipts277World(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
@@ -279,6 +295,9 @@ esac
 			if name == "dsh283" { // the Aide plugin in DSH Desktop older than the one Aide ships (工单 #283)
 				log := dshDesktopSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
+			}
+			if name == "list295" { // work-mac: a second machine for the rows' machine names, and a second project (工单 #292, #295)
+				f.OtherMac = otherMacSession(t, f)
 			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
 				f.OtherMac = otherMacSession(t, f)
@@ -441,6 +460,13 @@ func rollbackWorld(t *testing.T) desktopFixture {
 // turns (background <d> <w>): the spec starts its sessions as the app does.
 func backgroundWorld(t *testing.T) desktopFixture {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
+	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
+}
+
+// quota293World is backgroundWorld retrying a turn stopped by a rate limit
+// ten minutes later, long enough for the spec to read when (工单 #293 #4).
+func quota293World(t *testing.T) desktopFixture {
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "10m")
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
 }
 

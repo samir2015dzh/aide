@@ -128,7 +128,35 @@ data class AgentStatus(
     val quotaWarmup: QuotaWarmup? = null,
     /** The account it is signed in to, as the agent itself says it (工单 #238: Claude Code's email); "" when it names none. */
     val signedInAs: String = "",
+    /** Its quota recovery policy (工单 #265); the session page reads whether auto-resume is on (工单 #293). */
+    val quotaRecovery: QuotaRecoveryPolicy? = null,
+    /** Its accounts on that machine (工单 #191): the system default (id "") first; empty for an agent that takes none. */
+    val accounts: List<AgentAccount> = emptyList(),
+    /** The one new sessions and its checks go with: "" the system default. */
+    val activeAccount: String = "",
 )
+
+/**
+ * One account of a coding agent on its machine (工单 #191), with its own name and plan usage, read only (工单 #294):
+ * signedInAs as the agent names it ("" none named), usage its own reading (the active one's is the agent's), noUsage
+ * the agent gives none for it.
+ */
+@Serializable
+data class AgentAccount(
+    val id: String = "",
+    val label: String = "",
+    val dir: String = "",
+    /** An AgentAccountSignIn name ("AGENT_ACCOUNT_SIGN_IN_SIGNED_IN", …); "" not checked yet. */
+    val signIn: String = "",
+    val checkedAt: String = "",
+    val signedInAs: String = "",
+    val usage: ClaudeUsage? = null,
+    val noUsage: Boolean = false,
+)
+
+/** machine.v1.QuotaRecoveryPolicy, what the session page reads of it (工单 #293). */
+@Serializable
+data class QuotaRecoveryPolicy(val autoResumeOnReset: Boolean = false)
 
 /** machine.v1.QuotaWarmup (工单 #222, #278): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and why, and what it sent. */
 @Serializable
@@ -435,7 +463,17 @@ fun Project.title(): String = name.trim().ifEmpty { projectId }
 data class ProjectRef(val machineId: String = "", val projectId: String = "")
 
 @Serializable
-data class Failure(val kind: String = "", val message: String = "", val retryable: Boolean = false, val hint: String = "", val provider: String = "")
+data class Failure(
+    val kind: String = "",
+    val message: String = "",
+    val retryable: Boolean = false,
+    val hint: String = "",
+    val provider: String = "",
+    /** When it can be tried again (工单 #293, RFC 3339): the quota's reset, a rate limit's end, or the machine's retry; "" when nothing says. */
+    val resetsAt: String = "",
+    /** Where resetsAt comes from: RESET_SOURCE_AGENT, _USAGE_WINDOW (exact), _ESTIMATE (never shown as exact), _RETRY. */
+    val resetSource: String = "",
+)
 
 @Serializable
 data class QuestionOption(val label: String = "", val description: String = "")
@@ -580,7 +618,17 @@ data class Session(
     val unfinished: TurnUnfinished? = null,
     /** Where its last turn's receipt went (工单 #277); unset when the turn had no agent to write to. */
     val receipt: ReceiptDelivery? = null,
+    /** When its machine resumes it by itself after its quota resets (工单 #293, RFC 3339); "" when none is scheduled. */
+    val quotaResumeAt: String = "",
+    /** Pinned to the top of the lists by the owner (工单 #295), kept by its machine. */
+    val pinned: Boolean = false,
+    /** The owner's words not sent yet, kept by its machine for every device (工单 #296); unset when none was ever kept. */
+    val draft: SessionDraft? = null,
 )
+
+/** A message the owner is writing to a session, as its machine kept it (工单 #296): text "" once it went or was cleared. */
+@Serializable
+data class SessionDraft(val text: String = "", val updatedAt: String = "")
 
 /** Why a turn that ended is not the end of its work (工单 #277). */
 @Serializable
@@ -836,7 +884,9 @@ data class SessionEvent(
 @Serializable data class RemoveDeviceResponse(val reissuedMachines: Int = 0, val reissuedGrants: Int = 0)
 @Serializable data class SessionIdRequest(val sessionId: String)
 @Serializable data class SetSessionModeRequest(val sessionId: String, val mode: String)
+@Serializable data class SetSessionModelRequest(val sessionId: String, val model: String = "", val effort: String = "")
 @Serializable data class SessionResponse(val session: Session? = null)
+@Serializable data class SetSessionDraftRequest(val sessionId: String, val text: String)
 @Serializable data class StreamSessionEventsRequest(
     val sessionId: String,
     @Serializable(with = Int64::class) val afterSeq: Long = 0,
@@ -845,6 +895,7 @@ data class SessionEvent(
     @EncodeDefault val partial: Boolean = true,
 )
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
+@Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)

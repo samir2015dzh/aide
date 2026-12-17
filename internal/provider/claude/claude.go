@@ -347,6 +347,26 @@ func (p *Provider) SignedIn(ctx context.Context, home string) bool {
 	return in
 }
 
+// ReadAccount says whether Claude Code is signed in to the account whose
+// folder is home ("" its normal one) and its email, as `claude auth
+// status` says them (工单 #294). Its plan usage is the machine's to read
+// (docs/claude-usage.md): never asked here.
+func (p *Provider) ReadAccount(ctx context.Context, home, _ string, _ bool) provider.AccountReading {
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return provider.AccountReading{}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	env := provider.ProbeEnv(p.PathEnv)
+	if home != "" {
+		env = append(env, HomeVar+"="+home)
+	}
+	var r provider.AccountReading
+	r.In, r.Told, r.As = authStatus(ctx, env, bin)
+	return r
+}
+
 // DefaultMode is a Claude Code session's mode when none is chosen: full
 // access, as its sessions always ran here (工单 #180 C keeps them so).
 const DefaultMode = provider.PresetFullAccess
@@ -556,6 +576,10 @@ type session struct {
 	// desktop is how the Claude desktop app is to list a new session, once
 	// Claude Code started it (desktop.go); nil after.
 	desktop *desktopEntry
+	// quotaReset is when the window a rate_limit_event of this turn said
+	// rejected the request resets (zero: none did), for the turn's quota
+	// failure (工单 #292).
+	quotaReset time.Time
 
 	reqSeq        int
 	cliMode       string // last CLI permission mode requested on the wire
@@ -778,6 +802,12 @@ type line struct {
 		CacheRead    uint64 `json:"cache_read_input_tokens"`
 		OutputTokens uint64 `json:"output_tokens"`
 	} `json:"usage"`
+	// rate_limit_event lines: a window's status, and when it resets (Unix
+	// seconds).
+	RateLimit struct {
+		Status   string `json:"status"`
+		ResetsAt int64  `json:"resetsAt"`
+	} `json:"rate_limit_info"`
 }
 
 type content struct {
@@ -880,6 +910,15 @@ func (s *session) read() {
 			if s.background(l.Subtype, b) {
 				return
 			}
+			// It compacted its context (auto, or /compact): the line after
+			// which its conversation is the summary (工单 #292). A
+			// subagent's own context is not the session's.
+			if l.Subtype == "compact_boundary" {
+				if l.ParentToolID == "" {
+					s.emit(provider.Event{Kind: provider.EventCompacted})
+				}
+				return
+			}
 			if l.Subtype == "init" && l.SessionID != "" {
 				s.listInDesktop(l.SessionID)
 				s.mu.Lock()
@@ -954,10 +993,29 @@ func (s *session) read() {
 					}
 				}
 			}
+		case "rate_limit_event":
+			// The window that rejected a request, and when it resets: what
+			// claude-agent-acp's -32003 says of a used-up quota (工单 #292).
+			if l.RateLimit.Status == "rejected" && l.RateLimit.ResetsAt > 0 {
+				s.mu.Lock()
+				s.quotaReset = time.Unix(l.RateLimit.ResetsAt, 0)
+				s.mu.Unlock()
+			}
 		case "result":
 			e := provider.Event{Kind: provider.EventTurnCompleted, Text: l.Result, IsError: l.IsError,
 				Usage: provider.Usage{InputTokens: l.Usage.InputTokens + l.Usage.CacheCreate + l.Usage.CacheRead, OutputTokens: l.Usage.OutputTokens, CostUSD: l.CostUSD}}
+			s.mu.Lock()
+			reset := s.quotaReset
+			s.quotaReset = time.Time{}
+			s.mu.Unlock()
 			if f := ResultFailure(l, s.proc.StderrTail()); f != nil {
+				// A limit the turn's rate_limit_event rejected is a used-up
+				// window, not a burst's 429: a quota, until it resets (as
+				// claude-agent-acp's -32003, 工单 #292).
+				limited := f.Kind == sessionv1.FailureKind_FAILURE_KIND_QUOTA || f.Kind == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT
+				if in := time.Until(reset); limited && in > 0 {
+					f.Kind, f.RetryAfter = sessionv1.FailureKind_FAILURE_KIND_QUOTA, (in + time.Second - 1).Truncate(time.Second) // whole seconds, not before it
+				}
 				e.IsError, e.Failure = true, f
 				if strings.TrimSpace(e.Text) == "" {
 					e.Text = f.Message

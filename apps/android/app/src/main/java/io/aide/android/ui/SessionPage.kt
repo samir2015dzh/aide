@@ -7,6 +7,7 @@ import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
+import io.aide.android.model.compactedNote
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
@@ -120,6 +121,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -130,6 +134,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,7 +166,11 @@ import io.aide.android.model.displayTitle
 import io.aide.android.model.effortFor
 import io.aide.android.model.effortLabel
 import io.aide.android.model.extractStageChecklist
+import io.aide.android.model.ResumeLine
+import io.aide.android.model.autoResumeLine
+import io.aide.android.model.estimateHint
 import io.aide.android.model.failureAdvice
+import io.aide.android.model.resetLine
 import io.aide.android.model.failureHeadline
 import io.aide.android.model.isDSHPreset
 import io.aide.android.model.isLive
@@ -225,6 +234,10 @@ fun SessionPage(
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
     val list = rememberLazyListState()
+    // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
+    val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
+    val bar = remember(id) { TopBarCollapse(foldAfter) }
+    LaunchedEffect(bar, list) { snapshotFlow { list.canScrollBackward }.collect { if (!it) bar.expand() } }
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
@@ -293,6 +306,7 @@ fun SessionPage(
                     back,
                     actions = {
                         if (s != null) {
+                            NextPendingButton(world, s.sessionId, open)
                             BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
                             BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
                             if (continuable(world, s)) SessionMoreMenu { continuing = true }
@@ -315,11 +329,14 @@ fun SessionPage(
                         ),
                         world,
                         s.machineId,
+                        showSub = !bar.collapsed,
                     )
                 }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
-                    SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    AnimatedVisibility(!bar.collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    }
                 }
             }
         },
@@ -447,6 +464,10 @@ fun SessionPage(
                     val m = world.machines.firstOrNull { it.machineId == s?.machineId }
                     val signIn = items.lastOrNull { it is Item.Error && it.auth || it is Item.TurnEnd && it.auth }?.key
                         ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
+                    // Its current failure's card (its last turn failed) says when it can be tried again and, its quota's,
+                    // whether its machine resumes it by itself then (工单 #293).
+                    val resume = s?.let { autoResumeLine(it, m?.status?.agents?.firstOrNull { a -> a.name == it.agent }?.quotaRecovery?.autoResumeOnReset, Instant.now()) }
+                    val failedKey = items.lastOrNull { it is Item.Error || it is Item.TurnEnd && it.failed }?.key?.takeIf { s?.progress?.lastFailure != null }
                     // Its pictures come from its machine (工单 #156, #158).
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
                     val canFork = s != null && s.status != SessionStatus.ARCHIVED && !isLive(s) && (s.workspace != "WORKSPACE_IN_PLACE" || s.agent == "antigravity")
@@ -463,7 +484,7 @@ fun SessionPage(
                         }
                     }) else null
                     CompositionLocalProvider(LocalPictureSource provides pictures, LocalScrolling provides list.isScrollInProgress) {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().nestedScroll(bar), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
@@ -491,6 +512,8 @@ fun SessionPage(
                                             }
                                         }) else null,
                                         onRescue = onRescue,
+                                        current = it.key == failedKey,
+                                        resume = resume.takeIf { _ -> it.key == failedKey },
                                     )
                                     if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
                                         Text(
@@ -788,6 +811,8 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
+    // Followed across the owner's devices through the session's machine (工单 #296).
+    FollowSessionDraft(model, s, text) { text = it }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -802,6 +827,12 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     var key by remember(s.sessionId) { mutableStateOf(UUID.randomUUID().toString()) }
 
     val canLiveMode = (a?.capabilities?.selectMode ?: (s.agent != DSH_AGENT)) && s.agent != DSH_AGENT
+    // An ACP agent that switches models within a session takes a model or effort in place, in this conversation (工单
+    // #296); another's next message with them starts a follow-on session.
+    val switchInPlace = a != null && (a.protocolVersion > 0 || s.agent !in listOf("claude", "codex", "fake")) && a.capabilities?.switchModelInSession == true
+    fun setInPlace(nextModel: String, nextEffort: String, done: String) {
+        scope.launch { model.say(model.setModel(s, nextModel, nextEffort) ?: done) }
+    }
     val modeNeedsFollowOn = chosenMode != runsMode && (!canLiveMode || chosenMode.isEmpty())
     val other = (chosenModel != runsModel) || (chosenEffort != runsEffort) || modeNeedsFollowOn
 
@@ -872,13 +903,23 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (canPickModel) {
                         ModelControl(s.agent, a, chosenModel, ranHere = true) {
-                            chosenModel = it
-                            chosenEffort = effortFor(a, it, chosenEffort)
+                            if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                                if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
+                            } else {
+                                chosenModel = it
+                                chosenEffort = effortFor(a, it, chosenEffort)
+                            }
                         }
                     } else {
                         Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) { chosenEffort = it }
+                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) {
+                        if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                            if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
+                        } else {
+                            chosenEffort = it
+                        }
+                    }
                     if (modeOptions.isNotEmpty()) {
                         ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
                             val prevMode = chosenMode
@@ -1218,6 +1259,9 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
     }
 }
 
+/** The lines a folded message of the owner's shows (工单 #292 条目 3), as the desktop's (userFold.ts). */
+internal const val USER_FOLD_LINES = 6
+
 /**
  * One conversation row. A message from someone other than the session's
  * starter (the owner in a session an agent started; another agent) is
@@ -1236,6 +1280,8 @@ internal fun ItemView(
     onBranchHere: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
+    current: Boolean = false,
+    resume: ResumeLine? = null,
 ) {
     val pad = Modifier.padding(horizontal = 12.dp)
     when (item) {
@@ -1291,6 +1337,8 @@ internal fun ItemView(
                 // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
                 if (item.text.isNotEmpty()) {
                     var selecting by remember(item.key) { mutableStateOf(false) }
+                    var unfolded by rememberSaveable(item.key) { mutableStateOf(false) }
+                    var long by remember(item.key, item.text) { mutableStateOf(false) }
                     val context = LocalContext.current
                     PressMenu(
                         t("Message actions", "消息操作"),
@@ -1302,9 +1350,27 @@ internal fun ItemView(
                         },
                     ) {
                         Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
-                            Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble)
+                            // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
+                            Text(
+                                item.text,
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = aide.onBubble,
+                                maxLines = if (unfolded) Int.MAX_VALUE else USER_FOLD_LINES,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { if (!unfolded) long = it.hasVisualOverflow },
+                            )
                         }
                     }
+                    if (long) Text(
+                        if (unfolded) t("Show less", "收起") else t("Show all", "展开"),
+                        Modifier.padding(top = 2.dp, end = 6.dp).clip(RoundedCornerShape(Radius.Md))
+                            .clickable(onClickLabel = if (unfolded) t("Collapse", "收起") else t("Expand", "展开")) { unfolded = !unfolded }
+                            .semantics { stateDescription = if (unfolded) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     if (selecting) SelectTextSheet(item.text, markdown = false) { selecting = false }
                 }
             }
@@ -1366,8 +1432,11 @@ internal fun ItemView(
             Text(workspaceStatus(r.status) + " · " + by, Modifier.padding(start = 20.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (r.note.isNotBlank()) { Spacer(Modifier.height(4.dp)); MarkdownText(r.note) }
         }
-        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
-        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
+        // An earlier failure's times are gone by, but a retry still waiting (工单 #293 #4).
+        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+            resetsAt = item.resetsAt.takeIf { current || item.resetSource == "RESET_SOURCE_RETRY" }.orEmpty(), resetSource = item.resetSource)
+        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+            resetsAt = item.resetsAt.takeIf { current }.orEmpty(), resetSource = item.resetSource)
         is Item.Controlled -> {
             // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
             val at = instantOrNull(item.ts)
@@ -1375,6 +1444,7 @@ internal fun ItemView(
             else t("${item.name}, your agent, stopped this session for you.", "你的 Agent ${item.name} 代你停下了这个会话。")
             NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
+        is Item.Compacted -> NotePill(compactedNote(), pad)
         is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad,
@@ -1454,9 +1524,13 @@ private fun TurnFoot(turn: TurnText, say: (String) -> Unit) {
         val what = t("Files and links this turn handed over", "这一轮交付的文件和链接")
         FlowRow(Modifier.padding(top = 6.dp).semantics { contentDescription = what }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             handed.forEach { d ->
-                DeliverableTag(d) {
-                    if (d.kind == Deliverable.Kind.LINK) runCatching { uri.openUri(d.target) }.onFailure { say(t("Couldn't open the link.", "无法打开这个链接。")) }
-                    else copy("path", d.target, t("Path copied: ${d.target}", "已拷贝路径：${d.target}"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DeliverableTag(d) {
+                        if (d.kind == Deliverable.Kind.LINK) runCatching { uri.openUri(d.target) }.onFailure { say(t("Couldn't open the link.", "无法打开这个链接。")) }
+                        else copy("path", d.target, t("Path copied: ${d.target}", "已拷贝路径：${d.target}"))
+                    }
+                    // A page can be seen rendered too (工单 #295).
+                    if (d.kind == Deliverable.Kind.FILE && deliverableFile(d.target) == "page") PagePreviewButton(d.target, d.label)
                 }
             }
         }
@@ -1547,7 +1621,10 @@ private fun resolutionText(r: String) = when (r) {
  * raw provider message collapsed under Details, and optional one-click Rescue button.
  */
 @Composable
-private fun FailureView(kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null) {
+private fun FailureView(
+    kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null,
+    resetsAt: String = "", resetSource: String = "", resume: ResumeLine? = null,
+) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val who = agent.ifEmpty { t("The agent", "agent") }
@@ -1559,6 +1636,17 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
             failureAdvice(kind, who, provider).takeIf { it.isNotEmpty() && (toldApart(kind) || raw.isNotBlank()) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // When it can be tried again, and the resume after its quota (工单 #293): an estimate in italics, said to be one.
+            resetLine(kind, resetsAt, resetSource, Instant.now())?.let { line ->
+                Text(
+                    line.text, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (line.estimate) FontWeight.Normal else FontWeight.SemiBold,
+                    fontStyle = if (line.estimate) FontStyle.Italic else FontStyle.Normal,
+                    color = if (line.estimate) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                if (line.estimate) Text(estimateHint(who), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            resume?.let { Text(it.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (onRescue != null) {
                 Row(Modifier.padding(top = 2.dp)) {
                     TintedButton(onClick = onRescue, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {

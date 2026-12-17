@@ -206,6 +206,48 @@ func catalog(ctx context.Context, env []string, bin string, withUsage bool) (mod
 	return models, own, usage, err
 }
 
+// ReadAccount asks a `codex app-server` started with CODEX_HOME at home
+// ("" its normal folder) its account/read (工单 #294: Codex 0.178's schema,
+// a ChatGPT sign-in's email, none for an API key, null signed out) and,
+// usage and signed in, its account/rateLimits/read, as a check asks the
+// active account's.
+func (p *Provider) ReadAccount(ctx context.Context, home, _ string, usage bool) provider.AccountReading {
+	var r provider.AccountReading
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	env := provider.ProbeEnv(p.PathEnv)
+	if home != "" {
+		env = append(env, HomeVar+"="+home)
+	}
+	err := appServer(ctx, env, bin, func(call func(string, any, any) error) error {
+		var res struct {
+			Account *struct {
+				Type  string `json:"type"`
+				Email string `json:"email"`
+			} `json:"account"`
+		}
+		if err := call("account/read", map[string]any{"refreshToken": false}, &res); err != nil {
+			return err
+		}
+		r.Told, r.In = true, res.Account != nil
+		if res.Account != nil {
+			r.As = res.Account.Email
+		}
+		if usage && r.In {
+			r.Usage = usageFrom(call)
+		}
+		return nil
+	})
+	if usage && !r.Told && err != nil {
+		r.Usage = &provider.PlanUsage{At: time.Now(), Unavailable: provider.UsageFailed, Detail: "codex account/read: " + err.Error()}
+	}
+	return r
+}
+
 // usageFrom asks account/rateLimits/read (工单 #143, after upstream
 // 1c862bde; Codex 0.171, testdata/codex-0.171-rate-limits-read.json): the
 // account's windows as account/rateLimits/updated tells them in a turn,
@@ -496,6 +538,10 @@ type session struct {
 	// answered by replying to the request).
 	asyncAsks map[string][]string // question id -> titles
 	inputAsks map[string]inputAsk
+	// compactions told by each of the two ways Codex says it compacted the
+	// context: a contextCompaction item, and the older thread/compacted it
+	// may send beside it (工单 #292); told is the most either said.
+	compactItems, compactNotes int
 	// progress is when the app-server last reported work (unix nanos):
 	// status notifications do not count, nor do the retries it keeps
 	// sending while it waits for the network (Codex 0.162 retries forever).
@@ -1032,6 +1078,8 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			}
 		}
 		s.emit(e)
+	case "thread/compacted": // deprecated by the contextCompaction item, which a newer Codex sends too
+		s.compacted(false)
 	case "error":
 		var p struct {
 			Error     turnError `json:"error"`
@@ -1053,8 +1101,29 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 	}
 }
 
+// compacted is one compaction said, by its item or by thread/compacted:
+// told once, whichever of the two ways comes first, or alone.
+func (s *session) compacted(item bool) {
+	s.mu.Lock()
+	before := max(s.compactItems, s.compactNotes)
+	if item {
+		s.compactItems++
+	} else {
+		s.compactNotes++
+	}
+	more := max(s.compactItems, s.compactNotes) > before
+	s.mu.Unlock()
+	if more {
+		s.emit(provider.Event{Kind: provider.EventCompacted})
+	}
+}
+
 func (s *session) handleItem(completed bool, it item) {
 	switch it.Type {
+	case "contextCompaction":
+		if completed {
+			s.compacted(true)
+		}
 	case "agentMessage":
 		if completed && strings.TrimSpace(it.Text) != "" {
 			s.mu.Lock()

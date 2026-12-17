@@ -124,6 +124,8 @@
     "rename": "Rename",
     "archive": "Archive",
     "unarchive": "Unarchive",
+    "pin": "Pin",
+    "unpin": "Unpin",
     "copyId": "Copy Task ID",
     "delete": "Delete…",
     "more": "More",
@@ -1148,7 +1150,11 @@
     "removeButton": "Remove the Account and Its Folder",
     "removed": "Removed the account “{{label}}”",
     "commandNote": "Aide doesn’t sign Codex in: run this command in a terminal on {{where}}, sign in as it asks, then come back and choose it:",
-    "never_win": "Aide never reads, copies or rewrites any sign-in: {{agent}} signs in to each account itself."
+    "never_win": "Aide never reads, copies or rewrites any sign-in: {{agent}} signs in to each account itself.",
+    "unnamed": "names no account",
+    "unsaid": "account not named",
+    "noUsage": "this agent gives no usage",
+    "usageList": "Usage by account"
   },
   "relogin": {
     "title": "Signed-in account",
@@ -1189,7 +1195,9 @@
     "name": "“{{name}}”",
     "whichMore": "{{names}} and others",
     "readingOf": "Marking read {{n}} of {{of}}…",
-    "archivingOf": "Archiving {{n}} of {{of}}…"
+    "archivingOf": "Archiving {{n}} of {{of}}…",
+    "projectMenu": "Project “{{project}}” actions",
+    "projectArchive": "Archive All Finished in This Project ({{count}})"
   },
   "botComms": {
     "title": "Bot Communications & Permissions",

@@ -238,6 +238,22 @@ func TestListAndRead(t *testing.T) {
 	if _, evs, err := Read(home, "raw"); err != nil || len(evs) != 6 {
 		t.Errorf("raw: %d events, %v", len(evs), err)
 	}
+	// What an Aide session of DSH's is told of its compactions (工单 #292):
+	// those finished since its process started; a failed one is none.
+	for since, want := range map[int64]int{t0: 1, t0 + 21000: 1, t0 + 21001: 0} {
+		if n, err := Compactions(home, "0f3b-owner", since); err != nil || n != want {
+			t.Errorf("compactions since %d: %d %v, want %d", since-t0, n, err, want)
+		}
+	}
+	writeSession(t, home, map[string]any{"id": "failed-compaction"}, true, events(0,
+		ev("compaction/start", map[string]any{"compactionId": "k"}), ev("compaction/end", map[string]any{"compactionId": "k", "error": "model refused"})))
+	if n, err := Compactions(home, "failed-compaction", 0); err != nil || n != 0 {
+		t.Errorf("a failed compaction: %d %v", n, err)
+	}
+	if _, err := Compactions(home, "nope", 0); err != ErrNotFound {
+		t.Errorf("no such session: %v", err)
+	}
+	before = snapshot(t, home)
 	for _, id := range []string{"nope", "", "../sessions", "."} {
 		if _, _, err := Read(home, id); err != ErrNotFound {
 			t.Errorf("%q: %v", id, err)

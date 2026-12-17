@@ -126,6 +126,24 @@ describe("session list", () => {
     expect(sessionSections(all, sessionView({ group: "machine" }), { archived: false, now, machines: ["m2", "m1"] }).map((s) => s.key)).toEqual(["m2", "m1", "m3"]);
   });
 
+  test("pinned ones first, above the groups, by any grouping; an archived one with the archived", () => {
+    const pin = (s: Session) => ((s.pinned = true), s);
+    const all = [
+      session("a", SessionStatus.IDLE, { project: "web", updated: -10 }),
+      pin(session("p-old", SessionStatus.IDLE, { project: "api", updated: -900 })),
+      pin(session("p-ask", SessionStatus.WAITING_INPUT, { project: "web", updated: -20 })),
+      pin(session("p-gone", SessionStatus.ARCHIVED, { project: "web", updated: -5 })),
+      session("b", SessionStatus.IDLE, { project: "api", updated: -30 }),
+    ];
+    for (const group of ["project", "status", "machine"] as const) {
+      const secs = sessionSections(all, sessionView({ group }), { archived: true, now });
+      expect(secs[0]).toEqual({ grouping: "pinned", key: "pinned", sessions: [all[2], all[1]] });
+      expect(secs.slice(1).flatMap((x) => ids(x.sessions))).not.toContain("p-old");
+      expect(secs.at(-1)).toMatchObject({ key: "archived", sessions: [all[3]] });
+    }
+    expect(sessionSections(all, sessionView({ group: "project" }), { archived: false, now }).map((x) => x.key)).toEqual(["pinned", "api", "web"]);
+  });
+
   test("a failed turn needs the owner", () => {
     const s = session("f", SessionStatus.IDLE);
     progressOf(s).lastFailure = create(FailureSchema, { kind: FailureKind.CONTEXT_OVERFLOW });

@@ -208,6 +208,34 @@ func (p *Provider) antigravityUsage(ctx context.Context, version, bin string, pr
 	}
 }
 
+// ReadAccount says of Antigravity's account whose folder is home ("" its
+// normal one) what its check says of the active one's (工单 #294): signed
+// in as its settings name a way to (antigravityAuthState), never whom (its
+// server names no account), and, usage and signed in, its own /usage asked
+// with that folder. The other ACP agents take no account.
+func (p *Provider) ReadAccount(ctx context.Context, home, version string, usage bool) provider.AccountReading {
+	var r provider.AccountReading
+	bin, pre, extra := p.command()
+	if p.HomeVar() == "" || !provider.Exists(bin) {
+		return r
+	}
+	env := provider.ProbeEnv(p.PathEnv)
+	if home != "" {
+		env = append(env, p.HomeVar()+"="+home)
+	}
+	env = append(env, extra...)
+	switch antigravityAuthState(env) {
+	case antigravityAuthConfigured:
+		r.In, r.Told = true, true
+	case antigravityAuthUnconfigured:
+		r.Told = true
+	}
+	if usage && r.In {
+		r.Usage = p.antigravityUsage(ctx, version, bin, pre, env)
+	}
+	return r
+}
+
 // rpcWhy says a failed call in a few words, never the server's own text
 // (it may carry credentials).
 func rpcWhy(err error) string {

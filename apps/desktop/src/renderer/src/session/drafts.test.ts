@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterSend, DRAFT_KEEP_MAX, dropDraftFiles, forgetDraft, forgetDrafts, readDraft, readDraftFiles, settleSent, writeDraft, writeDraftFiles } from "./drafts.ts";
+import { afterSend, DRAFT_KEEP_MAX, dropDraftFiles, forgetDraft, forgetDrafts, readDraft, readDraftBase, readDraftFiles, settleSent, writeDraft, writeDraftBase, writeDraftFiles } from "./drafts.ts";
 
 function mockStorage() {
   const store = new Map<string, string>();
@@ -93,4 +93,21 @@ test("#297 #35 a deleted conversation's draft goes with it, others stay", () => 
   assert.deepEqual(readDraftFiles("session:gone"), []);
   assert.equal(readDraft("session:kept"), "still here");
   assert.equal(store.size, 1);
+});
+
+test("#296 the machine's copy a session's box last agreed with is kept beside its words, and goes with them", () => {
+  const store = mockStorage();
+  assert.equal(readDraftBase("session:a"), undefined);
+  writeDraftBase("session:a", { text: "写到一半", at: 1700 });
+  writeDraft("session:a", "写到一半");
+  assert.deepEqual(readDraftBase("session:a"), { text: "写到一半", at: 1700 });
+  // Not a draft of its own: the words are still read as they were.
+  assert.equal(readDraft("session:a"), "写到一半");
+  store.set("aide.composer.draft.v1:base:session:bad", "{not json");
+  assert.equal(readDraftBase("session:bad"), undefined);
+  forgetDraft("session:a");
+  assert.equal(readDraftBase("session:a"), undefined);
+  writeDraftBase("session:b", { text: "b", at: 1 });
+  forgetDrafts();
+  assert.equal(readDraftBase("session:b"), undefined);
 });

@@ -48,6 +48,27 @@ export function teamState(sessions: Session[], requests = 0): TeamState {
 }
 
 /**
+ * What waits on the owner, in turn (工单 #295 条目 3): the sessions the overview's 需要你处理 lists, those asking first,
+ * then those whose turn failed, each the latest first. A finished result not opened yet (done_unseen) is not one of
+ * them (the owner's ruling, 2026-12-17).
+ */
+export function pendingQueue(sessions: Session[]): Session[] {
+  const team = teamState(sessions);
+  return [...team.waiting, ...team.failed];
+}
+
+/**
+ * The session to go to from current in that queue: the one after it, round to the first; the first when current is
+ * not in it (answered meanwhile, or another page); undefined when nothing else waits.
+ */
+export function nextPending(sessions: Session[], current?: string): Session | undefined {
+  const queue = pendingQueue(sessions);
+  const i = queue.findIndex((s) => s.sessionId === current);
+  if (i < 0) return queue[0];
+  return queue.length > 1 ? queue[(i + 1) % queue.length] : undefined;
+}
+
+/**
  * The item one click can answer: a single, non-secret choice, with any other items optional. The item, not only
  * its options, so that an optional field before it cannot receive the answer.
  */

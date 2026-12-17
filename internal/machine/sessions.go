@@ -135,6 +135,9 @@ type Sessions struct {
 	archives archiveSync
 	provider func(name string) provider.Provider // built in or custom; nil: none by that name
 	info     func(name string) provider.Info
+	// offeredEfforts keeps the reasoning efforts an agent's session told of
+	// a model it was switched to (工单 #296); nil in tests.
+	offeredEfforts func(agent, model string, efforts []string)
 	// outOfProcesses says why no program can start on this machine now, or "".
 	outOfProcesses func() string
 	limits         Limits
@@ -230,6 +233,12 @@ type Sessions struct {
 	// an interrupt, an archive), and with all the count of auto-resumes in
 	// a row too (a turn went through) (工单 #297 #4).
 	quotaResumeOff func(sessionID string, all bool)
+	// quotaReset fills in when a failure an agent's turn ended on can be
+	// tried again, from what the machine knows of the agent's usage at
+	// that time (工单 #293); quotaResumeAt is when a resume after a quota
+	// reset is scheduled for a session (zero: none).
+	quotaReset    func(agent string, f *sessionv1.Failure, at time.Time)
+	quotaResumeAt func(sessionID string) time.Time
 	// closing stops in-flight prepare() goroutines on shutdown and waits for
 	// them to exit before closing the store so restarts cannot race worktrees.
 	closing atomic.Bool
@@ -1074,13 +1083,16 @@ func (s *Sessions) Get(p *Principal, id string) (*sessionv1.Session, error) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 	}
-	return s.toProto(r), nil
+	return ownersOnly(p, s.toProto(r)), nil
 }
 
 // List returns the sessions p can read: all of them, or one page (with
 // where the next starts) when req has a limit; in req's view.
 func (s *Sessions) List(p *Principal, req *sessionv1.ListSessionsRequest) ([]*sessionv1.Session, *sessionv1.SessionCursor, error) {
 	list, next, err := s.list(p, req)
+	for _, sess := range list {
+		ownersOnly(p, sess)
+	}
 	if req.View == sessionv1.SessionView_SESSION_VIEW_BASIC {
 		list = BasicSessions(list)
 	}
@@ -2546,6 +2558,83 @@ func (s *Sessions) SetMode(ctx context.Context, p *Principal, id, mode string) (
 	return s.toProto(row), nil
 }
 
+// SetModel changes a session's model and reasoning effort while it lives,
+// in the same conversation (工单 #296): an ACP agent's running session
+// takes them now (provider.ModelSetter), its next turn running with them;
+// one not running starts or resumes with them. Claude Code and Codex take
+// them as their process starts: they refuse it (model_fixed), and the next
+// message with others starts a follow-on session, as before. The owner may
+// change them, or the client that started the session; it is audited, from
+// what to what.
+func (s *Sessions) SetModel(ctx context.Context, p *Principal, id, model, effort string) (*sessionv1.Session, error) {
+	l, r, err := s.find(p, id, p.Kind != PrincipalOwner)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	if model == "" && effort == "" {
+		return nil, cerr(connect.CodeInvalidArgument, "name the model or the reasoning effort to change to")
+	}
+	fixed := reason.New(connect.CodeFailedPrecondition, "model_fixed", fmt.Sprintf("%s takes its model and reasoning effort as its session starts: send the next message with the new ones to go on in a follow-on session", r.Agent))
+	if _, ok := s.provider(r.Agent).(*acp.Provider); !ok {
+		return nil, fixed
+	}
+	if c := s.info(r.Agent).Capabilities; c != nil && !c.SwitchModelInSession {
+		return nil, fixed
+	}
+	l.mu.Lock()
+	ps := l.sess
+	fromModel, fromEffort := cmp.Or(l.row.AgentModel, l.row.Model), cmp.Or(l.row.Effort, l.row.AgentEffort)
+	l.mu.Unlock()
+	newModel := model != "" && model != fromModel
+	newEffort := effort != "" && (effort != fromEffort || newModel)
+	if !newModel && !newEffort {
+		return s.toProto(r), nil
+	}
+	if ps != nil {
+		m, ok := ps.(provider.ModelSetter)
+		if !ok {
+			return nil, fixed
+		}
+		if newModel {
+			efforts, err := m.SetModel(ctx, model)
+			if err != nil {
+				return nil, cerr(connect.CodeFailedPrecondition, "%s did not take model %q: %v", r.Agent, model, err)
+			}
+			if s.offeredEfforts != nil {
+				s.offeredEfforts(r.Agent, model, efforts) // the owner's apps offer them next
+			}
+		}
+		if newEffort {
+			if err := m.SetEffort(ctx, effort); err != nil {
+				return nil, cerr(connect.CodeFailedPrecondition, "%s did not take reasoning effort %q: %v", r.Agent, effort, err)
+			}
+		}
+	}
+	row, live, err := s.changeRow(l, false, func(r *sessionRow) bool {
+		if newModel {
+			// The agent's own effort for another model is not known
+			// until it says it.
+			r.Model, r.AgentModel, r.Effort, r.AgentEffort = model, model, "", ""
+		}
+		if newEffort {
+			r.Effort = effort
+		}
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !live {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	s.audit.Log(AuditRecord{Kind: "session.model", Subject: p.ID(), Session: id, Decision: "allow",
+		Detail: fmt.Sprintf("from=%s/%s to=%s/%s live=%v", cmp.Or(fromModel, "default"), cmp.Or(fromEffort, "default"), cmp.Or(row.Model, "default"), cmp.Or(row.Effort, "default"), ps != nil)})
+	return s.toProto(row), nil
+}
+
 // MarkSeen records what the owner has seen of a session (Session.seen):
 // its finished turns once a device opened it, and its pending question
 // once a desktop told of it, and whether the owner was there meanwhile.
@@ -2592,6 +2681,32 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 		return s.toProto(row), nil
 	}
 	return s.toProto(r), nil
+}
+
+// SetPinned pins a session to the top of the owner's lists, or unpins it
+// (工单 #295): kept with its metadata, apart from what the owner has seen;
+// not activity, so updated_at stays. Only the owner pins; an archived
+// session is refused.
+func (s *Sessions) SetPinned(_ context.Context, p *Principal, id string, pinned bool) (*sessionv1.Session, error) {
+	if p.Kind != PrincipalOwner {
+		return nil, cerr(connect.CodePermissionDenied, "only the owner pins sessions")
+	}
+	l, _, err := s.find(p, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	s.editMeta(id, func(m *sessionMeta) bool {
+		changed := m.Pinned != pinned
+		m.Pinned = pinned
+		return changed
+	})
+	l.mu.Lock()
+	row := cloneRow(l.row)
+	l.mu.Unlock()
+	return s.toProto(row), nil
 }
 
 // questionSeen is the question a session waits on ("" when none) and what
@@ -3436,6 +3551,14 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	case provider.EventBackground:
 		s.setBackground(l, ps, e.Tasks)
 		return
+	case provider.EventCompacted:
+		// Said in the conversation where it happened (工单 #292), as DSH's
+		// own sessions say theirs: a StatusChanged with no status, which
+		// changes none.
+		if wc == nil {
+			s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Status{Status: &sessionv1.StatusChanged{Reason: "compacted"}}})
+		}
+		return
 	case provider.EventWake:
 		if wc == nil {
 			s.wake(l, ps, e.Text)
@@ -3624,7 +3747,7 @@ func (s *Sessions) stopTurn(l *live, ps provider.Session, f *provider.Failure, s
 // the session (and its provider session) and the turn's prompt for a
 // later message.
 func (s *Sessions) interruptStart(l *live, f *provider.Failure) {
-	pf := f.Proto()
+	pf := s.failureProto(l.agent(), f)
 	l.mu.Lock()
 	if l.restarting {
 		// A restarted turn (after a rate limit, or in a fresh agent
@@ -3769,6 +3892,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	}
 	l.retries++
 	l.lastErr, l.lastErrAt = f, time.Now() // what the retry's note and status say
+	retryAt := l.lastErrAt.Add(wait)
 	l.sess, l.row.Pgid = nil, 0
 	l.tools = map[string]string{}
 	var t *time.Timer
@@ -3794,6 +3918,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	s.log.Warn("turn retries by itself", "session", l.id, "kind", f.Kind.String(), "wait", wait, "retry", n+1, "of", budget, "err", strings.TrimSpace(f.Message))
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
+	pf.ResetsAt, pf.ResetSource = timestamppb.New(retryAt), sessionv1.ResetSource_RESET_SOURCE_RETRY // 工单 #293
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg, Failure: pf}}})
 	return true
 }
@@ -3917,7 +4042,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		if f == nil {
 			f = &provider.Failure{Kind: provider.Classify(e.Text), Message: e.Text}
 		}
-		tc.Failure = f.Proto()
+		tc.Failure = s.failureProto(agent, f)
 		countFailure(agent, tc.Failure.Kind)
 		if tc.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
 			s.log.Warn("turn failed", "session", id, "turn", turn, "kind", tc.Failure.Kind.String(), "message", tc.Failure.Message)
@@ -4224,7 +4349,7 @@ func (s *Sessions) stopped(l *live, f *provider.Failure, restarted bool) {
 // settle records f for a turn that never ran and moves the session to
 // status.
 func (s *Sessions) settle(l *live, f *provider.Failure, status sessionv1.SessionStatus) {
-	pf := f.Proto()
+	pf := s.failureProto(l.agent(), f)
 	l.mu.Lock()
 	l.row.Progress.LastFailure = pf
 	l.mu.Unlock()
@@ -4508,7 +4633,30 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
-		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode}
+		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
+		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID), Draft: meta.Draft.proto()}
+}
+
+// quotaResumeAtOf is when session id is resumed after its quota resets,
+// nil when no such resume is scheduled (工单 #293).
+func (s *Sessions) quotaResumeAtOf(id string) *timestamppb.Timestamp {
+	if s.quotaResumeAt == nil {
+		return nil
+	}
+	if at := s.quotaResumeAt(id); !at.IsZero() {
+		return timestamppb.New(at)
+	}
+	return nil
+}
+
+// failureProto is f for the API, with when it can be tried again, as far
+// as the machine knows it now (工单 #293).
+func (s *Sessions) failureProto(agent string, f *provider.Failure) *sessionv1.Failure {
+	pf := f.Proto()
+	if pf != nil && s.quotaReset != nil {
+		s.quotaReset(agent, pf, time.Now())
+	}
+	return pf
 }
 
 // shownAt is a session's time as it is shown: in whole seconds, as the

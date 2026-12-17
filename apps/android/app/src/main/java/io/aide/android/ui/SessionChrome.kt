@@ -1,5 +1,10 @@
 package io.aide.android.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +55,15 @@ fun CornerDot(color: Color, ring: Boolean = false) {
     Box(if (ring) base.border(1.5.dp, color, CircleShape) else base.background(color, CircleShape))
 }
 
-/** The bar's title: the session's name, under it "state · model · project" and the machine's tag. */
+/**
+ * The bar's title: the session's name, under it "state · model · project" and the machine's tag; that line folded away
+ * while the page's bar is (showSub false, 工单 #295 条目 4).
+ */
 @Composable
-fun SessionTitle(title: String, sub: String, world: World, machineId: String) {
+fun SessionTitle(title: String, sub: String, world: World, machineId: String, showSub: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AnimatedVisibility(showSub, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (sub.isNotEmpty()) Text(
                 sub,
@@ -65,6 +74,7 @@ fun SessionTitle(title: String, sub: String, world: World, machineId: String) {
                 modifier = Modifier.weight(1f, fill = false),
             )
             MachineTag(world, machineId)
+        }
         }
     }
 }

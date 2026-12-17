@@ -32,6 +32,11 @@ export function finished(s: Session): boolean {
   );
 }
 
+/** What 归档该项目全部已完成 takes (工单 #292 条目 5): what finished, as 归档全部已完成 takes it, of the project's sessions alone. */
+export function finishedOf(sessions: readonly Session[], project: string): Session[] {
+  return sessions.filter((s) => s.projectId === project && finished(s));
+}
+
 /** Still not read, as a machine answered (an older one takes no read: it is opened then). */
 export function stillUnread(s: Session | undefined): boolean {
   return s !== undefined && s.seen !== undefined && (s.progress?.turnCount ?? 0) > s.seen.turns;

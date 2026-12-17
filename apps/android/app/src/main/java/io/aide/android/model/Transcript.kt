@@ -7,6 +7,7 @@ import io.aide.android.api.Question
 import io.aide.android.api.SessionEvent
 import io.aide.android.api.SessionRescued
 import io.aide.android.api.WorkspaceRequest
+import io.aide.android.ui.t
 
 /** One thing a conversation shows, in order. */
 sealed interface Item {
@@ -30,10 +31,11 @@ sealed interface Item {
      * text: the agent's raw message, shown only under Details; kind and provider: what the machine made of it (工单 #105).
      * auth: it failed not signed in (工单 #108), which signing in from Aide fixes for Claude Code.
      */
-    data class Error(override val key: String, val text: String, val kind: String = "", val provider: String = "") : Item {
+    data class Error(override val key: String, val text: String, val kind: String = "", val provider: String = "", val resetsAt: String = "", val resetSource: String = "") : Item {
         val auth get() = kind == "FAILURE_KIND_AUTH"
     }
-    data class TurnEnd(override val key: String, val failed: Boolean, val text: String, val kind: String = "", val provider: String = "") : Item {
+    /** resetsAt, resetSource: when it can be tried again, and where that comes from (Failure's, 工单 #293). */
+    data class TurnEnd(override val key: String, val failed: Boolean, val text: String, val kind: String = "", val provider: String = "", val resetsAt: String = "", val resetSource: String = "") : Item {
         val auth get() = kind == "FAILURE_KIND_AUTH"
     }
     /** The session was rolled back to the end of turn: turns turn+1 to lastTurn, above, were discarded. */
@@ -48,7 +50,15 @@ sealed interface Item {
     data class Stopped(override val key: String, val info: BackgroundStopped) : Item
     /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who, and when (ts). */
     data class Controlled(override val key: String, val archived: Boolean, val name: String, val ts: String) : Item
+    /** Its agent compacted its context here, the conversation so far now a summary of it (工单 #292): when (ts). */
+    data class Compacted(override val key: String, val ts: String) : Item
 }
+
+/** What a compaction of the agent's context says in the conversation, as the desktop's (session.json chat.compacted). */
+fun compactedNote(): String = t(
+    "Context compacted: the agent summarized the conversation above and goes on from the summary",
+    "上下文已压缩：前面的对话已由 Agent 概括成摘要，之后按摘要接着做",
+)
 
 data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "", val kind: String = "") {
     /**
@@ -129,9 +139,12 @@ class Transcript {
             e.sessionRescued != null -> items += Item.Rescued(key, e.sessionRescued)
             e.cacheWarmup != null -> items += Item.Warmup(key, e.cacheWarmup)
             e.backgroundStopped != null -> items += Item.Stopped(key, e.backgroundStopped)
+            // Status changes are the page's head's to show, but for a compaction of the agent's context: said where it happened.
+            e.status?.reason == "compacted" -> items += Item.Compacted(key, e.ts)
             e.agentControl != null && (e.agentControl.action == "interrupt" || e.agentControl.action == "archive") ->
                 items += Item.Controlled(key, e.agentControl.action == "archive", e.agentControl.byName.ifEmpty { e.agentControl.by }, e.ts)
-            e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty())
+            e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty(),
+                e.error.failure?.resetsAt.orEmpty(), e.error.failure?.resetSource.orEmpty())
             e.turnCompleted != null -> {
                 if (e.turnCompleted.turn > 0) currentTurn = e.turnCompleted.turn
                 if (e.turnCompleted.shown.isNotEmpty()) {
@@ -139,7 +152,8 @@ class Transcript {
                     items.replaceAll { if (it is Item.Agent && it.turnId == e.turnId) it.copy(kept = kept) else it }
                 }
                 val f = e.turnCompleted.failure
-                if (e.turnCompleted.isError || f != null) items += Item.TurnEnd(key, true, f?.message?.ifEmpty { null } ?: e.turnCompleted.result, f?.kind.orEmpty(), f?.provider.orEmpty())
+                if (e.turnCompleted.isError || f != null) items += Item.TurnEnd(key, true, f?.message?.ifEmpty { null } ?: e.turnCompleted.result, f?.kind.orEmpty(), f?.provider.orEmpty(),
+                    f?.resetsAt.orEmpty(), f?.resetSource.orEmpty())
             }
         }
     }

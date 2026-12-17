@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
-import { FailureKind, FailureSchema, QuestionItemSchema, QuestionSchema, SessionStatus, type Session } from "@aide/proto/session";
+import { FailureKind, FailureSchema, QuestionItemSchema, QuestionSchema, SessionSeenSchema, SessionStatus, type Session } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
 import { sessionSections, sessionView } from "./sessions";
-import { quickChoice, teamState } from "./team";
+import { nextPending, pendingQueue, quickChoice, teamState } from "./team";
 import { ask, now, progressOf, session } from "./testing";
 
 const ids = (list: Session[]) => list.map((s) => s.sessionId);
@@ -89,5 +89,39 @@ describe("the list by who sent the work", () => {
     expect(ids(secs[2].sessions)).toEqual(["g2", "g1"]);
     // Without Her, the agents and the owner alone.
     expect(sessionSections(all, sessionView({ group: "sender" }), { archived: false, now }).map((s) => s.key)).toEqual(["c_chat", "c_grok", "c_her", "owner"]);
+  });
+});
+
+// 工单 #295 条目 3: 「下一个待处理」 goes through what the overview's 需要你处理 lists, in its order; never to a result not
+// opened yet (the owner's ruling), never to one at work, done or archived.
+describe("the next session waiting on the owner", () => {
+  const asking = (id: string, updated: number) => {
+    const s = session(id, SessionStatus.WAITING_INPUT, { updated });
+    ask(s);
+    return s;
+  };
+  const unseen = session("unseen", SessionStatus.IDLE, { updated: -1 });
+  progressOf(unseen).turnCount = 2;
+  unseen.seen = create(SessionSeenSchema, { turns: 1 });
+  const all = [
+    asking("w-old", -50), failed("f1", -30), asking("w-new", -10), failed("f-old", -90), unseen,
+    session("run", SessionStatus.RUNNING, { updated: -2 }), session("done", SessionStatus.IDLE, { updated: -3 }), session("gone", SessionStatus.ARCHIVED),
+    session("crashed", SessionStatus.CRASHED, { updated: -60 }),
+  ];
+
+  test("the queue: those asking, then those that failed, each the latest first; nothing else", () => {
+    expect(ids(pendingQueue(all))).toEqual(["w-new", "w-old", "f1", "crashed", "f-old"]);
+  });
+
+  test("from one in the queue, the next, round to the first; from elsewhere, the first", () => {
+    expect(nextPending(all, "w-new")?.sessionId).toBe("w-old");
+    expect(nextPending(all, "f-old")?.sessionId).toBe("w-new");
+    expect(nextPending(all, "unseen")?.sessionId).toBe("w-new");
+    expect(nextPending(all)?.sessionId).toBe("w-new");
+  });
+
+  test("nothing else waiting: nowhere to go", () => {
+    expect(nextPending([asking("only", -5), unseen], "only")).toBeUndefined();
+    expect(nextPending([unseen, session("done", SessionStatus.IDLE)], "done")).toBeUndefined();
   });
 });

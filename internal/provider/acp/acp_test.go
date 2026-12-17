@@ -438,6 +438,55 @@ func TestPromptAuthRequired(t *testing.T) {
 	}
 }
 
+// ACP's -32003 (Quota exceeded) is QUOTA whatever its text, and the reset
+// time its data names is the failure's retry_after (工单 #292, for #293):
+// as claude-agent-acp and codex-acp send it.
+func TestPromptQuotaExceeded(t *testing.T) {
+	f := newFixture(t)
+	s, err := f.start("quota 2h the 5-hour limit is used up", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, done := collect(t, s)
+	if done.Failure == nil || done.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || !done.IsError {
+		t.Fatalf("turn: %+v", done)
+	}
+	if got := done.Failure.RetryAfter; got < 2*time.Hour-time.Minute || got > 2*time.Hour+time.Second {
+		t.Fatalf("retry after %v, want about 2h", got)
+	}
+	if p := done.Failure.Proto(); p.RetryAfterSeconds < 7140 || p.RetryAfterSeconds > 7201 || p.Retryable {
+		t.Fatalf("proto: %+v", p)
+	}
+	// One that names no reset time is QUOTA still, with none.
+	s.Send(context.Background(), provider.Input{Text: "quota - Quota exceeded"})
+	if _, done := collect(t, s); done.Failure == nil || done.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || done.Failure.RetryAfter != 0 {
+		t.Fatalf("without a reset time: %+v", done)
+	}
+}
+
+func TestQuotaResetIn(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	defer func(f func() time.Time) { timeNow = f }(timeNow)
+	timeNow = func() time.Time { return now }
+	for _, c := range []struct {
+		data string
+		want time.Duration
+	}{
+		{`{"poolId":"plan","meterId":"five_hour","resetsAt":"2026-12-17T12:30:00Z"}`, 150 * time.Minute},
+		{`{"resetsAt":"2026-12-17T19:00:00+08:00"}`, time.Hour},  // an offset
+		{`{"resetsAt":"2026-12-17T10:00:00.400Z"}`, time.Second}, // never before it
+		{`{"resetsAt":"2026-12-17T09:00:00Z"}`, 0},               // past
+		{`{"resetsAt":"soon"}`, 0},
+		{`{"errorKind":"rate_limit"}`, 0},
+		{`null`, 0},
+		{``, 0},
+	} {
+		if got := quotaResetIn(json.RawMessage(c.data)); got != c.want {
+			t.Errorf("%s: %v, want %v", c.data, got, c.want)
+		}
+	}
+}
+
 func kind(err error) sessionv1.FailureKind {
 	return provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN).Kind
 }
@@ -1005,5 +1054,65 @@ func TestClassifyBatchTools(t *testing.T) {
 	})
 	if aeVerify.Kind != provider.ToolShell || aeVerify.Command != "go test ./..." || len(aeVerify.Paths) != 1 {
 		t.Fatalf("apply_edits with verify: %+v", aeVerify)
+	}
+}
+
+// codex-acp 2.16.1 (#821) sends the command Codex runs in an approval's
+// and a command's rawInput, its title a shortened form: the gate decides
+// on the real command (工单 #292).
+func TestCodexACPApprovalCommand(t *testing.T) {
+	a := Classify(toolCall{ToolCallID: "call_1", Kind: "execute", Title: "ls -la",
+		RawInput: json.RawMessage(`{"command":"/bin/zsh -lc 'ls -la'","cwd":"/work/demo"}`)})
+	if a.Kind != provider.ToolShell || a.Command != "/bin/zsh -lc 'ls -la'" || a.Summary != "ls -la" {
+		t.Fatalf("action: %+v", a)
+	}
+}
+
+// A running session changes its model and reasoning effort in place (工单
+// #296): through session/set_model from an agent that offers its models
+// that way, through the model and thought_level options from one with
+// config options; the next turn runs on them in the same conversation. A
+// model or effort it does not offer is refused and changes nothing.
+func TestSetModelWhileItRuns(t *testing.T) {
+	for _, c := range []struct {
+		name, effort, runs string
+		env                []string
+	}{
+		{"set_model", "", "config: large", []string{"FAKE_ACP_MODELS=small,large"}},
+		{"options", "high", "config: large high", []string{"FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=small,large", "FAKE_ACP_EFFORTS=small=low;large=low|high"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, c.env...)
+			s, err := f.start("config", "", "small")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, done := collect(t, s); !strings.HasPrefix(done.Text, "config: small") {
+				t.Fatalf("first turn: %+v", done)
+			}
+			m := s.(provider.ModelSetter)
+			ctx := context.Background()
+			if _, err := m.SetModel(ctx, "huge"); err == nil {
+				t.Fatal("a model it does not offer was taken")
+			}
+			efforts, err := m.SetModel(ctx, "large")
+			if err != nil || strings.Join(efforts, ",") != map[string]string{"options": "low,high"}[c.name] {
+				t.Fatalf("set model: %v %v", efforts, err)
+			}
+			if c.effort != "" {
+				if err := m.SetEffort(ctx, "extreme"); err == nil {
+					t.Fatal("an effort it does not offer was taken")
+				}
+				if err := m.SetEffort(ctx, c.effort); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := m.SetEffort(ctx, "high"); err == nil {
+				t.Fatal("an effort from an agent without any was taken")
+			}
+			s.Send(ctx, provider.Input{Text: "config\nhistory"})
+			if _, done := collect(t, s); !strings.Contains(done.Text, c.runs) || !strings.Contains(done.Text, "history: 2 turns") {
+				t.Fatalf("next turn: %+v", done)
+			}
+		})
 	}
 }

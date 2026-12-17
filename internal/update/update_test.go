@@ -334,12 +334,20 @@ func TestBackground(t *testing.T) {
 	go func() {
 		done <- Background(context.Background(), data, "0.1.0", func() int { return int(busy.Load()) }, log)
 	}()
-	time.Sleep(300 * time.Millisecond)
+	// Wait for the check to be on record rather than for a set time: on a
+	// loaded Windows runner the first check took longer than 300ms (工单 #253).
+	var s State
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if s = Load(data); s.Available == "0.2.0" && !s.Checked.IsZero() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("state while waiting: %+v", s)
+		}
+	}
+	time.Sleep(100 * time.Millisecond) // a few more of its waits while busy
 	if b, _ := os.ReadFile(filepath.Join(dir, Programs[0])); !strings.Contains(string(b), "0.1.0") {
 		t.Fatal("installed while a session runs")
-	}
-	if s := Load(data); s.Available != "0.2.0" || s.Checked.IsZero() {
-		t.Errorf("state while waiting: %+v", s)
 	}
 	busy.Store(0)
 	select {

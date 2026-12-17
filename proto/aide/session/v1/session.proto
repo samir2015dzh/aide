@@ -131,6 +131,21 @@ service SessionService {
   rpc MarkSessionSeen(MarkSessionSeenRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // SetSessionPinned pins a session to the top of the owner's lists, or
+  // unpins it (Session.pinned, 工单 #295), on its machine, so every device
+  // of the owner agrees. Only the owner's devices may pin. It is not
+  // activity: updated_at stays. An archived session is refused.
+  rpc SetSessionPinned(SetSessionPinnedRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // SetSessionDraft keeps the words the owner is writing to the session and
+  // has not sent (Session.draft, 工单 #296), on its machine, so every
+  // device of the owner's shows them: text only, "" when there are none.
+  // Only the owner's devices may, of a session one of them started, and
+  // not of an archived one. It is not activity: updated_at stays.
+  rpc SetSessionDraft(SetSessionDraftRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // GetSessionInsights reviews a session from its stored events
   // (docs/session-insights.md): each turn's time, failures and retries,
   // stalls and interrupts, questions and how long they waited, tool calls,
@@ -157,7 +172,10 @@ service SessionService {
   // file. By path, for a picture a reply showed that no turn kept (the turn
   // is still running, or ended before pictures were kept): the owner only,
   // and only a picture (PNG, JPEG, GIF or WebP by its content, at most
-  // 10 MiB) that a reply in this session showed.
+  // 10 MiB) that a reply in this session showed. By path too, the owner
+  // only: a web page (.html or .htm, at most 10 MiB) a reply in this
+  // session linked to as a Markdown link, as it is now (工单 #295, a
+  // deliverable's preview), with media_type text/html.
   rpc ReadAttachment(ReadAttachmentRequest) returns (ReadAttachmentResponse) {
     option (aide.options.v1.access) = ACCESS_READ;
   }
@@ -169,6 +187,16 @@ service SessionService {
   // agent whose mode is set as its process starts (DeepSeek Harness's
   // presets) refuses it (reason mode_fixed).
   rpc SetSessionMode(SetSessionModeRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
+  // SetSessionModel changes a session's model and reasoning effort while
+  // it lives, in the same conversation (工单 #296): an ACP agent's running
+  // session takes them now (session/set_model, session/set_config_option),
+  // its next turn running with them; one not running starts (or resumes)
+  // with them. An agent that takes them only as its process starts (Claude
+  // Code and Codex, whose next message with others starts a follow-on
+  // session instead) refuses it (reason model_fixed).
+  rpc SetSessionModel(SetSessionModelRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
   // RescueSession recovers an interrupted, crashed or backend-lost session
@@ -348,6 +376,31 @@ message Failure {
   // The model provider the message names ("DeepSeek"), when it names a
   // known one; empty otherwise, never guessed (工单 #105).
   string provider = 7;
+  // When it can be tried again (工单 #293): the quota or rate limit resets
+  // then, or the machine retries the turn then by itself; worked out as the
+  // failure is recorded (its time and retry_after_seconds, or the usage
+  // window that ran out) and kept with it. Unset when nothing says when.
+  google.protobuf.Timestamp resets_at = 8;
+  // Where resets_at comes from, and so whether it is exact or an estimate.
+  ResetSource reset_source = 9;
+}
+
+// ResetSource is where Failure.resets_at comes from (工单 #293).
+enum ResetSource {
+  RESET_SOURCE_UNSPECIFIED = 0;
+  // The agent said when: a notice it printed (a banner) or its error's
+  // retry-after. Exact.
+  RESET_SOURCE_AGENT = 1;
+  // The reset of the agent's usage window that is used up, as the agent's
+  // usage reports it. Exact.
+  RESET_SOURCE_USAGE_WINDOW = 2;
+  // A fallback estimate, never to be shown as exact: the first usage window
+  // to reset when none is known used up, or, nothing known, the wait the
+  // machine's automatic resume falls back to (工单 #265).
+  RESET_SOURCE_ESTIMATE = 3;
+  // The machine retries the turn then by itself, after a rate limit or a
+  // dropped connection (its own wait). Exact.
+  RESET_SOURCE_RETRY = 4;
 }
 
 message StartSessionRequest {
@@ -723,6 +776,25 @@ message Session {
   string requested_model = 51;
   string requested_effort = 52;
   string requested_mode = 53;
+  // The owner pinned it to the top of the lists (SetSessionPinned, 工单
+  // #295); kept by its machine. Apart from what the owner has seen (seen).
+  bool pinned = 54;
+  // When the machine resumes it by itself after its quota resets (工单 #265,
+  // shown by #293): its owner's policy waits for the reset. Unset when no
+  // such resume is scheduled.
+  google.protobuf.Timestamp quota_resume_at = 55;
+  // The words the owner's devices are writing to it and have not sent
+  // (SetSessionDraft, 工单 #296): unset when none was ever kept, text ""
+  // once it went or was cleared. Only the owner reads it.
+  SessionDraft draft = 56;
+}
+
+// SessionDraft is a message the owner is writing to a session, kept by its
+// machine so every device of the owner's goes on with it (工单 #296).
+message SessionDraft {
+  string text = 1;
+  // When the machine kept it: a later one is a later write.
+  google.protobuf.Timestamp updated_at = 2;
 }
 
 // TurnUnfinished is why a turn that ended is not the end of the work (工单
@@ -973,6 +1045,10 @@ message RolledBack {
   string by = 5;
 }
 
+// The session's status changed; or, with no status and reason
+// "compacted", its agent compacted its context there, replacing the
+// conversation so far with a summary of it (工单 #292): the status is
+// unchanged.
 message StatusChanged {
   SessionStatus status = 1;
   string reason = 2;
@@ -1157,6 +1233,16 @@ message SetSessionModeRequest {
   string mode = 2;
 }
 
+message SetSessionModelRequest {
+  string session_id = 1;
+  // One of the agent's models (AgentStatus.models); "" keeps the one it
+  // runs on.
+  string model = 2;
+  // One of the model's reasoning efforts; "" keeps the one it runs with,
+  // or, with another model, leaves it to the agent's own for that model.
+  string effort = 3;
+}
+
 message ReadAttachmentRequest {
   string session_id = 1;
   // A file the session keeps: what AttachmentInfo.sha256 says.
@@ -1315,6 +1401,18 @@ message MarkSessionSeenRequest {
   // pending question, a failure and a background-use alert are not
   // touched. Ignored for any other session.
   bool read = 5;
+}
+
+message SetSessionPinnedRequest {
+  string session_id = 1;
+  bool pinned = 2;
+}
+
+message SetSessionDraftRequest {
+  string session_id = 1;
+  // The draft as it is now; "" when there is none (sent, or cleared). At
+  // most 64 KiB.
+  string text = 2;
 }
 
 message PushSessionResponse {

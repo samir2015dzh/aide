@@ -1,0 +1,476 @@
+{
+ "exact": {
+  "sessionId": "s_luypgl6n_01ma29r7yezvvb5w1xnqtk83zz",
+  "machineId": "m_luypgl6nzhadlz4tjdii6t2w",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "usage limit reached",
+   "usage": {},
+   "lastEventSeq": "7",
+   "lastFailure": {
+    "kind": "FAILURE_KIND_QUOTA",
+    "message": "usage limit reached; resets in 2h",
+    "retryAfterSeconds": 7200,
+    "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+    "resetsAt": "2026-12-17T17:25:54.010494103Z",
+    "resetSource": "RESET_SOURCE_AGENT"
+   },
+   "lastEventAt": "2026-12-17T15:25:54.018317133Z"
+  },
+  "providerSessionRef": "ec53587e-9d0c-423a-b936-8ba8894c7bd0",
+  "createdAt": "2026-12-17T15:25:53Z",
+  "updatedAt": "2026-12-17T15:25:54Z",
+  "branch": "aide/s_luypgl6n_01ma29r7yezvvb5w1xnqtk83zz",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "usage limit reached",
+  "title": "额度用完（确切）",
+  "seen": {}
+ },
+ "exactEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:25:53.998603494Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:25:54.001191645Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:25:54.009994166Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:25:54.009999707Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:25:54.010000613Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "quota 2h",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:25:54.018184435Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "usage limit reached",
+    "isError": true,
+    "usage": {},
+    "diffStat": {},
+    "commit": "769f9f080196078e87ee585757f826bec5c5da0f",
+    "failure": {
+     "kind": "FAILURE_KIND_QUOTA",
+     "message": "usage limit reached; resets in 2h",
+     "retryAfterSeconds": 7200,
+     "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+     "resetsAt": "2026-12-17T17:25:54.010494103Z",
+     "resetSource": "RESET_SOURCE_AGENT"
+    }
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:25:54.018317133Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "guess": {
+  "sessionId": "s_luypgl6n_01ma29r8yeegwvy3grh3eypg84",
+  "machineId": "m_luypgl6nzhadlz4tjdii6t2w",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "you've hit your limit",
+   "usage": {},
+   "lastEventSeq": "7",
+   "lastFailure": {
+    "kind": "FAILURE_KIND_QUOTA",
+    "message": "you've hit your limit",
+    "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+    "resetsAt": "2026-12-17T15:40:55.030742278Z",
+    "resetSource": "RESET_SOURCE_ESTIMATE"
+   },
+   "lastEventAt": "2026-12-17T15:25:55.037259285Z"
+  },
+  "providerSessionRef": "0c7fffe9-9d44-4387-9adc-82a73abc3019",
+  "createdAt": "2026-12-17T15:25:55Z",
+  "updatedAt": "2026-12-17T15:25:55Z",
+  "branch": "aide/s_luypgl6n_01ma29r8yeegwvy3grh3eypg84",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "you've hit your limit",
+  "title": "额度用完（估算）",
+  "seen": {},
+  "quotaResumeAt": "2026-12-17T15:40:55.037435628Z"
+ },
+ "guessEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:25:55.022879958Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:25:55.023289815Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:25:55.030671721Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:25:55.030686416Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:25:55.030687538Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "fail you've hit your limit",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:25:55.037232560Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "you've hit your limit",
+    "isError": true,
+    "usage": {},
+    "diffStat": {},
+    "commit": "769f9f080196078e87ee585757f826bec5c5da0f",
+    "failure": {
+     "kind": "FAILURE_KIND_QUOTA",
+     "message": "you've hit your limit",
+     "hint": "the agent's usage limit is reached; retry after it resets, or use another agent or model",
+     "resetsAt": "2026-12-17T15:40:55.030742278Z",
+     "resetSource": "RESET_SOURCE_ESTIMATE"
+    }
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:25:55.037259285Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "offMachine": {
+  "machineId": "m_luypgl6nzhadlz4tjdii6t2w",
+  "machineName": "owner-mac",
+  "online": true,
+  "lastSeen": "2026-12-17T15:25:53.248147893Z",
+  "status": {
+   "name": "owner-mac",
+   "protocolVersion": 1,
+   "platform": "linux/amd64",
+   "agents": [
+    {
+     "name": "claude",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "claude",
+      "project": "demo"
+     },
+     "usage": {
+      "fetchedAt": "2026-12-17T15:25:53.258484987Z",
+      "unavailable": "signed_out",
+      "detail": "Claude Code cache: .claude.json keeps no plan usage (Claude Code here has not read it); claude -p /usage: not asked (no signed-in Claude Code found here); usage endpoint: signed_out",
+      "lastAttemptAt": "2026-12-17T15:25:53.258506486Z"
+     },
+     "checkedAt": "2026-12-17T15:25:53.250152659Z",
+     "desktop": {},
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "selectMode": true,
+      "loginInAide": true,
+      "usage": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "relogin": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "claude"
+     }
+    },
+    {
+     "name": "codex",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "codex",
+      "project": "demo"
+     },
+     "checkedAt": "2026-12-17T15:25:53.250051986Z",
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "codex"
+     }
+    }
+   ],
+   "version": "0.1.0-dev",
+   "her": {
+    "unsupported": "removed"
+   },
+   "modelCatalog": {
+    "source": "snapshot",
+    "modelCount": 136,
+    "syncedAt": "2026-11-26T08:03:42Z"
+   },
+   "selfUpdate": {
+    "unsupported": "manual"
+   }
+  },
+  "deviceKeyId": "qxy3xyj27qubw7lx7hp6owv437rnyxfoauontq4gtkpgjlthewya",
+  "version": "0.1.0-dev"
+ },
+ "onMachine": {
+  "machineId": "m_luypgl6nzhadlz4tjdii6t2w",
+  "machineName": "owner-mac",
+  "online": true,
+  "lastSeen": "2026-12-17T15:25:53.248147893Z",
+  "status": {
+   "name": "owner-mac",
+   "protocolVersion": 1,
+   "platform": "linux/amd64",
+   "agents": [
+    {
+     "name": "claude",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "claude",
+      "project": "demo"
+     },
+     "usage": {
+      "fetchedAt": "2026-12-17T15:25:53.258484987Z",
+      "unavailable": "signed_out",
+      "detail": "Claude Code cache: .claude.json keeps no plan usage (Claude Code here has not read it); claude -p /usage: not asked (no signed-in Claude Code found here); usage endpoint: signed_out",
+      "lastAttemptAt": "2026-12-17T15:25:53.258506486Z"
+     },
+     "checkedAt": "2026-12-17T15:25:53.250152659Z",
+     "desktop": {},
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "selectMode": true,
+      "loginInAide": true,
+      "usage": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "relogin": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "claude",
+      "autoResumeOnReset": true
+     }
+    },
+    {
+     "name": "codex",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "codex",
+      "project": "demo"
+     },
+     "checkedAt": "2026-12-17T15:25:53.250051986Z",
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "codex"
+     }
+    }
+   ],
+   "version": "0.1.0-dev",
+   "sessions": {
+    "idle": 1
+   },
+   "her": {
+    "unsupported": "removed"
+   },
+   "modelCatalog": {
+    "source": "snapshot",
+    "modelCount": 136,
+    "syncedAt": "2026-11-26T08:03:42Z"
+   },
+   "selfUpdate": {
+    "unsupported": "manual"
+   }
+  },
+  "deviceKeyId": "qxy3xyj27qubw7lx7hp6owv437rnyxfoauontq4gtkpgjlthewya",
+  "version": "0.1.0-dev"
+ },
+ "retry": {
+  "sessionId": "s_luypgl6n_01ma29r94y1k2pyfq18dhv7k76",
+  "machineId": "m_luypgl6nzhadlz4tjdii6t2w",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_RUNNING",
+  "createdBy": "owner",
+  "progress": {
+   "phase": "running",
+   "lastEventSeq": "6",
+   "turnStartedAt": "2026-12-17T15:25:55.236299744Z",
+   "lastEventAt": "2026-12-17T15:25:55.236774899Z"
+  },
+  "providerSessionRef": "4e6920be-8403-43e8-9c92-9b66b3671ad3",
+  "createdAt": "2026-12-17T15:25:55Z",
+  "updatedAt": "2026-12-17T15:25:55Z",
+  "branch": "aide/s_luypgl6n_01ma29r94y1k2pyfq18dhv7k76",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "限流重试",
+  "seen": {}
+ },
+ "retryEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:25:55.230218675Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:25:55.230511759Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:25:55.236375171Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:25:55.236380260Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:25:55.236381044Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "fail-times 1 Selected model is at capacity. Please try a different model.\nsay done",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:25:55.236774899Z",
+   "turnId": "1",
+   "error": {
+    "message": "Selected model is at capacity. Please try a different model. (retrying in 10m, 1 of 3)",
+    "failure": {
+     "kind": "FAILURE_KIND_RATE_LIMIT",
+     "message": "Selected model is at capacity. Please try a different model.",
+     "retryable": true,
+     "hint": "the machine retries the turn by itself; wait for the turn to end instead of sending the message again",
+     "resetsAt": "2026-12-17T15:35:55.236711377Z",
+     "resetSource": "RESET_SOURCE_RETRY"
+    }
+   }
+  }
+ ]
+}

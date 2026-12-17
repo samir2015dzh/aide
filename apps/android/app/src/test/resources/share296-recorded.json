@@ -1,0 +1,198 @@
+{
+ "cleared": {
+  "sessionId": "s_6djstr74_01ma29qhp5kwfc5mw0144b22gf",
+  "machineId": "m_6djstr74w2jcdultpbwu7rai",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "好了：[周报](out/report.html)，另见 [源码](main.go)。",
+   "diffStat": {
+    "filesChanged": 2,
+    "insertions": 2
+   },
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "12",
+   "lastEventAt": "2026-12-17T15:25:31.231139247Z"
+  },
+  "providerSessionRef": "d304eb82-80d7-449c-8e0d-1d8461b38fc3",
+  "createdAt": "2026-12-17T15:25:31Z",
+  "updatedAt": "2026-12-17T15:25:31Z",
+  "branch": "aide/s_6djstr74_01ma29qhp5kwfc5mw0144b22gf",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "好了：[周报](out/report.html)，另见 [源码](main.go)。",
+  "title": "周报",
+  "seen": {},
+  "draft": {
+   "updatedAt": "2026-12-17T15:25:31.440Z"
+  }
+ },
+ "events": [
+  {
+   "seq": "1",
+   "ts": "2026-12-17T15:25:31.205786276Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-17T15:25:31.206509065Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-17T15:25:31.215752116Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-17T15:25:31.215767934Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-17T15:25:31.215769294Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "write out/report.html \u003c!doctype html\u003e\u003ctitle\u003e周报\u003c/title\u003e\u003ch1\u003e本周周报\u003c/h1\u003e\u003cscript\u003edocument.body.append('script ran')\u003c/script\u003e\nwrite out/other.html \u003cp\u003enot handed over\u003c/p\u003e\nsay 好了：[周报](out/report.html)，另见 [源码](main.go)。",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-17T15:25:31.215823888Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "call-b",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "out/report.html",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-17T15:25:31.216287117Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "call-b",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-17T15:25:31.216292554Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "call-c",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "out/other.html",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-17T15:25:31.216293838Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "call-c",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-17T15:25:31.216294685Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "好了：[周报](out/report.html)，另见 [源码](main.go)。"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-17T15:25:31.231082303Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "好了：[周报](out/report.html)，另见 [源码](main.go)。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {
+     "filesChanged": 2,
+     "insertions": 2
+    },
+    "commit": "be9d55e7b564e00e8d255ed0fcfd6d0f589c251c"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-17T15:25:31.231139247Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "fromDesktop": {
+  "sessionId": "s_6djstr74_01ma29qhp5kwfc5mw0144b22gf",
+  "machineId": "m_6djstr74w2jcdultpbwu7rai",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "好了：[周报](out/report.html)，另见 [源码](main.go)。",
+   "diffStat": {
+    "filesChanged": 2,
+    "insertions": 2
+   },
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "12",
+   "lastEventAt": "2026-12-17T15:25:31.231139247Z"
+  },
+  "providerSessionRef": "d304eb82-80d7-449c-8e0d-1d8461b38fc3",
+  "createdAt": "2026-12-17T15:25:31Z",
+  "updatedAt": "2026-12-17T15:25:31Z",
+  "branch": "aide/s_6djstr74_01ma29qhp5kwfc5mw0144b22gf",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "好了：[周报](out/report.html)，另见 [源码](main.go)。",
+  "title": "周报",
+  "seen": {},
+  "draft": {
+   "text": "手机上写到一半，桌面接着写",
+   "updatedAt": "2026-12-17T15:25:31.437Z"
+  }
+ },
+ "page": {
+  "name": "report.html",
+  "mediaType": "text/html",
+  "size": "109",
+  "sha256": "792139765839e6539807420a00ca23f42167789ec9afa42fa8427529eda0a218",
+  "data": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPuWRqOaKpTwvdGl0bGU+PGgxPuacrOWRqOWRqOaKpTwvaDE+PHNjcmlwdD5kb2N1bWVudC5ib2R5LmFwcGVuZCgnc2NyaXB0IHJhbicpPC9zY3JpcHQ+Cg=="
+ }
+}

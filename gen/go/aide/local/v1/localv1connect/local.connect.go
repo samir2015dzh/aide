@@ -238,6 +238,9 @@ const (
 	// LocalServiceSetSessionModeProcedure is the fully-qualified name of the LocalService's
 	// SetSessionMode RPC.
 	LocalServiceSetSessionModeProcedure = "/aide.local.v1.LocalService/SetSessionMode"
+	// LocalServiceSetSessionModelProcedure is the fully-qualified name of the LocalService's
+	// SetSessionModel RPC.
+	LocalServiceSetSessionModelProcedure = "/aide.local.v1.LocalService/SetSessionModel"
 	// LocalServiceSetSessionAutoAllowProcedure is the fully-qualified name of the LocalService's
 	// SetSessionAutoAllow RPC.
 	LocalServiceSetSessionAutoAllowProcedure = "/aide.local.v1.LocalService/SetSessionAutoAllow"
@@ -277,6 +280,12 @@ const (
 	// LocalServiceMarkSessionSeenProcedure is the fully-qualified name of the LocalService's
 	// MarkSessionSeen RPC.
 	LocalServiceMarkSessionSeenProcedure = "/aide.local.v1.LocalService/MarkSessionSeen"
+	// LocalServiceSetSessionPinnedProcedure is the fully-qualified name of the LocalService's
+	// SetSessionPinned RPC.
+	LocalServiceSetSessionPinnedProcedure = "/aide.local.v1.LocalService/SetSessionPinned"
+	// LocalServiceSetSessionDraftProcedure is the fully-qualified name of the LocalService's
+	// SetSessionDraft RPC.
+	LocalServiceSetSessionDraftProcedure = "/aide.local.v1.LocalService/SetSessionDraft"
 	// LocalServiceAnswerQuestionProcedure is the fully-qualified name of the LocalService's
 	// AnswerQuestion RPC.
 	LocalServiceAnswerQuestionProcedure = "/aide.local.v1.LocalService/AnswerQuestion"
@@ -745,6 +754,8 @@ type LocalServiceClient interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// A session's model and reasoning effort, while it lives (aide.session.v1.SessionService.SetSessionModel, 工单 #296).
+	SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error)
 	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
 	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
 	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
@@ -768,6 +779,12 @@ type LocalServiceClient interface {
 	// MarkSessionSeen: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (docs/session-states.md §7).
 	MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error)
+	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #295).
+	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #296).
+	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -1419,6 +1436,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionModel: connect.NewClient[v12.SetSessionModelRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionModelProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionModel")),
+			connect.WithClientOptions(opts...),
+		),
 		setSessionAutoAllow: connect.NewClient[v12.SetSessionAutoAllowRequest, v1.SessionResponse](
 			httpClient,
 			baseURL+LocalServiceSetSessionAutoAllowProcedure,
@@ -1495,6 +1518,18 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceMarkSessionSeenProcedure,
 			connect.WithSchema(localServiceMethods.ByName("MarkSessionSeen")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionPinned: connect.NewClient[v12.SetSessionPinnedRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionPinnedProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionDraft: connect.NewClient[v12.SetSessionDraftRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionDraftProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionDraft")),
 			connect.WithClientOptions(opts...),
 		),
 		answerQuestion: connect.NewClient[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse](
@@ -2181,6 +2216,7 @@ type localServiceClient struct {
 	readToolOutput                 *connect.Client[v1.ReadToolOutputRequest, v12.ToolOutputChunk]
 	readAttachment                 *connect.Client[v12.ReadAttachmentRequest, v12.ReadAttachmentResponse]
 	setSessionMode                 *connect.Client[v12.SetSessionModeRequest, v1.SessionResponse]
+	setSessionModel                *connect.Client[v12.SetSessionModelRequest, v1.SessionResponse]
 	setSessionAutoAllow            *connect.Client[v12.SetSessionAutoAllowRequest, v1.SessionResponse]
 	rescueSession                  *connect.Client[v1.RescueSessionRequest, v1.SessionResponse]
 	warmSessionCache               *connect.Client[v12.WarmSessionCacheRequest, v1.SessionResponse]
@@ -2194,6 +2230,8 @@ type localServiceClient struct {
 	deleteSession                  *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	renameSession                  *connect.Client[v1.RenameSessionRequest, v1.SessionResponse]
 	markSessionSeen                *connect.Client[v12.MarkSessionSeenRequest, v1.SessionResponse]
+	setSessionPinned               *connect.Client[v12.SetSessionPinnedRequest, v1.SessionResponse]
+	setSessionDraft                *connect.Client[v12.SetSessionDraftRequest, v1.SessionResponse]
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
@@ -2938,6 +2976,15 @@ func (c *localServiceClient) SetSessionMode(ctx context.Context, req *v12.SetSes
 	return nil, err
 }
 
+// SetSessionModel calls aide.local.v1.LocalService.SetSessionModel.
+func (c *localServiceClient) SetSessionModel(ctx context.Context, req *v12.SetSessionModelRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionModel.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SetSessionAutoAllow calls aide.local.v1.LocalService.SetSessionAutoAllow.
 func (c *localServiceClient) SetSessionAutoAllow(ctx context.Context, req *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionAutoAllow.CallUnary(ctx, connect.NewRequest(req))
@@ -3049,6 +3096,24 @@ func (c *localServiceClient) RenameSession(ctx context.Context, req *v1.RenameSe
 // MarkSessionSeen calls aide.local.v1.LocalService.MarkSessionSeen.
 func (c *localServiceClient) MarkSessionSeen(ctx context.Context, req *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error) {
 	response, err := c.markSessionSeen.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionPinned calls aide.local.v1.LocalService.SetSessionPinned.
+func (c *localServiceClient) SetSessionPinned(ctx context.Context, req *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionDraft calls aide.local.v1.LocalService.SetSessionDraft.
+func (c *localServiceClient) SetSessionDraft(ctx context.Context, req *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionDraft.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4172,6 +4237,8 @@ type LocalServiceHandler interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// A session's model and reasoning effort, while it lives (aide.session.v1.SessionService.SetSessionModel, 工单 #296).
+	SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error)
 	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
 	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
 	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
@@ -4195,6 +4262,12 @@ type LocalServiceHandler interface {
 	// MarkSessionSeen: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (docs/session-states.md §7).
 	MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error)
+	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #295).
+	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #296).
+	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -4842,6 +4915,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSetSessionModelHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionModelProcedure,
+		svc.SetSessionModel,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionModel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceSetSessionAutoAllowHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceSetSessionAutoAllowProcedure,
 		svc.SetSessionAutoAllow,
@@ -4918,6 +4997,18 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceMarkSessionSeenProcedure,
 		svc.MarkSessionSeen,
 		connect.WithSchema(localServiceMethods.ByName("MarkSessionSeen")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionPinnedHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionPinnedProcedure,
+		svc.SetSessionPinned,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionDraftProcedure,
+		svc.SetSessionDraft,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionDraft")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceAnswerQuestionHandler := connect.NewUnaryHandlerSimple(
@@ -5674,6 +5765,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionModeProcedure:
 			localServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionModelProcedure:
+			localServiceSetSessionModelHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionAutoAllowProcedure:
 			localServiceSetSessionAutoAllowHandler.ServeHTTP(w, r)
 		case LocalServiceRescueSessionProcedure:
@@ -5700,6 +5793,10 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRenameSessionHandler.ServeHTTP(w, r)
 		case LocalServiceMarkSessionSeenProcedure:
 			localServiceMarkSessionSeenHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionPinnedProcedure:
+			localServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionDraftProcedure:
+			localServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case LocalServiceAnswerQuestionProcedure:
 			localServiceAnswerQuestionHandler.ServeHTTP(w, r)
 		case LocalServiceGetDiffProcedure:
@@ -6203,6 +6300,10 @@ func (UnimplementedLocalServiceHandler) SetSessionMode(context.Context, *v12.Set
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionMode is not implemented"))
 }
 
+func (UnimplementedLocalServiceHandler) SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionModel is not implemented"))
+}
+
 func (UnimplementedLocalServiceHandler) SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionAutoAllow is not implemented"))
 }
@@ -6253,6 +6354,14 @@ func (UnimplementedLocalServiceHandler) RenameSession(context.Context, *v1.Renam
 
 func (UnimplementedLocalServiceHandler) MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.MarkSessionSeen is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionPinned is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionDraft is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error) {

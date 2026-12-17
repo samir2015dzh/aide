@@ -14,6 +14,8 @@
 //	fail <text>         end the turn with an error
 //	fail-times <n> <t>  end the turn with error t the first n times this
 //	                    line runs in the conversation, then go on
+//	quota <d>           end the turn with a usage-limit error that says the
+//	                    limit resets in d (its retry-after, 工单 #293)
 //	crash               the process exits mid-turn
 //	oom                 the memory guard stops the process mid-turn (工单 #249),
 //	                    as the process says it (provider.Proc)
@@ -469,6 +471,11 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 			}
 		case "fail":
 			s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: arg, IsError: true})
+			return "", true
+		case "quota":
+			d, _ := time.ParseDuration(arg)
+			s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: "usage limit reached", IsError: true,
+				Failure: &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: "usage limit reached; resets in " + arg, RetryAfter: d}})
 			return "", true
 		case "fail-times":
 			n, text, _ := strings.Cut(arg, " ")

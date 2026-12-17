@@ -110,3 +110,59 @@ done
 		t.Fatalf("asked: %+v %+v", info.Models, u)
 	}
 }
+
+// TestReadAccount (工单 #294): an account's folder is given to the
+// app-server asked, never set on the provider; it says the email of a
+// ChatGPT sign-in and its windows, none for an API key, signed out for
+// null; an app-server that does not answer says so as a failed usage.
+func TestReadAccount(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script stands in for codex")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "codex")
+	script := `#!/bin/sh
+[ -f "$CODEX_HOME/dead" ] && exit 1
+while read req; do
+  id=$(echo "$req" | sed 's/.*"id":\([0-9]*\).*/\1/')
+  case "$req" in
+  *'"account/read"'*)
+    if [ -f "$CODEX_HOME/email" ]; then echo '{"id":'$id',"result":{"account":{"type":"chatgpt","email":"'$(cat "$CODEX_HOME/email")'","planType":"pro"},"requiresOpenaiAuth":true}}'
+    elif [ -f "$CODEX_HOME/apikey" ]; then echo '{"id":'$id',"result":{"account":{"type":"apiKey"},"requiresOpenaiAuth":true}}'
+    else echo '{"id":'$id',"result":{"account":null,"requiresOpenaiAuth":true}}'; fi;;
+  *'"account/rateLimits/read"'*) echo '{"id":'$id',"result":{"rateLimits":{"primary":{"usedPercent":61,"windowDurationMins":10080,"resetsAt":1795678770},"secondary":null,"planType":"pro"}}}';;
+  *) echo '{"id":'$id',"result":{}}';;
+  esac
+done
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := func(file string) string {
+		d := t.TempDir()
+		if file != "" {
+			os.WriteFile(filepath.Join(d, file), []byte("one@example.com"), 0o600)
+		}
+		return d
+	}
+	p := &Provider{Binary: bin}
+	ctx := context.Background()
+	if r := p.ReadAccount(ctx, home("email"), "", true); !r.Told || !r.In || r.As != "one@example.com" || r.Usage == nil || len(r.Usage.Windows) != 1 || r.Usage.Windows[0].Utilization != 61 {
+		t.Fatalf("ChatGPT: %+v %+v", r, r.Usage)
+	}
+	if r := p.ReadAccount(ctx, home("email"), "", false); r.As != "one@example.com" || r.Usage != nil {
+		t.Fatalf("not asked its usage: %+v", r)
+	}
+	if r := p.ReadAccount(ctx, home("apikey"), "", true); !r.In || r.As != "" || r.Usage == nil {
+		t.Fatalf("an API key: %+v", r)
+	}
+	if r := p.ReadAccount(ctx, home(""), "", true); !r.Told || r.In || r.Usage != nil {
+		t.Fatalf("signed out: %+v", r)
+	}
+	if r := p.ReadAccount(ctx, home("dead"), "", true); r.Told || r.Usage == nil || r.Usage.Unavailable != provider.UsageFailed {
+		t.Fatalf("no answer: %+v %+v", r, r.Usage)
+	}
+	if p.HomeDir() != "" {
+		t.Fatal("the provider's own folder was set")
+	}
+}

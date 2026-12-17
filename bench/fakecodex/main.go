@@ -28,6 +28,10 @@
 //	                         token total (<thread>.tokens), which a resumed
 //	                         thread's goes on from, as Codex's does
 //
+// A prompt holding "compact-now" has the context compacted before its
+// reply, as Codex 0.178 says it: a contextCompaction item, and beside it the
+// older thread/compacted (工单 #292).
+//
 // Each model request (one per command, and the reply's) adds 100 input and
 // 50 output tokens to the thread's total, reported with
 // thread/tokenUsage/updated as Codex does: the thread's total so far and
@@ -369,6 +373,15 @@ func runTurn(st *state, turnID, prompt string, cancel chan struct{}) {
 			interrupted()
 			return
 		}
+	}
+	if strings.Contains(prompt, "compact-now") {
+		id := st.item()
+		st.mu.Lock()
+		thread := st.thread
+		st.mu.Unlock()
+		notify("item/started", map[string]any{"item": map[string]any{"id": id, "type": "contextCompaction"}})
+		notify("item/completed", map[string]any{"item": map[string]any{"id": id, "type": "contextCompaction"}})
+		notify("thread/compacted", map[string]any{"threadId": thread, "turnId": turnID})
 	}
 	msgID := st.item()
 	for i := 0; i < deltas; i++ {

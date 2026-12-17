@@ -602,6 +602,7 @@ func (n *Machine) scheduleQuotaResume(sessionID string, at time.Time, turn uint3
 	n.armQuotaResumeLocked(sessionID, p)
 	n.saveQuotaResumesLocked()
 	n.qr.mu.Unlock()
+	n.sessions.changed(sessionID) // its quota_resume_at (工单 #293)
 }
 
 // armQuotaResumeLocked looks again at a session's resume when it is due,
@@ -635,6 +636,7 @@ func (n *Machine) quotaResumeDue(sessionID string, at time.Time, p *Principal) {
 	count := n.qr.resumeCount[sessionID]
 	n.saveQuotaResumesLocked()
 	n.qr.mu.Unlock()
+	n.sessions.changed(sessionID) // its quota_resume_at is gone (工单 #293)
 	if count > 3 {
 		n.log.Warn("quota wait-for-reset: not resumed again after 3 auto-resumes in a row", "session", sessionID)
 		return
@@ -664,13 +666,21 @@ func (n *Machine) quotaResumeDue(sessionID string, at time.Time, p *Principal) {
 // dropQuotaResume drops what waits to resume a session after a quota
 // reset, and with all its count of auto-resumes in a row too.
 func (n *Machine) dropQuotaResume(sessionID string, all bool) {
+	if n.unscheduleQuotaResume(sessionID, all) {
+		n.sessions.changed(sessionID) // its quota_resume_at is gone (工单 #293)
+	}
+}
+
+// unscheduleQuotaResume is dropQuotaResume but for telling the session's
+// watches; true when a resume waited.
+func (n *Machine) unscheduleQuotaResume(sessionID string, all bool) bool {
 	n.qr.mu.Lock()
 	defer n.qr.mu.Unlock()
 	n.qr.initLocked()
 	_, waits := n.qr.resumeAt[sessionID]
 	_, counted := n.qr.resumeCount[sessionID]
 	if !waits && !(all && counted) {
-		return
+		return false
 	}
 	if t := n.qr.resumes[sessionID]; t != nil {
 		t.Stop()
@@ -682,6 +692,7 @@ func (n *Machine) dropQuotaResume(sessionID string, all bool) {
 		delete(n.qr.resumeCount, sessionID)
 	}
 	n.saveQuotaResumesLocked()
+	return waits
 }
 
 // saveQuotaResumesLocked keeps the resumes waiting and the counts; n.qr.mu

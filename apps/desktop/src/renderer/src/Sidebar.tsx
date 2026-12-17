@@ -1,5 +1,5 @@
 import { useHeldCount } from "./held/HeldMessages";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
@@ -9,13 +9,15 @@ import {
 import { AgentLogo, DeviceFace } from "@aide/ui";
 import { i18n } from "../../shared/i18n";
 import { UpdateReminder } from "./update";
-import { BulkActions } from "./BulkActions";
+import { archiveFinished, BulkActions } from "./BulkActions";
+import { finishedOf } from "./bulk";
 import { continuable, pickMachine } from "./ContinueOn";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
 import { forgetDraft } from "./session/drafts";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
+import { machineTag, manyMachines } from "./machineScope";
 import { keys } from "./platform";
 import { errorText, useNow, useStore, type Store } from "./store";
 import { ConnectLink, menuKeys, StateText, useStateView } from "./components";
@@ -52,6 +54,21 @@ export function archive(st: Store, s: Session) {
 
 export function unarchive(st: Store, s: Session) {
   st.run(() => local.unarchiveSession({ sessionId: s.sessionId }));
+}
+
+/** Pins a session to the top of the list, or unpins it (工单 #295): kept by its machine, so every device agrees. */
+export function setPinned(st: Store, s: Session, pinned: boolean) {
+  st.run(() => local.setSessionPinned({ sessionId: s.sessionId, pinned }));
+}
+
+/**
+ * A project's group's menu (工单 #292 条目 5), from its ⋯ or a right-click on its header: 归档该项目全部已完成, what finished
+ * of the project's sessions (as 归档全部已完成 takes them, bulk.ts), nothing at work or waiting.
+ */
+export async function projectMenu(st: Store, project: string) {
+  const done = finishedOf(st.sessions, project);
+  const id = await window.aide?.popupMenu([{ id: "archiveDone", label: i18n.t("common:bulk.projectArchive", { count: done.length }), enabled: done.length > 0 }]);
+  if (id === "archiveDone") await archiveFinished(st, done);
 }
 
 /**
@@ -193,6 +210,12 @@ export function Sessions({ now }: { now: Date }) {
     return () => io.disconnect();
   }, [moreSessions, loadOlderSessions, sessions]);
   const sel = st.selection;
+  // Several machines: each row says its own, inline (工单 #292 条目 2); with one, nothing (there is nothing to tell apart).
+  const machineOf = (id: string) => {
+    if (!manyMachines(machines)) return "";
+    const m = machineTag(machines, id);
+    return m.local ? t("machineTag.here", { name: m.name }) : m.name;
+  };
   return (
     <div className="side-list" ref={list}>
       <div className="side-sessions" role="list" aria-label={t("sidebar.sessions")}>
@@ -201,14 +224,16 @@ export function Sessions({ now }: { now: Date }) {
           const open = !st.collapsed.includes(id);
           return (
             <div key={id} role="group" aria-label={sectionTitle(st, sec)}>
-              <button
-                className={`grp-h grp-${sec.grouping}-${sec.key} ${open ? "" : "shut"}`}
-                aria-expanded={open}
-                onClick={() => st.set({ collapsed: open ? [...st.collapsed, id] : st.collapsed.filter((c) => c !== id) })}
-              >
-                {sectionTitle(st, sec)}
-                <Icon name="caret" className="sm" />
-              </button>
+              <GroupHead project={sec.grouping === "project" ? sec.key : undefined}>
+                <button
+                  className={`grp-h grp-${sec.grouping}-${sec.key} ${open ? "" : "shut"}`}
+                  aria-expanded={open}
+                  onClick={() => st.set({ collapsed: open ? [...st.collapsed, id] : st.collapsed.filter((c) => c !== id) })}
+                >
+                  {sectionTitle(st, sec)}
+                  <Icon name="caret" className="sm" />
+                </button>
+              </GroupHead>
               {open && sec.sessions.length === 0 && <div className="side-none">{t("sidebar.noneNow")}</div>}
               {open && sec.sessions.map((s) => (
                 <SessionRow
@@ -216,6 +241,7 @@ export function Sessions({ now }: { now: Date }) {
                   s={s}
                   sel={sel.kind === "session" && sel.id === s.sessionId}
                   sender={senderName(st, s.createdBy)}
+                  machine={machineOf(s.machineId)}
                   meta={view.metadata}
                   renaming={st.renaming === s.sessionId}
                   store={latest}
@@ -240,6 +266,21 @@ export function Sessions({ now }: { now: Date }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A group's header; a project's has its menu (工单 #292 条目 5): a ⋯ beside it, and a right-click on it. */
+function GroupHead({ project, children }: { project?: string; children: ReactNode }) {
+  const st = useStore();
+  const { t } = useTranslation("common");
+  if (project === undefined) return children;
+  return (
+    <div className="grp-h-row" onContextMenu={(e) => (e.preventDefault(), void projectMenu(st, project))}>
+      {children}
+      <button className="tb grp-act" title={t("bulk.projectMenu", { project })} aria-label={t("bulk.projectMenu", { project })} aria-haspopup="menu" onClick={() => void projectMenu(st, project)}>
+        <Icon name="more" className="sm" />
+      </button>
     </div>
   );
 }
@@ -380,8 +421,8 @@ export function AccountMenu() {
  * while it waits for the owner, a red one when it failed, a ring while it runs); with metadata, who sent the work
  * to which agent, the project and the time. ⋯ in the mark's place on hover; right-click for the native menu.
  */
-export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renaming, store }: {
-  s: Session; sel: boolean; sender: string; meta: boolean; renaming: boolean; store: RefObject<Store>;
+export const SessionRow = memo(function SessionRow({ s, sel, sender, machine = "", meta, renaming, store }: {
+  s: Session; sel: boolean; sender: string; machine?: string; meta: boolean; renaming: boolean; store: RefObject<Store>;
 }) {
   const { t } = useTranslation("common");
   const archived = s.status === SessionStatus.ARCHIVED;
@@ -405,6 +446,8 @@ export const SessionRow = memo(function SessionRow({ s, sel, sender, meta, renam
       <div className="smain">
         <div className="sl1">
           {renaming ? <RenameField s={s} store={store} /> : <span className="stitle" title={displayTitle(s)}>{displayTitle(s)}</span>}
+          {/* Its machine, with several (工单 #292 条目 2): in the row, whatever the view shows of it. */}
+          {machine && <span className="smach" title={i18n.t("common:machineTag.on", { name: machine })}>{machine}</span>}
           <span className="smeta"><RowMark s={s} /><BackgroundChip s={s} /><UnfinishedChip s={s} /></span>
           <button
             ref={more}
@@ -442,6 +485,7 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
     { separator: true },
     { id: "rename", label: i18n.t("common:sessionMenu.rename") },
     ...(continuable(st, s) ? [{ id: "continue", label: i18n.t("common:continueOn.menuItem") + "…" }] : []),
+    ...(archived ? [] : [{ id: s.pinned ? "unpin" : "pin", label: i18n.t(s.pinned ? "common:sessionMenu.unpin" : "common:sessionMenu.pin") }]),
     { id: archived ? "unarchive" : "archive", label: i18n.t(archived ? "common:sessionMenu.unarchive" : "common:sessionMenu.archive"), enabled: archived || isArchivable(s) },
     { separator: true },
     { id: "copy", label: i18n.t("common:sessionMenu.copyId") },
@@ -457,6 +501,9 @@ export async function sessionMenu(st: Store, s: Session, at?: { x: number; y: nu
       return archive(st, s);
     case "unarchive":
       return unarchive(st, s);
+    case "pin":
+    case "unpin":
+      return setPinned(st, s, id === "pin");
     case "delete":
       return confirmDelete(st, s);
     case "copy":
@@ -483,6 +530,8 @@ function RowMenu({ s, at, store, onClose, back }: { s: Session; at: { x: number;
       const r = el.closest(".vmenu")!.getBoundingClientRect();
       pickMachine(s, { x: r.right + 2, y: el.getBoundingClientRect().top - 6, key: at.key, back: back ?? undefined });
     } }] : []),
+    // 置顶 (工单 #295), beside archiving.
+    ...(archived ? [] : [{ id: s.pinned ? "unpin" : "pin", label: t(s.pinned ? "sessionMenu.unpin" : "sessionMenu.pin"), run: () => setPinned(store.current, s, !s.pinned) }]),
     archived
       ? { id: "unarchive", label: t("sessionMenu.unarchive"), run: () => unarchive(store.current, s) }
       : { id: "archive", label: t("sessionMenu.archive"), run: () => archive(store.current, s), disabled: !isArchivable(s) },

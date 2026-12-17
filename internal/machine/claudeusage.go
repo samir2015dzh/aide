@@ -442,6 +442,12 @@ func (n *Machine) noteAgentChecked(name string, c accountCheck, u provider.PlanU
 		return // another account's now
 	}
 	prev := n.agentUsage[name]
+	if u.Unavailable == "" || u.Unavailable == provider.UsageNone { // its account's row says it gives none (工单 #294)
+		if n.acctNoUsage == nil {
+			n.acctNoUsage = map[string]bool{}
+		}
+		n.acctNoUsage[c.key] = u.Unavailable == provider.UsageNone
+	}
 	var pb *machinev1.ClaudeUsage
 	switch {
 	case u.Unavailable == "":

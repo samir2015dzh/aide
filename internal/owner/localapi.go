@@ -1257,6 +1257,23 @@ func (l *localService) SetSessionMode(ctx context.Context, req *sessionv1.SetSes
 	return &localv1.SessionResponse{Session: sess}, nil
 }
 
+func (l *localService) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*localv1.SessionResponse, error) {
+	set := l.o().SetSessionModel
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		set = func(ctx context.Context, r *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+			return m.SetSessionModel(ctx, r.SessionId, r.Model, r.Effort)
+		}
+	}
+	sess, err := set(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.SessionResponse{Session: sess}, nil
+}
+
 func (l *localService) SetSessionAutoAllow(ctx context.Context, req *sessionv1.SetSessionAutoAllowRequest) (*localv1.SessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
@@ -1427,6 +1444,26 @@ func (l *localService) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkS
 		return sessionResponse(m.MarkSeen(ctx, req))
 	}
 	return sessionResponse(l.o().MarkSessionSeen(ctx, req))
+}
+
+func (l *localService) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionPinnedRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetPinned(ctx, req.SessionId, req.Pinned))
+	}
+	return sessionResponse(l.o().SetSessionPinned(ctx, req))
+}
+
+func (l *localService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetDraft(req))
+	}
+	return sessionResponse(l.o().SetSessionDraft(ctx, req))
 }
 
 func (l *localService) UnarchiveSession(ctx context.Context, req *localv1.UnarchiveSessionRequest) (*localv1.SessionResponse, error) {

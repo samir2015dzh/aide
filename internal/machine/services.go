@@ -64,6 +64,10 @@ func (s *sessionService) SetSessionMode(ctx context.Context, req *sessionv1.SetS
 	return s.n.sessions.SetMode(ctx, principalFrom(ctx), req.SessionId, req.Mode)
 }
 
+func (s *sessionService) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetModel(ctx, principalFrom(ctx), req.SessionId, req.Model, req.Effort)
+}
+
 func (s *sessionService) ReadAttachment(ctx context.Context, req *sessionv1.ReadAttachmentRequest) (*sessionv1.ReadAttachmentResponse, error) {
 	return s.n.sessions.ReadAttachment(principalFrom(ctx), req)
 }
@@ -109,6 +113,14 @@ func (s *sessionService) RenameSession(ctx context.Context, req *sessionv1.Renam
 
 func (s *sessionService) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkSessionSeenRequest) (*sessionv1.Session, error) {
 	return s.n.sessions.MarkSeen(ctx, principalFrom(ctx), req)
+}
+
+func (s *sessionService) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionPinnedRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetPinned(ctx, principalFrom(ctx), req.SessionId, req.Pinned)
+}
+
+func (s *sessionService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetDraft(principalFrom(ctx), req)
 }
 
 func (s *sessionService) GetDiff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessionv1.GetDiffResponse, error) {
@@ -776,6 +788,9 @@ func (n *Machine) statusFor(p *Principal) *machinev1.MachineStatus {
 		for _, a := range st.Agents {
 			a.Login = nil     // its address to open is the owner's alone (工单 #118)
 			a.SignedInAs = "" // the owner's account, theirs alone (工单 #238)
+			for _, x := range a.Accounts {
+				x.SignedInAs = "" // and each of the others (工单 #294)
+			}
 			a.ModelCatalogs = slices.DeleteFunc(a.ModelCatalogs, func(c *machinev1.AgentModelCatalog) bool {
 				if p == nil || p.Grant == nil || !identity.Allows(p.Grant.Agents, a.Name) {
 					return true

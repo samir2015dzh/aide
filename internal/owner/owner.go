@@ -3325,6 +3325,19 @@ func (o *Owner) SetSessionMode(ctx context.Context, req *sessionv1.SetSessionMod
 	return o.written(req.SessionId)(n.Session.SetSessionMode(ctx, req))
 }
 
+// SetSessionModel changes a session's model and reasoning effort on its
+// machine (工单 #296).
+func (o *Owner) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetSessionModel(ctx, req.SessionId, req.Model, req.Effort)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionModel(ctx, req))
+}
+
 // ReadAttachment gives back a file a session keeps, from its machine
 // (工单 #156). A machine too old for it says Unimplemented: the apps then
 // show the file by its name, as before.
@@ -3555,6 +3568,31 @@ func (o *Owner) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkSessionS
 		return nil, err
 	}
 	return o.written(req.SessionId)(n.Session.MarkSessionSeen(ctx, req))
+}
+
+// SetSessionPinned pins a session, or unpins it, on its machine (工单 #295).
+func (o *Owner) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionPinnedRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetPinned(ctx, req.SessionId, req.Pinned)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionPinned(ctx, req))
+}
+
+// SetSessionDraft keeps on a session's machine the words the owner is
+// writing to it (工单 #296).
+func (o *Owner) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetDraft(req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionDraft(ctx, req))
 }
 
 // AnswerQuestion answers a session's question as the owner.
