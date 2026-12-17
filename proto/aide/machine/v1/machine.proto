@@ -879,6 +879,10 @@ message Project {
   string acp_auto_allow = 11;
   // Whether <path>/.antigravityignore exists and has rules (工单 #216).
   bool has_antigravity_ignore = 12;
+  // Another project of this machine is the same folder (工单 #297): the id
+  // of the one to keep (the oldest); empty: no other is. MergeProjects folds
+  // this one into it.
+  string duplicate_of = 13;
 }
 
 message ListProjectsResponse {

@@ -146,6 +146,9 @@ const (
 	// LocalServiceRemoveProjectProcedure is the fully-qualified name of the LocalService's
 	// RemoveProject RPC.
 	LocalServiceRemoveProjectProcedure = "/aide.local.v1.LocalService/RemoveProject"
+	// LocalServiceMergeProjectsProcedure is the fully-qualified name of the LocalService's
+	// MergeProjects RPC.
+	LocalServiceMergeProjectsProcedure = "/aide.local.v1.LocalService/MergeProjects"
 	// LocalServiceRenameProjectProcedure is the fully-qualified name of the LocalService's
 	// RenameProject RPC.
 	LocalServiceRenameProjectProcedure = "/aide.local.v1.LocalService/RenameProject"
@@ -673,6 +676,8 @@ type LocalServiceClient interface {
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	AddProject(context.Context, *v1.AddProjectRequest) (*v1.AddProjectResponse, error)
 	RemoveProject(context.Context, *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error)
+	// Folds projects that are the same folder into one (工单 #297).
+	MergeProjects(context.Context, *v1.MergeProjectsRequest) (*v1.MergeProjectsResponse, error)
 	// Names a project as the owner knows it, in place of its id.
 	RenameProject(context.Context, *v1.RenameProjectRequest) (*v1.RenameProjectResponse, error)
 	// Sets the DSH permission preset a project's DSH sessions start with
@@ -1220,6 +1225,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceRemoveProjectProcedure,
 			connect.WithSchema(localServiceMethods.ByName("RemoveProject")),
+			connect.WithClientOptions(opts...),
+		),
+		mergeProjects: connect.NewClient[v1.MergeProjectsRequest, v1.MergeProjectsResponse](
+			httpClient,
+			baseURL+LocalServiceMergeProjectsProcedure,
+			connect.WithSchema(localServiceMethods.ByName("MergeProjects")),
 			connect.WithClientOptions(opts...),
 		),
 		renameProject: connect.NewClient[v1.RenameProjectRequest, v1.RenameProjectResponse](
@@ -2138,6 +2149,7 @@ type localServiceClient struct {
 	listProjects                   *connect.Client[v1.ListProjectsRequest, v1.ListProjectsResponse]
 	addProject                     *connect.Client[v1.AddProjectRequest, v1.AddProjectResponse]
 	removeProject                  *connect.Client[v1.RemoveProjectRequest, v1.RemoveProjectResponse]
+	mergeProjects                  *connect.Client[v1.MergeProjectsRequest, v1.MergeProjectsResponse]
 	renameProject                  *connect.Client[v1.RenameProjectRequest, v1.RenameProjectResponse]
 	setProjectPermission           *connect.Client[v1.SetProjectPermissionRequest, v1.SetProjectPermissionResponse]
 	setProjectAutoAllow            *connect.Client[v1.SetProjectAutoAllowRequest, v1.SetProjectAutoAllowResponse]
@@ -2644,6 +2656,15 @@ func (c *localServiceClient) AddProject(ctx context.Context, req *v1.AddProjectR
 // RemoveProject calls aide.local.v1.LocalService.RemoveProject.
 func (c *localServiceClient) RemoveProject(ctx context.Context, req *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error) {
 	response, err := c.removeProject.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// MergeProjects calls aide.local.v1.LocalService.MergeProjects.
+func (c *localServiceClient) MergeProjects(ctx context.Context, req *v1.MergeProjectsRequest) (*v1.MergeProjectsResponse, error) {
+	response, err := c.mergeProjects.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4082,6 +4103,8 @@ type LocalServiceHandler interface {
 	ListProjects(context.Context, *v1.ListProjectsRequest) (*v1.ListProjectsResponse, error)
 	AddProject(context.Context, *v1.AddProjectRequest) (*v1.AddProjectResponse, error)
 	RemoveProject(context.Context, *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error)
+	// Folds projects that are the same folder into one (工单 #297).
+	MergeProjects(context.Context, *v1.MergeProjectsRequest) (*v1.MergeProjectsResponse, error)
 	// Names a project as the owner knows it, in place of its id.
 	RenameProject(context.Context, *v1.RenameProjectRequest) (*v1.RenameProjectResponse, error)
 	// Sets the DSH permission preset a project's DSH sessions start with
@@ -4625,6 +4648,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceRemoveProjectProcedure,
 		svc.RemoveProject,
 		connect.WithSchema(localServiceMethods.ByName("RemoveProject")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceMergeProjectsHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceMergeProjectsProcedure,
+		svc.MergeProjects,
+		connect.WithSchema(localServiceMethods.ByName("MergeProjects")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceRenameProjectHandler := connect.NewUnaryHandlerSimple(
@@ -5581,6 +5610,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceAddProjectHandler.ServeHTTP(w, r)
 		case LocalServiceRemoveProjectProcedure:
 			localServiceRemoveProjectHandler.ServeHTTP(w, r)
+		case LocalServiceMergeProjectsProcedure:
+			localServiceMergeProjectsHandler.ServeHTTP(w, r)
 		case LocalServiceRenameProjectProcedure:
 			localServiceRenameProjectHandler.ServeHTTP(w, r)
 		case LocalServiceSetProjectPermissionProcedure:
@@ -6042,6 +6073,10 @@ func (UnimplementedLocalServiceHandler) AddProject(context.Context, *v1.AddProje
 
 func (UnimplementedLocalServiceHandler) RemoveProject(context.Context, *v1.RemoveProjectRequest) (*v1.RemoveProjectResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RemoveProject is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) MergeProjects(context.Context, *v1.MergeProjectsRequest) (*v1.MergeProjectsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.MergeProjects is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) RenameProject(context.Context, *v1.RenameProjectRequest) (*v1.RenameProjectResponse, error) {

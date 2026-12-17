@@ -1059,6 +1059,11 @@ func (l *localService) SetProjectIgnore(ctx context.Context, req *localv1.SetPro
 	return res, err
 }
 
+// MergeProjects folds projects that are the same folder into one (工单 #297).
+func (l *localService) MergeProjects(ctx context.Context, req *localv1.MergeProjectsRequest) (*localv1.MergeProjectsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not yet"))
+}
+
 func (l *localService) RemoveProject(ctx context.Context, req *localv1.RemoveProjectRequest) (*localv1.RemoveProjectResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err == nil {

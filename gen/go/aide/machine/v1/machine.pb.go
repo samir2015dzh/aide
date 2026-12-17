@@ -4811,8 +4811,12 @@ type Project struct {
 	AcpAutoAllow string `protobuf:"bytes,11,opt,name=acp_auto_allow,json=acpAutoAllow,proto3" json:"acp_auto_allow,omitempty"`
 	// Whether <path>/.antigravityignore exists and has rules (工单 #216).
 	HasAntigravityIgnore bool `protobuf:"varint,12,opt,name=has_antigravity_ignore,json=hasAntigravityIgnore,proto3" json:"has_antigravity_ignore,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Another project of this machine is the same folder (工单 #297): the id
+	// of the one to keep (the oldest); empty: no other is. MergeProjects folds
+	// this one into it.
+	DuplicateOf   string `protobuf:"bytes,13,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -4927,6 +4931,13 @@ func (x *Project) GetHasAntigravityIgnore() bool {
 		return x.HasAntigravityIgnore
 	}
 	return false
+}
+
+func (x *Project) GetDuplicateOf() string {
+	if x != nil {
+		return x.DuplicateOf
+	}
+	return ""
 }
 
 type ListProjectsResponse struct {
@@ -16655,7 +16666,7 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"\tAgentMode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x15\n" +
-	"\x13ListProjectsRequest\"\xa7\x03\n" +
+	"\x13ListProjectsRequest\"\xca\x03\n" +
 	"\aProject\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12(\n" +
@@ -16671,7 +16682,8 @@ const file_aide_machine_v1_machine_proto_rawDesc = "" +
 	"dsh_preset\x18\n" +
 	" \x01(\tR\tdshPreset\x12$\n" +
 	"\x0eacp_auto_allow\x18\v \x01(\tR\facpAutoAllow\x124\n" +
-	"\x16has_antigravity_ignore\x18\f \x01(\bR\x14hasAntigravityIgnore\"L\n" +
+	"\x16has_antigravity_ignore\x18\f \x01(\bR\x14hasAntigravityIgnore\x12!\n" +
+	"\fduplicate_of\x18\r \x01(\tR\vduplicateOf\"L\n" +
 	"\x14ListProjectsResponse\x124\n" +
 	"\bprojects\x18\x01 \x03(\v2\x18.aide.machine.v1.ProjectR\bprojects\"j\n" +
 	"\vExecRequest\x12\x18\n" +
