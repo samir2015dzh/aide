@@ -50,6 +50,7 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
@@ -1042,6 +1043,23 @@ export function UserBubble({
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState(text);
   const [busy, setBusy] = useState(false);
+  // Past six lines as drawn, folded until opened (工单 #292 条目 3); opened, it stays open while scrolled away.
+  const bub = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [unfolded, setUnfolded] = useRowState(seq === undefined ? undefined : `unfold:${seq}`, false);
+  useLayoutEffect(() => {
+    const el = bub.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setLong(folds(drawnLines(el.scrollHeight, parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), parseFloat(cs.lineHeight))));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, editing]);
 
   const submitEdit = async () => {
     if (!editResend || busy || draftText.trim() === "") return;
@@ -1109,7 +1127,12 @@ export function UserBubble({
         </div>
       ) : (
         <>
-          {text !== "" && <div className="bub sel-text">{text}</div>}
+          {text !== "" && <div ref={bub} className={long && !unfolded ? "bub sel-text folded" : "bub sel-text"}>{text}</div>}
+          {long && (
+            <button type="button" className="um-fold" aria-expanded={unfolded} onClick={() => setUnfolded((was) => !was)}>
+              {t(unfolded ? "chat.foldLess" : "chat.foldMore")}
+            </button>
+          )}
           <Copy
             slot="user"
             text={text}

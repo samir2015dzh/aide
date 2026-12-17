@@ -1219,6 +1219,9 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
     }
 }
 
+/** The lines a folded message of the owner's shows (工单 #292 条目 3), as the desktop's (userFold.ts). */
+internal const val USER_FOLD_LINES = 6
+
 /**
  * One conversation row. A message from someone other than the session's
  * starter (the owner in a session an agent started; another agent) is
@@ -1292,6 +1295,8 @@ internal fun ItemView(
                 // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
                 if (item.text.isNotEmpty()) {
                     var selecting by remember(item.key) { mutableStateOf(false) }
+                    var unfolded by rememberSaveable(item.key) { mutableStateOf(false) }
+                    var long by remember(item.key, item.text) { mutableStateOf(false) }
                     val context = LocalContext.current
                     PressMenu(
                         t("Message actions", "消息操作"),
@@ -1303,9 +1308,27 @@ internal fun ItemView(
                         },
                     ) {
                         Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
-                            Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble)
+                            // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
+                            Text(
+                                item.text,
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = aide.onBubble,
+                                maxLines = if (unfolded) Int.MAX_VALUE else USER_FOLD_LINES,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { if (!unfolded) long = it.hasVisualOverflow },
+                            )
                         }
                     }
+                    if (long) Text(
+                        if (unfolded) t("Show less", "收起") else t("Show all", "展开"),
+                        Modifier.padding(top = 2.dp, end = 6.dp).clip(RoundedCornerShape(Radius.Md))
+                            .clickable(onClickLabel = if (unfolded) t("Collapse", "收起") else t("Expand", "展开")) { unfolded = !unfolded }
+                            .semantics { stateDescription = if (unfolded) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     if (selecting) SelectTextSheet(item.text, markdown = false) { selecting = false }
                 }
             }

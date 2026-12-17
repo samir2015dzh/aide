@@ -88,6 +88,8 @@
     "resumeYou": "When you send another message, it will resume from here with all earlier changes preserved.",
     "rolledBackNote": "Rolled back to turn {{turn}}: turns {{from}} to {{to}} above were discarded.",
     "compacted": "Context compacted: the agent summarized the conversation above and goes on from the summary",
+    "foldMore": "Show all",
+    "foldLess": "Show less",
     "outbox": {
       "pending": "Queued",
       "waitingReconnect": "Queued · waiting to reconnect",
