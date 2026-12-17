@@ -444,6 +444,23 @@ func (n *Machine) TriggerQuotaRecovery(ctx context.Context, p *Principal, req *m
 				"multi-account auto-switch is disabled by default for %s; enable it in Settings with risk acknowledgement first", row.Agent,
 			)
 		}
+		// A turn under way is not cut off (工单 #297 #23): its session is
+		// switched once it is idle (or crashed); l.mu is held.
+		busyLocked := func() error {
+			if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
+				return cerrReason(connect.CodeFailedPrecondition, "turn_in_progress", map[string]string{"session": sid},
+					"session %s has a turn in progress (%s); interrupt it first, then switch its account", sid, phaseOf(st))
+			}
+			return nil
+		}
+		if l != nil {
+			l.mu.Lock()
+			err := busyLocked()
+			l.mu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+		}
 		fromAcc := row.Account
 		toAcc := strings.TrimSpace(req.GetTargetAccount())
 		if toAcc == "" {
@@ -481,6 +498,10 @@ func (n *Machine) TriggerQuotaRecovery(ctx context.Context, p *Principal, req *m
 		}
 		if l != nil {
 			l.mu.Lock()
+			if err := busyLocked(); err != nil { // a turn started meanwhile
+				l.mu.Unlock()
+				return nil, err
+			}
 			ps := l.sess
 			l.sess, l.row.Pgid, l.row.PgidStart = nil, 0, 0
 			l.row.Account = toAcc

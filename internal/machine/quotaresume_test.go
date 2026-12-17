@@ -9,6 +9,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	machinev1 "github.com/samir2015dzh/aide/gen/go/aide/machine/v1"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 // 工单 #297 #4: the resume after a quota reset goes by the wall clock (the
@@ -128,5 +130,33 @@ func TestQuotaResumeTimer(t *testing.T) {
 	n.mu.Unlock()
 	if at := n.nextQuotaResetTime("fake", 0); at.Before(now.Add(72 * time.Hour)) {
 		t.Fatalf("resumes at %v, before the week's reset", at)
+	}
+}
+
+// 工单 #297 #23: switching the account of a session whose turn is under way
+// is refused, and the turn goes on; an idle session's is not refused for it.
+func TestSwitchAccountLeavesATurnUnderWay(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	n := h.n
+	ctx := context.Background()
+	if _, err := n.SetQuotaRecoveryPolicy(&machinev1.SetQuotaRecoveryPolicyRequest{Policy: &machinev1.QuotaRecoveryPolicy{
+		Agent: "fake", AutoSwitchAccount: true, AutoSwitchRiskAcknowledged: true}}); err != nil {
+		t.Fatal(err)
+	}
+	id := h.start("say working\nsleep 20s")
+	h.wait(id, sessionv1.SessionStatus_SESSION_STATUS_RUNNING)
+	_, err := n.TriggerQuotaRecovery(ctx, h.p, &machinev1.TriggerQuotaRecoveryRequest{SessionId: id, Mode: "switch_account"})
+	if reason.Of(err) != "turn_in_progress" {
+		t.Fatalf("switching a running session's account: %v", err)
+	}
+	if s, _ := h.s.Get(h.p, id); s.Status != sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+		t.Fatalf("the turn was cut off: %v", s.Status)
+	}
+	if _, err := h.s.Interrupt(ctx, h.p, id); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(id, idle)
+	if _, err := n.TriggerQuotaRecovery(ctx, h.p, &machinev1.TriggerQuotaRecoveryRequest{SessionId: id, Mode: "switch_account"}); reason.Of(err) == "turn_in_progress" {
+		t.Fatalf("an idle session refused: %v", err)
 	}
 }
