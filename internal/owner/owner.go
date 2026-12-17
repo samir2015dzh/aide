@@ -36,6 +36,7 @@ import (
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/flock"
 	"github.com/samir2015dzh/aide/internal/machine"
+	"github.com/samir2015dzh/aide/internal/paths"
 	"github.com/samir2015dzh/aide/internal/peer"
 	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/internal/sessionstate"
@@ -1306,7 +1307,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
 		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
 		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow,
-		*identityv1.AdminCommand_SetAgentQuotaWarmup:
+		*identityv1.AdminCommand_SetAgentQuotaWarmup, *identityv1.AdminCommand_MergeProjects:
 		if l := o.local(); l != nil && l.MachineID() == machineID {
 			return l.ApplySettings(ctx, build) // this device's own machine, in process
 		}
@@ -2614,10 +2615,49 @@ func (o *Owner) RemoveMachine(ctx context.Context, machineID string, eraseHer bo
 	return nil
 }
 
-func (o *Owner) AddProject(ctx context.Context, req *localv1.AddProjectRequest) error {
+// AddProject adds a project, or the agents to the project that is its folder
+// already (工单 #297): the project it is, as the machine lists it now.
+func (o *Owner) AddProject(ctx context.Context, req *localv1.AddProjectRequest) (string, error) {
 	_, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: req.ProjectId, Path: req.Path, DefaultBaseRef: req.DefaultBaseRef, Workspace: req.Workspace,
 			Description: req.Description, Agents: req.Agents}}
+	})
+	if err != nil {
+		return "", err
+	}
+	res, err := onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.ListProjectsResponse, error) {
+		return l.ListProjects(ctx)
+	}, func(n *peer.Machine) (*machinev1.ListProjectsResponse, error) {
+		return n.Info.ListProjects(ctx, &machinev1.ListProjectsRequest{})
+	})
+	if err != nil {
+		return req.ProjectId, nil // added; which project it is, the next list says
+	}
+	return addedProject(res, req.ProjectId, req.Path), nil
+}
+
+// addedProject is the project a folder added as id is now (工单 #297): the
+// one kept of its folder, id when that is it.
+func addedProject(res *machinev1.ListProjectsResponse, id, path string) string {
+	found := ""
+	for _, p := range res.Projects {
+		if p.DuplicateOf != "" || !paths.SameFolder(p.Path, path) {
+			continue
+		}
+		if p.ProjectId == id {
+			return id
+		}
+		if found == "" {
+			found = p.ProjectId
+		}
+	}
+	return cmp.Or(found, id)
+}
+
+// MergeProjects folds projects that are one folder into one (工单 #297).
+func (o *Owner) MergeProjects(ctx context.Context, req *localv1.MergeProjectsRequest) error {
+	_, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
+		c.Command = &identityv1.AdminCommand_MergeProjects{MergeProjects: &identityv1.MergeProjects{KeepProjectId: req.KeepProjectId, DropProjectIds: req.DropProjectIds}}
 	})
 	return err
 }
@@ -2753,7 +2793,7 @@ func (o *Owner) ListProjects(ctx context.Context, machineID string) (*localv1.Li
 		for _, p := range res.Projects {
 			out.Projects = append(out.Projects, &localv1.Project{MachineId: meta.MachineId, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
 				Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset,
-				AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore})
+				AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore, DuplicateOf: p.DuplicateOf})
 		}
 	}
 	bad, err := o.fanOut(ctx, ask, func(l *machine.Local, meta *localv1.Machine) error {

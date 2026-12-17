@@ -17,6 +17,7 @@ import (
 	"connectrpc.com/connect"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/paths"
 )
 
 // Files a session keeps, given back to any device (工单 #156): what a user
@@ -294,14 +295,16 @@ func readKept(path string, f *sessionv1.AttachmentInfo) (*sessionv1.ReadAttachme
 }
 
 // samePath: two ways of writing one path, as written and as a Markdown
-// renderer gives it (its URL encoding: spaces, non-ASCII names).
+// renderer gives it (its URL encoding: spaces, non-ASCII names), with
+// either separator, case on Windows, or a trailing separator (工单 #297,
+// paths.FolderKey).
 func samePath(a, b string) bool {
-	if a == b {
+	if paths.SameFolder(a, b) {
 		return true
 	}
 	ua, err1 := url.PathUnescape(a)
 	ub, err2 := url.PathUnescape(b)
-	return err1 == nil && err2 == nil && ua == ub
+	return err1 == nil && err2 == nil && paths.SameFolder(ua, ub)
 }
 
 func isSHA256(s string) bool {

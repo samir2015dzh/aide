@@ -94,17 +94,14 @@ func (n *Machine) ImportCLISession(ctx context.Context, p *Principal, req *machi
 			}
 		}
 		if projectID == "" {
-			// Register a temporary/in-place project for the imported CLI folder.
-			baseName := filepath.Base(found.Cwd)
-			if baseName == "" || baseName == "." || baseName == "/" {
-				baseName = "cli-import"
-			}
-			pid := uniqueProjectID(projects, baseName)
+			// Register a temporary/in-place project for the imported CLI folder,
+			// its id and name made as the apps make them (工单 #297).
+			pid := projectIDFromFolder(cmpOr(folderOf(found.Cwd), "cli-import"), projects)
 			pr := Project{
 				ID:        pid,
 				Path:      found.Cwd,
 				Workspace: identityv1.Workspace_WORKSPACE_IN_PLACE,
-				Name:      baseName,
+				Name:      folderName(pid, found.Cwd, projects),
 			}
 			if err := n.st.PutProject(pr); err == nil {
 				projectID = pid
@@ -471,21 +468,4 @@ func matchProjectID(projects []Project, cwd string) string {
 		}
 	}
 	return ""
-}
-
-func uniqueProjectID(projects []Project, base string) string {
-	used := map[string]bool{}
-	for _, p := range projects {
-		used[p.ID] = true
-	}
-	if !used[base] {
-		return base
-	}
-	for i := 2; i < 1000; i++ {
-		cand := fmt.Sprintf("%s-%d", base, i)
-		if !used[cand] {
-			return cand
-		}
-	}
-	return newID("proj_")
 }
