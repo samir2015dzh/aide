@@ -2,8 +2,11 @@ package machine
 
 import (
 	"context"
+	"errors"
+	"net"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/samir2015dzh/aide/internal/localipc"
 	"github.com/samir2015dzh/aide/internal/paths"
@@ -51,11 +54,30 @@ func (n *Machine) serveLocal(ctx context.Context) {
 		localDoors.CompareAndDelete(path, closed)
 		close(closed)
 	}()
+	n.acceptLocal(ctx, ln)
+}
+
+// acceptLocal serves what connects to ln until ctx ends. An error taking a
+// connection (file descriptors run out) is logged and waited out, more
+// each time it comes again: the door stays open (工单 #297 #21).
+func (n *Machine) acceptLocal(ctx context.Context, ln net.Listener) {
+	var wait time.Duration
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			return
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return
+			}
+			wait = min(max(2*wait, 5*time.Millisecond), time.Second)
+			n.log.Warn("local endpoint: taking a connection", "err", err, "again_in", wait)
+			select {
+			case <-time.After(wait):
+			case <-ctx.Done():
+				return
+			}
+			continue
 		}
+		wait = 0
 		go n.serveTunnel(ctx, conn, "from this computer, not through the relay")
 	}
 }
