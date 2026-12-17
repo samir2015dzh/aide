@@ -182,3 +182,36 @@ func TestUploadsAttachFiles240(t *testing.T) {
 		t.Fatalf("after they expired: %+v", d)
 	}
 }
+
+// An upload's name is one file in a directory of its own: one that names a
+// drive ("C:", which Windows reads as its root, \) or a device is refused,
+// and forgetting an upload never takes another's with it (工单 #297 条目 30).
+func TestUploadNameStaysInItsDirectory(t *testing.T) {
+	f := newFixture(t, nil)
+	one, two := f.connect(), f.connect()
+	keep := callUpload(t, two, "keep.txt")
+	if st, body := put(t, keep.Upload.URL, []byte("keep")); st != http.StatusOK {
+		t.Fatalf("keep.txt: %d %s", st, body)
+	}
+	for _, name := range []string{"C:", `C:\`, "/", "..", "NUL"} {
+		d := callUpload(t, one, name)
+		if !d.OK {
+			continue // refused: what Windows does with "C:", `C:\` and NUL
+		}
+		if st, _ := put(t, d.Upload.URL, []byte("x")); st != http.StatusOK {
+			continue
+		}
+		f.g.files.mu.Lock()
+		f.g.files.forget(d.Upload.File)
+		f.g.files.mu.Unlock()
+	}
+	f.g.files.mu.Lock()
+	up := f.g.files.m[keep.Upload.File]
+	f.g.files.mu.Unlock()
+	if up == nil {
+		t.Fatal("keep.txt forgotten")
+	}
+	if _, err := os.Stat(up.path); err != nil {
+		t.Fatalf("another connection's upload went with it: %v", err)
+	}
+}

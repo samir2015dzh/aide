@@ -103,7 +103,9 @@ func (g *Gateway) uploadTool(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		json.Unmarshal(req.Params.Arguments, &args)
 	}
 	name := filepath.Base(strings.ReplaceAll(strings.TrimSpace(args.Name), `\`, "/"))
-	if name == "." || name == "/" || name == ".." || len(name) > 255 || strings.ContainsRune(name, 0) {
+	// Not local: Windows reads "C:" as its root (\, its directory then
+	// the one all uploads share) and NUL as a device (工单 #297).
+	if name == "." || !filepath.IsLocal(name) || len(name) > 255 || strings.ContainsRune(name, 0) {
 		return docResult(failure(2, "usage", "name is required: the file's name, such as screenshot.png", "", false)), nil
 	}
 	now := g.cfg.Now()

@@ -368,6 +368,9 @@ func (g *Gateway) handleHook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A body or header not in UTF-8 (GBK, say) can't be delivered as it
+	// is: what doesn't read becomes U+FFFD (工单 #297).
+	ev.text, ev.event = strings.ToValidUTF8(ev.text, "\uFFFD"), strings.ToValidUTF8(ev.event, "\uFFFD")
 	if !g.allowHook(h.ID) {
 		w.Header().Set("Retry-After", "60")
 		hookError(w, http.StatusTooManyRequests, "rate_limited", fmt.Sprintf("at most %d events a minute per hook", hookRate))
@@ -382,6 +385,8 @@ func (g *Gateway) handleHook(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", "300")
 		case connect.CodeFailedPrecondition:
 			code = "machine_not_ready"
+		case connect.CodeInvalidArgument: // the event itself: no retry helps
+			status, code = http.StatusBadRequest, "bad_request"
 		}
 		g.log.Warn("mcp: a hook event not delivered", "hook", h.ID, "event", ev.event, "err", err)
 		hookError(w, status, code, "not delivered: "+connectMessage(err))

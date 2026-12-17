@@ -12,6 +12,11 @@ const MAX_TEXT = 100 * 1024;
 const MAX_ADDRESS = 200;
 export class Outbox {
     queue = [];
+    // Sends in the queue that aided has taken and not answered yet. One goes
+    // back to the queue if the connection that took it closes first: aided
+    // may never have read it, or never sent it (工单 #297 条目 31).
+    lent = new Set();
+    answered = new Map();
     waiting = new Map();
     takers = [];
     sendTimeoutMs;
@@ -35,6 +40,9 @@ export class Outbox {
                 clearTimeout(timer);
                 signal?.removeEventListener("abort", abort);
                 this.waiting.delete(send.id);
+                this.lent.delete(send);
+                this.answered.get(send)?.();
+                this.answered.delete(send);
                 const i = this.queue.indexOf(send);
                 if (i >= 0)
                     this.queue.splice(i, 1);
@@ -63,11 +71,15 @@ export class Outbox {
                 t();
         });
     }
-    /** The sends waiting for aided, once some are (at most waitMs). Each is handed out once. */
-    async take(waitMs, signal) {
+    /**
+     * The sends waiting for aided, once some are (at most waitMs). Each is
+     * handed out once while held stays unaborted (the connection that took
+     * it); one aided has not answered by then is handed out again.
+     */
+    async take(waitMs, signal, held) {
         if (signal?.aborted)
             return [];
-        if (this.queue.length === 0 && waitMs > 0) {
+        if (!this.queue.some((s) => !this.lent.has(s)) && waitMs > 0) {
             await new Promise((resolve) => {
                 const finish = () => {
                     clearTimeout(t);
@@ -84,7 +96,34 @@ export class Outbox {
         }
         if (signal?.aborted)
             return [];
-        return this.queue.splice(0);
+        const sends = this.queue.filter((s) => !this.lent.has(s));
+        if (sends.length === 0)
+            return [];
+        for (const s of sends)
+            this.lent.add(s);
+        if (held) {
+            const giveBack = () => {
+                held.removeEventListener("abort", giveBack);
+                let back = false;
+                for (const s of sends)
+                    back = this.lent.delete(s) || back;
+                if (back)
+                    for (const t of this.takers.splice(0))
+                        t();
+            };
+            // Answered, they stop holding the connection's signal.
+            const watch = () => {
+                if (sends.every((s) => !this.lent.has(s)))
+                    held.removeEventListener("abort", giveBack);
+            };
+            for (const s of sends)
+                this.answered.set(s, watch);
+            if (held.aborted)
+                giveBack();
+            else
+                held.addEventListener("abort", giveBack);
+        }
+        return sends;
     }
     /** aided's answer to a send: sent, or refused with why. */
     done(id, ok, sent, error) {
@@ -104,6 +143,8 @@ export class Outbox {
             w.reject(new BridgeError("unavailable", "the Aide plugin stopped"));
         }
         this.queue.length = 0;
+        this.lent.clear();
+        this.answered.clear();
         for (const t of this.takers.splice(0))
             t();
     }

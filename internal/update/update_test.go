@@ -520,3 +520,46 @@ func TestLegacyCopySynced(t *testing.T) {
 		}
 	}
 }
+
+// 工单 #297 条目 24: with no hard links the old program is kept by a copy,
+// so going back still works; when it can't be kept either, nothing is
+// replaced: the programs replaced before it go back, no mix is left.
+func TestInstallKeepsPreviousOrReplacesNothing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("hard links are Unix's way here")
+	}
+	r := newRelease(t)
+	r.publish("0.2.0")
+	rel, _ := Latest(context.Background())
+
+	old := link
+	link = func(string, string) error { return &os.LinkError{Op: "link", Err: os.ErrPermission} }
+	t.Cleanup(func() { link = old })
+	dir := programsAt(t, "0.1.0")
+	if _, err := Install(context.Background(), t.TempDir(), dir, rel); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range Programs {
+		if b, _ := os.ReadFile(previousPath(dir, name)); !strings.Contains(string(b), "0.1.0") {
+			t.Errorf("%s's previous, with no hard links: %.40q", name, b)
+		}
+	}
+	link = old
+
+	// The last program's previous can't be made (a folder holds its place):
+	// none is replaced.
+	dir = programsAt(t, "0.1.0")
+	last := Programs[len(Programs)-1]
+	os.MkdirAll(filepath.Join(previousPath(dir, last), "x"), 0o755)
+	if _, err := Install(context.Background(), t.TempDir(), dir, rel); err == nil {
+		t.Fatal("installed with no previous to go back to")
+	}
+	for _, name := range Programs {
+		if b, _ := os.ReadFile(filepath.Join(dir, name)); !strings.Contains(string(b), "0.1.0") {
+			t.Errorf("%s after a failed update: %.40q", name, b)
+		}
+		if _, err := os.Stat(newPath(dir, name)); err == nil {
+			t.Errorf("%s's new left behind", name)
+		}
+	}
+}

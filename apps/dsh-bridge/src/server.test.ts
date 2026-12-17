@@ -624,3 +624,33 @@ test("archive over the wire: archived must be a boolean; DSH's refusal comes bac
     await server.close();
   }
 });
+
+test("a send aided took is handed out again when its connection closes before aided answers it (工单 #297 条目 31)", async () => {
+  const { server, r } = await started(new FakeHost());
+  try {
+    const tool = replyTool(server.outbox);
+    const sending = tool.execute({ text: "not lost" }, { agent: { id: "s_live" } });
+    const first = await client(r);
+    const took = ((await first.call("outbox", { waitMs: 2000 })).result as { sends: Send[] }).sends;
+    assert.equal(took.length, 1);
+    // Still taken while that connection lives.
+    assert.deepEqual(((await first.call("outbox", { waitMs: 0 })).result as { sends: Send[] }).sends, []);
+    const closed = new Promise((res) => first.socket.once("close", res));
+    first.close();
+    await closed;
+
+    const again = await client(r);
+    try {
+      const retook = ((await again.call("outbox", { waitMs: 2000 })).result as { sends: Send[] }).sends;
+      assert.deepEqual(retook, took);
+      await again.call("outboxDone", { id: retook[0].id, ok: true, messageId: "m1", to: "c1" });
+      assert.deepEqual(await sending, { message_id: "m1", to: "c1" });
+      // Answered: gone for good.
+      assert.deepEqual(((await again.call("outbox", { waitMs: 0 })).result as { sends: Send[] }).sends, []);
+    } finally {
+      again.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
