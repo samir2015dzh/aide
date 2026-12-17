@@ -587,6 +587,18 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .am-dlv-i>.am-dlv-go{color:var(--l2);opacity:.7}
 .am-dlv-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .am-dlv-t.mono{font-family:var(--mono);font-size:12px}
+/* 交付物网页预览（工单 #295）：标签旁的预览钮；预览浮层里沙箱框整页显示 */
+.am-dlv>li{display:flex;align-items:center;gap:2px}
+.am-dlv-pv{display:inline-flex;align-items:center;justify-content:center;width:28px;min-height:28px;padding:0;border:1px solid var(--sep);border-radius:var(--radius-control);background:var(--surface-card);color:var(--accent-t);cursor:default;transition:background var(--duration-fast) var(--ease-fluent)}
+.am-dlv-pv:hover{background:var(--surface-hover)}
+.am-dlv-pv:focus-visible{outline:2px solid var(--color-fluent-blue);outline-offset:1px}
+.pg-preview{height:calc(100vh - 80px)}
+.pg-preview .md-dialog-in{display:flex;flex-direction:column;height:100%}
+.pg-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--sep)}
+.pg-head>b{max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-head>.dim{flex:1;color:var(--l2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-caption)}
+.pg-frame{flex:1;width:100%;border:0;background:#fff}
+.pg-state{padding:24px}
 .msg-time{font-size:12px;line-height:26px;color:var(--l2);white-space:nowrap;padding:0 2px;font-variant-numeric:tabular-nums}
 .md{overflow-wrap:anywhere}
 .md>*{margin:0}
