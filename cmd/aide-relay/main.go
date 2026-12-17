@@ -120,7 +120,7 @@ func main() {
 			case domain != "":
 				m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(domain),
 					Cache: autocert.DirCache(filepath.Join(dataDir, "acme"))}
-				go http.ListenAndServe(":80", m.HTTPHandler(nil))
+				go serveHTTP01(ctx, log, ":80", m.HTTPHandler(nil))
 				hs.Addr = ":443"
 				hs.TLSConfig = &tls.Config{GetCertificate: m.GetCertificate, MinVersion: tls.VersionTLS12}
 				ln, lerr := net.Listen("tcp", hs.Addr)
@@ -284,6 +284,21 @@ func mcpAddress(dataDir, public string, renew bool) (string, error) {
 // startMCP starts the MCP gateway of a self-hosted relay at mcpURL: its
 // state in mcp.db and the key that seals the connections' keys in
 // mcp-vault.key.
+// serveHTTP01 serves Let's Encrypt's http-01 checks (and the redirect to
+// https) on addr until ctx ends, with limits as the relay's own server has:
+// what stops it is logged, as certificates may not renew without it (工单 #297).
+func serveHTTP01(ctx context.Context, log *slog.Logger, addr string, h http.Handler) {
+	hs := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 15 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		hs.Close()
+	}()
+	if err := hs.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Error("relay: not serving certificate checks: the certificate may not renew", "addr", addr, "err", err)
+	}
+}
+
 func startMCP(srv *relay.Server, log *slog.Logger, dataDir, mcpURL string, trustedProxies []netip.Prefix) (*mcpgw.Gateway, error) {
 	db, err := sqlitedb.Open(filepath.Join(dataDir, "mcp.db"), []string{mcpgw.Schema(false)})
 	if err != nil {
