@@ -128,6 +128,28 @@ data class AgentStatus(
     val quotaWarmup: QuotaWarmup? = null,
     /** The account it is signed in to, as the agent itself says it (工单 #238: Claude Code's email); "" when it names none. */
     val signedInAs: String = "",
+    /** Its accounts on that machine (工单 #191): the system default (id "") first; empty for an agent that takes none. */
+    val accounts: List<AgentAccount> = emptyList(),
+    /** The one new sessions and its checks go with: "" the system default. */
+    val activeAccount: String = "",
+)
+
+/**
+ * One account of a coding agent on its machine (工单 #191), with its own name and plan usage, read only (工单 #294):
+ * signedInAs as the agent names it ("" none named), usage its own reading (the active one's is the agent's), noUsage
+ * the agent gives none for it.
+ */
+@Serializable
+data class AgentAccount(
+    val id: String = "",
+    val label: String = "",
+    val dir: String = "",
+    /** An AgentAccountSignIn name ("AGENT_ACCOUNT_SIGN_IN_SIGNED_IN", …); "" not checked yet. */
+    val signIn: String = "",
+    val checkedAt: String = "",
+    val signedInAs: String = "",
+    val usage: ClaudeUsage? = null,
+    val noUsage: Boolean = false,
 )
 
 /** machine.v1.QuotaWarmup (工单 #222, #278): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and why, and what it sent. */

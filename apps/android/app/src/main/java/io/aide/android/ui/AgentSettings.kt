@@ -18,10 +18,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.title
+import io.aide.android.api.AgentAccount
 import io.aide.android.api.AgentStatus
+import io.aide.android.api.ClaudeUsage
 import io.aide.android.api.Machine
 import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
@@ -53,8 +56,11 @@ fun usageGroup(label: String): String =
     label.replace(Regex("\\s+models?$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+and\\s+", RegexOption.IGNORE_CASE), "/").trim()
 
 /** An agent's plan usage in one line, showing HH:MM + detail when refresh fails (工单 #86, #143/#157, #217). */
-fun usageLine(a: AgentStatus, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
-    val u = a.usage ?: return ""
+fun usageLine(a: AgentStatus, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String = usageLine(a.usage, now, zone)
+
+/** A plan usage reading in one line (usageLine), an account's own too (工单 #294); "" none. */
+fun usageLine(usage: ClaudeUsage?, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val u = usage ?: return ""
     val hmFmt = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
     val attemptHm = instantOrNull(u.lastAttemptAt.ifEmpty { u.fetchedAt })?.let { hmFmt.format(it) }
     if (u.windows.isEmpty()) {
@@ -81,6 +87,53 @@ fun usageLine(a: AgentStatus, now: Instant = Instant.now(), zone: ZoneId = ZoneI
         else -> ""
     }
     return t("Plan ", "套餐 ") + parts + read
+}
+
+/**
+ * The account as the agent itself names it (工单 #294), once signed in, as the desktop's accountName: Claude Code's and
+ * Codex's address; Antigravity's server never names one, said so; another naming none (an API key) said so too.
+ */
+fun accountName(agent: String, x: AgentAccount): String = when {
+    x.signIn != "AGENT_ACCOUNT_SIGN_IN_SIGNED_IN" -> ""
+    x.signedInAs.isNotEmpty() -> x.signedInAs
+    agent == "antigravity" -> t("names no account", "不报出账号")
+    else -> t("account not named", "未报出账号")
+}
+
+/** The account's own plan usage in one line (工单 #294), or that the agent gives none; "" none read. */
+fun accountUsage(x: AgentAccount, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String =
+    if (x.noUsage) t("this agent gives no usage", "该 Agent 不提供用量") else usageLine(x.usage, now, zone)
+
+/**
+ * Every account of an agent on its machine, with its name and its own usage, read only (工单 #294), as on the desktop's
+ * machine page: once the owner added one beside the system default. Adding, choosing and removing them is the desktop's.
+ */
+@Composable
+internal fun AgentAccountsCard(a: AgentStatus) {
+    if (a.accounts.size < 2) return
+    val now = Instant.now()
+    SectionHeader(t("Usage by account", "各账号用量"))
+    Column(Modifier.fillMaxWidth().aideCard()) {
+        a.accounts.forEachIndexed { i, x ->
+            if (i > 0) Hairline(Modifier.padding(start = 16.dp))
+            val label = if (x.id.isEmpty()) t("System default", "系统默认") else x.label
+            val signIn = when (x.signIn) {
+                "AGENT_ACCOUNT_SIGN_IN_SIGNED_IN" -> ""
+                "AGENT_ACCOUNT_SIGN_IN_SIGNED_OUT" -> t("Not signed in", "未登录")
+                "AGENT_ACCOUNT_SIGN_IN_UNCONFIRMED" -> t("Not sure it is signed in", "未确认是否登录")
+                else -> t("Not checked yet", "还没检查")
+            }
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    label + if (x.id == a.activeAccount) t(" · In use", " · 使用中") else "",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                listOf(signIn, accountName(a.name, x), accountUsage(x, now)).filter { it.isNotEmpty() }.forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -228,6 +281,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
             SectionHeader(t("Signed-in account", "登录账号"))
             Column(Modifier.fillMaxWidth().aideCard().padding(horizontal = 16.dp, vertical = 11.dp)) { SignedInAccount(model, liveMachine, a) }
         }
+        AgentAccountsCard(a)
         AgentDefaultsCard(model, m.machineId, a, liveMachine.online)
         QuotaWarmupCard(model, m.machineId, a, liveMachine.online)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).aideCard()) {
