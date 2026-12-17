@@ -34,6 +34,7 @@ export function registerAll(): void {
   REENCODE.set("aide.session.v1.QuestionAsked", (b: Uint8Array): Uint8Array => session.QuestionAsked.decode(b).encode());
   REENCODE.set("aide.session.v1.QuestionResolved", (b: Uint8Array): Uint8Array => session.QuestionResolved.decode(b).encode());
   REENCODE.set("aide.session.v1.Session", (b: Uint8Array): Uint8Array => session.Session.decode(b).encode());
+  REENCODE.set("aide.session.v1.SessionDraft", (b: Uint8Array): Uint8Array => session.SessionDraft.decode(b).encode());
   REENCODE.set("aide.session.v1.TurnUnfinished", (b: Uint8Array): Uint8Array => session.TurnUnfinished.decode(b).encode());
   REENCODE.set("aide.session.v1.UnfinishedReason", (b: Uint8Array): Uint8Array => session.UnfinishedReason.decode(b).encode());
   REENCODE.set("aide.session.v1.ReceiptDelivery", (b: Uint8Array): Uint8Array => session.ReceiptDelivery.decode(b).encode());

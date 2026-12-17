@@ -1058,6 +1058,7 @@ export class Session {
   requestedModel: string = "";
   requestedEffort: string = "";
   requestedMode: string = "";
+  draft: SessionDraft | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1116,6 +1117,8 @@ export class Session {
     if (!(this.requestedModel === "")) w.bytes(51, utf8(this.requestedModel), true);
     if (!(this.requestedEffort === "")) w.bytes(52, utf8(this.requestedEffort), true);
     if (!(this.requestedMode === "")) w.bytes(53, utf8(this.requestedMode), true);
+    const f56 = this.draft;
+    if (f56 !== null) w.message(56, f56.encode());
     return w.finish();
   }
 
@@ -1355,6 +1358,46 @@ export class Session {
         case 53:
           if (r.wire === WIRE_BYTES) {
             m.requestedMode = r.string();
+          } else r.skip();
+          break;
+        case 56:
+          if (r.wire === WIRE_BYTES) {
+            m.draft = SessionDraft.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SessionDraft {
+  text: string = "";
+  updatedAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.text === "")) w.bytes(1, utf8(this.text), true);
+    const f2 = this.updatedAt;
+    if (f2 !== null) w.message(2, f2.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SessionDraft {
+    const m = new SessionDraft();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.text = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.updatedAt = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

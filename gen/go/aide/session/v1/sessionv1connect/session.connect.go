@@ -98,6 +98,9 @@ const (
 	// SessionServiceMarkSessionSeenProcedure is the fully-qualified name of the SessionService's
 	// MarkSessionSeen RPC.
 	SessionServiceMarkSessionSeenProcedure = "/aide.session.v1.SessionService/MarkSessionSeen"
+	// SessionServiceSetSessionDraftProcedure is the fully-qualified name of the SessionService's
+	// SetSessionDraft RPC.
+	SessionServiceSetSessionDraftProcedure = "/aide.session.v1.SessionService/SetSessionDraft"
 	// SessionServiceGetSessionInsightsProcedure is the fully-qualified name of the SessionService's
 	// GetSessionInsights RPC.
 	SessionServiceGetSessionInsightsProcedure = "/aide.session.v1.SessionService/GetSessionInsights"
@@ -223,6 +226,12 @@ type SessionServiceClient interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionDraft keeps the words the owner is writing to the session and
+	// has not sent (Session.draft, 工单 #296), on its machine, so every
+	// device of the owner's shows them: text only, "" when there are none.
+	// Only the owner's devices may, of a session one of them started, and
+	// not of an archived one. It is not activity: updated_at stays.
+	SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -245,7 +254,10 @@ type SessionServiceClient interface {
 	// file. By path, for a picture a reply showed that no turn kept (the turn
 	// is still running, or ended before pictures were kept): the owner only,
 	// and only a picture (PNG, JPEG, GIF or WebP by its content, at most
-	// 10 MiB) that a reply in this session showed.
+	// 10 MiB) that a reply in this session showed. By path too, the owner
+	// only: a web page (.html or .htm, at most 10 MiB) a reply in this
+	// session linked to as a Markdown link, as it is now (工单 #295, a
+	// deliverable's preview), with media_type text/html.
 	ReadAttachment(context.Context, *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error)
 	// SetSessionMode changes a session's mode (an ACP agent's permission or
 	// approval preset, AgentStatus.modes) while it lives (工单 #170). One
@@ -426,6 +438,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionDraft: connect.NewClient[v1.SetSessionDraftRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionDraftProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionDraft")),
+			connect.WithClientOptions(opts...),
+		),
 		getSessionInsights: connect.NewClient[v1.GetSessionInsightsRequest, v1.SessionInsights](
 			httpClient,
 			baseURL+SessionServiceGetSessionInsightsProcedure,
@@ -537,6 +555,7 @@ type sessionServiceClient struct {
 	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
 	markSessionSeen       *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
+	setSessionDraft       *connect.Client[v1.SetSessionDraftRequest, v1.Session]
 	getSessionInsights    *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
 	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
 	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
@@ -733,6 +752,15 @@ func (c *sessionServiceClient) ClearCheckpoints(ctx context.Context, req *v1.Cle
 // MarkSessionSeen calls aide.session.v1.SessionService.MarkSessionSeen.
 func (c *sessionServiceClient) MarkSessionSeen(ctx context.Context, req *v1.MarkSessionSeenRequest) (*v1.Session, error) {
 	response, err := c.markSessionSeen.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionDraft calls aide.session.v1.SessionService.SetSessionDraft.
+func (c *sessionServiceClient) SetSessionDraft(ctx context.Context, req *v1.SetSessionDraftRequest) (*v1.Session, error) {
+	response, err := c.setSessionDraft.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -946,6 +974,12 @@ type SessionServiceHandler interface {
 	// stays (lists keep their order); nothing is written when nothing new is
 	// seen, nor of an archived session.
 	MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error)
+	// SetSessionDraft keeps the words the owner is writing to the session and
+	// has not sent (Session.draft, 工单 #296), on its machine, so every
+	// device of the owner's shows them: text only, "" when there are none.
+	// Only the owner's devices may, of a session one of them started, and
+	// not of an archived one. It is not activity: updated_at stays.
+	SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error)
 	// GetSessionInsights reviews a session from its stored events
 	// (docs/session-insights.md): each turn's time, failures and retries,
 	// stalls and interrupts, questions and how long they waited, tool calls,
@@ -968,7 +1002,10 @@ type SessionServiceHandler interface {
 	// file. By path, for a picture a reply showed that no turn kept (the turn
 	// is still running, or ended before pictures were kept): the owner only,
 	// and only a picture (PNG, JPEG, GIF or WebP by its content, at most
-	// 10 MiB) that a reply in this session showed.
+	// 10 MiB) that a reply in this session showed. By path too, the owner
+	// only: a web page (.html or .htm, at most 10 MiB) a reply in this
+	// session linked to as a Markdown link, as it is now (工单 #295, a
+	// deliverable's preview), with media_type text/html.
 	ReadAttachment(context.Context, *v1.ReadAttachmentRequest) (*v1.ReadAttachmentResponse, error)
 	// SetSessionMode changes a session's mode (an ACP agent's permission or
 	// approval preset, AgentStatus.modes) while it lives (工单 #170). One
@@ -1145,6 +1182,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("MarkSessionSeen")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionDraftProcedure,
+		svc.SetSessionDraft,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceGetSessionInsightsHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceGetSessionInsightsProcedure,
 		svc.GetSessionInsights,
@@ -1275,6 +1318,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceClearCheckpointsHandler.ServeHTTP(w, r)
 		case SessionServiceMarkSessionSeenProcedure:
 			sessionServiceMarkSessionSeenHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionDraftProcedure:
+			sessionServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionInsightsProcedure:
 			sessionServiceGetSessionInsightsHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionPullRequestProcedure:
@@ -1398,6 +1443,10 @@ func (UnimplementedSessionServiceHandler) ClearCheckpoints(context.Context, *v1.
 
 func (UnimplementedSessionServiceHandler) MarkSessionSeen(context.Context, *v1.MarkSessionSeenRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.MarkSessionSeen is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionDraft is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) GetSessionInsights(context.Context, *v1.GetSessionInsightsRequest) (*v1.SessionInsights, error) {
