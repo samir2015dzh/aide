@@ -61,3 +61,12 @@ export function pictureGone(err: unknown): boolean {
   // Connect's codes, by number and by name: not_found 5, invalid_argument 3, permission_denied 7, unimplemented 12.
   return ["5", "3", "7", "12", "not_found", "invalid_argument", "permission_denied", "unimplemented"].includes(code);
 }
+
+/**
+ * The picture kept longest that may go to make room (工单 #297 #17): none that is drawn now (busy), so a picture on the
+ * page or opened large never shows, nor is saved, from an address already let go. undefined when every one is busy.
+ */
+export function oldestFree(kept: Map<string, { url: string }>, busy: (url: string) => boolean): string | undefined {
+  for (const [key, p] of kept) if (!busy(p.url)) return key;
+  return undefined;
+}

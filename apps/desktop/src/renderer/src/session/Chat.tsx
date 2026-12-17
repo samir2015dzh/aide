@@ -2037,6 +2037,7 @@ export function turnStart(s: Session, events: SessionEvent[]): Date {
 /** Local outbound queue items shown inline with truthful delivery state (工单 #115). */
 function OutboxRows({ items }: { items: OutboxMessage[] }) {
   const { t } = useTranslation("session");
+  const st = useStore();
   const q = desktopOutbox();
   return (
     <div className="outbox-list" data-testid="outbox-list" aria-live="polite">
@@ -2085,7 +2086,8 @@ function OutboxRows({ items }: { items: OutboxMessage[] }) {
                       </button>
                     )}
                     {/* A send tried before may have reached the machine without its answer coming back: said so. */}
-                    <button type="button" className="link" onClick={() => q.remove(item.id)}>
+                    {/* Sent by the time it was pressed: it goes on, and is not said to be cancelled (工单 #297 #38). */}
+                    <button type="button" className="link" onClick={() => q.remove(item.id) || st.show(t("chat.outbox.cantCancel"))}>
                       {item.attempted ? t("chat.outbox.cancelMaybeSent") : t("chat.outbox.cancel")}
                     </button>
                   </>

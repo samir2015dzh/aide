@@ -595,7 +595,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   }, [curId, current?.model]); // eslint-disable-line react-hooks/exhaustive-deps
   // Kept per conversation while the owner looks elsewhere, as on its own page (工单 #291 #7).
   const draftKey = current ? `session:${current.sessionId}` : `bot:${b.key}:new`;
-  const [text, setText] = useComposerDraft(draftKey);
+  const [text, setText, settleText] = useComposerDraft(draftKey);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   const attach = useAttachments(draftKey);
@@ -622,8 +622,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
     const body = text.trim();
     if ((!body && attach.files.length === 0) || state.kind === "sending") return;
     setState({ kind: "sending" });
+    // What this send takes, from where: the box may show another conversation by the time it went (工单 #297 #14).
+    const from = draftKey;
+    const sentFiles = attach.files;
     try {
-      const attachments = await attachmentsOf(attach.files);
+      const attachments = await attachmentsOf(sentFiles);
       let to: Session | undefined;
       if (current && !fresh && !opts.withContextOf) {
         if (current.status === SessionStatus.ARCHIVED) await local.unarchiveSession({ sessionId: current.sessionId }); // rule 6
@@ -640,8 +643,9 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         // Rule 4: a new one because a choice changed is said so, here and now.
         setState({ kind: "done", text: current && changed.length ? t("composer.newBecause", { what: changed.map((k) => t(`composer.param.${k}`)).join("、") }) : t("composer.newStarted") });
       }
-      setText("");
-      attach.clear();
+      // Only what this send took, from its own conversation: words and files added while it went stay (工单 #297 #14 #15).
+      settleText(from, text);
+      attach.clear(sentFiles.map((d) => d.id), from);
       setKey(crypto.randomUUID());
     } catch (err) {
       setState({ kind: "error", text: errorText(err), retry: () => void send(opts) });
@@ -976,7 +980,7 @@ function DirectChat({ b }: { b: Bot }) {
   // The room as last read with its messages: its member's name as its connection's now (工单 #101).
   const [fresh, setFresh] = useState<Room>();
   const [error, setError] = useState("");
-  const [text, setText] = useComposerDraft(`room:${room?.roomId ?? `new:${b.key}`}`); // kept per room (工单 #291 #7)
+  const [text, setText, settleText] = useComposerDraft(`room:${room?.roomId ?? `new:${b.key}`}`); // kept per room (工单 #291 #7)
   const [light, setLight] = useState(false);
   const [creating, setCreating] = useState(false);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
@@ -1123,8 +1127,9 @@ function DirectChat({ b }: { b: Bot }) {
       const m = await local.postRoomMessage({ machineId: room.hostMachineId, roomId: room.roomId, text, idempotencyKey: key, lightChat: light });
       mutVersion.current++;
       setPut((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== room.roomId))); // written in, it is back (the host unarchives it, 工单 #202)
-      setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
-      setText("");
+      // Into its own conversation only: another one opened while it went shows its own (工单 #297 #7).
+      if (activeRoomId.current === room.roomId) setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
+      settleText(`room:${room.roomId}`, text);
       setKey(crypto.randomUUID());
       setState({ kind: "idle" });
     } catch (err) {

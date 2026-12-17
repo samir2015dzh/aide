@@ -13,6 +13,7 @@ import { BulkActions } from "./BulkActions";
 import { continuable, pickMachine } from "./ContinueOn";
 import { local } from "./api";
 import { forgetNotes } from "./diffNotes";
+import { forgetDraft } from "./session/drafts";
 import { Icon } from "./icons";
 import { needsYou } from "./overview/Attention";
 import { keys } from "./platform";
@@ -72,7 +73,8 @@ export function confirmDelete(st: Store, s: Session, inPlace?: (failed?: string)
       message,
       button: i18n.t("common:sessionMenu.deleteButton"),
       run: () => {
-        const deleted = local.deleteSession({ sessionId: s.sessionId }).then(() => forgetNotes(s.sessionId));
+        // Its notes and what was being written to it go with it (工单 #297 #35).
+        const deleted = local.deleteSession({ sessionId: s.sessionId }).then(() => (forgetNotes(s.sessionId), forgetDraft(`session:${s.sessionId}`)));
         return inPlace ? deleted.then(() => inPlace(), (e) => inPlace(errorText(e))) : deleted;
       },
       done: inPlace ? undefined : i18n.t("common:sessionMenu.deleted", { title }),

@@ -89,6 +89,18 @@ test("notes on two lines go to the agent as one message, stay, and follow their 
     await expect(changes).toBeHidden();
     await openChanges(page);
     await expect(changes.getByRole("note")).toHaveCount(2);
+
+    // A note being edited as the diff is read again (工单 #297 #16): its line moves (here, the first turn's changes
+    // alone, where it is line 2), and what was typed and not yet saved is still in the editor.
+    const appJs = changes.getByRole("group", { name: "src/app.js" });
+    await appJs.getByRole("note", { name: "第 3 行的批注" }).getByRole("button", { name: "编辑批注" }).click();
+    await changes.getByRole("textbox", { name: "批注" }).fill("改成从环境变量读取");
+    await turns.click();
+    await page.getByRole("menu", { name: "选择轮次变更" }).getByRole("menuitemradio", { name: /^第 1 轮/ }).click();
+    await expect(turns).toHaveText(/^第 1 轮/);
+    await expect(changes.getByRole("textbox", { name: "批注" })).toHaveValue("改成从环境变量读取");
+    await changes.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(appJs.getByRole("note", { name: "第 2 行的批注" })).toContainText("改成从环境变量读取");
   } finally {
     await app.close();
   }
