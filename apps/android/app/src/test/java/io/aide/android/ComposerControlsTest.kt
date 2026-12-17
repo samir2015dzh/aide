@@ -286,7 +286,8 @@ class ComposerControlsTest {
         val effortReq = Json.parseToJsonElement(synchronized(asked) { asked.getValue("SetSessionModel").last() }).jsonObject
         assertEquals("", effortReq["model"]?.jsonPrimitive?.content.orEmpty())
         assertEquals("high", effortReq["effort"]?.jsonPrimitive?.content)
-        control("推理强度：高").assertIsDisplayed()
+        // The chip reads the session the machine answers with and settles after the menu closes: wait for it.
+        rule.waitUntil(5_000) { runCatching { control("推理强度：高").assertIsDisplayed() }.isSuccess }
         assertEquals(0, count("将按新参数开启接续会话"))
         assertTrue(synchronized(asked) { asked["StartSession"] == null })
 
