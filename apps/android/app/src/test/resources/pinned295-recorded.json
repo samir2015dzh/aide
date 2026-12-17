@@ -1,0 +1,81 @@
+{
+ "pinned": {
+  "sessionId": "s_3blia2kg_01ma29a14pwd7erh8n4fs22g5t",
+  "machineId": "m_3blia2kg7dwnyvgf7raoaraw",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "c_3lmf57a74xi2a2k5yudrt2rs",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "好了",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "8",
+   "lastEventAt": "2026-12-17T15:18:08.315232974Z"
+  },
+  "providerSessionRef": "3aaf4aff-40bf-41f2-aa6d-048a58c6a1dc",
+  "createdAt": "2026-12-17T15:18:08Z",
+  "updatedAt": "2026-12-17T15:18:08Z",
+  "branch": "aide/s_3blia2kg_01ma29a14pwd7erh8n4fs22g5t",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "好了",
+  "title": "盯住的发布",
+  "seen": {},
+  "receipt": {
+   "turn": 1,
+   "kind": "turn_done",
+   "recipients": [
+    {
+     "inbox": "c_3lmf57a74xi2a2k5yudrt2rs",
+     "state": "STATE_SENT",
+     "at": "2026-12-17T15:18:08.337929579Z",
+     "messageId": "msg_01ma29a16d2gs1h70dk7d0j0gk"
+    }
+   ]
+  },
+  "pinned": true
+ },
+ "unpinned": {
+  "sessionId": "s_3blia2kg_01ma29a18jkt87qr7e0yd5vm60",
+  "machineId": "m_3blia2kg7dwnyvgf7raoaraw",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "c_3lmf57a74xi2a2k5yudrt2rs",
+  "progress": {
+   "turnCount": 1,
+   "phase": "idle",
+   "lastMessageExcerpt": "好了",
+   "usage": {
+    "inputTokens": "10",
+    "outputTokens": "5"
+   },
+   "lastEventSeq": "8",
+   "lastEventAt": "2026-12-17T15:18:08.425862914Z"
+  },
+  "providerSessionRef": "016dbf24-682a-4de5-8ff3-3e9eacd288d0",
+  "createdAt": "2026-12-17T15:18:08Z",
+  "updatedAt": "2026-12-17T15:18:08Z",
+  "branch": "aide/s_3blia2kg_01ma29a18jkt87qr7e0yd5vm60",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "好了",
+  "title": "顺手的小改",
+  "seen": {},
+  "receipt": {
+   "turn": 1,
+   "kind": "turn_done",
+   "recipients": [
+    {
+     "inbox": "c_3lmf57a74xi2a2k5yudrt2rs",
+     "state": "STATE_SENT",
+     "at": "2026-12-17T15:18:08.433915746Z",
+     "messageId": "msg_01ma29a19c9n3n2r2hmac39pyy"
+    }
+   ]
+  }
+ }
+}

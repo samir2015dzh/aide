@@ -131,6 +131,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun markRead(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, read = true)).session
 
+    /** Pins a session to the top of the lists, or unpins it (工单 #295), on its machine. */
+    suspend fun setPinned(sessionId: String, pinned: Boolean): Session? =
+        call<SetSessionPinnedRequest, SessionResponse>("SetSessionPinned", SetSessionPinnedRequest(sessionId, pinned)).session
+
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
 

@@ -108,6 +108,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val all = world.buckets
     val on = { l: List<Session> -> onMachine(l, { it.machineId }, picked, ids) }
     val b = Buckets(on(all.needsYou), on(all.unseen), on(all.inProgress), on(all.recent))
+    // Pinned ones (工单 #295) first, in a section of their own above the others, which show the rest; the tiles count all.
+    val pinned = (b.needsYou + b.unseen + b.inProgress + b.recent).filter { it.pinned }.sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
+    val rest = Buckets(b.needsYou.filterNot { it.pinned }, b.unseen.filterNot { it.pinned }, b.inProgress.filterNot { it.pinned }, b.recent.filterNot { it.pinned })
     // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
     val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -129,9 +132,12 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
             if (shown) ActivityIndicator(Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = pull.distanceFraction.coerceAtMost(1f) * 56.dp.toPx() - 8.dp.toPx(); alpha = if (refreshing) 1f else pull.distanceFraction.coerceAtMost(1f) }, size = 24.dp)
         }) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
-        val needsStart = 1
-        val unseenStart = needsStart + (if (b.needsYou.isEmpty()) 0 else 1 + b.needsYou.size)
-        val inProgStart = unseenStart + (if (b.unseen.isEmpty()) 0 else 1 + b.unseen.size)
+        val pinnedStart = 1
+        val needsStart = pinnedStart + (if (pinned.isEmpty()) 0 else 1 + pinned.size)
+        val unseenStart = needsStart + (if (rest.needsYou.isEmpty()) 0 else 1 + rest.needsYou.size)
+        val inProgStart = unseenStart + (if (rest.unseen.isEmpty()) 0 else 1 + rest.unseen.size)
+        // A tile whose sessions are all pinned goes to the pinned section.
+        val to = { shown: List<Session>, start: Int -> if (shown.isEmpty()) pinnedStart else start }
         val quick: (Session, QuestionItem, String) -> Job = { s, item, label ->
             scope.launch { model.answer(s, listOf(Answer(item.id, listOf(label), "")), decline = false) }
         }
@@ -143,31 +149,32 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                     StatTile(
                         t("Need you", "需要你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
                         tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
-                        onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(needsStart) } }) else null,
+                        onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(to(rest.needsYou, needsStart)) } }) else null,
                     )
                     StatTile(
                         t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f).riseIn("tile-work", 2),
                         tone = if (b.inProgress.isEmpty()) Tone.Quiet else Tone.Live, icon = AideIcons.Bolt, live = b.inProgress.isNotEmpty(),
-                        onClick = if (b.inProgress.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(inProgStart) } }) else null,
+                        onClick = if (b.inProgress.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(to(rest.inProgress, inProgStart)) } }) else null,
                     )
                     StatTile(
                         t("New results", "新结果"), "${b.unseen.size}", Modifier.weight(1f).riseIn("tile-new", 3),
                         tone = if (b.unseen.isEmpty()) Tone.Quiet else Tone.Good, icon = AideIcons.CheckCircle,
-                        onClick = if (b.unseen.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(unseenStart) } }) else null,
+                        onClick = if (b.unseen.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(to(rest.unseen, unseenStart)) } }) else null,
                     )
                 }
                 SilentBurnAlerts(model, machineFilter = picked, openSession = open)
                 if (picked == null) DoorbellAlerts(model)
                 BulkBar(model, b.unseen + b.recent)
             } }
-            section(t("Needs You", "需要你处理"), b.needsYou, world, open, Tone.Warn, model::archiveFromList, quick)
-            section(t("New Results", "有新结果未看"), b.unseen, world, open, Tone.Live, model::archiveFromList)
-            section(t("In Progress", "进行中"), b.inProgress, world, open, Tone.Live, model::archiveFromList)
-            section(t("Recent", "最近"), if (showAllRecent) b.recent else b.recent.take(RECENT_PREVIEW), world, open, Tone.Quiet, model::archiveFromList, total = b.recent.size)
-            if (b.recent.size > RECENT_PREVIEW) {
+            section(t("Pinned", "已置顶"), pinned, world, open, Tone.Quiet, model::archiveFromList, quick, pin = model::togglePinned)
+            section(t("Needs You", "需要你处理"), rest.needsYou, world, open, Tone.Warn, model::archiveFromList, quick, pin = model::togglePinned)
+            section(t("New Results", "有新结果未看"), rest.unseen, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
+            section(t("In Progress", "进行中"), rest.inProgress, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
+            section(t("Recent", "最近"), if (showAllRecent) rest.recent else rest.recent.take(RECENT_PREVIEW), world, open, Tone.Quiet, model::archiveFromList, total = rest.recent.size, pin = model::togglePinned)
+            if (rest.recent.size > RECENT_PREVIEW) {
                 item(key = "recent-toggle") {
                     Text(
-                        if (showAllRecent) t("Show fewer", "收起") else t("Show all ${b.recent.size}", "查看全部 ${b.recent.size} 个"),
+                        if (showAllRecent) t("Show fewer", "收起") else t("Show all ${rest.recent.size}", "查看全部 ${rest.recent.size} 个"),
                         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.dimPress { showAllRecent = !showAllRecent }.padding(vertical = 10.dp, horizontal = 16.dp),
                     )
@@ -278,12 +285,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     archive: ((Session) -> Unit)? = null,
     quickAnswer: ((Session, QuestionItem, String) -> Job)? = null,
     total: Int = sessions.size,
+    pin: ((Session) -> Unit)? = null,
 ) {
     if (sessions.isEmpty()) return
     item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
-            SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }) { open(s.sessionId) }
+            SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }) { open(s.sessionId) }
         }
     }
 }
@@ -304,13 +312,13 @@ fun rowWords(s: Session, world: World): RowWords = RowWords(
 
 @Composable
 fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, onClick: () -> Unit) =
-    SessionRow(s, rowWords(s, world), archive, quickAnswer, onClick)
+    SessionRow(s, rowWords(s, world), archive, quickAnswer, onClick = onClick)
 
 @Composable
 /** archive: a long press offers it (工单 #165), when given; one that can't be archived now (a turn running) says so. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
-/** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. */
-fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, onClick: () -> Unit) {
+/** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. pin: the long press offers 置顶 / 取消置顶 beside archiving (工单 #295). */
+fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, pin: (() -> Unit)? = null, onClick: () -> Unit) {
     val waits = needsYou(s)
     val quick = if (quickAnswer != null && s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion?.let(::quickChoiceItem) else null
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
@@ -320,7 +328,8 @@ fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quick
     val press = if (archive == null) Modifier.rowPress(onClick)
     else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = onClick)
     Box(Modifier.fillMaxWidth()) {
-        if (archive != null) IosMenu(menu, { menu = false }, listOf(
+        if (archive != null) IosMenu(menu, { menu = false }, listOfNotNull(
+            if (pin != null && s.status != SessionStatus.ARCHIVED) MenuEntry(if (s.pinned) t("Unpin", "取消置顶") else t("Pin", "置顶")) { menu = false; pin() } else null,
             if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
             else MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
         ))

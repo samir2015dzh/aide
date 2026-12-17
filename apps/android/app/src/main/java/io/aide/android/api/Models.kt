@@ -580,6 +580,8 @@ data class Session(
     val unfinished: TurnUnfinished? = null,
     /** Where its last turn's receipt went (工单 #277); unset when the turn had no agent to write to. */
     val receipt: ReceiptDelivery? = null,
+    /** Pinned to the top of the lists by the owner (工单 #295), kept by its machine. */
+    val pinned: Boolean = false,
 )
 
 /** Why a turn that ended is not the end of its work (工单 #277). */
@@ -845,6 +847,7 @@ data class SessionEvent(
     @EncodeDefault val partial: Boolean = true,
 )
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
+@Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)
