@@ -39,6 +39,14 @@ export class FailureKind {
   static readonly FAILURE_KIND_MEMORY_LIMIT: number = 21;
 }
 
+export class ResetSource {
+  static readonly RESET_SOURCE_UNSPECIFIED: number = 0;
+  static readonly RESET_SOURCE_AGENT: number = 1;
+  static readonly RESET_SOURCE_USAGE_WINDOW: number = 2;
+  static readonly RESET_SOURCE_ESTIMATE: number = 3;
+  static readonly RESET_SOURCE_RETRY: number = 4;
+}
+
 export class QuestionResolution {
   static readonly QUESTION_RESOLUTION_UNSPECIFIED: number = 0;
   static readonly QUESTION_RESOLUTION_ANSWERED: number = 1;
@@ -67,6 +75,8 @@ export class Failure {
   hint: string = "";
   httpStatus: number = 0;
   provider: string = "";
+  resetsAt: Timestamp | null = null;
+  resetSource: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -77,6 +87,9 @@ export class Failure {
     if (!(this.hint === "")) w.bytes(5, utf8(this.hint), true);
     if (!(this.httpStatus === 0)) w.tagged(6, WIRE_VARINT).varint(this.httpStatus);
     if (!(this.provider === "")) w.bytes(7, utf8(this.provider), true);
+    const f8 = this.resetsAt;
+    if (f8 !== null) w.message(8, f8.encode());
+    if (!(this.resetSource === 0)) w.tagged(9, WIRE_VARINT).int64(this.resetSource);
     return w.finish();
   }
 
@@ -118,6 +131,16 @@ export class Failure {
         case 7:
           if (r.wire === WIRE_BYTES) {
             m.provider = r.string();
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.resetsAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_VARINT) {
+            m.resetSource = r.int64();
           } else r.skip();
           break;
         default:
@@ -1058,6 +1081,7 @@ export class Session {
   requestedModel: string = "";
   requestedEffort: string = "";
   requestedMode: string = "";
+  quotaResumeAt: Timestamp | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1116,6 +1140,8 @@ export class Session {
     if (!(this.requestedModel === "")) w.bytes(51, utf8(this.requestedModel), true);
     if (!(this.requestedEffort === "")) w.bytes(52, utf8(this.requestedEffort), true);
     if (!(this.requestedMode === "")) w.bytes(53, utf8(this.requestedMode), true);
+    const f55 = this.quotaResumeAt;
+    if (f55 !== null) w.message(55, f55.encode());
     return w.finish();
   }
 
@@ -1355,6 +1381,11 @@ export class Session {
         case 53:
           if (r.wire === WIRE_BYTES) {
             m.requestedMode = r.string();
+          } else r.skip();
+          break;
+        case 55:
+          if (r.wire === WIRE_BYTES) {
+            m.quotaResumeAt = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

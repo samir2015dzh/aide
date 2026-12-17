@@ -13,7 +13,7 @@ import { QuotaAndCliSection } from "./QuotaAndCliSection";
 type Flag = { [K in keyof Preferences]: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 
 /** General: which version this is, the appearance and language, start at login, notifications, the menu bar, updates. */
-export function General() {
+export function General({ open = "" }: { open?: string }) {
   const { t } = useTranslation("settings");
   // Kept by the main process, which acts on them while no window is open.
   const [prefs, setPrefs] = useState<Preferences>();
@@ -80,7 +80,7 @@ export function General() {
           {pref("menuBadge", t("general.menuBadge"))}
         </div>
       </div>
-      <QuotaAndCliSection />
+      <QuotaAndCliSection open={open} />
     </div>
   );
 }

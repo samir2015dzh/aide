@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { agoText, codingAgentTitle, dateOf, durationText } from "@aide/core";
 import type { CLISessionEntry } from "@aide/proto/local";
@@ -23,8 +23,10 @@ function windowName(label: string, key: string): string {
 /**
  * Quota exhaustion recovery policy + account switch audit log (#265) and
  * Terminal CLI session discovery & import (#266) inside General settings.
+ * open "quota/<machine>/<agent>": opened from a session's quota failure to
+ * turn its auto-resume on (工单 #293), on that machine's agent, in view.
  */
-export function QuotaAndCliSection() {
+export function QuotaAndCliSection({ open = "" }: { open?: string }) {
   const { t } = useTranslation("settings");
   const st = useStore();
   const now = useNow(30_000);
@@ -32,7 +34,12 @@ export function QuotaAndCliSection() {
     () => st.machines.filter((m) => m.online || m.local),
     [st.machines],
   );
-  const [machineId, setMachineId] = useState(() => onlineMachines.find((m) => m.local)?.machineId ?? onlineMachines[0]?.machineId ?? "");
+  const [, openMachine = "", openAgent = ""] = open.startsWith("quota/") ? open.split("/") : [];
+  const section = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open.startsWith("quota")) section.current?.scrollIntoView({ block: "start" });
+  }, [open]);
+  const [machineId, setMachineId] = useState(() => openMachine || (onlineMachines.find((m) => m.local)?.machineId ?? onlineMachines[0]?.machineId ?? ""));
   useEffect(() => {
     if (!machineId && onlineMachines[0]) setMachineId(onlineMachines[0].machineId);
   }, [machineId, onlineMachines]);
@@ -42,10 +49,12 @@ export function QuotaAndCliSection() {
     () => (machine?.status?.agents ?? []).filter((a) => a.available),
     [machine],
   );
-  const [agent, setAgent] = useState("");
+  const [agent, setAgent] = useState(openAgent);
   // No coding agent on the machine: none chosen, nothing made up (工单 #291 #67).
   useEffect(() => {
     if (!agent || !agents.some((a) => a.name === agent)) {
+      // The agent a session's failure opened this on waits for its machine's agents to be read (工单 #293).
+      if (agent !== "" && agent === openAgent && !machine?.status) return;
       setAgent(agents[0]?.name ?? "");
     }
   }, [agent, agents]);
@@ -177,7 +186,7 @@ export function QuotaAndCliSection() {
 
   return (
     <>
-      <div>
+      <div ref={section} data-testid="quota-recovery">
         <div className="fhead">
           {t("quota.title")}
           <span className={`quota-switch-pill ${autoSwitchOn ? "on" : "off"}`}>

@@ -668,6 +668,13 @@ html.blurred .nav-i.sel .ic{color:var(--l2)}
 .qf-title{font-size:14px;font-weight:600;color:var(--l1)}
 .qf-hint{font-size:14px;line-height:1.55;color:var(--l2)}
 .qf-act{display:flex;align-items:center;gap:12px;margin-top:8px}
+/* 额度恢复与续跑时刻（工单 #293）：确切时间实字，估算斜体、浅色、虚下划线，与确切值分得开 */
+.qf-times{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.qf-reset{font-size:14px;font-weight:600;color:var(--l1)}
+.qf-reset.est{font-weight:400;font-style:italic;color:var(--l2);text-decoration:underline dashed;text-underline-offset:3px}
+.qf-resume{display:flex;align-items:center;gap:8px;font-size:var(--text-caption);color:var(--l2)}
+.qf-resume .link{font-size:inherit;color:var(--accent-t)}
+.qf-retry{color:var(--l2)}
 .qcard .qf-raw{margin:8px 0 0}
 .qf-act .link{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-caption);color:var(--accent-t)}
 .qf-act .link:hover{color:var(--l1)}

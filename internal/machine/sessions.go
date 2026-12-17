@@ -230,6 +230,12 @@ type Sessions struct {
 	// an interrupt, an archive), and with all the count of auto-resumes in
 	// a row too (a turn went through) (工单 #297 #4).
 	quotaResumeOff func(sessionID string, all bool)
+	// quotaReset fills in when a failure an agent's turn ended on can be
+	// tried again, from what the machine knows of the agent's usage at
+	// that time (工单 #293); quotaResumeAt is when a resume after a quota
+	// reset is scheduled for a session (zero: none).
+	quotaReset    func(agent string, f *sessionv1.Failure, at time.Time)
+	quotaResumeAt func(sessionID string) time.Time
 	// closing stops in-flight prepare() goroutines on shutdown and waits for
 	// them to exit before closing the store so restarts cannot race worktrees.
 	closing atomic.Bool
@@ -3624,7 +3630,7 @@ func (s *Sessions) stopTurn(l *live, ps provider.Session, f *provider.Failure, s
 // the session (and its provider session) and the turn's prompt for a
 // later message.
 func (s *Sessions) interruptStart(l *live, f *provider.Failure) {
-	pf := f.Proto()
+	pf := s.failureProto(l.agent(), f)
 	l.mu.Lock()
 	if l.restarting {
 		// A restarted turn (after a rate limit, or in a fresh agent
@@ -3769,6 +3775,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	}
 	l.retries++
 	l.lastErr, l.lastErrAt = f, time.Now() // what the retry's note and status say
+	retryAt := l.lastErrAt.Add(wait)
 	l.sess, l.row.Pgid = nil, 0
 	l.tools = map[string]string{}
 	var t *time.Timer
@@ -3794,6 +3801,7 @@ func (s *Sessions) retryLater(l *live, ps provider.Session, f *provider.Failure)
 	s.log.Warn("turn retries by itself", "session", l.id, "kind", f.Kind.String(), "wait", wait, "retry", n+1, "of", budget, "err", strings.TrimSpace(f.Message))
 	pf := f.Proto()
 	pf.Hint = "the machine retries the turn by itself; wait for the turn to end instead of sending the message again"
+	pf.ResetsAt, pf.ResetSource = timestamppb.New(retryAt), sessionv1.ResetSource_RESET_SOURCE_RETRY // 工单 #293
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Error{Error: &sessionv1.ErrorEvent{Message: msg, Failure: pf}}})
 	return true
 }
@@ -3917,7 +3925,7 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		if f == nil {
 			f = &provider.Failure{Kind: provider.Classify(e.Text), Message: e.Text}
 		}
-		tc.Failure = f.Proto()
+		tc.Failure = s.failureProto(agent, f)
 		countFailure(agent, tc.Failure.Kind)
 		if tc.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_INTERRUPTED {
 			s.log.Warn("turn failed", "session", id, "turn", turn, "kind", tc.Failure.Kind.String(), "message", tc.Failure.Message)
@@ -4224,7 +4232,7 @@ func (s *Sessions) stopped(l *live, f *provider.Failure, restarted bool) {
 // settle records f for a turn that never ran and moves the session to
 // status.
 func (s *Sessions) settle(l *live, f *provider.Failure, status sessionv1.SessionStatus) {
-	pf := f.Proto()
+	pf := s.failureProto(l.agent(), f)
 	l.mu.Lock()
 	l.row.Progress.LastFailure = pf
 	l.mu.Unlock()
@@ -4508,7 +4516,30 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		SavedAgentId: meta.SavedAgentID, ExpectedOutputs: slices.Clone(meta.ExpectedOutputs),
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
-		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode}
+		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
+		QuotaResumeAt: s.quotaResumeAtOf(r.ID)}
+}
+
+// quotaResumeAtOf is when session id is resumed after its quota resets,
+// nil when no such resume is scheduled (工单 #293).
+func (s *Sessions) quotaResumeAtOf(id string) *timestamppb.Timestamp {
+	if s.quotaResumeAt == nil {
+		return nil
+	}
+	if at := s.quotaResumeAt(id); !at.IsZero() {
+		return timestamppb.New(at)
+	}
+	return nil
+}
+
+// failureProto is f for the API, with when it can be tried again, as far
+// as the machine knows it now (工单 #293).
+func (s *Sessions) failureProto(agent string, f *provider.Failure) *sessionv1.Failure {
+	pf := f.Proto()
+	if pf != nil && s.quotaReset != nil {
+		s.quotaReset(agent, pf, time.Now())
+	}
+	return pf
 }
 
 // shownAt is a session's time as it is shown: in whole seconds, as the

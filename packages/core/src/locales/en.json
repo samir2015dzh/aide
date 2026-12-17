@@ -381,5 +381,16 @@
       "failure": "Failed",
       "interrupted": "Interrupted"
     }
+  },
+  "resets": {
+    "quota": "Quota back around {{time}}",
+    "quotaPast": "Quota should be back since {{time}}",
+    "quotaEstimate": "Quota expected back around {{time}} (estimate)",
+    "quotaEstimatePast": "Quota expected back by about {{time}} (estimate)",
+    "estimateHint": "{{agent}} did not say when its quota resets: this is an estimate, the real time may differ.",
+    "rateLimit": "Can be retried around {{time}}",
+    "retry": "Retries by itself at {{time}}",
+    "resumeScheduled": "Auto-resume scheduled ({{time}})",
+    "resumeOff": "Auto-resume is off"
   }
 }

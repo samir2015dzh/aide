@@ -128,7 +128,13 @@ data class AgentStatus(
     val quotaWarmup: QuotaWarmup? = null,
     /** The account it is signed in to, as the agent itself says it (工单 #238: Claude Code's email); "" when it names none. */
     val signedInAs: String = "",
+    /** Its quota recovery policy (工单 #265); the session page reads whether auto-resume is on (工单 #293). */
+    val quotaRecovery: QuotaRecoveryPolicy? = null,
 )
+
+/** machine.v1.QuotaRecoveryPolicy, what the session page reads of it (工单 #293). */
+@Serializable
+data class QuotaRecoveryPolicy(val autoResumeOnReset: Boolean = false)
 
 /** machine.v1.QuotaWarmup (工单 #222, #278): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and why, and what it sent. */
 @Serializable
@@ -435,7 +441,17 @@ fun Project.title(): String = name.trim().ifEmpty { projectId }
 data class ProjectRef(val machineId: String = "", val projectId: String = "")
 
 @Serializable
-data class Failure(val kind: String = "", val message: String = "", val retryable: Boolean = false, val hint: String = "", val provider: String = "")
+data class Failure(
+    val kind: String = "",
+    val message: String = "",
+    val retryable: Boolean = false,
+    val hint: String = "",
+    val provider: String = "",
+    /** When it can be tried again (工单 #293, RFC 3339): the quota's reset, a rate limit's end, or the machine's retry; "" when nothing says. */
+    val resetsAt: String = "",
+    /** Where resetsAt comes from: RESET_SOURCE_AGENT, _USAGE_WINDOW (exact), _ESTIMATE (never shown as exact), _RETRY. */
+    val resetSource: String = "",
+)
 
 @Serializable
 data class QuestionOption(val label: String = "", val description: String = "")
@@ -580,6 +596,8 @@ data class Session(
     val unfinished: TurnUnfinished? = null,
     /** Where its last turn's receipt went (工单 #277); unset when the turn had no agent to write to. */
     val receipt: ReceiptDelivery? = null,
+    /** When its machine resumes it by itself after its quota resets (工单 #293, RFC 3339); "" when none is scheduled. */
+    val quotaResumeAt: String = "",
 )
 
 /** Why a turn that ended is not the end of its work (工单 #277). */
