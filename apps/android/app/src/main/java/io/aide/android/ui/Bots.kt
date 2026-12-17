@@ -555,7 +555,9 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     // A model that takes no effort while others do: choosing one of them is the way (工单 #180 C).
     val effortWhy = if (p.model.isNotEmpty() && a?.models.orEmpty().any { it.efforts.isNotEmpty() }) t("The chosen model takes no reasoning effort: to set one, first pick a model under Model that takes it", "所选模型不分推理强度：要调强度，先在「模型」里换一个分强度的模型") else null
     fun send(contextOf: Session? = null) {
-        val body = text.trim()
+        // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
+        val went = text
+        val body = went.trim()
         if (body.isEmpty() && attach.files.isEmpty()) return
         c.state = ComposerState.Sending
         scope.launch {
@@ -570,7 +572,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
                         else -> t("New conversation started", "已开新对话")
                     },
                 )
-                text = ""
+                text = afterSend(text, went)
                 attach.clear()
                 key = UUID.randomUUID().toString()
             }, { e -> c.state = ComposerState.Failed(humanError(e)) { send(contextOf) } })
@@ -991,15 +993,17 @@ private fun ChatCompose(model: AppModel, chat: DirectChat, b: Bot, sent: () -> U
     fun send() {
         val r = chat.room ?: return
         chat.state = ComposerState.Sending
+        // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
+        val went = text
         scope.launch {
-            model.postRoomMessageOr(r, text.trim(), key, failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
+            model.postRoomMessageOr(r, went.trim(), key, failed = { chat.state = ComposerState.Failed(it) { send() } }, lightChat = chat.lightChat)?.let { m ->
                 chat.mutVersion++
                 chat.put = chat.put - r.roomId
                 if (chat.room?.roomId == r.roomId) {
                     sent()
                     chat.messages = chat.messages.filter { it.messageId != m.messageId } + m
                 }
-                text = ""
+                text = afterSend(text, went)
                 key = UUID.randomUUID().toString()
                 chat.state = ComposerState.Idle
             }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -66,15 +67,26 @@ fun openNotificationSettings(context: Context) {
 }
 
 /**
+ * Whether Android refused the leave to notify without asking (工单 #297 #44): refused once more after it would no longer
+ * say why (it was refused for good before), so nothing showed; refused right after the person said no in Android's own
+ * question is theirs, and left as it is.
+ */
+fun refusedUnasked(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): Boolean = !granted && !rationaleBefore && !rationaleAfter
+
+/**
  * Asking for the leave to notify (工单 #288: when it is needed, not at first launch): Android's own question where it
  * can ask, otherwise this phone's notification settings. [done] hears whether notifications show. A refusal is left as
- * it is: Settings › This phone shows notifications off, and its row opens the settings.
+ * it is: Settings › This phone shows notifications off, and its row opens the settings. Refused for good, so that
+ * Android no longer asks, this phone's notification settings open instead (工单 #297 #44).
  */
 @Composable
 fun rememberNotificationAsk(done: (Boolean) -> Unit = {}): () -> Unit {
     val context = LocalContext.current
     val latest by rememberUpdatedState(done)
+    val rationaleBefore = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val rationale = { context.findActivity()?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS) } == true }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (refusedUnasked(granted, rationaleBefore.get(), rationale())) openNotificationSettings(context)
         latest(granted && notificationsAllowed(context))
     }
     return remember(launcher, context) {
@@ -82,8 +94,10 @@ fun rememberNotificationAsk(done: (Boolean) -> Unit = {}): () -> Unit {
             when {
                 notificationsAllowed(context) -> latest(true)
                 Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
+                    rationaleBefore.set(rationale())
                     launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
                 else -> openNotificationSettings(context)
             }
         }

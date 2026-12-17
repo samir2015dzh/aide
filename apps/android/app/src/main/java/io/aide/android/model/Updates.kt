@@ -33,3 +33,13 @@ fun pendingUpdates(machines: List<Machine>): List<PendingUpdate> = machines.filt
     }
     cli + listOfNotNull(plugin, aide)
 }
+
+/**
+ * "Update all" as it goes (工单 #297 #8): run by the app, not by the banner, so it goes on with the banner scrolled away or
+ * the page left. busy until it ends (its agents looked at again too); doing: the one being updated, its place in the run
+ * and its name; failed: what didn't update, by name, once it ended.
+ */
+data class UpdateRun(val busy: Boolean = false, val doing: Triple<Int, Int, String>? = null, val failed: List<String> = emptyList())
+
+/** An update asked from one row (工单 #297 #8), kept by the app as its run: under way, and what its machine last answered. */
+data class Asked<T>(val busy: Boolean = false, val answer: T? = null)

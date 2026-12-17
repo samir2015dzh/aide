@@ -244,6 +244,38 @@ class UpdatesPageTest {
         assertFalse(File(context.cacheDir, "update/Aide-1.2.3.apk").exists())
     }
 
+    /**
+     * 工单 #297 #19: Cancel stops the download, which says nothing more (the release offered again stays offered), and
+     * the next download writes the APK alone, whole.
+     */
+    @Test fun aCancelledDownloadStopsAndTheNextIsWritten() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        // A few bytes a second: still coming when Cancel is pressed.
+        synchronized(files) { files[apkPath] = bytes(resource("apk-fixture.bin")).throttleBody(4, 1, TimeUnit.SECONDS) }
+        val u = updater("1.0.0")
+        rule.setContent { AideTheme { Column { VersionRows(u) } } }
+        rule.onNodeWithText("检查更新").performClick()
+        rule.waitUntil(10_000) { count("下载并安装") > 0 }
+        rule.onNodeWithText("下载并安装").performClick()
+        rule.waitUntil(10_000) { ((u.state.value as? AppUpdate.Downloading)?.done ?: 0L) > 0L }
+        rule.onNodeWithText("取消").performClick()
+        rule.waitForIdle()
+        assertTrue(u.state.value.toString(), u.state.value is AppUpdate.Available)
+        // The download called off reports nothing more.
+        Thread.sleep(1_500)
+        rule.waitForIdle()
+        assertTrue(u.state.value.toString(), u.state.value is AppUpdate.Available)
+        synchronized(files) { files[apkPath] = bytes(resource("apk-fixture.bin")) }
+        rule.onNodeWithText("下载并安装").performClick()
+        rule.waitUntil(10_000) { count("重新安装") > 0 }
+        val installing = u.state.value as AppUpdate.Installing
+        assertArrayEquals(resource("apk-fixture.bin"), File(installing.apk).readBytes())
+        Thread.sleep(1_500)
+        rule.waitForIdle()
+        assertTrue(u.state.value.toString(), u.state.value is AppUpdate.Installing)
+    }
+
     @Test fun theQuietCheckAtTheStartShowsAsChecking() {
         // A slow feed: the check is still on when the page is looked at.
         synchronized(files) { files[feedPath] = bytes(resource("RELEASES-android.json")).setHeadersDelay(1, TimeUnit.SECONDS) }

@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12 and later draw a splash of their own: in the page colour, with the app's icon, held until the core has
-         started (MainActivity) so the first screen comes up without a spinner in between. -->
+    <!-- Android 12 and later draw a splash of their own: in the page colour, with Aide's mark, held until the core has
+         started (MainActivity) so the first screen comes up without a spinner in between. The mark is the splash's own
+         (工单 #297): drawn in 800 ms (splash_icon_animated) on a round dark ground the system draws, so it is round on
+         every phone, not the launcher icon's square where a system doesn't cut it (HyperOS). The page colour follows dark
+         mode through its colour. -->
     <style name="Theme.Aide" parent="Base.Theme.Aide">
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimationDuration">800</item>
     </style>
 </resources>

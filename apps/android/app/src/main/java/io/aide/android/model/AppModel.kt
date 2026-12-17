@@ -34,6 +34,7 @@ import io.aide.android.push.LiveNotices
 import io.aide.android.push.NoticeTarget
 import io.aide.android.push.Push
 import io.aide.android.push.Shown
+import io.aide.android.push.roomInView
 import io.aide.android.push.roomNotices
 import io.aide.android.push.show
 import io.aide.android.ui.t
@@ -267,7 +268,7 @@ class AppModel(private val context: Context) {
                     }
                     // A room with more the owner has not read tells of it (G2-b/c), as the machines' status brings it;
                     // not what was unread before the first look.
-                    if (wasWatched) roomNotices(roomsBefore, _world.value.rooms, roomOpen).forEach { Push.notify(context, show(it)) }
+                    if (wasWatched) roomNotices(roomsBefore, _world.value.rooms, roomInView(roomOpen, _foreground.value)).forEach { Push.notify(context, show(it)) }
                     if (r.status != null) {
                         phaseFor(r.status.initialized, r.status.removed, r.status.signedOut)
                         guardLocalConversations(r.status)
@@ -566,7 +567,7 @@ class AppModel(private val context: Context) {
         val q = s.progress?.pendingQuestion ?: return false
         return report {
             api!!.answer(s.sessionId, q.questionId, answers, decline)?.let { replace(it) }
-            say(if (decline) "Told it to decide by itself" else "Answered; ${agentTitle(s.agent)} is working again")
+            say(if (decline) t("Told it to decide by itself", "已让它自己决定") else t("Answered; ${agentTitle(s.agent)} is working again", "已回答，${agentTitle(s.agent)} 继续工作"))
             true
         } ?: false
     }
@@ -764,6 +765,60 @@ class AppModel(private val context: Context) {
 
     /** Updates Aide on machineId (工单 #250); null when it could not be asked (said). */
     suspend fun updateMachine(machineId: String, now: Boolean): UpdateMachineResponse? = report { api!!.updateMachine(machineId, now) }
+
+    /** "Update all" (工单 #297 #8): see UpdateRun. */
+    private val _updateRun = MutableStateFlow(UpdateRun())
+    val updateRun = _updateRun.asStateFlow()
+
+    /** Updates ups one at a time, named by names (as the banner says them), in the app's scope; said when it ends. */
+    fun updateAll(ups: List<PendingUpdate>, names: List<String>) {
+        if (_updateRun.value.busy || ups.isEmpty()) return
+        _updateRun.value = UpdateRun(busy = true)
+        scope.launch {
+            // One at a time: each is its own request to its machine, said done or not by what it answers.
+            val missed = mutableListOf<String>()
+            for ((i, u) in ups.withIndex()) {
+                _updateRun.value = UpdateRun(busy = true, doing = Triple(i + 1, ups.size, names[i]))
+                val ok = when (u.kind) {
+                    UpdateKind.AGENT -> updateAgent(u.machine.machineId, u.agent)?.succeeded == true
+                    UpdateKind.DSH_PLUGIN -> installDSHBridge(u.machine.machineId)
+                    UpdateKind.AIDE -> updateMachine(u.machine.machineId, false) != null
+                }
+                if (!ok) missed += names[i]
+            }
+            _updateRun.value = UpdateRun(busy = true, failed = missed)
+            // Said when it ends, as the banner may be gone by then (all updated).
+            say(
+                if (missed.isEmpty()) t("Updated ${ups.size}", "已更新 ${ups.size} 项")
+                else t("${ups.size - missed.size} of ${ups.size} updated; didn't update: ${missed.joinToString(", ")}", "更新了 ${ups.size - missed.size}/${ups.size} 项，没成功：${missed.joinToString("、")}"),
+            )
+            // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
+            ups.filter { it.kind != UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { recheck(it) }
+            _updateRun.value = UpdateRun(failed = missed)
+        }
+    }
+
+    /** Aide updated on a machine from its row (工单 #297 #8), by machine id. */
+    private val _machineUpdates = MutableStateFlow<Map<String, Asked<UpdateMachineResponse>>>(emptyMap())
+    val machineUpdates = _machineUpdates.asStateFlow()
+
+    fun askMachineUpdate(machineId: String, now: Boolean) {
+        val was = _machineUpdates.value[machineId]
+        if (was?.busy == true) return
+        _machineUpdates.value += machineId to Asked(true, was?.answer)
+        scope.launch { _machineUpdates.value += machineId to Asked(false, updateMachine(machineId, now) ?: was?.answer) }
+    }
+
+    /** A coding agent's command line updated from its row (工单 #297 #8), by "machine/agent". */
+    private val _agentUpdates = MutableStateFlow<Map<String, Asked<UpdateAgentResponse>>>(emptyMap())
+    val agentUpdates = _agentUpdates.asStateFlow()
+
+    fun askAgentUpdate(machineId: String, name: String) {
+        val k = "$machineId/$name"
+        if (_agentUpdates.value[k]?.busy == true) return
+        _agentUpdates.value += k to Asked(true, _agentUpdates.value[k]?.answer)
+        scope.launch { _agentUpdates.value += k to Asked(false, updateAgent(machineId, name)) }
+    }
 
     /** Asks each machine whose findings are old to check its agents again, quietly: nothing is said if one can't. */
     suspend fun checkStaleAgents(now: java.time.Instant) {
@@ -991,6 +1046,7 @@ class AppModel(private val context: Context) {
                     try {
                         localApi.sendMessage(head.sessionId, head.text, head.attachments, head.id, head.clientSeq)?.let { replace(it) }
                         updateOutbox(OutboxCodec.markSent(_outbox.value, head.id))
+                        outboxRetries = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1006,10 +1062,17 @@ class AppModel(private val context: Context) {
         }
     }
 
+    /** Retries since the last message went (工单 #297 #20): each waits longer, up to a minute. */
+    private var outboxRetries = 0
+
     private fun scheduleOutboxRetry() {
         if (outboxRetryJob?.isActive == true) return
+        val wait = OutboxCodec.retryDelayMs(outboxRetries++)
         outboxRetryJob = scope.launch {
-            delay(3000)
+            delay(wait)
+            // Only while the core runs (in front, or kept): paused, nothing is tried, and the queue isn't written over
+            // and over; it goes once the core is back (follow flushes it then too).
+            _active.first { it }
             outboxRetryJob = null
             flushOutbox()
         }
@@ -1234,6 +1297,17 @@ class AppModel(private val context: Context) {
     } catch (e: Exception) {
         humanError(e)
     }
+
+    /**
+     * Folds projects of a machine that are the same folder into keep (工单 #297): on success they leave the list at once
+     * (the Watch says so too).
+     */
+    suspend fun mergeProjects(machineId: String, keep: String, drop: List<String>): Boolean = report {
+        api!!.mergeProjects(machineId, keep, drop)
+        val w = _world.value
+        _world.value = w.copy(projects = w.projects.filterNot { it.machineId == machineId && it.projectId in drop })
+        true
+    } ?: false
 
     /** Updates project-level default scoped read-only auto-allow (工单 #210). */
     suspend fun setProjectAutoAllow(machineId: String, projectId: String, value: String): Boolean = report {
