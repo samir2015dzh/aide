@@ -7,6 +7,7 @@ import io.aide.android.model.agoText
 import io.aide.android.model.stepSummary
 import io.aide.android.model.unnamed
 import io.aide.android.model.backgroundStoppedLine
+import io.aide.android.model.compactedNote
 import io.aide.android.model.backgroundStoppedTitle
 import io.aide.android.model.backgroundTip
 import io.aide.android.model.backgroundTipNote
@@ -120,6 +121,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -230,6 +234,10 @@ fun SessionPage(
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
     val list = rememberLazyListState()
+    // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
+    val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
+    val bar = remember(id) { TopBarCollapse(foldAfter) }
+    LaunchedEffect(bar, list) { snapshotFlow { list.canScrollBackward }.collect { if (!it) bar.expand() } }
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
@@ -321,11 +329,14 @@ fun SessionPage(
                         ),
                         world,
                         s.machineId,
+                        showSub = !bar.collapsed,
                     )
                 }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
-                    SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    AnimatedVisibility(!bar.collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    }
                 }
             }
         },
@@ -473,7 +484,7 @@ fun SessionPage(
                         }
                     }) else null
                     CompositionLocalProvider(LocalPictureSource provides pictures, LocalScrolling provides list.isScrollInProgress) {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().nestedScroll(bar), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
@@ -1232,6 +1243,9 @@ private fun ModeRow(model: AppModel, s: Session, modes: List<io.aide.android.api
     }
 }
 
+/** The lines a folded message of the owner's shows (工单 #292 条目 3), as the desktop's (userFold.ts). */
+internal const val USER_FOLD_LINES = 6
+
 /**
  * One conversation row. A message from someone other than the session's
  * starter (the owner in a session an agent started; another agent) is
@@ -1307,6 +1321,8 @@ internal fun ItemView(
                 // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
                 if (item.text.isNotEmpty()) {
                     var selecting by remember(item.key) { mutableStateOf(false) }
+                    var unfolded by rememberSaveable(item.key) { mutableStateOf(false) }
+                    var long by remember(item.key, item.text) { mutableStateOf(false) }
                     val context = LocalContext.current
                     PressMenu(
                         t("Message actions", "消息操作"),
@@ -1318,9 +1334,27 @@ internal fun ItemView(
                         },
                     ) {
                         Surface(color = Color.Transparent, contentColor = aide.onBubble, shape = shape, modifier = Modifier.widthIn(max = 320.dp).background(bubbleBrush(), shape)) {
-                            Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge, color = aide.onBubble)
+                            // Past six lines as drawn (a long line wraps into several), folded until opened (工单 #292 条目 3).
+                            Text(
+                                item.text,
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = aide.onBubble,
+                                maxLines = if (unfolded) Int.MAX_VALUE else USER_FOLD_LINES,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { if (!unfolded) long = it.hasVisualOverflow },
+                            )
                         }
                     }
+                    if (long) Text(
+                        if (unfolded) t("Show less", "收起") else t("Show all", "展开"),
+                        Modifier.padding(top = 2.dp, end = 6.dp).clip(RoundedCornerShape(Radius.Md))
+                            .clickable(onClickLabel = if (unfolded) t("Collapse", "收起") else t("Expand", "展开")) { unfolded = !unfolded }
+                            .semantics { stateDescription = if (unfolded) t("Expanded", "已展开") else t("Collapsed", "已收起") }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     if (selecting) SelectTextSheet(item.text, markdown = false) { selecting = false }
                 }
             }
@@ -1394,6 +1428,7 @@ internal fun ItemView(
             else t("${item.name}, your agent, stopped this session for you.", "你的 Agent ${item.name} 代你停下了这个会话。")
             NotePill(if (at != null) "$what · ${agoText(at, Instant.now())}" else what, pad)
         }
+        is Item.Compacted -> NotePill(compactedNote(), pad)
         is Item.Rollback -> NotePill(
             t("Rolled back to turn ${item.turn}: turns ${item.turn + 1} to ${item.lastTurn} above were discarded.", "已回滚到第 ${item.turn} 轮：上面第 ${item.turn + 1}–${item.lastTurn} 轮已丢弃。"),
             pad,

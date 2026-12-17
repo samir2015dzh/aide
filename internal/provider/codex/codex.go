@@ -496,6 +496,10 @@ type session struct {
 	// answered by replying to the request).
 	asyncAsks map[string][]string // question id -> titles
 	inputAsks map[string]inputAsk
+	// compactions told by each of the two ways Codex says it compacted the
+	// context: a contextCompaction item, and the older thread/compacted it
+	// may send beside it (工单 #292); told is the most either said.
+	compactItems, compactNotes int
 	// progress is when the app-server last reported work (unix nanos):
 	// status notifications do not count, nor do the retries it keeps
 	// sending while it waits for the network (Codex 0.162 retries forever).
@@ -1032,6 +1036,8 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 			}
 		}
 		s.emit(e)
+	case "thread/compacted": // deprecated by the contextCompaction item, which a newer Codex sends too
+		s.compacted(false)
 	case "error":
 		var p struct {
 			Error     turnError `json:"error"`
@@ -1053,8 +1059,29 @@ func (s *session) handleNotification(method string, params json.RawMessage) {
 	}
 }
 
+// compacted is one compaction said, by its item or by thread/compacted:
+// told once, whichever of the two ways comes first, or alone.
+func (s *session) compacted(item bool) {
+	s.mu.Lock()
+	before := max(s.compactItems, s.compactNotes)
+	if item {
+		s.compactItems++
+	} else {
+		s.compactNotes++
+	}
+	more := max(s.compactItems, s.compactNotes) > before
+	s.mu.Unlock()
+	if more {
+		s.emit(provider.Event{Kind: provider.EventCompacted})
+	}
+}
+
 func (s *session) handleItem(completed bool, it item) {
 	switch it.Type {
+	case "contextCompaction":
+		if completed {
+			s.compacted(true)
+		}
 	case "agentMessage":
 		if completed && strings.TrimSpace(it.Text) != "" {
 			s.mu.Lock()

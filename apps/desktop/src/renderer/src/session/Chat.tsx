@@ -52,6 +52,7 @@ import { QuestionPanel } from "./Question";
 import { ContentScope, useContentSession } from "./scope";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
 import { useRowState } from "./useRowState";
+import { drawnLines, folds } from "./userFold";
 import { useVirtualRows, type VirtualRow } from "./useVirtualRows";
 import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
@@ -679,7 +680,7 @@ function previousTurn(items: Step[], i: number): Date | undefined {
 type ChatRow = VirtualRow & { it: Step; end: boolean; turn?: TurnText; live: boolean; previous: Date | undefined };
 
 /** Each kind's height until rows of it are measured: only how long the scrollbar is depends on it. */
-const rowHeights: Record<string, number> = { agentControl: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
+const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, turn: 30, user: 64, agent: 220, tools: 32, question: 80, turnEnd: 36, message: 100, error: 36, rollback: 36, rescued: 76, cacheWarmup: 28, backgroundStopped: 56 };
 
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
@@ -835,6 +836,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       return <div className="tnote">{t("chat.rolledBackNote", { turn: it.turn, from: it.turn + 1, to: it.lastTurn })}</div>;
     case "agentControl":
       return <AgentControlNote action={it.action} name={agentName(clients.find((c) => c.clientId === it.by)?.label || it.byName || it.by)} at={it.at} />;
+    case "compacted":
+      return <CompactedNote at={it.at} />;
     case "rescued":
       return <RescuedBanner rescued={it.rescued} />;
     case "cacheWarmup":
@@ -1043,6 +1046,23 @@ export function UserBubble({
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState(text);
   const [busy, setBusy] = useState(false);
+  // Past six lines as drawn, folded until opened (工单 #292 条目 3); opened, it stays open while scrolled away.
+  const bub = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [unfolded, setUnfolded] = useRowState(seq === undefined ? undefined : `unfold:${seq}`, false);
+  useLayoutEffect(() => {
+    const el = bub.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setLong(folds(drawnLines(el.scrollHeight, parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), parseFloat(cs.lineHeight))));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, editing]);
 
   const submitEdit = async () => {
     if (!editResend || busy || draftText.trim() === "") return;
@@ -1110,7 +1130,12 @@ export function UserBubble({
         </div>
       ) : (
         <>
-          {text !== "" && <div className="bub sel-text">{text}</div>}
+          {text !== "" && <div ref={bub} className={long && !unfolded ? "bub sel-text folded" : "bub sel-text"}>{text}</div>}
+          {long && (
+            <button type="button" className="um-fold" aria-expanded={unfolded} onClick={() => setUnfolded((was) => !was)}>
+              {t(unfolded ? "chat.foldLess" : "chat.foldMore")}
+            </button>
+          )}
           <Copy
             slot="user"
             text={text}
@@ -1268,6 +1293,16 @@ function AgentControlNote({ action, name, at }: { action: "interrupt" | "archive
     <div className="tnote" role="note" data-testid="agent-control" title={at ? at.toLocaleString() : undefined}>
       {t(action === "archive" ? "chat.agentArchived" : "chat.agentStopped", { name })}
       {at && <span className="tnote-at"> · {agoText(at, now)}</span>}
+    </div>
+  );
+}
+
+/** Where the agent compacted its context (工单 #292): the conversation before it is a summary to the agent now. */
+export function CompactedNote({ at }: { at: Date | undefined }) {
+  const { t } = useTranslation("session");
+  return (
+    <div className="tnote" role="note" data-testid="compacted" title={at ? at.toLocaleString() : undefined}>
+      {t("chat.compacted")}
     </div>
   );
 }

@@ -3471,6 +3471,14 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	case provider.EventBackground:
 		s.setBackground(l, ps, e.Tasks)
 		return
+	case provider.EventCompacted:
+		// Said in the conversation where it happened (工单 #292), as DSH's
+		// own sessions say theirs: a StatusChanged with no status, which
+		// changes none.
+		if wc == nil {
+			s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_Status{Status: &sessionv1.StatusChanged{Reason: "compacted"}}})
+		}
+		return
 	case provider.EventWake:
 		if wc == nil {
 			s.wake(l, ps, e.Text)

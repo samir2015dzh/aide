@@ -380,3 +380,43 @@ func TestDSHProbeCustomProviderEfforts(t *testing.T) {
 		t.Fatalf("probed models:\n got: %+v\nwant: %+v", info.Models, wantModels)
 	}
 }
+
+// TestDSHCompactionFromItsLog (工单 #292): DSH says nothing over ACP when it
+// compacts a session's context; Aide finds it in the session's log once the
+// context it reports drops, and tells it once. Another agent's drop, or
+// a drop with no new compaction in the log, tells nothing.
+func TestDSHCompactionFromItsLog(t *testing.T) {
+	home := t.TempDir()
+	f := newFixture(t, "FAKE_ACP_PRESETS=", "DSH_HOME="+home)
+	f.p = &Provider{Agent: Agent{Name: "deepseek", Command: "dsh", Args: []string{"--profile", "acp"}, DSHPresets: true}, Binary: fakeBin}
+	s, err := f.start("say looked\ncompact\nsay done", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, _ := collect(t, s)
+	var kinds []provider.EventKind
+	for _, e := range events {
+		if e.Kind == provider.EventCompacted || e.Kind == provider.EventAgentMessage {
+			kinds = append(kinds, e.Kind)
+		}
+	}
+	// Where it happened: after what DSH wrote before it.
+	if !reflect.DeepEqual(kinds, []provider.EventKind{provider.EventAgentMessage, provider.EventCompacted, provider.EventAgentMessage}) {
+		t.Fatalf("events: %v", kinds)
+	}
+	// The next turn's drop (to 1200 used) finds no compaction it has not told.
+	s.Send(context.Background(), provider.Input{Text: "context-size 131072\nsay again"})
+	if events, _ := collect(t, s); len(of(events, provider.EventCompacted)) != 0 {
+		t.Fatalf("told again: %+v", events)
+	}
+
+	// Another agent's drop is not DSH's: its log is not read.
+	f = newFixture(t, "DSH_HOME="+t.TempDir())
+	s, err = f.start("compact\nsay b", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if events, _ := collect(t, s); len(of(events, provider.EventCompacted)) != 0 {
+		t.Fatalf("another agent: %+v", events)
+	}
+}

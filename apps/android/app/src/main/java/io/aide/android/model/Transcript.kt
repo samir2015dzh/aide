@@ -7,6 +7,7 @@ import io.aide.android.api.Question
 import io.aide.android.api.SessionEvent
 import io.aide.android.api.SessionRescued
 import io.aide.android.api.WorkspaceRequest
+import io.aide.android.ui.t
 
 /** One thing a conversation shows, in order. */
 sealed interface Item {
@@ -49,7 +50,15 @@ sealed interface Item {
     data class Stopped(override val key: String, val info: BackgroundStopped) : Item
     /** One of the owner's agents stopped or archived the session for the owner (工单 #284): who, and when (ts). */
     data class Controlled(override val key: String, val archived: Boolean, val name: String, val ts: String) : Item
+    /** Its agent compacted its context here, the conversation so far now a summary of it (工单 #292): when (ts). */
+    data class Compacted(override val key: String, val ts: String) : Item
 }
+
+/** What a compaction of the agent's context says in the conversation, as the desktop's (session.json chat.compacted). */
+fun compactedNote(): String = t(
+    "Context compacted: the agent summarized the conversation above and goes on from the summary",
+    "上下文已压缩：前面的对话已由 Agent 概括成摘要，之后按摘要接着做",
+)
 
 data class Tool(val callId: String, val name: String, val summary: String, val result: String? = null, val isError: Boolean = false, val title: String = "", val reason: String = "", val decision: String = "", val kind: String = "") {
     /**
@@ -130,6 +139,8 @@ class Transcript {
             e.sessionRescued != null -> items += Item.Rescued(key, e.sessionRescued)
             e.cacheWarmup != null -> items += Item.Warmup(key, e.cacheWarmup)
             e.backgroundStopped != null -> items += Item.Stopped(key, e.backgroundStopped)
+            // Status changes are the page's head's to show, but for a compaction of the agent's context: said where it happened.
+            e.status?.reason == "compacted" -> items += Item.Compacted(key, e.ts)
             e.agentControl != null && (e.agentControl.action == "interrupt" || e.agentControl.action == "archive") ->
                 items += Item.Controlled(key, e.agentControl.action == "archive", e.agentControl.byName.ifEmpty { e.agentControl.by }, e.ts)
             e.error != null -> items += Item.Error(key, e.error.message.ifEmpty { e.error.failure?.message.orEmpty() }, e.error.failure?.kind.orEmpty(), e.error.failure?.provider.orEmpty(),

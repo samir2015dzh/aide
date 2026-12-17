@@ -211,6 +211,12 @@ esac
 				dshHome = dshDesktopHome(t)
 				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
 			}
+			if name == "compaction292" { // DSH compacting its context (in its log), and the owner's own DSH session that did (工单 #292)
+				home := dshDesktopHome(t)
+				writeDSHLog(t, home, map[string]any{"id": "dsh-compacted", "cwd": "/work/demo"}, append(dshTurn(0, 1, "整理一下这个仓库的文档", "整理好了。"),
+					dshEvents(6, dshEvent("compaction/start", map[string]any{"compactionId": "k", "turn": 1}), dshEvent("compaction/end", map[string]any{"compactionId": "k", "turn": 1}))...))
+				more = append(more, "DSH_HOME="+home, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
+			}
 			if name == "held" { // the owner's ruling as it stands: a new agent's message to another's session waits for them
 				more = append(more, "AIDE_TEST_NEW_AGENT_DAYS=")
 			}

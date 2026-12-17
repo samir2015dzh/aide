@@ -1035,6 +1035,10 @@ message RolledBack {
   string by = 5;
 }
 
+// The session's status changed; or, with no status and reason
+// "compacted", its agent compacted its context there, replacing the
+// conversation so far with a summary of it (工单 #292): the status is
+// unchanged.
 message StatusChanged {
   SessionStatus status = 1;
   string reason = 2;

@@ -37,6 +37,10 @@
 //	env <name>          agent message "env: <name>=<value>" (its environment)
 //	Reply …             agent message "ready" (machine.TestAgent's prompt)
 //	cwd                 agent message "cwd: <session cwd> <process folder>"
+//	compact             compact the context as DeepSeek Harness does, saying
+//	                    nothing of it over ACP: a usage_update, the compaction
+//	                    in the session's log under $DSH_HOME (when set), then
+//	                    a usage_update with less of the context used (工单 #292)
 //	args                agent message "args: <its arguments>" (space-separated)
 //	ask <title>|<a,b>   elicitation/create (a form: a choice of a or b, and
 //	                    a note), then agent message "answer: <choice>
@@ -153,6 +157,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.yaml.in/yaml/v3"
 )
@@ -226,6 +231,41 @@ func ask(method string, params any) msg {
 type history struct {
 	Turns  []string `json:"turns"`
 	Preset string   `json:"preset,omitempty"`
+}
+
+// dshCompaction appends a compaction to session sid's log in a DSH home,
+// as DSH 0.2.2 keeps it (dshnative): a zstd frame of JSON lines, after a
+// first frame holding the session's header.
+func dshCompaction(home, sid, cwd string) {
+	key := strings.TrimLeft(strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(cwd), "-")
+	dir := filepath.Join(home, "sessions", "--"+key+"--", sid)
+	path := filepath.Join(dir, "session.v4.jsonl.zstd")
+	enc, _ := zstd.NewWriter(nil)
+	frame := func(lines ...map[string]any) []byte {
+		var b []byte
+		for _, l := range lines {
+			j, _ := json.Marshal(l)
+			b = append(append(b, j...), '\n')
+		}
+		return enc.EncodeAll(b, nil)
+	}
+	now := time.Now().UnixMilli()
+	var out []byte
+	if _, err := os.Stat(path); err != nil {
+		os.MkdirAll(dir, 0o700)
+		out = frame(map[string]any{"type": "session", "version": 4, "id": sid, "createdAt": now, "cwd": cwd, "isSeeded": false, "delegationDepth": 0})
+	}
+	seq := now // rising, as DSH's own
+	out = append(out, frame(
+		map[string]any{"type": "compaction/start", "seq": seq, "time": now, "data": map[string]any{"compactionId": fmt.Sprint(seq)}},
+		map[string]any{"type": "compaction/end", "seq": seq + 1, "time": now, "data": map[string]any{"compactionId": fmt.Sprint(seq)}},
+	)...)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	f.Write(out)
+	f.Close()
 }
 
 // presets: DSH's permission presets (FAKE_ACP_PRESETS); preset, what this
@@ -884,6 +924,12 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 		case "context-size": // ACP usage_update: how large the context is, how full (工单 #287)
 			size, _ := strconv.ParseUint(arg, 10, 64)
 			update(sid, map[string]any{"sessionUpdate": "usage_update", "used": 1200, "size": size})
+		case "compact":
+			update(sid, map[string]any{"sessionUpdate": "usage_update", "used": 90000, "size": 131072})
+			if home := os.Getenv("DSH_HOME"); home != "" {
+				dshCompaction(home, sid, cwd)
+			}
+			update(sid, map[string]any{"sessionUpdate": "usage_update", "used": 9000, "size": 131072})
 		case "model-options":
 			update(sid, map[string]any{"sessionUpdate": "config_option_update", "configOptions": json.RawMessage(arg)})
 		case "say":
