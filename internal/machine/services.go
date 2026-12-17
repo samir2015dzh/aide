@@ -115,6 +115,10 @@ func (s *sessionService) SetSessionPinned(ctx context.Context, req *sessionv1.Se
 	return s.n.sessions.SetPinned(ctx, principalFrom(ctx), req.SessionId, req.Pinned)
 }
 
+func (s *sessionService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetDraft(principalFrom(ctx), req)
+}
+
 func (s *sessionService) GetDiff(ctx context.Context, req *sessionv1.GetDiffRequest) (*sessionv1.GetDiffResponse, error) {
 	return s.n.sessions.Diff(ctx, principalFrom(ctx), req)
 }

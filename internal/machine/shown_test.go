@@ -133,3 +133,55 @@ func TestReadAttachment(t *testing.T) {
 		t.Fatalf("another session's file: %v", err)
 	}
 }
+
+func TestLinkedPages(t *testing.T) {
+	got := linkedPages("交付：[报告](out/report.html)、[页](<docs/a b.htm#top>) [网](https://example.com/x.html) ![图](shot.html) " +
+		"[本地](file:///work/demo/c.html) [盘](file:///C:/work/d.html) [源](src/main.go) [说明](README.md)")
+	want := []string{"out/report.html", "docs/a b.htm", "/work/demo/c.html", "C:/work/d.html"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("linked: %q", got)
+	}
+}
+
+// 工单 #295: a web page a reply handed over as a link is read back by its
+// path, as it is now, for the owner's preview: never one no reply linked,
+// one outside the session's roots, one too large, nor anything but a page.
+func TestReadLinkedPage(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	owner := &Principal{Kind: PrincipalOwner}
+	id := h.start("say hi")
+	h.wait(id, idle)
+	dir := h.s.ws.Path(id)
+	os.MkdirAll(filepath.Join(dir, "out"), 0o755)
+	page := filepath.Join(dir, "out", "report.html")
+	os.WriteFile(page, []byte("<h1>周报</h1>"), 0o600)
+	os.WriteFile(filepath.Join(dir, "out", "unlinked.html"), []byte("<p>x</p>"), 0o600)
+	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("secret"), 0o600)
+	os.WriteFile(filepath.Join(dir, "big.html"), bytes.Repeat([]byte("a"), maxShownPicture+1), 0o600)
+	outside := filepath.Join(t.TempDir(), "host.html")
+	os.WriteFile(outside, []byte("<p>host</p>"), 0o600)
+	os.Symlink(outside, filepath.Join(dir, "escape.html"))
+	h.send(id, "say 好了：[周报](out/report.html)、[笔记](notes.txt)、[大](big.html)、[外]("+outside+")、[逃](escape.html)")
+	h.wait(id, idle)
+	read := func(p *Principal, path string) (*sessionv1.ReadAttachmentResponse, error) {
+		return h.s.ReadAttachment(p, &sessionv1.ReadAttachmentRequest{SessionId: id, Path: path})
+	}
+	res, err := read(owner, "out/report.html")
+	if err != nil || string(res.Data) != "<h1>周报</h1>" || res.MediaType != "text/html" || res.Name != "report.html" {
+		t.Fatalf("linked page: %v %v", res.GetMediaType(), err)
+	}
+	// As it is now: changed on disk, the preview shows the change.
+	os.WriteFile(page, []byte("<h1>周报 v2</h1>"), 0o600)
+	if res, err := read(owner, "out/report.html"); err != nil || string(res.Data) != "<h1>周报 v2</h1>" {
+		t.Fatalf("changed page: %v", err)
+	}
+	for _, p := range []string{"out/unlinked.html", "notes.txt", "big.html", outside, "escape.html"} {
+		if _, err := read(owner, p); connect.CodeOf(err) != connect.CodeNotFound {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	// The owner only.
+	if _, err := read(h.p, "out/report.html"); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("an agent reads a page: %v", err)
+	}
+}

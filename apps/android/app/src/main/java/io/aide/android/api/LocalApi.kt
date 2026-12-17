@@ -127,6 +127,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun markSeen(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, opened = true)).session
 
+    /** Keeps the words being written to the session on its machine (工单 #296); "" once they went. */
+    suspend fun setSessionDraft(sessionId: String, text: String): Session? =
+        call<SetSessionDraftRequest, SessionResponse>("SetSessionDraft", SetSessionDraftRequest(sessionId, text)).session
+
     /** Marked read from a list, not opened (工单 #242's 全部标为已读): what finished well is seen, nothing else. */
     suspend fun markRead(sessionId: String): Session? =
         call<MarkSessionSeenRequest, SessionResponse>("MarkSessionSeen", MarkSessionSeenRequest(sessionId, read = true)).session

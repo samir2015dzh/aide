@@ -68,11 +68,13 @@ type sessionMeta struct {
 	RequestedMode   string `json:"requested_mode,omitempty"`
 	// Pinned to the top of the owner's lists (工单 #295, SetPinned).
 	Pinned bool `json:"pinned,omitempty"`
+	// The owner's draft of its next message (工单 #296, drafts.go).
+	Draft *draftMeta `json:"draft,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
 	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil ||
-		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil || m.Pinned {
+		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil || m.Pinned || m.Draft != nil {
 		return false
 	}
 	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&

@@ -1083,6 +1083,7 @@ export class Session {
   requestedMode: string = "";
   pinned: boolean = false;
   quotaResumeAt: Timestamp | null = null;
+  draft: SessionDraft | null = null;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1144,6 +1145,8 @@ export class Session {
     if (!(!this.pinned)) w.tagged(54, WIRE_VARINT).varint(this.pinned ? 1 : 0);
     const f55 = this.quotaResumeAt;
     if (f55 !== null) w.message(55, f55.encode());
+    const f56 = this.draft;
+    if (f56 !== null) w.message(56, f56.encode());
     return w.finish();
   }
 
@@ -1393,6 +1396,46 @@ export class Session {
         case 55:
           if (r.wire === WIRE_BYTES) {
             m.quotaResumeAt = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 56:
+          if (r.wire === WIRE_BYTES) {
+            m.draft = SessionDraft.decode(r.bytes());
+          } else r.skip();
+          break;
+        default:
+          r.skip();
+      }
+    }
+    return m;
+  }
+}
+
+export class SessionDraft {
+  text: string = "";
+  updatedAt: Timestamp | null = null;
+
+  encode(): Uint8Array {
+    const w = new ProtoWriter();
+    if (!(this.text === "")) w.bytes(1, utf8(this.text), true);
+    const f2 = this.updatedAt;
+    if (f2 !== null) w.message(2, f2.encode());
+    return w.finish();
+  }
+
+  static decode(b: Uint8Array): SessionDraft {
+    const m = new SessionDraft();
+    const r = new ProtoReader(b);
+    while (r.next()) {
+      switch (r.field) {
+        case 1:
+          if (r.wire === WIRE_BYTES) {
+            m.text = r.string();
+          } else r.skip();
+          break;
+        case 2:
+          if (r.wire === WIRE_BYTES) {
+            m.updatedAt = Timestamp.decode(r.bytes());
           } else r.skip();
           break;
         default:

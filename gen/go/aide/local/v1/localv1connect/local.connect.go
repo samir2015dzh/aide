@@ -280,6 +280,9 @@ const (
 	// LocalServiceSetSessionPinnedProcedure is the fully-qualified name of the LocalService's
 	// SetSessionPinned RPC.
 	LocalServiceSetSessionPinnedProcedure = "/aide.local.v1.LocalService/SetSessionPinned"
+	// LocalServiceSetSessionDraftProcedure is the fully-qualified name of the LocalService's
+	// SetSessionDraft RPC.
+	LocalServiceSetSessionDraftProcedure = "/aide.local.v1.LocalService/SetSessionDraft"
 	// LocalServiceAnswerQuestionProcedure is the fully-qualified name of the LocalService's
 	// AnswerQuestion RPC.
 	LocalServiceAnswerQuestionProcedure = "/aide.local.v1.LocalService/AnswerQuestion"
@@ -774,6 +777,9 @@ type LocalServiceClient interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #296).
+	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -1509,6 +1515,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionDraft: connect.NewClient[v12.SetSessionDraftRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionDraftProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionDraft")),
+			connect.WithClientOptions(opts...),
+		),
 		answerQuestion: connect.NewClient[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse](
 			httpClient,
 			baseURL+LocalServiceAnswerQuestionProcedure,
@@ -2207,6 +2219,7 @@ type localServiceClient struct {
 	renameSession                  *connect.Client[v1.RenameSessionRequest, v1.SessionResponse]
 	markSessionSeen                *connect.Client[v12.MarkSessionSeenRequest, v1.SessionResponse]
 	setSessionPinned               *connect.Client[v12.SetSessionPinnedRequest, v1.SessionResponse]
+	setSessionDraft                *connect.Client[v12.SetSessionDraftRequest, v1.SessionResponse]
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
@@ -3071,6 +3084,15 @@ func (c *localServiceClient) MarkSessionSeen(ctx context.Context, req *v12.MarkS
 // SetSessionPinned calls aide.local.v1.LocalService.SetSessionPinned.
 func (c *localServiceClient) SetSessionPinned(ctx context.Context, req *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionDraft calls aide.local.v1.LocalService.SetSessionDraft.
+func (c *localServiceClient) SetSessionDraft(ctx context.Context, req *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionDraft.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4220,6 +4242,9 @@ type LocalServiceHandler interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #296).
+	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -4949,6 +4974,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetSessionPinnedProcedure,
 		svc.SetSessionPinned,
 		connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionDraftProcedure,
+		svc.SetSessionDraft,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionDraft")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceAnswerQuestionHandler := connect.NewUnaryHandlerSimple(
@@ -5733,6 +5764,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceMarkSessionSeenHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionPinnedProcedure:
 			localServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionDraftProcedure:
+			localServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case LocalServiceAnswerQuestionProcedure:
 			localServiceAnswerQuestionHandler.ServeHTTP(w, r)
 		case LocalServiceGetDiffProcedure:
@@ -6290,6 +6323,10 @@ func (UnimplementedLocalServiceHandler) MarkSessionSeen(context.Context, *v12.Ma
 
 func (UnimplementedLocalServiceHandler) SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionPinned is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionDraft is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error) {

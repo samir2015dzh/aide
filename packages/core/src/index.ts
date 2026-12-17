@@ -16,6 +16,7 @@ export * from "./background";
 export * from "./unfinished";
 export * from "./steps";
 export * from "./deliverables";
+export * from "./drafts";
 export * from "./team";
 export * from "./i18n";
 export * from "./world";

@@ -382,6 +382,10 @@ func (l *Local) SetPinned(ctx context.Context, id string, pinned bool) (*session
 	return l.n.sessions.SetPinned(ctx, l.p, id, pinned)
 }
 
+func (l *Local) SetDraft(req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.SetDraft(l.p, req)
+}
+
 func (l *Local) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestionRequest) (*sessionv1.Session, error) {
 	return l.n.sessions.AnswerQuestion(ctx, l.p, req)
 }

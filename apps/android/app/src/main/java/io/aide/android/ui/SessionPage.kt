@@ -800,6 +800,8 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
+    // Followed across the owner's devices through the session's machine (工单 #296).
+    FollowSessionDraft(model, s, text) { text = it }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -1471,9 +1473,13 @@ private fun TurnFoot(turn: TurnText, say: (String) -> Unit) {
         val what = t("Files and links this turn handed over", "这一轮交付的文件和链接")
         FlowRow(Modifier.padding(top = 6.dp).semantics { contentDescription = what }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             handed.forEach { d ->
-                DeliverableTag(d) {
-                    if (d.kind == Deliverable.Kind.LINK) runCatching { uri.openUri(d.target) }.onFailure { say(t("Couldn't open the link.", "无法打开这个链接。")) }
-                    else copy("path", d.target, t("Path copied: ${d.target}", "已拷贝路径：${d.target}"))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DeliverableTag(d) {
+                        if (d.kind == Deliverable.Kind.LINK) runCatching { uri.openUri(d.target) }.onFailure { say(t("Couldn't open the link.", "无法打开这个链接。")) }
+                        else copy("path", d.target, t("Path copied: ${d.target}", "已拷贝路径：${d.target}"))
+                    }
+                    // A page can be seen rendered too (工单 #295).
+                    if (d.kind == Deliverable.Kind.FILE && deliverableFile(d.target) == "page") PagePreviewButton(d.target, d.label)
                 }
             }
         }

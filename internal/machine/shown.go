@@ -131,12 +131,21 @@ func readPicture(path string) (data []byte, mediaType string, ok bool) {
 // readPictureIn reads the picture at path only when its symlink-resolved path
 // lies strictly inside one of the session's resolved allowed roots.
 func readPictureIn(path string, roots ...string) (data []byte, mediaType string, ok bool) {
+	if real, in := inRoots(path, roots); in {
+		return readPicture(real)
+	}
+	return nil, "", false
+}
+
+// inRoots is path resolved, and whether that lies strictly inside one of
+// roots (resolved too).
+func inRoots(path string, roots []string) (string, bool) {
 	if path == "" || len(roots) == 0 {
-		return nil, "", false
+		return "", false
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, "", false
+		return "", false
 	}
 	for _, root := range roots {
 		if root == "" {
@@ -149,10 +158,78 @@ func readPictureIn(path string, roots ...string) (data []byte, mediaType string,
 		rel, err := filepath.Rel(realRoot, real)
 		if err == nil && rel != "" && rel != "." && rel != ".." &&
 			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
-			return readPicture(real)
+			return real, true
 		}
 	}
-	return nil, "", false
+	return "", false
+}
+
+// A reply's web page, previewed (工单 #295, after PocketAgents): one a
+// reply hands over as a Markdown link (packages/core deliverables.ts, kind
+// page), read as it is now, inside the session's roots, at most as large
+// as a picture.
+
+// linkRef is a Markdown link or image: [label](target "title").
+var linkRef = regexp.MustCompile(`(!?)\[(?:\\.|[^\]\\\n])*\]\(\s*(<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`)
+
+// isPage: a path that names a web page, by its name.
+func isPage(path string) bool {
+	ext := strings.ToLower(filepath.Ext(strings.TrimRight(path, `/\`)))
+	return ext == ".html" || ext == ".htm"
+}
+
+// linkedPages are the web pages a reply links to (not as an image), as it
+// wrote their paths (a file: URL as its path, without a #part).
+func linkedPages(text string) []string {
+	var out []string
+	for _, m := range linkRef.FindAllStringSubmatch(text, -1) {
+		if m[1] == "!" {
+			continue
+		}
+		p := strings.TrimSuffix(strings.TrimPrefix(m[2], "<"), ">")
+		if i := strings.Index(p, "#"); i >= 0 {
+			p = p[:i]
+		}
+		if strings.HasPrefix(strings.ToLower(p), "file:") {
+			u, err := url.Parse(p)
+			if err != nil || u.Path == "" {
+				continue
+			}
+			p = u.Path
+			if len(p) > 2 && p[0] == '/' && p[2] == ':' { // file:///C:/x
+				p = p[1:]
+			}
+		} else if i := strings.Index(p, ":"); i > 1 {
+			continue // http:, https: and the like (C:\ is a drive)
+		}
+		if isPage(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// readPageIn reads the web page at path when it lies inside roots: a
+// regular file of at most maxShownPicture.
+func readPageIn(path string, roots ...string) ([]byte, bool) {
+	real, in := inRoots(path, roots)
+	if !in || !isPage(real) {
+		return nil, false
+	}
+	f, err := os.Open(real)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxShownPicture {
+		return nil, false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxShownPicture+1))
+	if err != nil || len(data) > maxShownPicture {
+		return nil, false
+	}
+	return data, true
 }
 
 func (s *Sessions) shownRoots(id, workDir string) []string {
@@ -226,11 +303,13 @@ func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentReq
 	}
 	sha := strings.ToLower(req.Sha256)
 	if sha == "" && req.Path == "" || sha != "" && !isSHA256(sha) {
-		return nil, cerr(connect.CodeInvalidArgument, "a file is asked for by its sha256 or a picture by its path")
+		return nil, cerr(connect.CodeInvalidArgument, "a file is asked for by its sha256, or a picture or a web page by its path")
 	}
 	var found *sessionv1.AttachmentInfo // the file, as recorded
 	kept := false                       // in shownDir
 	shown := false                      // a reply showed req.Path
+	linked := false                     // a reply linked req.Path, a web page
+	page := sha == "" && isPage(req.Path)
 	for after := uint64(0); found == nil; {
 		evs, err := s.st.Events(req.SessionId, after, 500)
 		if err != nil {
@@ -257,6 +336,9 @@ func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentReq
 				if sha == "" && !shown && strings.Contains(k.AgentMessage.Text, "![") {
 					shown = slices.ContainsFunc(shownPictures(k.AgentMessage.Text), func(w string) bool { return samePath(w, req.Path) })
 				}
+				if page && !linked && strings.Contains(k.AgentMessage.Text, "](") {
+					linked = slices.ContainsFunc(linkedPages(k.AgentMessage.Text), func(w string) bool { return samePath(w, req.Path) })
+				}
 			}
 		}
 		after = evs[len(evs)-1].Seq
@@ -273,6 +355,13 @@ func (s *Sessions) ReadAttachment(p *Principal, req *sessionv1.ReadAttachmentReq
 		if data, mt, ok := readPictureIn(path, s.shownRoots(req.SessionId, workDir)...); ok {
 			sum := sha256.Sum256(data)
 			return &sessionv1.ReadAttachmentResponse{Name: filepath.Base(path), MediaType: mt, Size: uint64(len(data)), Sha256: hex.EncodeToString(sum[:]), Data: data}, nil
+		}
+	case linked && p.Kind == PrincipalOwner:
+		// A page a reply handed over, as it is now (工单 #295).
+		path := pictureFile(req.Path, workDir)
+		if data, ok := readPageIn(path, s.shownRoots(req.SessionId, workDir)...); ok {
+			sum := sha256.Sum256(data)
+			return &sessionv1.ReadAttachmentResponse{Name: filepath.Base(path), MediaType: "text/html", Size: uint64(len(data)), Sha256: hex.EncodeToString(sum[:]), Data: data}, nil
 		}
 	}
 	return nil, cerr(connect.CodeNotFound, "session %s keeps no such file", req.SessionId)

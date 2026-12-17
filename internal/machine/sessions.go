@@ -1080,13 +1080,16 @@ func (s *Sessions) Get(p *Principal, id string) (*sessionv1.Session, error) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 	}
-	return s.toProto(r), nil
+	return ownersOnly(p, s.toProto(r)), nil
 }
 
 // List returns the sessions p can read: all of them, or one page (with
 // where the next starts) when req has a limit; in req's view.
 func (s *Sessions) List(p *Principal, req *sessionv1.ListSessionsRequest) ([]*sessionv1.Session, *sessionv1.SessionCursor, error) {
 	list, next, err := s.list(p, req)
+	for _, sess := range list {
+		ownersOnly(p, sess)
+	}
 	if req.View == sessionv1.SessionView_SESSION_VIEW_BASIC {
 		list = BasicSessions(list)
 	}
@@ -4543,7 +4546,7 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
 		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
-		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID)}
+		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID), Draft: meta.Draft.proto()}
 }
 
 // quotaResumeAtOf is when session id is resumed after its quota resets,

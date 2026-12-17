@@ -30,7 +30,9 @@ import { ContinueBanner, ContinuedFrom } from "../ContinueOn";
 import { WritesTo } from "../MachineTag";
 import { ReadOnlyFoot, StopButton } from "../SessionHead";
 import { ClaudeLogin, claudeLoginWaiting } from "../Connections";
-import { Composer, attachmentsOf, useAttachments, useComposerDraft, type ComposerState } from "../bots/Composer";
+import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../bots/Composer";
+import { useSessionDraft } from "./followDraft";
+import { PagePreviewButton } from "./PagePreview";
 import { afterSend } from "./drafts";
 import { useLiveDraft, type LiveDraft, type ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
@@ -1224,6 +1226,8 @@ function Deliverables({ items }: { items: Deliverable[] }) {
             <span className={`am-dlv-t ${d.kind === "file" ? "mono" : ""}`}>{d.label}</span>
             <Icon name={d.kind === "link" ? "ext" : "chevR"} className="sm am-dlv-go" />
           </button>
+          {/* A page can be seen rendered too (工单 #295). */}
+          {d.kind === "file" && deliverableFile(d.target) === "page" && <PagePreviewButton path={d.target} name={d.label} />}
         </li>
       ))}
     </ul>
@@ -1713,7 +1717,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   const { t } = useTranslation("session");
   const st = useStore();
   // What is being written, and the files, kept per conversation while the owner looks elsewhere (工单 #291 #7).
-  const [text, setText] = useComposerDraft(`session:${s.sessionId}`);
+  // Followed across the owner's devices through the session's machine (工单 #296).
+  const [text, setText] = useSessionDraft(s);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // After a rollback, the first discarded turn's message, to edit and send again.
   usePrefill(s.sessionId, setText);
