@@ -81,3 +81,7 @@
 /* An entry's one state on the machine page (工单 #53), from the connections: beside the facts, not pushed right. */
 .ag-sub .ag-state{margin-left:0;font-size:11.5px}
 .ag-sub .ag-state i{margin-right:0}
+/* Every account of an agent with its name and usage (工单 #294). */
+.acct-usage{list-style:none;margin:0;padding:0 14px 10px 58px;display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--l1)}
+.acct-usage .muted,.acct-usage .mono{color:var(--l2)}
+.acct-usage .mono{font-size:11px;overflow-wrap:anywhere}

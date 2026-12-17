@@ -1,0 +1,209 @@
+{
+ "claude": {
+  "name": "claude",
+  "available": true,
+  "version": "2.1.330",
+  "loggedIn": true,
+  "models": [
+   {
+    "id": "fable",
+    "name": "Fable",
+    "efforts": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "id": "opus",
+    "name": "Opus",
+    "efforts": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "id": "sonnet",
+    "name": "Sonnet",
+    "efforts": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   },
+   {
+    "id": "haiku",
+    "name": "Haiku",
+    "efforts": [
+     "low",
+     "medium",
+     "high",
+     "xhigh",
+     "max"
+    ]
+   }
+  ],
+  "defaults": {
+   "agent": "claude",
+   "project": "demo"
+  },
+  "own": {
+   "agent": "claude",
+   "mode": "danger-full-access"
+  },
+  "modes": [
+   {
+    "id": "default",
+    "name": "Manual"
+   },
+   {
+    "id": "acceptEdits",
+    "name": "Accept edits"
+   },
+   {
+    "id": "plan",
+    "name": "Plan"
+   },
+   {
+    "id": "auto",
+    "name": "Auto"
+   },
+   {
+    "id": "dontAsk",
+    "name": "Don't Ask"
+   },
+   {
+    "id": "bypassPermissions",
+    "name": "Bypass Permissions"
+   },
+   {
+    "id": "read-only",
+    "name": "read-only"
+   },
+   {
+    "id": "workspace-write",
+    "name": "workspace-write"
+   },
+   {
+    "id": "danger-full-access",
+    "name": "danger-full-access"
+   }
+  ],
+  "usage": {
+   "windows": [
+    {
+     "key": "five_hour",
+     "utilization": 31,
+     "resetsAt": "2026-12-17T17:29:30Z",
+     "burnRatePerHour": 10.32,
+     "estimatedExhaustionAt": "2026-12-17T22:10:45.704010938Z",
+     "paceStatus": "ok"
+    },
+    {
+     "key": "seven_day",
+     "utilization": 64,
+     "resetsAt": "2026-12-20T15:29:30Z",
+     "burnRatePerHour": 0.67,
+     "estimatedExhaustionAt": "2026-12-19T21:29:47.919130298Z",
+     "exhaustsBeforeReset": true,
+     "paceStatus": "tight"
+    }
+   ],
+   "fetchedAt": "2026-12-17T15:28:30.898Z",
+   "source": "claude_code_cache",
+   "lastAttemptAt": "2026-12-17T15:29:31.106733541Z"
+  },
+  "checkedAt": "2026-12-17T15:29:30.921027916Z",
+  "desktop": {},
+  "capabilities": {
+   "selectModel": true,
+   "switchModelInSession": true,
+   "selectEffort": true,
+   "selectMode": true,
+   "loginInAide": true,
+   "usage": true,
+   "rollback": true,
+   "steer": true,
+   "resume": true,
+   "images": true,
+   "relogin": true,
+   "restart": true
+  },
+  "source": "builtin",
+  "update": {
+   "state": "AGENT_UPDATE_STATE_AVAILABLE",
+   "latest": "2.1.351",
+   "checkedAt": "2026-12-17T15:29:30.406525320Z"
+  },
+  "accounts": [
+   {
+    "signIn": "AGENT_ACCOUNT_SIGN_IN_SIGNED_OUT",
+    "checkedAt": "2026-12-17T15:29:31.108394248Z"
+   },
+   {
+    "id": "4bf7867d21f32fb1",
+    "label": "工作号",
+    "dir": "/work/demo/aide/accounts/claude/4bf7867d21f32fb1",
+    "signIn": "AGENT_ACCOUNT_SIGN_IN_SIGNED_IN",
+    "checkedAt": "2026-12-17T15:29:30.921027916Z",
+    "signedInAs": "work@example.com",
+    "usage": {
+     "windows": [
+      {
+       "key": "five_hour",
+       "utilization": 31,
+       "resetsAt": "2026-12-17T17:29:30Z"
+      },
+      {
+       "key": "seven_day",
+       "utilization": 64,
+       "resetsAt": "2026-12-20T15:29:30Z"
+      }
+     ],
+     "fetchedAt": "2026-12-17T15:28:30.898Z",
+     "source": "claude_code_cache",
+     "lastAttemptAt": "2026-12-17T15:29:31.106733541Z"
+    }
+   },
+   {
+    "id": "99b125881381df92",
+    "label": "副号",
+    "dir": "/work/demo/aide/accounts/claude/99b125881381df92",
+    "signIn": "AGENT_ACCOUNT_SIGN_IN_SIGNED_IN",
+    "checkedAt": "2026-12-17T15:29:41.113850787Z",
+    "signedInAs": "side@example.com",
+    "usage": {
+     "windows": [
+      {
+       "key": "five_hour",
+       "utilization": 77,
+       "resetsAt": "2026-12-17T17:29:30Z"
+      },
+      {
+       "key": "seven_day",
+       "utilization": 12,
+       "resetsAt": "2026-12-20T15:29:30Z"
+      }
+     ],
+     "fetchedAt": "2026-12-17T15:28:30.902Z",
+     "source": "claude_code_cache",
+     "lastAttemptAt": "2026-12-17T15:29:41.113823505Z"
+    }
+   }
+  ],
+  "activeAccount": "4bf7867d21f32fb1",
+  "accountVariable": "CLAUDE_CONFIG_DIR",
+  "quotaWarmup": {},
+  "signedInAs": "work@example.com",
+  "quotaRecovery": {
+   "agent": "claude"
+  }
+ }
+}

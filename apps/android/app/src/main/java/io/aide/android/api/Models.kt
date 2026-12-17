@@ -130,6 +130,28 @@ data class AgentStatus(
     val signedInAs: String = "",
     /** Its quota recovery policy (工单 #265); the session page reads whether auto-resume is on (工单 #293). */
     val quotaRecovery: QuotaRecoveryPolicy? = null,
+    /** Its accounts on that machine (工单 #191): the system default (id "") first; empty for an agent that takes none. */
+    val accounts: List<AgentAccount> = emptyList(),
+    /** The one new sessions and its checks go with: "" the system default. */
+    val activeAccount: String = "",
+)
+
+/**
+ * One account of a coding agent on its machine (工单 #191), with its own name and plan usage, read only (工单 #294):
+ * signedInAs as the agent names it ("" none named), usage its own reading (the active one's is the agent's), noUsage
+ * the agent gives none for it.
+ */
+@Serializable
+data class AgentAccount(
+    val id: String = "",
+    val label: String = "",
+    val dir: String = "",
+    /** An AgentAccountSignIn name ("AGENT_ACCOUNT_SIGN_IN_SIGNED_IN", …); "" not checked yet. */
+    val signIn: String = "",
+    val checkedAt: String = "",
+    val signedInAs: String = "",
+    val usage: ClaudeUsage? = null,
+    val noUsage: Boolean = false,
 )
 
 /** machine.v1.QuotaRecoveryPolicy, what the session page reads of it (工单 #293). */

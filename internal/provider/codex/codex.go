@@ -206,6 +206,48 @@ func catalog(ctx context.Context, env []string, bin string, withUsage bool) (mod
 	return models, own, usage, err
 }
 
+// ReadAccount asks a `codex app-server` started with CODEX_HOME at home
+// ("" its normal folder) its account/read (工单 #294: Codex 0.178's schema,
+// a ChatGPT sign-in's email, none for an API key, null signed out) and,
+// usage and signed in, its account/rateLimits/read, as a check asks the
+// active account's.
+func (p *Provider) ReadAccount(ctx context.Context, home, _ string, usage bool) provider.AccountReading {
+	var r provider.AccountReading
+	bin := p.binary()
+	if !provider.Exists(bin) {
+		return r
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	env := provider.ProbeEnv(p.PathEnv)
+	if home != "" {
+		env = append(env, HomeVar+"="+home)
+	}
+	err := appServer(ctx, env, bin, func(call func(string, any, any) error) error {
+		var res struct {
+			Account *struct {
+				Type  string `json:"type"`
+				Email string `json:"email"`
+			} `json:"account"`
+		}
+		if err := call("account/read", map[string]any{"refreshToken": false}, &res); err != nil {
+			return err
+		}
+		r.Told, r.In = true, res.Account != nil
+		if res.Account != nil {
+			r.As = res.Account.Email
+		}
+		if usage && r.In {
+			r.Usage = usageFrom(call)
+		}
+		return nil
+	})
+	if usage && !r.Told && err != nil {
+		r.Usage = &provider.PlanUsage{At: time.Now(), Unavailable: provider.UsageFailed, Detail: "codex account/read: " + err.Error()}
+	}
+	return r
+}
+
 // usageFrom asks account/rateLimits/read (工单 #143, after upstream
 // 1c862bde; Codex 0.171, testdata/codex-0.171-rate-limits-read.json): the
 // account's windows as account/rateLimits/updated tells them in a turn,

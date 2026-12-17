@@ -1282,6 +1282,9 @@ export class AgentAccount {
   signIn: number = 0;
   checkedAt: Timestamp | null = null;
   loginCommand: string = "";
+  signedInAs: string = "";
+  usage: ClaudeUsage | null = null;
+  noUsage: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1292,6 +1295,10 @@ export class AgentAccount {
     const f5 = this.checkedAt;
     if (f5 !== null) w.message(5, f5.encode());
     if (!(this.loginCommand === "")) w.bytes(6, utf8(this.loginCommand), true);
+    if (!(this.signedInAs === "")) w.bytes(7, utf8(this.signedInAs), true);
+    const f8 = this.usage;
+    if (f8 !== null) w.message(8, f8.encode());
+    if (!(!this.noUsage)) w.tagged(9, WIRE_VARINT).varint(this.noUsage ? 1 : 0);
     return w.finish();
   }
 
@@ -1328,6 +1335,21 @@ export class AgentAccount {
         case 6:
           if (r.wire === WIRE_BYTES) {
             m.loginCommand = r.string();
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_BYTES) {
+            m.signedInAs = r.string();
+          } else r.skip();
+          break;
+        case 8:
+          if (r.wire === WIRE_BYTES) {
+            m.usage = ClaudeUsage.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_VARINT) {
+            m.noUsage = r.varint() !== 0;
           } else r.skip();
           break;
         default:

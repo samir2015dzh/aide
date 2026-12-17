@@ -57,10 +57,12 @@ type agentAccount struct {
 	Seen  *accountSeen `json:"seen,omitempty"`
 }
 
-// accountSeen is what an account's sign-in was when last checked.
+// accountSeen is what an account's sign-in was when last checked, and
+// the account as the agent named it then (工单 #294; "" none named).
 type accountSeen struct {
 	SignIn machinev1.AgentAccountSignIn `json:"sign_in"`
 	At     time.Time                    `json:"at"`
+	As     string                       `json:"as,omitempty"`
 }
 
 // agentAccounts are one agent's accounts, the active one, and what the
@@ -501,7 +503,7 @@ func (a *agentAccounts) setSeen(id string, s *accountSeen) {
 }
 
 func accountSeenOf(i provider.Info) *accountSeen {
-	s := &accountSeen{At: i.CheckedAt}
+	s := &accountSeen{At: i.CheckedAt, As: i.SignedInAs}
 	if s.At.IsZero() {
 		s.At = time.Now()
 	}
@@ -558,12 +560,15 @@ func (n *Machine) accountProtoLocked(agent string, x agentAccount) *machinev1.Ag
 			}
 		}
 	}
+	as := ""
 	if seen != nil {
 		out.SignIn = seen.SignIn
 		if !seen.At.IsZero() {
 			out.CheckedAt = timestamppb.New(seen.At)
 		}
+		as = seen.As
 	}
+	n.accountUsageLocked(agent, x, as, out) // its name and usage (工单 #294)
 	return out
 }
 

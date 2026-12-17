@@ -540,13 +540,30 @@ message AgentAccount {
   // default.
   string dir = 3;
   // What its sign-in was when it was last checked: by the agent's check
-  // while it was the active one, or by a sign-in from Aide.
+  // while it was the active one, by a sign-in from Aide, or by reading its
+  // plan usage (工单 #294).
   AgentAccountSignIn sign_in = 4;
   google.protobuf.Timestamp checked_at = 5;
   // The command the owner runs in a terminal on that machine to sign it in,
   // for an agent Aide does not sign in itself (Codex: CODEX_HOME=<dir>
   // codex login).
   string login_command = 6;
+  // The account as the agent itself names it, asked with this account's
+  // folder (工单 #294): Claude Code's `claude auth status` email, Codex's
+  // account/read email; the active one's is the agent's signed_in_as. ""
+  // when the agent names none (Antigravity's server never does; an API
+  // key) or it was not asked yet. Never read from a credential.
+  string signed_in_as = 7;
+  // This account's own plan usage (工单 #294), read with its folder through
+  // the machine's usual sources (docs/claude-usage.md), each account at
+  // most once in 15 minutes and one at a time; the active one's is the
+  // agent's usage. A read that fails keeps the last reading, stale, with
+  // when it was read. Unset: not read yet, or this machine reads no plan
+  // usage. Never another account's reading.
+  ClaudeUsage usage = 8;
+  // The agent gives no plan usage for this account: it answered with no
+  // window (an API key, a plan without limits, a server too old to say).
+  bool no_usage = 9;
 }
 
 enum AgentAccountSignIn {

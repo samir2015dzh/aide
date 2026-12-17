@@ -1128,7 +1128,11 @@
     "removeButton": "删除账号和它的文件夹",
     "removed": "已删除账号「{{label}}」",
     "commandNote": "Aide 不替 Codex 登录：在{{where}}上的终端里运行这条命令，按提示登录，然后回来选它：",
-    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。"
+    "never_win": "Aide 从不读取、复制或改写任何登录凭据：每个账号都由 {{agent}} 自己登录。",
+    "unnamed": "不报出账号",
+    "unsaid": "未报出账号",
+    "noUsage": "该 Agent 不提供用量",
+    "usageList": "各账号用量"
   },
   "relogin": {
     "title": "登录账号",
