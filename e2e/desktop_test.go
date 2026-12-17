@@ -263,6 +263,8 @@ esac
 				f = rollbackWorld(t)
 			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
 				f = backgroundWorld(t)
+			} else if name == "quota293" { // the scripted fake agent hitting its quota, and a rate limit it retries (工单 #293)
+				f = quota293World(t)
 			} else if name == "receipts277" { // an agent's session whose turn ended with its work not done (工单 #277)
 				f = receipts277World(t)
 			} else if name == "diffnotes" { // the owner's session whose turn changed files, and an in-place one (工单 #188)
@@ -441,6 +443,13 @@ func rollbackWorld(t *testing.T) desktopFixture {
 // turns (background <d> <w>): the spec starts its sessions as the app does.
 func backgroundWorld(t *testing.T) desktopFixture {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
+	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
+}
+
+// quota293World is backgroundWorld retrying a turn stopped by a rate limit
+// ten minutes later, long enough for the spec to read when (工单 #293 #4).
+func quota293World(t *testing.T) desktopFixture {
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "10m")
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
 }
 

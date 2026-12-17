@@ -101,6 +101,7 @@
     },
     "retry": "重试",
     "retryPrompt": "继续刚才被打断的任务。",
+    "resumeSettings": "去设置开启",
     "retried": "已让它接着做",
     "tryAnotherModel": "换个模型再试",
     "branchedNative": "分叉自「{{title}}」（第 {{turn}} 轮）· 原生轨迹继承",

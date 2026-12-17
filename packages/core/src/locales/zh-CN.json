@@ -368,5 +368,16 @@
       "failure": "失败",
       "interrupted": "被打断"
     }
+  },
+  "resets": {
+    "quota": "额度约 {{time}} 恢复",
+    "quotaPast": "额度应已在 {{time}} 恢复",
+    "quotaEstimate": "额度预计 {{time}} 前后恢复（估算）",
+    "quotaEstimatePast": "额度预计已在 {{time}} 前后恢复（估算）",
+    "estimateHint": "{{agent}} 没说额度何时恢复，这是估算，以实际为准。",
+    "rateLimit": "约 {{time}} 可再试",
+    "retry": "{{time}} 自动重试",
+    "resumeScheduled": "已安排自动续跑（{{time}}）",
+    "resumeOff": "未开启自动续跑"
   }
 }

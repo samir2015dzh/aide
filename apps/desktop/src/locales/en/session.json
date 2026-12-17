@@ -104,6 +104,7 @@
     },
     "retry": "Retry",
     "retryPrompt": "Continue the interrupted task.",
+    "resumeSettings": "Turn it on in Settings",
     "retried": "Asked it to go on",
     "tryAnotherModel": "Try Another Model",
     "branchedNative": "Branched from “{{title}}” (turn {{turn}}) · Native trajectory fork",

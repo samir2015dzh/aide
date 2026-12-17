@@ -55,6 +55,7 @@ import { ToBottomButton, glideToEnd, useUnread } from "./FollowEnd";
 import { AT_END, AWAY, sentAnew } from "./followEndLogic";
 import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
+import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
@@ -1529,6 +1530,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
     <FailCard
       headline={failureHeadline(kind, agent, failure?.provider)}
       hints={[advice, s.createdBy === "owner" ? t("chat.resumeYou") : t("chat.resume", { grant: agentName(grant) })]}
+      times={<ResetTimes s={s} failure={failure} />}
       message={message}
       actions={
         <>
@@ -1553,7 +1555,7 @@ function Failed({ s, failure, grant }: { s: Session; failure: Failure | undefine
 }
 
 /** Where a conversation stopped on a failure: a quiet card with what happened, what to do (`hints`), then Details (`message`, folded) and `actions`. */
-export function FailCard({ headline, hints, message, actions }: { headline: string; hints: string[]; message: string; actions?: ReactNode }) {
+export function FailCard({ headline, hints, times, message, actions }: { headline: string; hints: string[]; times?: ReactNode; message: string; actions?: ReactNode }) {
   const { t } = useTranslation("session");
   const [open, setOpen] = useState(false);
   return (
@@ -1562,6 +1564,7 @@ export function FailCard({ headline, hints, message, actions }: { headline: stri
       <div className="qf-main">
         <b className="qf-title">{headline}</b>
         {hints.filter((h) => h !== "").map((h) => <div key={h} className="qf-hint">{h}</div>)}
+        {times}
         <div className="qf-act">
           {message !== "" && (
             <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -1590,6 +1593,7 @@ export function FailLine({ id, sessionId = "", turn, failure, title, message }: 
       <div className="qf-line">
         <Icon name="info" className="sm" />
         <span>{turn ? t("chat.turnFailed", { turn, title: what }) : what}</span>
+        <RetryAt failure={failure} />
         {message !== "" && (
           <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t("chat.details")} <Icon name="chevR" className={`sm chev ${open ? "open" : ""}`} />
