@@ -11,6 +11,8 @@ test("what was worded for people is said; the app's own slips and the transport'
   assert.deepEqual(errorKind(new ConnectError("Failed to fetch", Code.Unknown)), { kind: "unreachable" });
   assert.deepEqual(errorKind(new ConnectError("connect ECONNREFUSED", Code.Unavailable)), { kind: "unreachable" });
   assert.deepEqual(errorKind(new ConnectError("This operation was aborted", Code.Canceled)), { kind: "unexpected" });
+  // The page gave up waiting for an answer (工单 #297 #37): said as out of reach, not in the transport's words.
+  assert.deepEqual(errorKind(new ConnectError("the operation timed out", Code.DeadlineExceeded)), { kind: "unreachable" });
   assert.deepEqual(errorKind(new TypeError("Cannot read properties of undefined (reading 'agents')")), { kind: "unexpected" });
   assert.deepEqual(errorKind(new Error("rememberCoroutineScope left the composition")), { kind: "unexpected" });
   assert.deepEqual(errorKind(undefined), { kind: "unexpected" });

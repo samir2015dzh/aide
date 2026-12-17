@@ -259,7 +259,12 @@ export function retryOutbox(state: OutboxState, id: string, now = new Date().toI
   };
 }
 
+/**
+ * Takes a message out of the queue. Not one being sent (工单 #297 #38): its request is already out and goes on, so
+ * taking it out would only say "cancelled" of a message that arrives; the state is then returned as it was.
+ */
 export function removeOutbox(state: OutboxState, id: string): OutboxState {
+  if (state.items.some((it) => it.id === id && it.status === "sending")) return state;
   return {
     ...state,
     items: state.items.filter((it) => it.id !== id),

@@ -221,10 +221,14 @@ class DesktopOutboxManager {
     void this.flushSession(target.sessionId);
   }
 
-  remove(id: string) {
+  /** false: it is being sent by now and goes on, so it was not taken out (工单 #297 #38). */
+  remove(id: string): boolean {
     const target = this.state.items.find((x) => x.id === id);
-    this.setState(removeOutbox(this.state, id), "cancelled");
+    const next = removeOutbox(this.state, id);
+    if (target && next === this.state) return false;
+    this.setState(next, "cancelled");
     if (target) void this.flushSession(target.sessionId);
+    return true;
   }
 
   reconcile(sessionId: string, events: SessionEvent[]) {

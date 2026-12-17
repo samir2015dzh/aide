@@ -28,6 +28,8 @@ export function errorKind(e: unknown): ErrorKind {
   if (e instanceof ConnectError) {
     // The transport failing (its words are the browser's, not aided's).
     if ((e.code === Code.Unknown || e.code === Code.Unavailable) && networkRE.test(e.rawMessage)) return { kind: "unreachable" };
+    // This page gave up waiting (工单 #297 #37: a call's limit): no answer came back, as when out of reach.
+    if (e.code === Code.DeadlineExceeded && e.rawMessage === "the operation timed out") return { kind: "unreachable" };
     if (e.code === Code.Canceled) return { kind: "unexpected" };
     if (looksInternal(e.rawMessage)) return { kind: "unexpected" };
     return { kind: "said", text: e.rawMessage };
