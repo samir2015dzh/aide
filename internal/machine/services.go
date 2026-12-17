@@ -64,6 +64,10 @@ func (s *sessionService) SetSessionMode(ctx context.Context, req *sessionv1.SetS
 	return s.n.sessions.SetMode(ctx, principalFrom(ctx), req.SessionId, req.Mode)
 }
 
+func (s *sessionService) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetModel(ctx, principalFrom(ctx), req.SessionId, req.Model, req.Effort)
+}
+
 func (s *sessionService) ReadAttachment(ctx context.Context, req *sessionv1.ReadAttachmentRequest) (*sessionv1.ReadAttachmentResponse, error) {
 	return s.n.sessions.ReadAttachment(principalFrom(ctx), req)
 }

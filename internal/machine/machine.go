@@ -373,6 +373,7 @@ func Open(cfg Config) (*Machine, error) {
 		n.loadUsageSources()
 	}
 	n.sessions.offered = n.offered
+	n.sessions.offeredEfforts = n.offeredEfforts
 	n.sessions.signedIn = n.sessionSignedIn
 	n.sessions.account = n.activeAccount
 	n.sessions.accountEnv = n.accountEnv

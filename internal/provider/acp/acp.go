@@ -2824,6 +2824,35 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	if s.fixedMode {
 		return provider.ErrModeFixed
 	}
+	return s.setLive(ctx, "mode", mode, "session/set_mode", "modeId")
+}
+
+// SetModel changes the running session's model (工单 #296), through its
+// model option or session/set_model as configure does at its start: its
+// next turn runs on it, in the same conversation; the reasoning efforts
+// the session then offers are the model's.
+func (s *session) SetModel(ctx context.Context, model string) ([]string, error) {
+	if err := s.setLive(ctx, "model", model, "session/set_model", "modelId"); err != nil {
+		return nil, err
+	}
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	o := &provider.Offers{Models: []provider.Model{{ID: model}}}
+	s.cfg.addEffortsFor(o, model)
+	return o.Models[0].Efforts, nil
+}
+
+// SetEffort changes the running session's reasoning effort (工单 #296),
+// through its thought_level option.
+func (s *session) SetEffort(ctx context.Context, effort string) error {
+	return s.setLive(ctx, "thought_level", effort, "", "")
+}
+
+// setLive sets one of a running session's settings: on a copy of its
+// configuration, changed apart, not under cfgMu: the reader takes it for a
+// tool call or a permission request the agent sends before its answer, and
+// only the reader delivers that answer (工单 #239 P-02).
+func (s *session) setLive(ctx context.Context, category, value, method, param string) error {
 	s.setMu.Lock()
 	defer s.setMu.Unlock()
 	s.cfgMu.Lock()
@@ -2833,10 +2862,7 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	}
 	c := s.cfg.clone()
 	s.cfgMu.Unlock()
-	// Changed apart, not under cfgMu: the reader takes it for a tool call
-	// or a permission request the agent sends before its answer, and only
-	// the reader delivers that answer (工单 #239 P-02).
-	if err := s.set(ctx, c, "mode", mode, "session/set_mode", "modeId"); err != nil {
+	if err := s.set(ctx, c, category, value, method, param); err != nil {
 		return err
 	}
 	s.cfgMu.Lock()

@@ -171,6 +171,16 @@ service SessionService {
   rpc SetSessionMode(SetSessionModeRequest) returns (Session) {
     option (aide.options.v1.access) = ACCESS_WRITE;
   }
+  // SetSessionModel changes a session's model and reasoning effort while
+  // it lives, in the same conversation (工单 #296): an ACP agent's running
+  // session takes them now (session/set_model, session/set_config_option),
+  // its next turn running with them; one not running starts (or resumes)
+  // with them. An agent that takes them only as its process starts (Claude
+  // Code and Codex, whose next message with others starts a follow-on
+  // session instead) refuses it (reason model_fixed).
+  rpc SetSessionModel(SetSessionModelRequest) returns (Session) {
+    option (aide.options.v1.access) = ACCESS_WRITE;
+  }
   // RescueSession recovers an interrupted, crashed or backend-lost session
   // into a new session carrying reconstructed context, completed outputs and
   // workspace changes while leaving the original session untouched (工单 #211).
@@ -1155,6 +1165,16 @@ message SetSessionModeRequest {
   string session_id = 1;
   // One of the agent's modes (AgentStatus.modes).
   string mode = 2;
+}
+
+message SetSessionModelRequest {
+  string session_id = 1;
+  // One of the agent's models (AgentStatus.models); "" keeps the one it
+  // runs on.
+  string model = 2;
+  // One of the model's reasoning efforts; "" keeps the one it runs with,
+  // or, with another model, leaves it to the agent's own for that model.
+  string effort = 3;
 }
 
 message ReadAttachmentRequest {

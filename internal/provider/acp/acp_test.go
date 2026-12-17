@@ -1067,3 +1067,52 @@ func TestCodexACPApprovalCommand(t *testing.T) {
 		t.Fatalf("action: %+v", a)
 	}
 }
+
+// A running session changes its model and reasoning effort in place (工单
+// #296): through session/set_model from an agent that offers its models
+// that way, through the model and thought_level options from one with
+// config options; the next turn runs on them in the same conversation. A
+// model or effort it does not offer is refused and changes nothing.
+func TestSetModelWhileItRuns(t *testing.T) {
+	for _, c := range []struct {
+		name, effort, runs string
+		env                []string
+	}{
+		{"set_model", "", "config: large", []string{"FAKE_ACP_MODELS=small,large"}},
+		{"options", "high", "config: large high", []string{"FAKE_ACP_CONFIG=1", "FAKE_ACP_MODELS=small,large", "FAKE_ACP_EFFORTS=small=low;large=low|high"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t, c.env...)
+			s, err := f.start("config", "", "small")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, done := collect(t, s); !strings.HasPrefix(done.Text, "config: small") {
+				t.Fatalf("first turn: %+v", done)
+			}
+			m := s.(provider.ModelSetter)
+			ctx := context.Background()
+			if _, err := m.SetModel(ctx, "huge"); err == nil {
+				t.Fatal("a model it does not offer was taken")
+			}
+			efforts, err := m.SetModel(ctx, "large")
+			if err != nil || strings.Join(efforts, ",") != map[string]string{"options": "low,high"}[c.name] {
+				t.Fatalf("set model: %v %v", efforts, err)
+			}
+			if c.effort != "" {
+				if err := m.SetEffort(ctx, "extreme"); err == nil {
+					t.Fatal("an effort it does not offer was taken")
+				}
+				if err := m.SetEffort(ctx, c.effort); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := m.SetEffort(ctx, "high"); err == nil {
+				t.Fatal("an effort from an agent without any was taken")
+			}
+			s.Send(ctx, provider.Input{Text: "config\nhistory"})
+			if _, done := collect(t, s); !strings.Contains(done.Text, c.runs) || !strings.Contains(done.Text, "history: 2 turns") {
+				t.Fatalf("next turn: %+v", done)
+			}
+		})
+	}
+}

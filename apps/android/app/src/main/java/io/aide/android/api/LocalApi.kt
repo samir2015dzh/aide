@@ -191,6 +191,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun setSessionMode(sessionId: String, mode: String): Session? =
         call<SetSessionModeRequest, SessionResponse>("SetSessionMode", SetSessionModeRequest(sessionId, mode)).session
 
+    /** Its model and reasoning effort changed in place, in the same conversation (工单 #296): an ACP agent's that switches models within a session; others say model_fixed. */
+    suspend fun setSessionModel(sessionId: String, model: String, effort: String): Session? =
+        call<SetSessionModelRequest, SessionResponse>("SetSessionModel", SetSessionModelRequest(sessionId, model, effort)).session
+
     /** The machines a session can go on on (工单 #250), each checked through the relay. */
     suspend fun listContinueTargets(sessionId: String): ListContinueTargetsResponse =
         call("ListContinueTargets", ListContinueTargetsRequest(sessionId), timeoutSeconds = 60)

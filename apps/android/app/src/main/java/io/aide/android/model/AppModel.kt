@@ -1192,6 +1192,14 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /** A session's model and effort changed in place (工单 #296): null, or why not. */
+    suspend fun setModel(s: Session, model: String, effort: String): String? = try {
+        api!!.setSessionModel(s.sessionId, model, effort)?.let { replace(it) }
+        null
+    } catch (e: Exception) {
+        humanError(e)
+    }
+
     /** Continue On moves this device asked for (工单 #250), by session: the stage last heard, or how it failed. */
     private val _moves = MutableStateFlow<Map<String, SessionMove>>(emptyMap())
     val moves = _moves.asStateFlow()

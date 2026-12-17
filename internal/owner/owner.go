@@ -3325,6 +3325,19 @@ func (o *Owner) SetSessionMode(ctx context.Context, req *sessionv1.SetSessionMod
 	return o.written(req.SessionId)(n.Session.SetSessionMode(ctx, req))
 }
 
+// SetSessionModel changes a session's model and reasoning effort on its
+// machine (工单 #296).
+func (o *Owner) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetSessionModel(ctx, req.SessionId, req.Model, req.Effort)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionModel(ctx, req))
+}
+
 // ReadAttachment gives back a file a session keeps, from its machine
 // (工单 #156). A machine too old for it says Unimplemented: the apps then
 // show the file by its name, as before.

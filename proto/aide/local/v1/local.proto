@@ -196,6 +196,8 @@ service LocalService {
   rpc ReadAttachment(aide.session.v1.ReadAttachmentRequest) returns (aide.session.v1.ReadAttachmentResponse);
   // A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
   rpc SetSessionMode(aide.session.v1.SetSessionModeRequest) returns (SessionResponse);
+  // A session's model and reasoning effort, while it lives (aide.session.v1.SessionService.SetSessionModel, 工单 #296).
+  rpc SetSessionModel(aide.session.v1.SetSessionModelRequest) returns (SessionResponse);
   // Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
   rpc SetSessionAutoAllow(aide.session.v1.SetSessionAutoAllowRequest) returns (SessionResponse);
   rpc RescueSession(RescueSessionRequest) returns (SessionResponse);

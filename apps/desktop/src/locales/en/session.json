@@ -239,6 +239,8 @@
     "modeHint": "Change it while the session runs: its next tool call is decided by the new one",
     "modeFixed": "DSH chooses a session's permission preset as it starts and keeps it: start a new session in another",
     "modeChanged": "Permissions now {{mode}}: its next tool call is decided by it",
+    "modelChanged": "Model now {{model}}: the next turn runs on it, in this session",
+    "effortChanged": "Reasoning effort now {{effort}}: the next turn runs with it, in this session",
     "autoAllow": "Read auto-allow <b>{{value}}</b>",
     "autoAllowMenu": "Read Auto-Allow",
     "autoAllowOff": "Off (default)",

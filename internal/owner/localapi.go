@@ -1257,6 +1257,23 @@ func (l *localService) SetSessionMode(ctx context.Context, req *sessionv1.SetSes
 	return &localv1.SessionResponse{Session: sess}, nil
 }
 
+func (l *localService) SetSessionModel(ctx context.Context, req *sessionv1.SetSessionModelRequest) (*localv1.SessionResponse, error) {
+	set := l.o().SetSessionModel
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		set = func(ctx context.Context, r *sessionv1.SetSessionModelRequest) (*sessionv1.Session, error) {
+			return m.SetSessionModel(ctx, r.SessionId, r.Model, r.Effort)
+		}
+	}
+	sess, err := set(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.SessionResponse{Session: sess}, nil
+}
+
 func (l *localService) SetSessionAutoAllow(ctx context.Context, req *sessionv1.SetSessionAutoAllowRequest) (*localv1.SessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
