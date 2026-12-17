@@ -106,6 +106,62 @@ func mustAbs(t *testing.T, p string) string {
 	return a
 }
 
+// A turn whose rate_limit_event rejected the request fails as a used-up
+// quota until the window resets, its 429 too (工单 #292: claude-agent-acp's
+// -32003 Quota exceeded, which says when); one without such an event keeps
+// its kind and has no reset time.
+func TestRejectedRateLimitIsQuotaUntilReset(t *testing.T) {
+	scripted(t)
+	reset := time.Now().Add(3 * time.Hour).Unix()
+	for _, c := range []struct {
+		name, lines string
+		kind        sessionv1.FailureKind
+		after       bool
+	}{
+		{"quota", fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour"}}`, reset) + "\n" +
+			`{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit · resets 5pm"}`, sessionv1.FailureKind_FAILURE_KIND_QUOTA, true},
+		{"429", fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"seven_day"}}`, reset) + "\n" +
+			`{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"API Error: 429 rate_limit_error"}`, sessionv1.FailureKind_FAILURE_KIND_QUOTA, true},
+		{"burst", `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1,"rateLimitType":"five_hour"}}` + "\n" +
+			`{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"API Error: 429 rate_limit_error"}`, sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "claude")
+			out := filepath.Join(dir, "out.jsonl")
+			if err := os.WriteFile(out, []byte(c.lines+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(bin, []byte("#!/bin/sh\nread init\nread prompt\ncat "+out+"\nsleep 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			s, err := (&Provider{Binary: bin}).Start(context.Background(), provider.StartSpec{WorkDir: dir, Prompt: "hi", Env: os.Environ()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			timeout := time.After(10 * time.Second)
+			for {
+				select {
+				case e := <-s.Events():
+					if e.Kind != provider.EventTurnCompleted {
+						continue
+					}
+					if e.Failure == nil || e.Failure.Kind != c.kind {
+						t.Fatalf("turn: %+v failure %+v", e, e.Failure)
+					}
+					if got := e.Failure.RetryAfter; c.after != (got > 0) || got > 3*time.Hour+time.Second || (c.after && got < 3*time.Hour-time.Minute) {
+						t.Fatalf("retry after %v", got)
+					}
+					return
+				case <-timeout:
+					t.Fatal("timed out")
+				}
+			}
+		})
+	}
+}
+
 // Claude Code's init line names the session and the model it runs on
 // (2.1.312: the full ID, e.g. "claude-haiku-5-5", whatever alias it was
 // given); it does not name the reasoning effort.

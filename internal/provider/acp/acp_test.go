@@ -438,6 +438,55 @@ func TestPromptAuthRequired(t *testing.T) {
 	}
 }
 
+// ACP's -32003 (Quota exceeded) is QUOTA whatever its text, and the reset
+// time its data names is the failure's retry_after (工单 #292, for #293):
+// as claude-agent-acp and codex-acp send it.
+func TestPromptQuotaExceeded(t *testing.T) {
+	f := newFixture(t)
+	s, err := f.start("quota 2h the 5-hour limit is used up", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, done := collect(t, s)
+	if done.Failure == nil || done.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || !done.IsError {
+		t.Fatalf("turn: %+v", done)
+	}
+	if got := done.Failure.RetryAfter; got < 2*time.Hour-time.Minute || got > 2*time.Hour+time.Second {
+		t.Fatalf("retry after %v, want about 2h", got)
+	}
+	if p := done.Failure.Proto(); p.RetryAfterSeconds < 7140 || p.RetryAfterSeconds > 7201 || p.Retryable {
+		t.Fatalf("proto: %+v", p)
+	}
+	// One that names no reset time is QUOTA still, with none.
+	s.Send(context.Background(), provider.Input{Text: "quota - Quota exceeded"})
+	if _, done := collect(t, s); done.Failure == nil || done.Failure.Kind != sessionv1.FailureKind_FAILURE_KIND_QUOTA || done.Failure.RetryAfter != 0 {
+		t.Fatalf("without a reset time: %+v", done)
+	}
+}
+
+func TestQuotaResetIn(t *testing.T) {
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	defer func(f func() time.Time) { timeNow = f }(timeNow)
+	timeNow = func() time.Time { return now }
+	for _, c := range []struct {
+		data string
+		want time.Duration
+	}{
+		{`{"poolId":"plan","meterId":"five_hour","resetsAt":"2026-12-17T12:30:00Z"}`, 150 * time.Minute},
+		{`{"resetsAt":"2026-12-17T19:00:00+08:00"}`, time.Hour},  // an offset
+		{`{"resetsAt":"2026-12-17T10:00:00.400Z"}`, time.Second}, // never before it
+		{`{"resetsAt":"2026-12-17T09:00:00Z"}`, 0},               // past
+		{`{"resetsAt":"soon"}`, 0},
+		{`{"errorKind":"rate_limit"}`, 0},
+		{`null`, 0},
+		{``, 0},
+	} {
+		if got := quotaResetIn(json.RawMessage(c.data)); got != c.want {
+			t.Errorf("%s: %v, want %v", c.data, got, c.want)
+		}
+	}
+}
+
 func kind(err error) sessionv1.FailureKind {
 	return provider.FailureOf(err, sessionv1.FailureKind_FAILURE_KIND_UNKNOWN).Kind
 }
@@ -1005,5 +1054,16 @@ func TestClassifyBatchTools(t *testing.T) {
 	})
 	if aeVerify.Kind != provider.ToolShell || aeVerify.Command != "go test ./..." || len(aeVerify.Paths) != 1 {
 		t.Fatalf("apply_edits with verify: %+v", aeVerify)
+	}
+}
+
+// codex-acp 2.16.1 (#821) sends the command Codex runs in an approval's
+// and a command's rawInput, its title a shortened form: the gate decides
+// on the real command (工单 #292).
+func TestCodexACPApprovalCommand(t *testing.T) {
+	a := Classify(toolCall{ToolCallID: "call_1", Kind: "execute", Title: "ls -la",
+		RawInput: json.RawMessage(`{"command":"/bin/zsh -lc 'ls -la'","cwd":"/work/demo"}`)})
+	if a.Kind != provider.ToolShell || a.Command != "/bin/zsh -lc 'ls -la'" || a.Summary != "ls -la" {
+		t.Fatalf("action: %+v", a)
 	}
 }
