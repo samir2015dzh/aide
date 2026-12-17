@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { AgentStatusSchema } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentTiles, defaultModelChoice, withCatalogModels, folderName, isAbsolutePath, listedModel, modelChoices, modelEfforts, modelGroups, modelMaker, modelTag, modelTitle, platformTitle } from "./machines";
+import { agentTiles, defaultModelChoice, withCatalogModels, folderName, isAbsolutePath, sameFolder, listedModel, modelChoices, modelEfforts, modelGroups, modelMaker, modelTag, modelTitle, platformTitle } from "./machines";
 
 describe("machines", () => {
   test("models read as their agent names them, Claude's IDs as people call them", () => {
@@ -90,6 +90,16 @@ describe("project paths", () => {
     expect(folderName("C:\\code\\my-app")).toBe("my-app");
     expect(folderName("C:\\")).toBe("C:");
     expect(folderName("")).toBe("");
+  });
+  test("tell one folder written two ways (工单 #297)", () => {
+    expect(sameFolder("D:\\Acme", "d:/Acme/")).toBe(true);
+    expect(sameFolder("D:\\Acme", "D:\\acme")).toBe(true);
+    expect(sameFolder("D:\\", "d:")).toBe(true);
+    expect(sameFolder("\\\\nas\\share\\app", "\\\\NAS\\share/app\\")).toBe(true);
+    expect(sameFolder("/home/me/app/", "/home/me/app")).toBe(true);
+    expect(sameFolder("/home/me/App", "/home/me/app")).toBe(false);
+    expect(sameFolder("D:\\Acme", "E:\\Acme")).toBe(false);
+    expect(sameFolder("\\\\nas\\share", "\\nas\\share")).toBe(false);
   });
 });
 

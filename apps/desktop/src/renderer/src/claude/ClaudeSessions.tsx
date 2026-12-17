@@ -278,11 +278,13 @@ function ContinueInAide({ entry }: { entry: ClaudeSessionEntry }) {
     setBusy(true);
     setError(undefined);
     try {
+      // A folder that is a project already takes Claude too, server side (工单 #297): it goes on in the project it is.
+      let projectId = "";
       if (addFolder) {
         const taken = new Set(st.projects.filter((p) => p.machineId === entry.machineId).map((p) => p.projectId));
-        await local.addProject({ machineId: entry.machineId, projectId: projectIdFromFolder(baseName(addFolder), taken), path: addFolder, agents: ["claude"] });
+        projectId = (await local.addProject({ machineId: entry.machineId, projectId: projectIdFromFolder(baseName(addFolder), taken), path: addFolder, agents: ["claude"] })).projectId;
       }
-      const res = await local.continueClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, prompt: text, idempotencyKey: key });
+      const res = await local.continueClaudeSession({ machineId: entry.machineId, sessionId: s.sessionId, prompt: text, idempotencyKey: key, projectId });
       setText("");
       setKey(crypto.randomUUID());
       if (res.session) st.set({ selection: { kind: "session", id: res.session.sessionId } });
