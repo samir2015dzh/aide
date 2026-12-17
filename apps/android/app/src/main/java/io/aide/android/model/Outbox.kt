@@ -289,6 +289,12 @@ object OutboxCodec {
     }
 
     /**
+     * How long the queue waits before trying again after a failure that may pass (工单 #297 #20): 3 s, then twice as
+     * long each time, a minute at most; back to 3 s once a message goes.
+     */
+    fun retryDelayMs(retries: Int): Long = (3_000L shl retries.coerceIn(0, 5)).coerceAtMost(60_000L)
+
+    /**
      * Mirrors packages/core/src/outbox.ts isTransientSendError: the core's errors by their code (and words); any
      * other exception only when it is a network one (an IOException: the core not reachable, a cut connection).
      */

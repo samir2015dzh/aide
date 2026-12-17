@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,8 +51,6 @@ import io.aide.android.api.AgentStatus
 import io.aide.android.api.AgentUpdate
 import io.aide.android.api.Device
 import io.aide.android.api.Machine
-import io.aide.android.api.UpdateAgentResponse
-import io.aide.android.api.UpdateMachineResponse
 import io.aide.android.model.AgentEntry
 import io.aide.android.model.AppModel
 import io.aide.android.model.ConnState
@@ -154,14 +153,14 @@ internal fun MachineFoot(model: AppModel, m: Machine, empty: Boolean) {
  */
 @Composable
 internal fun MachineAideUpdate(model: AppModel, m: Machine) {
-    val scope = rememberCoroutineScope()
-    var asked by remember(m.machineId) { mutableStateOf<UpdateMachineResponse?>(null) }
-    var busy by remember(m.machineId) { mutableStateOf(false) }
+    // Asked of the app, which keeps it (工单 #297 #8): this row scrolled away or the page left doesn't call it off.
+    val updates by model.machineUpdates.collectAsState()
+    val busy = updates[m.machineId]?.busy == true
     var confirming by remember(m.machineId) { mutableStateOf(false) }
     val su = m.status?.selfUpdate
     val version = m.status?.version ?: m.version
-    val ask = { now: Boolean -> busy = true; scope.launch { model.updateMachine(m.machineId, now)?.let { asked = it }; busy = false }; Unit }
-    val a = asked
+    val ask = { now: Boolean -> model.askMachineUpdate(m.machineId, now) }
+    val a = updates[m.machineId]?.answer
     var canAsk = false
     val line = when {
         a?.outcome == "updating" && version == a.latest -> t("Updated to ${a.latest}.", "已更新到 ${a.latest}。")
@@ -283,9 +282,10 @@ internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSes
  */
 @Composable
 internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: AgentUpdate) {
-    val scope = rememberCoroutineScope()
-    var busy by remember(a.name) { mutableStateOf(false) }
-    var res by remember(a.name) { mutableStateOf<UpdateAgentResponse?>(null) }
+    // Asked of the app, which keeps it (工单 #297 #8): leaving the page doesn't call it off.
+    val updates by model.agentUpdates.collectAsState()
+    val busy = updates["${m.machineId}/${a.name}"]?.busy == true
+    val res = updates["${m.machineId}/${a.name}"]?.answer
     val available = u.state == "AGENT_UPDATE_STATE_AVAILABLE"
     // One row: what is out, and the button to it beside it (工单 #286 同批), not a link on a line of its own.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +300,7 @@ internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: Age
         )
         if (available && m.online && m.unreachable.isEmpty()) TintedButton(
             enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.padding(start = 8.dp),
-            onClick = { busy = true; scope.launch { res = model.updateAgent(m.machineId, a.name); busy = false } },
+            onClick = { model.askAgentUpdate(m.machineId, a.name) },
         ) { Text(if (busy) t("Updating…", "正在更新…") else t("Update", "更新")) }
     }
     res?.let { r ->
@@ -639,11 +639,13 @@ internal fun ProjectIgnoreDialog(
 @Composable
 internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.PendingUpdate>) {
     if (ups.isEmpty()) return
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    // What didn't update, by name (工单 #288), and the one being updated now with its place in the run.
-    var failed by remember { mutableStateOf(emptyList<String>()) }
-    var doing by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    // The run is the app's (工单 #297 #8): this banner scrolled away, the tab left or the banner gone with the first
+    // update done, it goes on; the banner only shows it. What didn't update, by name (工单 #288), and the one being
+    // updated now with its place in the run.
+    val run by model.updateRun.collectAsState()
+    val busy = run.busy
+    val failed = run.failed
+    val doing = run.doing
     val many = ups.map { it.machine.machineId }.distinct().size > 1
     val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
         (if (!many) " · ${ups.first().machine.machineName}" else "")
@@ -669,32 +671,7 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         Box(
             Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
                 .clickable(enabled = !busy, role = Role.Button) {
-                    busy = true; failed = emptyList()
-                    val run = ups
-                    scope.launch {
-                        // One at a time: each is its own request to its machine, said done or not by what it answers.
-                        val names = run.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") }
-                        val missed = mutableListOf<String>()
-                        for ((i, u) in run.withIndex()) {
-                            doing = Triple(i + 1, run.size, names[i])
-                            val ok = when (u.kind) {
-                                io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
-                                io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
-                                io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
-                            }
-                            if (!ok) missed += names[i]
-                        }
-                        doing = null
-                        failed = missed
-                        // Said when it ends, as the banner may be gone by then (all updated).
-                        model.say(
-                            if (missed.isEmpty()) t("Updated ${run.size}", "已更新 ${run.size} 项")
-                            else t("${run.size - missed.size} of ${run.size} updated; didn't update: ${missed.joinToString(", ")}", "更新了 ${run.size - missed.size}/${run.size} 项，没成功：${missed.joinToString("、")}"),
-                        )
-                        // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
-                        ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
-                        busy = false
-                    }
+                    model.updateAll(ups, ups.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") })
                 }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {

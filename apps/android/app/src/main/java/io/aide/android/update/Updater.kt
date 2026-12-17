@@ -58,6 +58,14 @@ class Updater(
     val state = _state.asStateFlow()
     private val source by lazy(newSource)
     private var job: Job? = null
+    /**
+     * The download under way (工单 #297 #19): its request, called off by Cancel, and its number; what an older one reports
+     * after it was called off is not this one's. stopped: the one called off, until its blocking read gave up, which the
+     * next download waits for, so two never write the same file.
+     */
+    @Volatile private var call: okhttp3.Call? = null
+    @Volatile private var download = 0
+    private var stopped: Job? = null
     /** The installer session last created, whose answer installStatus takes; -1 before any. */
     @Volatile private var sessionId = -1
     private val dir get() = File(context.cacheDir, "update")
@@ -125,19 +133,22 @@ class Updater(
      */
     fun downloadAndInstall(release: AndroidRelease) {
         if (busy) return
+        val mine = ++download
+        val before = stopped
         job = scope.launch {
             _state.value = AppUpdate.Downloading(release, 0)
+            before?.join()
             val apk = File(dir, updateApkName(release.version))
-            _state.value = try {
+            val end = try {
                 withContext(Dispatchers.IO) {
                     if (!isVerifiedApk(apk, release)) {
                         dir.deleteRecursively()
                         dir.mkdirs()
                         var shown = -1L
-                        source.download(release, apk) { done ->
-                            // The state at each percent, not each 64 KB.
+                        source.download(release, apk, { call = it }) { done ->
+                            // The state at each percent, not each 64 KB; none from a download called off.
                             val percent = done * 100 / release.size
-                            if (percent != shown) {
+                            if (percent != shown && mine == download) {
                                 shown = percent
                                 _state.value = AppUpdate.Downloading(release, done)
                             }
@@ -154,14 +165,20 @@ class Updater(
                 apk.delete()
                 AppUpdate.Failed(UpdateFailure.Network, e.message ?: e.javaClass.simpleName, release)
             }
+            // Called off meanwhile: the release is offered again (cancelDownload), not this download's end.
+            if (mine != download) return@launch
+            _state.value = end
             // A download that ended in the background waits Ready: Android wouldn't show the confirmation.
-            (_state.value as? AppUpdate.Ready)?.let { if (mayInstall() && inFront()) installNow(it) }
+            (end as? AppUpdate.Ready)?.let { if (mayInstall() && inFront()) installNow(it) }
         }
     }
 
     /** The download stopped by the owner (工单 #288): what was fetched is dropped, and the release is offered again. */
     fun cancelDownload() {
         val d = _state.value as? AppUpdate.Downloading ?: return
+        download++
+        call?.cancel()
+        stopped = job
         job?.cancel()
         job = null
         runCatching { dir.deleteRecursively() }
