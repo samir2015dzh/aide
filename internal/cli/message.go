@@ -23,6 +23,7 @@ import (
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/flock"
 	"github.com/samir2015dzh/aide/internal/peer"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/transport"
@@ -51,24 +52,61 @@ func (a *app) inboxKey() ([]byte, error) {
 		}
 		return a.mem.Identity.InboxKey, nil
 	}
-	b, err := os.ReadFile(a.inboxKeyPath())
-	if err == nil && len(b) == 32 {
-		return b, nil
+	path := a.inboxKeyPath()
+	b, err := os.ReadFile(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		return checkedInboxKey(path, b, err)
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	// First use: one CLI makes it, whole on disk before it is there, and
+	// any other at the same moment reads that one (工单 #297).
+	if err := os.MkdirAll(a.home, 0o700); err != nil {
 		return nil, err
+	}
+	lock, err := flock.Wait(path + ".lock")
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Release()
+	if b, err := os.ReadFile(path); !errors.Is(err, os.ErrNotExist) {
+		return checkedInboxKey(path, b, err)
 	}
 	priv, _, err := identity.NewInboxKey()
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(a.home, 0o700); err != nil {
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(a.inboxKeyPath(), priv, 0o600); err != nil {
+	_, err = f.Write(priv)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
 		return nil, err
 	}
 	return priv, nil
+}
+
+// checkedInboxKey is the key read from path, or why it isn't one: one of the
+// wrong length is never made anew, as what was sealed to it would be lost.
+func checkedInboxKey(path string, b []byte, err error) ([]byte, error) {
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != 32 {
+		return nil, &exitError{code: exitUsage, kind: "invalid_state", err: fmt.Errorf("%s is damaged (%d bytes, not 32): messages sealed to it can't be opened", path, len(b)),
+			hint: "restore it from a backup; or move it aside, and a new key is made (messages waiting for the old one stay unread)"}
+	}
+	return b, nil
 }
 
 func (a *app) messages(c *peer.Client) (relayv1connect.MessageServiceClient, error) {
