@@ -121,6 +121,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -226,6 +229,10 @@ fun SessionPage(
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
     val list = rememberLazyListState()
+    // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
+    val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
+    val bar = remember(id) { TopBarCollapse(foldAfter) }
+    LaunchedEffect(bar, list) { snapshotFlow { list.canScrollBackward }.collect { if (!it) bar.expand() } }
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
@@ -316,11 +323,14 @@ fun SessionPage(
                         ),
                         world,
                         s.machineId,
+                        showSub = !bar.collapsed,
                     )
                 }
                 if (s != null) {
                     val project = world.projects.firstOrNull { it.machineId == s.machineId && it.projectId == s.projectId }
-                    SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    AnimatedVisibility(!bar.collapsed, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        SessionContextStrip(subLine(project?.title().orEmpty(), project?.path.orEmpty()))
+                    }
                 }
             }
         },
@@ -464,7 +474,7 @@ fun SessionPage(
                         }
                     }) else null
                     CompositionLocalProvider(LocalPictureSource provides pictures, LocalScrolling provides list.isScrollInProgress) {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().nestedScroll(bar), contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.key }, contentType = { it::class }) {
                                 val userTurn = userTurnOrdinal[it.key] ?: 0
                                 Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold))) {
