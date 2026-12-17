@@ -27,7 +27,7 @@ test("a session goes on on another machine from its menu: the machines, one grey
     await row.hover();
     await row.getByRole("button", { name: "更多操作" }).click();
     const more = page.getByRole("menu", { name: "更多操作" });
-    await expect(more.getByRole("menuitem")).toHaveText(["重命名", "在…上继续", "归档", "删除…"]);
+    await expect(more.getByRole("menuitem")).toHaveText(["重命名", "在…上继续", "置顶", "归档", "删除…"]);
     await more.getByRole("menuitem", { name: "在…上继续" }).click();
     menu = page.getByRole("menu", { name: "在其他机器上继续" });
     await expect(menu).toContainText("把「迁移我」移到");

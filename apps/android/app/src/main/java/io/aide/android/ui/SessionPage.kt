@@ -298,6 +298,7 @@ fun SessionPage(
                     back,
                     actions = {
                         if (s != null) {
+                            NextPendingButton(world, s.sessionId, open)
                             BarButton(onClick = { switching = true }) { Icon(AideIcons.List, t("Sessions", "会话列表")) }
                             BarButton(onClick = { settings = true }) { Icon(AideIcons.Settings, t("Session settings", "会话设置")) }
                             if (continuable(world, s)) SessionMoreMenu { continuing = true }

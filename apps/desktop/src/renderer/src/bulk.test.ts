@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eachOf, finished, readable, someNames, stillUnread } from "./bulk.ts";
+import { eachOf, finished, finishedOf, readable, someNames, stillUnread } from "./bulk.ts";
 
 // session.proto's values (no TypeScript enums under node --test).
 const QUEUED = 1,
@@ -33,6 +33,18 @@ test("全部标为已读 takes what finished well and is not read yet, nothing a
 
 test("归档全部已完成 takes what finished, read or not, or was stopped on purpose; never at work, asking, failed or crashed", () => {
   assert.deepEqual(ids(finished), ["unseen", "seen", "stopped", "old machine"]);
+});
+
+test("归档该项目全部已完成 takes what 归档全部已完成 would, of that project alone (工单 #292 条目 5)", () => {
+  const two = [
+    ...all.map((s) => ({ ...(s as object), projectId: "web" }) as never),
+    session("api done", { projectId: "api" }),
+    session("api asks", { projectId: "api", status: WAITING, progress: { turnCount: 1, pendingQuestion: { questionId: "q" } } }),
+  ];
+  const of = (p: string) => finishedOf(two, p).map((s) => s.sessionId);
+  assert.deepEqual(of("web"), ["unseen", "seen", "stopped", "old machine"]);
+  assert.deepEqual(of("api"), ["api done"]);
+  assert.deepEqual(of("none"), []);
 });
 
 test("stillUnread: an older machine that takes no read leaves it unread", () => {

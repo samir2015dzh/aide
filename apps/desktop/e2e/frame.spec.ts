@@ -358,7 +358,7 @@ test("a row's ⋯ menu renames in place, archives, and deletes once confirmed, i
 
   // ⋯ in place of the archive button: rename, archive, then delete after a line.
   let menu = await more("改个名字");
-  await expect(menu.getByRole("menuitem")).toHaveText(["重命名", "归档", "删除…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["重命名", "置顶", "归档", "删除…"]);
   await snap(page, "row-menu");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

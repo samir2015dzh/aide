@@ -282,6 +282,9 @@ esac
 				log := dshDesktopSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
 			}
+			if name == "list295" { // work-mac: a second machine for the rows' machine names, and a second project (工单 #292, #295)
+				f.OtherMac = otherMacSession(t, f)
+			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
 				f.OtherMac = otherMacSession(t, f)
 			}

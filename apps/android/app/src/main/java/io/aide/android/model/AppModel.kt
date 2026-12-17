@@ -1157,6 +1157,23 @@ class AppModel(private val context: Context) {
         list.chunked(6).forEach { chunk -> chunk.map { s -> async { archive(s, false) } }.awaitAll().filterNotNull().firstOrNull()?.let(::say) }
     }
 
+    /**
+     * 置顶 / 取消置顶 from a row's long press (工单 #295): moved there at once, kept by its machine so every device has it;
+     * put back, and said why, when the machine did not take it.
+     */
+    fun togglePinned(s: Session) {
+        if (s.status == SessionStatus.ARCHIVED) return
+        replace(s.copy(pinned = !s.pinned))
+        scope.launch {
+            try {
+                api!!.setPinned(s.sessionId, !s.pinned)?.let { replace(it) }
+            } catch (e: Exception) {
+                replace(s)
+                say(humanError(e))
+            }
+        }
+    }
+
     /** Brings an archived conversation back from a list (工单 #242: the archive is where 归档全部已完成 puts them). */
     fun unarchiveFromList(s: Session) {
         if (s.status != SessionStatus.ARCHIVED) return

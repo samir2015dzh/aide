@@ -181,8 +181,8 @@ export function sessionView(v: Partial<SessionView> = {}): SessionView {
   return { group: "status", newestFirst: true, metadata: true, ...v };
 }
 
-/** A section's key: a state or a day (titled by bucketTitle), who sent the work (a client id, or "owner"), a project, a coding agent, a machine id, or "archived". */
-export type SessionBucket = "attention" | "unseen" | "active" | "done" | "today" | "yesterday" | "week" | "earlier" | "archived";
+/** A section's key: a state or a day (titled by bucketTitle), who sent the work (a client id, or "owner"), a project, a coding agent, a machine id, "pinned" or "archived". */
+export type SessionBucket = "attention" | "unseen" | "active" | "done" | "today" | "yesterday" | "week" | "earlier" | "pinned" | "archived";
 
 /** A section of the list, by its title. */
 export function bucketTitle(b: SessionBucket): string {
@@ -214,7 +214,7 @@ export function dayOf(s: Session, now: Date): SessionBucket {
 }
 
 export interface SessionSection {
-  grouping: SessionGrouping | "archived";
+  grouping: SessionGrouping | "pinned" | "archived";
   key: string;
   sessions: Session[];
 }
@@ -225,7 +225,8 @@ export interface SessionSection {
  * projects and coding agents go by name, machines in the order given
  * (unknown ones last); senders (docs/her-team.md §14.2) are Her (the client
  * ids in `her`), then the agents by their latest session, then the owner.
- * Archived sessions, when shown, are a section of their own at the end.
+ * Pinned sessions (Session.pinned, 工单 #295) are a section of their own first, above the groups;
+ * archived sessions, when shown, one at the end.
  */
 export function sessionSections(
   sessions: Session[],
@@ -234,9 +235,14 @@ export function sessionSections(
 ): SessionSection[] {
   const by = new Map<string, Session[]>();
   const archived: Session[] = [];
+  const pinned: Session[] = [];
   for (const s of sessions) {
     if (s.status === SessionStatus.ARCHIVED) {
       if (o.archived) archived.push(s);
+      continue;
+    }
+    if (s.pinned) {
+      pinned.push(s);
       continue;
     }
     const k = { sender: () => s.createdBy, status: () => statusOf(s, o.lastKnown), date: () => dayOf(s, o.now), project: () => s.projectId, agent: () => s.agent, machine: () => s.machineId }[view.group]();
@@ -263,6 +269,7 @@ export function sessionSections(
   // By status, the running section stays while nothing runs, empty, so the sidebar always shows it (docs/her-team.md §16).
   const keep = o.alwaysActive && view.group === "status" && by.size > 0;
   const out: SessionSection[] = order.filter((k) => by.has(k) || (keep && k === "active")).map((k) => ({ grouping: view.group, key: k, sessions: sorted(by.get(k) ?? []) }));
+  if (pinned.length) out.unshift({ grouping: "pinned", key: "pinned", sessions: sorted(pinned) });
   if (archived.length) out.push({ grouping: "archived", key: "archived", sessions: sorted(archived) });
   return out;
 }

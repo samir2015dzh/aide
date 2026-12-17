@@ -42,6 +42,7 @@ object AideIcons {
     val Search = line("Search", "M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13z", "M16 16l4 4")
     val Back = line("Back", "M15 5l-7 7 7 7", width = 1.8f)
     val ChevronRight = line("ChevronRight", "M9 6l6 6-6 6", width = 1.8f)
+    val Next = line("Next", "M6 6l6 6-6 6", "M12 6l6 6-6 6", width = 1.8f)
     val ChevronDown = line("ChevronDown", "M6 9l6 6 6-6", width = 1.8f)
     val ChevronUp = line("ChevronUp", "M6 15l6-6 6 6", width = 1.8f)
     val More = solid(

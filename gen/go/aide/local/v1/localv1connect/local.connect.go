@@ -277,6 +277,9 @@ const (
 	// LocalServiceMarkSessionSeenProcedure is the fully-qualified name of the LocalService's
 	// MarkSessionSeen RPC.
 	LocalServiceMarkSessionSeenProcedure = "/aide.local.v1.LocalService/MarkSessionSeen"
+	// LocalServiceSetSessionPinnedProcedure is the fully-qualified name of the LocalService's
+	// SetSessionPinned RPC.
+	LocalServiceSetSessionPinnedProcedure = "/aide.local.v1.LocalService/SetSessionPinned"
 	// LocalServiceAnswerQuestionProcedure is the fully-qualified name of the LocalService's
 	// AnswerQuestion RPC.
 	LocalServiceAnswerQuestionProcedure = "/aide.local.v1.LocalService/AnswerQuestion"
@@ -768,6 +771,9 @@ type LocalServiceClient interface {
 	// MarkSessionSeen: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (docs/session-states.md §7).
 	MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error)
+	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #295).
+	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -1497,6 +1503,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("MarkSessionSeen")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionPinned: connect.NewClient[v12.SetSessionPinnedRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionPinnedProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
+			connect.WithClientOptions(opts...),
+		),
 		answerQuestion: connect.NewClient[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse](
 			httpClient,
 			baseURL+LocalServiceAnswerQuestionProcedure,
@@ -2194,6 +2206,7 @@ type localServiceClient struct {
 	deleteSession                  *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	renameSession                  *connect.Client[v1.RenameSessionRequest, v1.SessionResponse]
 	markSessionSeen                *connect.Client[v12.MarkSessionSeenRequest, v1.SessionResponse]
+	setSessionPinned               *connect.Client[v12.SetSessionPinnedRequest, v1.SessionResponse]
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
 	getSessionInsights             *connect.Client[v12.GetSessionInsightsRequest, v12.SessionInsights]
@@ -3049,6 +3062,15 @@ func (c *localServiceClient) RenameSession(ctx context.Context, req *v1.RenameSe
 // MarkSessionSeen calls aide.local.v1.LocalService.MarkSessionSeen.
 func (c *localServiceClient) MarkSessionSeen(ctx context.Context, req *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error) {
 	response, err := c.markSessionSeen.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionPinned calls aide.local.v1.LocalService.SetSessionPinned.
+func (c *localServiceClient) SetSessionPinned(ctx context.Context, req *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4195,6 +4217,9 @@ type LocalServiceHandler interface {
 	// MarkSessionSeen: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (docs/session-states.md §7).
 	MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error)
+	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
+	// session's machine (工单 #295).
+	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
 	AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error)
 	GetDiff(context.Context, *v1.GetDiffRequest) (*v12.GetDiffResponse, error)
 	// aide.session.v1.SessionService.GetSessionInsights, as the owner.
@@ -4918,6 +4943,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceMarkSessionSeenProcedure,
 		svc.MarkSessionSeen,
 		connect.WithSchema(localServiceMethods.ByName("MarkSessionSeen")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionPinnedHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionPinnedProcedure,
+		svc.SetSessionPinned,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceAnswerQuestionHandler := connect.NewUnaryHandlerSimple(
@@ -5700,6 +5731,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceRenameSessionHandler.ServeHTTP(w, r)
 		case LocalServiceMarkSessionSeenProcedure:
 			localServiceMarkSessionSeenHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionPinnedProcedure:
+			localServiceSetSessionPinnedHandler.ServeHTTP(w, r)
 		case LocalServiceAnswerQuestionProcedure:
 			localServiceAnswerQuestionHandler.ServeHTTP(w, r)
 		case LocalServiceGetDiffProcedure:
@@ -6253,6 +6286,10 @@ func (UnimplementedLocalServiceHandler) RenameSession(context.Context, *v1.Renam
 
 func (UnimplementedLocalServiceHandler) MarkSessionSeen(context.Context, *v12.MarkSessionSeenRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.MarkSessionSeen is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionPinned is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) AnswerQuestion(context.Context, *v1.AnswerQuestionRequest) (*v1.AnswerQuestionResponse, error) {

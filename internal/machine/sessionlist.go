@@ -15,8 +15,13 @@ import (
 
 // Unsettled sessions need the owner or have a turn in progress: queued,
 // preparing, running, waiting for an answer or crashed, or their last turn
-// failed (not on purpose). The first page of a list carries all of them.
+// failed (not on purpose). The first page of a list carries all of them,
+// and the pinned ones with them (工单 #295: on top of every list however
+// old they are).
 func Unsettled(s *sessionv1.Session) bool {
+	if s.Pinned && s.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+		return true
+	}
 	switch s.Status {
 	case sessionv1.SessionStatus_SESSION_STATUS_QUEUED, sessionv1.SessionStatus_SESSION_STATUS_PREPARING, sessionv1.SessionStatus_SESSION_STATUS_RUNNING,
 		sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT, sessionv1.SessionStatus_SESSION_STATUS_CRASHED:

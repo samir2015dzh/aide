@@ -1081,6 +1081,7 @@ export class Session {
   requestedModel: string = "";
   requestedEffort: string = "";
   requestedMode: string = "";
+  pinned: boolean = false;
   quotaResumeAt: Timestamp | null = null;
 
   encode(): Uint8Array {
@@ -1140,6 +1141,7 @@ export class Session {
     if (!(this.requestedModel === "")) w.bytes(51, utf8(this.requestedModel), true);
     if (!(this.requestedEffort === "")) w.bytes(52, utf8(this.requestedEffort), true);
     if (!(this.requestedMode === "")) w.bytes(53, utf8(this.requestedMode), true);
+    if (!(!this.pinned)) w.tagged(54, WIRE_VARINT).varint(this.pinned ? 1 : 0);
     const f55 = this.quotaResumeAt;
     if (f55 !== null) w.message(55, f55.encode());
     return w.finish();
@@ -1381,6 +1383,11 @@ export class Session {
         case 53:
           if (r.wire === WIRE_BYTES) {
             m.requestedMode = r.string();
+          } else r.skip();
+          break;
+        case 54:
+          if (r.wire === WIRE_VARINT) {
+            m.pinned = r.varint() !== 0;
           } else r.skip();
           break;
         case 55:

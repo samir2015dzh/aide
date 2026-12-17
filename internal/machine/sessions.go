@@ -2600,6 +2600,32 @@ func (s *Sessions) MarkSeen(ctx context.Context, p *Principal, req *sessionv1.Ma
 	return s.toProto(r), nil
 }
 
+// SetPinned pins a session to the top of the owner's lists, or unpins it
+// (工单 #295): kept with its metadata, apart from what the owner has seen;
+// not activity, so updated_at stays. Only the owner pins; an archived
+// session is refused.
+func (s *Sessions) SetPinned(_ context.Context, p *Principal, id string, pinned bool) (*sessionv1.Session, error) {
+	if p.Kind != PrincipalOwner {
+		return nil, cerr(connect.CodePermissionDenied, "only the owner pins sessions")
+	}
+	l, _, err := s.find(p, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	s.editMeta(id, func(m *sessionMeta) bool {
+		changed := m.Pinned != pinned
+		m.Pinned = pinned
+		return changed
+	})
+	l.mu.Lock()
+	row := cloneRow(l.row)
+	l.mu.Unlock()
+	return s.toProto(row), nil
+}
+
 // questionSeen is the question a session waits on ("" when none) and what
 // the owner has seen of it.
 func (s *Sessions) questionSeen(id string) (string, *sessionv1.SessionSeen) {
@@ -4517,7 +4543,7 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
 		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
-		QuotaResumeAt: s.quotaResumeAtOf(r.ID)}
+		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID)}
 }
 
 // quotaResumeAtOf is when session id is resumed after its quota resets,
