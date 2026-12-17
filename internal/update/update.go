@@ -292,17 +292,44 @@ func Install(ctx context.Context, dataDir, dir string, r *Release) ([]string, er
 			return nil, err
 		}
 	}
+	// Each program is replaced, or, when one can't be, the ones before it
+	// go back too: no mix of versions is left (工单 #297).
+	type step struct {
+		name, aside, alias string // where the old one went; the alias removed
+		placed             bool   // the new one is in place
+	}
+	var steps []step
+	undo := func() {
+		for i := len(steps) - 1; i >= 0; i-- {
+			st := steps[i]
+			path := filepath.Join(dir, st.name)
+			if st.placed {
+				os.Rename(path, newPath(dir, st.name))
+			}
+			if st.aside != "" {
+				os.Rename(st.aside, path)
+			} else if st.alias != "" {
+				os.Symlink(st.alias, path)
+			}
+		}
+		for _, n := range names {
+			os.Remove(newPath(dir, n))
+		}
+	}
 	for _, name := range names {
 		path := filepath.Join(dir, name)
+		st := step{name: name}
 		// An alias under its new name (a link to the old file) gives way to
 		// the program itself only once every download is verified.
 		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 			if l := legacyOf(name); l != "" && exists(filepath.Join(dir, l)) {
+				st.alias, _ = os.Readlink(path)
 				os.Remove(path)
 			}
 		}
 		prev := previousPath(dir, name)
 		os.Remove(prev)
+		var err error
 		if !exists(path) {
 			// Only under its old name until now: nothing to move aside.
 		} else if runtime.GOOS == "windows" {
@@ -312,16 +339,36 @@ func Install(ctx context.Context, dataDir, dir string, r *Release) ([]string, er
 			}
 			// The one before may still run (the service's supervisor):
 			// it stays, and this one moves beside it.
-			if err := os.Rename(path, prev); err != nil {
-				if err := os.Rename(path, fmt.Sprintf("%s.%d", prev, time.Now().UnixNano())); err != nil {
-					return nil, err
+			st.aside = prev
+			if err = os.Rename(path, prev); err != nil {
+				st.aside = fmt.Sprintf("%s.%d", prev, time.Now().UnixNano())
+				if err = os.Rename(path, st.aside); err != nil {
+					st.aside = ""
 				}
 			}
 		} else {
-			os.Link(path, prev)
+			// No hard links here (a file system without them): a copy, or
+			// no previous to go back to, and no update.
+			if err = link(path, prev); err != nil {
+				var body []byte
+				if body, err = os.ReadFile(path); err == nil {
+					err = writeSynced(prev, body, 0o755)
+				}
+			}
+			if err == nil {
+				st.aside = prev // path keeps the old one until the rename
+			} else {
+				os.Remove(prev)
+			}
 		}
-		if err := os.Rename(newPath(dir, name), path); err != nil {
-			return nil, err
+		if err == nil {
+			err = os.Rename(newPath(dir, name), path)
+			st.placed = err == nil
+		}
+		steps = append(steps, st)
+		if err != nil {
+			undo()
+			return nil, fmt.Errorf("%s not replaced, the programs are as they were: %w", name, err)
 		}
 	}
 	removeHerLeftovers(dir)
@@ -428,6 +475,9 @@ func Edit(dataDir string, f func(*State)) error {
 
 // syncFile is (*os.File).Sync (a variable for tests).
 var syncFile = (*os.File).Sync
+
+// link is os.Link (a variable for tests).
+var link = os.Link
 
 // writeSynced is os.WriteFile, the data on disk when it returns: a file
 // renamed into place is whole after a power loss too, not empty, which
