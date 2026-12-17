@@ -249,6 +249,9 @@ esac
 				ghDir, env = fakeGhEnv(t)
 				more = append(more, env...)
 			}
+			if name == "accounts294" { // Claude Code and Codex naming each account and reading its usage in its folder (工单 #294)
+				more = append(more, accounts294World(t)...)
+			}
 			if name == "accounts" { // Antigravity here, keeping each account's sign-in in its folder (工单 #191)
 				more = append(more, accountsWorld(t)...)
 			}
