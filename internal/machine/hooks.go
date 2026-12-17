@@ -50,6 +50,9 @@ type hookBook struct {
 	mu    sync.Mutex
 	path  string
 	hooks map[string]*hookRecord
+	// making: hooks being made, counted as made until they are or are not
+	// (工单 #297 #26).
+	making int
 	// waits: tests the owner asked for, by receipt, told the room's message
 	// id once it is in.
 	waits map[string]chan string
@@ -164,6 +167,15 @@ func (n *Machine) registerHook(ctx context.Context, h *hookRecord, secret string
 	return res.Url, nil
 }
 
+// unregisterHook has the relay forget a hook, as far as it can.
+func (n *Machine) unregisterHook(ctx context.Context, id string) {
+	if hs, err := n.hookService(); err == nil {
+		if _, err := hs.RemoveHook(ctx, &relayv1.RemoveHookRequest{HookId: id}); err != nil {
+			n.log.Warn("hook: the relay didn't remove it", "hook", id, "err", err)
+		}
+	}
+}
+
 func (n *Machine) CreateHook(ctx context.Context, req *machinev1.CreateHookRequest) (*machinev1.HookSecret, error) {
 	kind := strings.TrimSpace(req.Kind)
 	if kind == "" {
@@ -192,24 +204,33 @@ func (n *Machine) CreateHook(ctx context.Context, req *machinev1.CreateHookReque
 	}
 	b := n.hookBook()
 	b.mu.Lock()
-	count := len(b.hooks)
+	full := len(b.hooks)+b.making >= maxHooks
+	if !full {
+		b.making++
+	}
 	b.mu.Unlock()
-	if count >= maxHooks {
+	if full {
 		return nil, reason.New(connect.CodeResourceExhausted, "hooks_full", fmt.Sprintf("at most %d hooks on a machine", maxHooks))
 	}
 	now := time.Now()
 	secret := newHookSecret(kind)
 	h := &hookRecord{ID: newID("hk_"), RoomID: req.RoomId, Name: name, Kind: kind, CreatedAt: now, SecretAt: now, Hint: hint(secret)}
 	url, err := n.registerHook(ctx, h, secret)
-	if err != nil {
-		return nil, err
-	}
-	h.URL = url
+	registered := err == nil
 	b.mu.Lock()
-	b.hooks[h.ID] = h
-	err = b.save()
+	b.making--
+	if registered {
+		h.URL = url
+		b.hooks[h.ID] = h
+		if err = b.save(); err != nil {
+			delete(b.hooks, h.ID)
+		}
+	}
 	b.mu.Unlock()
 	if err != nil {
+		if registered { // the relay has it, this machine not: none of it stays
+			n.unregisterHook(ctx, h.ID)
+		}
 		return nil, err
 	}
 	n.audit.Log(AuditRecord{Kind: "hook.create", Subject: "owner", Session: h.RoomID, Decision: "allow", Detail: "hook=" + h.ID + " kind=" + kind + " room=" + roomName})
@@ -247,6 +268,10 @@ func (n *Machine) RenewHookSecret(ctx context.Context, id string) (*machinev1.Ho
 		err = b.save()
 	}
 	b.mu.Unlock()
+	if cur == nil { // deleted meanwhile: the relay doesn't keep it again
+		n.unregisterHook(ctx, id)
+		return nil, reason.New(connect.CodeNotFound, "hook_not_found", fmt.Sprintf("no hook %s here", id))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -268,11 +293,7 @@ func (n *Machine) DeleteHook(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if hs, err := n.hookService(); err == nil {
-		if _, err := hs.RemoveHook(ctx, &relayv1.RemoveHookRequest{HookId: id}); err != nil {
-			n.log.Warn("hook: the relay didn't remove it", "hook", id, "err", err)
-		}
-	}
+	n.unregisterHook(ctx, id)
 	n.audit.Log(AuditRecord{Kind: "hook.delete", Subject: "owner", Session: h.RoomID, Decision: "allow", Detail: "hook=" + id})
 	return nil
 }
