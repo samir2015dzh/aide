@@ -357,6 +357,7 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.discoverResources = n.discoverResources
 	n.sessions.onQuotaFailure = n.onQuotaFailure
 	n.sessions.quotaResumeOff = n.dropQuotaResume
+	n.sessions.quotaReset, n.sessions.quotaResumeAt = n.stampReset, n.quotaResumeAt
 	n.sessions.kickoffEnabled = n.kickoffEnabled
 	n.sessions.quotaWarming = n.quotaWarming
 	n.sessions.agyFolders = n.agyFoldersForAccount

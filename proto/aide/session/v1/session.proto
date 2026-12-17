@@ -348,6 +348,31 @@ message Failure {
   // The model provider the message names ("DeepSeek"), when it names a
   // known one; empty otherwise, never guessed (工单 #105).
   string provider = 7;
+  // When it can be tried again (工单 #293): the quota or rate limit resets
+  // then, or the machine retries the turn then by itself; worked out as the
+  // failure is recorded (its time and retry_after_seconds, or the usage
+  // window that ran out) and kept with it. Unset when nothing says when.
+  google.protobuf.Timestamp resets_at = 8;
+  // Where resets_at comes from, and so whether it is exact or an estimate.
+  ResetSource reset_source = 9;
+}
+
+// ResetSource is where Failure.resets_at comes from (工单 #293).
+enum ResetSource {
+  RESET_SOURCE_UNSPECIFIED = 0;
+  // The agent said when: a notice it printed (a banner) or its error's
+  // retry-after. Exact.
+  RESET_SOURCE_AGENT = 1;
+  // The reset of the agent's usage window that is used up, as the agent's
+  // usage reports it. Exact.
+  RESET_SOURCE_USAGE_WINDOW = 2;
+  // A fallback estimate, never to be shown as exact: the first usage window
+  // to reset when none is known used up, or, nothing known, the wait the
+  // machine's automatic resume falls back to (工单 #265).
+  RESET_SOURCE_ESTIMATE = 3;
+  // The machine retries the turn then by itself, after a rate limit or a
+  // dropped connection (its own wait). Exact.
+  RESET_SOURCE_RETRY = 4;
 }
 
 message StartSessionRequest {
@@ -723,6 +748,10 @@ message Session {
   string requested_model = 51;
   string requested_effort = 52;
   string requested_mode = 53;
+  // When the machine resumes it by itself after its quota resets (工单 #265,
+  // shown by #293): its owner's policy waits for the reset. Unset when no
+  // such resume is scheduled.
+  google.protobuf.Timestamp quota_resume_at = 55;
 }
 
 // TurnUnfinished is why a turn that ended is not the end of the work (工单
