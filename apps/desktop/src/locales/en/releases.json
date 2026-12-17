@@ -1,4 +1,14 @@
 {
+  "0.2.36": {
+      "improvements": [
+          "Android interface pass: 42 refinements across the app - session list rows present their fields more clearly, overlapping tap targets were separated, home-screen hints fold into a dismissible banner, and cards and text sizes were unified across pages.",
+          "Desktop interface pass: 69 refinements across the app, tidying layout, spacing and consistency on the main pages."
+      ],
+      "fixes": [
+          "Archiving a DSH session now goes through the DSH bridge plugin, so DSH records the archive itself instead of the app writing it from outside.",
+          "Fixed an intermittent race in the session tests (internal test stability; no change in behaviour)."
+      ]
+  },
   "0.2.35": {
       "improvements": [
           "On desktop, the 'Downloading' indicator in the sidebar is now a ring with the download arrow inside it.",
