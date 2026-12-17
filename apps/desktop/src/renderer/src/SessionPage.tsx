@@ -18,6 +18,7 @@ import { Changes, OpenInChanges, type ChangesFocus } from "./session/Changes";
 import { Chat } from "./session/Chat";
 import { useSessionEvents } from "./session/events";
 import { Inspector } from "./session/Inspector";
+import { NextPendingButton } from "./session/NextPending";
 import { latestMessage, MiniAssistantPopover, QuotaBadge, restartSessionEngine, SessionTodos } from "./session/SessionExtras";
 import { SessionList } from "./session/SessionList";
 import "./session/markdown/markdown.css";
@@ -117,7 +118,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
     <>
       <div className="ctool drag">
         {/* 会话顶栏（统一稿 B）：头像带状态角点、标题、「状态 · 模型 · 项目」、机器标签；右侧只放 32px 纯图标按钮（统一稿 A），
-            顺序固定：面板开关（改动 / 统计）→ 在…上继续 → 设置 → 更多 → 侧栏。
+            顺序固定：下一个待处理（工单 #295）→ 面板开关（改动 / 统计）→ 在…上继续 → 设置 → 更多 → 侧栏。
             Its empty parts move the window, as the title bar above does (审计 B); its buttons stay buttons (.drag button). */}
         <SessionHead
           className="ctitle-wrap"
@@ -130,6 +131,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
         >
           <QuotaBadge s={s} />
         </SessionHead>
+        <NextPendingButton s={s} />
         <button
           className={`tb ${changes ? "on" : ""}`}
           title={t(changes ? "page.hideChanges" : "page.showChanges")}

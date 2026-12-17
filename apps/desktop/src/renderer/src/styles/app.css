@@ -276,6 +276,9 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .grp-h.grp-status-attention{color:var(--orange-t);font-weight:600}
 .grp-h.grp-status-active{color:var(--accent-t);font-weight:600}
 .grp-h.shut .ic{transform:rotate(-90deg)}
+/* A project's group's ⋯ (工单 #292 条目 5): on hover or focus, as a row's. */
+.grp-h-row .grp-act{width:22px;height:20px;margin-right:6px;opacity:0}
+.grp-h-row:is(:hover,:focus-within) .grp-act{opacity:1}
 .srow{position:relative;display:flex;gap:8px;padding:7px 10px;border-radius:var(--radius-control);align-items:flex-start;border:0;background:none;width:100%;text-align:left;font-size:var(--text-body);transition:background-color var(--duration-fast) var(--ease-fluent)}
 .slogo{display:flex;flex:none;margin-top:1px}
 .srow:hover{background:var(--surface-hover)}
@@ -299,6 +302,9 @@ html[data-platform=win] .win-titlebar{padding-right:calc(var(--caption) + 8px)}
 .sl1{display:flex;gap:8px;align-items:center;line-height:18px}
 .stitle{flex:1;min-width:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smeta{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--l2);flex:none;font-variant-numeric:tabular-nums}
+/* The row's machine (工单 #292 条目 2), with several: after its title, in the marks' type. */
+.smach{flex:0 1 auto;min-width:0;max-width:50%;font-size:11.5px;color:var(--l2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl1:has(>.smach) .stitle{min-width:4em}
 /* Work left running in the background between turns (工单 #276): a chip in the row, in the accent's tint. */
 .bgchip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px 1px 5px;border-radius:var(--radius-pill);background:var(--accent-bg);color:var(--accent-t);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap}
 .bgchip .ic{width:11px;height:11px;stroke-width:1.8}

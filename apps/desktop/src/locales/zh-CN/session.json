@@ -4,6 +4,8 @@
   "waiting": "等你回答",
   "page": {
     "continueOn": "在其他机器上继续…",
+    "nextPending": "下一个待处理",
+    "nextPendingTitle": "下一个待处理：「{{title}}」 {{keys}}",
     "showInfo": "显示会话列表 {{keys}}",
     "hideInfo": "隐藏会话列表 {{keys}}",
     "info": "会话列表",

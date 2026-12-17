@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { SessionStatus, type Session } from "@aide/proto/session";
 import { agentBotKey } from "./bots/OwnSessions";
-import { displayTitle, isActive, isArchivable, isInterruptible, needsAttention, pendingQuestion } from "@aide/core";
+import { displayTitle, isActive, isArchivable, isInterruptible, nextPending, pendingQuestion } from "@aide/core";
 import type { Command, MenuState } from "../../shared/bridge";
 import { i18n } from "../../shared/i18n";
 import { local } from "./api";
@@ -66,7 +66,8 @@ export function runCommand(st: Store, c: Command, listed = false) {
     case "find":
       return st.set({ searching: true });
     case "nextAttention":
-      return next(st, needsAttention);
+      // 下一个待处理 (工单 #295 条目 3): the queue the overview's 需要你处理 lists, as the session page's button goes.
+      return goNextPending(st);
     case "nextActive":
       return next(st, isActive);
     case "toggleInspector":
@@ -120,6 +121,12 @@ function next(st: Store, matches: (s: Session) => boolean) {
   if (!list.length) return;
   const i = list.findIndex((s) => s.sessionId === selected(st)?.sessionId);
   st.select(list[(i + 1) % list.length].sessionId);
+}
+
+/** The next session waiting on the owner after the one open (packages/core nextPending), opened; none, nothing. */
+export function goNextPending(st: Store) {
+  const s = nextPending(st.sessions, selected(st)?.sessionId);
+  if (s) st.select(s.sessionId);
 }
 
 /** A session from a notification or the menu bar. One newer than the list is fetched first (the window would go back to the overview otherwise). */

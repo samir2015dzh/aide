@@ -124,6 +124,8 @@
     "rename": "Rename",
     "archive": "Archive",
     "unarchive": "Unarchive",
+    "pin": "Pin",
+    "unpin": "Unpin",
     "copyId": "Copy Task ID",
     "delete": "Delete…",
     "more": "More",
@@ -1189,7 +1191,9 @@
     "name": "“{{name}}”",
     "whichMore": "{{names}} and others",
     "readingOf": "Marking read {{n}} of {{of}}…",
-    "archivingOf": "Archiving {{n}} of {{of}}…"
+    "archivingOf": "Archiving {{n}} of {{of}}…",
+    "projectMenu": "Project “{{project}}” actions",
+    "projectArchive": "Archive All Finished in This Project ({{count}})"
   },
   "botComms": {
     "title": "Bot Communications & Permissions",

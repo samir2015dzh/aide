@@ -4,6 +4,8 @@
   "waiting": "Waiting for you",
   "page": {
     "continueOn": "Continue on another machine…",
+    "nextPending": "Next Waiting on You",
+    "nextPendingTitle": "Next waiting on you: “{{title}}” {{keys}}",
     "showInfo": "Show Sessions {{keys}}",
     "hideInfo": "Hide Sessions {{keys}}",
     "info": "Sessions",

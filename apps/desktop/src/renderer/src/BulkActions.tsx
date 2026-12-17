@@ -5,7 +5,8 @@ import { displayTitle } from "@aide/core";
 import { local } from "./api";
 import { eachOf, finished, readable, someNames, stillUnread } from "./bulk";
 import { Icon } from "./icons";
-import { errorText, useStore } from "./store";
+import { i18n } from "../../shared/i18n";
+import { errorText, useStore, type Store } from "./store";
 
 /**
  * 全部标为已读 and 归档全部已完成 (工单 #242), above a list of sessions: what finished well is marked read in one click,
@@ -13,7 +14,7 @@ import { errorText, useStore } from "./store";
  * it again. A turn at work, a question waiting or a failure is never taken (bulk.ts).
  */
 export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
-  const { t, i18n } = useTranslation("common");
+  const { t } = useTranslation("common");
   const st = useStore();
   const [busy, setBusy] = useState<"" | "read" | "archive">("");
   // How far it is while it runs, n of all (工单 #291 #38).
@@ -21,12 +22,6 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
   const toRead = sessions.filter(readable);
   const toArchive = sessions.filter(finished);
   if (toRead.length === 0 && toArchive.length === 0 && busy === "") return null;
-  // Which didn't go, by title, for the line that says so (工单 #291 #38).
-  const which = (bad: readonly Session[]) => {
-    const { first, more } = someNames(bad.map(displayTitle));
-    const names = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(first.map((name) => t("bulk.name", { name })));
-    return more > 0 ? t("bulk.whichMore", { names }) : names;
-  };
   const step = (of: number) => (setThrough({ n: 0, of }), (n: number) => setThrough({ n, of }));
 
   const markRead = async () => {
@@ -50,19 +45,8 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
 
   const archiveAll = async () => {
     setBusy("archive");
-    const got = await eachOf(toArchive, (s) => local.archiveSession({ sessionId: s.sessionId }), 6, step(toArchive.length));
-    await st.refresh();
+    await archiveFinished(st, toArchive, step(toArchive.length));
     setBusy("");
-    const undo = () => {
-      void eachOf(got.ok, (s) => local.unarchiveSession({ sessionId: s.sessionId })).then(() => st.refresh());
-    };
-    st.show(
-      got.failed === 0
-        ? t("bulk.archiveDone", { count: got.ok.length })
-        : t("bulk.archiveSome", { count: got.ok.length, failed: got.failed, which: which(got.bad), why: errorText(got.why) }),
-      got.ok.length > 0 ? undo : undefined,
-      got.failed === 0 ? undefined : "error", // (工单 #291 #16)
-    );
   };
 
   return (
@@ -76,5 +60,31 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
         {busy === "archive" ? t("bulk.archivingOf", { n: through.n, of: through.of }) : <>{t("bulk.archive")}<span className="btn-n">{toArchive.length}</span></>}
       </button>
     </div>
+  );
+}
+
+/** Which didn't go, by title, for the line that says so (工单 #291 #38). */
+function which(bad: readonly Session[]): string {
+  const { first, more } = someNames(bad.map(displayTitle));
+  const names = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(first.map((name) => i18n.t("common:bulk.name", { name })));
+  return more > 0 ? i18n.t("common:bulk.whichMore", { names }) : names;
+}
+
+/**
+ * Archives what finished (bulk.ts finished), said with an undo and where to find it again: 归档全部已完成 (工单 #242), and a
+ * project's group's own (工单 #292 条目 5). step hears how many are through.
+ */
+export async function archiveFinished(st: Store, toArchive: readonly Session[], step?: (n: number) => void) {
+  const got = await eachOf(toArchive, (s) => local.archiveSession({ sessionId: s.sessionId }), 6, step);
+  await st.refresh();
+  const undo = () => {
+    void eachOf(got.ok, (s) => local.unarchiveSession({ sessionId: s.sessionId })).then(() => st.refresh());
+  };
+  st.show(
+    got.failed === 0
+      ? i18n.t("common:bulk.archiveDone", { count: got.ok.length })
+      : i18n.t("common:bulk.archiveSome", { count: got.ok.length, failed: got.failed, which: which(got.bad), why: errorText(got.why) }),
+    got.ok.length > 0 ? undo : undefined,
+    got.failed === 0 ? undefined : "error", // (工单 #291 #16)
   );
 }
