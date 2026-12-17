@@ -38,6 +38,9 @@ func TestLocalAPIOneFolderOneProject(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
+				o.mu.Lock()
+				o.ownerID = "ow_test_owner"
+				o.mu.Unlock()
 				ctx, cancel := context.WithCancel(context.Background())
 				t.Cleanup(cancel)
 				settled := make(chan struct{})
@@ -48,7 +51,6 @@ func TestLocalAPIOneFolderOneProject(t *testing.T) {
 				o.rep.mu.Unlock()
 			}
 			o.mu.Lock()
-			o.ownerID = "ow_test_owner"
 			o.localMachine = m
 			o.mu.Unlock()
 			srv := httptest.NewServer(dev.LocalHandler())
