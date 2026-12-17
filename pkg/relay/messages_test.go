@@ -78,6 +78,13 @@ func TestMessageStores(t *testing.T) {
 			if states, _ := ms.MessageStates(owner, []string{"msg_h"}); states["msg_h"].State != "handed" || states["msg_h"].Sender != "c_9" {
 				t.Fatalf("handed: %+v", states)
 			}
+			// What waits says who put it there (工单 #297: a hook's event, for Fetch).
+			if err := ms.PutMessage(owner, Message{ID: "msg_k", Inbox: "m_hooked", Sealed: []byte("k"), ReceivedAt: t0, ExpiresAt: t0.Add(MessageRetention), Sender: "hook:hk_1"}); err != nil {
+				t.Fatal(err)
+			}
+			if w, _ := ms.WaitingMessages(owner, "m_hooked"); len(w) != 1 || w[0].Sender != "hook:hk_1" {
+				t.Fatalf("a waiting message's sender: %+v", w)
+			}
 			ms.SetMessageStates(owner, "c_1", []string{"msg_h"}, "handled", t0)
 			if states, _ := ms.MessageStates(owner, []string{"msg_h"}); states["msg_h"].State != "handled" {
 				t.Fatalf("handed, then handled: %+v", states)

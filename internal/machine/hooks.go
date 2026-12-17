@@ -376,6 +376,13 @@ func (n *Machine) takeHookEvent(ctx context.Context, sm *relayv1.SealedMessage, 
 		n.log.Warn("a hook event whose receipt doesn't match its envelope", "message", sm.MessageId)
 		return "refused"
 	}
+	// Anyone who can seal to this inbox can seal a HookEvent: only one the
+	// relay says its hook put in the post office is taken (工单 #297). A
+	// relay from before senders were handed out says none.
+	if sm.Sender != "hook:"+ev.HookId {
+		n.log.Warn("a hook event the relay didn't put in the post office for its hook", "message", sm.MessageId, "hook", ev.HookId, "sender", sm.Sender)
+		return "refused"
+	}
 	b := n.hookBook()
 	b.mu.Lock()
 	h := b.hooks[ev.HookId]

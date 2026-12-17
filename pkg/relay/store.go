@@ -476,7 +476,7 @@ ON CONFLICT(id) DO NOTHING`, m.ID, m.Inbox, m.Sealed, m.ReceivedAt.UnixNano(), m
 }
 
 func (s *Store) WaitingMessages(_, inbox string) ([]Message, error) {
-	rows, err := s.db.Query(`SELECT id, sealed, received_at, expires_at, ring, room FROM messages WHERE inbox = ? AND sealed IS NOT NULL ORDER BY received_at, id`, inbox)
+	rows, err := s.db.Query(`SELECT id, sealed, received_at, expires_at, ring, room, COALESCE(sender, '') FROM messages WHERE inbox = ? AND sealed IS NOT NULL ORDER BY received_at, id`, inbox)
 	if err != nil {
 		return nil, err
 	}
@@ -485,7 +485,7 @@ func (s *Store) WaitingMessages(_, inbox string) ([]Message, error) {
 	for rows.Next() {
 		m := Message{Inbox: inbox}
 		var received, expires int64
-		if err := rows.Scan(&m.ID, &m.Sealed, &received, &expires, &m.Ring, &m.Room); err != nil {
+		if err := rows.Scan(&m.ID, &m.Sealed, &received, &expires, &m.Ring, &m.Room, &m.Sender); err != nil {
 			return nil, err
 		}
 		m.ReceivedAt, m.ExpiresAt = time.Unix(0, received), time.Unix(0, expires)

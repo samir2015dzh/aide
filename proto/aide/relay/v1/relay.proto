@@ -983,6 +983,11 @@ message SealedMessage {
   // can see what waits at the post office for a host that is away (工单
   // #74). Only the room's id: its words stay sealed.
   string room = 6;
+  // Who put it in the post office, as the relay recorded it: set by the
+  // relay on what it hands out (Fetch), "hook:" and the hook's id for what
+  // one of a machine's inbound webhooks took (工单 #297), so the machine can
+  // tell a hook's event from one an agent sealed itself.
+  string sender = 7;
 }
 
 message RegisterInboxRequest {
