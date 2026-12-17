@@ -200,12 +200,11 @@ func (s *Sessions) SetAutoAllow(ctx context.Context, p *Principal, id, rawScope 
 	}
 	from := l.row.meta.AcpAutoAllow
 	l.row.meta.AcpAutoAllow = scope
-	meta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	ps := l.sess
 	row := snapshotRow(l.row)
 	l.mu.Unlock()
 
-	s.saveSessionMeta(id, meta)
 	if ps != nil {
 		if setter, ok := ps.(provider.AutoAllowSetter); ok {
 			setter.SetAutoAllow(scope)

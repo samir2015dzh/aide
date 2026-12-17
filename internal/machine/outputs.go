@@ -118,9 +118,8 @@ func (s *Sessions) checkOutputs(id string, turn uint32) *sessionv1.OutputCheck {
 	c := &outputCheckMeta{Missing: missingOutputs(dir, expected), Turn: turn, At: time.Now()}
 	l.mu.Lock()
 	l.row.meta.OutputCheck = c
-	meta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	l.mu.Unlock()
-	s.saveSessionMeta(id, meta)
 	s.changed(id)
 	return outputCheckProto(expected, c)
 }

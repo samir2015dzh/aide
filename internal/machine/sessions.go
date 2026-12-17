@@ -125,6 +125,9 @@ type Sessions struct {
 	log       *slog.Logger
 	machineID string
 	dataDir   string
+	// metaMu: one change at a time to the metadata of a session not live
+	// (editMeta).
+	metaMu sync.Mutex
 	// sending: the client_message_ids being delivered now (holdSend).
 	sendMu  sync.Mutex
 	sending map[string]chan struct{}
@@ -940,9 +943,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		s.count(st, -1)
 		return nil, err
 	}
-	if !meta.isZero() {
-		s.saveSessionMeta(id, meta)
+	l.mu.Lock() // as it is now: it may have changed since it went live
+	if !l.row.meta.isZero() {
+		s.saveSessionMeta(id, l.row.meta)
 	}
+	l.mu.Unlock()
 	var ns noticeSession
 	if s.notice != nil && !owner {
 		l.mu.Lock()
@@ -2205,12 +2210,11 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		l.row.metaLoaded = true
 	}
 	l.row.meta.TurnEpoch++
-	rollbackMeta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	l.rollbackNotice = rollbackNotice(turn, last)
 	s.saveStartNotes(l)
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	l.mu.Unlock()
-	s.saveSessionMeta(id, rollbackMeta)
 	if ps != nil {
 		ps.Close()
 	}
@@ -3464,21 +3468,18 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		if e.Mode != "" {
 			l.row.Mode = e.Mode
 		}
-		var forkMeta *sessionMeta
 		if e.ForkNative {
 			if !l.row.metaLoaded {
 				l.row.meta = s.loadSessionMeta(l.row.ID)
 				l.row.metaLoaded = true
 			}
 			l.row.meta.ForkNative = true
-			m := l.row.meta
-			forkMeta = &m
+			s.saveSessionMeta(l.row.ID, l.row.meta)
 		}
 		row := cloneRow(l.row)
 		l.mu.Unlock()
 		s.storeRow(l, false)
-		if forkMeta != nil {
-			s.saveSessionMeta(row.ID, *forkMeta)
+		if e.ForkNative {
 			s.changed(row.ID)
 		}
 		if e.Mode != "" && e.Mode != from {
@@ -3994,13 +3995,10 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	if e.Text != "" {
 		p.LastMessageExcerpt, _ = provider.Truncate(e.Text, 280)
 	}
-	var saveMeta *sessionMeta
+	saveMeta := false
 	if l.row.Agent == "antigravity" {
 		s.noteAntigravityTurnCacheLocked(l, tc, now)
-		if l.row.metaLoaded {
-			m := l.row.meta
-			saveMeta = &m
-		}
+		saveMeta = l.row.metaLoaded
 		if ownerFollowing {
 			l.unattendedSince = time.Time{}
 			l.unattendedTurns = 0
@@ -4022,10 +4020,10 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		}
 	}
 	l.idleSince = now
-	l.mu.Unlock()
-	if saveMeta != nil && !saveMeta.isZero() {
-		s.saveSessionMeta(id, *saveMeta)
+	if saveMeta && !l.row.meta.isZero() {
+		s.saveSessionMeta(id, l.row.meta)
 	}
+	l.mu.Unlock()
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnCompleted{TurnCompleted: tc}})
 	reason := ""
 	if status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && tc.Failure != nil {

@@ -617,14 +617,15 @@ func (s *Sessions) FinishContinue(ctx context.Context, p *Principal, req *machin
 			l.row.meta, l.row.metaLoaded = s.loadSessionMeta(id), true
 		}
 		l.row.meta.ContinuedToSessionID, l.row.meta.ContinuedToMachineID = req.ToSessionId, req.ToMachineId
-		meta = l.row.meta
+		s.saveSessionMeta(id, l.row.meta)
 		l.continuing = ""
 		// What other agents asked of it goes nowhere now: it went on elsewhere.
 		dropped, l.asked = l.asked, nil
 		s.saveAsked(l)
 		l.mu.Unlock()
+	} else {
+		s.saveSessionMeta(id, meta)
 	}
-	s.saveSessionMeta(id, meta)
 	s.dropQueuedMessages(id, dropped...)
 	var out *sessionv1.Session
 	if l != nil {

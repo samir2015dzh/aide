@@ -122,22 +122,27 @@ func (s *Sessions) editMeta(id string, f func(*sessionMeta) bool) {
 	l := s.live[id]
 	s.mu.Unlock()
 	if l == nil {
+		s.metaMu.Lock()
+		defer s.metaMu.Unlock()
 		m := s.loadSessionMeta(id)
 		if f(&m) {
 			s.saveSessionMeta(id, m)
 		}
 		return
 	}
+	// Kept while it is held (工单 #297 #2): what is stored is never an
+	// older copy than what was stored before it.
 	l.mu.Lock()
 	if !l.row.metaLoaded {
 		l.row.meta = s.loadSessionMeta(id)
 		l.row.metaLoaded = true
 	}
 	changed := f(&l.row.meta)
-	meta := l.row.meta
+	if changed {
+		s.saveSessionMeta(id, l.row.meta)
+	}
 	l.mu.Unlock()
 	if changed {
-		s.saveSessionMeta(id, meta)
 		s.changed(id)
 	}
 }
@@ -188,6 +193,11 @@ func (s *Sessions) receiptDelivered(id, msgID string, state sessionv1.ReceiptRec
 			if t.State == state && t.Reason == reason && (inbox == "" || t.Inbox == inbox) {
 				return false
 			}
+			// A copy changed (工单 #297 #2): copies of the session's row
+			// read the one they have outside its lock.
+			c := *m.Receipt
+			c.To = slices.Clone(m.Receipt.To)
+			m.Receipt, t = &c, &c.To[i]
 			t.State, t.Reason, t.At = state, reason, time.Now()
 			if inbox != "" && inbox != t.Inbox {
 				t.Inbox, t.RedirectedFrom = inbox, from
