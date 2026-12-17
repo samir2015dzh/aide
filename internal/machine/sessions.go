@@ -226,6 +226,10 @@ type Sessions struct {
 	discoverResources func(projectPath string) ([]discoveredSkill, []discoveredMCP)
 	// onQuotaFailure triggers automatic quota recovery when configured (工单 #265).
 	onQuotaFailure func(sessionID, agent string)
+	// quotaResumeOff drops a resume waiting for a quota reset (a message,
+	// an interrupt, an archive), and with all the count of auto-resumes in
+	// a row too (a turn went through) (工单 #297 #4).
+	quotaResumeOff func(sessionID string, all bool)
 	// closing stops in-flight prepare() goroutines on shutdown and waits for
 	// them to exit before closing the store so restarts cannot race worktrees.
 	closing atomic.Bool
@@ -1228,6 +1232,9 @@ func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text s
 		s.audit.Log(AuditRecord{Kind: "session.forward", Subject: p.ID(), Session: id, Decision: "allow", Detail: "record_only=true" + filesDetail(m.files)})
 		return sess, nil
 	}
+	if s.quotaResumeOff != nil { // a message now: no resume waits for the quota (工单 #297 #4)
+		s.quotaResumeOff(id, false)
+	}
 	delivered, err := s.take(ctx, l, m)
 	if err != nil {
 		// Not taken: nothing of it stays, and a resend may try again. Taken
@@ -1764,6 +1771,9 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived", id)
 	}
 	s.interrupt(l, "interrupted by "+p.ID())
+	if s.quotaResumeOff != nil {
+		s.quotaResumeOff(id, false)
+	}
 	s.controlledFor(l, p, r, "interrupt")
 	detail := ""
 	if s.releaseIdle(l) {
@@ -1970,6 +1980,9 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		return nil, err
 	}
 	s.audit.Log(AuditRecord{Kind: "session.archive", Subject: p.ID(), Session: id, Decision: "allow", Detail: kept})
+	if s.quotaResumeOff != nil {
+		s.quotaResumeOff(id, true)
+	}
 	// Its review, made now and kept (docs/session-insights.md), off the
 	// archive's own path.
 	go func() {
@@ -4065,6 +4078,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		ag := l.row.Agent
 		l.mu.Unlock()
 		s.onQuotaFailure(l.id, ag)
+	} else if !tc.IsError && s.quotaResumeOff != nil { // it went through: auto-resumes count again from none
+		s.quotaResumeOff(l.id, true)
 	}
 	switch {
 	case tc.DiffStat == nil || tc.DiffStat.FilesChanged == 0:

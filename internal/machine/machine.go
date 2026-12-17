@@ -356,6 +356,7 @@ func Open(cfg Config) (*Machine, error) {
 	n.sessions.gone = n.forgetSession
 	n.sessions.discoverResources = n.discoverResources
 	n.sessions.onQuotaFailure = n.onQuotaFailure
+	n.sessions.quotaResumeOff = n.dropQuotaResume
 	n.sessions.kickoffEnabled = n.kickoffEnabled
 	n.sessions.quotaWarming = n.quotaWarming
 	n.sessions.agyFolders = n.agyFoldersForAccount
@@ -407,6 +408,7 @@ func Open(cfg Config) (*Machine, error) {
 			n.noteRealTurn(s.agent) // it starts a usage window (工单 #222)
 		}
 	}
+	n.loadQuotaResumes()
 	n.sessions.registerMetrics()
 	return n, nil
 }
@@ -466,6 +468,7 @@ func (n *Machine) Close() error {
 		}
 	})
 	n.stopResumeTimers()
+	n.stopQuotaResumes()
 	n.stopEventUsageTimers()
 	n.sessions.closeProcesses()
 	n.sessions.w.close()

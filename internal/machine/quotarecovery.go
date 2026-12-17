@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 const (
 	kQuotaPolicyPrefix = "quota_policy/"
 	kAccountSwitchLog  = "account_switch_log"
+	kQuotaResumes      = "quota_resumes"
 	maxSwitchLogItems  = 200
 )
 
@@ -36,6 +38,26 @@ type quotaRecoveryState struct {
 	resumes     map[string]*time.Timer   // sessionID -> scheduled wait-for-reset timer
 	resumeAt    map[string]time.Time     // sessionID -> scheduled resume timestamp
 	resumeCount map[string]int           // sessionID -> consecutive auto-resumes
+	resumeTurn  map[string]uint32        // sessionID -> the turn the quota ended
+	// now, look: the wall clock, and how long a resume's timer waits at
+	// most before it looks at it again (tests).
+	now  func() time.Time
+	look time.Duration
+}
+
+func (q *quotaRecoveryState) clock() time.Time {
+	if q.now != nil {
+		return q.now()
+	}
+	return time.Now()
+}
+
+// quotaResume is a session's resume after a quota reset as it is kept, so
+// that it outlives a restart (工单 #297 #4); At is zero for a count alone.
+type quotaResume struct {
+	At    time.Time `json:"at,omitzero"`
+	Turn  uint32    `json:"turn,omitempty"`
+	Count int       `json:"count,omitempty"`
 }
 
 func (q *quotaRecoveryState) initLocked() {
@@ -50,6 +72,9 @@ func (q *quotaRecoveryState) initLocked() {
 	}
 	if q.resumeCount == nil {
 		q.resumeCount = map[string]int{}
+	}
+	if q.resumeTurn == nil {
+		q.resumeTurn = map[string]uint32{}
 	}
 }
 
@@ -374,7 +399,7 @@ func (n *Machine) TriggerQuotaRecovery(ctx context.Context, p *Principal, req *m
 	switch mode {
 	case "wait_reset":
 		resumeAt := n.nextQuotaResetTime(row.Agent, row.Progress.GetLastFailure().GetRetryAfterSeconds())
-		n.scheduleQuotaResume(sid, resumeAt, p)
+		n.scheduleQuotaResume(sid, resumeAt, row.Progress.GetTurnCount(), p)
 		return &machinev1.TriggerQuotaRecoveryResponse{
 			Outcome:  "scheduled_resume",
 			Detail:   fmt.Sprintf("scheduled auto-resume at %s", resumeAt.Format(time.RFC3339)),
@@ -516,7 +541,9 @@ func (n *Machine) nextQuotaResetTime(agent string, retryAfterSec uint32) time.Ti
 		u = n.agentUsage[agent]
 	}
 	n.mu.Unlock()
-	var earliest time.Time
+	// The windows used up all have to reset (a week's, not the five
+	// hours', 工单 #297 #4); none known used up: the first to reset.
+	var earliest, exhausted time.Time
 	if u != nil {
 		for _, w := range u.Windows {
 			if w.ResetsAt != nil && w.ResetsAt.AsTime().After(now) {
@@ -524,8 +551,14 @@ func (n *Machine) nextQuotaResetTime(agent string, retryAfterSec uint32) time.Ti
 				if earliest.IsZero() || t.Before(earliest) {
 					earliest = t
 				}
+				if w.Utilization >= 100 && t.After(exhausted) {
+					exhausted = t
+				}
 			}
 		}
+	}
+	if !exhausted.IsZero() {
+		return exhausted
 	}
 	if !earliest.IsZero() {
 		return earliest
@@ -533,39 +566,152 @@ func (n *Machine) nextQuotaResetTime(agent string, retryAfterSec uint32) time.Ti
 	return now.Add(15 * time.Minute)
 }
 
-func (n *Machine) scheduleQuotaResume(sessionID string, at time.Time, p *Principal) {
-	delay := time.Until(at)
-	if delay < 10*time.Millisecond {
-		delay = 10 * time.Millisecond
-	}
+// scheduleQuotaResume has session sessionID, whose turn turn the quota
+// ended, resumed at at, unless anything happens to it before (a turn, an
+// interrupt, an archive: dropQuotaResume and quotaResumeDue). It is kept,
+// and outlives a restart (工单 #297 #4).
+func (n *Machine) scheduleQuotaResume(sessionID string, at time.Time, turn uint32, p *Principal) {
 	n.qr.mu.Lock()
 	n.qr.initLocked()
 	if prev := n.qr.resumes[sessionID]; prev != nil {
 		prev.Stop()
 	}
-	n.qr.resumeAt[sessionID] = at
+	n.qr.resumeAt[sessionID] = at.Round(0) // by the wall clock
+	n.qr.resumeTurn[sessionID] = turn
+	n.armQuotaResumeLocked(sessionID, p)
+	n.saveQuotaResumesLocked()
+	n.qr.mu.Unlock()
+}
+
+// armQuotaResumeLocked looks again at a session's resume when it is due,
+// or in a minute at most: a timer stands still while the computer sleeps,
+// and the reset comes by the wall clock (as 工单 #239 M-01); n.qr.mu is held.
+func (n *Machine) armQuotaResumeLocked(sessionID string, p *Principal) {
+	at := n.qr.resumeAt[sessionID]
+	delay := min(max(at.Sub(n.qr.clock()), 10*time.Millisecond), cmp.Or(n.qr.look, time.Minute))
+	n.qr.resumes[sessionID] = time.AfterFunc(delay, func() { n.quotaResumeDue(sessionID, at, p) })
+}
+
+// quotaResumeDue resumes a session whose resume at at is due, while it
+// still waits as the quota left it: idle or crashed, archived not, and no
+// turn since.
+func (n *Machine) quotaResumeDue(sessionID string, at time.Time, p *Principal) {
+	n.qr.mu.Lock()
+	if cur, ok := n.qr.resumeAt[sessionID]; !ok || !cur.Equal(at) { // dropped or moved meanwhile
+		n.qr.mu.Unlock()
+		return
+	}
+	if n.qr.clock().Before(at) {
+		n.armQuotaResumeLocked(sessionID, p)
+		n.qr.mu.Unlock()
+		return
+	}
+	turn := n.qr.resumeTurn[sessionID]
+	delete(n.qr.resumes, sessionID)
+	delete(n.qr.resumeAt, sessionID)
+	delete(n.qr.resumeTurn, sessionID)
+	n.qr.resumeCount[sessionID]++
+	count := n.qr.resumeCount[sessionID]
+	n.saveQuotaResumesLocked()
+	n.qr.mu.Unlock()
+	if count > 3 {
+		n.log.Warn("quota wait-for-reset: not resumed again after 3 auto-resumes in a row", "session", sessionID)
+		return
+	}
 	owner := &Principal{Kind: PrincipalOwner}
 	if p != nil {
 		owner = p
 	}
-	n.qr.resumes[sessionID] = time.AfterFunc(delay, func() {
-		n.qr.mu.Lock()
-		delete(n.qr.resumes, sessionID)
-		delete(n.qr.resumeAt, sessionID)
-		n.qr.resumeCount[sessionID]++
-		count := n.qr.resumeCount[sessionID]
-		n.qr.mu.Unlock()
-		if count > 3 {
-			return
+	l, _, err := n.sessions.find(owner, sessionID, false)
+	if err != nil || l == nil {
+		return
+	}
+	l.mu.Lock()
+	st, now := l.row.Status, l.row.Progress.GetTurnCount()
+	l.mu.Unlock()
+	if (st != sessionv1.SessionStatus_SESSION_STATUS_IDLE && st != sessionv1.SessionStatus_SESSION_STATUS_CRASHED) || now != turn {
+		n.log.Info("quota wait-for-reset: the session went on meanwhile, not resumed", "session", sessionID)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := n.sessions.Send(ctx, owner, sessionID, "[Aide] 额度已恢复，自动续跑原会话，请继续刚才中断的工作。", nil); err != nil {
+		n.log.Warn("quota wait-for-reset auto-resume failed", "session", sessionID, "err", err)
+	}
+}
+
+// dropQuotaResume drops what waits to resume a session after a quota
+// reset, and with all its count of auto-resumes in a row too.
+func (n *Machine) dropQuotaResume(sessionID string, all bool) {
+	n.qr.mu.Lock()
+	defer n.qr.mu.Unlock()
+	n.qr.initLocked()
+	_, waits := n.qr.resumeAt[sessionID]
+	_, counted := n.qr.resumeCount[sessionID]
+	if !waits && !(all && counted) {
+		return
+	}
+	if t := n.qr.resumes[sessionID]; t != nil {
+		t.Stop()
+	}
+	delete(n.qr.resumes, sessionID)
+	delete(n.qr.resumeAt, sessionID)
+	delete(n.qr.resumeTurn, sessionID)
+	if all {
+		delete(n.qr.resumeCount, sessionID)
+	}
+	n.saveQuotaResumesLocked()
+}
+
+// saveQuotaResumesLocked keeps the resumes waiting and the counts; n.qr.mu
+// is held.
+func (n *Machine) saveQuotaResumesLocked() {
+	kept := map[string]quotaResume{}
+	for id, c := range n.qr.resumeCount {
+		kept[id] = quotaResume{Count: c}
+	}
+	for id, at := range n.qr.resumeAt {
+		kept[id] = quotaResume{At: at.UTC(), Turn: n.qr.resumeTurn[id], Count: n.qr.resumeCount[id]}
+	}
+	b, err := json.Marshal(kept)
+	if err == nil {
+		err = n.st.Set(kQuotaResumes, b)
+	}
+	if err != nil {
+		n.log.Warn("keeping the quota resumes", "err", err)
+	}
+}
+
+// loadQuotaResumes reads the resumes kept and has them wait again (at
+// once for those past due, as after the machine was off).
+func (n *Machine) loadQuotaResumes() {
+	kept := map[string]quotaResume{}
+	if b, err := n.st.Get(kQuotaResumes); err == nil && b != nil {
+		json.Unmarshal(b, &kept)
+	}
+	n.qr.mu.Lock()
+	defer n.qr.mu.Unlock()
+	n.qr.initLocked()
+	for id, r := range kept {
+		if r.Count > 0 {
+			n.qr.resumeCount[id] = r.Count
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_, err := n.sessions.Send(ctx, owner, sessionID, "[Aide] 额度已恢复，自动续跑原会话，请继续刚才中断的工作。", nil)
-		if err != nil {
-			n.log.Warn("quota wait-for-reset auto-resume failed", "session", sessionID, "err", err)
+		if !r.At.IsZero() {
+			n.qr.resumeAt[id], n.qr.resumeTurn[id] = r.At, r.Turn
+			n.armQuotaResumeLocked(id, nil)
 		}
-	})
-	n.qr.mu.Unlock()
+	}
+}
+
+// stopQuotaResumes stops the resumes' timers: the machine closes. They
+// stay kept.
+func (n *Machine) stopQuotaResumes() {
+	n.qr.mu.Lock()
+	defer n.qr.mu.Unlock()
+	for id, t := range n.qr.resumes {
+		t.Stop()
+		delete(n.qr.resumes, id)
+	}
 }
 
 func (n *Machine) listAccountIDs(agent string) []string {
