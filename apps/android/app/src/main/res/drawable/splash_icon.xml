@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动屏的 Aide 标志（工单 #297）：透明底，只画标志，白色，在 2/3 安全区里（240dp 画布，标志在中间约 155dp 的圆内）。
+     外圈轨道改写成描边圆弧，好让 splash_icon_animated 从 0 画到满；中心点、缺口里的小星各在一个组里，好缩放弹入。
+     形状同 ic_launcher_foreground。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:name="orbit"
+        android:pathData="M75.997,47.341A23.19,23.19 0 1,1 60.658,32.003"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="butt"
+        android:strokeWidth="7.288" />
+    <group
+        android:name="dot"
+        android:pivotX="53.834"
+        android:pivotY="54.166">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M46.546,54.166a7.288,7.288 0 1,0 14.577,0a7.288,7.288 0 1,0 -14.577,0z" />
+    </group>
+    <group
+        android:name="star"
+        android:pivotX="73.711"
+        android:pivotY="34.288">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M66.423,34.288a7.288,7.288 0 1,0 14.577,0a7.288,7.288 0 1,0 -14.577,0z" />
+    </group>
+</vector>

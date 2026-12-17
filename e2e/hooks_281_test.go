@@ -252,6 +252,14 @@ func TestHooks281(t *testing.T) {
 		t.Fatalf("the new token: %d", st)
 	}
 	eventually(t, 10*time.Second, "the plain text event", func() bool { return len(roomHas("纯文本也行")) == 1 })
+	// Text not in UTF-8 (GBK's 部署, as a Windows script may send it) is
+	// taken, what doesn't read as U+FFFD, not refused with 503 to be sent
+	// again forever (工单 #297 条目 9).
+	gbk := map[string]string{"Authorization": "Bearer " + renewed.Secret, "Content-Type": "text/plain", "X-Event-Type": "\xb2\xbf\xca\xf0"}
+	if st, r := post(hook.Url, gbk, []byte("gbk-297 \xb2\xbf\xca\xf0")); st != http.StatusAccepted {
+		t.Fatalf("text not in UTF-8: %d %v", st, r)
+	}
+	eventually(t, 10*time.Second, "the event not in UTF-8", func() bool { return len(roomHas("gbk-297 \uFFFD")) == 1 })
 	if _, err := w.app.client.DeleteHook(ctx, &localv1.HookRef{MachineId: host, HookId: hook.HookId}); err != nil {
 		t.Fatal(err)
 	}

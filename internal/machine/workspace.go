@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -116,8 +117,10 @@ func gitRemoteWithin(ctx context.Context, limit time.Duration, dir string, args 
 
 const remoteTimeout = 2 * time.Minute
 
+var gitOptions = []string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}
+
 func runGit(ctx context.Context, dir string, env []string, args []string) (out, errb string, err error) {
-	full := append([]string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)
+	full := append(slices.Clone(gitOptions), args...)
 	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
 	waitStart := time.Now()
 	select { // a wait its caller gave up on ends (工单 #239 R-L02)
@@ -131,6 +134,57 @@ func runGit(ctx context.Context, dir string, env []string, args []string) (out, 
 	<-gitSem
 	gitHistogram(args).Since(start)
 	return string(o), strings.TrimSpace(string(e)), err
+}
+
+// gitPage is git's output from byte skip on, at most max bytes of it
+// (ended between characters, diffPage), and whether more follows. No more
+// than that is ever held (工单 #297 #3): what comes before skip is dropped
+// as it comes, and git is stopped once the page and a byte more are in.
+func gitPage(ctx context.Context, dir string, skip uint64, max int, args ...string) (string, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	select {
+	case gitSem <- struct{}{}:
+	case <-ctx.Done():
+		return "", false, ctx.Err()
+	}
+	defer func() { <-gitSem }()
+	w := &pageWriter{skip: skip, max: max}
+	var errb bytes.Buffer
+	err := provider.RunCommandTo(ctx, gitBin(), append(slices.Clone(gitOptions), args...), dir,
+		append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"), w, &errb)
+	if err != nil && !w.full {
+		return "", false, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+	}
+	if w.buf.Len() > max {
+		return diffPage(w.buf.String(), max), true, nil
+	}
+	return w.buf.String(), false, nil
+}
+
+// pageWriter keeps what is written to it from byte skip on, max bytes and
+// one more; then it is full, and takes no more.
+type pageWriter struct {
+	skip uint64
+	max  int
+	buf  bytes.Buffer // grows by doubling: what it held before is little
+	full bool
+}
+
+var errPageFull = errors.New("the page is in")
+
+func (w *pageWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	k := min(w.skip, uint64(len(p)))
+	w.skip -= k
+	p = p[k:]
+	if room := w.max + 1 - w.buf.Len(); len(p) >= room {
+		w.buf.Write(p[:room])
+		w.full = true
+		return n, errPageFull
+	}
+	w.buf.Write(p)
+	return n, nil
 }
 
 // gitBin is the git binary itself: on macOS /usr/bin/git is an xcrun shim

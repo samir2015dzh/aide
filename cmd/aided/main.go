@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // Windows has no zoneinfo to read: the days and hours of QueryWork need it
@@ -96,7 +97,7 @@ func openLogFile(dataDir string) {
 				std = append(std, s)
 			}
 		}
-		if st.Size() > 20<<20 {
+		if st.Size() > maxLogSize {
 			os.Rename(path, path+".1")
 		}
 	}
@@ -104,11 +105,68 @@ func openLogFile(dataDir string) {
 	if err != nil {
 		return
 	}
+	l := &logFile{path: path, f: f}
+	if st, err := f.Stat(); err == nil {
+		l.size = st.Size()
+	}
 	if slices.Contains(std, os.Stderr) && redirect(f, std) == nil {
-		f.Close()
+		l.std, logOut = std, l
 		return
 	}
-	logOut = io.MultiWriter(os.Stderr, f)
+	logOut = io.MultiWriter(os.Stderr, l)
+}
+
+// maxLogSize is how big aided.log grows before it is moved aside to
+// aided.log.1, at the start and while running.
+var maxLogSize int64 = 20 << 20
+
+// logFile is aided.log as the log writes to it: moved aside once it grows
+// past maxLogSize while aided runs too, not only when it starts (工单 #297
+// #28), with stdout and stderr when they are the file (std).
+type logFile struct {
+	mu   sync.Mutex
+	path string
+	f    *os.File
+	size int64 // what was there and what was written since (stderr's own writes aside)
+	std  []*os.File
+}
+
+func (l *logFile) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.size > maxLogSize {
+		l.rotate()
+	}
+	n, err := l.f.Write(p)
+	l.size += int64(n)
+	return n, err
+}
+
+// rotate moves the file aside and goes on in a new one; l.mu is held.
+// Windows moves no file open: it is closed first there. A file that can't
+// be moved goes on as it is.
+func (l *logFile) rotate() {
+	l.size = 0 // tried: not again at every line
+	if err := os.Rename(l.path, l.path+".1"); err != nil {
+		if runtime.GOOS != "windows" {
+			return
+		}
+		l.f.Close()
+		os.Rename(l.path, l.path+".1")
+		if l.f, err = os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err != nil {
+			l.f, _ = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+		}
+		return
+	}
+	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	if len(l.std) > 0 && redirect(f, l.std) != nil {
+		l.std = nil
+	}
+	l.f.Close()
+	l.f = f
 }
 
 // logHint is how to read the log in this system's terminal: following it,

@@ -5,7 +5,7 @@ import {
 } from "@aide/core";
 import { PopMenu } from "../components";
 import { Icon } from "../icons";
-import { readDraft, readDraftFiles, writeDraft, writeDraftFiles } from "../session/drafts";
+import { dropDraftFiles, readDraft, readDraftFiles, settleSent, writeDraft, writeDraftFiles } from "../session/drafts";
 import "./composer.css";
 
 // The box to write in (工单 #92, after Claude's input box; one for a session's page, a bot's page, a personal agent's
@@ -32,17 +32,21 @@ export type Attachments = {
   /** Words pasted at once that go as a text file (工单 #182): the same words pasted again go once. */
   addText: (text: string) => void;
   remove: (id: string) => void;
-  /** ids: only these (the ones a message took), so files added while it went stay (工单 #291 #8). */
-  clear: (ids?: readonly string[]) => void;
+  /**
+   * ids: only these (the ones a message took), so files added while it went stay (工单 #291 #8); from: the conversation
+   * the message went from, when the box may show another by now (工单 #297 #14).
+   */
+  clear: (ids?: readonly string[], from?: string) => void;
   /** Why some were not added, in words naming their kind (shown in the box until the next change). */
   refused: string[];
 };
 
 /**
  * The words being written to a conversation (工单 #291 #7), kept by its key while the owner looks elsewhere and
- * back when they return; a new key (another conversation in the same box) shows that one's.
+ * back when they return; a new key (another conversation in the same box) shows that one's. settle(key, sent): a send
+ * from that conversation went, taken from its words wherever they are now (settleSent, 工单 #297 #7 #14 #15).
  */
-export function useComposerDraft(key: string): [string, Dispatch<SetStateAction<string>>] {
+export function useComposerDraft(key: string): [string, Dispatch<SetStateAction<string>>, (key: string, sent: string) => void] {
   const [box, setBox] = useState(() => ({ key, text: readDraft(key) }));
   let cur = box;
   if (box.key !== key) {
@@ -62,7 +66,8 @@ export function useComposerDraft(key: string): [string, Dispatch<SetStateAction<
       return text === b.text ? b : { ...b, text };
     });
   }, []);
-  return [cur.text, set];
+  const settle = useCallback((key: string, sent: string) => settleSent(key, sent, now.current.key, set), [set]);
+  return [cur.text, set, settle];
 }
 
 /** key: the conversation they go to, kept in memory under it while the box is gone (工单 #291 #7); none, the box's own. */
@@ -122,7 +127,11 @@ export function useAttachments(key?: string): Attachments {
   }, [setFiles]);
   const keyNow = useRef(key);
   keyNow.current = key;
-  const clear = useCallback((ids?: readonly string[]) => {
+  const clear = useCallback((ids?: readonly string[], from?: string) => {
+    if (ids && from !== undefined && from !== keyNow.current) {
+      dropDraftFiles<Draft>(from, ids, (d) => d.url && URL.revokeObjectURL(d.url));
+      return;
+    }
     const which = ids ? new Set(ids) : undefined;
     const gone = which ? live.current.filter((d) => which.has(d.id)) : live.current;
     gone.forEach((d) => d.url && URL.revokeObjectURL(d.url));

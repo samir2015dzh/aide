@@ -54,6 +54,8 @@ type app struct {
 	boundary *boundary.Checker
 	// botDirs is the owner's bot-to-bot directional permission policy (#257).
 	botDirs *identityv1.BotDirectionPolicy
+	// botDirsErr: the policy the contacts brought doesn't verify (工单 #297).
+	botDirsErr error
 	// recipientKind is the kind of model this command hands messages to (a
 	// hook's, a watch's: "claude", "codex"), "" for any other command.
 	recipientKind string

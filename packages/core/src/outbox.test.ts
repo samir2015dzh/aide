@@ -106,6 +106,17 @@ describe("outbox (工单 #115)", () => {
     expect(nextOutboxMessages(st, "s1").map((x) => x.id)).toEqual(["m2"]);
   });
 
+  it("does not take out a message being sent: its request goes on, so it is not said to be cancelled (工单 #297 #38)", () => {
+    let st = emptyOutboxState();
+    st = enqueueOutbox(st, { id: "m1", sessionId: "s1", text: "a" }).state;
+    st = markOutboxSending(st, "m1");
+    expect(removeOutbox(st, "m1")).toBe(st);
+    expect(outboxForSession(st, "s1").map((x) => x.id)).toEqual(["m1"]);
+    // Once it failed it can be taken out.
+    st = markOutboxError(st, "m1", "session archived", false);
+    expect(outboxForSession(removeOutbox(st, "m1"), "s1")).toEqual([]);
+  });
+
   it("reconciles by the client_message_id the server echoes, whatever the recorded text", () => {
     let st = emptyOutboxState();
     // Sent with a file (the server lists it after the text), a !macro (expanded), an answer.

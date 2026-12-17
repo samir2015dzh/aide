@@ -246,6 +246,7 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		return nil, err
 	}
 	active := s.n.sessions.ActiveByProject()
+	keeps := folderKeeps(projects)
 	out := &machinev1.ListProjectsResponse{}
 	for _, pr := range projects {
 		// The DSH plugin's install project is Aide's own, in no one's list,
@@ -255,7 +256,7 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		}
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,
 			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Agents: pr.Agents, Name: pr.Name, DshPreset: pr.DSHPreset,
-			AcpAutoAllow: s.n.st.ProjectAutoAllow(pr.ID), HasAntigravityIgnore: agyignore.HasRules(pr.Path)}
+			AcpAutoAllow: s.n.st.ProjectAutoAllow(pr.ID), HasAntigravityIgnore: agyignore.HasRules(pr.Path), DuplicateOf: keeps[pr.ID]}
 		if base {
 			mp.Base = projectBase(ctx, pr)
 		}
@@ -517,7 +518,7 @@ func (n *Machine) ApplySettings(ctx context.Context, cmd *identityv1.AdminComman
 		*identityv1.AdminCommand_SetProjectName, *identityv1.AdminCommand_SetProjectPermission,
 		*identityv1.AdminCommand_SetAgentCategory, *identityv1.AdminCommand_SetAgentClientName,
 		*identityv1.AdminCommand_SetAgentKickoffPack, *identityv1.AdminCommand_SetProjectAutoAllow,
-		*identityv1.AdminCommand_SetAgentQuotaWarmup:
+		*identityv1.AdminCommand_SetAgentQuotaWarmup, *identityv1.AdminCommand_MergeProjects:
 	default:
 		n.audit.Log(AuditRecord{Kind: "admin", Decision: "deny", Reason: "unsigned command that is not a setting"})
 		return "", connect.NewError(connect.CodePermissionDenied, errors.New("only settings (projects and their names, pausing, the name, agent defaults, hiding or pausing an agent) may be sent without a signature"))
@@ -590,6 +591,17 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		}
 		name := ""
 		if !slices.ContainsFunc(projects, func(x Project) bool { return x.ID == p.ProjectId }) {
+			// One folder is one project (工单 #297): a folder that is a project
+			// already takes these agents too, kept as it is otherwise.
+			if ex := folderProject(projects, path); ex != nil {
+				defer n.sessions.changes().project(ex.ID)
+				ex.Agents = unionAgents(ex.Agents, agents)
+				if err := n.st.PutProject(*ex); err != nil {
+					return "", err
+				}
+				n.adoptDefaultProject(ex.ID, ex.Agents)
+				return folderIsProject + ex.ID + " already: its agents are " + cmpOr(strings.Join(ex.Agents, ", "), "all"), nil
+			}
 			name = folderName(p.ProjectId, path, projects)
 		}
 		defer n.sessions.changes().project(p.ProjectId)
@@ -612,6 +624,8 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 		// An agent whose default workspace it was has none now (工单 #230): said so at its next session, never another.
 		n.forgetDefaultProject(c.RemoveProject.ProjectId)
 		return "project removed", nil
+	case *identityv1.AdminCommand_MergeProjects:
+		return n.mergeProjects(c.MergeProjects)
 	case *identityv1.AdminCommand_SetName:
 		if err := n.SetName(c.SetName.Name); err != nil {
 			return "", err

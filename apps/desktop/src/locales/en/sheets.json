@@ -33,6 +33,9 @@
   },
   "addProject": {
     "added": "Added project “{{name}}”",
+    "joined": "This folder is the project “{{name}}” already: added to it, not as a second one",
+    "existing": "This folder is the project “{{name}}” already: adding gives it {{agent}} too, with no second project and its other settings as they are",
+    "existingAll": "This folder is the project “{{name}}” already: adding lets every agent work in it, with no second project and its other settings as they are",
     "title": "Add Project",
     "sub": "A project is a folder where agents can work. Once it’s added, choose in each agent’s access which projects it can use.",
     "machine": "Machine",

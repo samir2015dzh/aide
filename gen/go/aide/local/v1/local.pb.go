@@ -5748,8 +5748,11 @@ type Project struct {
 	DshPreset            string `protobuf:"bytes,9,opt,name=dsh_preset,json=dshPreset,proto3" json:"dsh_preset,omitempty"`
 	AcpAutoAllow         string `protobuf:"bytes,10,opt,name=acp_auto_allow,json=acpAutoAllow,proto3" json:"acp_auto_allow,omitempty"`
 	HasAntigravityIgnore bool   `protobuf:"varint,11,opt,name=has_antigravity_ignore,json=hasAntigravityIgnore,proto3" json:"has_antigravity_ignore,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Another project of this machine is the same folder (工单 #297): the id
+	// of the one to keep; empty: no other is.
+	DuplicateOf   string `protobuf:"bytes,12,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -5857,6 +5860,13 @@ func (x *Project) GetHasAntigravityIgnore() bool {
 		return x.HasAntigravityIgnore
 	}
 	return false
+}
+
+func (x *Project) GetDuplicateOf() string {
+	if x != nil {
+		return x.DuplicateOf
+	}
+	return ""
 }
 
 type ListProjectsRequest struct {
@@ -6051,7 +6061,10 @@ func (x *AddProjectRequest) GetAgents() []string {
 }
 
 type AddProjectResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The project the folder is now (工单 #297): the one asked for, or the
+	// project that already was that folder, which the agents were added to.
+	ProjectId     string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6086,6 +6099,109 @@ func (*AddProjectResponse) Descriptor() ([]byte, []int) {
 	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{97}
 }
 
+func (x *AddProjectResponse) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+type MergeProjectsRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	MachineId      string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	KeepProjectId  string                 `protobuf:"bytes,2,opt,name=keep_project_id,json=keepProjectId,proto3" json:"keep_project_id,omitempty"`
+	DropProjectIds []string               `protobuf:"bytes,3,rep,name=drop_project_ids,json=dropProjectIds,proto3" json:"drop_project_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *MergeProjectsRequest) Reset() {
+	*x = MergeProjectsRequest{}
+	mi := &file_aide_local_v1_local_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MergeProjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MergeProjectsRequest) ProtoMessage() {}
+
+func (x *MergeProjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_local_v1_local_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MergeProjectsRequest.ProtoReflect.Descriptor instead.
+func (*MergeProjectsRequest) Descriptor() ([]byte, []int) {
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *MergeProjectsRequest) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
+func (x *MergeProjectsRequest) GetKeepProjectId() string {
+	if x != nil {
+		return x.KeepProjectId
+	}
+	return ""
+}
+
+func (x *MergeProjectsRequest) GetDropProjectIds() []string {
+	if x != nil {
+		return x.DropProjectIds
+	}
+	return nil
+}
+
+type MergeProjectsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MergeProjectsResponse) Reset() {
+	*x = MergeProjectsResponse{}
+	mi := &file_aide_local_v1_local_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MergeProjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MergeProjectsResponse) ProtoMessage() {}
+
+func (x *MergeProjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_aide_local_v1_local_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MergeProjectsResponse.ProtoReflect.Descriptor instead.
+func (*MergeProjectsResponse) Descriptor() ([]byte, []int) {
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{99}
+}
+
 type RemoveProjectRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
@@ -6096,7 +6212,7 @@ type RemoveProjectRequest struct {
 
 func (x *RemoveProjectRequest) Reset() {
 	*x = RemoveProjectRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[98]
+	mi := &file_aide_local_v1_local_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6108,7 +6224,7 @@ func (x *RemoveProjectRequest) String() string {
 func (*RemoveProjectRequest) ProtoMessage() {}
 
 func (x *RemoveProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[98]
+	mi := &file_aide_local_v1_local_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6121,7 +6237,7 @@ func (x *RemoveProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProjectRequest.ProtoReflect.Descriptor instead.
 func (*RemoveProjectRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{98}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *RemoveProjectRequest) GetMachineId() string {
@@ -6146,7 +6262,7 @@ type RemoveProjectResponse struct {
 
 func (x *RemoveProjectResponse) Reset() {
 	*x = RemoveProjectResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[99]
+	mi := &file_aide_local_v1_local_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6158,7 +6274,7 @@ func (x *RemoveProjectResponse) String() string {
 func (*RemoveProjectResponse) ProtoMessage() {}
 
 func (x *RemoveProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[99]
+	mi := &file_aide_local_v1_local_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6171,7 +6287,7 @@ func (x *RemoveProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProjectResponse.ProtoReflect.Descriptor instead.
 func (*RemoveProjectResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{99}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{101}
 }
 
 type RenameProjectRequest struct {
@@ -6186,7 +6302,7 @@ type RenameProjectRequest struct {
 
 func (x *RenameProjectRequest) Reset() {
 	*x = RenameProjectRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[100]
+	mi := &file_aide_local_v1_local_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6198,7 +6314,7 @@ func (x *RenameProjectRequest) String() string {
 func (*RenameProjectRequest) ProtoMessage() {}
 
 func (x *RenameProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[100]
+	mi := &file_aide_local_v1_local_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6211,7 +6327,7 @@ func (x *RenameProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameProjectRequest.ProtoReflect.Descriptor instead.
 func (*RenameProjectRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{100}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RenameProjectRequest) GetMachineId() string {
@@ -6243,7 +6359,7 @@ type RenameProjectResponse struct {
 
 func (x *RenameProjectResponse) Reset() {
 	*x = RenameProjectResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[101]
+	mi := &file_aide_local_v1_local_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6255,7 +6371,7 @@ func (x *RenameProjectResponse) String() string {
 func (*RenameProjectResponse) ProtoMessage() {}
 
 func (x *RenameProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[101]
+	mi := &file_aide_local_v1_local_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6268,7 +6384,7 @@ func (x *RenameProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameProjectResponse.ProtoReflect.Descriptor instead.
 func (*RenameProjectResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{101}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{103}
 }
 
 type SetProjectPermissionRequest struct {
@@ -6283,7 +6399,7 @@ type SetProjectPermissionRequest struct {
 
 func (x *SetProjectPermissionRequest) Reset() {
 	*x = SetProjectPermissionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[102]
+	mi := &file_aide_local_v1_local_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6295,7 +6411,7 @@ func (x *SetProjectPermissionRequest) String() string {
 func (*SetProjectPermissionRequest) ProtoMessage() {}
 
 func (x *SetProjectPermissionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[102]
+	mi := &file_aide_local_v1_local_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6308,7 +6424,7 @@ func (x *SetProjectPermissionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectPermissionRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectPermissionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{102}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *SetProjectPermissionRequest) GetMachineId() string {
@@ -6340,7 +6456,7 @@ type SetProjectPermissionResponse struct {
 
 func (x *SetProjectPermissionResponse) Reset() {
 	*x = SetProjectPermissionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[103]
+	mi := &file_aide_local_v1_local_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6352,7 +6468,7 @@ func (x *SetProjectPermissionResponse) String() string {
 func (*SetProjectPermissionResponse) ProtoMessage() {}
 
 func (x *SetProjectPermissionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[103]
+	mi := &file_aide_local_v1_local_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6365,7 +6481,7 @@ func (x *SetProjectPermissionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectPermissionResponse.ProtoReflect.Descriptor instead.
 func (*SetProjectPermissionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{103}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{105}
 }
 
 type SetProjectAutoAllowRequest struct {
@@ -6379,7 +6495,7 @@ type SetProjectAutoAllowRequest struct {
 
 func (x *SetProjectAutoAllowRequest) Reset() {
 	*x = SetProjectAutoAllowRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[104]
+	mi := &file_aide_local_v1_local_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6391,7 +6507,7 @@ func (x *SetProjectAutoAllowRequest) String() string {
 func (*SetProjectAutoAllowRequest) ProtoMessage() {}
 
 func (x *SetProjectAutoAllowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[104]
+	mi := &file_aide_local_v1_local_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6404,7 +6520,7 @@ func (x *SetProjectAutoAllowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectAutoAllowRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectAutoAllowRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{104}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *SetProjectAutoAllowRequest) GetMachineId() string {
@@ -6436,7 +6552,7 @@ type SetProjectAutoAllowResponse struct {
 
 func (x *SetProjectAutoAllowResponse) Reset() {
 	*x = SetProjectAutoAllowResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[105]
+	mi := &file_aide_local_v1_local_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6448,7 +6564,7 @@ func (x *SetProjectAutoAllowResponse) String() string {
 func (*SetProjectAutoAllowResponse) ProtoMessage() {}
 
 func (x *SetProjectAutoAllowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[105]
+	mi := &file_aide_local_v1_local_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6461,7 +6577,7 @@ func (x *SetProjectAutoAllowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectAutoAllowResponse.ProtoReflect.Descriptor instead.
 func (*SetProjectAutoAllowResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{105}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{107}
 }
 
 type GetProjectIgnoreRequest struct {
@@ -6474,7 +6590,7 @@ type GetProjectIgnoreRequest struct {
 
 func (x *GetProjectIgnoreRequest) Reset() {
 	*x = GetProjectIgnoreRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[106]
+	mi := &file_aide_local_v1_local_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6486,7 +6602,7 @@ func (x *GetProjectIgnoreRequest) String() string {
 func (*GetProjectIgnoreRequest) ProtoMessage() {}
 
 func (x *GetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[106]
+	mi := &file_aide_local_v1_local_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6499,7 +6615,7 @@ func (x *GetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectIgnoreRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectIgnoreRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{106}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *GetProjectIgnoreRequest) GetMachineId() string {
@@ -6527,7 +6643,7 @@ type SetProjectIgnoreRequest struct {
 
 func (x *SetProjectIgnoreRequest) Reset() {
 	*x = SetProjectIgnoreRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[107]
+	mi := &file_aide_local_v1_local_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6539,7 +6655,7 @@ func (x *SetProjectIgnoreRequest) String() string {
 func (*SetProjectIgnoreRequest) ProtoMessage() {}
 
 func (x *SetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[107]
+	mi := &file_aide_local_v1_local_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6552,7 +6668,7 @@ func (x *SetProjectIgnoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectIgnoreRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectIgnoreRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{107}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *SetProjectIgnoreRequest) GetMachineId() string {
@@ -6615,7 +6731,7 @@ type Client struct {
 
 func (x *Client) Reset() {
 	*x = Client{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[108]
+	mi := &file_aide_local_v1_local_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6627,7 +6743,7 @@ func (x *Client) String() string {
 func (*Client) ProtoMessage() {}
 
 func (x *Client) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[108]
+	mi := &file_aide_local_v1_local_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6640,7 +6756,7 @@ func (x *Client) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Client.ProtoReflect.Descriptor instead.
 func (*Client) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{108}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *Client) GetClientId() string {
@@ -6777,7 +6893,7 @@ type ListClientsRequest struct {
 
 func (x *ListClientsRequest) Reset() {
 	*x = ListClientsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[109]
+	mi := &file_aide_local_v1_local_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6789,7 +6905,7 @@ func (x *ListClientsRequest) String() string {
 func (*ListClientsRequest) ProtoMessage() {}
 
 func (x *ListClientsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[109]
+	mi := &file_aide_local_v1_local_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6802,7 +6918,7 @@ func (x *ListClientsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClientsRequest.ProtoReflect.Descriptor instead.
 func (*ListClientsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{109}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{111}
 }
 
 type ListClientsResponse struct {
@@ -6814,7 +6930,7 @@ type ListClientsResponse struct {
 
 func (x *ListClientsResponse) Reset() {
 	*x = ListClientsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[110]
+	mi := &file_aide_local_v1_local_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6826,7 +6942,7 @@ func (x *ListClientsResponse) String() string {
 func (*ListClientsResponse) ProtoMessage() {}
 
 func (x *ListClientsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[110]
+	mi := &file_aide_local_v1_local_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6839,7 +6955,7 @@ func (x *ListClientsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClientsResponse.ProtoReflect.Descriptor instead.
 func (*ListClientsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{110}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *ListClientsResponse) GetClients() []*Client {
@@ -6859,7 +6975,7 @@ type UpdateClientRequest struct {
 
 func (x *UpdateClientRequest) Reset() {
 	*x = UpdateClientRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[111]
+	mi := &file_aide_local_v1_local_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6871,7 +6987,7 @@ func (x *UpdateClientRequest) String() string {
 func (*UpdateClientRequest) ProtoMessage() {}
 
 func (x *UpdateClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[111]
+	mi := &file_aide_local_v1_local_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6884,7 +7000,7 @@ func (x *UpdateClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateClientRequest.ProtoReflect.Descriptor instead.
 func (*UpdateClientRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{111}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *UpdateClientRequest) GetGrantId() string {
@@ -6911,7 +7027,7 @@ type UpdateClientResponse struct {
 
 func (x *UpdateClientResponse) Reset() {
 	*x = UpdateClientResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[112]
+	mi := &file_aide_local_v1_local_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6923,7 +7039,7 @@ func (x *UpdateClientResponse) String() string {
 func (*UpdateClientResponse) ProtoMessage() {}
 
 func (x *UpdateClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[112]
+	mi := &file_aide_local_v1_local_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6936,7 +7052,7 @@ func (x *UpdateClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateClientResponse.ProtoReflect.Descriptor instead.
 func (*UpdateClientResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{112}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *UpdateClientResponse) GetGrantVersion() uint64 {
@@ -6967,7 +7083,7 @@ type RenameClientRequest struct {
 
 func (x *RenameClientRequest) Reset() {
 	*x = RenameClientRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[113]
+	mi := &file_aide_local_v1_local_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6979,7 +7095,7 @@ func (x *RenameClientRequest) String() string {
 func (*RenameClientRequest) ProtoMessage() {}
 
 func (x *RenameClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[113]
+	mi := &file_aide_local_v1_local_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6992,7 +7108,7 @@ func (x *RenameClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameClientRequest.ProtoReflect.Descriptor instead.
 func (*RenameClientRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{113}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *RenameClientRequest) GetGrantId() string {
@@ -7038,7 +7154,7 @@ type SetClientCategoryRequest struct {
 
 func (x *SetClientCategoryRequest) Reset() {
 	*x = SetClientCategoryRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[114]
+	mi := &file_aide_local_v1_local_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7050,7 +7166,7 @@ func (x *SetClientCategoryRequest) String() string {
 func (*SetClientCategoryRequest) ProtoMessage() {}
 
 func (x *SetClientCategoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[114]
+	mi := &file_aide_local_v1_local_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7063,7 +7179,7 @@ func (x *SetClientCategoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetClientCategoryRequest.ProtoReflect.Descriptor instead.
 func (*SetClientCategoryRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{114}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *SetClientCategoryRequest) GetGrantId() string {
@@ -7096,7 +7212,7 @@ type SetClientCategoryResponse struct {
 
 func (x *SetClientCategoryResponse) Reset() {
 	*x = SetClientCategoryResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[115]
+	mi := &file_aide_local_v1_local_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7108,7 +7224,7 @@ func (x *SetClientCategoryResponse) String() string {
 func (*SetClientCategoryResponse) ProtoMessage() {}
 
 func (x *SetClientCategoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[115]
+	mi := &file_aide_local_v1_local_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7121,7 +7237,7 @@ func (x *SetClientCategoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetClientCategoryResponse.ProtoReflect.Descriptor instead.
 func (*SetClientCategoryResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{115}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *SetClientCategoryResponse) GetGrantVersion() uint64 {
@@ -7140,7 +7256,7 @@ type RenameClientResponse struct {
 
 func (x *RenameClientResponse) Reset() {
 	*x = RenameClientResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[116]
+	mi := &file_aide_local_v1_local_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7152,7 +7268,7 @@ func (x *RenameClientResponse) String() string {
 func (*RenameClientResponse) ProtoMessage() {}
 
 func (x *RenameClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[116]
+	mi := &file_aide_local_v1_local_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7165,7 +7281,7 @@ func (x *RenameClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameClientResponse.ProtoReflect.Descriptor instead.
 func (*RenameClientResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{116}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *RenameClientResponse) GetGrantVersion() uint64 {
@@ -7187,7 +7303,7 @@ type IssueLocalClientGrantRequest struct {
 
 func (x *IssueLocalClientGrantRequest) Reset() {
 	*x = IssueLocalClientGrantRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[117]
+	mi := &file_aide_local_v1_local_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7199,7 +7315,7 @@ func (x *IssueLocalClientGrantRequest) String() string {
 func (*IssueLocalClientGrantRequest) ProtoMessage() {}
 
 func (x *IssueLocalClientGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[117]
+	mi := &file_aide_local_v1_local_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7212,7 +7328,7 @@ func (x *IssueLocalClientGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueLocalClientGrantRequest.ProtoReflect.Descriptor instead.
 func (*IssueLocalClientGrantRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{117}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *IssueLocalClientGrantRequest) GetPublicKey() []byte {
@@ -7245,7 +7361,7 @@ type IssueLocalClientGrantResponse struct {
 
 func (x *IssueLocalClientGrantResponse) Reset() {
 	*x = IssueLocalClientGrantResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[118]
+	mi := &file_aide_local_v1_local_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7257,7 +7373,7 @@ func (x *IssueLocalClientGrantResponse) String() string {
 func (*IssueLocalClientGrantResponse) ProtoMessage() {}
 
 func (x *IssueLocalClientGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[118]
+	mi := &file_aide_local_v1_local_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7270,7 +7386,7 @@ func (x *IssueLocalClientGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueLocalClientGrantResponse.ProtoReflect.Descriptor instead.
 func (*IssueLocalClientGrantResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{118}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *IssueLocalClientGrantResponse) GetRelayUrl() string {
@@ -7316,7 +7432,7 @@ type GetLocalCLIRequest struct {
 
 func (x *GetLocalCLIRequest) Reset() {
 	*x = GetLocalCLIRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[119]
+	mi := &file_aide_local_v1_local_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7328,7 +7444,7 @@ func (x *GetLocalCLIRequest) String() string {
 func (*GetLocalCLIRequest) ProtoMessage() {}
 
 func (x *GetLocalCLIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[119]
+	mi := &file_aide_local_v1_local_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7341,7 +7457,7 @@ func (x *GetLocalCLIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLocalCLIRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalCLIRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{119}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{121}
 }
 
 type LogInLocalCLIRequest struct {
@@ -7354,7 +7470,7 @@ type LogInLocalCLIRequest struct {
 
 func (x *LogInLocalCLIRequest) Reset() {
 	*x = LogInLocalCLIRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[120]
+	mi := &file_aide_local_v1_local_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7366,7 +7482,7 @@ func (x *LogInLocalCLIRequest) String() string {
 func (*LogInLocalCLIRequest) ProtoMessage() {}
 
 func (x *LogInLocalCLIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[120]
+	mi := &file_aide_local_v1_local_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7379,7 +7495,7 @@ func (x *LogInLocalCLIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogInLocalCLIRequest.ProtoReflect.Descriptor instead.
 func (*LogInLocalCLIRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{120}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *LogInLocalCLIRequest) GetLabel() string {
@@ -7397,7 +7513,7 @@ type LogOutLocalCLIRequest struct {
 
 func (x *LogOutLocalCLIRequest) Reset() {
 	*x = LogOutLocalCLIRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[121]
+	mi := &file_aide_local_v1_local_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7409,7 +7525,7 @@ func (x *LogOutLocalCLIRequest) String() string {
 func (*LogOutLocalCLIRequest) ProtoMessage() {}
 
 func (x *LogOutLocalCLIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[121]
+	mi := &file_aide_local_v1_local_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7422,7 +7538,7 @@ func (x *LogOutLocalCLIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogOutLocalCLIRequest.ProtoReflect.Descriptor instead.
 func (*LogOutLocalCLIRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{121}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{123}
 }
 
 // LocalCLI is this computer's `aide` CLI as the app shows it.
@@ -7447,7 +7563,7 @@ type LocalCLI struct {
 
 func (x *LocalCLI) Reset() {
 	*x = LocalCLI{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[122]
+	mi := &file_aide_local_v1_local_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7459,7 +7575,7 @@ func (x *LocalCLI) String() string {
 func (*LocalCLI) ProtoMessage() {}
 
 func (x *LocalCLI) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[122]
+	mi := &file_aide_local_v1_local_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7472,7 +7588,7 @@ func (x *LocalCLI) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalCLI.ProtoReflect.Descriptor instead.
 func (*LocalCLI) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{122}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *LocalCLI) GetFound() bool {
@@ -7540,7 +7656,7 @@ type RevokeClientRequest struct {
 
 func (x *RevokeClientRequest) Reset() {
 	*x = RevokeClientRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[123]
+	mi := &file_aide_local_v1_local_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7552,7 +7668,7 @@ func (x *RevokeClientRequest) String() string {
 func (*RevokeClientRequest) ProtoMessage() {}
 
 func (x *RevokeClientRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[123]
+	mi := &file_aide_local_v1_local_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7565,7 +7681,7 @@ func (x *RevokeClientRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeClientRequest.ProtoReflect.Descriptor instead.
 func (*RevokeClientRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{123}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *RevokeClientRequest) GetGrantId() string {
@@ -7584,7 +7700,7 @@ type RevokeClientResponse struct {
 
 func (x *RevokeClientResponse) Reset() {
 	*x = RevokeClientResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[124]
+	mi := &file_aide_local_v1_local_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7596,7 +7712,7 @@ func (x *RevokeClientResponse) String() string {
 func (*RevokeClientResponse) ProtoMessage() {}
 
 func (x *RevokeClientResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[124]
+	mi := &file_aide_local_v1_local_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7609,7 +7725,7 @@ func (x *RevokeClientResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeClientResponse.ProtoReflect.Descriptor instead.
 func (*RevokeClientResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{124}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *RevokeClientResponse) GetAcks() []*MachineAck {
@@ -7642,7 +7758,7 @@ type Wake struct {
 
 func (x *Wake) Reset() {
 	*x = Wake{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[125]
+	mi := &file_aide_local_v1_local_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7654,7 +7770,7 @@ func (x *Wake) String() string {
 func (*Wake) ProtoMessage() {}
 
 func (x *Wake) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[125]
+	mi := &file_aide_local_v1_local_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7667,7 +7783,7 @@ func (x *Wake) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Wake.ProtoReflect.Descriptor instead.
 func (*Wake) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{125}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *Wake) GetClientId() string {
@@ -7761,7 +7877,7 @@ type WakeRing struct {
 
 func (x *WakeRing) Reset() {
 	*x = WakeRing{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[126]
+	mi := &file_aide_local_v1_local_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7773,7 +7889,7 @@ func (x *WakeRing) String() string {
 func (*WakeRing) ProtoMessage() {}
 
 func (x *WakeRing) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[126]
+	mi := &file_aide_local_v1_local_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7786,7 +7902,7 @@ func (x *WakeRing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeRing.ProtoReflect.Descriptor instead.
 func (*WakeRing) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{126}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *WakeRing) GetAt() *timestamppb.Timestamp {
@@ -7831,7 +7947,7 @@ type WakeCheck struct {
 
 func (x *WakeCheck) Reset() {
 	*x = WakeCheck{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[127]
+	mi := &file_aide_local_v1_local_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7843,7 +7959,7 @@ func (x *WakeCheck) String() string {
 func (*WakeCheck) ProtoMessage() {}
 
 func (x *WakeCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[127]
+	mi := &file_aide_local_v1_local_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7856,7 +7972,7 @@ func (x *WakeCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeCheck.ProtoReflect.Descriptor instead.
 func (*WakeCheck) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{127}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *WakeCheck) GetOk() bool {
@@ -7906,7 +8022,7 @@ type WakeProblem struct {
 
 func (x *WakeProblem) Reset() {
 	*x = WakeProblem{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[128]
+	mi := &file_aide_local_v1_local_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7918,7 +8034,7 @@ func (x *WakeProblem) String() string {
 func (*WakeProblem) ProtoMessage() {}
 
 func (x *WakeProblem) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[128]
+	mi := &file_aide_local_v1_local_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7931,7 +8047,7 @@ func (x *WakeProblem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeProblem.ProtoReflect.Descriptor instead.
 func (*WakeProblem) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{128}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *WakeProblem) GetField() string {
@@ -7973,7 +8089,7 @@ type WakeRequest struct {
 
 func (x *WakeRequest) Reset() {
 	*x = WakeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[129]
+	mi := &file_aide_local_v1_local_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7985,7 +8101,7 @@ func (x *WakeRequest) String() string {
 func (*WakeRequest) ProtoMessage() {}
 
 func (x *WakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[129]
+	mi := &file_aide_local_v1_local_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7998,7 +8114,7 @@ func (x *WakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeRequest.ProtoReflect.Descriptor instead.
 func (*WakeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{129}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *WakeRequest) GetRequestId() string {
@@ -8072,7 +8188,7 @@ type ListWakeRequestsRequest struct {
 
 func (x *ListWakeRequestsRequest) Reset() {
 	*x = ListWakeRequestsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[130]
+	mi := &file_aide_local_v1_local_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8084,7 +8200,7 @@ func (x *ListWakeRequestsRequest) String() string {
 func (*ListWakeRequestsRequest) ProtoMessage() {}
 
 func (x *ListWakeRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[130]
+	mi := &file_aide_local_v1_local_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8097,7 +8213,7 @@ func (x *ListWakeRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWakeRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListWakeRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{130}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{132}
 }
 
 type ListWakeRequestsResponse struct {
@@ -8109,7 +8225,7 @@ type ListWakeRequestsResponse struct {
 
 func (x *ListWakeRequestsResponse) Reset() {
 	*x = ListWakeRequestsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[131]
+	mi := &file_aide_local_v1_local_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8121,7 +8237,7 @@ func (x *ListWakeRequestsResponse) String() string {
 func (*ListWakeRequestsResponse) ProtoMessage() {}
 
 func (x *ListWakeRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[131]
+	mi := &file_aide_local_v1_local_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8134,7 +8250,7 @@ func (x *ListWakeRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWakeRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListWakeRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{131}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ListWakeRequestsResponse) GetRequests() []*WakeRequest {
@@ -8154,7 +8270,7 @@ type ListWakesRequest struct {
 
 func (x *ListWakesRequest) Reset() {
 	*x = ListWakesRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[132]
+	mi := &file_aide_local_v1_local_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8166,7 +8282,7 @@ func (x *ListWakesRequest) String() string {
 func (*ListWakesRequest) ProtoMessage() {}
 
 func (x *ListWakesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[132]
+	mi := &file_aide_local_v1_local_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8179,7 +8295,7 @@ func (x *ListWakesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWakesRequest.ProtoReflect.Descriptor instead.
 func (*ListWakesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{132}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ListWakesRequest) GetClientId() string {
@@ -8198,7 +8314,7 @@ type ListWakesResponse struct {
 
 func (x *ListWakesResponse) Reset() {
 	*x = ListWakesResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[133]
+	mi := &file_aide_local_v1_local_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8210,7 +8326,7 @@ func (x *ListWakesResponse) String() string {
 func (*ListWakesResponse) ProtoMessage() {}
 
 func (x *ListWakesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[133]
+	mi := &file_aide_local_v1_local_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8223,7 +8339,7 @@ func (x *ListWakesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWakesResponse.ProtoReflect.Descriptor instead.
 func (*ListWakesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{133}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ListWakesResponse) GetWakes() []*Wake {
@@ -8252,7 +8368,7 @@ type SetWakeRequest struct {
 
 func (x *SetWakeRequest) Reset() {
 	*x = SetWakeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[134]
+	mi := &file_aide_local_v1_local_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8264,7 +8380,7 @@ func (x *SetWakeRequest) String() string {
 func (*SetWakeRequest) ProtoMessage() {}
 
 func (x *SetWakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[134]
+	mi := &file_aide_local_v1_local_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8277,7 +8393,7 @@ func (x *SetWakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWakeRequest.ProtoReflect.Descriptor instead.
 func (*SetWakeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{134}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *SetWakeRequest) GetClientId() string {
@@ -8348,7 +8464,7 @@ type SetWakeResponse struct {
 
 func (x *SetWakeResponse) Reset() {
 	*x = SetWakeResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[135]
+	mi := &file_aide_local_v1_local_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8360,7 +8476,7 @@ func (x *SetWakeResponse) String() string {
 func (*SetWakeResponse) ProtoMessage() {}
 
 func (x *SetWakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[135]
+	mi := &file_aide_local_v1_local_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8373,7 +8489,7 @@ func (x *SetWakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWakeResponse.ProtoReflect.Descriptor instead.
 func (*SetWakeResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{135}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *SetWakeResponse) GetWake() *Wake {
@@ -8407,7 +8523,7 @@ type CheckWakeRequest struct {
 
 func (x *CheckWakeRequest) Reset() {
 	*x = CheckWakeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[136]
+	mi := &file_aide_local_v1_local_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8419,7 +8535,7 @@ func (x *CheckWakeRequest) String() string {
 func (*CheckWakeRequest) ProtoMessage() {}
 
 func (x *CheckWakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[136]
+	mi := &file_aide_local_v1_local_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8432,7 +8548,7 @@ func (x *CheckWakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckWakeRequest.ProtoReflect.Descriptor instead.
 func (*CheckWakeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{136}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *CheckWakeRequest) GetClientId() string {
@@ -8459,7 +8575,7 @@ type CheckWakeResponse struct {
 
 func (x *CheckWakeResponse) Reset() {
 	*x = CheckWakeResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[137]
+	mi := &file_aide_local_v1_local_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8471,7 +8587,7 @@ func (x *CheckWakeResponse) String() string {
 func (*CheckWakeResponse) ProtoMessage() {}
 
 func (x *CheckWakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[137]
+	mi := &file_aide_local_v1_local_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8484,7 +8600,7 @@ func (x *CheckWakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckWakeResponse.ProtoReflect.Descriptor instead.
 func (*CheckWakeResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{137}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *CheckWakeResponse) GetWake() *Wake {
@@ -8511,7 +8627,7 @@ type ClearWakeRequest struct {
 
 func (x *ClearWakeRequest) Reset() {
 	*x = ClearWakeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[138]
+	mi := &file_aide_local_v1_local_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8523,7 +8639,7 @@ func (x *ClearWakeRequest) String() string {
 func (*ClearWakeRequest) ProtoMessage() {}
 
 func (x *ClearWakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[138]
+	mi := &file_aide_local_v1_local_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8536,7 +8652,7 @@ func (x *ClearWakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearWakeRequest.ProtoReflect.Descriptor instead.
 func (*ClearWakeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{138}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *ClearWakeRequest) GetClientId() string {
@@ -8561,7 +8677,7 @@ type ClearWakeResponse struct {
 
 func (x *ClearWakeResponse) Reset() {
 	*x = ClearWakeResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[139]
+	mi := &file_aide_local_v1_local_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8573,7 +8689,7 @@ func (x *ClearWakeResponse) String() string {
 func (*ClearWakeResponse) ProtoMessage() {}
 
 func (x *ClearWakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[139]
+	mi := &file_aide_local_v1_local_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8586,7 +8702,7 @@ func (x *ClearWakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearWakeResponse.ProtoReflect.Descriptor instead.
 func (*ClearWakeResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{139}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{141}
 }
 
 type OpenWakeLinkRequest struct {
@@ -8599,7 +8715,7 @@ type OpenWakeLinkRequest struct {
 
 func (x *OpenWakeLinkRequest) Reset() {
 	*x = OpenWakeLinkRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[140]
+	mi := &file_aide_local_v1_local_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8611,7 +8727,7 @@ func (x *OpenWakeLinkRequest) String() string {
 func (*OpenWakeLinkRequest) ProtoMessage() {}
 
 func (x *OpenWakeLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[140]
+	mi := &file_aide_local_v1_local_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8624,7 +8740,7 @@ func (x *OpenWakeLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenWakeLinkRequest.ProtoReflect.Descriptor instead.
 func (*OpenWakeLinkRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{140}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *OpenWakeLinkRequest) GetCode() string {
@@ -8657,7 +8773,7 @@ type OpenWakeLinkResponse struct {
 
 func (x *OpenWakeLinkResponse) Reset() {
 	*x = OpenWakeLinkResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[141]
+	mi := &file_aide_local_v1_local_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8669,7 +8785,7 @@ func (x *OpenWakeLinkResponse) String() string {
 func (*OpenWakeLinkResponse) ProtoMessage() {}
 
 func (x *OpenWakeLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[141]
+	mi := &file_aide_local_v1_local_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8682,7 +8798,7 @@ func (x *OpenWakeLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenWakeLinkResponse.ProtoReflect.Descriptor instead.
 func (*OpenWakeLinkResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{141}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *OpenWakeLinkResponse) GetClientId() string {
@@ -8753,7 +8869,7 @@ type MachineAck struct {
 
 func (x *MachineAck) Reset() {
 	*x = MachineAck{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[142]
+	mi := &file_aide_local_v1_local_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8765,7 +8881,7 @@ func (x *MachineAck) String() string {
 func (*MachineAck) ProtoMessage() {}
 
 func (x *MachineAck) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[142]
+	mi := &file_aide_local_v1_local_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8778,7 +8894,7 @@ func (x *MachineAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineAck.ProtoReflect.Descriptor instead.
 func (*MachineAck) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{142}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *MachineAck) GetMachineId() string {
@@ -8819,7 +8935,7 @@ type ListExecLogRequest struct {
 
 func (x *ListExecLogRequest) Reset() {
 	*x = ListExecLogRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[143]
+	mi := &file_aide_local_v1_local_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8831,7 +8947,7 @@ func (x *ListExecLogRequest) String() string {
 func (*ListExecLogRequest) ProtoMessage() {}
 
 func (x *ListExecLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[143]
+	mi := &file_aide_local_v1_local_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8844,7 +8960,7 @@ func (x *ListExecLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExecLogRequest.ProtoReflect.Descriptor instead.
 func (*ListExecLogRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{143}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *ListExecLogRequest) GetMachineId() string {
@@ -8865,7 +8981,7 @@ type ExecLogEntry struct {
 
 func (x *ExecLogEntry) Reset() {
 	*x = ExecLogEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[144]
+	mi := &file_aide_local_v1_local_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8877,7 +8993,7 @@ func (x *ExecLogEntry) String() string {
 func (*ExecLogEntry) ProtoMessage() {}
 
 func (x *ExecLogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[144]
+	mi := &file_aide_local_v1_local_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8890,7 +9006,7 @@ func (x *ExecLogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecLogEntry.ProtoReflect.Descriptor instead.
 func (*ExecLogEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{144}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *ExecLogEntry) GetMachineId() string {
@@ -8925,7 +9041,7 @@ type ListExecLogResponse struct {
 
 func (x *ListExecLogResponse) Reset() {
 	*x = ListExecLogResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[145]
+	mi := &file_aide_local_v1_local_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8937,7 +9053,7 @@ func (x *ListExecLogResponse) String() string {
 func (*ListExecLogResponse) ProtoMessage() {}
 
 func (x *ListExecLogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[145]
+	mi := &file_aide_local_v1_local_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8950,7 +9066,7 @@ func (x *ListExecLogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListExecLogResponse.ProtoReflect.Descriptor instead.
 func (*ListExecLogResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{145}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *ListExecLogResponse) GetEntries() []*ExecLogEntry {
@@ -8978,7 +9094,7 @@ type Unreachable struct {
 
 func (x *Unreachable) Reset() {
 	*x = Unreachable{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[146]
+	mi := &file_aide_local_v1_local_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8990,7 +9106,7 @@ func (x *Unreachable) String() string {
 func (*Unreachable) ProtoMessage() {}
 
 func (x *Unreachable) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[146]
+	mi := &file_aide_local_v1_local_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9003,7 +9119,7 @@ func (x *Unreachable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Unreachable.ProtoReflect.Descriptor instead.
 func (*Unreachable) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{146}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *Unreachable) GetMachineId() string {
@@ -9044,7 +9160,7 @@ type ListSessionsRequest struct {
 
 func (x *ListSessionsRequest) Reset() {
 	*x = ListSessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[147]
+	mi := &file_aide_local_v1_local_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9056,7 +9172,7 @@ func (x *ListSessionsRequest) String() string {
 func (*ListSessionsRequest) ProtoMessage() {}
 
 func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[147]
+	mi := &file_aide_local_v1_local_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9069,7 +9185,7 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{147}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ListSessionsRequest) GetMachineId() string {
@@ -9112,7 +9228,7 @@ type ListSessionsResponse struct {
 
 func (x *ListSessionsResponse) Reset() {
 	*x = ListSessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[148]
+	mi := &file_aide_local_v1_local_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9124,7 +9240,7 @@ func (x *ListSessionsResponse) String() string {
 func (*ListSessionsResponse) ProtoMessage() {}
 
 func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[148]
+	mi := &file_aide_local_v1_local_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9137,7 +9253,7 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{148}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *ListSessionsResponse) GetSessions() []*v1.Session {
@@ -9169,7 +9285,7 @@ type WatchSessionsRequest struct {
 
 func (x *WatchSessionsRequest) Reset() {
 	*x = WatchSessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[149]
+	mi := &file_aide_local_v1_local_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9181,7 +9297,7 @@ func (x *WatchSessionsRequest) String() string {
 func (*WatchSessionsRequest) ProtoMessage() {}
 
 func (x *WatchSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[149]
+	mi := &file_aide_local_v1_local_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9194,7 +9310,7 @@ func (x *WatchSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSessionsRequest.ProtoReflect.Descriptor instead.
 func (*WatchSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{149}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{151}
 }
 
 type WatchSessionsResponse struct {
@@ -9216,7 +9332,7 @@ type WatchSessionsResponse struct {
 
 func (x *WatchSessionsResponse) Reset() {
 	*x = WatchSessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[150]
+	mi := &file_aide_local_v1_local_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9228,7 +9344,7 @@ func (x *WatchSessionsResponse) String() string {
 func (*WatchSessionsResponse) ProtoMessage() {}
 
 func (x *WatchSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[150]
+	mi := &file_aide_local_v1_local_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9241,7 +9357,7 @@ func (x *WatchSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchSessionsResponse.ProtoReflect.Descriptor instead.
 func (*WatchSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{150}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *WatchSessionsResponse) GetSessions() []*v1.Session {
@@ -9286,7 +9402,7 @@ type StreamSessionEventsRequest struct {
 
 func (x *StreamSessionEventsRequest) Reset() {
 	*x = StreamSessionEventsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[151]
+	mi := &file_aide_local_v1_local_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9298,7 +9414,7 @@ func (x *StreamSessionEventsRequest) String() string {
 func (*StreamSessionEventsRequest) ProtoMessage() {}
 
 func (x *StreamSessionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[151]
+	mi := &file_aide_local_v1_local_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9311,7 +9427,7 @@ func (x *StreamSessionEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamSessionEventsRequest.ProtoReflect.Descriptor instead.
 func (*StreamSessionEventsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{151}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *StreamSessionEventsRequest) GetSessionId() string {
@@ -9361,7 +9477,7 @@ type AnswerQuestionRequest struct {
 
 func (x *AnswerQuestionRequest) Reset() {
 	*x = AnswerQuestionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[152]
+	mi := &file_aide_local_v1_local_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9373,7 +9489,7 @@ func (x *AnswerQuestionRequest) String() string {
 func (*AnswerQuestionRequest) ProtoMessage() {}
 
 func (x *AnswerQuestionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[152]
+	mi := &file_aide_local_v1_local_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9386,7 +9502,7 @@ func (x *AnswerQuestionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerQuestionRequest.ProtoReflect.Descriptor instead.
 func (*AnswerQuestionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{152}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *AnswerQuestionRequest) GetSessionId() string {
@@ -9426,7 +9542,7 @@ type AnswerQuestionResponse struct {
 
 func (x *AnswerQuestionResponse) Reset() {
 	*x = AnswerQuestionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[153]
+	mi := &file_aide_local_v1_local_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9438,7 +9554,7 @@ func (x *AnswerQuestionResponse) String() string {
 func (*AnswerQuestionResponse) ProtoMessage() {}
 
 func (x *AnswerQuestionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[153]
+	mi := &file_aide_local_v1_local_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9451,7 +9567,7 @@ func (x *AnswerQuestionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerQuestionResponse.ProtoReflect.Descriptor instead.
 func (*AnswerQuestionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{153}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *AnswerQuestionResponse) GetSession() *v1.Session {
@@ -9471,7 +9587,7 @@ type StartSessionRequest struct {
 
 func (x *StartSessionRequest) Reset() {
 	*x = StartSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[154]
+	mi := &file_aide_local_v1_local_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9483,7 +9599,7 @@ func (x *StartSessionRequest) String() string {
 func (*StartSessionRequest) ProtoMessage() {}
 
 func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[154]
+	mi := &file_aide_local_v1_local_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9496,7 +9612,7 @@ func (x *StartSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSessionRequest.ProtoReflect.Descriptor instead.
 func (*StartSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{154}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *StartSessionRequest) GetMachineId() string {
@@ -9528,7 +9644,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[155]
+	mi := &file_aide_local_v1_local_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9540,7 +9656,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[155]
+	mi := &file_aide_local_v1_local_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9553,7 +9669,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{155}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *SendMessageRequest) GetSessionId() string {
@@ -9600,7 +9716,7 @@ type InterruptSessionRequest struct {
 
 func (x *InterruptSessionRequest) Reset() {
 	*x = InterruptSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[156]
+	mi := &file_aide_local_v1_local_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9612,7 +9728,7 @@ func (x *InterruptSessionRequest) String() string {
 func (*InterruptSessionRequest) ProtoMessage() {}
 
 func (x *InterruptSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[156]
+	mi := &file_aide_local_v1_local_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9625,7 +9741,7 @@ func (x *InterruptSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptSessionRequest.ProtoReflect.Descriptor instead.
 func (*InterruptSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{156}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *InterruptSessionRequest) GetSessionId() string {
@@ -9644,7 +9760,7 @@ type ArchiveSessionRequest struct {
 
 func (x *ArchiveSessionRequest) Reset() {
 	*x = ArchiveSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[157]
+	mi := &file_aide_local_v1_local_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9656,7 +9772,7 @@ func (x *ArchiveSessionRequest) String() string {
 func (*ArchiveSessionRequest) ProtoMessage() {}
 
 func (x *ArchiveSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[157]
+	mi := &file_aide_local_v1_local_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9669,7 +9785,7 @@ func (x *ArchiveSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveSessionRequest.ProtoReflect.Descriptor instead.
 func (*ArchiveSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{157}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *ArchiveSessionRequest) GetSessionId() string {
@@ -9688,7 +9804,7 @@ type UnarchiveSessionRequest struct {
 
 func (x *UnarchiveSessionRequest) Reset() {
 	*x = UnarchiveSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[158]
+	mi := &file_aide_local_v1_local_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9700,7 +9816,7 @@ func (x *UnarchiveSessionRequest) String() string {
 func (*UnarchiveSessionRequest) ProtoMessage() {}
 
 func (x *UnarchiveSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[158]
+	mi := &file_aide_local_v1_local_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9713,7 +9829,7 @@ func (x *UnarchiveSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnarchiveSessionRequest.ProtoReflect.Descriptor instead.
 func (*UnarchiveSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{158}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *UnarchiveSessionRequest) GetSessionId() string {
@@ -9732,7 +9848,7 @@ type DeleteSessionRequest struct {
 
 func (x *DeleteSessionRequest) Reset() {
 	*x = DeleteSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[159]
+	mi := &file_aide_local_v1_local_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9744,7 +9860,7 @@ func (x *DeleteSessionRequest) String() string {
 func (*DeleteSessionRequest) ProtoMessage() {}
 
 func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[159]
+	mi := &file_aide_local_v1_local_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9757,7 +9873,7 @@ func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{159}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *DeleteSessionRequest) GetSessionId() string {
@@ -9775,7 +9891,7 @@ type DeleteSessionResponse struct {
 
 func (x *DeleteSessionResponse) Reset() {
 	*x = DeleteSessionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[160]
+	mi := &file_aide_local_v1_local_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9787,7 +9903,7 @@ func (x *DeleteSessionResponse) String() string {
 func (*DeleteSessionResponse) ProtoMessage() {}
 
 func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[160]
+	mi := &file_aide_local_v1_local_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9800,7 +9916,7 @@ func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{160}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{162}
 }
 
 type RenameSessionRequest struct {
@@ -9813,7 +9929,7 @@ type RenameSessionRequest struct {
 
 func (x *RenameSessionRequest) Reset() {
 	*x = RenameSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[161]
+	mi := &file_aide_local_v1_local_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9825,7 +9941,7 @@ func (x *RenameSessionRequest) String() string {
 func (*RenameSessionRequest) ProtoMessage() {}
 
 func (x *RenameSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[161]
+	mi := &file_aide_local_v1_local_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9838,7 +9954,7 @@ func (x *RenameSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameSessionRequest.ProtoReflect.Descriptor instead.
 func (*RenameSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{161}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *RenameSessionRequest) GetSessionId() string {
@@ -9864,7 +9980,7 @@ type SessionResponse struct {
 
 func (x *SessionResponse) Reset() {
 	*x = SessionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[162]
+	mi := &file_aide_local_v1_local_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9876,7 +9992,7 @@ func (x *SessionResponse) String() string {
 func (*SessionResponse) ProtoMessage() {}
 
 func (x *SessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[162]
+	mi := &file_aide_local_v1_local_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9889,7 +10005,7 @@ func (x *SessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionResponse.ProtoReflect.Descriptor instead.
 func (*SessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{162}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *SessionResponse) GetSession() *v1.Session {
@@ -9915,7 +10031,7 @@ type QueryWorkRequest struct {
 
 func (x *QueryWorkRequest) Reset() {
 	*x = QueryWorkRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[163]
+	mi := &file_aide_local_v1_local_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9927,7 +10043,7 @@ func (x *QueryWorkRequest) String() string {
 func (*QueryWorkRequest) ProtoMessage() {}
 
 func (x *QueryWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[163]
+	mi := &file_aide_local_v1_local_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9940,7 +10056,7 @@ func (x *QueryWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryWorkRequest.ProtoReflect.Descriptor instead.
 func (*QueryWorkRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{163}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *QueryWorkRequest) GetTimeZone() string {
@@ -9991,7 +10107,7 @@ type WorkGroup struct {
 
 func (x *WorkGroup) Reset() {
 	*x = WorkGroup{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[164]
+	mi := &file_aide_local_v1_local_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10003,7 +10119,7 @@ func (x *WorkGroup) String() string {
 func (*WorkGroup) ProtoMessage() {}
 
 func (x *WorkGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[164]
+	mi := &file_aide_local_v1_local_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10016,7 +10132,7 @@ func (x *WorkGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkGroup.ProtoReflect.Descriptor instead.
 func (*WorkGroup) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{164}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *WorkGroup) GetClient() string {
@@ -10062,7 +10178,7 @@ type SessionCount struct {
 
 func (x *SessionCount) Reset() {
 	*x = SessionCount{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[165]
+	mi := &file_aide_local_v1_local_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10074,7 +10190,7 @@ func (x *SessionCount) String() string {
 func (*SessionCount) ProtoMessage() {}
 
 func (x *SessionCount) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[165]
+	mi := &file_aide_local_v1_local_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10087,7 +10203,7 @@ func (x *SessionCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionCount.ProtoReflect.Descriptor instead.
 func (*SessionCount) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{165}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *SessionCount) GetBucket() uint32 {
@@ -10135,7 +10251,7 @@ type TurnCount struct {
 
 func (x *TurnCount) Reset() {
 	*x = TurnCount{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[166]
+	mi := &file_aide_local_v1_local_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10147,7 +10263,7 @@ func (x *TurnCount) String() string {
 func (*TurnCount) ProtoMessage() {}
 
 func (x *TurnCount) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[166]
+	mi := &file_aide_local_v1_local_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10160,7 +10276,7 @@ func (x *TurnCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnCount.ProtoReflect.Descriptor instead.
 func (*TurnCount) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{166}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *TurnCount) GetBucket() uint32 {
@@ -10229,7 +10345,7 @@ type WorkSource struct {
 
 func (x *WorkSource) Reset() {
 	*x = WorkSource{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[167]
+	mi := &file_aide_local_v1_local_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10241,7 +10357,7 @@ func (x *WorkSource) String() string {
 func (*WorkSource) ProtoMessage() {}
 
 func (x *WorkSource) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[167]
+	mi := &file_aide_local_v1_local_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10254,7 +10370,7 @@ func (x *WorkSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkSource.ProtoReflect.Descriptor instead.
 func (*WorkSource) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{167}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *WorkSource) GetMachineId() string {
@@ -10299,7 +10415,7 @@ type QueryWorkResponse struct {
 
 func (x *QueryWorkResponse) Reset() {
 	*x = QueryWorkResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[168]
+	mi := &file_aide_local_v1_local_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10311,7 +10427,7 @@ func (x *QueryWorkResponse) String() string {
 func (*QueryWorkResponse) ProtoMessage() {}
 
 func (x *QueryWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[168]
+	mi := &file_aide_local_v1_local_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10324,7 +10440,7 @@ func (x *QueryWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryWorkResponse.ProtoReflect.Descriptor instead.
 func (*QueryWorkResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{168}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *QueryWorkResponse) GetSessions() []*SessionCount {
@@ -10375,7 +10491,7 @@ type GetDiffRequest struct {
 
 func (x *GetDiffRequest) Reset() {
 	*x = GetDiffRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[169]
+	mi := &file_aide_local_v1_local_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10387,7 +10503,7 @@ func (x *GetDiffRequest) String() string {
 func (*GetDiffRequest) ProtoMessage() {}
 
 func (x *GetDiffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[169]
+	mi := &file_aide_local_v1_local_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10400,7 +10516,7 @@ func (x *GetDiffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDiffRequest.ProtoReflect.Descriptor instead.
 func (*GetDiffRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{169}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *GetDiffRequest) GetSessionId() string {
@@ -10433,7 +10549,7 @@ type PushSessionRequest struct {
 
 func (x *PushSessionRequest) Reset() {
 	*x = PushSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[170]
+	mi := &file_aide_local_v1_local_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10445,7 +10561,7 @@ func (x *PushSessionRequest) String() string {
 func (*PushSessionRequest) ProtoMessage() {}
 
 func (x *PushSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[170]
+	mi := &file_aide_local_v1_local_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10458,7 +10574,7 @@ func (x *PushSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushSessionRequest.ProtoReflect.Descriptor instead.
 func (*PushSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{170}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *PushSessionRequest) GetSessionId() string {
@@ -10480,7 +10596,7 @@ type RollbackSessionRequest struct {
 
 func (x *RollbackSessionRequest) Reset() {
 	*x = RollbackSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[171]
+	mi := &file_aide_local_v1_local_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10492,7 +10608,7 @@ func (x *RollbackSessionRequest) String() string {
 func (*RollbackSessionRequest) ProtoMessage() {}
 
 func (x *RollbackSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[171]
+	mi := &file_aide_local_v1_local_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10505,7 +10621,7 @@ func (x *RollbackSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackSessionRequest.ProtoReflect.Descriptor instead.
 func (*RollbackSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{171}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *RollbackSessionRequest) GetSessionId() string {
@@ -10543,7 +10659,7 @@ type ForkSessionRequest struct {
 
 func (x *ForkSessionRequest) Reset() {
 	*x = ForkSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[172]
+	mi := &file_aide_local_v1_local_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10555,7 +10671,7 @@ func (x *ForkSessionRequest) String() string {
 func (*ForkSessionRequest) ProtoMessage() {}
 
 func (x *ForkSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[172]
+	mi := &file_aide_local_v1_local_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10568,7 +10684,7 @@ func (x *ForkSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkSessionRequest.ProtoReflect.Descriptor instead.
 func (*ForkSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{172}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *ForkSessionRequest) GetSessionId() string {
@@ -10626,7 +10742,7 @@ type RescueSessionRequest struct {
 
 func (x *RescueSessionRequest) Reset() {
 	*x = RescueSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[173]
+	mi := &file_aide_local_v1_local_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10638,7 +10754,7 @@ func (x *RescueSessionRequest) String() string {
 func (*RescueSessionRequest) ProtoMessage() {}
 
 func (x *RescueSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[173]
+	mi := &file_aide_local_v1_local_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10651,7 +10767,7 @@ func (x *RescueSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RescueSessionRequest.ProtoReflect.Descriptor instead.
 func (*RescueSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{173}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *RescueSessionRequest) GetSessionId() string {
@@ -10697,7 +10813,7 @@ type StopScreenRequest struct {
 
 func (x *StopScreenRequest) Reset() {
 	*x = StopScreenRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[174]
+	mi := &file_aide_local_v1_local_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10709,7 +10825,7 @@ func (x *StopScreenRequest) String() string {
 func (*StopScreenRequest) ProtoMessage() {}
 
 func (x *StopScreenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[174]
+	mi := &file_aide_local_v1_local_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10722,7 +10838,7 @@ func (x *StopScreenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopScreenRequest.ProtoReflect.Descriptor instead.
 func (*StopScreenRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{174}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{176}
 }
 
 type StopScreenResponse struct {
@@ -10733,7 +10849,7 @@ type StopScreenResponse struct {
 
 func (x *StopScreenResponse) Reset() {
 	*x = StopScreenResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[175]
+	mi := &file_aide_local_v1_local_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10745,7 +10861,7 @@ func (x *StopScreenResponse) String() string {
 func (*StopScreenResponse) ProtoMessage() {}
 
 func (x *StopScreenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[175]
+	mi := &file_aide_local_v1_local_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10758,7 +10874,7 @@ func (x *StopScreenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopScreenResponse.ProtoReflect.Descriptor instead.
 func (*StopScreenResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{175}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{177}
 }
 
 type ListDSHSessionsRequest struct {
@@ -10771,7 +10887,7 @@ type ListDSHSessionsRequest struct {
 
 func (x *ListDSHSessionsRequest) Reset() {
 	*x = ListDSHSessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[176]
+	mi := &file_aide_local_v1_local_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10783,7 +10899,7 @@ func (x *ListDSHSessionsRequest) String() string {
 func (*ListDSHSessionsRequest) ProtoMessage() {}
 
 func (x *ListDSHSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[176]
+	mi := &file_aide_local_v1_local_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10796,7 +10912,7 @@ func (x *ListDSHSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDSHSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListDSHSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{176}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *ListDSHSessionsRequest) GetMachineId() string {
@@ -10820,7 +10936,7 @@ type ListDSHSessionsResponse struct {
 
 func (x *ListDSHSessionsResponse) Reset() {
 	*x = ListDSHSessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[177]
+	mi := &file_aide_local_v1_local_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10832,7 +10948,7 @@ func (x *ListDSHSessionsResponse) String() string {
 func (*ListDSHSessionsResponse) ProtoMessage() {}
 
 func (x *ListDSHSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[177]
+	mi := &file_aide_local_v1_local_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10845,7 +10961,7 @@ func (x *ListDSHSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDSHSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListDSHSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{177}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *ListDSHSessionsResponse) GetSessions() []*DSHSessionEntry {
@@ -10886,7 +11002,7 @@ type DSHSessionEntry struct {
 
 func (x *DSHSessionEntry) Reset() {
 	*x = DSHSessionEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[178]
+	mi := &file_aide_local_v1_local_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10898,7 +11014,7 @@ func (x *DSHSessionEntry) String() string {
 func (*DSHSessionEntry) ProtoMessage() {}
 
 func (x *DSHSessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[178]
+	mi := &file_aide_local_v1_local_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10911,7 +11027,7 @@ func (x *DSHSessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DSHSessionEntry.ProtoReflect.Descriptor instead.
 func (*DSHSessionEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{178}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *DSHSessionEntry) GetMachineId() string {
@@ -10961,7 +11077,7 @@ type DSHBridgeEntry struct {
 
 func (x *DSHBridgeEntry) Reset() {
 	*x = DSHBridgeEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[179]
+	mi := &file_aide_local_v1_local_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10973,7 +11089,7 @@ func (x *DSHBridgeEntry) String() string {
 func (*DSHBridgeEntry) ProtoMessage() {}
 
 func (x *DSHBridgeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[179]
+	mi := &file_aide_local_v1_local_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10986,7 +11102,7 @@ func (x *DSHBridgeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DSHBridgeEntry.ProtoReflect.Descriptor instead.
 func (*DSHBridgeEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{179}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *DSHBridgeEntry) GetMachineId() string {
@@ -11020,7 +11136,7 @@ type ListClaudeSessionsRequest struct {
 
 func (x *ListClaudeSessionsRequest) Reset() {
 	*x = ListClaudeSessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[180]
+	mi := &file_aide_local_v1_local_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11032,7 +11148,7 @@ func (x *ListClaudeSessionsRequest) String() string {
 func (*ListClaudeSessionsRequest) ProtoMessage() {}
 
 func (x *ListClaudeSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[180]
+	mi := &file_aide_local_v1_local_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11045,7 +11161,7 @@ func (x *ListClaudeSessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaudeSessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListClaudeSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{180}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *ListClaudeSessionsRequest) GetMachineId() string {
@@ -11068,7 +11184,7 @@ type ListClaudeSessionsResponse struct {
 
 func (x *ListClaudeSessionsResponse) Reset() {
 	*x = ListClaudeSessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[181]
+	mi := &file_aide_local_v1_local_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11080,7 +11196,7 @@ func (x *ListClaudeSessionsResponse) String() string {
 func (*ListClaudeSessionsResponse) ProtoMessage() {}
 
 func (x *ListClaudeSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[181]
+	mi := &file_aide_local_v1_local_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11093,7 +11209,7 @@ func (x *ListClaudeSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClaudeSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListClaudeSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{181}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *ListClaudeSessionsResponse) GetSessions() []*ClaudeSessionEntry {
@@ -11131,7 +11247,7 @@ type ClaudeSessionEntry struct {
 
 func (x *ClaudeSessionEntry) Reset() {
 	*x = ClaudeSessionEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[182]
+	mi := &file_aide_local_v1_local_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11143,7 +11259,7 @@ func (x *ClaudeSessionEntry) String() string {
 func (*ClaudeSessionEntry) ProtoMessage() {}
 
 func (x *ClaudeSessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[182]
+	mi := &file_aide_local_v1_local_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11156,7 +11272,7 @@ func (x *ClaudeSessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaudeSessionEntry.ProtoReflect.Descriptor instead.
 func (*ClaudeSessionEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{182}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *ClaudeSessionEntry) GetMachineId() string {
@@ -11204,7 +11320,7 @@ type ClaudeIndexEntry struct {
 
 func (x *ClaudeIndexEntry) Reset() {
 	*x = ClaudeIndexEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[183]
+	mi := &file_aide_local_v1_local_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11216,7 +11332,7 @@ func (x *ClaudeIndexEntry) String() string {
 func (*ClaudeIndexEntry) ProtoMessage() {}
 
 func (x *ClaudeIndexEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[183]
+	mi := &file_aide_local_v1_local_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11229,7 +11345,7 @@ func (x *ClaudeIndexEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaudeIndexEntry.ProtoReflect.Descriptor instead.
 func (*ClaudeIndexEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{183}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *ClaudeIndexEntry) GetMachineId() string {
@@ -11260,7 +11376,7 @@ type ReadClaudeSessionRequest struct {
 
 func (x *ReadClaudeSessionRequest) Reset() {
 	*x = ReadClaudeSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[184]
+	mi := &file_aide_local_v1_local_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11272,7 +11388,7 @@ func (x *ReadClaudeSessionRequest) String() string {
 func (*ReadClaudeSessionRequest) ProtoMessage() {}
 
 func (x *ReadClaudeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[184]
+	mi := &file_aide_local_v1_local_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11285,7 +11401,7 @@ func (x *ReadClaudeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadClaudeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadClaudeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{184}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *ReadClaudeSessionRequest) GetMachineId() string {
@@ -11343,7 +11459,7 @@ type ContinueClaudeSessionRequest struct {
 
 func (x *ContinueClaudeSessionRequest) Reset() {
 	*x = ContinueClaudeSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[185]
+	mi := &file_aide_local_v1_local_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11355,7 +11471,7 @@ func (x *ContinueClaudeSessionRequest) String() string {
 func (*ContinueClaudeSessionRequest) ProtoMessage() {}
 
 func (x *ContinueClaudeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[185]
+	mi := &file_aide_local_v1_local_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11368,7 +11484,7 @@ func (x *ContinueClaudeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueClaudeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ContinueClaudeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{185}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *ContinueClaudeSessionRequest) GetMachineId() string {
@@ -11416,7 +11532,7 @@ type ListAntigravitySessionsRequest struct {
 
 func (x *ListAntigravitySessionsRequest) Reset() {
 	*x = ListAntigravitySessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[186]
+	mi := &file_aide_local_v1_local_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11428,7 +11544,7 @@ func (x *ListAntigravitySessionsRequest) String() string {
 func (*ListAntigravitySessionsRequest) ProtoMessage() {}
 
 func (x *ListAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[186]
+	mi := &file_aide_local_v1_local_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11441,7 +11557,7 @@ func (x *ListAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAntigravitySessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListAntigravitySessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{186}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *ListAntigravitySessionsRequest) GetMachineId() string {
@@ -11465,7 +11581,7 @@ type ListAntigravitySessionsResponse struct {
 
 func (x *ListAntigravitySessionsResponse) Reset() {
 	*x = ListAntigravitySessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[187]
+	mi := &file_aide_local_v1_local_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11477,7 +11593,7 @@ func (x *ListAntigravitySessionsResponse) String() string {
 func (*ListAntigravitySessionsResponse) ProtoMessage() {}
 
 func (x *ListAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[187]
+	mi := &file_aide_local_v1_local_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11490,7 +11606,7 @@ func (x *ListAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAntigravitySessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListAntigravitySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{187}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *ListAntigravitySessionsResponse) GetSessions() []*AntigravitySessionEntry {
@@ -11525,7 +11641,7 @@ type AntigravitySessionEntry struct {
 
 func (x *AntigravitySessionEntry) Reset() {
 	*x = AntigravitySessionEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[188]
+	mi := &file_aide_local_v1_local_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11537,7 +11653,7 @@ func (x *AntigravitySessionEntry) String() string {
 func (*AntigravitySessionEntry) ProtoMessage() {}
 
 func (x *AntigravitySessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[188]
+	mi := &file_aide_local_v1_local_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11550,7 +11666,7 @@ func (x *AntigravitySessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AntigravitySessionEntry.ProtoReflect.Descriptor instead.
 func (*AntigravitySessionEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{188}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *AntigravitySessionEntry) GetMachineId() string {
@@ -11584,7 +11700,7 @@ type AntigravityFolderEntry struct {
 
 func (x *AntigravityFolderEntry) Reset() {
 	*x = AntigravityFolderEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[189]
+	mi := &file_aide_local_v1_local_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11596,7 +11712,7 @@ func (x *AntigravityFolderEntry) String() string {
 func (*AntigravityFolderEntry) ProtoMessage() {}
 
 func (x *AntigravityFolderEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[189]
+	mi := &file_aide_local_v1_local_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11609,7 +11725,7 @@ func (x *AntigravityFolderEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AntigravityFolderEntry.ProtoReflect.Descriptor instead.
 func (*AntigravityFolderEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{189}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *AntigravityFolderEntry) GetMachineId() string {
@@ -11640,7 +11756,7 @@ type ReadAntigravitySessionRequest struct {
 
 func (x *ReadAntigravitySessionRequest) Reset() {
 	*x = ReadAntigravitySessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[190]
+	mi := &file_aide_local_v1_local_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11652,7 +11768,7 @@ func (x *ReadAntigravitySessionRequest) String() string {
 func (*ReadAntigravitySessionRequest) ProtoMessage() {}
 
 func (x *ReadAntigravitySessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[190]
+	mi := &file_aide_local_v1_local_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11665,7 +11781,7 @@ func (x *ReadAntigravitySessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAntigravitySessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadAntigravitySessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{190}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *ReadAntigravitySessionRequest) GetMachineId() string {
@@ -11720,7 +11836,7 @@ type ListAutomationsRequest struct {
 
 func (x *ListAutomationsRequest) Reset() {
 	*x = ListAutomationsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[191]
+	mi := &file_aide_local_v1_local_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11732,7 +11848,7 @@ func (x *ListAutomationsRequest) String() string {
 func (*ListAutomationsRequest) ProtoMessage() {}
 
 func (x *ListAutomationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[191]
+	mi := &file_aide_local_v1_local_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11745,7 +11861,7 @@ func (x *ListAutomationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationsRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{191}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *ListAutomationsRequest) GetMachineId() string {
@@ -11769,7 +11885,7 @@ type ListAutomationsResponse struct {
 
 func (x *ListAutomationsResponse) Reset() {
 	*x = ListAutomationsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[192]
+	mi := &file_aide_local_v1_local_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11781,7 +11897,7 @@ func (x *ListAutomationsResponse) String() string {
 func (*ListAutomationsResponse) ProtoMessage() {}
 
 func (x *ListAutomationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[192]
+	mi := &file_aide_local_v1_local_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11794,7 +11910,7 @@ func (x *ListAutomationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationsResponse.ProtoReflect.Descriptor instead.
 func (*ListAutomationsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{192}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *ListAutomationsResponse) GetAutomations() []*AutomationEntry {
@@ -11829,7 +11945,7 @@ type AutomationEntry struct {
 
 func (x *AutomationEntry) Reset() {
 	*x = AutomationEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[193]
+	mi := &file_aide_local_v1_local_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11841,7 +11957,7 @@ func (x *AutomationEntry) String() string {
 func (*AutomationEntry) ProtoMessage() {}
 
 func (x *AutomationEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[193]
+	mi := &file_aide_local_v1_local_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11854,7 +11970,7 @@ func (x *AutomationEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationEntry.ProtoReflect.Descriptor instead.
 func (*AutomationEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{193}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *AutomationEntry) GetMachineId() string {
@@ -11889,7 +12005,7 @@ type AutomationZone struct {
 
 func (x *AutomationZone) Reset() {
 	*x = AutomationZone{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[194]
+	mi := &file_aide_local_v1_local_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11901,7 +12017,7 @@ func (x *AutomationZone) String() string {
 func (*AutomationZone) ProtoMessage() {}
 
 func (x *AutomationZone) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[194]
+	mi := &file_aide_local_v1_local_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11914,7 +12030,7 @@ func (x *AutomationZone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationZone.ProtoReflect.Descriptor instead.
 func (*AutomationZone) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{194}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{196}
 }
 
 func (x *AutomationZone) GetMachineId() string {
@@ -11948,7 +12064,7 @@ type SaveAutomationRequest struct {
 
 func (x *SaveAutomationRequest) Reset() {
 	*x = SaveAutomationRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[195]
+	mi := &file_aide_local_v1_local_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11960,7 +12076,7 @@ func (x *SaveAutomationRequest) String() string {
 func (*SaveAutomationRequest) ProtoMessage() {}
 
 func (x *SaveAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[195]
+	mi := &file_aide_local_v1_local_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11973,7 +12089,7 @@ func (x *SaveAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAutomationRequest.ProtoReflect.Descriptor instead.
 func (*SaveAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{195}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *SaveAutomationRequest) GetMachineId() string {
@@ -12000,7 +12116,7 @@ type DeleteAutomationRequest struct {
 
 func (x *DeleteAutomationRequest) Reset() {
 	*x = DeleteAutomationRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[196]
+	mi := &file_aide_local_v1_local_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12012,7 +12128,7 @@ func (x *DeleteAutomationRequest) String() string {
 func (*DeleteAutomationRequest) ProtoMessage() {}
 
 func (x *DeleteAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[196]
+	mi := &file_aide_local_v1_local_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12025,7 +12141,7 @@ func (x *DeleteAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAutomationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{196}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{198}
 }
 
 func (x *DeleteAutomationRequest) GetMachineId() string {
@@ -12052,7 +12168,7 @@ type RunAutomationRequest struct {
 
 func (x *RunAutomationRequest) Reset() {
 	*x = RunAutomationRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[197]
+	mi := &file_aide_local_v1_local_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12064,7 +12180,7 @@ func (x *RunAutomationRequest) String() string {
 func (*RunAutomationRequest) ProtoMessage() {}
 
 func (x *RunAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[197]
+	mi := &file_aide_local_v1_local_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12077,7 +12193,7 @@ func (x *RunAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunAutomationRequest.ProtoReflect.Descriptor instead.
 func (*RunAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{197}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *RunAutomationRequest) GetMachineId() string {
@@ -12104,7 +12220,7 @@ type ListAutomationRunsRequest struct {
 
 func (x *ListAutomationRunsRequest) Reset() {
 	*x = ListAutomationRunsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[198]
+	mi := &file_aide_local_v1_local_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12116,7 +12232,7 @@ func (x *ListAutomationRunsRequest) String() string {
 func (*ListAutomationRunsRequest) ProtoMessage() {}
 
 func (x *ListAutomationRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[198]
+	mi := &file_aide_local_v1_local_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12129,7 +12245,7 @@ func (x *ListAutomationRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAutomationRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListAutomationRunsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{198}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *ListAutomationRunsRequest) GetMachineId() string {
@@ -12157,7 +12273,7 @@ type SetDSHTakeoverRequest struct {
 
 func (x *SetDSHTakeoverRequest) Reset() {
 	*x = SetDSHTakeoverRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[199]
+	mi := &file_aide_local_v1_local_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12169,7 +12285,7 @@ func (x *SetDSHTakeoverRequest) String() string {
 func (*SetDSHTakeoverRequest) ProtoMessage() {}
 
 func (x *SetDSHTakeoverRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[199]
+	mi := &file_aide_local_v1_local_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12182,7 +12298,7 @@ func (x *SetDSHTakeoverRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDSHTakeoverRequest.ProtoReflect.Descriptor instead.
 func (*SetDSHTakeoverRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{199}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *SetDSHTakeoverRequest) GetMachineId() string {
@@ -12220,7 +12336,7 @@ type SendDSHMessageRequest struct {
 
 func (x *SendDSHMessageRequest) Reset() {
 	*x = SendDSHMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[200]
+	mi := &file_aide_local_v1_local_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12232,7 +12348,7 @@ func (x *SendDSHMessageRequest) String() string {
 func (*SendDSHMessageRequest) ProtoMessage() {}
 
 func (x *SendDSHMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[200]
+	mi := &file_aide_local_v1_local_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12245,7 +12361,7 @@ func (x *SendDSHMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendDSHMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendDSHMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{200}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *SendDSHMessageRequest) GetMachineId() string {
@@ -12300,7 +12416,7 @@ type DSHSessionOptionsRequest struct {
 
 func (x *DSHSessionOptionsRequest) Reset() {
 	*x = DSHSessionOptionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[201]
+	mi := &file_aide_local_v1_local_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12312,7 +12428,7 @@ func (x *DSHSessionOptionsRequest) String() string {
 func (*DSHSessionOptionsRequest) ProtoMessage() {}
 
 func (x *DSHSessionOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[201]
+	mi := &file_aide_local_v1_local_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12325,7 +12441,7 @@ func (x *DSHSessionOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DSHSessionOptionsRequest.ProtoReflect.Descriptor instead.
 func (*DSHSessionOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{201}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *DSHSessionOptionsRequest) GetMachineId() string {
@@ -12352,7 +12468,7 @@ type InterruptDSHSessionRequest struct {
 
 func (x *InterruptDSHSessionRequest) Reset() {
 	*x = InterruptDSHSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[202]
+	mi := &file_aide_local_v1_local_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12364,7 +12480,7 @@ func (x *InterruptDSHSessionRequest) String() string {
 func (*InterruptDSHSessionRequest) ProtoMessage() {}
 
 func (x *InterruptDSHSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[202]
+	mi := &file_aide_local_v1_local_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12377,7 +12493,7 @@ func (x *InterruptDSHSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptDSHSessionRequest.ProtoReflect.Descriptor instead.
 func (*InterruptDSHSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{202}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *InterruptDSHSessionRequest) GetMachineId() string {
@@ -12403,7 +12519,7 @@ type PrepareDSHBridgeRequest struct {
 
 func (x *PrepareDSHBridgeRequest) Reset() {
 	*x = PrepareDSHBridgeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[203]
+	mi := &file_aide_local_v1_local_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12415,7 +12531,7 @@ func (x *PrepareDSHBridgeRequest) String() string {
 func (*PrepareDSHBridgeRequest) ProtoMessage() {}
 
 func (x *PrepareDSHBridgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[203]
+	mi := &file_aide_local_v1_local_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12428,7 +12544,7 @@ func (x *PrepareDSHBridgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareDSHBridgeRequest.ProtoReflect.Descriptor instead.
 func (*PrepareDSHBridgeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{203}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *PrepareDSHBridgeRequest) GetMachineId() string {
@@ -12447,7 +12563,7 @@ type InstallDSHBridgeRequest struct {
 
 func (x *InstallDSHBridgeRequest) Reset() {
 	*x = InstallDSHBridgeRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[204]
+	mi := &file_aide_local_v1_local_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12459,7 +12575,7 @@ func (x *InstallDSHBridgeRequest) String() string {
 func (*InstallDSHBridgeRequest) ProtoMessage() {}
 
 func (x *InstallDSHBridgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[204]
+	mi := &file_aide_local_v1_local_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12472,7 +12588,7 @@ func (x *InstallDSHBridgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallDSHBridgeRequest.ProtoReflect.Descriptor instead.
 func (*InstallDSHBridgeRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{204}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *InstallDSHBridgeRequest) GetMachineId() string {
@@ -12498,7 +12614,7 @@ type ReadDSHSessionRequest struct {
 
 func (x *ReadDSHSessionRequest) Reset() {
 	*x = ReadDSHSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[205]
+	mi := &file_aide_local_v1_local_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12510,7 +12626,7 @@ func (x *ReadDSHSessionRequest) String() string {
 func (*ReadDSHSessionRequest) ProtoMessage() {}
 
 func (x *ReadDSHSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[205]
+	mi := &file_aide_local_v1_local_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12523,7 +12639,7 @@ func (x *ReadDSHSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadDSHSessionRequest.ProtoReflect.Descriptor instead.
 func (*ReadDSHSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{205}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *ReadDSHSessionRequest) GetMachineId() string {
@@ -12576,7 +12692,7 @@ type ListPersonasRequest struct {
 
 func (x *ListPersonasRequest) Reset() {
 	*x = ListPersonasRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[206]
+	mi := &file_aide_local_v1_local_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12588,7 +12704,7 @@ func (x *ListPersonasRequest) String() string {
 func (*ListPersonasRequest) ProtoMessage() {}
 
 func (x *ListPersonasRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[206]
+	mi := &file_aide_local_v1_local_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12601,7 +12717,7 @@ func (x *ListPersonasRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPersonasRequest.ProtoReflect.Descriptor instead.
 func (*ListPersonasRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{206}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{208}
 }
 
 type ListPersonasResponse struct {
@@ -12613,7 +12729,7 @@ type ListPersonasResponse struct {
 
 func (x *ListPersonasResponse) Reset() {
 	*x = ListPersonasResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[207]
+	mi := &file_aide_local_v1_local_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12625,7 +12741,7 @@ func (x *ListPersonasResponse) String() string {
 func (*ListPersonasResponse) ProtoMessage() {}
 
 func (x *ListPersonasResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[207]
+	mi := &file_aide_local_v1_local_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12638,7 +12754,7 @@ func (x *ListPersonasResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPersonasResponse.ProtoReflect.Descriptor instead.
 func (*ListPersonasResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{207}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *ListPersonasResponse) GetPersonas() []*v11.Persona {
@@ -12657,7 +12773,7 @@ type SavePersonaRequest struct {
 
 func (x *SavePersonaRequest) Reset() {
 	*x = SavePersonaRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[208]
+	mi := &file_aide_local_v1_local_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12669,7 +12785,7 @@ func (x *SavePersonaRequest) String() string {
 func (*SavePersonaRequest) ProtoMessage() {}
 
 func (x *SavePersonaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[208]
+	mi := &file_aide_local_v1_local_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12682,7 +12798,7 @@ func (x *SavePersonaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavePersonaRequest.ProtoReflect.Descriptor instead.
 func (*SavePersonaRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{208}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *SavePersonaRequest) GetPersona() *v11.Persona {
@@ -12701,7 +12817,7 @@ type SavePersonaResponse struct {
 
 func (x *SavePersonaResponse) Reset() {
 	*x = SavePersonaResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[209]
+	mi := &file_aide_local_v1_local_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12713,7 +12829,7 @@ func (x *SavePersonaResponse) String() string {
 func (*SavePersonaResponse) ProtoMessage() {}
 
 func (x *SavePersonaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[209]
+	mi := &file_aide_local_v1_local_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12726,7 +12842,7 @@ func (x *SavePersonaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavePersonaResponse.ProtoReflect.Descriptor instead.
 func (*SavePersonaResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{209}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *SavePersonaResponse) GetPersona() *v11.Persona {
@@ -12745,7 +12861,7 @@ type DeletePersonaRequest struct {
 
 func (x *DeletePersonaRequest) Reset() {
 	*x = DeletePersonaRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[210]
+	mi := &file_aide_local_v1_local_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12757,7 +12873,7 @@ func (x *DeletePersonaRequest) String() string {
 func (*DeletePersonaRequest) ProtoMessage() {}
 
 func (x *DeletePersonaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[210]
+	mi := &file_aide_local_v1_local_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12770,7 +12886,7 @@ func (x *DeletePersonaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePersonaRequest.ProtoReflect.Descriptor instead.
 func (*DeletePersonaRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{210}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *DeletePersonaRequest) GetPersonaId() string {
@@ -12788,7 +12904,7 @@ type DeletePersonaResponse struct {
 
 func (x *DeletePersonaResponse) Reset() {
 	*x = DeletePersonaResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[211]
+	mi := &file_aide_local_v1_local_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12800,7 +12916,7 @@ func (x *DeletePersonaResponse) String() string {
 func (*DeletePersonaResponse) ProtoMessage() {}
 
 func (x *DeletePersonaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[211]
+	mi := &file_aide_local_v1_local_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12813,7 +12929,7 @@ func (x *DeletePersonaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePersonaResponse.ProtoReflect.Descriptor instead.
 func (*DeletePersonaResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{211}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{213}
 }
 
 type TalkToPersonaRequest struct {
@@ -12829,7 +12945,7 @@ type TalkToPersonaRequest struct {
 
 func (x *TalkToPersonaRequest) Reset() {
 	*x = TalkToPersonaRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[212]
+	mi := &file_aide_local_v1_local_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12841,7 +12957,7 @@ func (x *TalkToPersonaRequest) String() string {
 func (*TalkToPersonaRequest) ProtoMessage() {}
 
 func (x *TalkToPersonaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[212]
+	mi := &file_aide_local_v1_local_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12854,7 +12970,7 @@ func (x *TalkToPersonaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TalkToPersonaRequest.ProtoReflect.Descriptor instead.
 func (*TalkToPersonaRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{212}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *TalkToPersonaRequest) GetPersonaId() string {
@@ -12902,7 +13018,7 @@ type TalkToPersonaResponse struct {
 
 func (x *TalkToPersonaResponse) Reset() {
 	*x = TalkToPersonaResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[213]
+	mi := &file_aide_local_v1_local_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12914,7 +13030,7 @@ func (x *TalkToPersonaResponse) String() string {
 func (*TalkToPersonaResponse) ProtoMessage() {}
 
 func (x *TalkToPersonaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[213]
+	mi := &file_aide_local_v1_local_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12927,7 +13043,7 @@ func (x *TalkToPersonaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TalkToPersonaResponse.ProtoReflect.Descriptor instead.
 func (*TalkToPersonaResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{213}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *TalkToPersonaResponse) GetSession() *v1.Session {
@@ -12966,7 +13082,7 @@ type ListHeldMessagesRequest struct {
 
 func (x *ListHeldMessagesRequest) Reset() {
 	*x = ListHeldMessagesRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[214]
+	mi := &file_aide_local_v1_local_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12978,7 +13094,7 @@ func (x *ListHeldMessagesRequest) String() string {
 func (*ListHeldMessagesRequest) ProtoMessage() {}
 
 func (x *ListHeldMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[214]
+	mi := &file_aide_local_v1_local_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12991,7 +13107,7 @@ func (x *ListHeldMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHeldMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListHeldMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{214}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{216}
 }
 
 type ListHeldMessagesResponse struct {
@@ -13004,7 +13120,7 @@ type ListHeldMessagesResponse struct {
 
 func (x *ListHeldMessagesResponse) Reset() {
 	*x = ListHeldMessagesResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[215]
+	mi := &file_aide_local_v1_local_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13016,7 +13132,7 @@ func (x *ListHeldMessagesResponse) String() string {
 func (*ListHeldMessagesResponse) ProtoMessage() {}
 
 func (x *ListHeldMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[215]
+	mi := &file_aide_local_v1_local_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13029,7 +13145,7 @@ func (x *ListHeldMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHeldMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListHeldMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{215}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *ListHeldMessagesResponse) GetMessages() []*HeldMessageEntry {
@@ -13057,7 +13173,7 @@ type HeldMessageEntry struct {
 
 func (x *HeldMessageEntry) Reset() {
 	*x = HeldMessageEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[216]
+	mi := &file_aide_local_v1_local_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13069,7 +13185,7 @@ func (x *HeldMessageEntry) String() string {
 func (*HeldMessageEntry) ProtoMessage() {}
 
 func (x *HeldMessageEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[216]
+	mi := &file_aide_local_v1_local_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13082,7 +13198,7 @@ func (x *HeldMessageEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldMessageEntry.ProtoReflect.Descriptor instead.
 func (*HeldMessageEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{216}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *HeldMessageEntry) GetMachineId() string {
@@ -13117,7 +13233,7 @@ type ReleaseHeldMessageRequest struct {
 
 func (x *ReleaseHeldMessageRequest) Reset() {
 	*x = ReleaseHeldMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[217]
+	mi := &file_aide_local_v1_local_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13129,7 +13245,7 @@ func (x *ReleaseHeldMessageRequest) String() string {
 func (*ReleaseHeldMessageRequest) ProtoMessage() {}
 
 func (x *ReleaseHeldMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[217]
+	mi := &file_aide_local_v1_local_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13142,7 +13258,7 @@ func (x *ReleaseHeldMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseHeldMessageRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseHeldMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{217}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *ReleaseHeldMessageRequest) GetMachineId() string {
@@ -13175,7 +13291,7 @@ type OpenDirectRoomRequest struct {
 
 func (x *OpenDirectRoomRequest) Reset() {
 	*x = OpenDirectRoomRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[218]
+	mi := &file_aide_local_v1_local_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13187,7 +13303,7 @@ func (x *OpenDirectRoomRequest) String() string {
 func (*OpenDirectRoomRequest) ProtoMessage() {}
 
 func (x *OpenDirectRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[218]
+	mi := &file_aide_local_v1_local_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13200,7 +13316,7 @@ func (x *OpenDirectRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenDirectRoomRequest.ProtoReflect.Descriptor instead.
 func (*OpenDirectRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{218}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *OpenDirectRoomRequest) GetClientId() string {
@@ -13219,7 +13335,7 @@ type OpenDirectRoomResponse struct {
 
 func (x *OpenDirectRoomResponse) Reset() {
 	*x = OpenDirectRoomResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[219]
+	mi := &file_aide_local_v1_local_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13231,7 +13347,7 @@ func (x *OpenDirectRoomResponse) String() string {
 func (*OpenDirectRoomResponse) ProtoMessage() {}
 
 func (x *OpenDirectRoomResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[219]
+	mi := &file_aide_local_v1_local_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13244,7 +13360,7 @@ func (x *OpenDirectRoomResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenDirectRoomResponse.ProtoReflect.Descriptor instead.
 func (*OpenDirectRoomResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{219}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *OpenDirectRoomResponse) GetRoom() *v12.Room {
@@ -13266,7 +13382,7 @@ type ListRoomMessagesRequest struct {
 
 func (x *ListRoomMessagesRequest) Reset() {
 	*x = ListRoomMessagesRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[220]
+	mi := &file_aide_local_v1_local_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13278,7 +13394,7 @@ func (x *ListRoomMessagesRequest) String() string {
 func (*ListRoomMessagesRequest) ProtoMessage() {}
 
 func (x *ListRoomMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[220]
+	mi := &file_aide_local_v1_local_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13291,7 +13407,7 @@ func (x *ListRoomMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomMessagesRequest.ProtoReflect.Descriptor instead.
 func (*ListRoomMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{220}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *ListRoomMessagesRequest) GetMachineId() string {
@@ -13331,7 +13447,7 @@ type PostRoomMessageRequest struct {
 
 func (x *PostRoomMessageRequest) Reset() {
 	*x = PostRoomMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[221]
+	mi := &file_aide_local_v1_local_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13343,7 +13459,7 @@ func (x *PostRoomMessageRequest) String() string {
 func (*PostRoomMessageRequest) ProtoMessage() {}
 
 func (x *PostRoomMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[221]
+	mi := &file_aide_local_v1_local_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13356,7 +13472,7 @@ func (x *PostRoomMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostRoomMessageRequest.ProtoReflect.Descriptor instead.
 func (*PostRoomMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{221}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *PostRoomMessageRequest) GetMachineId() string {
@@ -13416,7 +13532,7 @@ type ListRoomsRequest struct {
 
 func (x *ListRoomsRequest) Reset() {
 	*x = ListRoomsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[222]
+	mi := &file_aide_local_v1_local_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13428,7 +13544,7 @@ func (x *ListRoomsRequest) String() string {
 func (*ListRoomsRequest) ProtoMessage() {}
 
 func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[222]
+	mi := &file_aide_local_v1_local_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13441,7 +13557,7 @@ func (x *ListRoomsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsRequest.ProtoReflect.Descriptor instead.
 func (*ListRoomsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{222}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{224}
 }
 
 type ListRoomsResponse struct {
@@ -13453,7 +13569,7 @@ type ListRoomsResponse struct {
 
 func (x *ListRoomsResponse) Reset() {
 	*x = ListRoomsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[223]
+	mi := &file_aide_local_v1_local_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13465,7 +13581,7 @@ func (x *ListRoomsResponse) String() string {
 func (*ListRoomsResponse) ProtoMessage() {}
 
 func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[223]
+	mi := &file_aide_local_v1_local_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13478,7 +13594,7 @@ func (x *ListRoomsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomsResponse.ProtoReflect.Descriptor instead.
 func (*ListRoomsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{223}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *ListRoomsResponse) GetRooms() []*v12.Room {
@@ -13505,7 +13621,7 @@ type CreateRoomRequest struct {
 
 func (x *CreateRoomRequest) Reset() {
 	*x = CreateRoomRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[224]
+	mi := &file_aide_local_v1_local_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13517,7 +13633,7 @@ func (x *CreateRoomRequest) String() string {
 func (*CreateRoomRequest) ProtoMessage() {}
 
 func (x *CreateRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[224]
+	mi := &file_aide_local_v1_local_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13530,7 +13646,7 @@ func (x *CreateRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRoomRequest.ProtoReflect.Descriptor instead.
 func (*CreateRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{224}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *CreateRoomRequest) GetName() string {
@@ -13606,7 +13722,7 @@ type UpdateRoomRequest struct {
 
 func (x *UpdateRoomRequest) Reset() {
 	*x = UpdateRoomRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[225]
+	mi := &file_aide_local_v1_local_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13618,7 +13734,7 @@ func (x *UpdateRoomRequest) String() string {
 func (*UpdateRoomRequest) ProtoMessage() {}
 
 func (x *UpdateRoomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[225]
+	mi := &file_aide_local_v1_local_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13631,7 +13747,7 @@ func (x *UpdateRoomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoomRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRoomRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{225}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *UpdateRoomRequest) GetMachineId() string {
@@ -13659,7 +13775,7 @@ type RoomRef struct {
 
 func (x *RoomRef) Reset() {
 	*x = RoomRef{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[226]
+	mi := &file_aide_local_v1_local_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13671,7 +13787,7 @@ func (x *RoomRef) String() string {
 func (*RoomRef) ProtoMessage() {}
 
 func (x *RoomRef) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[226]
+	mi := &file_aide_local_v1_local_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13684,7 +13800,7 @@ func (x *RoomRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomRef.ProtoReflect.Descriptor instead.
 func (*RoomRef) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{226}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *RoomRef) GetMachineId() string {
@@ -13712,7 +13828,7 @@ type RoomMessageRef struct {
 
 func (x *RoomMessageRef) Reset() {
 	*x = RoomMessageRef{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[227]
+	mi := &file_aide_local_v1_local_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13724,7 +13840,7 @@ func (x *RoomMessageRef) String() string {
 func (*RoomMessageRef) ProtoMessage() {}
 
 func (x *RoomMessageRef) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[227]
+	mi := &file_aide_local_v1_local_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13737,7 +13853,7 @@ func (x *RoomMessageRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomMessageRef.ProtoReflect.Descriptor instead.
 func (*RoomMessageRef) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{227}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *RoomMessageRef) GetMachineId() string {
@@ -13772,7 +13888,7 @@ type ListHooksRequest struct {
 
 func (x *ListHooksRequest) Reset() {
 	*x = ListHooksRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[228]
+	mi := &file_aide_local_v1_local_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13784,7 +13900,7 @@ func (x *ListHooksRequest) String() string {
 func (*ListHooksRequest) ProtoMessage() {}
 
 func (x *ListHooksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[228]
+	mi := &file_aide_local_v1_local_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13797,7 +13913,7 @@ func (x *ListHooksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListHooksRequest.ProtoReflect.Descriptor instead.
 func (*ListHooksRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{228}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *ListHooksRequest) GetMachineId() string {
@@ -13824,7 +13940,7 @@ type CreateHookRequest struct {
 
 func (x *CreateHookRequest) Reset() {
 	*x = CreateHookRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[229]
+	mi := &file_aide_local_v1_local_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13836,7 +13952,7 @@ func (x *CreateHookRequest) String() string {
 func (*CreateHookRequest) ProtoMessage() {}
 
 func (x *CreateHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[229]
+	mi := &file_aide_local_v1_local_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13849,7 +13965,7 @@ func (x *CreateHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateHookRequest.ProtoReflect.Descriptor instead.
 func (*CreateHookRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{229}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *CreateHookRequest) GetMachineId() string {
@@ -13876,7 +13992,7 @@ type HookRef struct {
 
 func (x *HookRef) Reset() {
 	*x = HookRef{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[230]
+	mi := &file_aide_local_v1_local_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13888,7 +14004,7 @@ func (x *HookRef) String() string {
 func (*HookRef) ProtoMessage() {}
 
 func (x *HookRef) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[230]
+	mi := &file_aide_local_v1_local_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13901,7 +14017,7 @@ func (x *HookRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HookRef.ProtoReflect.Descriptor instead.
 func (*HookRef) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{230}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *HookRef) GetMachineId() string {
@@ -13930,7 +14046,7 @@ type SearchAntigravitySessionsRequest struct {
 
 func (x *SearchAntigravitySessionsRequest) Reset() {
 	*x = SearchAntigravitySessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[231]
+	mi := &file_aide_local_v1_local_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13942,7 +14058,7 @@ func (x *SearchAntigravitySessionsRequest) String() string {
 func (*SearchAntigravitySessionsRequest) ProtoMessage() {}
 
 func (x *SearchAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[231]
+	mi := &file_aide_local_v1_local_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13955,7 +14071,7 @@ func (x *SearchAntigravitySessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchAntigravitySessionsRequest.ProtoReflect.Descriptor instead.
 func (*SearchAntigravitySessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{231}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *SearchAntigravitySessionsRequest) GetMachineId() string {
@@ -13997,7 +14113,7 @@ type AntigravitySearchHitEntry struct {
 
 func (x *AntigravitySearchHitEntry) Reset() {
 	*x = AntigravitySearchHitEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[232]
+	mi := &file_aide_local_v1_local_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14009,7 +14125,7 @@ func (x *AntigravitySearchHitEntry) String() string {
 func (*AntigravitySearchHitEntry) ProtoMessage() {}
 
 func (x *AntigravitySearchHitEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[232]
+	mi := &file_aide_local_v1_local_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14022,7 +14138,7 @@ func (x *AntigravitySearchHitEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AntigravitySearchHitEntry.ProtoReflect.Descriptor instead.
 func (*AntigravitySearchHitEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{232}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *AntigravitySearchHitEntry) GetMachineId() string {
@@ -14056,7 +14172,7 @@ type SearchAntigravitySessionsResponse struct {
 
 func (x *SearchAntigravitySessionsResponse) Reset() {
 	*x = SearchAntigravitySessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[233]
+	mi := &file_aide_local_v1_local_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14068,7 +14184,7 @@ func (x *SearchAntigravitySessionsResponse) String() string {
 func (*SearchAntigravitySessionsResponse) ProtoMessage() {}
 
 func (x *SearchAntigravitySessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[233]
+	mi := &file_aide_local_v1_local_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14081,7 +14197,7 @@ func (x *SearchAntigravitySessionsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SearchAntigravitySessionsResponse.ProtoReflect.Descriptor instead.
 func (*SearchAntigravitySessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{233}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{235}
 }
 
 func (x *SearchAntigravitySessionsResponse) GetHits() []*AntigravitySearchHitEntry {
@@ -14108,7 +14224,7 @@ type UpdateMachineRequest struct {
 
 func (x *UpdateMachineRequest) Reset() {
 	*x = UpdateMachineRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[234]
+	mi := &file_aide_local_v1_local_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14120,7 +14236,7 @@ func (x *UpdateMachineRequest) String() string {
 func (*UpdateMachineRequest) ProtoMessage() {}
 
 func (x *UpdateMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[234]
+	mi := &file_aide_local_v1_local_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14133,7 +14249,7 @@ func (x *UpdateMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMachineRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMachineRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{234}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *UpdateMachineRequest) GetMachineId() string {
@@ -14159,7 +14275,7 @@ type ListContinueTargetsRequest struct {
 
 func (x *ListContinueTargetsRequest) Reset() {
 	*x = ListContinueTargetsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[235]
+	mi := &file_aide_local_v1_local_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14171,7 +14287,7 @@ func (x *ListContinueTargetsRequest) String() string {
 func (*ListContinueTargetsRequest) ProtoMessage() {}
 
 func (x *ListContinueTargetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[235]
+	mi := &file_aide_local_v1_local_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14184,7 +14300,7 @@ func (x *ListContinueTargetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContinueTargetsRequest.ProtoReflect.Descriptor instead.
 func (*ListContinueTargetsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{235}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *ListContinueTargetsRequest) GetSessionId() string {
@@ -14209,7 +14325,7 @@ type ListContinueTargetsResponse struct {
 
 func (x *ListContinueTargetsResponse) Reset() {
 	*x = ListContinueTargetsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[236]
+	mi := &file_aide_local_v1_local_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14221,7 +14337,7 @@ func (x *ListContinueTargetsResponse) String() string {
 func (*ListContinueTargetsResponse) ProtoMessage() {}
 
 func (x *ListContinueTargetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[236]
+	mi := &file_aide_local_v1_local_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14234,7 +14350,7 @@ func (x *ListContinueTargetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContinueTargetsResponse.ProtoReflect.Descriptor instead.
 func (*ListContinueTargetsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{236}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *ListContinueTargetsResponse) GetTargets() []*ContinueTarget {
@@ -14281,7 +14397,7 @@ type ContinueTarget struct {
 
 func (x *ContinueTarget) Reset() {
 	*x = ContinueTarget{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[237]
+	mi := &file_aide_local_v1_local_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14293,7 +14409,7 @@ func (x *ContinueTarget) String() string {
 func (*ContinueTarget) ProtoMessage() {}
 
 func (x *ContinueTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[237]
+	mi := &file_aide_local_v1_local_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14306,7 +14422,7 @@ func (x *ContinueTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueTarget.ProtoReflect.Descriptor instead.
 func (*ContinueTarget) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{237}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *ContinueTarget) GetMachineId() string {
@@ -14356,7 +14472,7 @@ type ContinueSessionOnRequest struct {
 
 func (x *ContinueSessionOnRequest) Reset() {
 	*x = ContinueSessionOnRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[238]
+	mi := &file_aide_local_v1_local_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14368,7 +14484,7 @@ func (x *ContinueSessionOnRequest) String() string {
 func (*ContinueSessionOnRequest) ProtoMessage() {}
 
 func (x *ContinueSessionOnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[238]
+	mi := &file_aide_local_v1_local_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14381,7 +14497,7 @@ func (x *ContinueSessionOnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueSessionOnRequest.ProtoReflect.Descriptor instead.
 func (*ContinueSessionOnRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{238}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *ContinueSessionOnRequest) GetSessionId() string {
@@ -14421,7 +14537,7 @@ type ContinueSessionOnProgress struct {
 
 func (x *ContinueSessionOnProgress) Reset() {
 	*x = ContinueSessionOnProgress{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[239]
+	mi := &file_aide_local_v1_local_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14433,7 +14549,7 @@ func (x *ContinueSessionOnProgress) String() string {
 func (*ContinueSessionOnProgress) ProtoMessage() {}
 
 func (x *ContinueSessionOnProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[239]
+	mi := &file_aide_local_v1_local_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14446,7 +14562,7 @@ func (x *ContinueSessionOnProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueSessionOnProgress.ProtoReflect.Descriptor instead.
 func (*ContinueSessionOnProgress) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{239}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *ContinueSessionOnProgress) GetStage() string {
@@ -14487,7 +14603,7 @@ type RestartSessionRequest struct {
 
 func (x *RestartSessionRequest) Reset() {
 	*x = RestartSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[240]
+	mi := &file_aide_local_v1_local_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14499,7 +14615,7 @@ func (x *RestartSessionRequest) String() string {
 func (*RestartSessionRequest) ProtoMessage() {}
 
 func (x *RestartSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[240]
+	mi := &file_aide_local_v1_local_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14512,7 +14628,7 @@ func (x *RestartSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartSessionRequest.ProtoReflect.Descriptor instead.
 func (*RestartSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{240}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *RestartSessionRequest) GetSessionId() string {
@@ -14549,7 +14665,7 @@ type BotCommEntry struct {
 
 func (x *BotCommEntry) Reset() {
 	*x = BotCommEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[241]
+	mi := &file_aide_local_v1_local_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14561,7 +14677,7 @@ func (x *BotCommEntry) String() string {
 func (*BotCommEntry) ProtoMessage() {}
 
 func (x *BotCommEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[241]
+	mi := &file_aide_local_v1_local_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14574,7 +14690,7 @@ func (x *BotCommEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotCommEntry.ProtoReflect.Descriptor instead.
 func (*BotCommEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{241}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *BotCommEntry) GetMessageId() string {
@@ -14707,7 +14823,7 @@ type ListBotCommsRequest struct {
 
 func (x *ListBotCommsRequest) Reset() {
 	*x = ListBotCommsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[242]
+	mi := &file_aide_local_v1_local_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14719,7 +14835,7 @@ func (x *ListBotCommsRequest) String() string {
 func (*ListBotCommsRequest) ProtoMessage() {}
 
 func (x *ListBotCommsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[242]
+	mi := &file_aide_local_v1_local_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14732,7 +14848,7 @@ func (x *ListBotCommsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBotCommsRequest.ProtoReflect.Descriptor instead.
 func (*ListBotCommsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{242}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *ListBotCommsRequest) GetBotKey() string {
@@ -14765,7 +14881,7 @@ type ListBotCommsResponse struct {
 
 func (x *ListBotCommsResponse) Reset() {
 	*x = ListBotCommsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[243]
+	mi := &file_aide_local_v1_local_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14777,7 +14893,7 @@ func (x *ListBotCommsResponse) String() string {
 func (*ListBotCommsResponse) ProtoMessage() {}
 
 func (x *ListBotCommsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[243]
+	mi := &file_aide_local_v1_local_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14790,7 +14906,7 @@ func (x *ListBotCommsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBotCommsResponse.ProtoReflect.Descriptor instead.
 func (*ListBotCommsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{243}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *ListBotCommsResponse) GetEntries() []*BotCommEntry {
@@ -14808,7 +14924,7 @@ type GetBotDirectionsRequest struct {
 
 func (x *GetBotDirectionsRequest) Reset() {
 	*x = GetBotDirectionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[244]
+	mi := &file_aide_local_v1_local_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14820,7 +14936,7 @@ func (x *GetBotDirectionsRequest) String() string {
 func (*GetBotDirectionsRequest) ProtoMessage() {}
 
 func (x *GetBotDirectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[244]
+	mi := &file_aide_local_v1_local_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14833,7 +14949,7 @@ func (x *GetBotDirectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBotDirectionsRequest.ProtoReflect.Descriptor instead.
 func (*GetBotDirectionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{244}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{246}
 }
 
 type GetBotDirectionsResponse struct {
@@ -14846,7 +14962,7 @@ type GetBotDirectionsResponse struct {
 
 func (x *GetBotDirectionsResponse) Reset() {
 	*x = GetBotDirectionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[245]
+	mi := &file_aide_local_v1_local_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14858,7 +14974,7 @@ func (x *GetBotDirectionsResponse) String() string {
 func (*GetBotDirectionsResponse) ProtoMessage() {}
 
 func (x *GetBotDirectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[245]
+	mi := &file_aide_local_v1_local_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14871,7 +14987,7 @@ func (x *GetBotDirectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBotDirectionsResponse.ProtoReflect.Descriptor instead.
 func (*GetBotDirectionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{245}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *GetBotDirectionsResponse) GetDisabled() []*v11.BotDirection {
@@ -14904,7 +15020,7 @@ type SetBotDirectionsRequest struct {
 
 func (x *SetBotDirectionsRequest) Reset() {
 	*x = SetBotDirectionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[246]
+	mi := &file_aide_local_v1_local_proto_msgTypes[248]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14916,7 +15032,7 @@ func (x *SetBotDirectionsRequest) String() string {
 func (*SetBotDirectionsRequest) ProtoMessage() {}
 
 func (x *SetBotDirectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[246]
+	mi := &file_aide_local_v1_local_proto_msgTypes[248]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14929,7 +15045,7 @@ func (x *SetBotDirectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBotDirectionsRequest.ProtoReflect.Descriptor instead.
 func (*SetBotDirectionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{246}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{248}
 }
 
 func (x *SetBotDirectionsRequest) GetEnable() []*v11.BotDirection {
@@ -14984,7 +15100,7 @@ type SetBotDirectionsResponse struct {
 
 func (x *SetBotDirectionsResponse) Reset() {
 	*x = SetBotDirectionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[247]
+	mi := &file_aide_local_v1_local_proto_msgTypes[249]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14996,7 +15112,7 @@ func (x *SetBotDirectionsResponse) String() string {
 func (*SetBotDirectionsResponse) ProtoMessage() {}
 
 func (x *SetBotDirectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[247]
+	mi := &file_aide_local_v1_local_proto_msgTypes[249]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15009,7 +15125,7 @@ func (x *SetBotDirectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBotDirectionsResponse.ProtoReflect.Descriptor instead.
 func (*SetBotDirectionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{247}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{249}
 }
 
 func (x *SetBotDirectionsResponse) GetDisabled() []*v11.BotDirection {
@@ -15050,7 +15166,7 @@ type WorkflowNode struct {
 
 func (x *WorkflowNode) Reset() {
 	*x = WorkflowNode{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[248]
+	mi := &file_aide_local_v1_local_proto_msgTypes[250]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15062,7 +15178,7 @@ func (x *WorkflowNode) String() string {
 func (*WorkflowNode) ProtoMessage() {}
 
 func (x *WorkflowNode) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[248]
+	mi := &file_aide_local_v1_local_proto_msgTypes[250]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15075,7 +15191,7 @@ func (x *WorkflowNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowNode.ProtoReflect.Descriptor instead.
 func (*WorkflowNode) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{248}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{250}
 }
 
 func (x *WorkflowNode) GetNodeId() string {
@@ -15186,7 +15302,7 @@ type WorkflowEdge struct {
 
 func (x *WorkflowEdge) Reset() {
 	*x = WorkflowEdge{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[249]
+	mi := &file_aide_local_v1_local_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15198,7 +15314,7 @@ func (x *WorkflowEdge) String() string {
 func (*WorkflowEdge) ProtoMessage() {}
 
 func (x *WorkflowEdge) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[249]
+	mi := &file_aide_local_v1_local_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15211,7 +15327,7 @@ func (x *WorkflowEdge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowEdge.ProtoReflect.Descriptor instead.
 func (*WorkflowEdge) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{249}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{251}
 }
 
 func (x *WorkflowEdge) GetEdgeId() string {
@@ -15294,7 +15410,7 @@ type Workflow struct {
 
 func (x *Workflow) Reset() {
 	*x = Workflow{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[250]
+	mi := &file_aide_local_v1_local_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15306,7 +15422,7 @@ func (x *Workflow) String() string {
 func (*Workflow) ProtoMessage() {}
 
 func (x *Workflow) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[250]
+	mi := &file_aide_local_v1_local_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15319,7 +15435,7 @@ func (x *Workflow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workflow.ProtoReflect.Descriptor instead.
 func (*Workflow) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{250}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{252}
 }
 
 func (x *Workflow) GetWorkflowId() string {
@@ -15402,7 +15518,7 @@ type WorkflowNodeRun struct {
 
 func (x *WorkflowNodeRun) Reset() {
 	*x = WorkflowNodeRun{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[251]
+	mi := &file_aide_local_v1_local_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15414,7 +15530,7 @@ func (x *WorkflowNodeRun) String() string {
 func (*WorkflowNodeRun) ProtoMessage() {}
 
 func (x *WorkflowNodeRun) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[251]
+	mi := &file_aide_local_v1_local_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15427,7 +15543,7 @@ func (x *WorkflowNodeRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowNodeRun.ProtoReflect.Descriptor instead.
 func (*WorkflowNodeRun) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{251}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *WorkflowNodeRun) GetNodeId() string {
@@ -15510,7 +15626,7 @@ type WorkflowEdgeRun struct {
 
 func (x *WorkflowEdgeRun) Reset() {
 	*x = WorkflowEdgeRun{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[252]
+	mi := &file_aide_local_v1_local_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15522,7 +15638,7 @@ func (x *WorkflowEdgeRun) String() string {
 func (*WorkflowEdgeRun) ProtoMessage() {}
 
 func (x *WorkflowEdgeRun) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[252]
+	mi := &file_aide_local_v1_local_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15535,7 +15651,7 @@ func (x *WorkflowEdgeRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowEdgeRun.ProtoReflect.Descriptor instead.
 func (*WorkflowEdgeRun) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{252}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *WorkflowEdgeRun) GetEdgeId() string {
@@ -15611,7 +15727,7 @@ type WorkflowRun struct {
 
 func (x *WorkflowRun) Reset() {
 	*x = WorkflowRun{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[253]
+	mi := &file_aide_local_v1_local_proto_msgTypes[255]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15623,7 +15739,7 @@ func (x *WorkflowRun) String() string {
 func (*WorkflowRun) ProtoMessage() {}
 
 func (x *WorkflowRun) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[253]
+	mi := &file_aide_local_v1_local_proto_msgTypes[255]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15636,7 +15752,7 @@ func (x *WorkflowRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowRun.ProtoReflect.Descriptor instead.
 func (*WorkflowRun) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{253}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{255}
 }
 
 func (x *WorkflowRun) GetRunId() string {
@@ -15710,7 +15826,7 @@ type ListWorkflowsRequest struct {
 
 func (x *ListWorkflowsRequest) Reset() {
 	*x = ListWorkflowsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[254]
+	mi := &file_aide_local_v1_local_proto_msgTypes[256]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15722,7 +15838,7 @@ func (x *ListWorkflowsRequest) String() string {
 func (*ListWorkflowsRequest) ProtoMessage() {}
 
 func (x *ListWorkflowsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[254]
+	mi := &file_aide_local_v1_local_proto_msgTypes[256]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15735,7 +15851,7 @@ func (x *ListWorkflowsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{254}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{256}
 }
 
 type ListWorkflowsResponse struct {
@@ -15747,7 +15863,7 @@ type ListWorkflowsResponse struct {
 
 func (x *ListWorkflowsResponse) Reset() {
 	*x = ListWorkflowsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[255]
+	mi := &file_aide_local_v1_local_proto_msgTypes[257]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15759,7 +15875,7 @@ func (x *ListWorkflowsResponse) String() string {
 func (*ListWorkflowsResponse) ProtoMessage() {}
 
 func (x *ListWorkflowsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[255]
+	mi := &file_aide_local_v1_local_proto_msgTypes[257]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15772,7 +15888,7 @@ func (x *ListWorkflowsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{255}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{257}
 }
 
 func (x *ListWorkflowsResponse) GetWorkflows() []*Workflow {
@@ -15791,7 +15907,7 @@ type GetWorkflowRequest struct {
 
 func (x *GetWorkflowRequest) Reset() {
 	*x = GetWorkflowRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[256]
+	mi := &file_aide_local_v1_local_proto_msgTypes[258]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15803,7 +15919,7 @@ func (x *GetWorkflowRequest) String() string {
 func (*GetWorkflowRequest) ProtoMessage() {}
 
 func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[256]
+	mi := &file_aide_local_v1_local_proto_msgTypes[258]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15816,7 +15932,7 @@ func (x *GetWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{256}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{258}
 }
 
 func (x *GetWorkflowRequest) GetWorkflowId() string {
@@ -15835,7 +15951,7 @@ type SaveWorkflowRequest struct {
 
 func (x *SaveWorkflowRequest) Reset() {
 	*x = SaveWorkflowRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[257]
+	mi := &file_aide_local_v1_local_proto_msgTypes[259]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15847,7 +15963,7 @@ func (x *SaveWorkflowRequest) String() string {
 func (*SaveWorkflowRequest) ProtoMessage() {}
 
 func (x *SaveWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[257]
+	mi := &file_aide_local_v1_local_proto_msgTypes[259]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15860,7 +15976,7 @@ func (x *SaveWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*SaveWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{257}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{259}
 }
 
 func (x *SaveWorkflowRequest) GetWorkflow() *Workflow {
@@ -15879,7 +15995,7 @@ type DeleteWorkflowRequest struct {
 
 func (x *DeleteWorkflowRequest) Reset() {
 	*x = DeleteWorkflowRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[258]
+	mi := &file_aide_local_v1_local_proto_msgTypes[260]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15891,7 +16007,7 @@ func (x *DeleteWorkflowRequest) String() string {
 func (*DeleteWorkflowRequest) ProtoMessage() {}
 
 func (x *DeleteWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[258]
+	mi := &file_aide_local_v1_local_proto_msgTypes[260]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15904,7 +16020,7 @@ func (x *DeleteWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{258}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{260}
 }
 
 func (x *DeleteWorkflowRequest) GetWorkflowId() string {
@@ -15922,7 +16038,7 @@ type DeleteWorkflowResponse struct {
 
 func (x *DeleteWorkflowResponse) Reset() {
 	*x = DeleteWorkflowResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[259]
+	mi := &file_aide_local_v1_local_proto_msgTypes[261]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15934,7 +16050,7 @@ func (x *DeleteWorkflowResponse) String() string {
 func (*DeleteWorkflowResponse) ProtoMessage() {}
 
 func (x *DeleteWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[259]
+	mi := &file_aide_local_v1_local_proto_msgTypes[261]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15947,7 +16063,7 @@ func (x *DeleteWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*DeleteWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{259}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{261}
 }
 
 type StartWorkflowRunRequest struct {
@@ -15960,7 +16076,7 @@ type StartWorkflowRunRequest struct {
 
 func (x *StartWorkflowRunRequest) Reset() {
 	*x = StartWorkflowRunRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[260]
+	mi := &file_aide_local_v1_local_proto_msgTypes[262]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15972,7 +16088,7 @@ func (x *StartWorkflowRunRequest) String() string {
 func (*StartWorkflowRunRequest) ProtoMessage() {}
 
 func (x *StartWorkflowRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[260]
+	mi := &file_aide_local_v1_local_proto_msgTypes[262]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15985,7 +16101,7 @@ func (x *StartWorkflowRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartWorkflowRunRequest.ProtoReflect.Descriptor instead.
 func (*StartWorkflowRunRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{260}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{262}
 }
 
 func (x *StartWorkflowRunRequest) GetWorkflowId() string {
@@ -16011,7 +16127,7 @@ type StopWorkflowRunRequest struct {
 
 func (x *StopWorkflowRunRequest) Reset() {
 	*x = StopWorkflowRunRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[261]
+	mi := &file_aide_local_v1_local_proto_msgTypes[263]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16023,7 +16139,7 @@ func (x *StopWorkflowRunRequest) String() string {
 func (*StopWorkflowRunRequest) ProtoMessage() {}
 
 func (x *StopWorkflowRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[261]
+	mi := &file_aide_local_v1_local_proto_msgTypes[263]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16036,7 +16152,7 @@ func (x *StopWorkflowRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopWorkflowRunRequest.ProtoReflect.Descriptor instead.
 func (*StopWorkflowRunRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{261}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{263}
 }
 
 func (x *StopWorkflowRunRequest) GetRunId() string {
@@ -16056,7 +16172,7 @@ type ListWorkflowRunsRequest struct {
 
 func (x *ListWorkflowRunsRequest) Reset() {
 	*x = ListWorkflowRunsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[262]
+	mi := &file_aide_local_v1_local_proto_msgTypes[264]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16068,7 +16184,7 @@ func (x *ListWorkflowRunsRequest) String() string {
 func (*ListWorkflowRunsRequest) ProtoMessage() {}
 
 func (x *ListWorkflowRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[262]
+	mi := &file_aide_local_v1_local_proto_msgTypes[264]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16081,7 +16197,7 @@ func (x *ListWorkflowRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowRunsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{262}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{264}
 }
 
 func (x *ListWorkflowRunsRequest) GetWorkflowId() string {
@@ -16107,7 +16223,7 @@ type ListWorkflowRunsResponse struct {
 
 func (x *ListWorkflowRunsResponse) Reset() {
 	*x = ListWorkflowRunsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[263]
+	mi := &file_aide_local_v1_local_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16119,7 +16235,7 @@ func (x *ListWorkflowRunsResponse) String() string {
 func (*ListWorkflowRunsResponse) ProtoMessage() {}
 
 func (x *ListWorkflowRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[263]
+	mi := &file_aide_local_v1_local_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16132,7 +16248,7 @@ func (x *ListWorkflowRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowRunsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{263}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *ListWorkflowRunsResponse) GetRuns() []*WorkflowRun {
@@ -16152,7 +16268,7 @@ type SetWorkflowWatchRequest struct {
 
 func (x *SetWorkflowWatchRequest) Reset() {
 	*x = SetWorkflowWatchRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[264]
+	mi := &file_aide_local_v1_local_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16164,7 +16280,7 @@ func (x *SetWorkflowWatchRequest) String() string {
 func (*SetWorkflowWatchRequest) ProtoMessage() {}
 
 func (x *SetWorkflowWatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[264]
+	mi := &file_aide_local_v1_local_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16177,7 +16293,7 @@ func (x *SetWorkflowWatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkflowWatchRequest.ProtoReflect.Descriptor instead.
 func (*SetWorkflowWatchRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{264}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *SetWorkflowWatchRequest) GetWorkflowId() string {
@@ -16207,7 +16323,7 @@ type WorkflowPermissionIssue struct {
 
 func (x *WorkflowPermissionIssue) Reset() {
 	*x = WorkflowPermissionIssue{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[265]
+	mi := &file_aide_local_v1_local_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16219,7 +16335,7 @@ func (x *WorkflowPermissionIssue) String() string {
 func (*WorkflowPermissionIssue) ProtoMessage() {}
 
 func (x *WorkflowPermissionIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[265]
+	mi := &file_aide_local_v1_local_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16232,7 +16348,7 @@ func (x *WorkflowPermissionIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowPermissionIssue.ProtoReflect.Descriptor instead.
 func (*WorkflowPermissionIssue) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{265}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *WorkflowPermissionIssue) GetEdgeId() string {
@@ -16280,7 +16396,7 @@ type CheckWorkflowPermissionsRequest struct {
 
 func (x *CheckWorkflowPermissionsRequest) Reset() {
 	*x = CheckWorkflowPermissionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[266]
+	mi := &file_aide_local_v1_local_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16292,7 +16408,7 @@ func (x *CheckWorkflowPermissionsRequest) String() string {
 func (*CheckWorkflowPermissionsRequest) ProtoMessage() {}
 
 func (x *CheckWorkflowPermissionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[266]
+	mi := &file_aide_local_v1_local_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16305,7 +16421,7 @@ func (x *CheckWorkflowPermissionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckWorkflowPermissionsRequest.ProtoReflect.Descriptor instead.
 func (*CheckWorkflowPermissionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{266}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *CheckWorkflowPermissionsRequest) GetWorkflowId() string {
@@ -16331,7 +16447,7 @@ type CheckWorkflowPermissionsResponse struct {
 
 func (x *CheckWorkflowPermissionsResponse) Reset() {
 	*x = CheckWorkflowPermissionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[267]
+	mi := &file_aide_local_v1_local_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16343,7 +16459,7 @@ func (x *CheckWorkflowPermissionsResponse) String() string {
 func (*CheckWorkflowPermissionsResponse) ProtoMessage() {}
 
 func (x *CheckWorkflowPermissionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[267]
+	mi := &file_aide_local_v1_local_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16356,7 +16472,7 @@ func (x *CheckWorkflowPermissionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckWorkflowPermissionsResponse.ProtoReflect.Descriptor instead.
 func (*CheckWorkflowPermissionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{267}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *CheckWorkflowPermissionsResponse) GetMissing() []*WorkflowPermissionIssue {
@@ -16380,7 +16496,7 @@ type AssistWorkflowEditRequest struct {
 
 func (x *AssistWorkflowEditRequest) Reset() {
 	*x = AssistWorkflowEditRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[268]
+	mi := &file_aide_local_v1_local_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16392,7 +16508,7 @@ func (x *AssistWorkflowEditRequest) String() string {
 func (*AssistWorkflowEditRequest) ProtoMessage() {}
 
 func (x *AssistWorkflowEditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[268]
+	mi := &file_aide_local_v1_local_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16405,7 +16521,7 @@ func (x *AssistWorkflowEditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistWorkflowEditRequest.ProtoReflect.Descriptor instead.
 func (*AssistWorkflowEditRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{268}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{270}
 }
 
 func (x *AssistWorkflowEditRequest) GetWorkflowId() string {
@@ -16460,7 +16576,7 @@ type AssistWorkflowEditResponse struct {
 
 func (x *AssistWorkflowEditResponse) Reset() {
 	*x = AssistWorkflowEditResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[269]
+	mi := &file_aide_local_v1_local_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16472,7 +16588,7 @@ func (x *AssistWorkflowEditResponse) String() string {
 func (*AssistWorkflowEditResponse) ProtoMessage() {}
 
 func (x *AssistWorkflowEditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[269]
+	mi := &file_aide_local_v1_local_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16485,7 +16601,7 @@ func (x *AssistWorkflowEditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssistWorkflowEditResponse.ProtoReflect.Descriptor instead.
 func (*AssistWorkflowEditResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{269}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{271}
 }
 
 func (x *AssistWorkflowEditResponse) GetProposed() *Workflow {
@@ -16515,7 +16631,7 @@ type RoleTemplate struct {
 
 func (x *RoleTemplate) Reset() {
 	*x = RoleTemplate{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[270]
+	mi := &file_aide_local_v1_local_proto_msgTypes[272]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16527,7 +16643,7 @@ func (x *RoleTemplate) String() string {
 func (*RoleTemplate) ProtoMessage() {}
 
 func (x *RoleTemplate) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[270]
+	mi := &file_aide_local_v1_local_proto_msgTypes[272]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16540,7 +16656,7 @@ func (x *RoleTemplate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleTemplate.ProtoReflect.Descriptor instead.
 func (*RoleTemplate) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{270}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{272}
 }
 
 func (x *RoleTemplate) GetRole() string {
@@ -16595,7 +16711,7 @@ type ChancellorConfig struct {
 
 func (x *ChancellorConfig) Reset() {
 	*x = ChancellorConfig{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[271]
+	mi := &file_aide_local_v1_local_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16607,7 +16723,7 @@ func (x *ChancellorConfig) String() string {
 func (*ChancellorConfig) ProtoMessage() {}
 
 func (x *ChancellorConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[271]
+	mi := &file_aide_local_v1_local_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16620,7 +16736,7 @@ func (x *ChancellorConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChancellorConfig.ProtoReflect.Descriptor instead.
 func (*ChancellorConfig) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{271}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{273}
 }
 
 func (x *ChancellorConfig) GetCoordinatorBotKey() string {
@@ -16702,7 +16818,7 @@ type ChancellorGoal struct {
 
 func (x *ChancellorGoal) Reset() {
 	*x = ChancellorGoal{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[272]
+	mi := &file_aide_local_v1_local_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16714,7 +16830,7 @@ func (x *ChancellorGoal) String() string {
 func (*ChancellorGoal) ProtoMessage() {}
 
 func (x *ChancellorGoal) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[272]
+	mi := &file_aide_local_v1_local_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16727,7 +16843,7 @@ func (x *ChancellorGoal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChancellorGoal.ProtoReflect.Descriptor instead.
 func (*ChancellorGoal) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{272}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *ChancellorGoal) GetGoalId() string {
@@ -16813,7 +16929,7 @@ type ChancellorTicket struct {
 
 func (x *ChancellorTicket) Reset() {
 	*x = ChancellorTicket{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[273]
+	mi := &file_aide_local_v1_local_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16825,7 +16941,7 @@ func (x *ChancellorTicket) String() string {
 func (*ChancellorTicket) ProtoMessage() {}
 
 func (x *ChancellorTicket) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[273]
+	mi := &file_aide_local_v1_local_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16838,7 +16954,7 @@ func (x *ChancellorTicket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChancellorTicket.ProtoReflect.Descriptor instead.
 func (*ChancellorTicket) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{273}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *ChancellorTicket) GetTicketId() string {
@@ -16982,7 +17098,7 @@ type GetChancellorRequest struct {
 
 func (x *GetChancellorRequest) Reset() {
 	*x = GetChancellorRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[274]
+	mi := &file_aide_local_v1_local_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16994,7 +17110,7 @@ func (x *GetChancellorRequest) String() string {
 func (*GetChancellorRequest) ProtoMessage() {}
 
 func (x *GetChancellorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[274]
+	mi := &file_aide_local_v1_local_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17007,7 +17123,7 @@ func (x *GetChancellorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChancellorRequest.ProtoReflect.Descriptor instead.
 func (*GetChancellorRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{274}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{276}
 }
 
 type GetChancellorResponse struct {
@@ -17021,7 +17137,7 @@ type GetChancellorResponse struct {
 
 func (x *GetChancellorResponse) Reset() {
 	*x = GetChancellorResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[275]
+	mi := &file_aide_local_v1_local_proto_msgTypes[277]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17033,7 +17149,7 @@ func (x *GetChancellorResponse) String() string {
 func (*GetChancellorResponse) ProtoMessage() {}
 
 func (x *GetChancellorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[275]
+	mi := &file_aide_local_v1_local_proto_msgTypes[277]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17046,7 +17162,7 @@ func (x *GetChancellorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChancellorResponse.ProtoReflect.Descriptor instead.
 func (*GetChancellorResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{275}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{277}
 }
 
 func (x *GetChancellorResponse) GetConfig() *ChancellorConfig {
@@ -17079,7 +17195,7 @@ type SaveChancellorConfigRequest struct {
 
 func (x *SaveChancellorConfigRequest) Reset() {
 	*x = SaveChancellorConfigRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[276]
+	mi := &file_aide_local_v1_local_proto_msgTypes[278]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17091,7 +17207,7 @@ func (x *SaveChancellorConfigRequest) String() string {
 func (*SaveChancellorConfigRequest) ProtoMessage() {}
 
 func (x *SaveChancellorConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[276]
+	mi := &file_aide_local_v1_local_proto_msgTypes[278]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17104,7 +17220,7 @@ func (x *SaveChancellorConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveChancellorConfigRequest.ProtoReflect.Descriptor instead.
 func (*SaveChancellorConfigRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{276}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{278}
 }
 
 func (x *SaveChancellorConfigRequest) GetConfig() *ChancellorConfig {
@@ -17126,7 +17242,7 @@ type StartChancellorGoalRequest struct {
 
 func (x *StartChancellorGoalRequest) Reset() {
 	*x = StartChancellorGoalRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[277]
+	mi := &file_aide_local_v1_local_proto_msgTypes[279]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17138,7 +17254,7 @@ func (x *StartChancellorGoalRequest) String() string {
 func (*StartChancellorGoalRequest) ProtoMessage() {}
 
 func (x *StartChancellorGoalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[277]
+	mi := &file_aide_local_v1_local_proto_msgTypes[279]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17151,7 +17267,7 @@ func (x *StartChancellorGoalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChancellorGoalRequest.ProtoReflect.Descriptor instead.
 func (*StartChancellorGoalRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{277}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{279}
 }
 
 func (x *StartChancellorGoalRequest) GetTitle() string {
@@ -17185,7 +17301,7 @@ type StartChancellorGoalResponse struct {
 
 func (x *StartChancellorGoalResponse) Reset() {
 	*x = StartChancellorGoalResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[278]
+	mi := &file_aide_local_v1_local_proto_msgTypes[280]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17197,7 +17313,7 @@ func (x *StartChancellorGoalResponse) String() string {
 func (*StartChancellorGoalResponse) ProtoMessage() {}
 
 func (x *StartChancellorGoalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[278]
+	mi := &file_aide_local_v1_local_proto_msgTypes[280]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17210,7 +17326,7 @@ func (x *StartChancellorGoalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartChancellorGoalResponse.ProtoReflect.Descriptor instead.
 func (*StartChancellorGoalResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{278}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{280}
 }
 
 func (x *StartChancellorGoalResponse) GetGoal() *ChancellorGoal {
@@ -17236,7 +17352,7 @@ type ListChancellorTicketsRequest struct {
 
 func (x *ListChancellorTicketsRequest) Reset() {
 	*x = ListChancellorTicketsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[279]
+	mi := &file_aide_local_v1_local_proto_msgTypes[281]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17248,7 +17364,7 @@ func (x *ListChancellorTicketsRequest) String() string {
 func (*ListChancellorTicketsRequest) ProtoMessage() {}
 
 func (x *ListChancellorTicketsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[279]
+	mi := &file_aide_local_v1_local_proto_msgTypes[281]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17261,7 +17377,7 @@ func (x *ListChancellorTicketsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChancellorTicketsRequest.ProtoReflect.Descriptor instead.
 func (*ListChancellorTicketsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{279}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{281}
 }
 
 func (x *ListChancellorTicketsRequest) GetGoalId() string {
@@ -17280,7 +17396,7 @@ type ListChancellorTicketsResponse struct {
 
 func (x *ListChancellorTicketsResponse) Reset() {
 	*x = ListChancellorTicketsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[280]
+	mi := &file_aide_local_v1_local_proto_msgTypes[282]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17292,7 +17408,7 @@ func (x *ListChancellorTicketsResponse) String() string {
 func (*ListChancellorTicketsResponse) ProtoMessage() {}
 
 func (x *ListChancellorTicketsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[280]
+	mi := &file_aide_local_v1_local_proto_msgTypes[282]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17305,7 +17421,7 @@ func (x *ListChancellorTicketsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChancellorTicketsResponse.ProtoReflect.Descriptor instead.
 func (*ListChancellorTicketsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{280}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{282}
 }
 
 func (x *ListChancellorTicketsResponse) GetTickets() []*ChancellorTicket {
@@ -17332,7 +17448,7 @@ type CreateChancellorTicketRequest struct {
 
 func (x *CreateChancellorTicketRequest) Reset() {
 	*x = CreateChancellorTicketRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[281]
+	mi := &file_aide_local_v1_local_proto_msgTypes[283]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17344,7 +17460,7 @@ func (x *CreateChancellorTicketRequest) String() string {
 func (*CreateChancellorTicketRequest) ProtoMessage() {}
 
 func (x *CreateChancellorTicketRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[281]
+	mi := &file_aide_local_v1_local_proto_msgTypes[283]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17357,7 +17473,7 @@ func (x *CreateChancellorTicketRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateChancellorTicketRequest.ProtoReflect.Descriptor instead.
 func (*CreateChancellorTicketRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{281}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{283}
 }
 
 func (x *CreateChancellorTicketRequest) GetGoalId() string {
@@ -17432,7 +17548,7 @@ type ApproveChancellorTicketRequest struct {
 
 func (x *ApproveChancellorTicketRequest) Reset() {
 	*x = ApproveChancellorTicketRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[282]
+	mi := &file_aide_local_v1_local_proto_msgTypes[284]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17444,7 +17560,7 @@ func (x *ApproveChancellorTicketRequest) String() string {
 func (*ApproveChancellorTicketRequest) ProtoMessage() {}
 
 func (x *ApproveChancellorTicketRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[282]
+	mi := &file_aide_local_v1_local_proto_msgTypes[284]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17457,7 +17573,7 @@ func (x *ApproveChancellorTicketRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveChancellorTicketRequest.ProtoReflect.Descriptor instead.
 func (*ApproveChancellorTicketRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{282}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{284}
 }
 
 func (x *ApproveChancellorTicketRequest) GetTicketId() string {
@@ -17479,7 +17595,7 @@ type UpdateChancellorTicketRequest struct {
 
 func (x *UpdateChancellorTicketRequest) Reset() {
 	*x = UpdateChancellorTicketRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[283]
+	mi := &file_aide_local_v1_local_proto_msgTypes[285]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17491,7 +17607,7 @@ func (x *UpdateChancellorTicketRequest) String() string {
 func (*UpdateChancellorTicketRequest) ProtoMessage() {}
 
 func (x *UpdateChancellorTicketRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[283]
+	mi := &file_aide_local_v1_local_proto_msgTypes[285]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17504,7 +17620,7 @@ func (x *UpdateChancellorTicketRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateChancellorTicketRequest.ProtoReflect.Descriptor instead.
 func (*UpdateChancellorTicketRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{283}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{285}
 }
 
 func (x *UpdateChancellorTicketRequest) GetTicketId() string {
@@ -17538,7 +17654,7 @@ type InjectChancellorContextRequest struct {
 
 func (x *InjectChancellorContextRequest) Reset() {
 	*x = InjectChancellorContextRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[284]
+	mi := &file_aide_local_v1_local_proto_msgTypes[286]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17550,7 +17666,7 @@ func (x *InjectChancellorContextRequest) String() string {
 func (*InjectChancellorContextRequest) ProtoMessage() {}
 
 func (x *InjectChancellorContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[284]
+	mi := &file_aide_local_v1_local_proto_msgTypes[286]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17563,7 +17679,7 @@ func (x *InjectChancellorContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InjectChancellorContextRequest.ProtoReflect.Descriptor instead.
 func (*InjectChancellorContextRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{284}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{286}
 }
 
 func (x *InjectChancellorContextRequest) GetGoalId() string {
@@ -17597,7 +17713,7 @@ type ForwardSessionMessageRequest struct {
 
 func (x *ForwardSessionMessageRequest) Reset() {
 	*x = ForwardSessionMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[285]
+	mi := &file_aide_local_v1_local_proto_msgTypes[287]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17609,7 +17725,7 @@ func (x *ForwardSessionMessageRequest) String() string {
 func (*ForwardSessionMessageRequest) ProtoMessage() {}
 
 func (x *ForwardSessionMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[285]
+	mi := &file_aide_local_v1_local_proto_msgTypes[287]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17622,7 +17738,7 @@ func (x *ForwardSessionMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardSessionMessageRequest.ProtoReflect.Descriptor instead.
 func (*ForwardSessionMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{285}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{287}
 }
 
 func (x *ForwardSessionMessageRequest) GetSourceSessionId() string {
@@ -17685,7 +17801,7 @@ type ForwardSessionMessageResponse struct {
 
 func (x *ForwardSessionMessageResponse) Reset() {
 	*x = ForwardSessionMessageResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[286]
+	mi := &file_aide_local_v1_local_proto_msgTypes[288]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17697,7 +17813,7 @@ func (x *ForwardSessionMessageResponse) String() string {
 func (*ForwardSessionMessageResponse) ProtoMessage() {}
 
 func (x *ForwardSessionMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[286]
+	mi := &file_aide_local_v1_local_proto_msgTypes[288]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17710,7 +17826,7 @@ func (x *ForwardSessionMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardSessionMessageResponse.ProtoReflect.Descriptor instead.
 func (*ForwardSessionMessageResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{286}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{288}
 }
 
 func (x *ForwardSessionMessageResponse) GetTargetSession() *v1.Session {
@@ -17745,7 +17861,7 @@ type GetQuotaRecoveryPolicyRequest struct {
 
 func (x *GetQuotaRecoveryPolicyRequest) Reset() {
 	*x = GetQuotaRecoveryPolicyRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[287]
+	mi := &file_aide_local_v1_local_proto_msgTypes[289]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17757,7 +17873,7 @@ func (x *GetQuotaRecoveryPolicyRequest) String() string {
 func (*GetQuotaRecoveryPolicyRequest) ProtoMessage() {}
 
 func (x *GetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[287]
+	mi := &file_aide_local_v1_local_proto_msgTypes[289]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17770,7 +17886,7 @@ func (x *GetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuotaRecoveryPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetQuotaRecoveryPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{287}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{289}
 }
 
 func (x *GetQuotaRecoveryPolicyRequest) GetMachineId() string {
@@ -17797,7 +17913,7 @@ type SetQuotaRecoveryPolicyRequest struct {
 
 func (x *SetQuotaRecoveryPolicyRequest) Reset() {
 	*x = SetQuotaRecoveryPolicyRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[288]
+	mi := &file_aide_local_v1_local_proto_msgTypes[290]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17809,7 +17925,7 @@ func (x *SetQuotaRecoveryPolicyRequest) String() string {
 func (*SetQuotaRecoveryPolicyRequest) ProtoMessage() {}
 
 func (x *SetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[288]
+	mi := &file_aide_local_v1_local_proto_msgTypes[290]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17822,7 +17938,7 @@ func (x *SetQuotaRecoveryPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetQuotaRecoveryPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetQuotaRecoveryPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{288}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{290}
 }
 
 func (x *SetQuotaRecoveryPolicyRequest) GetMachineId() string {
@@ -17850,7 +17966,7 @@ type ListAccountSwitchLogRequest struct {
 
 func (x *ListAccountSwitchLogRequest) Reset() {
 	*x = ListAccountSwitchLogRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[289]
+	mi := &file_aide_local_v1_local_proto_msgTypes[291]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17862,7 +17978,7 @@ func (x *ListAccountSwitchLogRequest) String() string {
 func (*ListAccountSwitchLogRequest) ProtoMessage() {}
 
 func (x *ListAccountSwitchLogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[289]
+	mi := &file_aide_local_v1_local_proto_msgTypes[291]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17875,7 +17991,7 @@ func (x *ListAccountSwitchLogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAccountSwitchLogRequest.ProtoReflect.Descriptor instead.
 func (*ListAccountSwitchLogRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{289}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{291}
 }
 
 func (x *ListAccountSwitchLogRequest) GetMachineId() string {
@@ -17912,7 +18028,7 @@ type TriggerQuotaRecoveryRequest struct {
 
 func (x *TriggerQuotaRecoveryRequest) Reset() {
 	*x = TriggerQuotaRecoveryRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[290]
+	mi := &file_aide_local_v1_local_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17924,7 +18040,7 @@ func (x *TriggerQuotaRecoveryRequest) String() string {
 func (*TriggerQuotaRecoveryRequest) ProtoMessage() {}
 
 func (x *TriggerQuotaRecoveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[290]
+	mi := &file_aide_local_v1_local_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17937,7 +18053,7 @@ func (x *TriggerQuotaRecoveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerQuotaRecoveryRequest.ProtoReflect.Descriptor instead.
 func (*TriggerQuotaRecoveryRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{290}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{292}
 }
 
 func (x *TriggerQuotaRecoveryRequest) GetMachineId() string {
@@ -17992,7 +18108,7 @@ type ScheduleSessionMessageRequest struct {
 
 func (x *ScheduleSessionMessageRequest) Reset() {
 	*x = ScheduleSessionMessageRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[291]
+	mi := &file_aide_local_v1_local_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18004,7 +18120,7 @@ func (x *ScheduleSessionMessageRequest) String() string {
 func (*ScheduleSessionMessageRequest) ProtoMessage() {}
 
 func (x *ScheduleSessionMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[291]
+	mi := &file_aide_local_v1_local_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18017,7 +18133,7 @@ func (x *ScheduleSessionMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleSessionMessageRequest.ProtoReflect.Descriptor instead.
 func (*ScheduleSessionMessageRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{291}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *ScheduleSessionMessageRequest) GetMachineId() string {
@@ -18103,7 +18219,7 @@ type HandoffSessionRequest struct {
 
 func (x *HandoffSessionRequest) Reset() {
 	*x = HandoffSessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[292]
+	mi := &file_aide_local_v1_local_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18115,7 +18231,7 @@ func (x *HandoffSessionRequest) String() string {
 func (*HandoffSessionRequest) ProtoMessage() {}
 
 func (x *HandoffSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[292]
+	mi := &file_aide_local_v1_local_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18128,7 +18244,7 @@ func (x *HandoffSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffSessionRequest.ProtoReflect.Descriptor instead.
 func (*HandoffSessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{292}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *HandoffSessionRequest) GetSessionId() string {
@@ -18213,7 +18329,7 @@ type HandoffSessionResponse struct {
 
 func (x *HandoffSessionResponse) Reset() {
 	*x = HandoffSessionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[293]
+	mi := &file_aide_local_v1_local_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18225,7 +18341,7 @@ func (x *HandoffSessionResponse) String() string {
 func (*HandoffSessionResponse) ProtoMessage() {}
 
 func (x *HandoffSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[293]
+	mi := &file_aide_local_v1_local_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18238,7 +18354,7 @@ func (x *HandoffSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffSessionResponse.ProtoReflect.Descriptor instead.
 func (*HandoffSessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{293}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *HandoffSessionResponse) GetSourceSession() *v1.Session {
@@ -18279,7 +18395,7 @@ type ListCLISessionsRequest struct {
 
 func (x *ListCLISessionsRequest) Reset() {
 	*x = ListCLISessionsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[294]
+	mi := &file_aide_local_v1_local_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18291,7 +18407,7 @@ func (x *ListCLISessionsRequest) String() string {
 func (*ListCLISessionsRequest) ProtoMessage() {}
 
 func (x *ListCLISessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[294]
+	mi := &file_aide_local_v1_local_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18304,7 +18420,7 @@ func (x *ListCLISessionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCLISessionsRequest.ProtoReflect.Descriptor instead.
 func (*ListCLISessionsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{294}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *ListCLISessionsRequest) GetMachineId() string {
@@ -18332,7 +18448,7 @@ type CLISessionEntry struct {
 
 func (x *CLISessionEntry) Reset() {
 	*x = CLISessionEntry{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[295]
+	mi := &file_aide_local_v1_local_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18344,7 +18460,7 @@ func (x *CLISessionEntry) String() string {
 func (*CLISessionEntry) ProtoMessage() {}
 
 func (x *CLISessionEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[295]
+	mi := &file_aide_local_v1_local_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18357,7 +18473,7 @@ func (x *CLISessionEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CLISessionEntry.ProtoReflect.Descriptor instead.
 func (*CLISessionEntry) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{295}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *CLISessionEntry) GetMachineId() string {
@@ -18391,7 +18507,7 @@ type ListCLISessionsResponse struct {
 
 func (x *ListCLISessionsResponse) Reset() {
 	*x = ListCLISessionsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[296]
+	mi := &file_aide_local_v1_local_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18403,7 +18519,7 @@ func (x *ListCLISessionsResponse) String() string {
 func (*ListCLISessionsResponse) ProtoMessage() {}
 
 func (x *ListCLISessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[296]
+	mi := &file_aide_local_v1_local_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18416,7 +18532,7 @@ func (x *ListCLISessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCLISessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListCLISessionsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{296}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *ListCLISessionsResponse) GetSessions() []*CLISessionEntry {
@@ -18447,7 +18563,7 @@ type ImportCLISessionRequest struct {
 
 func (x *ImportCLISessionRequest) Reset() {
 	*x = ImportCLISessionRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[297]
+	mi := &file_aide_local_v1_local_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18459,7 +18575,7 @@ func (x *ImportCLISessionRequest) String() string {
 func (*ImportCLISessionRequest) ProtoMessage() {}
 
 func (x *ImportCLISessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[297]
+	mi := &file_aide_local_v1_local_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18472,7 +18588,7 @@ func (x *ImportCLISessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCLISessionRequest.ProtoReflect.Descriptor instead.
 func (*ImportCLISessionRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{297}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *ImportCLISessionRequest) GetMachineId() string {
@@ -18527,7 +18643,7 @@ type ImportCLISessionResponse struct {
 
 func (x *ImportCLISessionResponse) Reset() {
 	*x = ImportCLISessionResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[298]
+	mi := &file_aide_local_v1_local_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18539,7 +18655,7 @@ func (x *ImportCLISessionResponse) String() string {
 func (*ImportCLISessionResponse) ProtoMessage() {}
 
 func (x *ImportCLISessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[298]
+	mi := &file_aide_local_v1_local_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18552,7 +18668,7 @@ func (x *ImportCLISessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCLISessionResponse.ProtoReflect.Descriptor instead.
 func (*ImportCLISessionResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{298}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *ImportCLISessionResponse) GetSession() *v1.Session {
@@ -18579,7 +18695,7 @@ type ListMachineResourcesRequest struct {
 
 func (x *ListMachineResourcesRequest) Reset() {
 	*x = ListMachineResourcesRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[299]
+	mi := &file_aide_local_v1_local_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18591,7 +18707,7 @@ func (x *ListMachineResourcesRequest) String() string {
 func (*ListMachineResourcesRequest) ProtoMessage() {}
 
 func (x *ListMachineResourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[299]
+	mi := &file_aide_local_v1_local_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18604,7 +18720,7 @@ func (x *ListMachineResourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMachineResourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListMachineResourcesRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{299}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *ListMachineResourcesRequest) GetMachineId() string {
@@ -18626,7 +18742,7 @@ type ListAgentTodosRequest struct {
 
 func (x *ListAgentTodosRequest) Reset() {
 	*x = ListAgentTodosRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[300]
+	mi := &file_aide_local_v1_local_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18638,7 +18754,7 @@ func (x *ListAgentTodosRequest) String() string {
 func (*ListAgentTodosRequest) ProtoMessage() {}
 
 func (x *ListAgentTodosRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[300]
+	mi := &file_aide_local_v1_local_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18651,7 +18767,7 @@ func (x *ListAgentTodosRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentTodosRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentTodosRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{300}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *ListAgentTodosRequest) GetMachineId() string {
@@ -18685,7 +18801,7 @@ type ListAgentTodosResponse struct {
 
 func (x *ListAgentTodosResponse) Reset() {
 	*x = ListAgentTodosResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[301]
+	mi := &file_aide_local_v1_local_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18697,7 +18813,7 @@ func (x *ListAgentTodosResponse) String() string {
 func (*ListAgentTodosResponse) ProtoMessage() {}
 
 func (x *ListAgentTodosResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[301]
+	mi := &file_aide_local_v1_local_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18710,7 +18826,7 @@ func (x *ListAgentTodosResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentTodosResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentTodosResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{301}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *ListAgentTodosResponse) GetTodos() []*v1.AgentTodo {
@@ -18737,7 +18853,7 @@ type UpsertAgentTodoRequest struct {
 
 func (x *UpsertAgentTodoRequest) Reset() {
 	*x = UpsertAgentTodoRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[302]
+	mi := &file_aide_local_v1_local_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18749,7 +18865,7 @@ func (x *UpsertAgentTodoRequest) String() string {
 func (*UpsertAgentTodoRequest) ProtoMessage() {}
 
 func (x *UpsertAgentTodoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[302]
+	mi := &file_aide_local_v1_local_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18762,7 +18878,7 @@ func (x *UpsertAgentTodoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertAgentTodoRequest.ProtoReflect.Descriptor instead.
 func (*UpsertAgentTodoRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{302}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *UpsertAgentTodoRequest) GetMachineId() string {
@@ -18789,7 +18905,7 @@ type DeleteAgentTodoRequest struct {
 
 func (x *DeleteAgentTodoRequest) Reset() {
 	*x = DeleteAgentTodoRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[303]
+	mi := &file_aide_local_v1_local_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18801,7 +18917,7 @@ func (x *DeleteAgentTodoRequest) String() string {
 func (*DeleteAgentTodoRequest) ProtoMessage() {}
 
 func (x *DeleteAgentTodoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[303]
+	mi := &file_aide_local_v1_local_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18814,7 +18930,7 @@ func (x *DeleteAgentTodoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAgentTodoRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAgentTodoRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{303}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *DeleteAgentTodoRequest) GetMachineId() string {
@@ -18845,7 +18961,7 @@ type RunMiniAssistantRequest struct {
 
 func (x *RunMiniAssistantRequest) Reset() {
 	*x = RunMiniAssistantRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[304]
+	mi := &file_aide_local_v1_local_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18857,7 +18973,7 @@ func (x *RunMiniAssistantRequest) String() string {
 func (*RunMiniAssistantRequest) ProtoMessage() {}
 
 func (x *RunMiniAssistantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[304]
+	mi := &file_aide_local_v1_local_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18870,7 +18986,7 @@ func (x *RunMiniAssistantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunMiniAssistantRequest.ProtoReflect.Descriptor instead.
 func (*RunMiniAssistantRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{304}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *RunMiniAssistantRequest) GetMachineId() string {
@@ -18934,7 +19050,7 @@ type ChatCommand struct {
 
 func (x *ChatCommand) Reset() {
 	*x = ChatCommand{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[305]
+	mi := &file_aide_local_v1_local_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18946,7 +19062,7 @@ func (x *ChatCommand) String() string {
 func (*ChatCommand) ProtoMessage() {}
 
 func (x *ChatCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[305]
+	mi := &file_aide_local_v1_local_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18959,7 +19075,7 @@ func (x *ChatCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatCommand.ProtoReflect.Descriptor instead.
 func (*ChatCommand) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{305}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *ChatCommand) GetCommandId() string {
@@ -19034,7 +19150,7 @@ type ListChatCommandsRequest struct {
 
 func (x *ListChatCommandsRequest) Reset() {
 	*x = ListChatCommandsRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[306]
+	mi := &file_aide_local_v1_local_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19046,7 +19162,7 @@ func (x *ListChatCommandsRequest) String() string {
 func (*ListChatCommandsRequest) ProtoMessage() {}
 
 func (x *ListChatCommandsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[306]
+	mi := &file_aide_local_v1_local_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19059,7 +19175,7 @@ func (x *ListChatCommandsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatCommandsRequest.ProtoReflect.Descriptor instead.
 func (*ListChatCommandsRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{306}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *ListChatCommandsRequest) GetProjectId() string {
@@ -19078,7 +19194,7 @@ type ListChatCommandsResponse struct {
 
 func (x *ListChatCommandsResponse) Reset() {
 	*x = ListChatCommandsResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[307]
+	mi := &file_aide_local_v1_local_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19090,7 +19206,7 @@ func (x *ListChatCommandsResponse) String() string {
 func (*ListChatCommandsResponse) ProtoMessage() {}
 
 func (x *ListChatCommandsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[307]
+	mi := &file_aide_local_v1_local_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19103,7 +19219,7 @@ func (x *ListChatCommandsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatCommandsResponse.ProtoReflect.Descriptor instead.
 func (*ListChatCommandsResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{307}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *ListChatCommandsResponse) GetCommands() []*ChatCommand {
@@ -19122,7 +19238,7 @@ type SaveChatCommandRequest struct {
 
 func (x *SaveChatCommandRequest) Reset() {
 	*x = SaveChatCommandRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[308]
+	mi := &file_aide_local_v1_local_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19134,7 +19250,7 @@ func (x *SaveChatCommandRequest) String() string {
 func (*SaveChatCommandRequest) ProtoMessage() {}
 
 func (x *SaveChatCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[308]
+	mi := &file_aide_local_v1_local_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19147,7 +19263,7 @@ func (x *SaveChatCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveChatCommandRequest.ProtoReflect.Descriptor instead.
 func (*SaveChatCommandRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{308}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *SaveChatCommandRequest) GetCommand() *ChatCommand {
@@ -19166,7 +19282,7 @@ type DeleteChatCommandRequest struct {
 
 func (x *DeleteChatCommandRequest) Reset() {
 	*x = DeleteChatCommandRequest{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[309]
+	mi := &file_aide_local_v1_local_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19178,7 +19294,7 @@ func (x *DeleteChatCommandRequest) String() string {
 func (*DeleteChatCommandRequest) ProtoMessage() {}
 
 func (x *DeleteChatCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[309]
+	mi := &file_aide_local_v1_local_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19191,7 +19307,7 @@ func (x *DeleteChatCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteChatCommandRequest.ProtoReflect.Descriptor instead.
 func (*DeleteChatCommandRequest) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{309}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *DeleteChatCommandRequest) GetCommandId() string {
@@ -19209,7 +19325,7 @@ type DeleteChatCommandResponse struct {
 
 func (x *DeleteChatCommandResponse) Reset() {
 	*x = DeleteChatCommandResponse{}
-	mi := &file_aide_local_v1_local_proto_msgTypes[310]
+	mi := &file_aide_local_v1_local_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19221,7 +19337,7 @@ func (x *DeleteChatCommandResponse) String() string {
 func (*DeleteChatCommandResponse) ProtoMessage() {}
 
 func (x *DeleteChatCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_aide_local_v1_local_proto_msgTypes[310]
+	mi := &file_aide_local_v1_local_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19234,7 +19350,7 @@ func (x *DeleteChatCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteChatCommandResponse.ProtoReflect.Descriptor instead.
 func (*DeleteChatCommandResponse) Descriptor() ([]byte, []int) {
-	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{310}
+	return file_aide_local_v1_local_proto_rawDescGZIP(), []int{312}
 }
 
 var File_aide_local_v1_local_proto protoreflect.FileDescriptor
@@ -19605,7 +19721,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1b\n" +
 	"\terase_her\x18\x02 \x01(\bR\beraseHer\"\x17\n" +
-	"\x15RemoveMachineResponse\"\x89\x03\n" +
+	"\x15RemoveMachineResponse\"\xac\x03\n" +
 	"\aProject\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -19621,7 +19737,8 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"dsh_preset\x18\t \x01(\tR\tdshPreset\x12$\n" +
 	"\x0eacp_auto_allow\x18\n" +
 	" \x01(\tR\facpAutoAllow\x124\n" +
-	"\x16has_antigravity_ignore\x18\v \x01(\bR\x14hasAntigravityIgnore\"4\n" +
+	"\x16has_antigravity_ignore\x18\v \x01(\bR\x14hasAntigravityIgnore\x12!\n" +
+	"\fduplicate_of\x18\f \x01(\tR\vduplicateOf\"4\n" +
 	"\x13ListProjectsRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"\x88\x01\n" +
@@ -19637,8 +19754,16 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x10default_base_ref\x18\x04 \x01(\tR\x0edefaultBaseRef\x129\n" +
 	"\tworkspace\x18\x05 \x01(\x0e2\x1b.aide.identity.v1.WorkspaceR\tworkspace\x12 \n" +
 	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x16\n" +
-	"\x06agents\x18\a \x03(\tR\x06agents\"\x14\n" +
-	"\x12AddProjectResponse\"T\n" +
+	"\x06agents\x18\a \x03(\tR\x06agents\"3\n" +
+	"\x12AddProjectResponse\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x87\x01\n" +
+	"\x14MergeProjectsRequest\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\x01 \x01(\tR\tmachineId\x12&\n" +
+	"\x0fkeep_project_id\x18\x02 \x01(\tR\rkeepProjectId\x12(\n" +
+	"\x10drop_project_ids\x18\x03 \x03(\tR\x0edropProjectIds\"\x17\n" +
+	"\x15MergeProjectsResponse\"T\n" +
 	"\x14RemoveProjectRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -20772,7 +20897,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x14TICKET_STATE_WAITING\x10\x03\x12\x1f\n" +
 	"\x1bTICKET_STATE_PENDING_REVIEW\x10\x04\x12\x15\n" +
 	"\x11TICKET_STATE_DONE\x10\x05\x12\x1a\n" +
-	"\x16TICKET_STATE_CANCELLED\x10\x062\xf1\x8a\x01\n" +
+	"\x16TICKET_STATE_CANCELLED\x10\x062͋\x01\n" +
 	"\fLocalService\x12N\n" +
 	"\tGetStatus\x12\x1f.aide.local.v1.GetStatusRequest\x1a .aide.local.v1.GetStatusResponse\x12D\n" +
 	"\x05Watch\x12\x1b.aide.local.v1.WatchRequest\x1a\x1c.aide.local.v1.WatchResponse0\x01\x12W\n" +
@@ -20818,6 +20943,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"AddProject\x12 .aide.local.v1.AddProjectRequest\x1a!.aide.local.v1.AddProjectResponse\x12Z\n" +
 	"\rRemoveProject\x12#.aide.local.v1.RemoveProjectRequest\x1a$.aide.local.v1.RemoveProjectResponse\x12Z\n" +
+	"\rMergeProjects\x12#.aide.local.v1.MergeProjectsRequest\x1a$.aide.local.v1.MergeProjectsResponse\x12Z\n" +
 	"\rRenameProject\x12#.aide.local.v1.RenameProjectRequest\x1a$.aide.local.v1.RenameProjectResponse\x12o\n" +
 	"\x14SetProjectPermission\x12*.aide.local.v1.SetProjectPermissionRequest\x1a+.aide.local.v1.SetProjectPermissionResponse\x12l\n" +
 	"\x13SetProjectAutoAllow\x12).aide.local.v1.SetProjectAutoAllowRequest\x1a*.aide.local.v1.SetProjectAutoAllowResponse\x12e\n" +
@@ -20985,7 +21111,7 @@ func file_aide_local_v1_local_proto_rawDescGZIP() []byte {
 }
 
 var file_aide_local_v1_local_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_aide_local_v1_local_proto_msgTypes = make([]protoimpl.MessageInfo, 312)
+var file_aide_local_v1_local_proto_msgTypes = make([]protoimpl.MessageInfo, 314)
 var file_aide_local_v1_local_proto_goTypes = []any{
 	(WorkBucket)(0),                               // 0: aide.local.v1.WorkBucket
 	(WorkDimension)(0),                            // 1: aide.local.v1.WorkDimension
@@ -21094,525 +21220,527 @@ var file_aide_local_v1_local_proto_goTypes = []any{
 	(*ListProjectsResponse)(nil),                  // 104: aide.local.v1.ListProjectsResponse
 	(*AddProjectRequest)(nil),                     // 105: aide.local.v1.AddProjectRequest
 	(*AddProjectResponse)(nil),                    // 106: aide.local.v1.AddProjectResponse
-	(*RemoveProjectRequest)(nil),                  // 107: aide.local.v1.RemoveProjectRequest
-	(*RemoveProjectResponse)(nil),                 // 108: aide.local.v1.RemoveProjectResponse
-	(*RenameProjectRequest)(nil),                  // 109: aide.local.v1.RenameProjectRequest
-	(*RenameProjectResponse)(nil),                 // 110: aide.local.v1.RenameProjectResponse
-	(*SetProjectPermissionRequest)(nil),           // 111: aide.local.v1.SetProjectPermissionRequest
-	(*SetProjectPermissionResponse)(nil),          // 112: aide.local.v1.SetProjectPermissionResponse
-	(*SetProjectAutoAllowRequest)(nil),            // 113: aide.local.v1.SetProjectAutoAllowRequest
-	(*SetProjectAutoAllowResponse)(nil),           // 114: aide.local.v1.SetProjectAutoAllowResponse
-	(*GetProjectIgnoreRequest)(nil),               // 115: aide.local.v1.GetProjectIgnoreRequest
-	(*SetProjectIgnoreRequest)(nil),               // 116: aide.local.v1.SetProjectIgnoreRequest
-	(*Client)(nil),                                // 117: aide.local.v1.Client
-	(*ListClientsRequest)(nil),                    // 118: aide.local.v1.ListClientsRequest
-	(*ListClientsResponse)(nil),                   // 119: aide.local.v1.ListClientsResponse
-	(*UpdateClientRequest)(nil),                   // 120: aide.local.v1.UpdateClientRequest
-	(*UpdateClientResponse)(nil),                  // 121: aide.local.v1.UpdateClientResponse
-	(*RenameClientRequest)(nil),                   // 122: aide.local.v1.RenameClientRequest
-	(*SetClientCategoryRequest)(nil),              // 123: aide.local.v1.SetClientCategoryRequest
-	(*SetClientCategoryResponse)(nil),             // 124: aide.local.v1.SetClientCategoryResponse
-	(*RenameClientResponse)(nil),                  // 125: aide.local.v1.RenameClientResponse
-	(*IssueLocalClientGrantRequest)(nil),          // 126: aide.local.v1.IssueLocalClientGrantRequest
-	(*IssueLocalClientGrantResponse)(nil),         // 127: aide.local.v1.IssueLocalClientGrantResponse
-	(*GetLocalCLIRequest)(nil),                    // 128: aide.local.v1.GetLocalCLIRequest
-	(*LogInLocalCLIRequest)(nil),                  // 129: aide.local.v1.LogInLocalCLIRequest
-	(*LogOutLocalCLIRequest)(nil),                 // 130: aide.local.v1.LogOutLocalCLIRequest
-	(*LocalCLI)(nil),                              // 131: aide.local.v1.LocalCLI
-	(*RevokeClientRequest)(nil),                   // 132: aide.local.v1.RevokeClientRequest
-	(*RevokeClientResponse)(nil),                  // 133: aide.local.v1.RevokeClientResponse
-	(*Wake)(nil),                                  // 134: aide.local.v1.Wake
-	(*WakeRing)(nil),                              // 135: aide.local.v1.WakeRing
-	(*WakeCheck)(nil),                             // 136: aide.local.v1.WakeCheck
-	(*WakeProblem)(nil),                           // 137: aide.local.v1.WakeProblem
-	(*WakeRequest)(nil),                           // 138: aide.local.v1.WakeRequest
-	(*ListWakeRequestsRequest)(nil),               // 139: aide.local.v1.ListWakeRequestsRequest
-	(*ListWakeRequestsResponse)(nil),              // 140: aide.local.v1.ListWakeRequestsResponse
-	(*ListWakesRequest)(nil),                      // 141: aide.local.v1.ListWakesRequest
-	(*ListWakesResponse)(nil),                     // 142: aide.local.v1.ListWakesResponse
-	(*SetWakeRequest)(nil),                        // 143: aide.local.v1.SetWakeRequest
-	(*SetWakeResponse)(nil),                       // 144: aide.local.v1.SetWakeResponse
-	(*CheckWakeRequest)(nil),                      // 145: aide.local.v1.CheckWakeRequest
-	(*CheckWakeResponse)(nil),                     // 146: aide.local.v1.CheckWakeResponse
-	(*ClearWakeRequest)(nil),                      // 147: aide.local.v1.ClearWakeRequest
-	(*ClearWakeResponse)(nil),                     // 148: aide.local.v1.ClearWakeResponse
-	(*OpenWakeLinkRequest)(nil),                   // 149: aide.local.v1.OpenWakeLinkRequest
-	(*OpenWakeLinkResponse)(nil),                  // 150: aide.local.v1.OpenWakeLinkResponse
-	(*MachineAck)(nil),                            // 151: aide.local.v1.MachineAck
-	(*ListExecLogRequest)(nil),                    // 152: aide.local.v1.ListExecLogRequest
-	(*ExecLogEntry)(nil),                          // 153: aide.local.v1.ExecLogEntry
-	(*ListExecLogResponse)(nil),                   // 154: aide.local.v1.ListExecLogResponse
-	(*Unreachable)(nil),                           // 155: aide.local.v1.Unreachable
-	(*ListSessionsRequest)(nil),                   // 156: aide.local.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),                  // 157: aide.local.v1.ListSessionsResponse
-	(*WatchSessionsRequest)(nil),                  // 158: aide.local.v1.WatchSessionsRequest
-	(*WatchSessionsResponse)(nil),                 // 159: aide.local.v1.WatchSessionsResponse
-	(*StreamSessionEventsRequest)(nil),            // 160: aide.local.v1.StreamSessionEventsRequest
-	(*AnswerQuestionRequest)(nil),                 // 161: aide.local.v1.AnswerQuestionRequest
-	(*AnswerQuestionResponse)(nil),                // 162: aide.local.v1.AnswerQuestionResponse
-	(*StartSessionRequest)(nil),                   // 163: aide.local.v1.StartSessionRequest
-	(*SendMessageRequest)(nil),                    // 164: aide.local.v1.SendMessageRequest
-	(*InterruptSessionRequest)(nil),               // 165: aide.local.v1.InterruptSessionRequest
-	(*ArchiveSessionRequest)(nil),                 // 166: aide.local.v1.ArchiveSessionRequest
-	(*UnarchiveSessionRequest)(nil),               // 167: aide.local.v1.UnarchiveSessionRequest
-	(*DeleteSessionRequest)(nil),                  // 168: aide.local.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),                 // 169: aide.local.v1.DeleteSessionResponse
-	(*RenameSessionRequest)(nil),                  // 170: aide.local.v1.RenameSessionRequest
-	(*SessionResponse)(nil),                       // 171: aide.local.v1.SessionResponse
-	(*QueryWorkRequest)(nil),                      // 172: aide.local.v1.QueryWorkRequest
-	(*WorkGroup)(nil),                             // 173: aide.local.v1.WorkGroup
-	(*SessionCount)(nil),                          // 174: aide.local.v1.SessionCount
-	(*TurnCount)(nil),                             // 175: aide.local.v1.TurnCount
-	(*WorkSource)(nil),                            // 176: aide.local.v1.WorkSource
-	(*QueryWorkResponse)(nil),                     // 177: aide.local.v1.QueryWorkResponse
-	(*GetDiffRequest)(nil),                        // 178: aide.local.v1.GetDiffRequest
-	(*PushSessionRequest)(nil),                    // 179: aide.local.v1.PushSessionRequest
-	(*RollbackSessionRequest)(nil),                // 180: aide.local.v1.RollbackSessionRequest
-	(*ForkSessionRequest)(nil),                    // 181: aide.local.v1.ForkSessionRequest
-	(*RescueSessionRequest)(nil),                  // 182: aide.local.v1.RescueSessionRequest
-	(*StopScreenRequest)(nil),                     // 183: aide.local.v1.StopScreenRequest
-	(*StopScreenResponse)(nil),                    // 184: aide.local.v1.StopScreenResponse
-	(*ListDSHSessionsRequest)(nil),                // 185: aide.local.v1.ListDSHSessionsRequest
-	(*ListDSHSessionsResponse)(nil),               // 186: aide.local.v1.ListDSHSessionsResponse
-	(*DSHSessionEntry)(nil),                       // 187: aide.local.v1.DSHSessionEntry
-	(*DSHBridgeEntry)(nil),                        // 188: aide.local.v1.DSHBridgeEntry
-	(*ListClaudeSessionsRequest)(nil),             // 189: aide.local.v1.ListClaudeSessionsRequest
-	(*ListClaudeSessionsResponse)(nil),            // 190: aide.local.v1.ListClaudeSessionsResponse
-	(*ClaudeSessionEntry)(nil),                    // 191: aide.local.v1.ClaudeSessionEntry
-	(*ClaudeIndexEntry)(nil),                      // 192: aide.local.v1.ClaudeIndexEntry
-	(*ReadClaudeSessionRequest)(nil),              // 193: aide.local.v1.ReadClaudeSessionRequest
-	(*ContinueClaudeSessionRequest)(nil),          // 194: aide.local.v1.ContinueClaudeSessionRequest
-	(*ListAntigravitySessionsRequest)(nil),        // 195: aide.local.v1.ListAntigravitySessionsRequest
-	(*ListAntigravitySessionsResponse)(nil),       // 196: aide.local.v1.ListAntigravitySessionsResponse
-	(*AntigravitySessionEntry)(nil),               // 197: aide.local.v1.AntigravitySessionEntry
-	(*AntigravityFolderEntry)(nil),                // 198: aide.local.v1.AntigravityFolderEntry
-	(*ReadAntigravitySessionRequest)(nil),         // 199: aide.local.v1.ReadAntigravitySessionRequest
-	(*ListAutomationsRequest)(nil),                // 200: aide.local.v1.ListAutomationsRequest
-	(*ListAutomationsResponse)(nil),               // 201: aide.local.v1.ListAutomationsResponse
-	(*AutomationEntry)(nil),                       // 202: aide.local.v1.AutomationEntry
-	(*AutomationZone)(nil),                        // 203: aide.local.v1.AutomationZone
-	(*SaveAutomationRequest)(nil),                 // 204: aide.local.v1.SaveAutomationRequest
-	(*DeleteAutomationRequest)(nil),               // 205: aide.local.v1.DeleteAutomationRequest
-	(*RunAutomationRequest)(nil),                  // 206: aide.local.v1.RunAutomationRequest
-	(*ListAutomationRunsRequest)(nil),             // 207: aide.local.v1.ListAutomationRunsRequest
-	(*SetDSHTakeoverRequest)(nil),                 // 208: aide.local.v1.SetDSHTakeoverRequest
-	(*SendDSHMessageRequest)(nil),                 // 209: aide.local.v1.SendDSHMessageRequest
-	(*DSHSessionOptionsRequest)(nil),              // 210: aide.local.v1.DSHSessionOptionsRequest
-	(*InterruptDSHSessionRequest)(nil),            // 211: aide.local.v1.InterruptDSHSessionRequest
-	(*PrepareDSHBridgeRequest)(nil),               // 212: aide.local.v1.PrepareDSHBridgeRequest
-	(*InstallDSHBridgeRequest)(nil),               // 213: aide.local.v1.InstallDSHBridgeRequest
-	(*ReadDSHSessionRequest)(nil),                 // 214: aide.local.v1.ReadDSHSessionRequest
-	(*ListPersonasRequest)(nil),                   // 215: aide.local.v1.ListPersonasRequest
-	(*ListPersonasResponse)(nil),                  // 216: aide.local.v1.ListPersonasResponse
-	(*SavePersonaRequest)(nil),                    // 217: aide.local.v1.SavePersonaRequest
-	(*SavePersonaResponse)(nil),                   // 218: aide.local.v1.SavePersonaResponse
-	(*DeletePersonaRequest)(nil),                  // 219: aide.local.v1.DeletePersonaRequest
-	(*DeletePersonaResponse)(nil),                 // 220: aide.local.v1.DeletePersonaResponse
-	(*TalkToPersonaRequest)(nil),                  // 221: aide.local.v1.TalkToPersonaRequest
-	(*TalkToPersonaResponse)(nil),                 // 222: aide.local.v1.TalkToPersonaResponse
-	(*ListHeldMessagesRequest)(nil),               // 223: aide.local.v1.ListHeldMessagesRequest
-	(*ListHeldMessagesResponse)(nil),              // 224: aide.local.v1.ListHeldMessagesResponse
-	(*HeldMessageEntry)(nil),                      // 225: aide.local.v1.HeldMessageEntry
-	(*ReleaseHeldMessageRequest)(nil),             // 226: aide.local.v1.ReleaseHeldMessageRequest
-	(*OpenDirectRoomRequest)(nil),                 // 227: aide.local.v1.OpenDirectRoomRequest
-	(*OpenDirectRoomResponse)(nil),                // 228: aide.local.v1.OpenDirectRoomResponse
-	(*ListRoomMessagesRequest)(nil),               // 229: aide.local.v1.ListRoomMessagesRequest
-	(*PostRoomMessageRequest)(nil),                // 230: aide.local.v1.PostRoomMessageRequest
-	(*ListRoomsRequest)(nil),                      // 231: aide.local.v1.ListRoomsRequest
-	(*ListRoomsResponse)(nil),                     // 232: aide.local.v1.ListRoomsResponse
-	(*CreateRoomRequest)(nil),                     // 233: aide.local.v1.CreateRoomRequest
-	(*UpdateRoomRequest)(nil),                     // 234: aide.local.v1.UpdateRoomRequest
-	(*RoomRef)(nil),                               // 235: aide.local.v1.RoomRef
-	(*RoomMessageRef)(nil),                        // 236: aide.local.v1.RoomMessageRef
-	(*ListHooksRequest)(nil),                      // 237: aide.local.v1.ListHooksRequest
-	(*CreateHookRequest)(nil),                     // 238: aide.local.v1.CreateHookRequest
-	(*HookRef)(nil),                               // 239: aide.local.v1.HookRef
-	(*SearchAntigravitySessionsRequest)(nil),      // 240: aide.local.v1.SearchAntigravitySessionsRequest
-	(*AntigravitySearchHitEntry)(nil),             // 241: aide.local.v1.AntigravitySearchHitEntry
-	(*SearchAntigravitySessionsResponse)(nil),     // 242: aide.local.v1.SearchAntigravitySessionsResponse
-	(*UpdateMachineRequest)(nil),                  // 243: aide.local.v1.UpdateMachineRequest
-	(*ListContinueTargetsRequest)(nil),            // 244: aide.local.v1.ListContinueTargetsRequest
-	(*ListContinueTargetsResponse)(nil),           // 245: aide.local.v1.ListContinueTargetsResponse
-	(*ContinueTarget)(nil),                        // 246: aide.local.v1.ContinueTarget
-	(*ContinueSessionOnRequest)(nil),              // 247: aide.local.v1.ContinueSessionOnRequest
-	(*ContinueSessionOnProgress)(nil),             // 248: aide.local.v1.ContinueSessionOnProgress
-	(*RestartSessionRequest)(nil),                 // 249: aide.local.v1.RestartSessionRequest
-	(*BotCommEntry)(nil),                          // 250: aide.local.v1.BotCommEntry
-	(*ListBotCommsRequest)(nil),                   // 251: aide.local.v1.ListBotCommsRequest
-	(*ListBotCommsResponse)(nil),                  // 252: aide.local.v1.ListBotCommsResponse
-	(*GetBotDirectionsRequest)(nil),               // 253: aide.local.v1.GetBotDirectionsRequest
-	(*GetBotDirectionsResponse)(nil),              // 254: aide.local.v1.GetBotDirectionsResponse
-	(*SetBotDirectionsRequest)(nil),               // 255: aide.local.v1.SetBotDirectionsRequest
-	(*SetBotDirectionsResponse)(nil),              // 256: aide.local.v1.SetBotDirectionsResponse
-	(*WorkflowNode)(nil),                          // 257: aide.local.v1.WorkflowNode
-	(*WorkflowEdge)(nil),                          // 258: aide.local.v1.WorkflowEdge
-	(*Workflow)(nil),                              // 259: aide.local.v1.Workflow
-	(*WorkflowNodeRun)(nil),                       // 260: aide.local.v1.WorkflowNodeRun
-	(*WorkflowEdgeRun)(nil),                       // 261: aide.local.v1.WorkflowEdgeRun
-	(*WorkflowRun)(nil),                           // 262: aide.local.v1.WorkflowRun
-	(*ListWorkflowsRequest)(nil),                  // 263: aide.local.v1.ListWorkflowsRequest
-	(*ListWorkflowsResponse)(nil),                 // 264: aide.local.v1.ListWorkflowsResponse
-	(*GetWorkflowRequest)(nil),                    // 265: aide.local.v1.GetWorkflowRequest
-	(*SaveWorkflowRequest)(nil),                   // 266: aide.local.v1.SaveWorkflowRequest
-	(*DeleteWorkflowRequest)(nil),                 // 267: aide.local.v1.DeleteWorkflowRequest
-	(*DeleteWorkflowResponse)(nil),                // 268: aide.local.v1.DeleteWorkflowResponse
-	(*StartWorkflowRunRequest)(nil),               // 269: aide.local.v1.StartWorkflowRunRequest
-	(*StopWorkflowRunRequest)(nil),                // 270: aide.local.v1.StopWorkflowRunRequest
-	(*ListWorkflowRunsRequest)(nil),               // 271: aide.local.v1.ListWorkflowRunsRequest
-	(*ListWorkflowRunsResponse)(nil),              // 272: aide.local.v1.ListWorkflowRunsResponse
-	(*SetWorkflowWatchRequest)(nil),               // 273: aide.local.v1.SetWorkflowWatchRequest
-	(*WorkflowPermissionIssue)(nil),               // 274: aide.local.v1.WorkflowPermissionIssue
-	(*CheckWorkflowPermissionsRequest)(nil),       // 275: aide.local.v1.CheckWorkflowPermissionsRequest
-	(*CheckWorkflowPermissionsResponse)(nil),      // 276: aide.local.v1.CheckWorkflowPermissionsResponse
-	(*AssistWorkflowEditRequest)(nil),             // 277: aide.local.v1.AssistWorkflowEditRequest
-	(*AssistWorkflowEditResponse)(nil),            // 278: aide.local.v1.AssistWorkflowEditResponse
-	(*RoleTemplate)(nil),                          // 279: aide.local.v1.RoleTemplate
-	(*ChancellorConfig)(nil),                      // 280: aide.local.v1.ChancellorConfig
-	(*ChancellorGoal)(nil),                        // 281: aide.local.v1.ChancellorGoal
-	(*ChancellorTicket)(nil),                      // 282: aide.local.v1.ChancellorTicket
-	(*GetChancellorRequest)(nil),                  // 283: aide.local.v1.GetChancellorRequest
-	(*GetChancellorResponse)(nil),                 // 284: aide.local.v1.GetChancellorResponse
-	(*SaveChancellorConfigRequest)(nil),           // 285: aide.local.v1.SaveChancellorConfigRequest
-	(*StartChancellorGoalRequest)(nil),            // 286: aide.local.v1.StartChancellorGoalRequest
-	(*StartChancellorGoalResponse)(nil),           // 287: aide.local.v1.StartChancellorGoalResponse
-	(*ListChancellorTicketsRequest)(nil),          // 288: aide.local.v1.ListChancellorTicketsRequest
-	(*ListChancellorTicketsResponse)(nil),         // 289: aide.local.v1.ListChancellorTicketsResponse
-	(*CreateChancellorTicketRequest)(nil),         // 290: aide.local.v1.CreateChancellorTicketRequest
-	(*ApproveChancellorTicketRequest)(nil),        // 291: aide.local.v1.ApproveChancellorTicketRequest
-	(*UpdateChancellorTicketRequest)(nil),         // 292: aide.local.v1.UpdateChancellorTicketRequest
-	(*InjectChancellorContextRequest)(nil),        // 293: aide.local.v1.InjectChancellorContextRequest
-	(*ForwardSessionMessageRequest)(nil),          // 294: aide.local.v1.ForwardSessionMessageRequest
-	(*ForwardSessionMessageResponse)(nil),         // 295: aide.local.v1.ForwardSessionMessageResponse
-	(*GetQuotaRecoveryPolicyRequest)(nil),         // 296: aide.local.v1.GetQuotaRecoveryPolicyRequest
-	(*SetQuotaRecoveryPolicyRequest)(nil),         // 297: aide.local.v1.SetQuotaRecoveryPolicyRequest
-	(*ListAccountSwitchLogRequest)(nil),           // 298: aide.local.v1.ListAccountSwitchLogRequest
-	(*TriggerQuotaRecoveryRequest)(nil),           // 299: aide.local.v1.TriggerQuotaRecoveryRequest
-	(*ScheduleSessionMessageRequest)(nil),         // 300: aide.local.v1.ScheduleSessionMessageRequest
-	(*HandoffSessionRequest)(nil),                 // 301: aide.local.v1.HandoffSessionRequest
-	(*HandoffSessionResponse)(nil),                // 302: aide.local.v1.HandoffSessionResponse
-	(*ListCLISessionsRequest)(nil),                // 303: aide.local.v1.ListCLISessionsRequest
-	(*CLISessionEntry)(nil),                       // 304: aide.local.v1.CLISessionEntry
-	(*ListCLISessionsResponse)(nil),               // 305: aide.local.v1.ListCLISessionsResponse
-	(*ImportCLISessionRequest)(nil),               // 306: aide.local.v1.ImportCLISessionRequest
-	(*ImportCLISessionResponse)(nil),              // 307: aide.local.v1.ImportCLISessionResponse
-	(*ListMachineResourcesRequest)(nil),           // 308: aide.local.v1.ListMachineResourcesRequest
-	(*ListAgentTodosRequest)(nil),                 // 309: aide.local.v1.ListAgentTodosRequest
-	(*ListAgentTodosResponse)(nil),                // 310: aide.local.v1.ListAgentTodosResponse
-	(*UpsertAgentTodoRequest)(nil),                // 311: aide.local.v1.UpsertAgentTodoRequest
-	(*DeleteAgentTodoRequest)(nil),                // 312: aide.local.v1.DeleteAgentTodoRequest
-	(*RunMiniAssistantRequest)(nil),               // 313: aide.local.v1.RunMiniAssistantRequest
-	(*ChatCommand)(nil),                           // 314: aide.local.v1.ChatCommand
-	(*ListChatCommandsRequest)(nil),               // 315: aide.local.v1.ListChatCommandsRequest
-	(*ListChatCommandsResponse)(nil),              // 316: aide.local.v1.ListChatCommandsResponse
-	(*SaveChatCommandRequest)(nil),                // 317: aide.local.v1.SaveChatCommandRequest
-	(*DeleteChatCommandRequest)(nil),              // 318: aide.local.v1.DeleteChatCommandRequest
-	(*DeleteChatCommandResponse)(nil),             // 319: aide.local.v1.DeleteChatCommandResponse
-	nil,                                           // 320: aide.local.v1.ErrorReason.ArgsEntry
-	(*v1.Session)(nil),                            // 321: aide.session.v1.Session
-	(*v1.SessionCursor)(nil),                      // 322: aide.session.v1.SessionCursor
-	(v1.EventView)(0),                             // 323: aide.session.v1.EventView
-	(*v1.SessionEvent)(nil),                       // 324: aide.session.v1.SessionEvent
-	(*timestamppb.Timestamp)(nil),                 // 325: google.protobuf.Timestamp
-	(v11.TaskVisibility)(0),                       // 326: aide.identity.v1.TaskVisibility
-	(*v12.MachineStatus)(nil),                     // 327: aide.machine.v1.MachineStatus
-	(*v11.AgentDefaults)(nil),                     // 328: aide.identity.v1.AgentDefaults
-	(*v12.Repo)(nil),                              // 329: aide.machine.v1.Repo
-	(*v12.ChangeAgentAccountRequest)(nil),         // 330: aide.machine.v1.ChangeAgentAccountRequest
-	(*v12.CustomAgent)(nil),                       // 331: aide.machine.v1.CustomAgent
-	(v11.Workspace)(0),                            // 332: aide.identity.v1.Workspace
-	(*v11.RootChain)(nil),                         // 333: aide.identity.v1.RootChain
-	(*v11.Signed)(nil),                            // 334: aide.identity.v1.Signed
-	(*v12.ExecRecord)(nil),                        // 335: aide.machine.v1.ExecRecord
-	(v1.SessionView)(0),                           // 336: aide.session.v1.SessionView
-	(*v1.Answer)(nil),                             // 337: aide.session.v1.Answer
-	(*v1.StartSessionRequest)(nil),                // 338: aide.session.v1.StartSessionRequest
-	(*v1.Attachment)(nil),                         // 339: aide.session.v1.Attachment
-	(*v12.DSHSession)(nil),                        // 340: aide.machine.v1.DSHSession
-	(*v12.DSHBridge)(nil),                         // 341: aide.machine.v1.DSHBridge
-	(*v12.ClaudeSession)(nil),                     // 342: aide.machine.v1.ClaudeSession
-	(*v12.AntigravitySession)(nil),                // 343: aide.machine.v1.AntigravitySession
-	(*v12.Automation)(nil),                        // 344: aide.machine.v1.Automation
-	(*v12.DSHModel)(nil),                          // 345: aide.machine.v1.DSHModel
-	(*v11.Persona)(nil),                           // 346: aide.identity.v1.Persona
-	(*v12.HeldMessage)(nil),                       // 347: aide.machine.v1.HeldMessage
-	(*v12.Room)(nil),                              // 348: aide.machine.v1.Room
-	(*v12.CreateRoomMember)(nil),                  // 349: aide.machine.v1.CreateRoomMember
-	(v12.RoomMode)(0),                             // 350: aide.machine.v1.RoomMode
-	(*v12.UpdateRoomRequest)(nil),                 // 351: aide.machine.v1.UpdateRoomRequest
-	(*v12.CreateHookRequest)(nil),                 // 352: aide.machine.v1.CreateHookRequest
-	(*v12.AntigravitySearchHit)(nil),              // 353: aide.machine.v1.AntigravitySearchHit
-	(*v11.BotDirection)(nil),                      // 354: aide.identity.v1.BotDirection
-	(*v12.QuotaRecoveryPolicy)(nil),               // 355: aide.machine.v1.QuotaRecoveryPolicy
-	(*v12.AutomationSchedule)(nil),                // 356: aide.machine.v1.AutomationSchedule
-	(*v1.HandoffSummary)(nil),                     // 357: aide.session.v1.HandoffSummary
-	(*v12.CLISession)(nil),                        // 358: aide.machine.v1.CLISession
-	(*v1.AgentTodo)(nil),                          // 359: aide.session.v1.AgentTodo
-	(*v1.UpsertAgentTodoRequest)(nil),             // 360: aide.session.v1.UpsertAgentTodoRequest
-	(*v1.ReadAttachmentRequest)(nil),              // 361: aide.session.v1.ReadAttachmentRequest
-	(*v1.SetSessionModeRequest)(nil),              // 362: aide.session.v1.SetSessionModeRequest
-	(*v1.SetSessionAutoAllowRequest)(nil),         // 363: aide.session.v1.SetSessionAutoAllowRequest
-	(*v1.WarmSessionCacheRequest)(nil),            // 364: aide.session.v1.WarmSessionCacheRequest
-	(*v1.SetSessionAutoWarmupRequest)(nil),        // 365: aide.session.v1.SetSessionAutoWarmupRequest
-	(*v1.GetSessionStatsRequest)(nil),             // 366: aide.session.v1.GetSessionStatsRequest
-	(*v1.MarkSessionSeenRequest)(nil),             // 367: aide.session.v1.MarkSessionSeenRequest
-	(*v1.GetSessionInsightsRequest)(nil),          // 368: aide.session.v1.GetSessionInsightsRequest
-	(*v1.GetSessionPullRequestRequest)(nil),       // 369: aide.session.v1.GetSessionPullRequestRequest
-	(*v1.ListCheckpointsRequest)(nil),             // 370: aide.session.v1.ListCheckpointsRequest
-	(*v1.ClearCheckpointsRequest)(nil),            // 371: aide.session.v1.ClearCheckpointsRequest
-	(*v12.CheckRoomMembersRequest)(nil),           // 372: aide.machine.v1.CheckRoomMembersRequest
-	(*v12.ListFoldersResponse)(nil),               // 373: aide.machine.v1.ListFoldersResponse
-	(*v12.TestAgentResponse)(nil),                 // 374: aide.machine.v1.TestAgentResponse
-	(*v12.StartAgentLoginResponse)(nil),           // 375: aide.machine.v1.StartAgentLoginResponse
-	(*v12.ChangeAgentAccountResponse)(nil),        // 376: aide.machine.v1.ChangeAgentAccountResponse
-	(*v12.GetProjectIgnoreResponse)(nil),          // 377: aide.machine.v1.GetProjectIgnoreResponse
-	(*v12.SetProjectIgnoreResponse)(nil),          // 378: aide.machine.v1.SetProjectIgnoreResponse
-	(*v1.ToolOutputChunk)(nil),                    // 379: aide.session.v1.ToolOutputChunk
-	(*v1.ReadAttachmentResponse)(nil),             // 380: aide.session.v1.ReadAttachmentResponse
-	(*v1.AntigravitySessionStats)(nil),            // 381: aide.session.v1.AntigravitySessionStats
-	(*v1.GetDiffResponse)(nil),                    // 382: aide.session.v1.GetDiffResponse
-	(*v1.SessionInsights)(nil),                    // 383: aide.session.v1.SessionInsights
-	(*v1.SessionPullRequest)(nil),                 // 384: aide.session.v1.SessionPullRequest
-	(*v1.PushSessionResponse)(nil),                // 385: aide.session.v1.PushSessionResponse
-	(*v1.ListCheckpointsResponse)(nil),            // 386: aide.session.v1.ListCheckpointsResponse
-	(*v1.ClearCheckpointsResponse)(nil),           // 387: aide.session.v1.ClearCheckpointsResponse
-	(*v12.ReadDSHSessionResponse)(nil),            // 388: aide.machine.v1.ReadDSHSessionResponse
-	(*v12.SetDSHTakeoverResponse)(nil),            // 389: aide.machine.v1.SetDSHTakeoverResponse
-	(*v12.SendDSHMessageResponse)(nil),            // 390: aide.machine.v1.SendDSHMessageResponse
-	(*v12.InterruptDSHSessionResponse)(nil),       // 391: aide.machine.v1.InterruptDSHSessionResponse
-	(*v12.PrepareDSHBridgeResponse)(nil),          // 392: aide.machine.v1.PrepareDSHBridgeResponse
-	(*v12.InstallDSHBridgeResponse)(nil),          // 393: aide.machine.v1.InstallDSHBridgeResponse
-	(*v12.ListRoomMessagesResponse)(nil),          // 394: aide.machine.v1.ListRoomMessagesResponse
-	(*v12.RoomMessage)(nil),                       // 395: aide.machine.v1.RoomMessage
-	(*v12.DeleteRoomResponse)(nil),                // 396: aide.machine.v1.DeleteRoomResponse
-	(*v12.DeleteRoomMessageResponse)(nil),         // 397: aide.machine.v1.DeleteRoomMessageResponse
-	(*v12.CheckRoomMembersResponse)(nil),          // 398: aide.machine.v1.CheckRoomMembersResponse
-	(*v12.ListHooksResponse)(nil),                 // 399: aide.machine.v1.ListHooksResponse
-	(*v12.HookSecret)(nil),                        // 400: aide.machine.v1.HookSecret
-	(*v12.DeleteHookResponse)(nil),                // 401: aide.machine.v1.DeleteHookResponse
-	(*v12.TestHookResult)(nil),                    // 402: aide.machine.v1.TestHookResult
-	(*v12.DSHSessionOptionsResponse)(nil),         // 403: aide.machine.v1.DSHSessionOptionsResponse
-	(*v12.ReadClaudeSessionResponse)(nil),         // 404: aide.machine.v1.ReadClaudeSessionResponse
-	(*v12.ContinueClaudeSessionResponse)(nil),     // 405: aide.machine.v1.ContinueClaudeSessionResponse
-	(*v12.ReadAntigravitySessionResponse)(nil),    // 406: aide.machine.v1.ReadAntigravitySessionResponse
-	(*v12.SaveAutomationResponse)(nil),            // 407: aide.machine.v1.SaveAutomationResponse
-	(*v12.DeleteAutomationResponse)(nil),          // 408: aide.machine.v1.DeleteAutomationResponse
-	(*v12.RunAutomationResponse)(nil),             // 409: aide.machine.v1.RunAutomationResponse
-	(*v12.ListAutomationRunsResponse)(nil),        // 410: aide.machine.v1.ListAutomationRunsResponse
-	(*v12.ReleaseHeldMessageResponse)(nil),        // 411: aide.machine.v1.ReleaseHeldMessageResponse
-	(*v12.ListCustomAgentsResponse)(nil),          // 412: aide.machine.v1.ListCustomAgentsResponse
-	(*v12.SaveCustomAgentResponse)(nil),           // 413: aide.machine.v1.SaveCustomAgentResponse
-	(*v12.RemoveCustomAgentResponse)(nil),         // 414: aide.machine.v1.RemoveCustomAgentResponse
-	(*v12.TestCustomAgentResponse)(nil),           // 415: aide.machine.v1.TestCustomAgentResponse
-	(*v12.ListACPRegistryResponse)(nil),           // 416: aide.machine.v1.ListACPRegistryResponse
-	(*v12.InstallACPRegistryAgentResponse)(nil),   // 417: aide.machine.v1.InstallACPRegistryAgentResponse
-	(*v12.UpdateAgentResponse)(nil),               // 418: aide.machine.v1.UpdateAgentResponse
-	(*v12.UpdateMachineResponse)(nil),             // 419: aide.machine.v1.UpdateMachineResponse
-	(*v1.RestartSessionResponse)(nil),             // 420: aide.session.v1.RestartSessionResponse
-	(*v12.GetQuotaRecoveryPolicyResponse)(nil),    // 421: aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	(*v12.SetQuotaRecoveryPolicyResponse)(nil),    // 422: aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	(*v12.ListAccountSwitchLogResponse)(nil),      // 423: aide.machine.v1.ListAccountSwitchLogResponse
-	(*v12.TriggerQuotaRecoveryResponse)(nil),      // 424: aide.machine.v1.TriggerQuotaRecoveryResponse
-	(*v12.ListMachineResourcesResponse)(nil),      // 425: aide.machine.v1.ListMachineResourcesResponse
-	(*v1.UpsertAgentTodoResponse)(nil),            // 426: aide.session.v1.UpsertAgentTodoResponse
-	(*v1.DeleteAgentTodoResponse)(nil),            // 427: aide.session.v1.DeleteAgentTodoResponse
-	(*v12.RunMiniAssistantResponse)(nil),          // 428: aide.machine.v1.RunMiniAssistantResponse
+	(*MergeProjectsRequest)(nil),                  // 107: aide.local.v1.MergeProjectsRequest
+	(*MergeProjectsResponse)(nil),                 // 108: aide.local.v1.MergeProjectsResponse
+	(*RemoveProjectRequest)(nil),                  // 109: aide.local.v1.RemoveProjectRequest
+	(*RemoveProjectResponse)(nil),                 // 110: aide.local.v1.RemoveProjectResponse
+	(*RenameProjectRequest)(nil),                  // 111: aide.local.v1.RenameProjectRequest
+	(*RenameProjectResponse)(nil),                 // 112: aide.local.v1.RenameProjectResponse
+	(*SetProjectPermissionRequest)(nil),           // 113: aide.local.v1.SetProjectPermissionRequest
+	(*SetProjectPermissionResponse)(nil),          // 114: aide.local.v1.SetProjectPermissionResponse
+	(*SetProjectAutoAllowRequest)(nil),            // 115: aide.local.v1.SetProjectAutoAllowRequest
+	(*SetProjectAutoAllowResponse)(nil),           // 116: aide.local.v1.SetProjectAutoAllowResponse
+	(*GetProjectIgnoreRequest)(nil),               // 117: aide.local.v1.GetProjectIgnoreRequest
+	(*SetProjectIgnoreRequest)(nil),               // 118: aide.local.v1.SetProjectIgnoreRequest
+	(*Client)(nil),                                // 119: aide.local.v1.Client
+	(*ListClientsRequest)(nil),                    // 120: aide.local.v1.ListClientsRequest
+	(*ListClientsResponse)(nil),                   // 121: aide.local.v1.ListClientsResponse
+	(*UpdateClientRequest)(nil),                   // 122: aide.local.v1.UpdateClientRequest
+	(*UpdateClientResponse)(nil),                  // 123: aide.local.v1.UpdateClientResponse
+	(*RenameClientRequest)(nil),                   // 124: aide.local.v1.RenameClientRequest
+	(*SetClientCategoryRequest)(nil),              // 125: aide.local.v1.SetClientCategoryRequest
+	(*SetClientCategoryResponse)(nil),             // 126: aide.local.v1.SetClientCategoryResponse
+	(*RenameClientResponse)(nil),                  // 127: aide.local.v1.RenameClientResponse
+	(*IssueLocalClientGrantRequest)(nil),          // 128: aide.local.v1.IssueLocalClientGrantRequest
+	(*IssueLocalClientGrantResponse)(nil),         // 129: aide.local.v1.IssueLocalClientGrantResponse
+	(*GetLocalCLIRequest)(nil),                    // 130: aide.local.v1.GetLocalCLIRequest
+	(*LogInLocalCLIRequest)(nil),                  // 131: aide.local.v1.LogInLocalCLIRequest
+	(*LogOutLocalCLIRequest)(nil),                 // 132: aide.local.v1.LogOutLocalCLIRequest
+	(*LocalCLI)(nil),                              // 133: aide.local.v1.LocalCLI
+	(*RevokeClientRequest)(nil),                   // 134: aide.local.v1.RevokeClientRequest
+	(*RevokeClientResponse)(nil),                  // 135: aide.local.v1.RevokeClientResponse
+	(*Wake)(nil),                                  // 136: aide.local.v1.Wake
+	(*WakeRing)(nil),                              // 137: aide.local.v1.WakeRing
+	(*WakeCheck)(nil),                             // 138: aide.local.v1.WakeCheck
+	(*WakeProblem)(nil),                           // 139: aide.local.v1.WakeProblem
+	(*WakeRequest)(nil),                           // 140: aide.local.v1.WakeRequest
+	(*ListWakeRequestsRequest)(nil),               // 141: aide.local.v1.ListWakeRequestsRequest
+	(*ListWakeRequestsResponse)(nil),              // 142: aide.local.v1.ListWakeRequestsResponse
+	(*ListWakesRequest)(nil),                      // 143: aide.local.v1.ListWakesRequest
+	(*ListWakesResponse)(nil),                     // 144: aide.local.v1.ListWakesResponse
+	(*SetWakeRequest)(nil),                        // 145: aide.local.v1.SetWakeRequest
+	(*SetWakeResponse)(nil),                       // 146: aide.local.v1.SetWakeResponse
+	(*CheckWakeRequest)(nil),                      // 147: aide.local.v1.CheckWakeRequest
+	(*CheckWakeResponse)(nil),                     // 148: aide.local.v1.CheckWakeResponse
+	(*ClearWakeRequest)(nil),                      // 149: aide.local.v1.ClearWakeRequest
+	(*ClearWakeResponse)(nil),                     // 150: aide.local.v1.ClearWakeResponse
+	(*OpenWakeLinkRequest)(nil),                   // 151: aide.local.v1.OpenWakeLinkRequest
+	(*OpenWakeLinkResponse)(nil),                  // 152: aide.local.v1.OpenWakeLinkResponse
+	(*MachineAck)(nil),                            // 153: aide.local.v1.MachineAck
+	(*ListExecLogRequest)(nil),                    // 154: aide.local.v1.ListExecLogRequest
+	(*ExecLogEntry)(nil),                          // 155: aide.local.v1.ExecLogEntry
+	(*ListExecLogResponse)(nil),                   // 156: aide.local.v1.ListExecLogResponse
+	(*Unreachable)(nil),                           // 157: aide.local.v1.Unreachable
+	(*ListSessionsRequest)(nil),                   // 158: aide.local.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),                  // 159: aide.local.v1.ListSessionsResponse
+	(*WatchSessionsRequest)(nil),                  // 160: aide.local.v1.WatchSessionsRequest
+	(*WatchSessionsResponse)(nil),                 // 161: aide.local.v1.WatchSessionsResponse
+	(*StreamSessionEventsRequest)(nil),            // 162: aide.local.v1.StreamSessionEventsRequest
+	(*AnswerQuestionRequest)(nil),                 // 163: aide.local.v1.AnswerQuestionRequest
+	(*AnswerQuestionResponse)(nil),                // 164: aide.local.v1.AnswerQuestionResponse
+	(*StartSessionRequest)(nil),                   // 165: aide.local.v1.StartSessionRequest
+	(*SendMessageRequest)(nil),                    // 166: aide.local.v1.SendMessageRequest
+	(*InterruptSessionRequest)(nil),               // 167: aide.local.v1.InterruptSessionRequest
+	(*ArchiveSessionRequest)(nil),                 // 168: aide.local.v1.ArchiveSessionRequest
+	(*UnarchiveSessionRequest)(nil),               // 169: aide.local.v1.UnarchiveSessionRequest
+	(*DeleteSessionRequest)(nil),                  // 170: aide.local.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),                 // 171: aide.local.v1.DeleteSessionResponse
+	(*RenameSessionRequest)(nil),                  // 172: aide.local.v1.RenameSessionRequest
+	(*SessionResponse)(nil),                       // 173: aide.local.v1.SessionResponse
+	(*QueryWorkRequest)(nil),                      // 174: aide.local.v1.QueryWorkRequest
+	(*WorkGroup)(nil),                             // 175: aide.local.v1.WorkGroup
+	(*SessionCount)(nil),                          // 176: aide.local.v1.SessionCount
+	(*TurnCount)(nil),                             // 177: aide.local.v1.TurnCount
+	(*WorkSource)(nil),                            // 178: aide.local.v1.WorkSource
+	(*QueryWorkResponse)(nil),                     // 179: aide.local.v1.QueryWorkResponse
+	(*GetDiffRequest)(nil),                        // 180: aide.local.v1.GetDiffRequest
+	(*PushSessionRequest)(nil),                    // 181: aide.local.v1.PushSessionRequest
+	(*RollbackSessionRequest)(nil),                // 182: aide.local.v1.RollbackSessionRequest
+	(*ForkSessionRequest)(nil),                    // 183: aide.local.v1.ForkSessionRequest
+	(*RescueSessionRequest)(nil),                  // 184: aide.local.v1.RescueSessionRequest
+	(*StopScreenRequest)(nil),                     // 185: aide.local.v1.StopScreenRequest
+	(*StopScreenResponse)(nil),                    // 186: aide.local.v1.StopScreenResponse
+	(*ListDSHSessionsRequest)(nil),                // 187: aide.local.v1.ListDSHSessionsRequest
+	(*ListDSHSessionsResponse)(nil),               // 188: aide.local.v1.ListDSHSessionsResponse
+	(*DSHSessionEntry)(nil),                       // 189: aide.local.v1.DSHSessionEntry
+	(*DSHBridgeEntry)(nil),                        // 190: aide.local.v1.DSHBridgeEntry
+	(*ListClaudeSessionsRequest)(nil),             // 191: aide.local.v1.ListClaudeSessionsRequest
+	(*ListClaudeSessionsResponse)(nil),            // 192: aide.local.v1.ListClaudeSessionsResponse
+	(*ClaudeSessionEntry)(nil),                    // 193: aide.local.v1.ClaudeSessionEntry
+	(*ClaudeIndexEntry)(nil),                      // 194: aide.local.v1.ClaudeIndexEntry
+	(*ReadClaudeSessionRequest)(nil),              // 195: aide.local.v1.ReadClaudeSessionRequest
+	(*ContinueClaudeSessionRequest)(nil),          // 196: aide.local.v1.ContinueClaudeSessionRequest
+	(*ListAntigravitySessionsRequest)(nil),        // 197: aide.local.v1.ListAntigravitySessionsRequest
+	(*ListAntigravitySessionsResponse)(nil),       // 198: aide.local.v1.ListAntigravitySessionsResponse
+	(*AntigravitySessionEntry)(nil),               // 199: aide.local.v1.AntigravitySessionEntry
+	(*AntigravityFolderEntry)(nil),                // 200: aide.local.v1.AntigravityFolderEntry
+	(*ReadAntigravitySessionRequest)(nil),         // 201: aide.local.v1.ReadAntigravitySessionRequest
+	(*ListAutomationsRequest)(nil),                // 202: aide.local.v1.ListAutomationsRequest
+	(*ListAutomationsResponse)(nil),               // 203: aide.local.v1.ListAutomationsResponse
+	(*AutomationEntry)(nil),                       // 204: aide.local.v1.AutomationEntry
+	(*AutomationZone)(nil),                        // 205: aide.local.v1.AutomationZone
+	(*SaveAutomationRequest)(nil),                 // 206: aide.local.v1.SaveAutomationRequest
+	(*DeleteAutomationRequest)(nil),               // 207: aide.local.v1.DeleteAutomationRequest
+	(*RunAutomationRequest)(nil),                  // 208: aide.local.v1.RunAutomationRequest
+	(*ListAutomationRunsRequest)(nil),             // 209: aide.local.v1.ListAutomationRunsRequest
+	(*SetDSHTakeoverRequest)(nil),                 // 210: aide.local.v1.SetDSHTakeoverRequest
+	(*SendDSHMessageRequest)(nil),                 // 211: aide.local.v1.SendDSHMessageRequest
+	(*DSHSessionOptionsRequest)(nil),              // 212: aide.local.v1.DSHSessionOptionsRequest
+	(*InterruptDSHSessionRequest)(nil),            // 213: aide.local.v1.InterruptDSHSessionRequest
+	(*PrepareDSHBridgeRequest)(nil),               // 214: aide.local.v1.PrepareDSHBridgeRequest
+	(*InstallDSHBridgeRequest)(nil),               // 215: aide.local.v1.InstallDSHBridgeRequest
+	(*ReadDSHSessionRequest)(nil),                 // 216: aide.local.v1.ReadDSHSessionRequest
+	(*ListPersonasRequest)(nil),                   // 217: aide.local.v1.ListPersonasRequest
+	(*ListPersonasResponse)(nil),                  // 218: aide.local.v1.ListPersonasResponse
+	(*SavePersonaRequest)(nil),                    // 219: aide.local.v1.SavePersonaRequest
+	(*SavePersonaResponse)(nil),                   // 220: aide.local.v1.SavePersonaResponse
+	(*DeletePersonaRequest)(nil),                  // 221: aide.local.v1.DeletePersonaRequest
+	(*DeletePersonaResponse)(nil),                 // 222: aide.local.v1.DeletePersonaResponse
+	(*TalkToPersonaRequest)(nil),                  // 223: aide.local.v1.TalkToPersonaRequest
+	(*TalkToPersonaResponse)(nil),                 // 224: aide.local.v1.TalkToPersonaResponse
+	(*ListHeldMessagesRequest)(nil),               // 225: aide.local.v1.ListHeldMessagesRequest
+	(*ListHeldMessagesResponse)(nil),              // 226: aide.local.v1.ListHeldMessagesResponse
+	(*HeldMessageEntry)(nil),                      // 227: aide.local.v1.HeldMessageEntry
+	(*ReleaseHeldMessageRequest)(nil),             // 228: aide.local.v1.ReleaseHeldMessageRequest
+	(*OpenDirectRoomRequest)(nil),                 // 229: aide.local.v1.OpenDirectRoomRequest
+	(*OpenDirectRoomResponse)(nil),                // 230: aide.local.v1.OpenDirectRoomResponse
+	(*ListRoomMessagesRequest)(nil),               // 231: aide.local.v1.ListRoomMessagesRequest
+	(*PostRoomMessageRequest)(nil),                // 232: aide.local.v1.PostRoomMessageRequest
+	(*ListRoomsRequest)(nil),                      // 233: aide.local.v1.ListRoomsRequest
+	(*ListRoomsResponse)(nil),                     // 234: aide.local.v1.ListRoomsResponse
+	(*CreateRoomRequest)(nil),                     // 235: aide.local.v1.CreateRoomRequest
+	(*UpdateRoomRequest)(nil),                     // 236: aide.local.v1.UpdateRoomRequest
+	(*RoomRef)(nil),                               // 237: aide.local.v1.RoomRef
+	(*RoomMessageRef)(nil),                        // 238: aide.local.v1.RoomMessageRef
+	(*ListHooksRequest)(nil),                      // 239: aide.local.v1.ListHooksRequest
+	(*CreateHookRequest)(nil),                     // 240: aide.local.v1.CreateHookRequest
+	(*HookRef)(nil),                               // 241: aide.local.v1.HookRef
+	(*SearchAntigravitySessionsRequest)(nil),      // 242: aide.local.v1.SearchAntigravitySessionsRequest
+	(*AntigravitySearchHitEntry)(nil),             // 243: aide.local.v1.AntigravitySearchHitEntry
+	(*SearchAntigravitySessionsResponse)(nil),     // 244: aide.local.v1.SearchAntigravitySessionsResponse
+	(*UpdateMachineRequest)(nil),                  // 245: aide.local.v1.UpdateMachineRequest
+	(*ListContinueTargetsRequest)(nil),            // 246: aide.local.v1.ListContinueTargetsRequest
+	(*ListContinueTargetsResponse)(nil),           // 247: aide.local.v1.ListContinueTargetsResponse
+	(*ContinueTarget)(nil),                        // 248: aide.local.v1.ContinueTarget
+	(*ContinueSessionOnRequest)(nil),              // 249: aide.local.v1.ContinueSessionOnRequest
+	(*ContinueSessionOnProgress)(nil),             // 250: aide.local.v1.ContinueSessionOnProgress
+	(*RestartSessionRequest)(nil),                 // 251: aide.local.v1.RestartSessionRequest
+	(*BotCommEntry)(nil),                          // 252: aide.local.v1.BotCommEntry
+	(*ListBotCommsRequest)(nil),                   // 253: aide.local.v1.ListBotCommsRequest
+	(*ListBotCommsResponse)(nil),                  // 254: aide.local.v1.ListBotCommsResponse
+	(*GetBotDirectionsRequest)(nil),               // 255: aide.local.v1.GetBotDirectionsRequest
+	(*GetBotDirectionsResponse)(nil),              // 256: aide.local.v1.GetBotDirectionsResponse
+	(*SetBotDirectionsRequest)(nil),               // 257: aide.local.v1.SetBotDirectionsRequest
+	(*SetBotDirectionsResponse)(nil),              // 258: aide.local.v1.SetBotDirectionsResponse
+	(*WorkflowNode)(nil),                          // 259: aide.local.v1.WorkflowNode
+	(*WorkflowEdge)(nil),                          // 260: aide.local.v1.WorkflowEdge
+	(*Workflow)(nil),                              // 261: aide.local.v1.Workflow
+	(*WorkflowNodeRun)(nil),                       // 262: aide.local.v1.WorkflowNodeRun
+	(*WorkflowEdgeRun)(nil),                       // 263: aide.local.v1.WorkflowEdgeRun
+	(*WorkflowRun)(nil),                           // 264: aide.local.v1.WorkflowRun
+	(*ListWorkflowsRequest)(nil),                  // 265: aide.local.v1.ListWorkflowsRequest
+	(*ListWorkflowsResponse)(nil),                 // 266: aide.local.v1.ListWorkflowsResponse
+	(*GetWorkflowRequest)(nil),                    // 267: aide.local.v1.GetWorkflowRequest
+	(*SaveWorkflowRequest)(nil),                   // 268: aide.local.v1.SaveWorkflowRequest
+	(*DeleteWorkflowRequest)(nil),                 // 269: aide.local.v1.DeleteWorkflowRequest
+	(*DeleteWorkflowResponse)(nil),                // 270: aide.local.v1.DeleteWorkflowResponse
+	(*StartWorkflowRunRequest)(nil),               // 271: aide.local.v1.StartWorkflowRunRequest
+	(*StopWorkflowRunRequest)(nil),                // 272: aide.local.v1.StopWorkflowRunRequest
+	(*ListWorkflowRunsRequest)(nil),               // 273: aide.local.v1.ListWorkflowRunsRequest
+	(*ListWorkflowRunsResponse)(nil),              // 274: aide.local.v1.ListWorkflowRunsResponse
+	(*SetWorkflowWatchRequest)(nil),               // 275: aide.local.v1.SetWorkflowWatchRequest
+	(*WorkflowPermissionIssue)(nil),               // 276: aide.local.v1.WorkflowPermissionIssue
+	(*CheckWorkflowPermissionsRequest)(nil),       // 277: aide.local.v1.CheckWorkflowPermissionsRequest
+	(*CheckWorkflowPermissionsResponse)(nil),      // 278: aide.local.v1.CheckWorkflowPermissionsResponse
+	(*AssistWorkflowEditRequest)(nil),             // 279: aide.local.v1.AssistWorkflowEditRequest
+	(*AssistWorkflowEditResponse)(nil),            // 280: aide.local.v1.AssistWorkflowEditResponse
+	(*RoleTemplate)(nil),                          // 281: aide.local.v1.RoleTemplate
+	(*ChancellorConfig)(nil),                      // 282: aide.local.v1.ChancellorConfig
+	(*ChancellorGoal)(nil),                        // 283: aide.local.v1.ChancellorGoal
+	(*ChancellorTicket)(nil),                      // 284: aide.local.v1.ChancellorTicket
+	(*GetChancellorRequest)(nil),                  // 285: aide.local.v1.GetChancellorRequest
+	(*GetChancellorResponse)(nil),                 // 286: aide.local.v1.GetChancellorResponse
+	(*SaveChancellorConfigRequest)(nil),           // 287: aide.local.v1.SaveChancellorConfigRequest
+	(*StartChancellorGoalRequest)(nil),            // 288: aide.local.v1.StartChancellorGoalRequest
+	(*StartChancellorGoalResponse)(nil),           // 289: aide.local.v1.StartChancellorGoalResponse
+	(*ListChancellorTicketsRequest)(nil),          // 290: aide.local.v1.ListChancellorTicketsRequest
+	(*ListChancellorTicketsResponse)(nil),         // 291: aide.local.v1.ListChancellorTicketsResponse
+	(*CreateChancellorTicketRequest)(nil),         // 292: aide.local.v1.CreateChancellorTicketRequest
+	(*ApproveChancellorTicketRequest)(nil),        // 293: aide.local.v1.ApproveChancellorTicketRequest
+	(*UpdateChancellorTicketRequest)(nil),         // 294: aide.local.v1.UpdateChancellorTicketRequest
+	(*InjectChancellorContextRequest)(nil),        // 295: aide.local.v1.InjectChancellorContextRequest
+	(*ForwardSessionMessageRequest)(nil),          // 296: aide.local.v1.ForwardSessionMessageRequest
+	(*ForwardSessionMessageResponse)(nil),         // 297: aide.local.v1.ForwardSessionMessageResponse
+	(*GetQuotaRecoveryPolicyRequest)(nil),         // 298: aide.local.v1.GetQuotaRecoveryPolicyRequest
+	(*SetQuotaRecoveryPolicyRequest)(nil),         // 299: aide.local.v1.SetQuotaRecoveryPolicyRequest
+	(*ListAccountSwitchLogRequest)(nil),           // 300: aide.local.v1.ListAccountSwitchLogRequest
+	(*TriggerQuotaRecoveryRequest)(nil),           // 301: aide.local.v1.TriggerQuotaRecoveryRequest
+	(*ScheduleSessionMessageRequest)(nil),         // 302: aide.local.v1.ScheduleSessionMessageRequest
+	(*HandoffSessionRequest)(nil),                 // 303: aide.local.v1.HandoffSessionRequest
+	(*HandoffSessionResponse)(nil),                // 304: aide.local.v1.HandoffSessionResponse
+	(*ListCLISessionsRequest)(nil),                // 305: aide.local.v1.ListCLISessionsRequest
+	(*CLISessionEntry)(nil),                       // 306: aide.local.v1.CLISessionEntry
+	(*ListCLISessionsResponse)(nil),               // 307: aide.local.v1.ListCLISessionsResponse
+	(*ImportCLISessionRequest)(nil),               // 308: aide.local.v1.ImportCLISessionRequest
+	(*ImportCLISessionResponse)(nil),              // 309: aide.local.v1.ImportCLISessionResponse
+	(*ListMachineResourcesRequest)(nil),           // 310: aide.local.v1.ListMachineResourcesRequest
+	(*ListAgentTodosRequest)(nil),                 // 311: aide.local.v1.ListAgentTodosRequest
+	(*ListAgentTodosResponse)(nil),                // 312: aide.local.v1.ListAgentTodosResponse
+	(*UpsertAgentTodoRequest)(nil),                // 313: aide.local.v1.UpsertAgentTodoRequest
+	(*DeleteAgentTodoRequest)(nil),                // 314: aide.local.v1.DeleteAgentTodoRequest
+	(*RunMiniAssistantRequest)(nil),               // 315: aide.local.v1.RunMiniAssistantRequest
+	(*ChatCommand)(nil),                           // 316: aide.local.v1.ChatCommand
+	(*ListChatCommandsRequest)(nil),               // 317: aide.local.v1.ListChatCommandsRequest
+	(*ListChatCommandsResponse)(nil),              // 318: aide.local.v1.ListChatCommandsResponse
+	(*SaveChatCommandRequest)(nil),                // 319: aide.local.v1.SaveChatCommandRequest
+	(*DeleteChatCommandRequest)(nil),              // 320: aide.local.v1.DeleteChatCommandRequest
+	(*DeleteChatCommandResponse)(nil),             // 321: aide.local.v1.DeleteChatCommandResponse
+	nil,                                           // 322: aide.local.v1.ErrorReason.ArgsEntry
+	(*v1.Session)(nil),                            // 323: aide.session.v1.Session
+	(*v1.SessionCursor)(nil),                      // 324: aide.session.v1.SessionCursor
+	(v1.EventView)(0),                             // 325: aide.session.v1.EventView
+	(*v1.SessionEvent)(nil),                       // 326: aide.session.v1.SessionEvent
+	(*timestamppb.Timestamp)(nil),                 // 327: google.protobuf.Timestamp
+	(v11.TaskVisibility)(0),                       // 328: aide.identity.v1.TaskVisibility
+	(*v12.MachineStatus)(nil),                     // 329: aide.machine.v1.MachineStatus
+	(*v11.AgentDefaults)(nil),                     // 330: aide.identity.v1.AgentDefaults
+	(*v12.Repo)(nil),                              // 331: aide.machine.v1.Repo
+	(*v12.ChangeAgentAccountRequest)(nil),         // 332: aide.machine.v1.ChangeAgentAccountRequest
+	(*v12.CustomAgent)(nil),                       // 333: aide.machine.v1.CustomAgent
+	(v11.Workspace)(0),                            // 334: aide.identity.v1.Workspace
+	(*v11.RootChain)(nil),                         // 335: aide.identity.v1.RootChain
+	(*v11.Signed)(nil),                            // 336: aide.identity.v1.Signed
+	(*v12.ExecRecord)(nil),                        // 337: aide.machine.v1.ExecRecord
+	(v1.SessionView)(0),                           // 338: aide.session.v1.SessionView
+	(*v1.Answer)(nil),                             // 339: aide.session.v1.Answer
+	(*v1.StartSessionRequest)(nil),                // 340: aide.session.v1.StartSessionRequest
+	(*v1.Attachment)(nil),                         // 341: aide.session.v1.Attachment
+	(*v12.DSHSession)(nil),                        // 342: aide.machine.v1.DSHSession
+	(*v12.DSHBridge)(nil),                         // 343: aide.machine.v1.DSHBridge
+	(*v12.ClaudeSession)(nil),                     // 344: aide.machine.v1.ClaudeSession
+	(*v12.AntigravitySession)(nil),                // 345: aide.machine.v1.AntigravitySession
+	(*v12.Automation)(nil),                        // 346: aide.machine.v1.Automation
+	(*v12.DSHModel)(nil),                          // 347: aide.machine.v1.DSHModel
+	(*v11.Persona)(nil),                           // 348: aide.identity.v1.Persona
+	(*v12.HeldMessage)(nil),                       // 349: aide.machine.v1.HeldMessage
+	(*v12.Room)(nil),                              // 350: aide.machine.v1.Room
+	(*v12.CreateRoomMember)(nil),                  // 351: aide.machine.v1.CreateRoomMember
+	(v12.RoomMode)(0),                             // 352: aide.machine.v1.RoomMode
+	(*v12.UpdateRoomRequest)(nil),                 // 353: aide.machine.v1.UpdateRoomRequest
+	(*v12.CreateHookRequest)(nil),                 // 354: aide.machine.v1.CreateHookRequest
+	(*v12.AntigravitySearchHit)(nil),              // 355: aide.machine.v1.AntigravitySearchHit
+	(*v11.BotDirection)(nil),                      // 356: aide.identity.v1.BotDirection
+	(*v12.QuotaRecoveryPolicy)(nil),               // 357: aide.machine.v1.QuotaRecoveryPolicy
+	(*v12.AutomationSchedule)(nil),                // 358: aide.machine.v1.AutomationSchedule
+	(*v1.HandoffSummary)(nil),                     // 359: aide.session.v1.HandoffSummary
+	(*v12.CLISession)(nil),                        // 360: aide.machine.v1.CLISession
+	(*v1.AgentTodo)(nil),                          // 361: aide.session.v1.AgentTodo
+	(*v1.UpsertAgentTodoRequest)(nil),             // 362: aide.session.v1.UpsertAgentTodoRequest
+	(*v1.ReadAttachmentRequest)(nil),              // 363: aide.session.v1.ReadAttachmentRequest
+	(*v1.SetSessionModeRequest)(nil),              // 364: aide.session.v1.SetSessionModeRequest
+	(*v1.SetSessionAutoAllowRequest)(nil),         // 365: aide.session.v1.SetSessionAutoAllowRequest
+	(*v1.WarmSessionCacheRequest)(nil),            // 366: aide.session.v1.WarmSessionCacheRequest
+	(*v1.SetSessionAutoWarmupRequest)(nil),        // 367: aide.session.v1.SetSessionAutoWarmupRequest
+	(*v1.GetSessionStatsRequest)(nil),             // 368: aide.session.v1.GetSessionStatsRequest
+	(*v1.MarkSessionSeenRequest)(nil),             // 369: aide.session.v1.MarkSessionSeenRequest
+	(*v1.GetSessionInsightsRequest)(nil),          // 370: aide.session.v1.GetSessionInsightsRequest
+	(*v1.GetSessionPullRequestRequest)(nil),       // 371: aide.session.v1.GetSessionPullRequestRequest
+	(*v1.ListCheckpointsRequest)(nil),             // 372: aide.session.v1.ListCheckpointsRequest
+	(*v1.ClearCheckpointsRequest)(nil),            // 373: aide.session.v1.ClearCheckpointsRequest
+	(*v12.CheckRoomMembersRequest)(nil),           // 374: aide.machine.v1.CheckRoomMembersRequest
+	(*v12.ListFoldersResponse)(nil),               // 375: aide.machine.v1.ListFoldersResponse
+	(*v12.TestAgentResponse)(nil),                 // 376: aide.machine.v1.TestAgentResponse
+	(*v12.StartAgentLoginResponse)(nil),           // 377: aide.machine.v1.StartAgentLoginResponse
+	(*v12.ChangeAgentAccountResponse)(nil),        // 378: aide.machine.v1.ChangeAgentAccountResponse
+	(*v12.GetProjectIgnoreResponse)(nil),          // 379: aide.machine.v1.GetProjectIgnoreResponse
+	(*v12.SetProjectIgnoreResponse)(nil),          // 380: aide.machine.v1.SetProjectIgnoreResponse
+	(*v1.ToolOutputChunk)(nil),                    // 381: aide.session.v1.ToolOutputChunk
+	(*v1.ReadAttachmentResponse)(nil),             // 382: aide.session.v1.ReadAttachmentResponse
+	(*v1.AntigravitySessionStats)(nil),            // 383: aide.session.v1.AntigravitySessionStats
+	(*v1.GetDiffResponse)(nil),                    // 384: aide.session.v1.GetDiffResponse
+	(*v1.SessionInsights)(nil),                    // 385: aide.session.v1.SessionInsights
+	(*v1.SessionPullRequest)(nil),                 // 386: aide.session.v1.SessionPullRequest
+	(*v1.PushSessionResponse)(nil),                // 387: aide.session.v1.PushSessionResponse
+	(*v1.ListCheckpointsResponse)(nil),            // 388: aide.session.v1.ListCheckpointsResponse
+	(*v1.ClearCheckpointsResponse)(nil),           // 389: aide.session.v1.ClearCheckpointsResponse
+	(*v12.ReadDSHSessionResponse)(nil),            // 390: aide.machine.v1.ReadDSHSessionResponse
+	(*v12.SetDSHTakeoverResponse)(nil),            // 391: aide.machine.v1.SetDSHTakeoverResponse
+	(*v12.SendDSHMessageResponse)(nil),            // 392: aide.machine.v1.SendDSHMessageResponse
+	(*v12.InterruptDSHSessionResponse)(nil),       // 393: aide.machine.v1.InterruptDSHSessionResponse
+	(*v12.PrepareDSHBridgeResponse)(nil),          // 394: aide.machine.v1.PrepareDSHBridgeResponse
+	(*v12.InstallDSHBridgeResponse)(nil),          // 395: aide.machine.v1.InstallDSHBridgeResponse
+	(*v12.ListRoomMessagesResponse)(nil),          // 396: aide.machine.v1.ListRoomMessagesResponse
+	(*v12.RoomMessage)(nil),                       // 397: aide.machine.v1.RoomMessage
+	(*v12.DeleteRoomResponse)(nil),                // 398: aide.machine.v1.DeleteRoomResponse
+	(*v12.DeleteRoomMessageResponse)(nil),         // 399: aide.machine.v1.DeleteRoomMessageResponse
+	(*v12.CheckRoomMembersResponse)(nil),          // 400: aide.machine.v1.CheckRoomMembersResponse
+	(*v12.ListHooksResponse)(nil),                 // 401: aide.machine.v1.ListHooksResponse
+	(*v12.HookSecret)(nil),                        // 402: aide.machine.v1.HookSecret
+	(*v12.DeleteHookResponse)(nil),                // 403: aide.machine.v1.DeleteHookResponse
+	(*v12.TestHookResult)(nil),                    // 404: aide.machine.v1.TestHookResult
+	(*v12.DSHSessionOptionsResponse)(nil),         // 405: aide.machine.v1.DSHSessionOptionsResponse
+	(*v12.ReadClaudeSessionResponse)(nil),         // 406: aide.machine.v1.ReadClaudeSessionResponse
+	(*v12.ContinueClaudeSessionResponse)(nil),     // 407: aide.machine.v1.ContinueClaudeSessionResponse
+	(*v12.ReadAntigravitySessionResponse)(nil),    // 408: aide.machine.v1.ReadAntigravitySessionResponse
+	(*v12.SaveAutomationResponse)(nil),            // 409: aide.machine.v1.SaveAutomationResponse
+	(*v12.DeleteAutomationResponse)(nil),          // 410: aide.machine.v1.DeleteAutomationResponse
+	(*v12.RunAutomationResponse)(nil),             // 411: aide.machine.v1.RunAutomationResponse
+	(*v12.ListAutomationRunsResponse)(nil),        // 412: aide.machine.v1.ListAutomationRunsResponse
+	(*v12.ReleaseHeldMessageResponse)(nil),        // 413: aide.machine.v1.ReleaseHeldMessageResponse
+	(*v12.ListCustomAgentsResponse)(nil),          // 414: aide.machine.v1.ListCustomAgentsResponse
+	(*v12.SaveCustomAgentResponse)(nil),           // 415: aide.machine.v1.SaveCustomAgentResponse
+	(*v12.RemoveCustomAgentResponse)(nil),         // 416: aide.machine.v1.RemoveCustomAgentResponse
+	(*v12.TestCustomAgentResponse)(nil),           // 417: aide.machine.v1.TestCustomAgentResponse
+	(*v12.ListACPRegistryResponse)(nil),           // 418: aide.machine.v1.ListACPRegistryResponse
+	(*v12.InstallACPRegistryAgentResponse)(nil),   // 419: aide.machine.v1.InstallACPRegistryAgentResponse
+	(*v12.UpdateAgentResponse)(nil),               // 420: aide.machine.v1.UpdateAgentResponse
+	(*v12.UpdateMachineResponse)(nil),             // 421: aide.machine.v1.UpdateMachineResponse
+	(*v1.RestartSessionResponse)(nil),             // 422: aide.session.v1.RestartSessionResponse
+	(*v12.GetQuotaRecoveryPolicyResponse)(nil),    // 423: aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	(*v12.SetQuotaRecoveryPolicyResponse)(nil),    // 424: aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	(*v12.ListAccountSwitchLogResponse)(nil),      // 425: aide.machine.v1.ListAccountSwitchLogResponse
+	(*v12.TriggerQuotaRecoveryResponse)(nil),      // 426: aide.machine.v1.TriggerQuotaRecoveryResponse
+	(*v12.ListMachineResourcesResponse)(nil),      // 427: aide.machine.v1.ListMachineResourcesResponse
+	(*v1.UpsertAgentTodoResponse)(nil),            // 428: aide.session.v1.UpsertAgentTodoResponse
+	(*v1.DeleteAgentTodoResponse)(nil),            // 429: aide.session.v1.DeleteAgentTodoResponse
+	(*v12.RunMiniAssistantResponse)(nil),          // 430: aide.machine.v1.RunMiniAssistantResponse
 }
 var file_aide_local_v1_local_proto_depIdxs = []int32{
 	22,  // 0: aide.local.v1.WatchResponse.status:type_name -> aide.local.v1.GetStatusResponse
 	60,  // 1: aide.local.v1.WatchResponse.machines:type_name -> aide.local.v1.Machine
-	117, // 2: aide.local.v1.WatchResponse.clients:type_name -> aide.local.v1.Client
+	119, // 2: aide.local.v1.WatchResponse.clients:type_name -> aide.local.v1.Client
 	42,  // 3: aide.local.v1.WatchResponse.devices:type_name -> aide.local.v1.Device
 	102, // 4: aide.local.v1.WatchResponse.projects:type_name -> aide.local.v1.Project
 	14,  // 5: aide.local.v1.WatchResponse.removed_projects:type_name -> aide.local.v1.ProjectRef
-	321, // 6: aide.local.v1.WatchResponse.sessions:type_name -> aide.session.v1.Session
-	322, // 7: aide.local.v1.WatchResponse.next:type_name -> aide.session.v1.SessionCursor
-	323, // 8: aide.local.v1.ListSessionEventsRequest.view:type_name -> aide.session.v1.EventView
-	324, // 9: aide.local.v1.ListSessionEventsResponse.events:type_name -> aide.session.v1.SessionEvent
-	320, // 10: aide.local.v1.ErrorReason.args:type_name -> aide.local.v1.ErrorReason.ArgsEntry
+	323, // 6: aide.local.v1.WatchResponse.sessions:type_name -> aide.session.v1.Session
+	324, // 7: aide.local.v1.WatchResponse.next:type_name -> aide.session.v1.SessionCursor
+	325, // 8: aide.local.v1.ListSessionEventsRequest.view:type_name -> aide.session.v1.EventView
+	326, // 9: aide.local.v1.ListSessionEventsResponse.events:type_name -> aide.session.v1.SessionEvent
+	322, // 10: aide.local.v1.ErrorReason.args:type_name -> aide.local.v1.ErrorReason.ArgsEntry
 	18,  // 11: aide.local.v1.ListRoomWaitingResponse.rooms:type_name -> aide.local.v1.RoomWaiting
-	325, // 12: aide.local.v1.RoomWaiting.since:type_name -> google.protobuf.Timestamp
+	327, // 12: aide.local.v1.RoomWaiting.since:type_name -> google.protobuf.Timestamp
 	56,  // 13: aide.local.v1.GetStatusResponse.erased:type_name -> aide.local.v1.Erased
 	62,  // 14: aide.local.v1.GetStatusResponse.state_limits:type_name -> aide.local.v1.StateLimits
 	25,  // 15: aide.local.v1.ListProfilesResponse.profiles:type_name -> aide.local.v1.Profile
 	42,  // 16: aide.local.v1.ListDevicesResponse.devices:type_name -> aide.local.v1.Device
 	53,  // 17: aide.local.v1.EraseStatusResponse.items:type_name -> aide.local.v1.EraseItem
-	325, // 18: aide.local.v1.Erased.at:type_name -> google.protobuf.Timestamp
-	326, // 19: aide.local.v1.GrantSpec.task_visibility:type_name -> aide.identity.v1.TaskVisibility
-	325, // 20: aide.local.v1.Machine.last_seen:type_name -> google.protobuf.Timestamp
-	327, // 21: aide.local.v1.Machine.status:type_name -> aide.machine.v1.MachineStatus
-	325, // 22: aide.local.v1.Machine.heard_at:type_name -> google.protobuf.Timestamp
-	325, // 23: aide.local.v1.Machine.unreachable_since:type_name -> google.protobuf.Timestamp
+	327, // 18: aide.local.v1.Erased.at:type_name -> google.protobuf.Timestamp
+	328, // 19: aide.local.v1.GrantSpec.task_visibility:type_name -> aide.identity.v1.TaskVisibility
+	327, // 20: aide.local.v1.Machine.last_seen:type_name -> google.protobuf.Timestamp
+	329, // 21: aide.local.v1.Machine.status:type_name -> aide.machine.v1.MachineStatus
+	327, // 22: aide.local.v1.Machine.heard_at:type_name -> google.protobuf.Timestamp
+	327, // 23: aide.local.v1.Machine.unreachable_since:type_name -> google.protobuf.Timestamp
 	61,  // 24: aide.local.v1.Machine.lost_spans:type_name -> aide.local.v1.LostSpan
-	325, // 25: aide.local.v1.LostSpan.from:type_name -> google.protobuf.Timestamp
-	325, // 26: aide.local.v1.LostSpan.to:type_name -> google.protobuf.Timestamp
+	327, // 25: aide.local.v1.LostSpan.from:type_name -> google.protobuf.Timestamp
+	327, // 26: aide.local.v1.LostSpan.to:type_name -> google.protobuf.Timestamp
 	60,  // 27: aide.local.v1.ListMachinesResponse.machines:type_name -> aide.local.v1.Machine
-	328, // 28: aide.local.v1.SetAgentDefaultsRequest.defaults:type_name -> aide.identity.v1.AgentDefaults
-	325, // 29: aide.local.v1.SetAgentPausedRequest.resume_at:type_name -> google.protobuf.Timestamp
-	329, // 30: aide.local.v1.ListMachineReposResponse.repos:type_name -> aide.machine.v1.Repo
-	330, // 31: aide.local.v1.ChangeMachineAgentAccountRequest.change:type_name -> aide.machine.v1.ChangeAgentAccountRequest
-	331, // 32: aide.local.v1.SaveMachineCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
-	331, // 33: aide.local.v1.TestMachineCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
-	332, // 34: aide.local.v1.Project.workspace:type_name -> aide.identity.v1.Workspace
+	330, // 28: aide.local.v1.SetAgentDefaultsRequest.defaults:type_name -> aide.identity.v1.AgentDefaults
+	327, // 29: aide.local.v1.SetAgentPausedRequest.resume_at:type_name -> google.protobuf.Timestamp
+	331, // 30: aide.local.v1.ListMachineReposResponse.repos:type_name -> aide.machine.v1.Repo
+	332, // 31: aide.local.v1.ChangeMachineAgentAccountRequest.change:type_name -> aide.machine.v1.ChangeAgentAccountRequest
+	333, // 32: aide.local.v1.SaveMachineCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
+	333, // 33: aide.local.v1.TestMachineCustomAgentRequest.agent:type_name -> aide.machine.v1.CustomAgent
+	334, // 34: aide.local.v1.Project.workspace:type_name -> aide.identity.v1.Workspace
 	102, // 35: aide.local.v1.ListProjectsResponse.projects:type_name -> aide.local.v1.Project
-	155, // 36: aide.local.v1.ListProjectsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	332, // 37: aide.local.v1.AddProjectRequest.workspace:type_name -> aide.identity.v1.Workspace
+	157, // 36: aide.local.v1.ListProjectsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	334, // 37: aide.local.v1.AddProjectRequest.workspace:type_name -> aide.identity.v1.Workspace
 	59,  // 38: aide.local.v1.Client.spec:type_name -> aide.local.v1.GrantSpec
-	325, // 39: aide.local.v1.Client.expires_at:type_name -> google.protobuf.Timestamp
-	325, // 40: aide.local.v1.Client.last_seen:type_name -> google.protobuf.Timestamp
-	117, // 41: aide.local.v1.ListClientsResponse.clients:type_name -> aide.local.v1.Client
+	327, // 39: aide.local.v1.Client.expires_at:type_name -> google.protobuf.Timestamp
+	327, // 40: aide.local.v1.Client.last_seen:type_name -> google.protobuf.Timestamp
+	119, // 41: aide.local.v1.ListClientsResponse.clients:type_name -> aide.local.v1.Client
 	59,  // 42: aide.local.v1.UpdateClientRequest.spec:type_name -> aide.local.v1.GrantSpec
-	151, // 43: aide.local.v1.UpdateClientResponse.acks:type_name -> aide.local.v1.MachineAck
-	333, // 44: aide.local.v1.IssueLocalClientGrantResponse.root_chain:type_name -> aide.identity.v1.RootChain
-	334, // 45: aide.local.v1.IssueLocalClientGrantResponse.grant:type_name -> aide.identity.v1.Signed
-	151, // 46: aide.local.v1.RevokeClientResponse.acks:type_name -> aide.local.v1.MachineAck
-	325, // 47: aide.local.v1.Wake.last_ring_at:type_name -> google.protobuf.Timestamp
-	135, // 48: aide.local.v1.Wake.recent:type_name -> aide.local.v1.WakeRing
-	325, // 49: aide.local.v1.WakeRing.at:type_name -> google.protobuf.Timestamp
-	137, // 50: aide.local.v1.WakeRequest.problems:type_name -> aide.local.v1.WakeProblem
-	325, // 51: aide.local.v1.WakeRequest.requested_at:type_name -> google.protobuf.Timestamp
-	325, // 52: aide.local.v1.WakeRequest.expires_at:type_name -> google.protobuf.Timestamp
-	138, // 53: aide.local.v1.ListWakeRequestsResponse.requests:type_name -> aide.local.v1.WakeRequest
-	134, // 54: aide.local.v1.ListWakesResponse.wakes:type_name -> aide.local.v1.Wake
-	134, // 55: aide.local.v1.SetWakeResponse.wake:type_name -> aide.local.v1.Wake
-	136, // 56: aide.local.v1.SetWakeResponse.check:type_name -> aide.local.v1.WakeCheck
-	134, // 57: aide.local.v1.CheckWakeResponse.wake:type_name -> aide.local.v1.Wake
-	136, // 58: aide.local.v1.CheckWakeResponse.check:type_name -> aide.local.v1.WakeCheck
-	325, // 59: aide.local.v1.OpenWakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	137, // 60: aide.local.v1.OpenWakeLinkResponse.problems:type_name -> aide.local.v1.WakeProblem
-	335, // 61: aide.local.v1.ExecLogEntry.record:type_name -> aide.machine.v1.ExecRecord
-	153, // 62: aide.local.v1.ListExecLogResponse.entries:type_name -> aide.local.v1.ExecLogEntry
-	155, // 63: aide.local.v1.ListExecLogResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	322, // 64: aide.local.v1.ListSessionsRequest.before:type_name -> aide.session.v1.SessionCursor
-	336, // 65: aide.local.v1.ListSessionsRequest.view:type_name -> aide.session.v1.SessionView
-	321, // 66: aide.local.v1.ListSessionsResponse.sessions:type_name -> aide.session.v1.Session
-	155, // 67: aide.local.v1.ListSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	322, // 68: aide.local.v1.ListSessionsResponse.next:type_name -> aide.session.v1.SessionCursor
-	321, // 69: aide.local.v1.WatchSessionsResponse.sessions:type_name -> aide.session.v1.Session
-	155, // 70: aide.local.v1.WatchSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	323, // 71: aide.local.v1.StreamSessionEventsRequest.view:type_name -> aide.session.v1.EventView
-	337, // 72: aide.local.v1.AnswerQuestionRequest.answers:type_name -> aide.session.v1.Answer
-	321, // 73: aide.local.v1.AnswerQuestionResponse.session:type_name -> aide.session.v1.Session
-	338, // 74: aide.local.v1.StartSessionRequest.session:type_name -> aide.session.v1.StartSessionRequest
-	339, // 75: aide.local.v1.SendMessageRequest.attachments:type_name -> aide.session.v1.Attachment
-	321, // 76: aide.local.v1.SessionResponse.session:type_name -> aide.session.v1.Session
+	153, // 43: aide.local.v1.UpdateClientResponse.acks:type_name -> aide.local.v1.MachineAck
+	335, // 44: aide.local.v1.IssueLocalClientGrantResponse.root_chain:type_name -> aide.identity.v1.RootChain
+	336, // 45: aide.local.v1.IssueLocalClientGrantResponse.grant:type_name -> aide.identity.v1.Signed
+	153, // 46: aide.local.v1.RevokeClientResponse.acks:type_name -> aide.local.v1.MachineAck
+	327, // 47: aide.local.v1.Wake.last_ring_at:type_name -> google.protobuf.Timestamp
+	137, // 48: aide.local.v1.Wake.recent:type_name -> aide.local.v1.WakeRing
+	327, // 49: aide.local.v1.WakeRing.at:type_name -> google.protobuf.Timestamp
+	139, // 50: aide.local.v1.WakeRequest.problems:type_name -> aide.local.v1.WakeProblem
+	327, // 51: aide.local.v1.WakeRequest.requested_at:type_name -> google.protobuf.Timestamp
+	327, // 52: aide.local.v1.WakeRequest.expires_at:type_name -> google.protobuf.Timestamp
+	140, // 53: aide.local.v1.ListWakeRequestsResponse.requests:type_name -> aide.local.v1.WakeRequest
+	136, // 54: aide.local.v1.ListWakesResponse.wakes:type_name -> aide.local.v1.Wake
+	136, // 55: aide.local.v1.SetWakeResponse.wake:type_name -> aide.local.v1.Wake
+	138, // 56: aide.local.v1.SetWakeResponse.check:type_name -> aide.local.v1.WakeCheck
+	136, // 57: aide.local.v1.CheckWakeResponse.wake:type_name -> aide.local.v1.Wake
+	138, // 58: aide.local.v1.CheckWakeResponse.check:type_name -> aide.local.v1.WakeCheck
+	327, // 59: aide.local.v1.OpenWakeLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	139, // 60: aide.local.v1.OpenWakeLinkResponse.problems:type_name -> aide.local.v1.WakeProblem
+	337, // 61: aide.local.v1.ExecLogEntry.record:type_name -> aide.machine.v1.ExecRecord
+	155, // 62: aide.local.v1.ListExecLogResponse.entries:type_name -> aide.local.v1.ExecLogEntry
+	157, // 63: aide.local.v1.ListExecLogResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	324, // 64: aide.local.v1.ListSessionsRequest.before:type_name -> aide.session.v1.SessionCursor
+	338, // 65: aide.local.v1.ListSessionsRequest.view:type_name -> aide.session.v1.SessionView
+	323, // 66: aide.local.v1.ListSessionsResponse.sessions:type_name -> aide.session.v1.Session
+	157, // 67: aide.local.v1.ListSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	324, // 68: aide.local.v1.ListSessionsResponse.next:type_name -> aide.session.v1.SessionCursor
+	323, // 69: aide.local.v1.WatchSessionsResponse.sessions:type_name -> aide.session.v1.Session
+	157, // 70: aide.local.v1.WatchSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	325, // 71: aide.local.v1.StreamSessionEventsRequest.view:type_name -> aide.session.v1.EventView
+	339, // 72: aide.local.v1.AnswerQuestionRequest.answers:type_name -> aide.session.v1.Answer
+	323, // 73: aide.local.v1.AnswerQuestionResponse.session:type_name -> aide.session.v1.Session
+	340, // 74: aide.local.v1.StartSessionRequest.session:type_name -> aide.session.v1.StartSessionRequest
+	341, // 75: aide.local.v1.SendMessageRequest.attachments:type_name -> aide.session.v1.Attachment
+	323, // 76: aide.local.v1.SessionResponse.session:type_name -> aide.session.v1.Session
 	0,   // 77: aide.local.v1.QueryWorkRequest.bucket:type_name -> aide.local.v1.WorkBucket
 	1,   // 78: aide.local.v1.QueryWorkRequest.group_by:type_name -> aide.local.v1.WorkDimension
-	173, // 79: aide.local.v1.SessionCount.group:type_name -> aide.local.v1.WorkGroup
-	173, // 80: aide.local.v1.TurnCount.group:type_name -> aide.local.v1.WorkGroup
-	325, // 81: aide.local.v1.WorkSource.synced_at:type_name -> google.protobuf.Timestamp
-	174, // 82: aide.local.v1.QueryWorkResponse.sessions:type_name -> aide.local.v1.SessionCount
-	174, // 83: aide.local.v1.QueryWorkResponse.range_sessions:type_name -> aide.local.v1.SessionCount
-	175, // 84: aide.local.v1.QueryWorkResponse.turns:type_name -> aide.local.v1.TurnCount
-	175, // 85: aide.local.v1.QueryWorkResponse.range_turns:type_name -> aide.local.v1.TurnCount
-	176, // 86: aide.local.v1.QueryWorkResponse.sources:type_name -> aide.local.v1.WorkSource
-	187, // 87: aide.local.v1.ListDSHSessionsResponse.sessions:type_name -> aide.local.v1.DSHSessionEntry
-	155, // 88: aide.local.v1.ListDSHSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	188, // 89: aide.local.v1.ListDSHSessionsResponse.bridges:type_name -> aide.local.v1.DSHBridgeEntry
-	340, // 90: aide.local.v1.DSHSessionEntry.session:type_name -> aide.machine.v1.DSHSession
-	325, // 91: aide.local.v1.DSHSessionEntry.read_at:type_name -> google.protobuf.Timestamp
-	341, // 92: aide.local.v1.DSHBridgeEntry.bridge:type_name -> aide.machine.v1.DSHBridge
-	191, // 93: aide.local.v1.ListClaudeSessionsResponse.sessions:type_name -> aide.local.v1.ClaudeSessionEntry
-	155, // 94: aide.local.v1.ListClaudeSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	192, // 95: aide.local.v1.ListClaudeSessionsResponse.indexes:type_name -> aide.local.v1.ClaudeIndexEntry
-	342, // 96: aide.local.v1.ClaudeSessionEntry.session:type_name -> aide.machine.v1.ClaudeSession
-	325, // 97: aide.local.v1.ClaudeSessionEntry.read_at:type_name -> google.protobuf.Timestamp
-	323, // 98: aide.local.v1.ReadClaudeSessionRequest.view:type_name -> aide.session.v1.EventView
-	197, // 99: aide.local.v1.ListAntigravitySessionsResponse.sessions:type_name -> aide.local.v1.AntigravitySessionEntry
-	155, // 100: aide.local.v1.ListAntigravitySessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	198, // 101: aide.local.v1.ListAntigravitySessionsResponse.folders:type_name -> aide.local.v1.AntigravityFolderEntry
-	343, // 102: aide.local.v1.AntigravitySessionEntry.session:type_name -> aide.machine.v1.AntigravitySession
-	323, // 103: aide.local.v1.ReadAntigravitySessionRequest.view:type_name -> aide.session.v1.EventView
-	202, // 104: aide.local.v1.ListAutomationsResponse.automations:type_name -> aide.local.v1.AutomationEntry
-	155, // 105: aide.local.v1.ListAutomationsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	203, // 106: aide.local.v1.ListAutomationsResponse.zones:type_name -> aide.local.v1.AutomationZone
-	344, // 107: aide.local.v1.AutomationEntry.automation:type_name -> aide.machine.v1.Automation
-	344, // 108: aide.local.v1.SaveAutomationRequest.automation:type_name -> aide.machine.v1.Automation
-	345, // 109: aide.local.v1.SendDSHMessageRequest.model:type_name -> aide.machine.v1.DSHModel
-	323, // 110: aide.local.v1.ReadDSHSessionRequest.view:type_name -> aide.session.v1.EventView
-	346, // 111: aide.local.v1.ListPersonasResponse.personas:type_name -> aide.identity.v1.Persona
-	346, // 112: aide.local.v1.SavePersonaRequest.persona:type_name -> aide.identity.v1.Persona
-	346, // 113: aide.local.v1.SavePersonaResponse.persona:type_name -> aide.identity.v1.Persona
-	339, // 114: aide.local.v1.TalkToPersonaRequest.attachments:type_name -> aide.session.v1.Attachment
-	321, // 115: aide.local.v1.TalkToPersonaResponse.session:type_name -> aide.session.v1.Session
-	346, // 116: aide.local.v1.TalkToPersonaResponse.persona:type_name -> aide.identity.v1.Persona
-	225, // 117: aide.local.v1.ListHeldMessagesResponse.messages:type_name -> aide.local.v1.HeldMessageEntry
-	155, // 118: aide.local.v1.ListHeldMessagesResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	347, // 119: aide.local.v1.HeldMessageEntry.message:type_name -> aide.machine.v1.HeldMessage
-	348, // 120: aide.local.v1.OpenDirectRoomResponse.room:type_name -> aide.machine.v1.Room
-	348, // 121: aide.local.v1.ListRoomsResponse.rooms:type_name -> aide.machine.v1.Room
-	349, // 122: aide.local.v1.CreateRoomRequest.members:type_name -> aide.machine.v1.CreateRoomMember
-	350, // 123: aide.local.v1.CreateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
-	351, // 124: aide.local.v1.UpdateRoomRequest.room:type_name -> aide.machine.v1.UpdateRoomRequest
-	352, // 125: aide.local.v1.CreateHookRequest.hook:type_name -> aide.machine.v1.CreateHookRequest
-	353, // 126: aide.local.v1.AntigravitySearchHitEntry.hit:type_name -> aide.machine.v1.AntigravitySearchHit
-	241, // 127: aide.local.v1.SearchAntigravitySessionsResponse.hits:type_name -> aide.local.v1.AntigravitySearchHitEntry
-	155, // 128: aide.local.v1.SearchAntigravitySessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	246, // 129: aide.local.v1.ListContinueTargetsResponse.targets:type_name -> aide.local.v1.ContinueTarget
-	321, // 130: aide.local.v1.ContinueSessionOnProgress.session:type_name -> aide.session.v1.Session
-	325, // 131: aide.local.v1.BotCommEntry.at:type_name -> google.protobuf.Timestamp
-	250, // 132: aide.local.v1.ListBotCommsResponse.entries:type_name -> aide.local.v1.BotCommEntry
-	354, // 133: aide.local.v1.GetBotDirectionsResponse.disabled:type_name -> aide.identity.v1.BotDirection
-	325, // 134: aide.local.v1.GetBotDirectionsResponse.updated_at:type_name -> google.protobuf.Timestamp
-	354, // 135: aide.local.v1.SetBotDirectionsRequest.enable:type_name -> aide.identity.v1.BotDirection
-	354, // 136: aide.local.v1.SetBotDirectionsRequest.disable:type_name -> aide.identity.v1.BotDirection
-	354, // 137: aide.local.v1.SetBotDirectionsRequest.replace_disabled:type_name -> aide.identity.v1.BotDirection
-	354, // 138: aide.local.v1.SetBotDirectionsResponse.disabled:type_name -> aide.identity.v1.BotDirection
-	325, // 139: aide.local.v1.SetBotDirectionsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	175, // 79: aide.local.v1.SessionCount.group:type_name -> aide.local.v1.WorkGroup
+	175, // 80: aide.local.v1.TurnCount.group:type_name -> aide.local.v1.WorkGroup
+	327, // 81: aide.local.v1.WorkSource.synced_at:type_name -> google.protobuf.Timestamp
+	176, // 82: aide.local.v1.QueryWorkResponse.sessions:type_name -> aide.local.v1.SessionCount
+	176, // 83: aide.local.v1.QueryWorkResponse.range_sessions:type_name -> aide.local.v1.SessionCount
+	177, // 84: aide.local.v1.QueryWorkResponse.turns:type_name -> aide.local.v1.TurnCount
+	177, // 85: aide.local.v1.QueryWorkResponse.range_turns:type_name -> aide.local.v1.TurnCount
+	178, // 86: aide.local.v1.QueryWorkResponse.sources:type_name -> aide.local.v1.WorkSource
+	189, // 87: aide.local.v1.ListDSHSessionsResponse.sessions:type_name -> aide.local.v1.DSHSessionEntry
+	157, // 88: aide.local.v1.ListDSHSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	190, // 89: aide.local.v1.ListDSHSessionsResponse.bridges:type_name -> aide.local.v1.DSHBridgeEntry
+	342, // 90: aide.local.v1.DSHSessionEntry.session:type_name -> aide.machine.v1.DSHSession
+	327, // 91: aide.local.v1.DSHSessionEntry.read_at:type_name -> google.protobuf.Timestamp
+	343, // 92: aide.local.v1.DSHBridgeEntry.bridge:type_name -> aide.machine.v1.DSHBridge
+	193, // 93: aide.local.v1.ListClaudeSessionsResponse.sessions:type_name -> aide.local.v1.ClaudeSessionEntry
+	157, // 94: aide.local.v1.ListClaudeSessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	194, // 95: aide.local.v1.ListClaudeSessionsResponse.indexes:type_name -> aide.local.v1.ClaudeIndexEntry
+	344, // 96: aide.local.v1.ClaudeSessionEntry.session:type_name -> aide.machine.v1.ClaudeSession
+	327, // 97: aide.local.v1.ClaudeSessionEntry.read_at:type_name -> google.protobuf.Timestamp
+	325, // 98: aide.local.v1.ReadClaudeSessionRequest.view:type_name -> aide.session.v1.EventView
+	199, // 99: aide.local.v1.ListAntigravitySessionsResponse.sessions:type_name -> aide.local.v1.AntigravitySessionEntry
+	157, // 100: aide.local.v1.ListAntigravitySessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	200, // 101: aide.local.v1.ListAntigravitySessionsResponse.folders:type_name -> aide.local.v1.AntigravityFolderEntry
+	345, // 102: aide.local.v1.AntigravitySessionEntry.session:type_name -> aide.machine.v1.AntigravitySession
+	325, // 103: aide.local.v1.ReadAntigravitySessionRequest.view:type_name -> aide.session.v1.EventView
+	204, // 104: aide.local.v1.ListAutomationsResponse.automations:type_name -> aide.local.v1.AutomationEntry
+	157, // 105: aide.local.v1.ListAutomationsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	205, // 106: aide.local.v1.ListAutomationsResponse.zones:type_name -> aide.local.v1.AutomationZone
+	346, // 107: aide.local.v1.AutomationEntry.automation:type_name -> aide.machine.v1.Automation
+	346, // 108: aide.local.v1.SaveAutomationRequest.automation:type_name -> aide.machine.v1.Automation
+	347, // 109: aide.local.v1.SendDSHMessageRequest.model:type_name -> aide.machine.v1.DSHModel
+	325, // 110: aide.local.v1.ReadDSHSessionRequest.view:type_name -> aide.session.v1.EventView
+	348, // 111: aide.local.v1.ListPersonasResponse.personas:type_name -> aide.identity.v1.Persona
+	348, // 112: aide.local.v1.SavePersonaRequest.persona:type_name -> aide.identity.v1.Persona
+	348, // 113: aide.local.v1.SavePersonaResponse.persona:type_name -> aide.identity.v1.Persona
+	341, // 114: aide.local.v1.TalkToPersonaRequest.attachments:type_name -> aide.session.v1.Attachment
+	323, // 115: aide.local.v1.TalkToPersonaResponse.session:type_name -> aide.session.v1.Session
+	348, // 116: aide.local.v1.TalkToPersonaResponse.persona:type_name -> aide.identity.v1.Persona
+	227, // 117: aide.local.v1.ListHeldMessagesResponse.messages:type_name -> aide.local.v1.HeldMessageEntry
+	157, // 118: aide.local.v1.ListHeldMessagesResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	349, // 119: aide.local.v1.HeldMessageEntry.message:type_name -> aide.machine.v1.HeldMessage
+	350, // 120: aide.local.v1.OpenDirectRoomResponse.room:type_name -> aide.machine.v1.Room
+	350, // 121: aide.local.v1.ListRoomsResponse.rooms:type_name -> aide.machine.v1.Room
+	351, // 122: aide.local.v1.CreateRoomRequest.members:type_name -> aide.machine.v1.CreateRoomMember
+	352, // 123: aide.local.v1.CreateRoomRequest.mode:type_name -> aide.machine.v1.RoomMode
+	353, // 124: aide.local.v1.UpdateRoomRequest.room:type_name -> aide.machine.v1.UpdateRoomRequest
+	354, // 125: aide.local.v1.CreateHookRequest.hook:type_name -> aide.machine.v1.CreateHookRequest
+	355, // 126: aide.local.v1.AntigravitySearchHitEntry.hit:type_name -> aide.machine.v1.AntigravitySearchHit
+	243, // 127: aide.local.v1.SearchAntigravitySessionsResponse.hits:type_name -> aide.local.v1.AntigravitySearchHitEntry
+	157, // 128: aide.local.v1.SearchAntigravitySessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	248, // 129: aide.local.v1.ListContinueTargetsResponse.targets:type_name -> aide.local.v1.ContinueTarget
+	323, // 130: aide.local.v1.ContinueSessionOnProgress.session:type_name -> aide.session.v1.Session
+	327, // 131: aide.local.v1.BotCommEntry.at:type_name -> google.protobuf.Timestamp
+	252, // 132: aide.local.v1.ListBotCommsResponse.entries:type_name -> aide.local.v1.BotCommEntry
+	356, // 133: aide.local.v1.GetBotDirectionsResponse.disabled:type_name -> aide.identity.v1.BotDirection
+	327, // 134: aide.local.v1.GetBotDirectionsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	356, // 135: aide.local.v1.SetBotDirectionsRequest.enable:type_name -> aide.identity.v1.BotDirection
+	356, // 136: aide.local.v1.SetBotDirectionsRequest.disable:type_name -> aide.identity.v1.BotDirection
+	356, // 137: aide.local.v1.SetBotDirectionsRequest.replace_disabled:type_name -> aide.identity.v1.BotDirection
+	356, // 138: aide.local.v1.SetBotDirectionsResponse.disabled:type_name -> aide.identity.v1.BotDirection
+	327, // 139: aide.local.v1.SetBotDirectionsResponse.updated_at:type_name -> google.protobuf.Timestamp
 	2,   // 140: aide.local.v1.WorkflowEdge.kind:type_name -> aide.local.v1.WorkflowEdgeKind
 	3,   // 141: aide.local.v1.WorkflowEdge.merge_policy:type_name -> aide.local.v1.WorkflowMergePolicy
 	4,   // 142: aide.local.v1.WorkflowEdge.trigger_mode:type_name -> aide.local.v1.WorkflowTriggerMode
-	257, // 143: aide.local.v1.Workflow.nodes:type_name -> aide.local.v1.WorkflowNode
-	258, // 144: aide.local.v1.Workflow.edges:type_name -> aide.local.v1.WorkflowEdge
-	325, // 145: aide.local.v1.Workflow.created_at:type_name -> google.protobuf.Timestamp
-	325, // 146: aide.local.v1.Workflow.updated_at:type_name -> google.protobuf.Timestamp
+	259, // 143: aide.local.v1.Workflow.nodes:type_name -> aide.local.v1.WorkflowNode
+	260, // 144: aide.local.v1.Workflow.edges:type_name -> aide.local.v1.WorkflowEdge
+	327, // 145: aide.local.v1.Workflow.created_at:type_name -> google.protobuf.Timestamp
+	327, // 146: aide.local.v1.Workflow.updated_at:type_name -> google.protobuf.Timestamp
 	6,   // 147: aide.local.v1.WorkflowNodeRun.state:type_name -> aide.local.v1.WorkflowNodeState
-	325, // 148: aide.local.v1.WorkflowNodeRun.started_at:type_name -> google.protobuf.Timestamp
-	325, // 149: aide.local.v1.WorkflowNodeRun.ended_at:type_name -> google.protobuf.Timestamp
-	325, // 150: aide.local.v1.WorkflowEdgeRun.last_triggered_at:type_name -> google.protobuf.Timestamp
+	327, // 148: aide.local.v1.WorkflowNodeRun.started_at:type_name -> google.protobuf.Timestamp
+	327, // 149: aide.local.v1.WorkflowNodeRun.ended_at:type_name -> google.protobuf.Timestamp
+	327, // 150: aide.local.v1.WorkflowEdgeRun.last_triggered_at:type_name -> google.protobuf.Timestamp
 	5,   // 151: aide.local.v1.WorkflowRun.state:type_name -> aide.local.v1.WorkflowRunState
-	260, // 152: aide.local.v1.WorkflowRun.nodes:type_name -> aide.local.v1.WorkflowNodeRun
-	261, // 153: aide.local.v1.WorkflowRun.edges:type_name -> aide.local.v1.WorkflowEdgeRun
-	325, // 154: aide.local.v1.WorkflowRun.started_at:type_name -> google.protobuf.Timestamp
-	325, // 155: aide.local.v1.WorkflowRun.ended_at:type_name -> google.protobuf.Timestamp
-	259, // 156: aide.local.v1.ListWorkflowsResponse.workflows:type_name -> aide.local.v1.Workflow
-	259, // 157: aide.local.v1.SaveWorkflowRequest.workflow:type_name -> aide.local.v1.Workflow
-	262, // 158: aide.local.v1.ListWorkflowRunsResponse.runs:type_name -> aide.local.v1.WorkflowRun
-	259, // 159: aide.local.v1.CheckWorkflowPermissionsRequest.workflow:type_name -> aide.local.v1.Workflow
-	274, // 160: aide.local.v1.CheckWorkflowPermissionsResponse.missing:type_name -> aide.local.v1.WorkflowPermissionIssue
-	259, // 161: aide.local.v1.AssistWorkflowEditRequest.current:type_name -> aide.local.v1.Workflow
-	259, // 162: aide.local.v1.AssistWorkflowEditResponse.proposed:type_name -> aide.local.v1.Workflow
+	262, // 152: aide.local.v1.WorkflowRun.nodes:type_name -> aide.local.v1.WorkflowNodeRun
+	263, // 153: aide.local.v1.WorkflowRun.edges:type_name -> aide.local.v1.WorkflowEdgeRun
+	327, // 154: aide.local.v1.WorkflowRun.started_at:type_name -> google.protobuf.Timestamp
+	327, // 155: aide.local.v1.WorkflowRun.ended_at:type_name -> google.protobuf.Timestamp
+	261, // 156: aide.local.v1.ListWorkflowsResponse.workflows:type_name -> aide.local.v1.Workflow
+	261, // 157: aide.local.v1.SaveWorkflowRequest.workflow:type_name -> aide.local.v1.Workflow
+	264, // 158: aide.local.v1.ListWorkflowRunsResponse.runs:type_name -> aide.local.v1.WorkflowRun
+	261, // 159: aide.local.v1.CheckWorkflowPermissionsRequest.workflow:type_name -> aide.local.v1.Workflow
+	276, // 160: aide.local.v1.CheckWorkflowPermissionsResponse.missing:type_name -> aide.local.v1.WorkflowPermissionIssue
+	261, // 161: aide.local.v1.AssistWorkflowEditRequest.current:type_name -> aide.local.v1.Workflow
+	261, // 162: aide.local.v1.AssistWorkflowEditResponse.proposed:type_name -> aide.local.v1.Workflow
 	7,   // 163: aide.local.v1.ChancellorConfig.mode:type_name -> aide.local.v1.ChancellorMode
-	279, // 164: aide.local.v1.ChancellorConfig.role_templates:type_name -> aide.local.v1.RoleTemplate
-	325, // 165: aide.local.v1.ChancellorGoal.created_at:type_name -> google.protobuf.Timestamp
-	325, // 166: aide.local.v1.ChancellorGoal.updated_at:type_name -> google.protobuf.Timestamp
+	281, // 164: aide.local.v1.ChancellorConfig.role_templates:type_name -> aide.local.v1.RoleTemplate
+	327, // 165: aide.local.v1.ChancellorGoal.created_at:type_name -> google.protobuf.Timestamp
+	327, // 166: aide.local.v1.ChancellorGoal.updated_at:type_name -> google.protobuf.Timestamp
 	8,   // 167: aide.local.v1.ChancellorTicket.state:type_name -> aide.local.v1.TicketState
-	325, // 168: aide.local.v1.ChancellorTicket.created_at:type_name -> google.protobuf.Timestamp
-	325, // 169: aide.local.v1.ChancellorTicket.updated_at:type_name -> google.protobuf.Timestamp
-	280, // 170: aide.local.v1.GetChancellorResponse.config:type_name -> aide.local.v1.ChancellorConfig
-	281, // 171: aide.local.v1.GetChancellorResponse.goals:type_name -> aide.local.v1.ChancellorGoal
-	282, // 172: aide.local.v1.GetChancellorResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
-	280, // 173: aide.local.v1.SaveChancellorConfigRequest.config:type_name -> aide.local.v1.ChancellorConfig
-	290, // 174: aide.local.v1.StartChancellorGoalRequest.initial_tickets:type_name -> aide.local.v1.CreateChancellorTicketRequest
-	281, // 175: aide.local.v1.StartChancellorGoalResponse.goal:type_name -> aide.local.v1.ChancellorGoal
-	282, // 176: aide.local.v1.StartChancellorGoalResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
-	282, // 177: aide.local.v1.ListChancellorTicketsResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
-	321, // 178: aide.local.v1.ForwardSessionMessageResponse.target_session:type_name -> aide.session.v1.Session
-	355, // 179: aide.local.v1.SetQuotaRecoveryPolicyRequest.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
-	356, // 180: aide.local.v1.ScheduleSessionMessageRequest.schedule:type_name -> aide.machine.v1.AutomationSchedule
-	357, // 181: aide.local.v1.HandoffSessionRequest.summary:type_name -> aide.session.v1.HandoffSummary
-	321, // 182: aide.local.v1.HandoffSessionResponse.source_session:type_name -> aide.session.v1.Session
-	321, // 183: aide.local.v1.HandoffSessionResponse.target_session:type_name -> aide.session.v1.Session
-	357, // 184: aide.local.v1.HandoffSessionResponse.summary:type_name -> aide.session.v1.HandoffSummary
-	358, // 185: aide.local.v1.CLISessionEntry.session:type_name -> aide.machine.v1.CLISession
-	304, // 186: aide.local.v1.ListCLISessionsResponse.sessions:type_name -> aide.local.v1.CLISessionEntry
-	155, // 187: aide.local.v1.ListCLISessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	321, // 188: aide.local.v1.ImportCLISessionResponse.session:type_name -> aide.session.v1.Session
-	359, // 189: aide.local.v1.ListAgentTodosResponse.todos:type_name -> aide.session.v1.AgentTodo
-	155, // 190: aide.local.v1.ListAgentTodosResponse.unreachable:type_name -> aide.local.v1.Unreachable
-	360, // 191: aide.local.v1.UpsertAgentTodoRequest.todo:type_name -> aide.session.v1.UpsertAgentTodoRequest
-	325, // 192: aide.local.v1.ChatCommand.updated_at:type_name -> google.protobuf.Timestamp
-	314, // 193: aide.local.v1.ListChatCommandsResponse.commands:type_name -> aide.local.v1.ChatCommand
-	314, // 194: aide.local.v1.SaveChatCommandRequest.command:type_name -> aide.local.v1.ChatCommand
+	327, // 168: aide.local.v1.ChancellorTicket.created_at:type_name -> google.protobuf.Timestamp
+	327, // 169: aide.local.v1.ChancellorTicket.updated_at:type_name -> google.protobuf.Timestamp
+	282, // 170: aide.local.v1.GetChancellorResponse.config:type_name -> aide.local.v1.ChancellorConfig
+	283, // 171: aide.local.v1.GetChancellorResponse.goals:type_name -> aide.local.v1.ChancellorGoal
+	284, // 172: aide.local.v1.GetChancellorResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
+	282, // 173: aide.local.v1.SaveChancellorConfigRequest.config:type_name -> aide.local.v1.ChancellorConfig
+	292, // 174: aide.local.v1.StartChancellorGoalRequest.initial_tickets:type_name -> aide.local.v1.CreateChancellorTicketRequest
+	283, // 175: aide.local.v1.StartChancellorGoalResponse.goal:type_name -> aide.local.v1.ChancellorGoal
+	284, // 176: aide.local.v1.StartChancellorGoalResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
+	284, // 177: aide.local.v1.ListChancellorTicketsResponse.tickets:type_name -> aide.local.v1.ChancellorTicket
+	323, // 178: aide.local.v1.ForwardSessionMessageResponse.target_session:type_name -> aide.session.v1.Session
+	357, // 179: aide.local.v1.SetQuotaRecoveryPolicyRequest.policy:type_name -> aide.machine.v1.QuotaRecoveryPolicy
+	358, // 180: aide.local.v1.ScheduleSessionMessageRequest.schedule:type_name -> aide.machine.v1.AutomationSchedule
+	359, // 181: aide.local.v1.HandoffSessionRequest.summary:type_name -> aide.session.v1.HandoffSummary
+	323, // 182: aide.local.v1.HandoffSessionResponse.source_session:type_name -> aide.session.v1.Session
+	323, // 183: aide.local.v1.HandoffSessionResponse.target_session:type_name -> aide.session.v1.Session
+	359, // 184: aide.local.v1.HandoffSessionResponse.summary:type_name -> aide.session.v1.HandoffSummary
+	360, // 185: aide.local.v1.CLISessionEntry.session:type_name -> aide.machine.v1.CLISession
+	306, // 186: aide.local.v1.ListCLISessionsResponse.sessions:type_name -> aide.local.v1.CLISessionEntry
+	157, // 187: aide.local.v1.ListCLISessionsResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	323, // 188: aide.local.v1.ImportCLISessionResponse.session:type_name -> aide.session.v1.Session
+	361, // 189: aide.local.v1.ListAgentTodosResponse.todos:type_name -> aide.session.v1.AgentTodo
+	157, // 190: aide.local.v1.ListAgentTodosResponse.unreachable:type_name -> aide.local.v1.Unreachable
+	362, // 191: aide.local.v1.UpsertAgentTodoRequest.todo:type_name -> aide.session.v1.UpsertAgentTodoRequest
+	327, // 192: aide.local.v1.ChatCommand.updated_at:type_name -> google.protobuf.Timestamp
+	316, // 193: aide.local.v1.ListChatCommandsResponse.commands:type_name -> aide.local.v1.ChatCommand
+	316, // 194: aide.local.v1.SaveChatCommandRequest.command:type_name -> aide.local.v1.ChatCommand
 	21,  // 195: aide.local.v1.LocalService.GetStatus:input_type -> aide.local.v1.GetStatusRequest
 	9,   // 196: aide.local.v1.LocalService.Watch:input_type -> aide.local.v1.WatchRequest
 	23,  // 197: aide.local.v1.LocalService.ListProfiles:input_type -> aide.local.v1.ListProfilesRequest
@@ -21648,345 +21776,347 @@ var file_aide_local_v1_local_proto_depIdxs = []int32{
 	90,  // 227: aide.local.v1.LocalService.TestMachineAgent:input_type -> aide.local.v1.TestMachineAgentRequest
 	88,  // 228: aide.local.v1.LocalService.StartMachineAgentLogin:input_type -> aide.local.v1.StartMachineAgentLoginRequest
 	89,  // 229: aide.local.v1.LocalService.ChangeMachineAgentAccount:input_type -> aide.local.v1.ChangeMachineAgentAccountRequest
-	152, // 230: aide.local.v1.LocalService.ListExecLog:input_type -> aide.local.v1.ListExecLogRequest
+	154, // 230: aide.local.v1.LocalService.ListExecLog:input_type -> aide.local.v1.ListExecLogRequest
 	98,  // 231: aide.local.v1.LocalService.GetDiagnostics:input_type -> aide.local.v1.GetDiagnosticsRequest
-	183, // 232: aide.local.v1.LocalService.StopScreen:input_type -> aide.local.v1.StopScreenRequest
+	185, // 232: aide.local.v1.LocalService.StopScreen:input_type -> aide.local.v1.StopScreenRequest
 	103, // 233: aide.local.v1.LocalService.ListProjects:input_type -> aide.local.v1.ListProjectsRequest
 	105, // 234: aide.local.v1.LocalService.AddProject:input_type -> aide.local.v1.AddProjectRequest
-	107, // 235: aide.local.v1.LocalService.RemoveProject:input_type -> aide.local.v1.RemoveProjectRequest
-	109, // 236: aide.local.v1.LocalService.RenameProject:input_type -> aide.local.v1.RenameProjectRequest
-	111, // 237: aide.local.v1.LocalService.SetProjectPermission:input_type -> aide.local.v1.SetProjectPermissionRequest
-	113, // 238: aide.local.v1.LocalService.SetProjectAutoAllow:input_type -> aide.local.v1.SetProjectAutoAllowRequest
-	115, // 239: aide.local.v1.LocalService.GetProjectIgnore:input_type -> aide.local.v1.GetProjectIgnoreRequest
-	116, // 240: aide.local.v1.LocalService.SetProjectIgnore:input_type -> aide.local.v1.SetProjectIgnoreRequest
-	118, // 241: aide.local.v1.LocalService.ListClients:input_type -> aide.local.v1.ListClientsRequest
-	120, // 242: aide.local.v1.LocalService.UpdateClient:input_type -> aide.local.v1.UpdateClientRequest
-	122, // 243: aide.local.v1.LocalService.RenameClient:input_type -> aide.local.v1.RenameClientRequest
-	123, // 244: aide.local.v1.LocalService.SetClientCategory:input_type -> aide.local.v1.SetClientCategoryRequest
-	132, // 245: aide.local.v1.LocalService.RevokeClient:input_type -> aide.local.v1.RevokeClientRequest
-	126, // 246: aide.local.v1.LocalService.IssueLocalClientGrant:input_type -> aide.local.v1.IssueLocalClientGrantRequest
-	128, // 247: aide.local.v1.LocalService.GetLocalCLI:input_type -> aide.local.v1.GetLocalCLIRequest
-	129, // 248: aide.local.v1.LocalService.LogInLocalCLI:input_type -> aide.local.v1.LogInLocalCLIRequest
-	130, // 249: aide.local.v1.LocalService.LogOutLocalCLI:input_type -> aide.local.v1.LogOutLocalCLIRequest
-	141, // 250: aide.local.v1.LocalService.ListWakes:input_type -> aide.local.v1.ListWakesRequest
-	143, // 251: aide.local.v1.LocalService.SetWake:input_type -> aide.local.v1.SetWakeRequest
-	145, // 252: aide.local.v1.LocalService.CheckWake:input_type -> aide.local.v1.CheckWakeRequest
-	147, // 253: aide.local.v1.LocalService.ClearWake:input_type -> aide.local.v1.ClearWakeRequest
-	149, // 254: aide.local.v1.LocalService.OpenWakeLink:input_type -> aide.local.v1.OpenWakeLinkRequest
-	139, // 255: aide.local.v1.LocalService.ListWakeRequests:input_type -> aide.local.v1.ListWakeRequestsRequest
-	215, // 256: aide.local.v1.LocalService.ListPersonas:input_type -> aide.local.v1.ListPersonasRequest
-	217, // 257: aide.local.v1.LocalService.SavePersona:input_type -> aide.local.v1.SavePersonaRequest
-	219, // 258: aide.local.v1.LocalService.DeletePersona:input_type -> aide.local.v1.DeletePersonaRequest
-	221, // 259: aide.local.v1.LocalService.TalkToPersona:input_type -> aide.local.v1.TalkToPersonaRequest
-	156, // 260: aide.local.v1.LocalService.ListSessions:input_type -> aide.local.v1.ListSessionsRequest
-	158, // 261: aide.local.v1.LocalService.WatchSessions:input_type -> aide.local.v1.WatchSessionsRequest
-	160, // 262: aide.local.v1.LocalService.StreamSessionEvents:input_type -> aide.local.v1.StreamSessionEventsRequest
-	11,  // 263: aide.local.v1.LocalService.ListSessionEvents:input_type -> aide.local.v1.ListSessionEventsRequest
-	13,  // 264: aide.local.v1.LocalService.ReadToolOutput:input_type -> aide.local.v1.ReadToolOutputRequest
-	361, // 265: aide.local.v1.LocalService.ReadAttachment:input_type -> aide.session.v1.ReadAttachmentRequest
-	362, // 266: aide.local.v1.LocalService.SetSessionMode:input_type -> aide.session.v1.SetSessionModeRequest
-	363, // 267: aide.local.v1.LocalService.SetSessionAutoAllow:input_type -> aide.session.v1.SetSessionAutoAllowRequest
-	182, // 268: aide.local.v1.LocalService.RescueSession:input_type -> aide.local.v1.RescueSessionRequest
-	364, // 269: aide.local.v1.LocalService.WarmSessionCache:input_type -> aide.session.v1.WarmSessionCacheRequest
-	365, // 270: aide.local.v1.LocalService.SetSessionAutoWarmup:input_type -> aide.session.v1.SetSessionAutoWarmupRequest
-	366, // 271: aide.local.v1.LocalService.GetSessionStats:input_type -> aide.session.v1.GetSessionStatsRequest
-	163, // 272: aide.local.v1.LocalService.StartSession:input_type -> aide.local.v1.StartSessionRequest
-	164, // 273: aide.local.v1.LocalService.SendMessage:input_type -> aide.local.v1.SendMessageRequest
-	165, // 274: aide.local.v1.LocalService.InterruptSession:input_type -> aide.local.v1.InterruptSessionRequest
-	166, // 275: aide.local.v1.LocalService.ArchiveSession:input_type -> aide.local.v1.ArchiveSessionRequest
-	167, // 276: aide.local.v1.LocalService.UnarchiveSession:input_type -> aide.local.v1.UnarchiveSessionRequest
-	168, // 277: aide.local.v1.LocalService.DeleteSession:input_type -> aide.local.v1.DeleteSessionRequest
-	170, // 278: aide.local.v1.LocalService.RenameSession:input_type -> aide.local.v1.RenameSessionRequest
-	367, // 279: aide.local.v1.LocalService.MarkSessionSeen:input_type -> aide.session.v1.MarkSessionSeenRequest
-	161, // 280: aide.local.v1.LocalService.AnswerQuestion:input_type -> aide.local.v1.AnswerQuestionRequest
-	178, // 281: aide.local.v1.LocalService.GetDiff:input_type -> aide.local.v1.GetDiffRequest
-	368, // 282: aide.local.v1.LocalService.GetSessionInsights:input_type -> aide.session.v1.GetSessionInsightsRequest
-	369, // 283: aide.local.v1.LocalService.GetSessionPullRequest:input_type -> aide.session.v1.GetSessionPullRequestRequest
-	179, // 284: aide.local.v1.LocalService.PushSession:input_type -> aide.local.v1.PushSessionRequest
-	180, // 285: aide.local.v1.LocalService.RollbackSession:input_type -> aide.local.v1.RollbackSessionRequest
-	181, // 286: aide.local.v1.LocalService.ForkSession:input_type -> aide.local.v1.ForkSessionRequest
-	370, // 287: aide.local.v1.LocalService.ListSessionCheckpoints:input_type -> aide.session.v1.ListCheckpointsRequest
-	371, // 288: aide.local.v1.LocalService.ClearSessionCheckpoints:input_type -> aide.session.v1.ClearCheckpointsRequest
-	185, // 289: aide.local.v1.LocalService.ListDSHSessions:input_type -> aide.local.v1.ListDSHSessionsRequest
-	214, // 290: aide.local.v1.LocalService.ReadDSHSession:input_type -> aide.local.v1.ReadDSHSessionRequest
-	208, // 291: aide.local.v1.LocalService.SetDSHTakeover:input_type -> aide.local.v1.SetDSHTakeoverRequest
-	209, // 292: aide.local.v1.LocalService.SendDSHMessage:input_type -> aide.local.v1.SendDSHMessageRequest
-	211, // 293: aide.local.v1.LocalService.InterruptDSHSession:input_type -> aide.local.v1.InterruptDSHSessionRequest
-	212, // 294: aide.local.v1.LocalService.PrepareDSHBridge:input_type -> aide.local.v1.PrepareDSHBridgeRequest
-	213, // 295: aide.local.v1.LocalService.InstallDSHBridge:input_type -> aide.local.v1.InstallDSHBridgeRequest
-	227, // 296: aide.local.v1.LocalService.OpenDirectRoom:input_type -> aide.local.v1.OpenDirectRoomRequest
-	229, // 297: aide.local.v1.LocalService.ListRoomMessages:input_type -> aide.local.v1.ListRoomMessagesRequest
-	230, // 298: aide.local.v1.LocalService.PostRoomMessage:input_type -> aide.local.v1.PostRoomMessageRequest
-	231, // 299: aide.local.v1.LocalService.ListRooms:input_type -> aide.local.v1.ListRoomsRequest
-	233, // 300: aide.local.v1.LocalService.CreateRoom:input_type -> aide.local.v1.CreateRoomRequest
-	234, // 301: aide.local.v1.LocalService.UpdateRoom:input_type -> aide.local.v1.UpdateRoomRequest
-	235, // 302: aide.local.v1.LocalService.StopRoom:input_type -> aide.local.v1.RoomRef
-	235, // 303: aide.local.v1.LocalService.MarkRoomSeen:input_type -> aide.local.v1.RoomRef
-	235, // 304: aide.local.v1.LocalService.DeleteRoom:input_type -> aide.local.v1.RoomRef
-	236, // 305: aide.local.v1.LocalService.DeleteRoomMessage:input_type -> aide.local.v1.RoomMessageRef
-	372, // 306: aide.local.v1.LocalService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
-	16,  // 307: aide.local.v1.LocalService.ListRoomWaiting:input_type -> aide.local.v1.ListRoomWaitingRequest
-	237, // 308: aide.local.v1.LocalService.ListHooks:input_type -> aide.local.v1.ListHooksRequest
-	238, // 309: aide.local.v1.LocalService.CreateHook:input_type -> aide.local.v1.CreateHookRequest
-	239, // 310: aide.local.v1.LocalService.RenewHookSecret:input_type -> aide.local.v1.HookRef
-	239, // 311: aide.local.v1.LocalService.DeleteHook:input_type -> aide.local.v1.HookRef
-	239, // 312: aide.local.v1.LocalService.TestHook:input_type -> aide.local.v1.HookRef
-	210, // 313: aide.local.v1.LocalService.DSHSessionOptions:input_type -> aide.local.v1.DSHSessionOptionsRequest
-	189, // 314: aide.local.v1.LocalService.ListClaudeSessions:input_type -> aide.local.v1.ListClaudeSessionsRequest
-	193, // 315: aide.local.v1.LocalService.ReadClaudeSession:input_type -> aide.local.v1.ReadClaudeSessionRequest
-	194, // 316: aide.local.v1.LocalService.ContinueClaudeSession:input_type -> aide.local.v1.ContinueClaudeSessionRequest
-	195, // 317: aide.local.v1.LocalService.ListAntigravitySessions:input_type -> aide.local.v1.ListAntigravitySessionsRequest
-	199, // 318: aide.local.v1.LocalService.ReadAntigravitySession:input_type -> aide.local.v1.ReadAntigravitySessionRequest
-	240, // 319: aide.local.v1.LocalService.SearchAntigravitySessions:input_type -> aide.local.v1.SearchAntigravitySessionsRequest
-	200, // 320: aide.local.v1.LocalService.ListAutomations:input_type -> aide.local.v1.ListAutomationsRequest
-	204, // 321: aide.local.v1.LocalService.SaveAutomation:input_type -> aide.local.v1.SaveAutomationRequest
-	205, // 322: aide.local.v1.LocalService.DeleteAutomation:input_type -> aide.local.v1.DeleteAutomationRequest
-	206, // 323: aide.local.v1.LocalService.RunAutomation:input_type -> aide.local.v1.RunAutomationRequest
-	207, // 324: aide.local.v1.LocalService.ListAutomationRuns:input_type -> aide.local.v1.ListAutomationRunsRequest
-	223, // 325: aide.local.v1.LocalService.ListHeldMessages:input_type -> aide.local.v1.ListHeldMessagesRequest
-	226, // 326: aide.local.v1.LocalService.ReleaseHeldMessage:input_type -> aide.local.v1.ReleaseHeldMessageRequest
-	91,  // 327: aide.local.v1.LocalService.ListMachineCustomAgents:input_type -> aide.local.v1.ListMachineCustomAgentsRequest
-	92,  // 328: aide.local.v1.LocalService.SaveMachineCustomAgent:input_type -> aide.local.v1.SaveMachineCustomAgentRequest
-	93,  // 329: aide.local.v1.LocalService.RemoveMachineCustomAgent:input_type -> aide.local.v1.RemoveMachineCustomAgentRequest
-	94,  // 330: aide.local.v1.LocalService.TestMachineCustomAgent:input_type -> aide.local.v1.TestMachineCustomAgentRequest
-	95,  // 331: aide.local.v1.LocalService.ListMachineACPRegistry:input_type -> aide.local.v1.ListMachineACPRegistryRequest
-	96,  // 332: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:input_type -> aide.local.v1.InstallMachineACPRegistryAgentRequest
-	97,  // 333: aide.local.v1.LocalService.UpdateMachineAgent:input_type -> aide.local.v1.UpdateMachineAgentRequest
-	172, // 334: aide.local.v1.LocalService.QueryWork:input_type -> aide.local.v1.QueryWorkRequest
-	19,  // 335: aide.local.v1.LocalService.RegisterPush:input_type -> aide.local.v1.RegisterPushRequest
-	243, // 336: aide.local.v1.LocalService.UpdateMachine:input_type -> aide.local.v1.UpdateMachineRequest
-	244, // 337: aide.local.v1.LocalService.ListContinueTargets:input_type -> aide.local.v1.ListContinueTargetsRequest
-	247, // 338: aide.local.v1.LocalService.ContinueSessionOn:input_type -> aide.local.v1.ContinueSessionOnRequest
-	249, // 339: aide.local.v1.LocalService.RestartSession:input_type -> aide.local.v1.RestartSessionRequest
-	235, // 340: aide.local.v1.LocalService.PauseRoom:input_type -> aide.local.v1.RoomRef
-	235, // 341: aide.local.v1.LocalService.ResumeRoom:input_type -> aide.local.v1.RoomRef
-	235, // 342: aide.local.v1.LocalService.RevealIndependentRound:input_type -> aide.local.v1.RoomRef
-	251, // 343: aide.local.v1.LocalService.ListBotComms:input_type -> aide.local.v1.ListBotCommsRequest
-	253, // 344: aide.local.v1.LocalService.GetBotDirections:input_type -> aide.local.v1.GetBotDirectionsRequest
-	255, // 345: aide.local.v1.LocalService.SetBotDirections:input_type -> aide.local.v1.SetBotDirectionsRequest
-	263, // 346: aide.local.v1.LocalService.ListWorkflows:input_type -> aide.local.v1.ListWorkflowsRequest
-	265, // 347: aide.local.v1.LocalService.GetWorkflow:input_type -> aide.local.v1.GetWorkflowRequest
-	266, // 348: aide.local.v1.LocalService.SaveWorkflow:input_type -> aide.local.v1.SaveWorkflowRequest
-	267, // 349: aide.local.v1.LocalService.DeleteWorkflow:input_type -> aide.local.v1.DeleteWorkflowRequest
-	269, // 350: aide.local.v1.LocalService.StartWorkflowRun:input_type -> aide.local.v1.StartWorkflowRunRequest
-	270, // 351: aide.local.v1.LocalService.StopWorkflowRun:input_type -> aide.local.v1.StopWorkflowRunRequest
-	271, // 352: aide.local.v1.LocalService.ListWorkflowRuns:input_type -> aide.local.v1.ListWorkflowRunsRequest
-	273, // 353: aide.local.v1.LocalService.SetWorkflowWatch:input_type -> aide.local.v1.SetWorkflowWatchRequest
-	275, // 354: aide.local.v1.LocalService.CheckWorkflowPermissions:input_type -> aide.local.v1.CheckWorkflowPermissionsRequest
-	277, // 355: aide.local.v1.LocalService.AssistWorkflowEdit:input_type -> aide.local.v1.AssistWorkflowEditRequest
-	283, // 356: aide.local.v1.LocalService.GetChancellor:input_type -> aide.local.v1.GetChancellorRequest
-	285, // 357: aide.local.v1.LocalService.SaveChancellorConfig:input_type -> aide.local.v1.SaveChancellorConfigRequest
-	286, // 358: aide.local.v1.LocalService.StartChancellorGoal:input_type -> aide.local.v1.StartChancellorGoalRequest
-	288, // 359: aide.local.v1.LocalService.ListChancellorTickets:input_type -> aide.local.v1.ListChancellorTicketsRequest
-	290, // 360: aide.local.v1.LocalService.CreateChancellorTicket:input_type -> aide.local.v1.CreateChancellorTicketRequest
-	291, // 361: aide.local.v1.LocalService.ApproveChancellorTicket:input_type -> aide.local.v1.ApproveChancellorTicketRequest
-	292, // 362: aide.local.v1.LocalService.UpdateChancellorTicket:input_type -> aide.local.v1.UpdateChancellorTicketRequest
-	293, // 363: aide.local.v1.LocalService.InjectChancellorContext:input_type -> aide.local.v1.InjectChancellorContextRequest
-	294, // 364: aide.local.v1.LocalService.ForwardSessionMessage:input_type -> aide.local.v1.ForwardSessionMessageRequest
-	296, // 365: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:input_type -> aide.local.v1.GetQuotaRecoveryPolicyRequest
-	297, // 366: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:input_type -> aide.local.v1.SetQuotaRecoveryPolicyRequest
-	298, // 367: aide.local.v1.LocalService.ListAccountSwitchLog:input_type -> aide.local.v1.ListAccountSwitchLogRequest
-	299, // 368: aide.local.v1.LocalService.TriggerQuotaRecovery:input_type -> aide.local.v1.TriggerQuotaRecoveryRequest
-	300, // 369: aide.local.v1.LocalService.ScheduleSessionMessage:input_type -> aide.local.v1.ScheduleSessionMessageRequest
-	301, // 370: aide.local.v1.LocalService.HandoffSession:input_type -> aide.local.v1.HandoffSessionRequest
-	303, // 371: aide.local.v1.LocalService.ListCLISessions:input_type -> aide.local.v1.ListCLISessionsRequest
-	306, // 372: aide.local.v1.LocalService.ImportCLISession:input_type -> aide.local.v1.ImportCLISessionRequest
-	308, // 373: aide.local.v1.LocalService.ListMachineResources:input_type -> aide.local.v1.ListMachineResourcesRequest
-	309, // 374: aide.local.v1.LocalService.ListAgentTodos:input_type -> aide.local.v1.ListAgentTodosRequest
-	311, // 375: aide.local.v1.LocalService.UpsertAgentTodo:input_type -> aide.local.v1.UpsertAgentTodoRequest
-	312, // 376: aide.local.v1.LocalService.DeleteAgentTodo:input_type -> aide.local.v1.DeleteAgentTodoRequest
-	313, // 377: aide.local.v1.LocalService.RunMiniAssistant:input_type -> aide.local.v1.RunMiniAssistantRequest
-	315, // 378: aide.local.v1.LocalService.ListChatCommands:input_type -> aide.local.v1.ListChatCommandsRequest
-	317, // 379: aide.local.v1.LocalService.SaveChatCommand:input_type -> aide.local.v1.SaveChatCommandRequest
-	318, // 380: aide.local.v1.LocalService.DeleteChatCommand:input_type -> aide.local.v1.DeleteChatCommandRequest
-	22,  // 381: aide.local.v1.LocalService.GetStatus:output_type -> aide.local.v1.GetStatusResponse
-	10,  // 382: aide.local.v1.LocalService.Watch:output_type -> aide.local.v1.WatchResponse
-	24,  // 383: aide.local.v1.LocalService.ListProfiles:output_type -> aide.local.v1.ListProfilesResponse
-	27,  // 384: aide.local.v1.LocalService.SwitchProfile:output_type -> aide.local.v1.SwitchProfileResponse
-	29,  // 385: aide.local.v1.LocalService.AddProfile:output_type -> aide.local.v1.AddProfileResponse
-	31,  // 386: aide.local.v1.LocalService.SignOut:output_type -> aide.local.v1.SignOutResponse
-	33,  // 387: aide.local.v1.LocalService.SignIn:output_type -> aide.local.v1.SignInResponse
-	35,  // 388: aide.local.v1.LocalService.Setup:output_type -> aide.local.v1.SetupResponse
-	37,  // 389: aide.local.v1.LocalService.LogIn:output_type -> aide.local.v1.LogInResponse
-	39,  // 390: aide.local.v1.LocalService.GetLogin:output_type -> aide.local.v1.GetLoginResponse
-	41,  // 391: aide.local.v1.LocalService.SetLogin:output_type -> aide.local.v1.SetLoginResponse
-	44,  // 392: aide.local.v1.LocalService.ListDevices:output_type -> aide.local.v1.ListDevicesResponse
-	46,  // 393: aide.local.v1.LocalService.RemoveDevice:output_type -> aide.local.v1.RemoveDeviceResponse
-	48,  // 394: aide.local.v1.LocalService.Leave:output_type -> aide.local.v1.LeaveResponse
-	50,  // 395: aide.local.v1.LocalService.EraseEverything:output_type -> aide.local.v1.EraseEverythingResponse
-	52,  // 396: aide.local.v1.LocalService.EraseStatus:output_type -> aide.local.v1.EraseStatusResponse
-	55,  // 397: aide.local.v1.LocalService.FinishErase:output_type -> aide.local.v1.FinishEraseResponse
-	58,  // 398: aide.local.v1.LocalService.SetLocalMachine:output_type -> aide.local.v1.SetLocalMachineResponse
-	64,  // 399: aide.local.v1.LocalService.ListMachines:output_type -> aide.local.v1.ListMachinesResponse
-	66,  // 400: aide.local.v1.LocalService.RenameMachine:output_type -> aide.local.v1.RenameMachineResponse
-	68,  // 401: aide.local.v1.LocalService.SetMachinePaused:output_type -> aide.local.v1.SetMachinePausedResponse
-	70,  // 402: aide.local.v1.LocalService.SetAgentDefaults:output_type -> aide.local.v1.SetAgentDefaultsResponse
-	101, // 403: aide.local.v1.LocalService.RemoveMachine:output_type -> aide.local.v1.RemoveMachineResponse
-	84,  // 404: aide.local.v1.LocalService.CheckAgents:output_type -> aide.local.v1.CheckAgentsResponse
-	73,  // 405: aide.local.v1.LocalService.SetAgentHidden:output_type -> aide.local.v1.SetAgentHiddenResponse
-	75,  // 406: aide.local.v1.LocalService.SetAgentPaused:output_type -> aide.local.v1.SetAgentPausedResponse
-	77,  // 407: aide.local.v1.LocalService.SetAgentCategory:output_type -> aide.local.v1.SetAgentCategoryResponse
-	79,  // 408: aide.local.v1.LocalService.SetAgentClientName:output_type -> aide.local.v1.SetAgentClientNameResponse
-	81,  // 409: aide.local.v1.LocalService.SetAgentKickoffPack:output_type -> aide.local.v1.SetAgentKickoffPackResponse
-	83,  // 410: aide.local.v1.LocalService.SetAgentQuotaWarmup:output_type -> aide.local.v1.SetAgentQuotaWarmupResponse
-	86,  // 411: aide.local.v1.LocalService.ListMachineRepos:output_type -> aide.local.v1.ListMachineReposResponse
-	373, // 412: aide.local.v1.LocalService.ListMachineFolders:output_type -> aide.machine.v1.ListFoldersResponse
-	374, // 413: aide.local.v1.LocalService.TestMachineAgent:output_type -> aide.machine.v1.TestAgentResponse
-	375, // 414: aide.local.v1.LocalService.StartMachineAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
-	376, // 415: aide.local.v1.LocalService.ChangeMachineAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
-	154, // 416: aide.local.v1.LocalService.ListExecLog:output_type -> aide.local.v1.ListExecLogResponse
-	99,  // 417: aide.local.v1.LocalService.GetDiagnostics:output_type -> aide.local.v1.GetDiagnosticsResponse
-	184, // 418: aide.local.v1.LocalService.StopScreen:output_type -> aide.local.v1.StopScreenResponse
-	104, // 419: aide.local.v1.LocalService.ListProjects:output_type -> aide.local.v1.ListProjectsResponse
-	106, // 420: aide.local.v1.LocalService.AddProject:output_type -> aide.local.v1.AddProjectResponse
-	108, // 421: aide.local.v1.LocalService.RemoveProject:output_type -> aide.local.v1.RemoveProjectResponse
-	110, // 422: aide.local.v1.LocalService.RenameProject:output_type -> aide.local.v1.RenameProjectResponse
-	112, // 423: aide.local.v1.LocalService.SetProjectPermission:output_type -> aide.local.v1.SetProjectPermissionResponse
-	114, // 424: aide.local.v1.LocalService.SetProjectAutoAllow:output_type -> aide.local.v1.SetProjectAutoAllowResponse
-	377, // 425: aide.local.v1.LocalService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
-	378, // 426: aide.local.v1.LocalService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
-	119, // 427: aide.local.v1.LocalService.ListClients:output_type -> aide.local.v1.ListClientsResponse
-	121, // 428: aide.local.v1.LocalService.UpdateClient:output_type -> aide.local.v1.UpdateClientResponse
-	125, // 429: aide.local.v1.LocalService.RenameClient:output_type -> aide.local.v1.RenameClientResponse
-	124, // 430: aide.local.v1.LocalService.SetClientCategory:output_type -> aide.local.v1.SetClientCategoryResponse
-	133, // 431: aide.local.v1.LocalService.RevokeClient:output_type -> aide.local.v1.RevokeClientResponse
-	127, // 432: aide.local.v1.LocalService.IssueLocalClientGrant:output_type -> aide.local.v1.IssueLocalClientGrantResponse
-	131, // 433: aide.local.v1.LocalService.GetLocalCLI:output_type -> aide.local.v1.LocalCLI
-	131, // 434: aide.local.v1.LocalService.LogInLocalCLI:output_type -> aide.local.v1.LocalCLI
-	131, // 435: aide.local.v1.LocalService.LogOutLocalCLI:output_type -> aide.local.v1.LocalCLI
-	142, // 436: aide.local.v1.LocalService.ListWakes:output_type -> aide.local.v1.ListWakesResponse
-	144, // 437: aide.local.v1.LocalService.SetWake:output_type -> aide.local.v1.SetWakeResponse
-	146, // 438: aide.local.v1.LocalService.CheckWake:output_type -> aide.local.v1.CheckWakeResponse
-	148, // 439: aide.local.v1.LocalService.ClearWake:output_type -> aide.local.v1.ClearWakeResponse
-	150, // 440: aide.local.v1.LocalService.OpenWakeLink:output_type -> aide.local.v1.OpenWakeLinkResponse
-	140, // 441: aide.local.v1.LocalService.ListWakeRequests:output_type -> aide.local.v1.ListWakeRequestsResponse
-	216, // 442: aide.local.v1.LocalService.ListPersonas:output_type -> aide.local.v1.ListPersonasResponse
-	218, // 443: aide.local.v1.LocalService.SavePersona:output_type -> aide.local.v1.SavePersonaResponse
-	220, // 444: aide.local.v1.LocalService.DeletePersona:output_type -> aide.local.v1.DeletePersonaResponse
-	222, // 445: aide.local.v1.LocalService.TalkToPersona:output_type -> aide.local.v1.TalkToPersonaResponse
-	157, // 446: aide.local.v1.LocalService.ListSessions:output_type -> aide.local.v1.ListSessionsResponse
-	159, // 447: aide.local.v1.LocalService.WatchSessions:output_type -> aide.local.v1.WatchSessionsResponse
-	324, // 448: aide.local.v1.LocalService.StreamSessionEvents:output_type -> aide.session.v1.SessionEvent
-	12,  // 449: aide.local.v1.LocalService.ListSessionEvents:output_type -> aide.local.v1.ListSessionEventsResponse
-	379, // 450: aide.local.v1.LocalService.ReadToolOutput:output_type -> aide.session.v1.ToolOutputChunk
-	380, // 451: aide.local.v1.LocalService.ReadAttachment:output_type -> aide.session.v1.ReadAttachmentResponse
-	171, // 452: aide.local.v1.LocalService.SetSessionMode:output_type -> aide.local.v1.SessionResponse
-	171, // 453: aide.local.v1.LocalService.SetSessionAutoAllow:output_type -> aide.local.v1.SessionResponse
-	171, // 454: aide.local.v1.LocalService.RescueSession:output_type -> aide.local.v1.SessionResponse
-	171, // 455: aide.local.v1.LocalService.WarmSessionCache:output_type -> aide.local.v1.SessionResponse
-	171, // 456: aide.local.v1.LocalService.SetSessionAutoWarmup:output_type -> aide.local.v1.SessionResponse
-	381, // 457: aide.local.v1.LocalService.GetSessionStats:output_type -> aide.session.v1.AntigravitySessionStats
-	171, // 458: aide.local.v1.LocalService.StartSession:output_type -> aide.local.v1.SessionResponse
-	171, // 459: aide.local.v1.LocalService.SendMessage:output_type -> aide.local.v1.SessionResponse
-	171, // 460: aide.local.v1.LocalService.InterruptSession:output_type -> aide.local.v1.SessionResponse
-	171, // 461: aide.local.v1.LocalService.ArchiveSession:output_type -> aide.local.v1.SessionResponse
-	171, // 462: aide.local.v1.LocalService.UnarchiveSession:output_type -> aide.local.v1.SessionResponse
-	169, // 463: aide.local.v1.LocalService.DeleteSession:output_type -> aide.local.v1.DeleteSessionResponse
-	171, // 464: aide.local.v1.LocalService.RenameSession:output_type -> aide.local.v1.SessionResponse
-	171, // 465: aide.local.v1.LocalService.MarkSessionSeen:output_type -> aide.local.v1.SessionResponse
-	162, // 466: aide.local.v1.LocalService.AnswerQuestion:output_type -> aide.local.v1.AnswerQuestionResponse
-	382, // 467: aide.local.v1.LocalService.GetDiff:output_type -> aide.session.v1.GetDiffResponse
-	383, // 468: aide.local.v1.LocalService.GetSessionInsights:output_type -> aide.session.v1.SessionInsights
-	384, // 469: aide.local.v1.LocalService.GetSessionPullRequest:output_type -> aide.session.v1.SessionPullRequest
-	385, // 470: aide.local.v1.LocalService.PushSession:output_type -> aide.session.v1.PushSessionResponse
-	171, // 471: aide.local.v1.LocalService.RollbackSession:output_type -> aide.local.v1.SessionResponse
-	171, // 472: aide.local.v1.LocalService.ForkSession:output_type -> aide.local.v1.SessionResponse
-	386, // 473: aide.local.v1.LocalService.ListSessionCheckpoints:output_type -> aide.session.v1.ListCheckpointsResponse
-	387, // 474: aide.local.v1.LocalService.ClearSessionCheckpoints:output_type -> aide.session.v1.ClearCheckpointsResponse
-	186, // 475: aide.local.v1.LocalService.ListDSHSessions:output_type -> aide.local.v1.ListDSHSessionsResponse
-	388, // 476: aide.local.v1.LocalService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
-	389, // 477: aide.local.v1.LocalService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
-	390, // 478: aide.local.v1.LocalService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
-	391, // 479: aide.local.v1.LocalService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
-	392, // 480: aide.local.v1.LocalService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
-	393, // 481: aide.local.v1.LocalService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
-	228, // 482: aide.local.v1.LocalService.OpenDirectRoom:output_type -> aide.local.v1.OpenDirectRoomResponse
-	394, // 483: aide.local.v1.LocalService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
-	395, // 484: aide.local.v1.LocalService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
-	232, // 485: aide.local.v1.LocalService.ListRooms:output_type -> aide.local.v1.ListRoomsResponse
-	348, // 486: aide.local.v1.LocalService.CreateRoom:output_type -> aide.machine.v1.Room
-	348, // 487: aide.local.v1.LocalService.UpdateRoom:output_type -> aide.machine.v1.Room
-	348, // 488: aide.local.v1.LocalService.StopRoom:output_type -> aide.machine.v1.Room
-	348, // 489: aide.local.v1.LocalService.MarkRoomSeen:output_type -> aide.machine.v1.Room
-	396, // 490: aide.local.v1.LocalService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
-	397, // 491: aide.local.v1.LocalService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
-	398, // 492: aide.local.v1.LocalService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
-	17,  // 493: aide.local.v1.LocalService.ListRoomWaiting:output_type -> aide.local.v1.ListRoomWaitingResponse
-	399, // 494: aide.local.v1.LocalService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
-	400, // 495: aide.local.v1.LocalService.CreateHook:output_type -> aide.machine.v1.HookSecret
-	400, // 496: aide.local.v1.LocalService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
-	401, // 497: aide.local.v1.LocalService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
-	402, // 498: aide.local.v1.LocalService.TestHook:output_type -> aide.machine.v1.TestHookResult
-	403, // 499: aide.local.v1.LocalService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
-	190, // 500: aide.local.v1.LocalService.ListClaudeSessions:output_type -> aide.local.v1.ListClaudeSessionsResponse
-	404, // 501: aide.local.v1.LocalService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
-	405, // 502: aide.local.v1.LocalService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
-	196, // 503: aide.local.v1.LocalService.ListAntigravitySessions:output_type -> aide.local.v1.ListAntigravitySessionsResponse
-	406, // 504: aide.local.v1.LocalService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
-	242, // 505: aide.local.v1.LocalService.SearchAntigravitySessions:output_type -> aide.local.v1.SearchAntigravitySessionsResponse
-	201, // 506: aide.local.v1.LocalService.ListAutomations:output_type -> aide.local.v1.ListAutomationsResponse
-	407, // 507: aide.local.v1.LocalService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
-	408, // 508: aide.local.v1.LocalService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
-	409, // 509: aide.local.v1.LocalService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
-	410, // 510: aide.local.v1.LocalService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
-	224, // 511: aide.local.v1.LocalService.ListHeldMessages:output_type -> aide.local.v1.ListHeldMessagesResponse
-	411, // 512: aide.local.v1.LocalService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
-	412, // 513: aide.local.v1.LocalService.ListMachineCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
-	413, // 514: aide.local.v1.LocalService.SaveMachineCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
-	414, // 515: aide.local.v1.LocalService.RemoveMachineCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
-	415, // 516: aide.local.v1.LocalService.TestMachineCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
-	416, // 517: aide.local.v1.LocalService.ListMachineACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
-	417, // 518: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
-	418, // 519: aide.local.v1.LocalService.UpdateMachineAgent:output_type -> aide.machine.v1.UpdateAgentResponse
-	177, // 520: aide.local.v1.LocalService.QueryWork:output_type -> aide.local.v1.QueryWorkResponse
-	20,  // 521: aide.local.v1.LocalService.RegisterPush:output_type -> aide.local.v1.RegisterPushResponse
-	419, // 522: aide.local.v1.LocalService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
-	245, // 523: aide.local.v1.LocalService.ListContinueTargets:output_type -> aide.local.v1.ListContinueTargetsResponse
-	248, // 524: aide.local.v1.LocalService.ContinueSessionOn:output_type -> aide.local.v1.ContinueSessionOnProgress
-	420, // 525: aide.local.v1.LocalService.RestartSession:output_type -> aide.session.v1.RestartSessionResponse
-	348, // 526: aide.local.v1.LocalService.PauseRoom:output_type -> aide.machine.v1.Room
-	348, // 527: aide.local.v1.LocalService.ResumeRoom:output_type -> aide.machine.v1.Room
-	348, // 528: aide.local.v1.LocalService.RevealIndependentRound:output_type -> aide.machine.v1.Room
-	252, // 529: aide.local.v1.LocalService.ListBotComms:output_type -> aide.local.v1.ListBotCommsResponse
-	254, // 530: aide.local.v1.LocalService.GetBotDirections:output_type -> aide.local.v1.GetBotDirectionsResponse
-	256, // 531: aide.local.v1.LocalService.SetBotDirections:output_type -> aide.local.v1.SetBotDirectionsResponse
-	264, // 532: aide.local.v1.LocalService.ListWorkflows:output_type -> aide.local.v1.ListWorkflowsResponse
-	259, // 533: aide.local.v1.LocalService.GetWorkflow:output_type -> aide.local.v1.Workflow
-	259, // 534: aide.local.v1.LocalService.SaveWorkflow:output_type -> aide.local.v1.Workflow
-	268, // 535: aide.local.v1.LocalService.DeleteWorkflow:output_type -> aide.local.v1.DeleteWorkflowResponse
-	262, // 536: aide.local.v1.LocalService.StartWorkflowRun:output_type -> aide.local.v1.WorkflowRun
-	262, // 537: aide.local.v1.LocalService.StopWorkflowRun:output_type -> aide.local.v1.WorkflowRun
-	272, // 538: aide.local.v1.LocalService.ListWorkflowRuns:output_type -> aide.local.v1.ListWorkflowRunsResponse
-	259, // 539: aide.local.v1.LocalService.SetWorkflowWatch:output_type -> aide.local.v1.Workflow
-	276, // 540: aide.local.v1.LocalService.CheckWorkflowPermissions:output_type -> aide.local.v1.CheckWorkflowPermissionsResponse
-	278, // 541: aide.local.v1.LocalService.AssistWorkflowEdit:output_type -> aide.local.v1.AssistWorkflowEditResponse
-	284, // 542: aide.local.v1.LocalService.GetChancellor:output_type -> aide.local.v1.GetChancellorResponse
-	280, // 543: aide.local.v1.LocalService.SaveChancellorConfig:output_type -> aide.local.v1.ChancellorConfig
-	287, // 544: aide.local.v1.LocalService.StartChancellorGoal:output_type -> aide.local.v1.StartChancellorGoalResponse
-	289, // 545: aide.local.v1.LocalService.ListChancellorTickets:output_type -> aide.local.v1.ListChancellorTicketsResponse
-	282, // 546: aide.local.v1.LocalService.CreateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	282, // 547: aide.local.v1.LocalService.ApproveChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	282, // 548: aide.local.v1.LocalService.UpdateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
-	281, // 549: aide.local.v1.LocalService.InjectChancellorContext:output_type -> aide.local.v1.ChancellorGoal
-	295, // 550: aide.local.v1.LocalService.ForwardSessionMessage:output_type -> aide.local.v1.ForwardSessionMessageResponse
-	421, // 551: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
-	422, // 552: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
-	423, // 553: aide.local.v1.LocalService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
-	424, // 554: aide.local.v1.LocalService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
-	407, // 555: aide.local.v1.LocalService.ScheduleSessionMessage:output_type -> aide.machine.v1.SaveAutomationResponse
-	302, // 556: aide.local.v1.LocalService.HandoffSession:output_type -> aide.local.v1.HandoffSessionResponse
-	305, // 557: aide.local.v1.LocalService.ListCLISessions:output_type -> aide.local.v1.ListCLISessionsResponse
-	307, // 558: aide.local.v1.LocalService.ImportCLISession:output_type -> aide.local.v1.ImportCLISessionResponse
-	425, // 559: aide.local.v1.LocalService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
-	310, // 560: aide.local.v1.LocalService.ListAgentTodos:output_type -> aide.local.v1.ListAgentTodosResponse
-	426, // 561: aide.local.v1.LocalService.UpsertAgentTodo:output_type -> aide.session.v1.UpsertAgentTodoResponse
-	427, // 562: aide.local.v1.LocalService.DeleteAgentTodo:output_type -> aide.session.v1.DeleteAgentTodoResponse
-	428, // 563: aide.local.v1.LocalService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
-	316, // 564: aide.local.v1.LocalService.ListChatCommands:output_type -> aide.local.v1.ListChatCommandsResponse
-	314, // 565: aide.local.v1.LocalService.SaveChatCommand:output_type -> aide.local.v1.ChatCommand
-	319, // 566: aide.local.v1.LocalService.DeleteChatCommand:output_type -> aide.local.v1.DeleteChatCommandResponse
-	381, // [381:567] is the sub-list for method output_type
-	195, // [195:381] is the sub-list for method input_type
+	109, // 235: aide.local.v1.LocalService.RemoveProject:input_type -> aide.local.v1.RemoveProjectRequest
+	107, // 236: aide.local.v1.LocalService.MergeProjects:input_type -> aide.local.v1.MergeProjectsRequest
+	111, // 237: aide.local.v1.LocalService.RenameProject:input_type -> aide.local.v1.RenameProjectRequest
+	113, // 238: aide.local.v1.LocalService.SetProjectPermission:input_type -> aide.local.v1.SetProjectPermissionRequest
+	115, // 239: aide.local.v1.LocalService.SetProjectAutoAllow:input_type -> aide.local.v1.SetProjectAutoAllowRequest
+	117, // 240: aide.local.v1.LocalService.GetProjectIgnore:input_type -> aide.local.v1.GetProjectIgnoreRequest
+	118, // 241: aide.local.v1.LocalService.SetProjectIgnore:input_type -> aide.local.v1.SetProjectIgnoreRequest
+	120, // 242: aide.local.v1.LocalService.ListClients:input_type -> aide.local.v1.ListClientsRequest
+	122, // 243: aide.local.v1.LocalService.UpdateClient:input_type -> aide.local.v1.UpdateClientRequest
+	124, // 244: aide.local.v1.LocalService.RenameClient:input_type -> aide.local.v1.RenameClientRequest
+	125, // 245: aide.local.v1.LocalService.SetClientCategory:input_type -> aide.local.v1.SetClientCategoryRequest
+	134, // 246: aide.local.v1.LocalService.RevokeClient:input_type -> aide.local.v1.RevokeClientRequest
+	128, // 247: aide.local.v1.LocalService.IssueLocalClientGrant:input_type -> aide.local.v1.IssueLocalClientGrantRequest
+	130, // 248: aide.local.v1.LocalService.GetLocalCLI:input_type -> aide.local.v1.GetLocalCLIRequest
+	131, // 249: aide.local.v1.LocalService.LogInLocalCLI:input_type -> aide.local.v1.LogInLocalCLIRequest
+	132, // 250: aide.local.v1.LocalService.LogOutLocalCLI:input_type -> aide.local.v1.LogOutLocalCLIRequest
+	143, // 251: aide.local.v1.LocalService.ListWakes:input_type -> aide.local.v1.ListWakesRequest
+	145, // 252: aide.local.v1.LocalService.SetWake:input_type -> aide.local.v1.SetWakeRequest
+	147, // 253: aide.local.v1.LocalService.CheckWake:input_type -> aide.local.v1.CheckWakeRequest
+	149, // 254: aide.local.v1.LocalService.ClearWake:input_type -> aide.local.v1.ClearWakeRequest
+	151, // 255: aide.local.v1.LocalService.OpenWakeLink:input_type -> aide.local.v1.OpenWakeLinkRequest
+	141, // 256: aide.local.v1.LocalService.ListWakeRequests:input_type -> aide.local.v1.ListWakeRequestsRequest
+	217, // 257: aide.local.v1.LocalService.ListPersonas:input_type -> aide.local.v1.ListPersonasRequest
+	219, // 258: aide.local.v1.LocalService.SavePersona:input_type -> aide.local.v1.SavePersonaRequest
+	221, // 259: aide.local.v1.LocalService.DeletePersona:input_type -> aide.local.v1.DeletePersonaRequest
+	223, // 260: aide.local.v1.LocalService.TalkToPersona:input_type -> aide.local.v1.TalkToPersonaRequest
+	158, // 261: aide.local.v1.LocalService.ListSessions:input_type -> aide.local.v1.ListSessionsRequest
+	160, // 262: aide.local.v1.LocalService.WatchSessions:input_type -> aide.local.v1.WatchSessionsRequest
+	162, // 263: aide.local.v1.LocalService.StreamSessionEvents:input_type -> aide.local.v1.StreamSessionEventsRequest
+	11,  // 264: aide.local.v1.LocalService.ListSessionEvents:input_type -> aide.local.v1.ListSessionEventsRequest
+	13,  // 265: aide.local.v1.LocalService.ReadToolOutput:input_type -> aide.local.v1.ReadToolOutputRequest
+	363, // 266: aide.local.v1.LocalService.ReadAttachment:input_type -> aide.session.v1.ReadAttachmentRequest
+	364, // 267: aide.local.v1.LocalService.SetSessionMode:input_type -> aide.session.v1.SetSessionModeRequest
+	365, // 268: aide.local.v1.LocalService.SetSessionAutoAllow:input_type -> aide.session.v1.SetSessionAutoAllowRequest
+	184, // 269: aide.local.v1.LocalService.RescueSession:input_type -> aide.local.v1.RescueSessionRequest
+	366, // 270: aide.local.v1.LocalService.WarmSessionCache:input_type -> aide.session.v1.WarmSessionCacheRequest
+	367, // 271: aide.local.v1.LocalService.SetSessionAutoWarmup:input_type -> aide.session.v1.SetSessionAutoWarmupRequest
+	368, // 272: aide.local.v1.LocalService.GetSessionStats:input_type -> aide.session.v1.GetSessionStatsRequest
+	165, // 273: aide.local.v1.LocalService.StartSession:input_type -> aide.local.v1.StartSessionRequest
+	166, // 274: aide.local.v1.LocalService.SendMessage:input_type -> aide.local.v1.SendMessageRequest
+	167, // 275: aide.local.v1.LocalService.InterruptSession:input_type -> aide.local.v1.InterruptSessionRequest
+	168, // 276: aide.local.v1.LocalService.ArchiveSession:input_type -> aide.local.v1.ArchiveSessionRequest
+	169, // 277: aide.local.v1.LocalService.UnarchiveSession:input_type -> aide.local.v1.UnarchiveSessionRequest
+	170, // 278: aide.local.v1.LocalService.DeleteSession:input_type -> aide.local.v1.DeleteSessionRequest
+	172, // 279: aide.local.v1.LocalService.RenameSession:input_type -> aide.local.v1.RenameSessionRequest
+	369, // 280: aide.local.v1.LocalService.MarkSessionSeen:input_type -> aide.session.v1.MarkSessionSeenRequest
+	163, // 281: aide.local.v1.LocalService.AnswerQuestion:input_type -> aide.local.v1.AnswerQuestionRequest
+	180, // 282: aide.local.v1.LocalService.GetDiff:input_type -> aide.local.v1.GetDiffRequest
+	370, // 283: aide.local.v1.LocalService.GetSessionInsights:input_type -> aide.session.v1.GetSessionInsightsRequest
+	371, // 284: aide.local.v1.LocalService.GetSessionPullRequest:input_type -> aide.session.v1.GetSessionPullRequestRequest
+	181, // 285: aide.local.v1.LocalService.PushSession:input_type -> aide.local.v1.PushSessionRequest
+	182, // 286: aide.local.v1.LocalService.RollbackSession:input_type -> aide.local.v1.RollbackSessionRequest
+	183, // 287: aide.local.v1.LocalService.ForkSession:input_type -> aide.local.v1.ForkSessionRequest
+	372, // 288: aide.local.v1.LocalService.ListSessionCheckpoints:input_type -> aide.session.v1.ListCheckpointsRequest
+	373, // 289: aide.local.v1.LocalService.ClearSessionCheckpoints:input_type -> aide.session.v1.ClearCheckpointsRequest
+	187, // 290: aide.local.v1.LocalService.ListDSHSessions:input_type -> aide.local.v1.ListDSHSessionsRequest
+	216, // 291: aide.local.v1.LocalService.ReadDSHSession:input_type -> aide.local.v1.ReadDSHSessionRequest
+	210, // 292: aide.local.v1.LocalService.SetDSHTakeover:input_type -> aide.local.v1.SetDSHTakeoverRequest
+	211, // 293: aide.local.v1.LocalService.SendDSHMessage:input_type -> aide.local.v1.SendDSHMessageRequest
+	213, // 294: aide.local.v1.LocalService.InterruptDSHSession:input_type -> aide.local.v1.InterruptDSHSessionRequest
+	214, // 295: aide.local.v1.LocalService.PrepareDSHBridge:input_type -> aide.local.v1.PrepareDSHBridgeRequest
+	215, // 296: aide.local.v1.LocalService.InstallDSHBridge:input_type -> aide.local.v1.InstallDSHBridgeRequest
+	229, // 297: aide.local.v1.LocalService.OpenDirectRoom:input_type -> aide.local.v1.OpenDirectRoomRequest
+	231, // 298: aide.local.v1.LocalService.ListRoomMessages:input_type -> aide.local.v1.ListRoomMessagesRequest
+	232, // 299: aide.local.v1.LocalService.PostRoomMessage:input_type -> aide.local.v1.PostRoomMessageRequest
+	233, // 300: aide.local.v1.LocalService.ListRooms:input_type -> aide.local.v1.ListRoomsRequest
+	235, // 301: aide.local.v1.LocalService.CreateRoom:input_type -> aide.local.v1.CreateRoomRequest
+	236, // 302: aide.local.v1.LocalService.UpdateRoom:input_type -> aide.local.v1.UpdateRoomRequest
+	237, // 303: aide.local.v1.LocalService.StopRoom:input_type -> aide.local.v1.RoomRef
+	237, // 304: aide.local.v1.LocalService.MarkRoomSeen:input_type -> aide.local.v1.RoomRef
+	237, // 305: aide.local.v1.LocalService.DeleteRoom:input_type -> aide.local.v1.RoomRef
+	238, // 306: aide.local.v1.LocalService.DeleteRoomMessage:input_type -> aide.local.v1.RoomMessageRef
+	374, // 307: aide.local.v1.LocalService.CheckRoomMembers:input_type -> aide.machine.v1.CheckRoomMembersRequest
+	16,  // 308: aide.local.v1.LocalService.ListRoomWaiting:input_type -> aide.local.v1.ListRoomWaitingRequest
+	239, // 309: aide.local.v1.LocalService.ListHooks:input_type -> aide.local.v1.ListHooksRequest
+	240, // 310: aide.local.v1.LocalService.CreateHook:input_type -> aide.local.v1.CreateHookRequest
+	241, // 311: aide.local.v1.LocalService.RenewHookSecret:input_type -> aide.local.v1.HookRef
+	241, // 312: aide.local.v1.LocalService.DeleteHook:input_type -> aide.local.v1.HookRef
+	241, // 313: aide.local.v1.LocalService.TestHook:input_type -> aide.local.v1.HookRef
+	212, // 314: aide.local.v1.LocalService.DSHSessionOptions:input_type -> aide.local.v1.DSHSessionOptionsRequest
+	191, // 315: aide.local.v1.LocalService.ListClaudeSessions:input_type -> aide.local.v1.ListClaudeSessionsRequest
+	195, // 316: aide.local.v1.LocalService.ReadClaudeSession:input_type -> aide.local.v1.ReadClaudeSessionRequest
+	196, // 317: aide.local.v1.LocalService.ContinueClaudeSession:input_type -> aide.local.v1.ContinueClaudeSessionRequest
+	197, // 318: aide.local.v1.LocalService.ListAntigravitySessions:input_type -> aide.local.v1.ListAntigravitySessionsRequest
+	201, // 319: aide.local.v1.LocalService.ReadAntigravitySession:input_type -> aide.local.v1.ReadAntigravitySessionRequest
+	242, // 320: aide.local.v1.LocalService.SearchAntigravitySessions:input_type -> aide.local.v1.SearchAntigravitySessionsRequest
+	202, // 321: aide.local.v1.LocalService.ListAutomations:input_type -> aide.local.v1.ListAutomationsRequest
+	206, // 322: aide.local.v1.LocalService.SaveAutomation:input_type -> aide.local.v1.SaveAutomationRequest
+	207, // 323: aide.local.v1.LocalService.DeleteAutomation:input_type -> aide.local.v1.DeleteAutomationRequest
+	208, // 324: aide.local.v1.LocalService.RunAutomation:input_type -> aide.local.v1.RunAutomationRequest
+	209, // 325: aide.local.v1.LocalService.ListAutomationRuns:input_type -> aide.local.v1.ListAutomationRunsRequest
+	225, // 326: aide.local.v1.LocalService.ListHeldMessages:input_type -> aide.local.v1.ListHeldMessagesRequest
+	228, // 327: aide.local.v1.LocalService.ReleaseHeldMessage:input_type -> aide.local.v1.ReleaseHeldMessageRequest
+	91,  // 328: aide.local.v1.LocalService.ListMachineCustomAgents:input_type -> aide.local.v1.ListMachineCustomAgentsRequest
+	92,  // 329: aide.local.v1.LocalService.SaveMachineCustomAgent:input_type -> aide.local.v1.SaveMachineCustomAgentRequest
+	93,  // 330: aide.local.v1.LocalService.RemoveMachineCustomAgent:input_type -> aide.local.v1.RemoveMachineCustomAgentRequest
+	94,  // 331: aide.local.v1.LocalService.TestMachineCustomAgent:input_type -> aide.local.v1.TestMachineCustomAgentRequest
+	95,  // 332: aide.local.v1.LocalService.ListMachineACPRegistry:input_type -> aide.local.v1.ListMachineACPRegistryRequest
+	96,  // 333: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:input_type -> aide.local.v1.InstallMachineACPRegistryAgentRequest
+	97,  // 334: aide.local.v1.LocalService.UpdateMachineAgent:input_type -> aide.local.v1.UpdateMachineAgentRequest
+	174, // 335: aide.local.v1.LocalService.QueryWork:input_type -> aide.local.v1.QueryWorkRequest
+	19,  // 336: aide.local.v1.LocalService.RegisterPush:input_type -> aide.local.v1.RegisterPushRequest
+	245, // 337: aide.local.v1.LocalService.UpdateMachine:input_type -> aide.local.v1.UpdateMachineRequest
+	246, // 338: aide.local.v1.LocalService.ListContinueTargets:input_type -> aide.local.v1.ListContinueTargetsRequest
+	249, // 339: aide.local.v1.LocalService.ContinueSessionOn:input_type -> aide.local.v1.ContinueSessionOnRequest
+	251, // 340: aide.local.v1.LocalService.RestartSession:input_type -> aide.local.v1.RestartSessionRequest
+	237, // 341: aide.local.v1.LocalService.PauseRoom:input_type -> aide.local.v1.RoomRef
+	237, // 342: aide.local.v1.LocalService.ResumeRoom:input_type -> aide.local.v1.RoomRef
+	237, // 343: aide.local.v1.LocalService.RevealIndependentRound:input_type -> aide.local.v1.RoomRef
+	253, // 344: aide.local.v1.LocalService.ListBotComms:input_type -> aide.local.v1.ListBotCommsRequest
+	255, // 345: aide.local.v1.LocalService.GetBotDirections:input_type -> aide.local.v1.GetBotDirectionsRequest
+	257, // 346: aide.local.v1.LocalService.SetBotDirections:input_type -> aide.local.v1.SetBotDirectionsRequest
+	265, // 347: aide.local.v1.LocalService.ListWorkflows:input_type -> aide.local.v1.ListWorkflowsRequest
+	267, // 348: aide.local.v1.LocalService.GetWorkflow:input_type -> aide.local.v1.GetWorkflowRequest
+	268, // 349: aide.local.v1.LocalService.SaveWorkflow:input_type -> aide.local.v1.SaveWorkflowRequest
+	269, // 350: aide.local.v1.LocalService.DeleteWorkflow:input_type -> aide.local.v1.DeleteWorkflowRequest
+	271, // 351: aide.local.v1.LocalService.StartWorkflowRun:input_type -> aide.local.v1.StartWorkflowRunRequest
+	272, // 352: aide.local.v1.LocalService.StopWorkflowRun:input_type -> aide.local.v1.StopWorkflowRunRequest
+	273, // 353: aide.local.v1.LocalService.ListWorkflowRuns:input_type -> aide.local.v1.ListWorkflowRunsRequest
+	275, // 354: aide.local.v1.LocalService.SetWorkflowWatch:input_type -> aide.local.v1.SetWorkflowWatchRequest
+	277, // 355: aide.local.v1.LocalService.CheckWorkflowPermissions:input_type -> aide.local.v1.CheckWorkflowPermissionsRequest
+	279, // 356: aide.local.v1.LocalService.AssistWorkflowEdit:input_type -> aide.local.v1.AssistWorkflowEditRequest
+	285, // 357: aide.local.v1.LocalService.GetChancellor:input_type -> aide.local.v1.GetChancellorRequest
+	287, // 358: aide.local.v1.LocalService.SaveChancellorConfig:input_type -> aide.local.v1.SaveChancellorConfigRequest
+	288, // 359: aide.local.v1.LocalService.StartChancellorGoal:input_type -> aide.local.v1.StartChancellorGoalRequest
+	290, // 360: aide.local.v1.LocalService.ListChancellorTickets:input_type -> aide.local.v1.ListChancellorTicketsRequest
+	292, // 361: aide.local.v1.LocalService.CreateChancellorTicket:input_type -> aide.local.v1.CreateChancellorTicketRequest
+	293, // 362: aide.local.v1.LocalService.ApproveChancellorTicket:input_type -> aide.local.v1.ApproveChancellorTicketRequest
+	294, // 363: aide.local.v1.LocalService.UpdateChancellorTicket:input_type -> aide.local.v1.UpdateChancellorTicketRequest
+	295, // 364: aide.local.v1.LocalService.InjectChancellorContext:input_type -> aide.local.v1.InjectChancellorContextRequest
+	296, // 365: aide.local.v1.LocalService.ForwardSessionMessage:input_type -> aide.local.v1.ForwardSessionMessageRequest
+	298, // 366: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:input_type -> aide.local.v1.GetQuotaRecoveryPolicyRequest
+	299, // 367: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:input_type -> aide.local.v1.SetQuotaRecoveryPolicyRequest
+	300, // 368: aide.local.v1.LocalService.ListAccountSwitchLog:input_type -> aide.local.v1.ListAccountSwitchLogRequest
+	301, // 369: aide.local.v1.LocalService.TriggerQuotaRecovery:input_type -> aide.local.v1.TriggerQuotaRecoveryRequest
+	302, // 370: aide.local.v1.LocalService.ScheduleSessionMessage:input_type -> aide.local.v1.ScheduleSessionMessageRequest
+	303, // 371: aide.local.v1.LocalService.HandoffSession:input_type -> aide.local.v1.HandoffSessionRequest
+	305, // 372: aide.local.v1.LocalService.ListCLISessions:input_type -> aide.local.v1.ListCLISessionsRequest
+	308, // 373: aide.local.v1.LocalService.ImportCLISession:input_type -> aide.local.v1.ImportCLISessionRequest
+	310, // 374: aide.local.v1.LocalService.ListMachineResources:input_type -> aide.local.v1.ListMachineResourcesRequest
+	311, // 375: aide.local.v1.LocalService.ListAgentTodos:input_type -> aide.local.v1.ListAgentTodosRequest
+	313, // 376: aide.local.v1.LocalService.UpsertAgentTodo:input_type -> aide.local.v1.UpsertAgentTodoRequest
+	314, // 377: aide.local.v1.LocalService.DeleteAgentTodo:input_type -> aide.local.v1.DeleteAgentTodoRequest
+	315, // 378: aide.local.v1.LocalService.RunMiniAssistant:input_type -> aide.local.v1.RunMiniAssistantRequest
+	317, // 379: aide.local.v1.LocalService.ListChatCommands:input_type -> aide.local.v1.ListChatCommandsRequest
+	319, // 380: aide.local.v1.LocalService.SaveChatCommand:input_type -> aide.local.v1.SaveChatCommandRequest
+	320, // 381: aide.local.v1.LocalService.DeleteChatCommand:input_type -> aide.local.v1.DeleteChatCommandRequest
+	22,  // 382: aide.local.v1.LocalService.GetStatus:output_type -> aide.local.v1.GetStatusResponse
+	10,  // 383: aide.local.v1.LocalService.Watch:output_type -> aide.local.v1.WatchResponse
+	24,  // 384: aide.local.v1.LocalService.ListProfiles:output_type -> aide.local.v1.ListProfilesResponse
+	27,  // 385: aide.local.v1.LocalService.SwitchProfile:output_type -> aide.local.v1.SwitchProfileResponse
+	29,  // 386: aide.local.v1.LocalService.AddProfile:output_type -> aide.local.v1.AddProfileResponse
+	31,  // 387: aide.local.v1.LocalService.SignOut:output_type -> aide.local.v1.SignOutResponse
+	33,  // 388: aide.local.v1.LocalService.SignIn:output_type -> aide.local.v1.SignInResponse
+	35,  // 389: aide.local.v1.LocalService.Setup:output_type -> aide.local.v1.SetupResponse
+	37,  // 390: aide.local.v1.LocalService.LogIn:output_type -> aide.local.v1.LogInResponse
+	39,  // 391: aide.local.v1.LocalService.GetLogin:output_type -> aide.local.v1.GetLoginResponse
+	41,  // 392: aide.local.v1.LocalService.SetLogin:output_type -> aide.local.v1.SetLoginResponse
+	44,  // 393: aide.local.v1.LocalService.ListDevices:output_type -> aide.local.v1.ListDevicesResponse
+	46,  // 394: aide.local.v1.LocalService.RemoveDevice:output_type -> aide.local.v1.RemoveDeviceResponse
+	48,  // 395: aide.local.v1.LocalService.Leave:output_type -> aide.local.v1.LeaveResponse
+	50,  // 396: aide.local.v1.LocalService.EraseEverything:output_type -> aide.local.v1.EraseEverythingResponse
+	52,  // 397: aide.local.v1.LocalService.EraseStatus:output_type -> aide.local.v1.EraseStatusResponse
+	55,  // 398: aide.local.v1.LocalService.FinishErase:output_type -> aide.local.v1.FinishEraseResponse
+	58,  // 399: aide.local.v1.LocalService.SetLocalMachine:output_type -> aide.local.v1.SetLocalMachineResponse
+	64,  // 400: aide.local.v1.LocalService.ListMachines:output_type -> aide.local.v1.ListMachinesResponse
+	66,  // 401: aide.local.v1.LocalService.RenameMachine:output_type -> aide.local.v1.RenameMachineResponse
+	68,  // 402: aide.local.v1.LocalService.SetMachinePaused:output_type -> aide.local.v1.SetMachinePausedResponse
+	70,  // 403: aide.local.v1.LocalService.SetAgentDefaults:output_type -> aide.local.v1.SetAgentDefaultsResponse
+	101, // 404: aide.local.v1.LocalService.RemoveMachine:output_type -> aide.local.v1.RemoveMachineResponse
+	84,  // 405: aide.local.v1.LocalService.CheckAgents:output_type -> aide.local.v1.CheckAgentsResponse
+	73,  // 406: aide.local.v1.LocalService.SetAgentHidden:output_type -> aide.local.v1.SetAgentHiddenResponse
+	75,  // 407: aide.local.v1.LocalService.SetAgentPaused:output_type -> aide.local.v1.SetAgentPausedResponse
+	77,  // 408: aide.local.v1.LocalService.SetAgentCategory:output_type -> aide.local.v1.SetAgentCategoryResponse
+	79,  // 409: aide.local.v1.LocalService.SetAgentClientName:output_type -> aide.local.v1.SetAgentClientNameResponse
+	81,  // 410: aide.local.v1.LocalService.SetAgentKickoffPack:output_type -> aide.local.v1.SetAgentKickoffPackResponse
+	83,  // 411: aide.local.v1.LocalService.SetAgentQuotaWarmup:output_type -> aide.local.v1.SetAgentQuotaWarmupResponse
+	86,  // 412: aide.local.v1.LocalService.ListMachineRepos:output_type -> aide.local.v1.ListMachineReposResponse
+	375, // 413: aide.local.v1.LocalService.ListMachineFolders:output_type -> aide.machine.v1.ListFoldersResponse
+	376, // 414: aide.local.v1.LocalService.TestMachineAgent:output_type -> aide.machine.v1.TestAgentResponse
+	377, // 415: aide.local.v1.LocalService.StartMachineAgentLogin:output_type -> aide.machine.v1.StartAgentLoginResponse
+	378, // 416: aide.local.v1.LocalService.ChangeMachineAgentAccount:output_type -> aide.machine.v1.ChangeAgentAccountResponse
+	156, // 417: aide.local.v1.LocalService.ListExecLog:output_type -> aide.local.v1.ListExecLogResponse
+	99,  // 418: aide.local.v1.LocalService.GetDiagnostics:output_type -> aide.local.v1.GetDiagnosticsResponse
+	186, // 419: aide.local.v1.LocalService.StopScreen:output_type -> aide.local.v1.StopScreenResponse
+	104, // 420: aide.local.v1.LocalService.ListProjects:output_type -> aide.local.v1.ListProjectsResponse
+	106, // 421: aide.local.v1.LocalService.AddProject:output_type -> aide.local.v1.AddProjectResponse
+	110, // 422: aide.local.v1.LocalService.RemoveProject:output_type -> aide.local.v1.RemoveProjectResponse
+	108, // 423: aide.local.v1.LocalService.MergeProjects:output_type -> aide.local.v1.MergeProjectsResponse
+	112, // 424: aide.local.v1.LocalService.RenameProject:output_type -> aide.local.v1.RenameProjectResponse
+	114, // 425: aide.local.v1.LocalService.SetProjectPermission:output_type -> aide.local.v1.SetProjectPermissionResponse
+	116, // 426: aide.local.v1.LocalService.SetProjectAutoAllow:output_type -> aide.local.v1.SetProjectAutoAllowResponse
+	379, // 427: aide.local.v1.LocalService.GetProjectIgnore:output_type -> aide.machine.v1.GetProjectIgnoreResponse
+	380, // 428: aide.local.v1.LocalService.SetProjectIgnore:output_type -> aide.machine.v1.SetProjectIgnoreResponse
+	121, // 429: aide.local.v1.LocalService.ListClients:output_type -> aide.local.v1.ListClientsResponse
+	123, // 430: aide.local.v1.LocalService.UpdateClient:output_type -> aide.local.v1.UpdateClientResponse
+	127, // 431: aide.local.v1.LocalService.RenameClient:output_type -> aide.local.v1.RenameClientResponse
+	126, // 432: aide.local.v1.LocalService.SetClientCategory:output_type -> aide.local.v1.SetClientCategoryResponse
+	135, // 433: aide.local.v1.LocalService.RevokeClient:output_type -> aide.local.v1.RevokeClientResponse
+	129, // 434: aide.local.v1.LocalService.IssueLocalClientGrant:output_type -> aide.local.v1.IssueLocalClientGrantResponse
+	133, // 435: aide.local.v1.LocalService.GetLocalCLI:output_type -> aide.local.v1.LocalCLI
+	133, // 436: aide.local.v1.LocalService.LogInLocalCLI:output_type -> aide.local.v1.LocalCLI
+	133, // 437: aide.local.v1.LocalService.LogOutLocalCLI:output_type -> aide.local.v1.LocalCLI
+	144, // 438: aide.local.v1.LocalService.ListWakes:output_type -> aide.local.v1.ListWakesResponse
+	146, // 439: aide.local.v1.LocalService.SetWake:output_type -> aide.local.v1.SetWakeResponse
+	148, // 440: aide.local.v1.LocalService.CheckWake:output_type -> aide.local.v1.CheckWakeResponse
+	150, // 441: aide.local.v1.LocalService.ClearWake:output_type -> aide.local.v1.ClearWakeResponse
+	152, // 442: aide.local.v1.LocalService.OpenWakeLink:output_type -> aide.local.v1.OpenWakeLinkResponse
+	142, // 443: aide.local.v1.LocalService.ListWakeRequests:output_type -> aide.local.v1.ListWakeRequestsResponse
+	218, // 444: aide.local.v1.LocalService.ListPersonas:output_type -> aide.local.v1.ListPersonasResponse
+	220, // 445: aide.local.v1.LocalService.SavePersona:output_type -> aide.local.v1.SavePersonaResponse
+	222, // 446: aide.local.v1.LocalService.DeletePersona:output_type -> aide.local.v1.DeletePersonaResponse
+	224, // 447: aide.local.v1.LocalService.TalkToPersona:output_type -> aide.local.v1.TalkToPersonaResponse
+	159, // 448: aide.local.v1.LocalService.ListSessions:output_type -> aide.local.v1.ListSessionsResponse
+	161, // 449: aide.local.v1.LocalService.WatchSessions:output_type -> aide.local.v1.WatchSessionsResponse
+	326, // 450: aide.local.v1.LocalService.StreamSessionEvents:output_type -> aide.session.v1.SessionEvent
+	12,  // 451: aide.local.v1.LocalService.ListSessionEvents:output_type -> aide.local.v1.ListSessionEventsResponse
+	381, // 452: aide.local.v1.LocalService.ReadToolOutput:output_type -> aide.session.v1.ToolOutputChunk
+	382, // 453: aide.local.v1.LocalService.ReadAttachment:output_type -> aide.session.v1.ReadAttachmentResponse
+	173, // 454: aide.local.v1.LocalService.SetSessionMode:output_type -> aide.local.v1.SessionResponse
+	173, // 455: aide.local.v1.LocalService.SetSessionAutoAllow:output_type -> aide.local.v1.SessionResponse
+	173, // 456: aide.local.v1.LocalService.RescueSession:output_type -> aide.local.v1.SessionResponse
+	173, // 457: aide.local.v1.LocalService.WarmSessionCache:output_type -> aide.local.v1.SessionResponse
+	173, // 458: aide.local.v1.LocalService.SetSessionAutoWarmup:output_type -> aide.local.v1.SessionResponse
+	383, // 459: aide.local.v1.LocalService.GetSessionStats:output_type -> aide.session.v1.AntigravitySessionStats
+	173, // 460: aide.local.v1.LocalService.StartSession:output_type -> aide.local.v1.SessionResponse
+	173, // 461: aide.local.v1.LocalService.SendMessage:output_type -> aide.local.v1.SessionResponse
+	173, // 462: aide.local.v1.LocalService.InterruptSession:output_type -> aide.local.v1.SessionResponse
+	173, // 463: aide.local.v1.LocalService.ArchiveSession:output_type -> aide.local.v1.SessionResponse
+	173, // 464: aide.local.v1.LocalService.UnarchiveSession:output_type -> aide.local.v1.SessionResponse
+	171, // 465: aide.local.v1.LocalService.DeleteSession:output_type -> aide.local.v1.DeleteSessionResponse
+	173, // 466: aide.local.v1.LocalService.RenameSession:output_type -> aide.local.v1.SessionResponse
+	173, // 467: aide.local.v1.LocalService.MarkSessionSeen:output_type -> aide.local.v1.SessionResponse
+	164, // 468: aide.local.v1.LocalService.AnswerQuestion:output_type -> aide.local.v1.AnswerQuestionResponse
+	384, // 469: aide.local.v1.LocalService.GetDiff:output_type -> aide.session.v1.GetDiffResponse
+	385, // 470: aide.local.v1.LocalService.GetSessionInsights:output_type -> aide.session.v1.SessionInsights
+	386, // 471: aide.local.v1.LocalService.GetSessionPullRequest:output_type -> aide.session.v1.SessionPullRequest
+	387, // 472: aide.local.v1.LocalService.PushSession:output_type -> aide.session.v1.PushSessionResponse
+	173, // 473: aide.local.v1.LocalService.RollbackSession:output_type -> aide.local.v1.SessionResponse
+	173, // 474: aide.local.v1.LocalService.ForkSession:output_type -> aide.local.v1.SessionResponse
+	388, // 475: aide.local.v1.LocalService.ListSessionCheckpoints:output_type -> aide.session.v1.ListCheckpointsResponse
+	389, // 476: aide.local.v1.LocalService.ClearSessionCheckpoints:output_type -> aide.session.v1.ClearCheckpointsResponse
+	188, // 477: aide.local.v1.LocalService.ListDSHSessions:output_type -> aide.local.v1.ListDSHSessionsResponse
+	390, // 478: aide.local.v1.LocalService.ReadDSHSession:output_type -> aide.machine.v1.ReadDSHSessionResponse
+	391, // 479: aide.local.v1.LocalService.SetDSHTakeover:output_type -> aide.machine.v1.SetDSHTakeoverResponse
+	392, // 480: aide.local.v1.LocalService.SendDSHMessage:output_type -> aide.machine.v1.SendDSHMessageResponse
+	393, // 481: aide.local.v1.LocalService.InterruptDSHSession:output_type -> aide.machine.v1.InterruptDSHSessionResponse
+	394, // 482: aide.local.v1.LocalService.PrepareDSHBridge:output_type -> aide.machine.v1.PrepareDSHBridgeResponse
+	395, // 483: aide.local.v1.LocalService.InstallDSHBridge:output_type -> aide.machine.v1.InstallDSHBridgeResponse
+	230, // 484: aide.local.v1.LocalService.OpenDirectRoom:output_type -> aide.local.v1.OpenDirectRoomResponse
+	396, // 485: aide.local.v1.LocalService.ListRoomMessages:output_type -> aide.machine.v1.ListRoomMessagesResponse
+	397, // 486: aide.local.v1.LocalService.PostRoomMessage:output_type -> aide.machine.v1.RoomMessage
+	234, // 487: aide.local.v1.LocalService.ListRooms:output_type -> aide.local.v1.ListRoomsResponse
+	350, // 488: aide.local.v1.LocalService.CreateRoom:output_type -> aide.machine.v1.Room
+	350, // 489: aide.local.v1.LocalService.UpdateRoom:output_type -> aide.machine.v1.Room
+	350, // 490: aide.local.v1.LocalService.StopRoom:output_type -> aide.machine.v1.Room
+	350, // 491: aide.local.v1.LocalService.MarkRoomSeen:output_type -> aide.machine.v1.Room
+	398, // 492: aide.local.v1.LocalService.DeleteRoom:output_type -> aide.machine.v1.DeleteRoomResponse
+	399, // 493: aide.local.v1.LocalService.DeleteRoomMessage:output_type -> aide.machine.v1.DeleteRoomMessageResponse
+	400, // 494: aide.local.v1.LocalService.CheckRoomMembers:output_type -> aide.machine.v1.CheckRoomMembersResponse
+	17,  // 495: aide.local.v1.LocalService.ListRoomWaiting:output_type -> aide.local.v1.ListRoomWaitingResponse
+	401, // 496: aide.local.v1.LocalService.ListHooks:output_type -> aide.machine.v1.ListHooksResponse
+	402, // 497: aide.local.v1.LocalService.CreateHook:output_type -> aide.machine.v1.HookSecret
+	402, // 498: aide.local.v1.LocalService.RenewHookSecret:output_type -> aide.machine.v1.HookSecret
+	403, // 499: aide.local.v1.LocalService.DeleteHook:output_type -> aide.machine.v1.DeleteHookResponse
+	404, // 500: aide.local.v1.LocalService.TestHook:output_type -> aide.machine.v1.TestHookResult
+	405, // 501: aide.local.v1.LocalService.DSHSessionOptions:output_type -> aide.machine.v1.DSHSessionOptionsResponse
+	192, // 502: aide.local.v1.LocalService.ListClaudeSessions:output_type -> aide.local.v1.ListClaudeSessionsResponse
+	406, // 503: aide.local.v1.LocalService.ReadClaudeSession:output_type -> aide.machine.v1.ReadClaudeSessionResponse
+	407, // 504: aide.local.v1.LocalService.ContinueClaudeSession:output_type -> aide.machine.v1.ContinueClaudeSessionResponse
+	198, // 505: aide.local.v1.LocalService.ListAntigravitySessions:output_type -> aide.local.v1.ListAntigravitySessionsResponse
+	408, // 506: aide.local.v1.LocalService.ReadAntigravitySession:output_type -> aide.machine.v1.ReadAntigravitySessionResponse
+	244, // 507: aide.local.v1.LocalService.SearchAntigravitySessions:output_type -> aide.local.v1.SearchAntigravitySessionsResponse
+	203, // 508: aide.local.v1.LocalService.ListAutomations:output_type -> aide.local.v1.ListAutomationsResponse
+	409, // 509: aide.local.v1.LocalService.SaveAutomation:output_type -> aide.machine.v1.SaveAutomationResponse
+	410, // 510: aide.local.v1.LocalService.DeleteAutomation:output_type -> aide.machine.v1.DeleteAutomationResponse
+	411, // 511: aide.local.v1.LocalService.RunAutomation:output_type -> aide.machine.v1.RunAutomationResponse
+	412, // 512: aide.local.v1.LocalService.ListAutomationRuns:output_type -> aide.machine.v1.ListAutomationRunsResponse
+	226, // 513: aide.local.v1.LocalService.ListHeldMessages:output_type -> aide.local.v1.ListHeldMessagesResponse
+	413, // 514: aide.local.v1.LocalService.ReleaseHeldMessage:output_type -> aide.machine.v1.ReleaseHeldMessageResponse
+	414, // 515: aide.local.v1.LocalService.ListMachineCustomAgents:output_type -> aide.machine.v1.ListCustomAgentsResponse
+	415, // 516: aide.local.v1.LocalService.SaveMachineCustomAgent:output_type -> aide.machine.v1.SaveCustomAgentResponse
+	416, // 517: aide.local.v1.LocalService.RemoveMachineCustomAgent:output_type -> aide.machine.v1.RemoveCustomAgentResponse
+	417, // 518: aide.local.v1.LocalService.TestMachineCustomAgent:output_type -> aide.machine.v1.TestCustomAgentResponse
+	418, // 519: aide.local.v1.LocalService.ListMachineACPRegistry:output_type -> aide.machine.v1.ListACPRegistryResponse
+	419, // 520: aide.local.v1.LocalService.InstallMachineACPRegistryAgent:output_type -> aide.machine.v1.InstallACPRegistryAgentResponse
+	420, // 521: aide.local.v1.LocalService.UpdateMachineAgent:output_type -> aide.machine.v1.UpdateAgentResponse
+	179, // 522: aide.local.v1.LocalService.QueryWork:output_type -> aide.local.v1.QueryWorkResponse
+	20,  // 523: aide.local.v1.LocalService.RegisterPush:output_type -> aide.local.v1.RegisterPushResponse
+	421, // 524: aide.local.v1.LocalService.UpdateMachine:output_type -> aide.machine.v1.UpdateMachineResponse
+	247, // 525: aide.local.v1.LocalService.ListContinueTargets:output_type -> aide.local.v1.ListContinueTargetsResponse
+	250, // 526: aide.local.v1.LocalService.ContinueSessionOn:output_type -> aide.local.v1.ContinueSessionOnProgress
+	422, // 527: aide.local.v1.LocalService.RestartSession:output_type -> aide.session.v1.RestartSessionResponse
+	350, // 528: aide.local.v1.LocalService.PauseRoom:output_type -> aide.machine.v1.Room
+	350, // 529: aide.local.v1.LocalService.ResumeRoom:output_type -> aide.machine.v1.Room
+	350, // 530: aide.local.v1.LocalService.RevealIndependentRound:output_type -> aide.machine.v1.Room
+	254, // 531: aide.local.v1.LocalService.ListBotComms:output_type -> aide.local.v1.ListBotCommsResponse
+	256, // 532: aide.local.v1.LocalService.GetBotDirections:output_type -> aide.local.v1.GetBotDirectionsResponse
+	258, // 533: aide.local.v1.LocalService.SetBotDirections:output_type -> aide.local.v1.SetBotDirectionsResponse
+	266, // 534: aide.local.v1.LocalService.ListWorkflows:output_type -> aide.local.v1.ListWorkflowsResponse
+	261, // 535: aide.local.v1.LocalService.GetWorkflow:output_type -> aide.local.v1.Workflow
+	261, // 536: aide.local.v1.LocalService.SaveWorkflow:output_type -> aide.local.v1.Workflow
+	270, // 537: aide.local.v1.LocalService.DeleteWorkflow:output_type -> aide.local.v1.DeleteWorkflowResponse
+	264, // 538: aide.local.v1.LocalService.StartWorkflowRun:output_type -> aide.local.v1.WorkflowRun
+	264, // 539: aide.local.v1.LocalService.StopWorkflowRun:output_type -> aide.local.v1.WorkflowRun
+	274, // 540: aide.local.v1.LocalService.ListWorkflowRuns:output_type -> aide.local.v1.ListWorkflowRunsResponse
+	261, // 541: aide.local.v1.LocalService.SetWorkflowWatch:output_type -> aide.local.v1.Workflow
+	278, // 542: aide.local.v1.LocalService.CheckWorkflowPermissions:output_type -> aide.local.v1.CheckWorkflowPermissionsResponse
+	280, // 543: aide.local.v1.LocalService.AssistWorkflowEdit:output_type -> aide.local.v1.AssistWorkflowEditResponse
+	286, // 544: aide.local.v1.LocalService.GetChancellor:output_type -> aide.local.v1.GetChancellorResponse
+	282, // 545: aide.local.v1.LocalService.SaveChancellorConfig:output_type -> aide.local.v1.ChancellorConfig
+	289, // 546: aide.local.v1.LocalService.StartChancellorGoal:output_type -> aide.local.v1.StartChancellorGoalResponse
+	291, // 547: aide.local.v1.LocalService.ListChancellorTickets:output_type -> aide.local.v1.ListChancellorTicketsResponse
+	284, // 548: aide.local.v1.LocalService.CreateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	284, // 549: aide.local.v1.LocalService.ApproveChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	284, // 550: aide.local.v1.LocalService.UpdateChancellorTicket:output_type -> aide.local.v1.ChancellorTicket
+	283, // 551: aide.local.v1.LocalService.InjectChancellorContext:output_type -> aide.local.v1.ChancellorGoal
+	297, // 552: aide.local.v1.LocalService.ForwardSessionMessage:output_type -> aide.local.v1.ForwardSessionMessageResponse
+	423, // 553: aide.local.v1.LocalService.GetQuotaRecoveryPolicy:output_type -> aide.machine.v1.GetQuotaRecoveryPolicyResponse
+	424, // 554: aide.local.v1.LocalService.SetQuotaRecoveryPolicy:output_type -> aide.machine.v1.SetQuotaRecoveryPolicyResponse
+	425, // 555: aide.local.v1.LocalService.ListAccountSwitchLog:output_type -> aide.machine.v1.ListAccountSwitchLogResponse
+	426, // 556: aide.local.v1.LocalService.TriggerQuotaRecovery:output_type -> aide.machine.v1.TriggerQuotaRecoveryResponse
+	409, // 557: aide.local.v1.LocalService.ScheduleSessionMessage:output_type -> aide.machine.v1.SaveAutomationResponse
+	304, // 558: aide.local.v1.LocalService.HandoffSession:output_type -> aide.local.v1.HandoffSessionResponse
+	307, // 559: aide.local.v1.LocalService.ListCLISessions:output_type -> aide.local.v1.ListCLISessionsResponse
+	309, // 560: aide.local.v1.LocalService.ImportCLISession:output_type -> aide.local.v1.ImportCLISessionResponse
+	427, // 561: aide.local.v1.LocalService.ListMachineResources:output_type -> aide.machine.v1.ListMachineResourcesResponse
+	312, // 562: aide.local.v1.LocalService.ListAgentTodos:output_type -> aide.local.v1.ListAgentTodosResponse
+	428, // 563: aide.local.v1.LocalService.UpsertAgentTodo:output_type -> aide.session.v1.UpsertAgentTodoResponse
+	429, // 564: aide.local.v1.LocalService.DeleteAgentTodo:output_type -> aide.session.v1.DeleteAgentTodoResponse
+	430, // 565: aide.local.v1.LocalService.RunMiniAssistant:output_type -> aide.machine.v1.RunMiniAssistantResponse
+	318, // 566: aide.local.v1.LocalService.ListChatCommands:output_type -> aide.local.v1.ListChatCommandsResponse
+	316, // 567: aide.local.v1.LocalService.SaveChatCommand:output_type -> aide.local.v1.ChatCommand
+	321, // 568: aide.local.v1.LocalService.DeleteChatCommand:output_type -> aide.local.v1.DeleteChatCommandResponse
+	382, // [382:569] is the sub-list for method output_type
+	195, // [195:382] is the sub-list for method input_type
 	195, // [195:195] is the sub-list for extension type_name
 	195, // [195:195] is the sub-list for extension extendee
 	0,   // [0:195] is the sub-list for field type_name
@@ -21997,15 +22127,15 @@ func file_aide_local_v1_local_proto_init() {
 	if File_aide_local_v1_local_proto != nil {
 		return
 	}
-	file_aide_local_v1_local_proto_msgTypes[108].OneofWrappers = []any{}
-	file_aide_local_v1_local_proto_msgTypes[113].OneofWrappers = []any{}
+	file_aide_local_v1_local_proto_msgTypes[110].OneofWrappers = []any{}
+	file_aide_local_v1_local_proto_msgTypes[115].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_aide_local_v1_local_proto_rawDesc), len(file_aide_local_v1_local_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   312,
+			NumMessages:   314,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

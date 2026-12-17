@@ -125,7 +125,7 @@ func onlyMachineProjects(ctx context.Context, l *machine.Local) (*localv1.ListPr
 	for _, p := range res.Projects {
 		out.Projects = append(out.Projects, &localv1.Project{MachineId: id, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
 			Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset,
-			AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore})
+			AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore, DuplicateOf: p.DuplicateOf})
 	}
 	return out, nil
 }

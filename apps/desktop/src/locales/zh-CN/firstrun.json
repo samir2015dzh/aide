@@ -238,6 +238,13 @@
     "accountUnsaid": "未报出账号",
     "removeAsk": "从 Aide 移除「{{name}}」？文件夹不动",
     "removeConfirm": "移除",
+    "duplicates_other": "这 {{count}} 个项目是同一个文件夹：{{path}}",
+    "duplicateItem": "「{{name}}」（{{path}}）",
+    "duplicateSep": "、",
+    "merge": "合并",
+    "mergeAsk": "把 {{names}} 合并成「{{keep}}」？能用它的 Agent 合在一起，会话都归到「{{keep}}」，其余几个从 Aide 移除，文件夹不动",
+    "mergeConfirm": "合并",
+    "merged": "已合并成「{{name}}」",
     "catalogScope": {
       "isolated": "不带项目的单独试探",
       "workspace": "某个工作目录",

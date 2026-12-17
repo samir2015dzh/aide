@@ -35,6 +35,12 @@ fun roomNotices(before: List<io.aide.android.api.Room>, now: List<io.aide.androi
         }
     }
 
+/**
+ * The room the owner is looking at, whose news says nothing (工单 #297 #18): its page open with Aide in front; in the
+ * background none is, and every room tells of what is new.
+ */
+fun roomInView(open: String, foreground: Boolean): String = if (foreground) open else ""
+
 /** A notice as the phone shows it: its words, the thread newer ones replace, what a tap opens. */
 data class Shown(val title: String, val body: String, val thread: String, val target: NoticeTarget, val urgent: Boolean)
 

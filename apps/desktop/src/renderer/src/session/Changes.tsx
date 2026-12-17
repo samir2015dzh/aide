@@ -8,9 +8,11 @@ import { Picker } from "../Picker";
 import { errorText, useStore } from "../store";
 import {
   anchorOf,
+  draftText,
   fileNamed,
   followOutbox,
   groupByDir,
+  keepTyped,
   loadNotes,
   markNotesSent,
   noteOn,
@@ -23,6 +25,7 @@ import {
   type DiffFile,
   type DiffLine,
   type DiffNote,
+  type NoteDraft,
   type NoteSide,
 } from "../diffNotes";
 import { desktopOutbox, useSessionOutbox } from "./outbox";
@@ -33,9 +36,10 @@ type Loaded = { text: string; files: DiffFile[]; truncated: boolean; next: bigin
 type Anchor = { path: string; side: NoteSide; line: number; text: string };
 /**
  * The one note being written: a new one on a line, or an existing one edited; body: its text as the editor opened. What
- * is typed stays in the editor (NoteEditor) until saved: a key press draws the editor, not every line (工单 #291 #28).
+ * is typed stays in the editor (NoteEditor) until saved: a key press draws the editor, not every line (工单 #291 #28);
+ * it is kept on this too (typed), for an editor drawn anew as the diff is read again (工单 #297 #16).
  */
-type Editing = { id?: string; at?: Anchor; body: string };
+type Editing = NoteDraft & { id?: string; at?: Anchor };
 
 /** Opens the changes at a file a reply names (工单 #248: a deliverable's tag); none where there are no changes to open. */
 export const OpenInChanges = createContext<((path: string) => void) | undefined>(undefined);
@@ -557,7 +561,7 @@ function NoteCard({ n, place, actions, editor, editing }: { n: DiffNote; place?:
 function NoteEditor({ editor, editing: e }: { editor: Editor; editing: Editing | undefined }) {
   const { t } = useTranslation("session");
   // What is typed is the editor's own until saved: a key press draws this, not the diff (工单 #291 #28).
-  const [body, setBody] = useState(e?.body ?? "");
+  const [body, setBody] = useState(() => (e ? draftText(e) : ""));
   if (!e) return null;
   const keys = (k: KeyboardEvent<HTMLTextAreaElement>) => {
     if (k.key === "Enter" && (k.metaKey || k.ctrlKey)) (k.preventDefault(), editor.save(body));
@@ -572,7 +576,7 @@ function NoteEditor({ editor, editing: e }: { editor: Editor; editing: Editing |
         autoFocus
         rows={3}
         value={body}
-        onChange={(x) => setBody(x.target.value)}
+        onChange={(x) => (setBody(x.target.value), e && keepTyped(e, x.target.value))}
         onKeyDown={keys}
       />
       <div className="chg-note-acts">

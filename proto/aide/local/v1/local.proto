@@ -124,6 +124,8 @@ service LocalService {
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
   rpc AddProject(AddProjectRequest) returns (AddProjectResponse);
   rpc RemoveProject(RemoveProjectRequest) returns (RemoveProjectResponse);
+  // Folds projects that are the same folder into one (工单 #297).
+  rpc MergeProjects(MergeProjectsRequest) returns (MergeProjectsResponse);
   // Names a project as the owner knows it, in place of its id.
   rpc RenameProject(RenameProjectRequest) returns (RenameProjectResponse);
   // Sets the DSH permission preset a project's DSH sessions start with
@@ -1076,6 +1078,9 @@ message Project {
   string dsh_preset = 9;
   string acp_auto_allow = 10;
   bool has_antigravity_ignore = 11;
+  // Another project of this machine is the same folder (工单 #297): the id
+  // of the one to keep; empty: no other is.
+  string duplicate_of = 12;
 }
 
 message ListProjectsRequest {
@@ -1100,7 +1105,19 @@ message AddProjectRequest {
   repeated string agents = 7;
 }
 
-message AddProjectResponse {}
+message AddProjectResponse {
+  // The project the folder is now (工单 #297): the one asked for, or the
+  // project that already was that folder, which the agents were added to.
+  string project_id = 1;
+}
+
+message MergeProjectsRequest {
+  string machine_id = 1;
+  string keep_project_id = 2;
+  repeated string drop_project_ids = 3;
+}
+
+message MergeProjectsResponse {}
 
 message RemoveProjectRequest {
   string machine_id = 1;

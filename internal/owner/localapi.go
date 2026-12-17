@@ -961,17 +961,34 @@ func (l *localService) ListProjects(ctx context.Context, req *localv1.ListProjec
 
 func (l *localService) AddProject(ctx context.Context, req *localv1.AddProjectRequest) (*localv1.AddProjectResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
+		msg := ""
 		if err == nil {
-			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+			err = onlyThisMachine(m, req.MachineId)
+		}
+		if err == nil {
+			msg, err = m.ApplySettings(ctx, func(c *identityv1.AdminCommand) {
 				c.Command = &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: req.ProjectId, Path: req.Path, DefaultBaseRef: req.DefaultBaseRef,
 					Workspace: req.Workspace, Description: req.Description, Agents: req.Agents}}
 			})
 		}
-		return &localv1.AddProjectResponse{}, err
+		if err != nil {
+			return nil, err
+		}
+		id, ok := machine.FolderIsProject(msg)
+		if !ok {
+			id = req.ProjectId
+		}
+		if res, err := m.ListProjects(ctx); err == nil && !ok {
+			id = addedProject(res, req.ProjectId, req.Path)
+		}
+		return &localv1.AddProjectResponse{ProjectId: id}, nil
 	}
-	err := l.o().AddProject(ctx, req)
+	id, err := l.o().AddProject(ctx, req)
 	l.o().wrote(ctx, err, false, req.MachineId)
-	return &localv1.AddProjectResponse{}, err
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.AddProjectResponse{ProjectId: id}, nil
 }
 
 func (l *localService) RenameProject(ctx context.Context, req *localv1.RenameProjectRequest) (*localv1.RenameProjectResponse, error) {
@@ -1057,6 +1074,24 @@ func (l *localService) SetProjectIgnore(ctx context.Context, req *localv1.SetPro
 	res, err := l.o().SetProjectIgnore(ctx, req)
 	l.o().wrote(ctx, err, false, req.MachineId)
 	return res, err
+}
+
+// MergeProjects folds projects that are the same folder into one (工单 #297).
+func (l *localService) MergeProjects(ctx context.Context, req *localv1.MergeProjectsRequest) (*localv1.MergeProjectsResponse, error) {
+	if req.KeepProjectId == "" || len(req.DropProjectIds) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("which projects?"))
+	}
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err == nil {
+			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+				c.Command = &identityv1.AdminCommand_MergeProjects{MergeProjects: &identityv1.MergeProjects{KeepProjectId: req.KeepProjectId, DropProjectIds: req.DropProjectIds}}
+			})
+		}
+		return &localv1.MergeProjectsResponse{}, err
+	}
+	err := l.o().MergeProjects(ctx, req)
+	l.o().wrote(ctx, err, false, req.MachineId)
+	return &localv1.MergeProjectsResponse{}, err
 }
 
 func (l *localService) RemoveProject(ctx context.Context, req *localv1.RemoveProjectRequest) (*localv1.RemoveProjectResponse, error) {

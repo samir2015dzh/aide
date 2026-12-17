@@ -6,6 +6,10 @@ import { launch, snap } from "./app";
 // in the list, and not back when the app opens again. Only the archived have it: a conversation still open has no bin.
 // The bot here is this computer's Gemini CLI, the scripted agent: "say X" answers X.
 
+/** The words kept on this computer as drafts of conversations (session/drafts.ts). */
+const drafts = (page: Page) =>
+  page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("aide.composer.draft.v1:")).map((k) => localStorage.getItem(k)));
+
 /** Gemini CLI's page, and what on it this spec uses. */
 async function geminiPage(page: Page) {
   const roster = page.getByRole("region", { name: "Bot" });
@@ -34,6 +38,8 @@ test("an archived conversation is deleted from the archived list, once confirmed
   const goneTitle = (await current.locator(".conv-current-top b").textContent())!;
   await current.getByRole("button", { name: "归档" }).click();
   await expect(bot.locator(".composer-state")).toContainText("已归档", { timeout: 30_000 });
+  // Words written to it and never sent: kept on this computer as its draft (工单 #291 #7), until it is deleted.
+  await box.fill("没发出去的半句话");
   // Another, left open.
   await bot.locator(".conv-new").click();
   await box.fill("say 留着的对话");
@@ -70,6 +76,7 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await expect(gone).toBeVisible();
 
   // Confirmed: gone from the list at once, and said so there; the open one stays.
+  expect(await drafts(page)).toContain("没发出去的半句话");
   await gone.hover();
   await del.click();
   await sheet.getByRole("button", { name: "删除任务", exact: true }).click();
@@ -78,6 +85,8 @@ test("an archived conversation is deleted from the archived list, once confirmed
   await expect(flyout.locator(".conv-note")).toHaveText(`已删除「${goneTitle}」`, { timeout: 30_000 });
   await expect(gone).toHaveCount(0, { timeout: 30_000 });
   await expect(kept).toBeVisible();
+  // What was being written to it went with it (工单 #297 #35).
+  await expect.poll(() => drafts(page)).not.toContain("没发出去的半句话");
   await snap(page, "archiveddelete-done");
 
   // The app opened again: still gone, the open one still there.

@@ -130,7 +130,21 @@ func TestProcDescendantHoldingPipes(t *testing.T) {
 	})
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+// alive: pid runs. A zombie counts as dead: where nothing reaps orphans
+// (a sandbox with no init) a killed one stays one (Linux: its /proc stat
+// says Z; 工单 #297 条目 46).
+func alive(pid int) bool {
+	if syscall.Kill(pid, 0) != nil {
+		return false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return true
+	}
+	// "pid (comm) state ...": comm may hold ") ", so the last one ends it.
+	i := strings.LastIndex(string(b), ") ")
+	return i < 0 || !strings.HasPrefix(string(b)[i+2:], "Z")
+}
 
 // pidOf reads the first line the process prints (a pid).
 func pidOf(t *testing.T, p *Proc) int {

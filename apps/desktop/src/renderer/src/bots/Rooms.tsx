@@ -7,6 +7,7 @@ import { RoomDeliveryState, RoomMode, RoomRun, type Room, type RoomDelivery, typ
 import { projectsFor } from "../AgentList";
 import { local } from "../api";
 import { forgetNotes } from "../diffNotes";
+import { forgetDraft } from "../session/drafts";
 import { PopMenu, StateText, WhyOff, type MenuEntry } from "../components";
 import { Icon } from "../icons";
 import { TimeLine } from "../session/Chat";
@@ -15,6 +16,7 @@ import type { FollowRow } from "../session/followEndLogic";
 import { Markdown } from "../session/Markdown";
 import { Check, Picker, Segmented } from "../Picker";
 import { reachProblem, unreachableKey } from "../roomReach";
+import { newestRead } from "../reads";
 import { errorText, useNow, useStore, type Store } from "../store";
 import { machineName } from "../Sidebar";
 import { BotFace, deliveryWords, useRoster } from "./Bots";
@@ -385,7 +387,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   const [unreached, setUnreached] = useState<string[]>([]);
   const [error, setError] = useState("");
   // Kept per room while you look elsewhere (工单 #291 #7).
-  const [text, setText] = useComposerDraft(`room:${roomId}`);
+  const [text, setText, settleText] = useComposerDraft(`room:${roomId}`);
   const [mentions, setMentions] = useState<string[]>([]);
   const [state, setState] = useState<ComposerState>({ kind: "idle" });
   // Pause, Resume and Reveal while their request is out: pressed once, the buttons wait (工单 #291 #39).
@@ -399,20 +401,25 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
   // The room's 更多 menu (统一稿 A): renaming, stopping its round table, and deleting it, apart in red.
   const [more, setMore] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const ref = { machineId, roomId };
+  // Reads overlapping on a slow link: the newest lands, an older one coming back later does not (工单 #297 #34).
+  const [reads] = useState(newestRead);
   // What was read last stays shown while the host can't be read (工单 #74): the room is not gone, its host is away.
-  const read = () => {
+  // tick: the timer's, which asks none while a read is still out.
+  const read = (tick = false) => {
+    if (tick && reads.busy()) return;
+    const lands = reads.begin();
     const v = mutVersion.current;
     const target = { machineId, roomId };
     return local.listRoomMessages({ machineId, roomId, limit: 300 }).then(
       (r) => {
-        if (mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
+        if (!lands() || mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
         setRoom(r.room);
         setMsgs(r.messages);
         setUnreached(r.unreachedMachineIds);
         setError("");
       },
       (e) => {
-        if (mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
+        if (!lands() || mutVersion.current !== v || activeTarget.current.machineId !== target.machineId || activeTarget.current.roomId !== target.roomId) return;
         setError(errorText(e));
       },
     );
@@ -421,7 +428,7 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     mutVersion.current++;
     resendKeys.current.clear();
     read();
-    const every = setInterval(read, 3000);
+    const every = setInterval(() => read(true), 3000);
     return () => {
       mutVersion.current++;
       clearInterval(every);
@@ -518,12 +525,14 @@ export function RoomPage({ machineId, roomId }: { machineId: string; roomId: str
     if (shadow || !body.trim() || state.kind === "sending") return;
     setState({ kind: "sending" });
     const idem = override ? (overrideKey ?? crypto.randomUUID()) : key;
+    const named = override?.mentions ?? mentions;
     mutVersion.current++;
     try {
-      const m = await local.postRoomMessage({ machineId, roomId, text: body, mentions: override?.mentions ?? mentions, idempotencyKey: idem, lightChat: light });
+      const m = await local.postRoomMessage({ machineId, roomId, text: body, mentions: named, idempotencyKey: idem, lightChat: light });
       mutVersion.current++;
       setMsgs((x) => [...x.filter((y) => y.messageId !== m.messageId), m]);
-      if (!override) (setText(""), setMentions([]), setKey(crypto.randomUUID()));
+      // Only what went: words and names added while it went stay (工单 #297 #15).
+      if (!override) (settleText(`room:${roomId}`, body), setMentions((cur) => cur.filter((x) => !named.includes(x))), setKey(crypto.randomUUID()));
       setState({ kind: "idle" });
       read();
     } catch (err) {
@@ -835,7 +844,7 @@ export function DeleteRoomSheet({ machineId, roomId, name, members }: { machineI
       await local.deleteRoom({ machineId, roomId });
       const failed: string[] = [];
       if (withSessions) {
-        for (const m of sessions) await local.deleteSession({ sessionId: m.sessionId }).then(() => forgetNotes(m.sessionId), () => failed.push(m.name));
+        for (const m of sessions) await local.deleteSession({ sessionId: m.sessionId }).then(() => (forgetNotes(m.sessionId), forgetDraft(`session:${m.sessionId}`)), () => failed.push(m.name));
       }
       st.set({ sheet: null, selection: { kind: "overview" } });
       st.show(failed.length ? t("rooms.deletedSomeKept", { name, names: failed.join("、") }) : t(withSessions ? "rooms.deletedWith" : "rooms.deleted", { name, count: sessions.length }));

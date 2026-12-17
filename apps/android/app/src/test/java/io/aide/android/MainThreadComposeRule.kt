@@ -1,5 +1,6 @@
 package io.aide.android
 
+import android.os.Looper
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,6 +10,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import org.robolectric.Shadows.shadowOf
 
 /**
  * A compose rule whose coroutines (a page's effects, and the recomposer) run on the test's thread only, as on the
@@ -41,4 +43,13 @@ private class MainThreadComposeRule(private val effects: TestDispatcher, private
             }
         }
     }, description)
+}
+
+/**
+ * waitUntil with the main looper run meanwhile (工单 #297): what the app's own scope (AppModel.scope, on
+ * Dispatchers.Main) does resumes there, which the rule's clock does not run, as a page's effects are run.
+ */
+fun ComposeContentTestRule.waitUntilMain(timeoutMillis: Long, condition: () -> Boolean) = waitUntil(timeoutMillis) {
+    shadowOf(Looper.getMainLooper()).idle()
+    condition()
 }

@@ -234,6 +234,7 @@ message AdminCommand {
     SetAgentKickoffPack set_agent_kickoff_pack = 26;
     SetProjectAutoAllow set_project_auto_allow = 27;
     SetAgentQuotaWarmup set_agent_quota_warmup = 28;
+    MergeProjects merge_projects = 29;
   }
   reserved 12, 17, 18;
   reserved "rename_machine", "set_her_assistant_mode", "set_her_command_connector";
@@ -253,6 +254,16 @@ message AddProject {
 
 message RemoveProject {
   string project_id = 1;
+}
+
+// MergeProjects folds projects that are the same folder into one (工单 #297):
+// the kept one gets every coding agent of the others (any open to all: open
+// to all), their sessions, agent defaults and bot parameters point at it,
+// and the others are removed. Only projects whose folders are the same
+// (Project.duplicate_of) are merged; any other is refused.
+message MergeProjects {
+  string keep_project_id = 1;
+  repeated string drop_project_ids = 2;
 }
 
 // SetAgentHidden hides a coding agent the machine lists, or shows it again:

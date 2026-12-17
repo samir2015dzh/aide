@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AgentSpeed, Workspace } from "@aide/proto/identity";
 import { AgentProblem, type ACPRegistryEntry, type AgentStatus } from "@aide/proto/machine";
 import type { Machine, Project } from "@aide/proto/local";
-import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, type ConnRow, type MachineConnections } from "@aide/core";
+import { withCatalogModels, agentEntry, agoText, checkFailureText, codingAgentIds, codingBotState, codingAgentTitle, defaultProjectName, dshAgent, modeLabel, modelChoices, modelTitle, projectIdFromFolder, projectTitle, sameFolder, type ConnRow, type MachineConnections } from "@aide/core";
 import { AgentLogo, AgentTile, Mark } from "@aide/ui";
 import type { TerminalCommand } from "../../shared/bridge";
 import { freshModels, useRecheckAgents } from "./agents";
@@ -18,7 +18,7 @@ import { ClaudeLogin, claudeLoginWaiting, ConnPartsLine, ConnRowView, SignedInAc
 import { presenceDot } from "./presence";
 import { signsInFromAide } from "./relogin";
 import { Icon } from "./icons";
-import { ConfirmAsk } from "./ConfirmInline";
+import { ConfirmAsk, ConfirmInline } from "./ConfirmInline";
 import { errorText, useNow, useStore, type Store } from "./store";
 import { i18n } from "../../shared/i18n";
 import { catalogScope, catalogSource } from "./plainWords";
@@ -178,6 +178,7 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
   };
   return (
     <>
+      <DuplicateProjects projects={projects} />
       <div className="ag-list" role="list" aria-label={t("prepare.agents")}>
         {!known && unknown}
         {installed.map((a) => {
@@ -307,6 +308,36 @@ export function AgentList({ m, agents, unknown, onOpen, connections }: { m: Mach
       )}
     </>
   );
+}
+
+/**
+ * The machine's projects that are one folder (工单 #297), from before it made one folder one project: each such
+ * folder said once, and merged into the one kept on the owner's word, after a question naming them all.
+ */
+function DuplicateProjects({ projects }: { projects: Project[] }) {
+  const { t } = useTranslation("firstrun");
+  const st = useStore();
+  const groups = new Map<string, Project[]>();
+  for (const p of projects) if (p.duplicateOf) groups.set(p.duplicateOf, [...(groups.get(p.duplicateOf) ?? []), p]);
+  return [...groups].map(([keepId, drops]) => {
+    const keep = projects.find((p) => p.projectId === keepId);
+    if (!keep) return null;
+    const all = [keep, ...drops];
+    const names = all.map((p) => t("prepare.duplicateItem", { name: projectTitle(p), path: p.path })).join(t("prepare.duplicateSep"));
+    return (
+      <p key={keepId} className="ag-note ag-dup" role="note">
+        <span>{t("prepare.duplicates", { count: all.length, path: keep.path })}</span>
+        <ConfirmInline
+          label={t("prepare.merge")}
+          className="btn sm"
+          testId="merge-projects"
+          ask={t("prepare.mergeAsk", { names, keep: projectTitle(keep) })}
+          confirm={t("prepare.mergeConfirm")}
+          run={() => st.run(() => local.mergeProjects({ machineId: keep.machineId, keepProjectId: keep.projectId, dropProjectIds: drops.map((p) => p.projectId) }), t("prepare.merged", { name: projectTitle(keep) }))}
+        />
+      </p>
+    );
+  });
 }
 
 /**
@@ -469,7 +500,7 @@ export function AgentPage({ m, agent, bare = false, home }: { m: Machine; agent:
     if (!m.local) return st.set({ sheet: { kind: "addProject", machineId: m.machineId, agent } });
     const path = await window.aide?.pickDirectory();
     if (!path) return;
-    const same = projects.find((x) => x.path === path);
+    const same = projects.find((x) => !x.duplicateOf && sameFolder(x.path, path));
     setBusy(true);
     if (same) {
       if (same.agents.length > 0 && !same.agents.includes(agent)) await st.run(() => save(same, [...same.agents, agent]), t("prepare.alsoFor", { project: projectTitle(same), agent: title }));

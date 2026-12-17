@@ -305,6 +305,7 @@ function CopyLine({ text }: { text: string }) {
  */
 function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Line; place: Place }) {
   const { t } = useTranslation("connect");
+  const tf = useTranslation("firstrun").t;
   const st = useStore();
   const title = codingAgentTitle(agent);
   const projects = projectsFor(
@@ -347,7 +348,12 @@ function Verify({ m, agent, line, place }: { m: Machine; agent: string; line: Li
     if (!path) return;
     setAdding(true);
     const projectId = projectIdFromFolder(path.split(/[\\/]/).filter(Boolean).pop() ?? "", new Set(st.projects.filter((p) => p.machineId === m.machineId).map((x) => x.projectId)));
-    await st.run(() => local.addProject({ machineId: m.machineId, projectId, path, agents: [agent] }));
+    // A folder that is a project already takes this agent too, server side (工单 #297): said so, by the project it is.
+    await st.run(async () => {
+      const r = await local.addProject({ machineId: m.machineId, projectId, path, agents: [agent] });
+      const same = st.projects.find((p) => p.machineId === m.machineId && p.projectId === r.projectId);
+      if (r.projectId !== projectId && same) st.show(tf("prepare.alsoFor", { project: projectTitle(same), agent: title }));
+    });
     setAdding(false);
   };
   const names = projects.map(projectTitle).join(t("listSeparator")); // 、 in Chinese (工单 #136 P32)

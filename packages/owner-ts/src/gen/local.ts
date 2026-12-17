@@ -1009,6 +1009,7 @@ export class Project {
   dshPreset: string = "";
   acpAutoAllow: string = "";
   hasAntigravityIgnore: boolean = false;
+  duplicateOf: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1023,6 +1024,7 @@ export class Project {
     if (!(this.dshPreset === "")) w.bytes(9, utf8(this.dshPreset), true);
     if (!(this.acpAutoAllow === "")) w.bytes(10, utf8(this.acpAutoAllow), true);
     if (!(!this.hasAntigravityIgnore)) w.tagged(11, WIRE_VARINT).varint(this.hasAntigravityIgnore ? 1 : 0);
+    if (!(this.duplicateOf === "")) w.bytes(12, utf8(this.duplicateOf), true);
     return w.finish();
   }
 
@@ -1083,6 +1085,11 @@ export class Project {
         case 11:
           if (r.wire === WIRE_VARINT) {
             m.hasAntigravityIgnore = r.varint() !== 0;
+          } else r.skip();
+          break;
+        case 12:
+          if (r.wire === WIRE_BYTES) {
+            m.duplicateOf = r.string();
           } else r.skip();
           break;
         default:

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -278,6 +279,15 @@ func writeFile(path string, raw []byte) error {
 func (b *roomBook) save(st *roomState) error {
 	if len(st.msgs) > roomKeep {
 		st.msgs = st.msgs[len(st.msgs)-roomKeep:]
+	}
+	// The keys of messages no longer kept go with them (工单 #297 #25): they
+	// found nothing any more, and a room a hook writes to kept them all.
+	if len(st.keys) > 0 {
+		kept := make(map[string]bool, len(st.msgs))
+		for _, m := range st.msgs {
+			kept[m.MessageId] = true
+		}
+		maps.DeleteFunc(st.keys, func(_, id string) bool { return !kept[id] })
 	}
 	d := roomDisk{Keys: st.keys, Queue: st.queue}
 	var err error

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,8 +51,6 @@ import io.aide.android.api.AgentStatus
 import io.aide.android.api.AgentUpdate
 import io.aide.android.api.Device
 import io.aide.android.api.Machine
-import io.aide.android.api.UpdateAgentResponse
-import io.aide.android.api.UpdateMachineResponse
 import io.aide.android.model.AgentEntry
 import io.aide.android.model.AppModel
 import io.aide.android.model.ConnState
@@ -154,14 +153,14 @@ internal fun MachineFoot(model: AppModel, m: Machine, empty: Boolean) {
  */
 @Composable
 internal fun MachineAideUpdate(model: AppModel, m: Machine) {
-    val scope = rememberCoroutineScope()
-    var asked by remember(m.machineId) { mutableStateOf<UpdateMachineResponse?>(null) }
-    var busy by remember(m.machineId) { mutableStateOf(false) }
+    // Asked of the app, which keeps it (工单 #297 #8): this row scrolled away or the page left doesn't call it off.
+    val updates by model.machineUpdates.collectAsState()
+    val busy = updates[m.machineId]?.busy == true
     var confirming by remember(m.machineId) { mutableStateOf(false) }
     val su = m.status?.selfUpdate
     val version = m.status?.version ?: m.version
-    val ask = { now: Boolean -> busy = true; scope.launch { model.updateMachine(m.machineId, now)?.let { asked = it }; busy = false }; Unit }
-    val a = asked
+    val ask = { now: Boolean -> model.askMachineUpdate(m.machineId, now) }
+    val a = updates[m.machineId]?.answer
     var canAsk = false
     val line = when {
         a?.outcome == "updating" && version == a.latest -> t("Updated to ${a.latest}.", "已更新到 ${a.latest}。")
@@ -283,9 +282,10 @@ internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSes
  */
 @Composable
 internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: AgentUpdate) {
-    val scope = rememberCoroutineScope()
-    var busy by remember(a.name) { mutableStateOf(false) }
-    var res by remember(a.name) { mutableStateOf<UpdateAgentResponse?>(null) }
+    // Asked of the app, which keeps it (工单 #297 #8): leaving the page doesn't call it off.
+    val updates by model.agentUpdates.collectAsState()
+    val busy = updates["${m.machineId}/${a.name}"]?.busy == true
+    val res = updates["${m.machineId}/${a.name}"]?.answer
     val available = u.state == "AGENT_UPDATE_STATE_AVAILABLE"
     // One row: what is out, and the button to it beside it (工单 #286 同批), not a link on a line of its own.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +300,7 @@ internal fun AgentUpdateLine(model: AppModel, m: Machine, a: AgentStatus, u: Age
         )
         if (available && m.online && m.unreachable.isEmpty()) TintedButton(
             enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.padding(start = 8.dp),
-            onClick = { busy = true; scope.launch { res = model.updateAgent(m.machineId, a.name); busy = false } },
+            onClick = { model.askAgentUpdate(m.machineId, a.name) },
         ) { Text(if (busy) t("Updating…", "正在更新…") else t("Update", "更新")) }
     }
     res?.let { r ->
@@ -476,6 +476,9 @@ private fun PauseLine(a: AgentStatus) {
 internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide.android.api.Project>) {
     if (projects.isEmpty()) return
     var opened by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
+    // Projects that are the same folder (工单 #297), as its machine says: each such folder said once, to merge.
+    val twins = remember(projects) { duplicateGroups(projects) }
+    var merging by remember(m.machineId) { mutableStateOf<Pair<io.aide.android.api.Project, List<io.aide.android.api.Project>>?>(null) }
     var expanded by remember(m.machineId) { mutableStateOf(false) }
     val collapsible = projects.size > 3
     val shown = if (!collapsible || expanded) projects else projects.take(2)
@@ -499,6 +502,18 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 }
             }
         }
+        twins.forEach { g ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t("${projectTitle(g.first)}: ${g.second.size + 1} projects are the same folder", "${projectTitle(g.first)} 有 ${g.second.size + 1} 个项目是同一个文件夹"),
+                    style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.weight(1f),
+                )
+                if (m.online) TintedButton(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.padding(start = 8.dp),
+                    onClick = { merging = g },
+                ) { Text(t("Merge", "合并")) }
+            }
+        }
         shown.forEachIndexed { i, p ->
             if (i > 0) Hairline(Modifier.padding(start = 40.dp))
             val autoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
@@ -510,7 +525,7 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 HSpace(10)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(projectTitle(p), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (p.path.isNotEmpty()) Text(p.path, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    projectPathLine(p).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
                     if (autoAllow != "off") Text(
                         t("Auto-allow: ", "自动放行：") + io.aide.android.model.autoAllowLabel(autoAllow),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -525,6 +540,53 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
         // Read from the list as it is now, so a change made in the sheet shows there at once.
         ProjectSheet(model, m, projects.firstOrNull { it.projectId == p.projectId } ?: p) { opened = null }
     }
+    merging?.let { (keep, drops) -> MergeProjectsAlert(model, m, keep, drops) { merging = null } }
+}
+
+/**
+ * Projects of a machine that are the same folder (工单 #297): by the one to keep, the others its machine names
+ * (Project.duplicateOf); one whose kept project isn't listed is left out.
+ */
+internal fun duplicateGroups(projects: List<io.aide.android.api.Project>): List<Pair<io.aide.android.api.Project, List<io.aide.android.api.Project>>> =
+    projects.filter { it.duplicateOf.isNotEmpty() }.groupBy { it.duplicateOf }
+        .mapNotNull { (keep, drops) -> projects.firstOrNull { it.projectId == keep && it.duplicateOf.isEmpty() }?.let { it to drops } }
+
+/** A project's second line: its folder; with the id too when another project is that folder (工单 #297), to tell them apart. */
+internal fun projectPathLine(p: io.aide.android.api.Project): String =
+    if (p.duplicateOf.isEmpty()) p.path else listOf(p.path, p.projectId).filter { it.isNotEmpty() }.joinToString(" · ")
+
+/**
+ * Merging projects that are the same folder (工单 #297), asked first: which is kept and which go, by name and folder;
+ * the kept one takes their coding agents, sessions and settings. Asked of the app, so the alert closed meanwhile doesn't
+ * call it off.
+ */
+@Composable
+private fun MergeProjectsAlert(model: AppModel, m: Machine, keep: io.aide.android.api.Project, drops: List<io.aide.android.api.Project>, onDismiss: () -> Unit) {
+    var busy by remember(keep.projectId) { mutableStateOf(false) }
+    val title = projectTitle(keep)
+    val gone = drops.joinToString("\n") { t("· ${projectTitle(it)} (${projectPathLine(it)})", "· ${projectTitle(it)}（${projectPathLine(it)}）") }
+    IosAlert(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = t("Merge into $title?", "合并到「$title」？"),
+        message = t(
+            "Kept: $title (${keep.path.ifEmpty { keep.projectId }})\nMerged into it and removed:\n$gone\nTheir coding agents, sessions, agent defaults and bot settings move to the kept project.",
+            "保留：$title（${keep.path.ifEmpty { keep.projectId }}）\n合并进去后移除：\n$gone\n它们的编码 Agent、会话、Agent 默认设置和 bot 参数都改到保留的项目上。",
+        ),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !busy, onClick = onDismiss),
+            AlertAction(if (busy) t("Merging…", "合并中…") else t("Merge Them", "确认合并"), AlertRole.Preferred, enabled = !busy) {
+                busy = true
+                model.scope.launch {
+                    val ok = model.mergeProjects(m.machineId, keep.projectId, drops.map { it.projectId })
+                    busy = false
+                    if (ok) {
+                        model.say(t("Merged into $title", "已合并到「$title」"))
+                        onDismiss()
+                    }
+                }
+            },
+        ),
+    )
 }
 
 /** A project's name: the one the owner gave it, else its folder's, else its id. */
@@ -639,11 +701,13 @@ internal fun ProjectIgnoreDialog(
 @Composable
 internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.PendingUpdate>) {
     if (ups.isEmpty()) return
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    // What didn't update, by name (工单 #288), and the one being updated now with its place in the run.
-    var failed by remember { mutableStateOf(emptyList<String>()) }
-    var doing by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    // The run is the app's (工单 #297 #8): this banner scrolled away, the tab left or the banner gone with the first
+    // update done, it goes on; the banner only shows it. What didn't update, by name (工单 #288), and the one being
+    // updated now with its place in the run.
+    val run by model.updateRun.collectAsState()
+    val busy = run.busy
+    val failed = run.failed
+    val doing = run.doing
     val many = ups.map { it.machine.machineId }.distinct().size > 1
     val what = ups.joinToString(" · ") { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") } +
         (if (!many) " · ${ups.first().machine.machineName}" else "")
@@ -669,32 +733,7 @@ internal fun UpdatesBanner(model: AppModel, ups: List<io.aide.android.model.Pend
         Box(
             Modifier.clip(RoundedCornerShape(Radius.Md)).background(if (busy) Color.White.copy(alpha = 0.6f) else Color.White)
                 .clickable(enabled = !busy, role = Role.Button) {
-                    busy = true; failed = emptyList()
-                    val run = ups
-                    scope.launch {
-                        // One at a time: each is its own request to its machine, said done or not by what it answers.
-                        val names = run.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") }
-                        val missed = mutableListOf<String>()
-                        for ((i, u) in run.withIndex()) {
-                            doing = Triple(i + 1, run.size, names[i])
-                            val ok = when (u.kind) {
-                                io.aide.android.model.UpdateKind.AGENT -> model.updateAgent(u.machine.machineId, u.agent)?.succeeded == true
-                                io.aide.android.model.UpdateKind.DSH_PLUGIN -> model.installDSHBridge(u.machine.machineId)
-                                io.aide.android.model.UpdateKind.AIDE -> model.updateMachine(u.machine.machineId, false) != null
-                            }
-                            if (!ok) missed += names[i]
-                        }
-                        doing = null
-                        failed = missed
-                        // Said when it ends, as the banner may be gone by then (all updated).
-                        model.say(
-                            if (missed.isEmpty()) t("Updated ${run.size}", "已更新 ${run.size} 项")
-                            else t("${run.size - missed.size} of ${run.size} updated; didn't update: ${missed.joinToString(", ")}", "更新了 ${run.size - missed.size}/${run.size} 项，没成功：${missed.joinToString("、")}"),
-                        )
-                        // Its agents looked at again, so what is out now shows at once (Aide's own comes back on its own).
-                        ups.filter { it.kind != io.aide.android.model.UpdateKind.AIDE }.map { it.machine.machineId }.distinct().forEach { model.recheck(it) }
-                        busy = false
-                    }
+                    model.updateAll(ups, ups.map { u -> u.title + (if (many) t(" (${u.machine.machineName})", "（${u.machine.machineName}）") else "") })
                 }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
         ) {

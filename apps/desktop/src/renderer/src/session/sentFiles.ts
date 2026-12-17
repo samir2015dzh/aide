@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { local } from "../api";
-import { pictureGone } from "./pictures";
+import { oldestFree, pictureGone } from "./pictures";
 
 // Pictures of a session, as their thumbnails (工单 #143, #156, #158): found by their SHA-256 (the machine keeps the
 // file, and its name may change; its content does not). One this window sent is here at once; any other (sent from
@@ -15,6 +15,24 @@ const kept = new Map<string, Picture>();
 const most = 80;
 const mostBytes = 96 * 1024 * 1024;
 let generation = 0;
+// The pictures drawn now, by address, and how many times (工单 #297 #17): none of them goes to make room.
+const drawn = new Map<string, number>();
+
+/** Holds a picture while it is drawn; the call it gives lets go of it. */
+function holdDrawn(url: string): () => void {
+  drawn.set(url, (drawn.get(url) ?? 0) + 1);
+  return () => {
+    const n = (drawn.get(url) ?? 1) - 1;
+    if (n > 0) drawn.set(url, n);
+    else drawn.delete(url);
+  };
+}
+
+/** Whether a picture's address is still kept (not let go to make room, nor on signing out). */
+function stillKept(url: string): boolean {
+  for (const p of kept.values()) if (p.url === url) return true;
+  return false;
+}
 
 async function sha256(data: Uint8Array): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>));
@@ -38,9 +56,11 @@ function forget(p: Picture) {
 
 function keep(key: string, p: Picture) {
   kept.set(key, p);
-  // The one just kept stays, however large.
+  // The one just kept stays, however large; so does every one drawn now (工单 #297 #17).
   while (kept.size > 1 && (kept.size > most || keptBytes() > mostBytes)) {
-    const [old, q] = kept.entries().next().value!;
+    const old = oldestFree(kept, (url) => url === p.url || drawn.has(url));
+    if (old === undefined) break;
+    const q = kept.get(old)!;
     kept.delete(old);
     forget(q);
   }
@@ -205,7 +225,8 @@ export function usePicture(sessionId: string, sha: string, path: string, off = f
   const [got, setGot] = useState<{ key: string; pic: Picture | "gone" | "unreadable"; round: number } | undefined>(() =>
     kept.has(key) ? { key, pic: kept.get(key)!, round } : undefined,
   );
-  const stale = got?.key !== key || (got.pic === "unreadable" && got.round !== now);
+  // One let go meanwhile (signing out, or made room for before it was drawn) is read again (工单 #297 #17).
+  const stale = got?.key !== key || (got.pic === "unreadable" && got.round !== now) || (typeof got.pic === "object" && !stillKept(got.pic.url));
   useEffect(() => {
     if (off || !sessionId || (!sha && !path) || !stale) return;
     let live = true;
@@ -214,7 +235,9 @@ export function usePicture(sessionId: string, sha: string, path: string, off = f
       live = false;
     };
   }, [key, off, sessionId, sha, path, stale, now]);
-  if (off) return "gone";
-  if (stale || !got) return kept.get(key) ?? (gone.has(key) ? "gone" : "loading");
-  return got.pic;
+  const shown: PictureState = off ? "gone" : stale || !got ? (kept.get(key) ?? (gone.has(key) ? "gone" : "loading")) : got.pic;
+  // Held while drawn: it does not go to make room for others (工单 #297 #17).
+  const url = typeof shown === "object" ? shown.url : "";
+  useEffect(() => (url ? holdDrawn(url) : undefined), [url]);
+  return shown;
 }

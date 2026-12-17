@@ -1,6 +1,8 @@
 package io.aide.android
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -18,7 +20,9 @@ import io.aide.android.model.pendingUpdates
 import io.aide.android.shots.MachinePageShots
 import io.aide.android.ui.AideTheme
 import io.aide.android.ui.Root
+import io.aide.android.ui.UpdatesBanner
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -47,6 +51,8 @@ class UpdateReminderTest {
     @get:Rule val rule = createMainThreadComposeRule()
     private val server = MockWebServer()
     private val asked = mutableMapOf<String, MutableList<String>>()
+    /** The agent's update answered slowly, as a command line's updater runs a while. */
+    @Volatile private var slow = false
     private lateinit var model: AppModel
 
     @Before fun setUp() {
@@ -61,6 +67,7 @@ class UpdateReminderTest {
                     else -> "{}"
                 }
                 return MockResponse().setBody(body).setHeader("Content-Type", "application/json")
+                    .apply { if (slow && method == "UpdateMachineAgent") setBodyDelay(800, TimeUnit.MILLISECONDS) }
             }
         }
         server.start()
@@ -93,11 +100,32 @@ class UpdateReminderTest {
         // work-pc's row says it; home-pc's, off, says its state, not a pill to press.
         assertEquals(1, rule.onAllNodesWithText("新版 2.1.348").fetchSemanticsNodes().size)
         rule.onNodeWithText("全部更新").performClick()
-        rule.waitUntil(5_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
+        rule.waitUntilMain(5_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
         synchronized(asked) {
             assertTrue(asked["UpdateMachineAgent"]!!.single().let { "\"machineId\":\"m1\"" in it && "\"name\":\"claude\"" in it })
             assertTrue(asked["InstallDSHBridge"]!!.single().contains("\"machineId\":\"m1\""))
             assertTrue(asked["UpdateMachine"]!!.single().contains("\"machineId\":\"m1\""))
         }
+    }
+
+    /**
+     * 工单 #297 #8: the run is the app's, so the banner gone (scrolled away, the tab left) while the first update is on its
+     * way, the rest are still updated, and how it went is kept for the banner to show again.
+     */
+    @Test fun updatingAllGoesOnWithTheBannerGone() {
+        slow = true
+        val ups = pendingUpdates(MachinePageShots.updatesWorld().machines)
+        val shown = mutableStateOf(true)
+        rule.setContent { AideTheme { Column { if (shown.value) UpdatesBanner(model, ups) } } }
+        rule.onNodeWithText("全部更新").performClick()
+        rule.waitUntilMain(5_000) { synchronized(asked) { asked["UpdateMachineAgent"] != null } }
+        rule.runOnIdle { shown.value = false }
+        rule.waitUntilMain(10_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
+        rule.waitUntilMain(10_000) { !model.updateRun.value.busy }
+        synchronized(asked) {
+            assertEquals(1, asked["InstallDSHBridge"]!!.size)
+            assertEquals(1, asked["UpdateMachine"]!!.size)
+        }
+        assertEquals(emptyList<String>(), model.updateRun.value.failed)
     }
 }

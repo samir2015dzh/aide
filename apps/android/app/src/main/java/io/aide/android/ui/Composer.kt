@@ -168,8 +168,43 @@ class Attachments {
     }
 }
 
+/**
+ * The files picked in a box, kept outside the composition by an id the box saves (工单 #297 #41): a rotation or a switch
+ * to dark makes the page again, which finds them; the box gone for good (its page left, another conversation) drops
+ * them. Their bytes stay in memory, never in the saved state.
+ */
 @Composable
-fun rememberAttachments(key: Any? = null): Attachments = remember(key) { Attachments() }
+fun rememberAttachments(key: Any? = null): Attachments {
+    val id = rememberSaveable(key) { UUID.randomUUID().toString() }
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(id) {
+        onDispose { KeptAttachments.left(id, activity?.isChangingConfigurations == true) }
+    }
+    return remember(id) { KeptAttachments.of(id) }
+}
+
+/** The boxes' picked files, by the id each box saves (rememberAttachments). */
+internal object KeptAttachments {
+    private val kept = mutableMapOf<String, Attachments>()
+    fun of(id: String): Attachments = kept.getOrPut(id) { Attachments() }
+    /** A box gone: its files are kept only while the page is made again for a configuration change. */
+    fun left(id: String, changingConfigurations: Boolean) {
+        if (!changingConfigurations) kept.remove(id)
+    }
+}
+
+/** The activity a composition shows in, under any wrapper of its context. */
+internal tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * A box's words once a send that took sent went (工单 #297 #43): what was sent taken off their start, what was written
+ * meanwhile kept; words changed otherwise (a part sent deleted) left as they are.
+ */
+fun afterSend(now: String, sent: String): String = if (now.startsWith(sent)) now.removePrefix(sent).trimStart() else now
 
 /** What the phone knows of a picked file before reading it. */
 private fun metaOf(cr: ContentResolver, uri: Uri): PendingFile {

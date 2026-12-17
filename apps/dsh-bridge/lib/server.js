@@ -227,7 +227,7 @@ export class BridgeServer {
                     connSignal.addEventListener("abort", onConnAbort, { once: true });
                 this.inflight.add(ac);
                 try {
-                    return { sends: await this.outbox.take(waitMs, ac.signal) };
+                    return { sends: await this.outbox.take(waitMs, ac.signal, connSignal) };
                 }
                 finally {
                     connSignal.removeEventListener("abort", onConnAbort);

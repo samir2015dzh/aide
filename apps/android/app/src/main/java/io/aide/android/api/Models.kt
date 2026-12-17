@@ -424,6 +424,8 @@ data class Project(
     val acpAutoAllow: String = "",
     /** Whether <path>/.antigravityignore exists and has rules (工单 #216). */
     val hasAntigravityIgnore: Boolean = false,
+    /** Another project of its machine is the same folder (工单 #297): the id of the one to keep; empty: no other is. */
+    val duplicateOf: String = "",
 )
 
 /** A project as the owner knows it: the name they gave it, else its id. */
@@ -1159,6 +1161,8 @@ data class TalkToPersonaResponse(
 @Serializable data class SetAgentKickoffPackRequest(val machineId: String, val agent: String, val enabled: Boolean = false)
 
 @Serializable data class SetProjectAutoAllowRequest(val machineId: String, val projectId: String, val acpAutoAllow: String = "")
+/** Projects of one machine that are the same folder folded into keepProjectId (工单 #297). */
+@Serializable data class MergeProjectsRequest(val machineId: String, val keepProjectId: String, val dropProjectIds: List<String>)
 @Serializable data class SetSessionAutoAllowRequest(val sessionId: String, val acpAutoAllow: String = "")
 
 @Serializable data class GetProjectIgnoreRequest(val machineId: String, val projectId: String)

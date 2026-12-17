@@ -97,12 +97,14 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info := provider.Info{
 		Name:   "pi",
 		Binary: bin,
+		// No model switch within a session: it runs the model it was
+		// started with (工单 #297). Rollback is Aide's (a fresh
+		// conversation told what was dropped), resume its session file.
 		Capabilities: &provider.Capabilities{
-			SelectModel:          true,
-			SwitchModelInSession: true,
-			Rollback:             true,
-			Resume:               true,
-			Restart:              true,
+			SelectModel: true,
+			Rollback:    true,
+			Resume:      true,
+			Restart:     true,
 		},
 	}
 	if bin == "" {
@@ -110,37 +112,30 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		info.Detail = "pi CLI not found in PATH (install: npm i -g @mariozechner/pi-coding-agent)"
 		return info
 	}
+	// As the other agents: the PATH it was found on (a service's is bare:
+	// node), its whole process group ended at the limit (工单 #297).
+	env := provider.ProbeEnv(p.PathEnv)
 	vctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(vctx, bin, "--version")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		if errors.Is(vctx.Err(), context.DeadlineExceeded) {
-			info.Problem = provider.ProblemTimedOut
-			info.Detail = "pi --version timed out"
-		} else {
-			info.Problem = provider.ProblemFailed
-			info.Detail = strings.TrimSpace(string(out))
-			if info.Detail == "" {
-				info.Detail = err.Error()
-			}
-		}
+	out, problem, detail := provider.Probe(vctx, env, bin, "--version")
+	if problem != provider.ProblemNone {
+		info.Problem, info.Detail = problem, detail
 		return info
 	}
 	info.Available = true
 	info.LoggedIn = true // Pi uses provider API keys / local config; verified on session run
 	info.Version = firstLine(string(out))
-	if models := p.probeModels(ctx, bin); len(models) > 0 {
+	if models := probeModels(ctx, env, bin); len(models) > 0 {
 		info.Models = models
 	}
 	return info
 }
 
-func (p *Provider) probeModels(ctx context.Context, bin string) []provider.Model {
+func probeModels(ctx context.Context, env []string, bin string) []provider.Model {
 	mctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(mctx, bin, "--list-models").Output()
-	if err != nil {
+	out, problem, _ := provider.Probe(mctx, env, bin, "--list-models")
+	if problem != provider.ProblemNone {
 		return nil
 	}
 	var models []provider.Model
@@ -253,6 +248,7 @@ type session struct {
 	mu          sync.Mutex
 	inTurn      bool
 	turnText    strings.Builder
+	lastText    string // the turn's last reply, for its completion
 	pendingResp map[string]chan rpcEnvelope
 	closed      bool
 }
@@ -286,6 +282,7 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.mu.Lock()
 	s.inTurn = true
 	s.turnText.Reset()
+	s.lastText = ""
 	s.mu.Unlock()
 	return s.writeCmd(map[string]any{
 		"id":      id,
@@ -368,6 +365,11 @@ func (s *session) readLoop() {
 				}
 			}
 		case "message_update":
+			// Only text_delta is reply text: thinking_delta and
+			// toolcall_delta (a tool call's arguments) are not (工单 #297).
+			if t := env.Assistant.Type; t != "" && t != "text_delta" {
+				return
+			}
 			delta := env.Assistant.Delta
 			if delta == "" {
 				delta = env.Delta
@@ -397,24 +399,40 @@ func (s *session) readLoop() {
 				Summary:  strings.Trim(string(env.Result), "\""),
 				IsError:  env.IsError,
 			})
-		case "agent_end", "turn_end":
+		case "turn_end":
+			// One model call (and the tools it ran) ended; the prompt's
+			// turn goes on until agent_end (工单 #297).
+			s.mu.Lock()
+			text := strings.TrimSpace(s.turnText.String())
+			s.turnText.Reset()
+			if text != "" {
+				s.lastText = text
+			}
+			s.mu.Unlock()
+			if text != "" {
+				s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: text})
+			}
+		case "agent_end":
 			s.mu.Lock()
 			wasInTurn := s.inTurn
 			text := strings.TrimSpace(s.turnText.String())
+			last := s.lastText
 			s.turnText.Reset()
+			s.lastText = ""
 			s.inTurn = false
 			s.mu.Unlock()
-			if text == "" {
+			if text == "" && last == "" {
 				text = extractLastAssistantText(env.Messages)
 			}
-			if text == "" {
+			if text == "" && last == "" {
 				text = strings.TrimSpace(env.Text)
 			}
-			if wasInTurn || text != "" {
-				if text != "" {
-					s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: text})
-				}
-				s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: text})
+			if text != "" {
+				s.emit(provider.Event{Kind: provider.EventAgentMessage, Text: text})
+				last = text
+			}
+			if wasInTurn || last != "" {
+				s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: last})
 			}
 		case "error":
 			msg := env.Error

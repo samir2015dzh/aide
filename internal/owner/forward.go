@@ -92,8 +92,8 @@ func (o *Owner) ForwardSessionMessage(ctx context.Context, req *localv1.ForwardS
 				Sha256:    ref.Sha256,
 				Path:      ref.Path,
 			})
-			if rerr != nil {
-				continue
+			if rerr != nil { // said before anything goes, not forwarded without it (工单 #297)
+				return nil, connect.NewError(connect.CodeOf(rerr), fmt.Errorf("attachment %q can't be read: %w", cmp.Or(ref.Name, ref.Sha256, ref.Path), rerr))
 			}
 			atts = append(atts, &sessionv1.Attachment{
 				Name:      cmp.Or(got.Name, ref.Name),

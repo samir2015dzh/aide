@@ -99,7 +99,8 @@
       "cancelMaybeSent": "Stop resending (may have arrived)",
       "memoryOnly": "Files kept in memory only: lost if the app closes before it goes",
       "attachmentsLost": "The files were too large to keep and were lost when the app restarted: cancel and attach them again",
-      "notKept": "The queue can't be saved on this device ({{error}}): messages not sent before the app closes are lost"
+      "notKept": "The queue can't be saved on this device ({{error}}): messages not sent before the app closes are lost",
+      "cantCancel": "It is already being sent and can no longer be cancelled; it shows in the conversation once it goes"
     },
     "retry": "Retry",
     "retryPrompt": "Continue the interrupted task.",

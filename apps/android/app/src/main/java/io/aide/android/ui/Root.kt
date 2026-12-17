@@ -162,6 +162,12 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             saved.removeState(pageKey(depth, stack.removeAt(stack.lastIndex)))
         }
     }
+    // Every page taken off, each dropping what it kept (工单 #297 #40), then route alone over the tabs: a notification
+    // tapped, the machines asked for. A page being edited goes too, what it kept with it, as Back from the tabs would.
+    fun resetTo(route: Route?) {
+        while (stack.isNotEmpty()) pop()
+        route?.let { stack.add(it) }
+    }
     // A page shown in another's place (a session continued, another topic of a room): what the old one kept goes.
     fun replaceTop(route: Route) {
         if (stack.isEmpty()) { stack.add(route); return }
@@ -196,15 +202,13 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     LaunchedEffect(opening, world.watched, world.machines) {
         val o = opening ?: return@LaunchedEffect
         if (o.session.isNotEmpty()) {
-            stack.clear()
-            stack.add(Route.Session(o.session))
+            resetTo(Route.Session(o.session))
             model.opened()
             return@LaunchedEffect
         }
         // A bot's page (工单 #283: DSH's, where its plugin's new version is installed).
         if (o.bot.isNotEmpty()) {
-            stack.clear()
-            stack.add(Route.Bot(o.bot))
+            resetTo(Route.Bot(o.bot))
             model.opened()
             return@LaunchedEffect
         }
@@ -213,14 +217,13 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             val allRooms = world.machines.flatMap { it.status?.rooms.orEmpty() }
             val hit = world.rooms.firstOrNull { it.roomId == o.room } ?: allRooms.firstOrNull { it.roomId == o.room }
             if (hit != null) {
-                stack.clear()
                 if (hit.direct && !hit.shadow) {
                     val botKey = hit.members.firstOrNull { it.botKey.isNotEmpty() }?.botKey
                         ?: hit.members.firstOrNull { it.address.isNotEmpty() }?.let { "c:${it.address}" }
-                    if (!botKey.isNullOrEmpty()) stack.add(Route.Bot(botKey))
-                    else stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                    if (!botKey.isNullOrEmpty()) resetTo(Route.Bot(botKey))
+                    else resetTo(Route.Room(hit.hostMachineId, hit.roomId))
                 } else {
-                    stack.add(Route.Room(hit.hostMachineId, hit.roomId))
+                    resetTo(Route.Room(hit.hostMachineId, hit.roomId))
                 }
                 model.opened()
             } else if (world.machines.isNotEmpty() && world.machines.none { it.syncing }) {
@@ -291,7 +294,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
                 model, top.key,
                 openSession = { stack.add(Route.Session(it)) },
                 edit = { stack.add(Route.EditContact(it)) },
-                openDevices = { stack.clear(); tab = Tab.Devices },
+                openDevices = { resetTo(null); tab = Tab.Devices },
                 openOwn = { e ->
                     stack.add(
                         when (e) {

@@ -125,6 +125,9 @@ type Sessions struct {
 	log       *slog.Logger
 	machineID string
 	dataDir   string
+	// metaMu: one change at a time to the metadata of a session not live
+	// (editMeta).
+	metaMu sync.Mutex
 	// sending: the client_message_ids being delivered now (holdSend).
 	sendMu  sync.Mutex
 	sending map[string]chan struct{}
@@ -223,6 +226,10 @@ type Sessions struct {
 	discoverResources func(projectPath string) ([]discoveredSkill, []discoveredMCP)
 	// onQuotaFailure triggers automatic quota recovery when configured (工单 #265).
 	onQuotaFailure func(sessionID, agent string)
+	// quotaResumeOff drops a resume waiting for a quota reset (a message,
+	// an interrupt, an archive), and with all the count of auto-resumes in
+	// a row too (a turn went through) (工单 #297 #4).
+	quotaResumeOff func(sessionID string, all bool)
 	// closing stops in-flight prepare() goroutines on shutdown and waits for
 	// them to exit before closing the store so restarts cannot race worktrees.
 	closing atomic.Bool
@@ -940,9 +947,11 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		s.count(st, -1)
 		return nil, err
 	}
-	if !meta.isZero() {
-		s.saveSessionMeta(id, meta)
+	l.mu.Lock() // as it is now: it may have changed since it went live
+	if !l.row.meta.isZero() {
+		s.saveSessionMeta(id, l.row.meta)
 	}
+	l.mu.Unlock()
 	var ns noticeSession
 	if s.notice != nil && !owner {
 		l.mu.Lock()
@@ -1222,6 +1231,9 @@ func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text s
 		s.storeRow(l, false)
 		s.audit.Log(AuditRecord{Kind: "session.forward", Subject: p.ID(), Session: id, Decision: "allow", Detail: "record_only=true" + filesDetail(m.files)})
 		return sess, nil
+	}
+	if s.quotaResumeOff != nil { // a message now: no resume waits for the quota (工单 #297 #4)
+		s.quotaResumeOff(id, false)
 	}
 	delivered, err := s.take(ctx, l, m)
 	if err != nil {
@@ -1759,6 +1771,9 @@ func (s *Sessions) Interrupt(ctx context.Context, p *Principal, id string) (*ses
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived", id)
 	}
 	s.interrupt(l, "interrupted by "+p.ID())
+	if s.quotaResumeOff != nil {
+		s.quotaResumeOff(id, false)
+	}
 	s.controlledFor(l, p, r, "interrupt")
 	detail := ""
 	if s.releaseIdle(l) {
@@ -1965,6 +1980,9 @@ func (s *Sessions) Archive(ctx context.Context, p *Principal, id string) (*sessi
 		return nil, err
 	}
 	s.audit.Log(AuditRecord{Kind: "session.archive", Subject: p.ID(), Session: id, Decision: "allow", Detail: kept})
+	if s.quotaResumeOff != nil {
+		s.quotaResumeOff(id, true)
+	}
 	// Its review, made now and kept (docs/session-insights.md), off the
 	// archive's own path.
 	go func() {
@@ -2205,12 +2223,11 @@ func (s *Sessions) Rollback(ctx context.Context, p *Principal, id string, turn u
 		l.row.metaLoaded = true
 	}
 	l.row.meta.TurnEpoch++
-	rollbackMeta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	l.rollbackNotice = rollbackNotice(turn, last)
 	s.saveStartNotes(l)
 	changed := s.setStatusLocked(l, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	l.mu.Unlock()
-	s.saveSessionMeta(id, rollbackMeta)
 	if ps != nil {
 		ps.Close()
 	}
@@ -2831,17 +2848,12 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	if req.StatOnly {
 		return resp, nil
 	}
-	d, err := git(ctx, proj.Path, "diff", "--binary", from, to)
+	d, more, err := gitPage(ctx, proj.Path, req.Offset, maxDiff, "diff", "--binary", from, to)
 	if err != nil {
 		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
-	if req.Offset > uint64(len(d)) {
-		req.Offset = uint64(len(d))
-	}
-	d = d[req.Offset:]
-	if len(d) > maxDiff {
-		page := diffPage(d, maxDiff)
-		d, resp.Truncated, resp.NextOffset = page, true, req.Offset+uint64(len(page))
+	if more {
+		resp.Truncated, resp.NextOffset = true, req.Offset+uint64(len(d))
 	}
 	resp.Diff = d
 	return resp, nil
@@ -3464,21 +3476,18 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 		if e.Mode != "" {
 			l.row.Mode = e.Mode
 		}
-		var forkMeta *sessionMeta
 		if e.ForkNative {
 			if !l.row.metaLoaded {
 				l.row.meta = s.loadSessionMeta(l.row.ID)
 				l.row.metaLoaded = true
 			}
 			l.row.meta.ForkNative = true
-			m := l.row.meta
-			forkMeta = &m
+			s.saveSessionMeta(l.row.ID, l.row.meta)
 		}
 		row := cloneRow(l.row)
 		l.mu.Unlock()
 		s.storeRow(l, false)
-		if forkMeta != nil {
-			s.saveSessionMeta(row.ID, *forkMeta)
+		if e.ForkNative {
 			s.changed(row.ID)
 		}
 		if e.Mode != "" && e.Mode != from {
@@ -3994,13 +4003,10 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 	if e.Text != "" {
 		p.LastMessageExcerpt, _ = provider.Truncate(e.Text, 280)
 	}
-	var saveMeta *sessionMeta
+	saveMeta := false
 	if l.row.Agent == "antigravity" {
 		s.noteAntigravityTurnCacheLocked(l, tc, now)
-		if l.row.metaLoaded {
-			m := l.row.meta
-			saveMeta = &m
-		}
+		saveMeta = l.row.metaLoaded
 		if ownerFollowing {
 			l.unattendedSince = time.Time{}
 			l.unattendedTurns = 0
@@ -4022,10 +4028,10 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		}
 	}
 	l.idleSince = now
-	l.mu.Unlock()
-	if saveMeta != nil && !saveMeta.isZero() {
-		s.saveSessionMeta(id, *saveMeta)
+	if saveMeta && !l.row.meta.isZero() {
+		s.saveSessionMeta(id, l.row.meta)
 	}
+	l.mu.Unlock()
 	s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnCompleted{TurnCompleted: tc}})
 	reason := ""
 	if status != sessionv1.SessionStatus_SESSION_STATUS_IDLE && tc.Failure != nil {
@@ -4072,6 +4078,8 @@ func (s *Sessions) finishTurn(l *live, e provider.Event, status sessionv1.Sessio
 		ag := l.row.Agent
 		l.mu.Unlock()
 		s.onQuotaFailure(l.id, ag)
+	} else if !tc.IsError && s.quotaResumeOff != nil { // it went through: auto-resumes count again from none
+		s.quotaResumeOff(l.id, true)
 	}
 	switch {
 	case tc.DiffStat == nil || tc.DiffStat.FilesChanged == 0:

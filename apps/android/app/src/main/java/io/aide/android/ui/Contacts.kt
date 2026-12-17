@@ -150,12 +150,19 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     // Its look (工单 #83): the seed is its bot's; the look kept is the one shown (the seed's until another is picked).
     val seed = "m:${p.machineId}/${p.agent}"
     val look = personaLook(p, seed)
+    // Back with changes not saved asks first (工单 #288): changes the owner made, not what is filled in below.
+    var fresh by rememberSaveable(stateSaver = personaSaver) { mutableStateOf(p) }
     // What can't be picked any more falls back to the first that can.
     androidx.compose.runtime.LaunchedEffect(p.machineId, c.agents, c.projects) {
         var next = p
         if (c.agent == null && c.agents.isNotEmpty()) next = next.copy(agent = c.agents.first().name, model = "", effort = "", mode = "")
         if (c.projects.none { it.projectId == next.projectId } && c.projects.isNotEmpty()) next = next.copy(projectId = c.projects.first().projectId)
-        if (next != p) p = next
+        if (next != p) {
+            // Filled in on a contact not touched yet (a new one's first agent and project): no change of the owner's
+            // (工单 #297 #39).
+            if (p == fresh) fresh = next
+            p = next
+        }
     }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -166,8 +173,6 @@ fun ContactEditPage(model: AppModel, start: Persona, done: (Persona?) -> Unit) {
     // Known before anything is filled in: the server keeps no contacts (工单 #61 §2).
     val unavailable by model.personasError.collectAsState()
     val savable = personaSavable(start, p) && !busy
-    // Back with changes not saved asks first (工单 #288).
-    val fresh = rememberSaveable(saver = personaSaver) { p }
     val back = DiscardGuard(enabled = true, dirty = p != fresh) { done(null) }
     fun save() {
         if (!savable) return

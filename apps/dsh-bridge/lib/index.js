@@ -12,7 +12,7 @@ import { DshHost } from "./host.js";
 import { replyTool } from "./outbox.js";
 import { BridgeServer } from "./server.js";
 export const name = "aide-dsh-bridge";
-export const VERSION = "0.5.0";
+export const VERSION = "0.5.1";
 /** Where the bridge meets aided: <DSH_HOME>/aide-bridge, as aided finds DSH's home. */
 export function bridgeHome(env = process.env) {
     let dsh = env.DSH_HOME?.trim() ?? "";

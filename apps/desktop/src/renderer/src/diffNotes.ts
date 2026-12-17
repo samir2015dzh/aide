@@ -263,6 +263,22 @@ export function reanchor(notes: DiffNote[], files: DiffFile[], complete = true):
   });
 }
 
+/**
+ * The note being written, as it opened (body) and as typed since (工单 #297 #16): what is typed is kept on it, so an
+ * editor drawn anew (the diff read again as a turn ends moves its line) starts from it, not from the note as it opened.
+ */
+export type NoteDraft = { body: string; typed?: string };
+
+/** The words an editor of this note starts with. */
+export function draftText(d: NoteDraft): string {
+  return d.typed ?? d.body;
+}
+
+/** Kept as typed, without drawing anything again (a key press draws the editor alone, 工单 #291 #28). */
+export function keepTyped(d: NoteDraft, text: string) {
+  d.typed = text;
+}
+
 /** The open notes in the order a reader goes through the diff: by file, then line. */
 export function openNotes(notes: DiffNote[]): DiffNote[] {
   return notes

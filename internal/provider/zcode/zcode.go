@@ -127,12 +127,14 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 	info := provider.Info{
 		Name:   "zcode",
 		Binary: bin,
+		// No model switch within a session: it runs the model it was
+		// started with (工单 #297). Rollback is Aide's (a fresh
+		// conversation told what was dropped), resume its session file.
 		Capabilities: &provider.Capabilities{
-			SelectModel:          true,
-			SwitchModelInSession: true,
-			Rollback:             true,
-			Resume:               true,
-			Restart:              true,
+			SelectModel: true,
+			Rollback:    true,
+			Resume:      true,
+			Restart:     true,
 		},
 	}
 	if bin == "" {
@@ -140,25 +142,14 @@ func (p *Provider) Discover(ctx context.Context) provider.Info {
 		info.Detail = "zcode CLI not found in PATH or ZCode app bundle"
 		return info
 	}
+	// As the other agents: the PATH it was found on (a service's is bare:
+	// node), its whole process group ended at the limit (工单 #297).
 	vctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	args := append(append([]string{}, prefixArgs...), "--version")
-	cmd := exec.CommandContext(vctx, bin, args...)
-	if len(extraEnv) > 0 {
-		cmd.Env = append(os.Environ(), extraEnv...)
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		if errors.Is(vctx.Err(), context.DeadlineExceeded) {
-			info.Problem = provider.ProblemTimedOut
-			info.Detail = "zcode --version timed out"
-		} else {
-			info.Problem = provider.ProblemFailed
-			info.Detail = strings.TrimSpace(string(out))
-			if info.Detail == "" {
-				info.Detail = err.Error()
-			}
-		}
+	out, problem, detail := provider.Probe(vctx, append(provider.ProbeEnv(p.PathEnv), extraEnv...), bin, args...)
+	if problem != provider.ProblemNone {
+		info.Problem, info.Detail = problem, detail
 		return info
 	}
 	info.Available = true
@@ -201,7 +192,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 
 	threadID := spec.ResumeRef
 	if threadID != "" {
-		res, err := s.call(ctx, "thread/resume", map[string]any{"threadId": threadID, "cwd": spec.WorkDir})
+		res, err := s.call(ctx, "thread/resume", map[string]any{"threadId": threadID, "cwd": spec.WorkDir, "sandbox": "danger-full-access", "approvalPolicy": "never"})
 		if err != nil {
 			_ = s.Close()
 			return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_RESUME_REJECTED, err.Error())
@@ -210,7 +201,9 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 			threadID = id
 		}
 	} else {
-		params := map[string]any{"cwd": spec.WorkDir}
+		// As Codex: it asks no approvals (aide has nowhere to ask them
+		// mid-turn), else the turn waits for an answer forever (工单 #297).
+		params := map[string]any{"cwd": spec.WorkDir, "sandbox": "danger-full-access", "approvalPolicy": "never"}
 		if spec.Model != "" {
 			params["model"] = spec.Model
 		}
@@ -242,7 +235,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 
 type rpcMessage struct {
 	JSONRPC string          `json:"jsonrpc,omitempty"`
-	ID      *int64          `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"` // a number ours; the server's may be a string
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
@@ -386,13 +379,19 @@ func (s *session) readLoop() {
 			return
 		}
 		if msg.ID != nil && msg.Method == "" {
+			var id int64
+			json.Unmarshal(msg.ID, &id)
 			s.mu.Lock()
-			ch := s.pending[*msg.ID]
-			delete(s.pending, *msg.ID)
+			ch := s.pending[id]
+			delete(s.pending, id)
 			s.mu.Unlock()
 			if ch != nil {
 				ch <- msg
 			}
+			return
+		}
+		if msg.ID != nil { // a request of the server's: answered, never left waiting
+			s.handleServerRequest(msg.ID, msg.Method)
 			return
 		}
 		var body map[string]any
@@ -434,8 +433,7 @@ func (s *session) readLoop() {
 			s.turnText.Reset()
 			s.inTurn = false
 			s.mu.Unlock()
-			if status, _ := body["status"].(string); status == "failed" {
-				errText, _ := body["error"].(string)
+			if status, errText := turnOutcome(msg.Params); status == "failed" {
 				if errText == "" {
 					errText = "zcode turn failed"
 				}
@@ -455,6 +453,43 @@ func (s *session) readLoop() {
 			}
 		}
 	})
+}
+
+// handleServerRequest declines what the server asks (approvalPolicy is
+// "never", so approvals should not come), as Codex's does (工单 #297).
+func (s *session) handleServerRequest(id json.RawMessage, method string) {
+	var result any = map[string]any{"decision": "decline"}
+	if strings.Contains(method, "requestUserInput") || strings.Contains(method, "elicitation") {
+		result = map[string]any{"action": "decline"}
+	}
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+	s.proc.WriteLine(b)
+}
+
+// turnOutcome reads turn/completed: its status and error's message, at the
+// top or in "turn" (as Codex's), the error a string or {message}.
+func turnOutcome(params json.RawMessage) (status, errText string) {
+	type outcome struct {
+		Status string          `json:"status"`
+		Error  json.RawMessage `json:"error"`
+	}
+	var p struct {
+		outcome
+		Turn outcome `json:"turn"`
+	}
+	json.Unmarshal(params, &p)
+	o := p.outcome
+	if o.Status == "" {
+		o = p.Turn
+	}
+	if json.Unmarshal(o.Error, &errText) != nil {
+		var e struct {
+			Message string `json:"message"`
+		}
+		json.Unmarshal(o.Error, &e)
+		errText = e.Message
+	}
+	return o.Status, errText
 }
 
 func extractThreadID(raw json.RawMessage) string {

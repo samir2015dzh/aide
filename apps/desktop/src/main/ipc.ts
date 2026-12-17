@@ -5,6 +5,7 @@ import { i18n } from "../shared/i18n";
 import { openableOutside } from "../shared/claudeDesktop";
 import { preferences, setPreferences, setRoomOpen, setSessionOpen, world } from "./notify";
 import { openDaemonLogs, restartDaemonWithProbe } from "./daemonRestart";
+import { openableFolder } from "./folders";
 import { platform } from "./platform";
 import { errorMessage, takeLinks } from "./links";
 import { linkBack, linkDown, linkLog } from "./linklog";
@@ -160,7 +161,7 @@ export function registerIPC() {
   ipcMain.on("open-activity-monitor", (e) => trusted(e) && platform.openProcessMonitor());
   // A folder only, opened by the system's file browser or a terminal there: never a file or an app run.
   ipcMain.on("open-folder", (e, dir: unknown, to: unknown) => {
-    if (trusted(e) && (to === "files" || to === "terminal") && typeof dir === "string" && path.isAbsolute(dir)) platform.openFolder(path.normalize(dir), to);
+    if (trusted(e) && (to === "files" || to === "terminal") && openableFolder(dir)) platform.openFolder(path.normalize(dir), to);
   });
   // Only what erasing everything kept (aided's kept-worktrees), never any path the page names.
   ipcMain.on("reveal-kept-worktree", (e, p) => {

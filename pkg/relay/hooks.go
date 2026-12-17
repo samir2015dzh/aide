@@ -67,8 +67,8 @@ func (s *Server) DeliverHookEvent(ownerID, machineID, id string, ev *inboxv1.Hoo
 		return errf(connect.CodeFailedPrecondition, "the machine's inbox registration doesn't read")
 	}
 	sealed, err := identity.SealMessage(reg.InboxPublicKey, machineID, id, &inboxv1.SignedMessage{HookEvent: ev})
-	if err != nil {
-		return err
+	if err != nil { // the event itself (text not in UTF-8): sent again, it fails again (工单 #297)
+		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	s.maybeExpire()
 	s.inboxMu.Lock()

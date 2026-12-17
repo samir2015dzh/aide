@@ -233,6 +233,10 @@ class LocalApi(port: Long, token: String) {
         call<SetProjectAutoAllowRequest, JsonElement>("SetProjectAutoAllow", SetProjectAutoAllowRequest(machineId, projectId, acpAutoAllow))
     }
 
+    suspend fun mergeProjects(machineId: String, keepProjectId: String, dropProjectIds: List<String>) {
+        call<MergeProjectsRequest, JsonElement>("MergeProjects", MergeProjectsRequest(machineId, keepProjectId, dropProjectIds))
+    }
+
     suspend fun setAgentDefaults(machineId: String, defaults: AgentDefaults) {
         call<SetAgentDefaultsRequest, JsonElement>("SetAgentDefaults", SetAgentDefaultsRequest(machineId, defaults))
     }

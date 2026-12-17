@@ -6,6 +6,7 @@ import io.aide.android.model.UpdateException
 import io.aide.android.model.UpdateFailure
 import io.aide.android.model.copyVerified
 import io.aide.android.model.verifiedRelease
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,12 +52,13 @@ class ReleaseSource(
     /**
      * Downloads release's APK to apk, checked against the feed's size and SHA-256 as it comes (copyVerified);
      * on any failure nothing is left there. An address OkHttp can't parse is BadFeed, not its IllegalArgumentException
-     * (parseAndroidFeed checks it too, 工单 #192).
+     * (parseAndroidFeed checks it too, 工单 #192). started hears the request before it is made, for a cancel to call it off
+     * (工单 #297 #19): the blocking read then ends at once.
      */
-    fun download(release: AndroidRelease, apk: File, progress: (Long) -> Unit) {
+    fun download(release: AndroidRelease, apk: File, started: (Call) -> Unit = {}, progress: (Long) -> Unit) {
         val url = release.url.toHttpUrlOrNull() ?: throw UpdateException(UpdateFailure.BadFeed, "${release.url}: not an address")
         try {
-            http.newCall(Request.Builder().url(url).build()).execute().use { res ->
+            http.newCall(Request.Builder().url(url).build()).also(started).execute().use { res ->
                 if (!res.isSuccessful) throw UpdateException(UpdateFailure.Network, "${release.url}: HTTP ${res.code}")
                 val body = res.body ?: throw UpdateException(UpdateFailure.Network, "${release.url}: no body")
                 apk.outputStream().use { out -> body.byteStream().use { copyVerified(it, out, release, progress) } }
