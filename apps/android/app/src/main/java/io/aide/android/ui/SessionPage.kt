@@ -130,6 +130,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -161,7 +162,11 @@ import io.aide.android.model.displayTitle
 import io.aide.android.model.effortFor
 import io.aide.android.model.effortLabel
 import io.aide.android.model.extractStageChecklist
+import io.aide.android.model.ResumeLine
+import io.aide.android.model.autoResumeLine
+import io.aide.android.model.estimateHint
 import io.aide.android.model.failureAdvice
+import io.aide.android.model.resetLine
 import io.aide.android.model.failureHeadline
 import io.aide.android.model.isDSHPreset
 import io.aide.android.model.isLive
@@ -446,6 +451,10 @@ fun SessionPage(
                     // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
                     val m = world.machines.firstOrNull { it.machineId == s?.machineId }
                     val signIn = items.lastOrNull { it is Item.Error && it.auth || it is Item.TurnEnd && it.auth }?.key
+                    // Its current failure's card (its last turn failed) says when it can be tried again and, its quota's,
+                    // whether its machine resumes it by itself then (工单 #293).
+                    val resume = s?.let { autoResumeLine(it, m?.status?.agents?.firstOrNull { a -> a.name == it.agent }?.quotaRecovery?.autoResumeOnReset, Instant.now()) }
+                    val failedKey = items.lastOrNull { it is Item.Error || it is Item.TurnEnd && it.failed }?.key?.takeIf { s?.progress?.lastFailure != null }
                         ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
                     // Its pictures come from its machine (工单 #156, #158).
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
@@ -491,6 +500,8 @@ fun SessionPage(
                                             }
                                         }) else null,
                                         onRescue = onRescue,
+                                        current = it.key == failedKey,
+                                        resume = resume.takeIf { _ -> it.key == failedKey },
                                     )
                                     if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
                                         Text(
@@ -1236,6 +1247,8 @@ internal fun ItemView(
     onBranchHere: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
+    current: Boolean = false,
+    resume: ResumeLine? = null,
 ) {
     val pad = Modifier.padding(horizontal = 12.dp)
     when (item) {
@@ -1366,8 +1379,11 @@ internal fun ItemView(
             Text(workspaceStatus(r.status) + " · " + by, Modifier.padding(start = 20.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (r.note.isNotBlank()) { Spacer(Modifier.height(4.dp)); MarkdownText(r.note) }
         }
-        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
-        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue)
+        // An earlier failure's times are gone by, but a retry still waiting (工单 #293 #4).
+        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+            resetsAt = item.resetsAt.takeIf { current || item.resetSource == "RESET_SOURCE_RETRY" }.orEmpty(), resetSource = item.resetSource)
+        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+            resetsAt = item.resetsAt.takeIf { current }.orEmpty(), resetSource = item.resetSource)
         is Item.Controlled -> {
             // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
             val at = instantOrNull(item.ts)
@@ -1547,7 +1563,10 @@ private fun resolutionText(r: String) = when (r) {
  * raw provider message collapsed under Details, and optional one-click Rescue button.
  */
 @Composable
-private fun FailureView(kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null) {
+private fun FailureView(
+    kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null,
+    resetsAt: String = "", resetSource: String = "", resume: ResumeLine? = null,
+) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
     val who = agent.ifEmpty { t("The agent", "agent") }
@@ -1559,6 +1578,17 @@ private fun FailureView(kind: String, provider: String, raw: String, agent: Stri
             failureAdvice(kind, who, provider).takeIf { it.isNotEmpty() && (toldApart(kind) || raw.isNotBlank()) }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // When it can be tried again, and the resume after its quota (工单 #293): an estimate in italics, said to be one.
+            resetLine(kind, resetsAt, resetSource, Instant.now())?.let { line ->
+                Text(
+                    line.text, style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (line.estimate) FontWeight.Normal else FontWeight.SemiBold,
+                    fontStyle = if (line.estimate) FontStyle.Italic else FontStyle.Normal,
+                    color = if (line.estimate) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                if (line.estimate) Text(estimateHint(who), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            resume?.let { Text(it.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (onRescue != null) {
                 Row(Modifier.padding(top = 2.dp)) {
                     TintedButton(onClick = onRescue, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
