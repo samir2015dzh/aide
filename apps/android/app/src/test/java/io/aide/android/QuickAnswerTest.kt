@@ -123,6 +123,12 @@ class QuickAnswerTest {
         rule.waitUntil(5_000) { sent().size == 2 }
     }
 
+    /** 工单 #297 #45: what answering says is said in Chinese too. */
+    @Test fun answeredItSaysSoInChinese() {
+        rule.onNodeWithText("合并").performClick()
+        rule.waitUntil(5_000) { count("已回答，Claude Code 继续工作") > 0 }
+    }
+
     @Test fun theTileAndTheSectionBothSayNeedsYou() {
         // 所有者 2026-12-11: the stat tile and the group heading both 「需要你处理」, no more 「等你处理」.
         assertEquals(2, count("需要你处理"))

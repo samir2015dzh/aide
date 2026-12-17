@@ -34,6 +34,7 @@ import io.aide.android.push.LiveNotices
 import io.aide.android.push.NoticeTarget
 import io.aide.android.push.Push
 import io.aide.android.push.Shown
+import io.aide.android.push.roomInView
 import io.aide.android.push.roomNotices
 import io.aide.android.push.show
 import io.aide.android.ui.t
@@ -267,7 +268,7 @@ class AppModel(private val context: Context) {
                     }
                     // A room with more the owner has not read tells of it (G2-b/c), as the machines' status brings it;
                     // not what was unread before the first look.
-                    if (wasWatched) roomNotices(roomsBefore, _world.value.rooms, roomOpen).forEach { Push.notify(context, show(it)) }
+                    if (wasWatched) roomNotices(roomsBefore, _world.value.rooms, roomInView(roomOpen, _foreground.value)).forEach { Push.notify(context, show(it)) }
                     if (r.status != null) {
                         phaseFor(r.status.initialized, r.status.removed, r.status.signedOut)
                         guardLocalConversations(r.status)
@@ -566,7 +567,7 @@ class AppModel(private val context: Context) {
         val q = s.progress?.pendingQuestion ?: return false
         return report {
             api!!.answer(s.sessionId, q.questionId, answers, decline)?.let { replace(it) }
-            say(if (decline) "Told it to decide by itself" else "Answered; ${agentTitle(s.agent)} is working again")
+            say(if (decline) t("Told it to decide by itself", "已让它自己决定") else t("Answered; ${agentTitle(s.agent)} is working again", "已回答，${agentTitle(s.agent)} 继续工作"))
             true
         } ?: false
     }

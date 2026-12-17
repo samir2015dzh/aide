@@ -134,7 +134,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import io.aide.android.api.AntigravitySessionStats
 import io.aide.android.api.ApiError
 import io.aide.android.api.Question
@@ -818,18 +820,20 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     fun send() {
         if (state == ComposerState.Sending || (text.isBlank() && attach.files.isEmpty())) return
         state = ComposerState.Sending
+        // What goes: written on meanwhile, the words stay once it went (工单 #297 #43).
+        val sent = text
         scope.launch {
             if (other) {
-                model.converse(s.machineId, s.agent, null, ConvParams(s.projectId, chosenModel, chosenEffort, chosenMode), text, key, attach.wire()).fold({ n ->
+                model.converse(s.machineId, s.agent, null, ConvParams(s.projectId, chosenModel, chosenEffort, chosenMode), sent, key, attach.wire()).fold({ n ->
                     model.chooseConversation("m:${s.machineId}/${s.agent}", n.sessionId)
-                    text = ""; attach.clear(); key = UUID.randomUUID().toString(); state = ComposerState.Idle
+                    text = afterSend(text, sent); attach.clear(); key = UUID.randomUUID().toString(); state = ComposerState.Idle
                     model.say(t("Started follow-on session with new parameters", "已按新参数开启接续会话"))
                     open(n.sessionId)
                 }, { e -> state = ComposerState.Failed(humanError(e)) { send() } })
                 return@launch
             }
-            model.enqueueMessage(s.sessionId, text, attach.wire(), afterSeq = lastSeq())
-            text = ""; attach.clear(); state = ComposerState.Idle
+            model.enqueueMessage(s.sessionId, sent, attach.wire(), afterSeq = lastSeq())
+            text = afterSend(text, sent); attach.clear(); state = ComposerState.Idle
         }
     }
 
@@ -1681,8 +1685,9 @@ private fun ToolsView(item: Item.Tools) {
 /** The agent's question, each item with its options or a field, answered or left to the agent. */
 @Composable
 private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
-    val chosen = remember(q.questionId) { mutableStateMapOf<String, Set<String>>() }
-    val typed = remember(q.questionId) { mutableStateMapOf<String, String>() }
+    // Kept through a rotation or a switch to dark (工单 #297 #42); a secret typed is not.
+    val chosen = rememberSaveable(q.questionId, saver = chosenSaver) { mutableStateMapOf<String, Set<String>>() }
+    val typed = rememberSaveable(q.questionId, saver = typedSaver(q.items.filter { it.secret }.map { it.id }.toSet())) { mutableStateMapOf<String, String>() }
     var busy by remember(q.questionId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Over the page as a sheet would be (the grouped background, a hairline on top): the question, its options as an
@@ -1723,6 +1728,18 @@ private fun QuestionPanel(model: AppModel, s: Session, q: Question) {
         }
     }
 }
+
+/** A question's picked options by item, as the saved state keeps them (工单 #297 #42). */
+internal val chosenSaver = mapSaver<SnapshotStateMap<String, Set<String>>>(
+    save = { m -> m.mapValues { ArrayList(it.value) } },
+    restore = { saved -> mutableStateMapOf<String, Set<String>>().apply { saved.forEach { (k, v) -> put(k, (v as List<*>).filterIsInstance<String>().toSet()) } } },
+)
+
+/** A question's typed answers by item, as the saved state keeps them, but for the secret ones (工单 #297 #42). */
+internal fun typedSaver(secret: Set<String>) = mapSaver<SnapshotStateMap<String, String>>(
+    save = { m -> m.filterKeys { it !in secret } },
+    restore = { saved -> mutableStateMapOf<String, String>().apply { saved.forEach { (k, v) -> put(k, v as String) } } },
+)
 
 /** The files that went with a message (工单 #143): a picture as its thumbnail (from the machine when sent from elsewhere, 工单 #156), any other by name. */
 @OptIn(ExperimentalLayoutApi::class)
