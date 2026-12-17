@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, fileNamed, followOutbox, forgetNotes, groupByDir, loadNotes, noteOn, notesMessage, parseDiff, notesToSend, reanchor, saveNotes, splitPath, unquote, type DiffNote } from "./diffNotes.ts";
+import { anchorOf, draftText, fileNamed, followOutbox, forgetNotes, groupByDir, keepTyped, loadNotes, noteOn, notesMessage, parseDiff, notesToSend, reanchor, saveNotes, splitPath, unquote, type DiffNote, type NoteDraft } from "./diffNotes.ts";
 
 const diff = [
   "diff --git a/src/app.ts b/src/app.ts",
@@ -224,4 +224,17 @@ test("#291 #9 a note follows the queued message that carries it", () => {
   // Nothing about it changed: the same list back.
   assert.equal(followOutbox(notes, { other: "delivered" }), notes);
   assert.equal(followOutbox(notes, { q: "sending" }), notes);
+});
+
+test("#297 #16 a note being written keeps what is typed, for an editor drawn anew as the diff is read again", () => {
+  const editing: NoteDraft = { body: "as it was" };
+  assert.equal(draftText(editing), "as it was");
+  keepTyped(editing, "as it was, and more");
+  // Its line moved as a turn ended: the editor drawn there starts from what was typed.
+  assert.equal(draftText(editing), "as it was, and more");
+  // Emptied on purpose stays empty, not the note as it opened.
+  keepTyped(editing, "");
+  assert.equal(draftText(editing), "");
+  // Another note opened: from its own text.
+  assert.equal(draftText({ body: "other" }), "other");
 });

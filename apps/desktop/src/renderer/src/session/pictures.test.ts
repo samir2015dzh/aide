@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AttachmentInfo, SessionEvent } from "@aide/proto/session";
-import { asWritten, firstPictures, isLocal, pictureGone, shownPictures } from "./pictures.ts";
+import { asWritten, firstPictures, isLocal, oldestFree, pictureGone, shownPictures } from "./pictures.ts";
 
 const info = (path: string, sha256: string) => ({ path, sha256 }) as AttachmentInfo;
 
@@ -47,4 +47,16 @@ test("#291 #22 only a picture its machine no longer keeps is gone for good", () 
   assert.equal(pictureGone({ code: 4 }), false); // deadline_exceeded
   assert.equal(pictureGone(new Error("network")), false);
   assert.equal(pictureGone(undefined), false);
+});
+
+test("#297 #17 room is made from the oldest picture not drawn now; none when every one is", () => {
+  const kept = new Map([
+    ["a", { url: "blob:a" }],
+    ["b", { url: "blob:b" }],
+    ["c", { url: "blob:c" }],
+  ]);
+  assert.equal(oldestFree(kept, () => false), "a");
+  // a is on the page (or open large): b goes first.
+  assert.equal(oldestFree(kept, (u) => u === "blob:a"), "b");
+  assert.equal(oldestFree(kept, () => true), undefined);
 });
