@@ -580,7 +580,13 @@ data class Session(
     val unfinished: TurnUnfinished? = null,
     /** Where its last turn's receipt went (工单 #277); unset when the turn had no agent to write to. */
     val receipt: ReceiptDelivery? = null,
+    /** The owner's words not sent yet, kept by its machine for every device (工单 #296); unset when none was ever kept. */
+    val draft: SessionDraft? = null,
 )
+
+/** A message the owner is writing to a session, as its machine kept it (工单 #296): text "" once it went or was cleared. */
+@Serializable
+data class SessionDraft(val text: String = "", val updatedAt: String = "")
 
 /** Why a turn that ended is not the end of its work (工单 #277). */
 @Serializable
@@ -837,6 +843,7 @@ data class SessionEvent(
 @Serializable data class SessionIdRequest(val sessionId: String)
 @Serializable data class SetSessionModeRequest(val sessionId: String, val mode: String)
 @Serializable data class SessionResponse(val session: Session? = null)
+@Serializable data class SetSessionDraftRequest(val sessionId: String, val text: String)
 @Serializable data class StreamSessionEventsRequest(
     val sessionId: String,
     @Serializable(with = Int64::class) val afterSeq: Long = 0,

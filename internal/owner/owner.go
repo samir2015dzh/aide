@@ -3557,6 +3557,19 @@ func (o *Owner) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkSessionS
 	return o.written(req.SessionId)(n.Session.MarkSessionSeen(ctx, req))
 }
 
+// SetSessionDraft keeps on a session's machine the words the owner is
+// writing to it (工单 #296).
+func (o *Owner) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetDraft(req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetSessionDraft(ctx, req))
+}
+
 // AnswerQuestion answers a session's question as the owner.
 func (o *Owner) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestionRequest) (*sessionv1.Session, error) {
 	if l := o.localSession(req.SessionId); l != nil {

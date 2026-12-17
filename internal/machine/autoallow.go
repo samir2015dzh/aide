@@ -66,11 +66,13 @@ type sessionMeta struct {
 	RequestedModel  string `json:"requested_model,omitempty"`
 	RequestedEffort string `json:"requested_effort,omitempty"`
 	RequestedMode   string `json:"requested_mode,omitempty"`
+	// The owner's draft of its next message (工单 #296, drafts.go).
+	Draft *draftMeta `json:"draft,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
 	if len(m.Skills) > 0 || len(m.MCPServers) > 0 || len(m.ExpectedOutputs) > 0 || m.OutputCheck != nil ||
-		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil {
+		m.ExpectPullRequest || m.Unfinished != nil || m.Receipt != nil || m.Draft != nil {
 		return false
 	}
 	return m.ForkedFromSessionID == "" && m.ForkedFromTurn == 0 && !m.ForkNative &&

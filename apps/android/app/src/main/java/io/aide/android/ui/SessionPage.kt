@@ -788,6 +788,8 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
+    // Followed across the owner's devices through the session's machine (工单 #296).
+    FollowSessionDraft(model, s, text) { text = it }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()

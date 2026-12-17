@@ -1429,6 +1429,16 @@ func (l *localService) MarkSessionSeen(ctx context.Context, req *sessionv1.MarkS
 	return sessionResponse(l.o().MarkSessionSeen(ctx, req))
 }
 
+func (l *localService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetDraft(req))
+	}
+	return sessionResponse(l.o().SetSessionDraft(ctx, req))
+}
+
 func (l *localService) UnarchiveSession(ctx context.Context, req *localv1.UnarchiveSessionRequest) (*localv1.SessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {

@@ -378,6 +378,10 @@ func (l *Local) MarkSeen(ctx context.Context, req *sessionv1.MarkSessionSeenRequ
 	return l.n.sessions.MarkSeen(ctx, l.p, req)
 }
 
+func (l *Local) SetDraft(req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.SetDraft(l.p, req)
+}
+
 func (l *Local) AnswerQuestion(ctx context.Context, req *sessionv1.AnswerQuestionRequest) (*sessionv1.Session, error) {
 	return l.n.sessions.AnswerQuestion(ctx, l.p, req)
 }

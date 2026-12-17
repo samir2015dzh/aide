@@ -578,6 +578,12 @@ class AppModel(private val context: Context) {
         runCatching { api.markSeen(s.sessionId) }.getOrNull()?.let { replace(it) }
     }
 
+    /** Keeps a session's draft on its machine (工单 #296): the session as it kept it, or null (offline, or a machine that keeps none). */
+    suspend fun setSessionDraft(sessionId: String, text: String): Session? {
+        val api = api ?: return null
+        return runCatching { api.setSessionDraft(sessionId, text) }.getOrNull()?.also { replace(it) }
+    }
+
     suspend fun interrupt(s: Session) {
         report { api!!.interrupt(s.sessionId)?.let { replace(it) } }
     }

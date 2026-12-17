@@ -259,7 +259,7 @@ esac
 			var f desktopFixture
 			if name == "workspace" { // a managed workspace's session, on the scripted fake agent (workspaceWorld)
 				f = workspaceWorld(t)
-			} else if name == "rollback" || name == "batch248" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too
+			} else if name == "rollback" || name == "batch248" || name == "share" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too; 工单 #295/#296 write and link a page
 				f = rollbackWorld(t)
 			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
 				f = backgroundWorld(t)
