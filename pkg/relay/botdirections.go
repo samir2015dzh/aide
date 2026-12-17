@@ -12,6 +12,7 @@ import (
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
+	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
 // BotDirectionStore keeps the owner's bot-to-bot directional permission policy (#257).
@@ -123,7 +124,10 @@ func (o *ownerControl) PublishBotDirections(ctx context.Context, req *relayv1.Pu
 	if cur, ok, err := bs.BotDirections(t.ownerID); err != nil {
 		return nil, err
 	} else if ok {
-		if have, err := t.trust.VerifyBotDirections(cur.Card, cur.DeviceCert); err == nil && have.IssuedAt.AsTime().After(pol.IssuedAt.AsTime()) {
+		// Verified when it was kept: its time stands even once its device
+		// no longer verifies, or an older one would replace it (工单 #297).
+		have := &identityv1.BotDirectionPolicy{}
+		if identity.Unverified(cur.Card, have) == nil && have.IssuedAt.AsTime().After(pol.IssuedAt.AsTime()) {
 			return nil, errf(connect.CodeFailedPrecondition, "a newer bot directions policy is kept")
 		}
 	}

@@ -242,6 +242,35 @@ func newsView(n *inboxv1.SessionNews) *newsJSON {
 	return v
 }
 
+// botKey is a bot's key in the owner's bot directions (工单 #257): an
+// agent's address, "" for a machine's.
+func botKey(ad *inboxv1.Address) string {
+	if !strings.HasPrefix(ad.GetInbox(), "c_") {
+		return ""
+	}
+	if ad.GetSession() != "" {
+		return "c:" + ad.GetInbox() + "/" + ad.GetSession()
+	}
+	return "c:" + ad.GetInbox()
+}
+
+// directionRefused says why the owner's bot directions (as the contacts
+// last brought them) refuse a message from → to, or "". A policy that
+// doesn't verify refuses every one between bots, never lets all through
+// (工单 #297).
+func (a *app) directionRefused(from, to *inboxv1.Address) string {
+	fk, tk := botKey(from), botKey(to)
+	switch {
+	case fk == "" || tk == "":
+		return ""
+	case a.botDirsErr != nil:
+		return "the owner's bot directions don't verify: " + a.botDirsErr.Error()
+	case !identity.IsBotDirectionAllowed(a.botDirs, fk, tk):
+		return fmt.Sprintf("direction %s -> %s is turned off by the owner", fk, tk)
+	}
+	return ""
+}
+
 // opened is a message that opened and checked.
 type opened struct {
 	m        *inboxv1.Message
@@ -812,12 +841,11 @@ func (a *app) contactRecs(ctx context.Context, ms relayv1connect.MessageServiceC
 		return nil, fmt.Errorf("verifying owner's information boundary: %w", err)
 	}
 	a.boundary = b
+	a.botDirs, a.botDirsErr = nil, nil
 	if bd := res.GetBotDirections(); bd != nil && bd.GetPolicy() != nil {
-		if pol, verr := a.trust.VerifyBotDirections(bd.Policy, bd.DeviceCert); verr == nil {
-			a.botDirs = pol
+		if a.botDirs, a.botDirsErr = a.trust.VerifyBotDirections(bd.Policy, bd.DeviceCert); a.botDirsErr != nil {
+			fmt.Fprintf(os.Stderr, "warning: the owner's bot directions don't verify, so no message between bots goes: %v\n", a.botDirsErr)
 		}
-	} else {
-		a.botDirs = nil
 	}
 	woken := map[string][]string{}
 	for _, w := range res.Woken {
@@ -1148,24 +1176,12 @@ A managed workspace's coordinator answers a session's request with --workspace-r
 			if err := a.boundaryCheck(m.Subject, m.Text, kind); err != nil {
 				return err
 			}
-			fromKey := "c:" + m.GetFrom().GetInbox()
-			if m.GetFrom().GetSession() != "" {
-				fromKey += "/" + m.GetFrom().GetSession()
-			}
-			toKey := ""
-			if strings.HasPrefix(t.inbox, "c_") {
-				toKey = "c:" + t.inbox
-				if t.session != "" {
-					toKey += "/" + t.session
+			if why := a.directionRefused(m.From, m.To); why != "" {
+				hint := "re-enable this bot direction in Aide Bot Comms permissions"
+				if a.botDirsErr != nil {
+					hint = "ask your owner to save Bot Comms permissions again in Aide"
 				}
-			}
-			if toKey != "" && !identity.IsBotDirectionAllowed(a.botDirs, fromKey, toKey) {
-				return &exitError{
-					code: exitUsage,
-					kind: "direction_disabled",
-					err:  fmt.Errorf("refused: direction %s -> %s is turned off by the owner", fromKey, toKey),
-					hint: "re-enable this bot direction in Aide Bot Comms permissions",
-				}
+				return &exitError{code: exitUsage, kind: "direction_disabled", err: errors.New("refused: " + why), hint: hint}
 			}
 			signed, err := identity.Sign(m, a.key)
 			if err != nil {
@@ -1534,14 +1550,22 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 	book, now := a.chains(), time.Now()
 	// Handing messages to a model of a kind (a hook, a watch): the owner's
 	// information boundary for that kind holds one first (§15.5).
-	if a.recipientKind != "" && a.boundary == nil && len(good) > 0 {
+	// The owner's bot directions hold where a message arrives too: a
+	// sender's CLI that is older, or changed, sends anyway (工单 #297).
+	fromBot := func(o opened) bool { return botKey(o.m.From) != "" }
+	if a.boundary == nil && len(good) > 0 && (a.recipientKind != "" || slices.ContainsFunc(good, fromBot)) {
 		if _, err := a.contactRecs(ctx, ms); err != nil {
 			return nil, err
 		}
 	}
 	var kept []opened
-	var held []string
+	var held, turnedOff []string
 	for _, o := range good {
+		if why := a.directionRefused(o.m.From, o.m.To); why != "" {
+			fmt.Fprintf(os.Stderr, "warning: refusing message %s: %s\n", o.m.MessageId, why)
+			turnedOff = append(turnedOff, o.m.MessageId)
+			continue
+		}
 		if cat := a.checkBoundary(o.m.Subject, o.m.Text, a.recipientKind); a.recipientKind != "" && cat != "" {
 			fmt.Fprintf(os.Stderr, "held for your owner: message %s: it matches the owner's information boundary: %s\n", o.m.MessageId, cat)
 			held = append(held, o.m.MessageId)
@@ -1566,6 +1590,8 @@ func (a *app) fetchAll(ctx context.Context, ms relayv1connect.MessageServiceClie
 	a.saveChains(book, now)
 	a.setAside.held += len(held)
 	a.ackOutcome(ctx, ms, held, "held")
+	a.setAside.refused += len(turnedOff)
+	a.ackOutcome(ctx, ms, turnedOff, "refused")
 	return kept, nil
 }
 
