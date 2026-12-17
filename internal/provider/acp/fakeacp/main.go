@@ -28,6 +28,10 @@
 //	crash               exit in the middle of the turn
 //	fail <text>         answer the prompt with a JSON-RPC error
 //	fail-code <n> <t>   same, with error code n
+//	quota <d> <text>    answer the prompt with ACP's -32003 (Quota exceeded)
+//	                    whose data says the plan's 5-hour meter resets in
+//	                    duration d ("-": no reset time), as claude-agent-acp
+//	                    and codex-acp do
 //	images              agent message "images: <media types>" (the image
 //	                    blocks of the prompt)
 //	files               agent message "files: <block>; …", each non-text
@@ -210,6 +214,10 @@ func reply(id json.RawMessage, result any) {
 
 func replyErr(id json.RawMessage, code int, text string) {
 	send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": text}})
+}
+
+func replyErrData(id json.RawMessage, code int, text string, data any) {
+	send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": text, "data": data}})
 }
 
 func update(sid string, u map[string]any) {
@@ -1161,6 +1169,14 @@ func prompt(id json.RawMessage, sid, text string, images, files []string) {
 			code, text, _ := strings.Cut(arg, " ")
 			n, _ := strconv.Atoi(code)
 			replyErr(id, n, text)
+			return
+		case "quota":
+			in, text, _ := strings.Cut(arg, " ")
+			data := map[string]any{"poolId": "plan", "meterId": "five_hour", "errorKind": "rate_limit"}
+			if d, err := time.ParseDuration(in); err == nil {
+				data["resetsAt"] = time.Now().Add(d).UTC().Format(time.RFC3339)
+			}
+			replyErrData(id, -32003, cmp.Or(text, "Quota exceeded"), data)
 			return
 		}
 	}

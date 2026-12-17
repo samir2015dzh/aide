@@ -326,6 +326,12 @@ func (l *Local) SetSessionMode(ctx context.Context, id, mode string) (*sessionv1
 	return l.n.sessions.SetMode(ctx, l.p, id, mode)
 }
 
+// SetSessionModel changes a session's model and reasoning effort as the
+// owner (工单 #296).
+func (l *Local) SetSessionModel(ctx context.Context, id, model, effort string) (*sessionv1.Session, error) {
+	return l.n.sessions.SetModel(ctx, l.p, id, model, effort)
+}
+
 func (l *Local) ReadAttachment(req *sessionv1.ReadAttachmentRequest) (*sessionv1.ReadAttachmentResponse, error) {
 	return l.n.sessions.ReadAttachment(l.p, req)
 }

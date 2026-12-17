@@ -116,6 +116,9 @@ const (
 	// SessionServiceSetSessionModeProcedure is the fully-qualified name of the SessionService's
 	// SetSessionMode RPC.
 	SessionServiceSetSessionModeProcedure = "/aide.session.v1.SessionService/SetSessionMode"
+	// SessionServiceSetSessionModelProcedure is the fully-qualified name of the SessionService's
+	// SetSessionModel RPC.
+	SessionServiceSetSessionModelProcedure = "/aide.session.v1.SessionService/SetSessionModel"
 	// SessionServiceRescueSessionProcedure is the fully-qualified name of the SessionService's
 	// RescueSession RPC.
 	SessionServiceRescueSessionProcedure = "/aide.session.v1.SessionService/RescueSession"
@@ -275,6 +278,14 @@ type SessionServiceClient interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// SetSessionModel changes a session's model and reasoning effort while
+	// it lives, in the same conversation (工单 #296): an ACP agent's running
+	// session takes them now (session/set_model, session/set_config_option),
+	// its next turn running with them; one not running starts (or resumes)
+	// with them. An agent that takes them only as its process starts (Claude
+	// Code and Codex, whose next message with others starts a follow-on
+	// session instead) refuses it (reason model_fixed).
+	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error)
 	// RescueSession recovers an interrupted, crashed or backend-lost session
 	// into a new session carrying reconstructed context, completed outputs and
 	// workspace changes while leaving the original session untouched (工单 #211).
@@ -482,6 +493,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
 			connect.WithClientOptions(opts...),
 		),
+		setSessionModel: connect.NewClient[v1.SetSessionModelRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetSessionModelProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetSessionModel")),
+			connect.WithClientOptions(opts...),
+		),
 		rescueSession: connect.NewClient[v1.RescueSessionRequest, v1.Session](
 			httpClient,
 			baseURL+SessionServiceRescueSessionProcedure,
@@ -575,6 +592,7 @@ type sessionServiceClient struct {
 	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
 	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
 	setSessionMode        *connect.Client[v1.SetSessionModeRequest, v1.Session]
+	setSessionModel       *connect.Client[v1.SetSessionModelRequest, v1.Session]
 	rescueSession         *connect.Client[v1.RescueSessionRequest, v1.Session]
 	setSessionAutoAllow   *connect.Client[v1.SetSessionAutoAllowRequest, v1.Session]
 	warmSessionCache      *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
@@ -827,6 +845,15 @@ func (c *sessionServiceClient) SetSessionMode(ctx context.Context, req *v1.SetSe
 	return nil, err
 }
 
+// SetSessionModel calls aide.session.v1.SessionService.SetSessionModel.
+func (c *sessionServiceClient) SetSessionModel(ctx context.Context, req *v1.SetSessionModelRequest) (*v1.Session, error) {
+	response, err := c.setSessionModel.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // RescueSession calls aide.session.v1.SessionService.RescueSession.
 func (c *sessionServiceClient) RescueSession(ctx context.Context, req *v1.RescueSessionRequest) (*v1.Session, error) {
 	response, err := c.rescueSession.CallUnary(ctx, connect.NewRequest(req))
@@ -1044,6 +1071,14 @@ type SessionServiceHandler interface {
 	// agent whose mode is set as its process starts (DeepSeek Harness's
 	// presets) refuses it (reason mode_fixed).
 	SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error)
+	// SetSessionModel changes a session's model and reasoning effort while
+	// it lives, in the same conversation (工单 #296): an ACP agent's running
+	// session takes them now (session/set_model, session/set_config_option),
+	// its next turn running with them; one not running starts (or resumes)
+	// with them. An agent that takes them only as its process starts (Claude
+	// Code and Codex, whose next message with others starts a follow-on
+	// session instead) refuses it (reason model_fixed).
+	SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error)
 	// RescueSession recovers an interrupted, crashed or backend-lost session
 	// into a new session carrying reconstructed context, completed outputs and
 	// workspace changes while leaving the original session untouched (工单 #211).
@@ -1247,6 +1282,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("SetSessionMode")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSetSessionModelHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetSessionModelProcedure,
+		svc.SetSessionModel,
+		connect.WithSchema(sessionServiceMethods.ByName("SetSessionModel")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceRescueSessionHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceRescueSessionProcedure,
 		svc.RescueSession,
@@ -1365,6 +1406,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionModeProcedure:
 			sessionServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case SessionServiceSetSessionModelProcedure:
+			sessionServiceSetSessionModelHandler.ServeHTTP(w, r)
 		case SessionServiceRescueSessionProcedure:
 			sessionServiceRescueSessionHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionAutoAllowProcedure:
@@ -1504,6 +1547,10 @@ func (UnimplementedSessionServiceHandler) ReadAttachment(context.Context, *v1.Re
 
 func (UnimplementedSessionServiceHandler) SetSessionMode(context.Context, *v1.SetSessionModeRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionMode is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetSessionModel(context.Context, *v1.SetSessionModelRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionModel is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.Session, error) {

@@ -141,6 +141,11 @@ func TestDesktop(t *testing.T) {
 			if name == "sessionmode" { // its Gemini offers modes, to change a session's while it runs (工单 #170)
 				more = append(more, "FAKE_ACP_MODES=ask,auto")
 			}
+			if name == "modelswitch296" && runtime.GOOS != "windows" { // Qwen with models and efforts, to change a session's in place (工单 #296)
+				qwen := filepath.Join(t.TempDir(), "qwen")
+				os.WriteFile(qwen, []byte("#!/bin/sh\nFAKE_ACP_CONFIG=1 FAKE_ACP_MODELS=alpha,beta FAKE_ACP_EFFORTS='beta=low|high' exec "+filepath.Join(binaries(t), "fakeacp")+` "$@"`+"\n"), 0o755)
+				more = append(more, "AIDE_QWEN_BIN="+qwen)
+			}
 			if name == "connect" { // DeepSeek Harness is there; Claude Code is not, whatever this computer has
 				more = append(more, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_CLAUDE_BIN="+filepath.Join(t.TempDir(), "claude"))
 				// Antigravity's server is not, and the Connect page installs it from a registry of the test's into a home of its own (工单 #133).

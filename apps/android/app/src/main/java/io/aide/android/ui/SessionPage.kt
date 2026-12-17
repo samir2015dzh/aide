@@ -827,6 +827,12 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     var key by remember(s.sessionId) { mutableStateOf(UUID.randomUUID().toString()) }
 
     val canLiveMode = (a?.capabilities?.selectMode ?: (s.agent != DSH_AGENT)) && s.agent != DSH_AGENT
+    // An ACP agent that switches models within a session takes a model or effort in place, in this conversation (工单
+    // #296); another's next message with them starts a follow-on session.
+    val switchInPlace = a != null && (a.protocolVersion > 0 || s.agent !in listOf("claude", "codex", "fake")) && a.capabilities?.switchModelInSession == true
+    fun setInPlace(nextModel: String, nextEffort: String, done: String) {
+        scope.launch { model.say(model.setModel(s, nextModel, nextEffort) ?: done) }
+    }
     val modeNeedsFollowOn = chosenMode != runsMode && (!canLiveMode || chosenMode.isEmpty())
     val other = (chosenModel != runsModel) || (chosenEffort != runsEffort) || modeNeedsFollowOn
 
@@ -897,13 +903,23 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (canPickModel) {
                         ModelControl(s.agent, a, chosenModel, ranHere = true) {
-                            chosenModel = it
-                            chosenEffort = effortFor(a, it, chosenEffort)
+                            if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                                if (it != runsModel) setInPlace(it, effortFor(a, it, chosenEffort), t("Model is now $it: the next turn runs on it, in this session", "模型已改为 $it：下一轮起按它跑，仍在本会话"))
+                            } else {
+                                chosenModel = it
+                                chosenEffort = effortFor(a, it, chosenEffort)
+                            }
                         }
                     } else {
                         Text(sessionParams(s), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) { chosenEffort = it }
+                    EffortControl(s.agent, efforts, chosenEffort, effortWhy) {
+                        if (switchInPlace && it.isNotEmpty() && chosenModel == runsModel && chosenEffort == runsEffort) {
+                            if (it != runsEffort) setInPlace("", it, t("Reasoning effort is now ${effortLabel(it)}: the next turn runs with it, in this session", "推理强度已改为 ${effortLabel(it)}：下一轮起按它跑，仍在本会话"))
+                        } else {
+                            chosenEffort = it
+                        }
+                    }
                     if (modeOptions.isNotEmpty()) {
                         ModeControl(s.agent, modeTitle, chosenMode, modeOptions, caution) { nextMode ->
                             val prevMode = chosenMode

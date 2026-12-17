@@ -111,6 +111,22 @@ func (n *Machine) offered(agent string, o provider.Offers) {
 	}
 }
 
+// offeredEfforts keeps the reasoning efforts a session told of the model it
+// was switched to while it ran (工单 #296), with what the agent offered
+// before: the apps then offer them for that model.
+func (n *Machine) offeredEfforts(agent, model string, efforts []string) {
+	n.mu.Lock()
+	o := n.offers[agent]
+	o.Models = slices.Clone(o.Models)
+	k := slices.IndexFunc(o.Models, func(x provider.Model) bool { return x.ID == model })
+	n.mu.Unlock()
+	if k < 0 || efforts == nil || slices.Equal(o.Models[k].Efforts, efforts) {
+		return
+	}
+	o.Models[k].Efforts = efforts
+	n.offered(agent, o)
+}
+
 // bySource counts models by the providers they are of (no IDs, no secrets).
 func bySource(ms []provider.Model) map[string]int {
 	sources := map[string]int{}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -125,5 +126,93 @@ func TestSetModeOverACP(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(log); !strings.Contains(string(b), "session/set_mode") {
 		t.Fatalf("the agent was not told: %q", b)
+	}
+}
+
+// 工单 #296: an ACP agent's session changes its model and reasoning effort
+// in place — the running agent is told (session/set_config_option), or one
+// whose process has gone starts again with them — and its next turn runs
+// on them in the same conversation. One the agent does not offer is
+// refused and changes nothing; an agent outside ACP, which takes them as
+// its process starts, refuses it (model_fixed).
+func TestSetModelOverACP(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		limits Limits
+	}{{"running", Limits{}}, {"gone", Limits{IdleProcessTTL: 100 * time.Millisecond}}} {
+		t.Run(c.name, func(t *testing.T) {
+			bin := fakeACP(t)
+			log := t.TempDir() + "/acp.log"
+			t.Setenv("FAKE_ACP_STATE", t.TempDir())
+			t.Setenv("FAKE_ACP_MODELS", "alpha,beta")
+			t.Setenv("FAKE_ACP_CONFIG", "1")
+			t.Setenv("FAKE_ACP_EFFORTS", "beta=low|high")
+			t.Setenv("FAKE_ACP_LOG", log)
+			prov := &acp.Provider{Agent: acp.Agent{Name: "gemini", Command: "fakeacp", Args: []string{"acp"}}, Binary: bin}
+			h := newHarnessWith(t, c.limits, map[string]provider.Provider{"gemini": prov})
+			ctx := context.Background()
+			s, err := h.s.Start(ctx, h.p, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "gemini", Model: "alpha", Prompt: "config"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := s.SessionId
+			t.Cleanup(func() { _, _ = h.s.Archive(context.Background(), h.p, id) })
+			h.wait(id, idle)
+			if c.name == "gone" {
+				waitFor(t, "the idle agent to stop", func() bool { return !h.agentRunning(id) })
+			} else if !h.agentRunning(id) {
+				t.Fatal("the agent's process went")
+			}
+			var told []string
+			h.s.offeredEfforts = func(agent, model string, efforts []string) {
+				told = append(told, agent+" "+model+" "+strings.Join(efforts, "|"))
+			}
+			got, err := h.s.SetModel(ctx, h.p, id, "beta", "high")
+			if err != nil || got.Model != "beta" || got.Effort != "high" {
+				t.Fatalf("set model: %v %v %v", got.GetModel(), got.GetEffort(), err)
+			}
+			// The running agent told the new model's efforts, for the apps to offer.
+			if want := map[string]string{"running": "gemini beta low|high"}[c.name]; strings.Join(told, ";") != want {
+				t.Fatalf("efforts told: %q", told)
+			}
+			b, _ := os.ReadFile(log)
+			if told := strings.Count(string(b), "session/set_config_option"); c.name == "running" && told != 3 || c.name == "gone" && told != 1 {
+				t.Fatalf("the agent was told %d times: %q", told, b)
+			}
+			h.send(id, "config")
+			h.wait(id, idle)
+			var last string
+			for _, e := range h.events(id) {
+				if m := e.GetAgentMessage(); m != nil {
+					last = m.Text
+				}
+			}
+			if !strings.HasPrefix(last, "config: beta high") {
+				t.Fatalf("the next turn ran with %q", last)
+			}
+			if b, _ := os.ReadFile(log); strings.Count(string(b), "session/new") != 1 {
+				t.Fatalf("a new conversation: %q", b)
+			}
+			if _, err := h.s.SetModel(ctx, h.p, id, "gamma", ""); c.name == "running" && connect.CodeOf(err) != connect.CodeFailedPrecondition {
+				t.Fatalf("a model it does not offer: %v", err)
+			}
+			if g, _ := h.s.Get(h.p, id); c.name == "running" && (g.Model != "beta" || g.Effort != "high") {
+				t.Fatalf("after a refused model: %v %v", g.Model, g.Effort)
+			}
+			if _, err := h.s.SetModel(ctx, h.p, id, "", ""); connect.CodeOf(err) != connect.CodeInvalidArgument {
+				t.Fatalf("nothing named: %v", err)
+			}
+		})
+	}
+	h := newHarness(t, Limits{})
+	ctx := context.Background()
+	s, err := h.s.Start(ctx, h.p, &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "fake", Prompt: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.s.Archive(context.Background(), h.p, s.SessionId) })
+	h.wait(s.SessionId, idle)
+	if _, err := h.s.SetModel(ctx, h.p, s.SessionId, "other", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition || reason.Of(err) != "model_fixed" {
+		t.Fatalf("an agent outside ACP: %v", err)
 	}
 }

@@ -862,6 +862,7 @@ data class SessionEvent(
 @Serializable data class RemoveDeviceResponse(val reissuedMachines: Int = 0, val reissuedGrants: Int = 0)
 @Serializable data class SessionIdRequest(val sessionId: String)
 @Serializable data class SetSessionModeRequest(val sessionId: String, val mode: String)
+@Serializable data class SetSessionModelRequest(val sessionId: String, val model: String = "", val effort: String = "")
 @Serializable data class SessionResponse(val session: Session? = null)
 @Serializable data class SetSessionDraftRequest(val sessionId: String, val text: String)
 @Serializable data class StreamSessionEventsRequest(

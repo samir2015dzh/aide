@@ -135,6 +135,9 @@ type Sessions struct {
 	archives archiveSync
 	provider func(name string) provider.Provider // built in or custom; nil: none by that name
 	info     func(name string) provider.Info
+	// offeredEfforts keeps the reasoning efforts an agent's session told of
+	// a model it was switched to (工单 #296); nil in tests.
+	offeredEfforts func(agent, model string, efforts []string)
 	// outOfProcesses says why no program can start on this machine now, or "".
 	outOfProcesses func() string
 	limits         Limits
@@ -2552,6 +2555,83 @@ func (s *Sessions) SetMode(ctx context.Context, p *Principal, id, mode string) (
 		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
 	}
 	s.audit.Log(AuditRecord{Kind: "session.mode", Subject: p.ID(), Session: id, Decision: "allow", Detail: fmt.Sprintf("from=%s to=%s live=%v", cmp.Or(from, "default"), mode, ps != nil)})
+	return s.toProto(row), nil
+}
+
+// SetModel changes a session's model and reasoning effort while it lives,
+// in the same conversation (工单 #296): an ACP agent's running session
+// takes them now (provider.ModelSetter), its next turn running with them;
+// one not running starts or resumes with them. Claude Code and Codex take
+// them as their process starts: they refuse it (model_fixed), and the next
+// message with others starts a follow-on session, as before. The owner may
+// change them, or the client that started the session; it is audited, from
+// what to what.
+func (s *Sessions) SetModel(ctx context.Context, p *Principal, id, model, effort string) (*sessionv1.Session, error) {
+	l, r, err := s.find(p, id, p.Kind != PrincipalOwner)
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	if model == "" && effort == "" {
+		return nil, cerr(connect.CodeInvalidArgument, "name the model or the reasoning effort to change to")
+	}
+	fixed := reason.New(connect.CodeFailedPrecondition, "model_fixed", fmt.Sprintf("%s takes its model and reasoning effort as its session starts: send the next message with the new ones to go on in a follow-on session", r.Agent))
+	if _, ok := s.provider(r.Agent).(*acp.Provider); !ok {
+		return nil, fixed
+	}
+	if c := s.info(r.Agent).Capabilities; c != nil && !c.SwitchModelInSession {
+		return nil, fixed
+	}
+	l.mu.Lock()
+	ps := l.sess
+	fromModel, fromEffort := cmp.Or(l.row.AgentModel, l.row.Model), cmp.Or(l.row.Effort, l.row.AgentEffort)
+	l.mu.Unlock()
+	newModel := model != "" && model != fromModel
+	newEffort := effort != "" && (effort != fromEffort || newModel)
+	if !newModel && !newEffort {
+		return s.toProto(r), nil
+	}
+	if ps != nil {
+		m, ok := ps.(provider.ModelSetter)
+		if !ok {
+			return nil, fixed
+		}
+		if newModel {
+			efforts, err := m.SetModel(ctx, model)
+			if err != nil {
+				return nil, cerr(connect.CodeFailedPrecondition, "%s did not take model %q: %v", r.Agent, model, err)
+			}
+			if s.offeredEfforts != nil {
+				s.offeredEfforts(r.Agent, model, efforts) // the owner's apps offer them next
+			}
+		}
+		if newEffort {
+			if err := m.SetEffort(ctx, effort); err != nil {
+				return nil, cerr(connect.CodeFailedPrecondition, "%s did not take reasoning effort %q: %v", r.Agent, effort, err)
+			}
+		}
+	}
+	row, live, err := s.changeRow(l, false, func(r *sessionRow) bool {
+		if newModel {
+			// The agent's own effort for another model is not known
+			// until it says it.
+			r.Model, r.AgentModel, r.Effort, r.AgentEffort = model, model, "", ""
+		}
+		if newEffort {
+			r.Effort = effort
+		}
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !live {
+		return nil, cerr(connect.CodeFailedPrecondition, "session %s is archived (read-only); unarchive it first", id)
+	}
+	s.audit.Log(AuditRecord{Kind: "session.model", Subject: p.ID(), Session: id, Decision: "allow",
+		Detail: fmt.Sprintf("from=%s/%s to=%s/%s live=%v", cmp.Or(fromModel, "default"), cmp.Or(fromEffort, "default"), cmp.Or(row.Model, "default"), cmp.Or(row.Effort, "default"), ps != nil)})
 	return s.toProto(row), nil
 }
 

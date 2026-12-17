@@ -499,6 +499,18 @@ type ModeSetter interface {
 	SetMode(ctx context.Context, mode string) error
 }
 
+// ModelSetter is a Session whose model and reasoning effort can change
+// while it runs, in the same conversation (工单 #296: an ACP agent's,
+// through session/set_model and session/set_config_option): its next turn
+// runs with them. A turn already running keeps the ones it began with as
+// far as the agent says so. SetModel gives the reasoning efforts the agent
+// offers with the model (an ACP agent tells those of the model a session
+// runs only); nil when it says none.
+type ModelSetter interface {
+	SetModel(ctx context.Context, model string) (efforts []string, err error)
+	SetEffort(ctx context.Context, effort string) error
+}
+
 // ErrModeFixed is a SetMode on an agent whose mode can't change once it runs.
 var ErrModeFixed = errors.New("this agent's mode is chosen when its session starts and can't change while it runs")
 

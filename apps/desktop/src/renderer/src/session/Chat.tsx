@@ -1793,6 +1793,9 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
   const canSetModeInPlace = (!a?.capabilities || a.capabilities.selectMode) && s.agent !== "deepseek";
   const effectiveMode = newMode ?? s.mode;
   const isAcp = (a?.protocolVersion ?? 0) > 0 || !["claude", "codex", "fake"].includes(s.agent);
+  // An ACP agent that switches models within a session takes a model or effort in place, in this conversation (工单
+  // #296); another's next message with them starts a follow-on session.
+  const switchInPlace = isAcp && Boolean(a?.capabilities?.switchModelInSession);
 
   const changed: ("model" | "effort" | "mode")[] = [
     ...(model !== runs ? (["model"] as const) : []),
@@ -1829,6 +1832,29 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
     } else {
       setNewMode(next === s.mode ? null : next);
     }
+  };
+
+  const onPickModel = (next: string) => {
+    const nextEff = modelEfforts(a, next);
+    const keptEffort = effort && nextEff.includes(effort) ? effort : "";
+    if (switchInPlace && next !== "" && model === runs) {
+      if (next === runs) return;
+      const name = modelOptions(tc, a, runs).find((x) => x?.value === next)?.label ?? next;
+      void st.run(() => local.setSessionModel({ sessionId: s.sessionId, model: next, effort: keptEffort }), t("inspector.modelChanged", { model: name }));
+      return;
+    }
+    setModel(next);
+    if (effort !== keptEffort) setEffort("");
+  };
+
+  const onPickEffort = (next: string) => {
+    if (switchInPlace && next !== "" && model === runs) {
+      if (next === s.effort) return;
+      const name = tf(`prepare.efforts.${next}`, { defaultValue: next });
+      void st.run(() => local.setSessionModel({ sessionId: s.sessionId, model: "", effort: next }), t("inspector.effortChanged", { effort: name }));
+      return;
+    }
+    setEffort(next);
   };
 
   const onPickAutoAllow = (next: string) => {
@@ -1959,11 +1985,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
                 label={tc("composer.param.model")}
                 value={model}
                 options={modelOptions(tc, a, runs)}
-                onChange={(v) => {
-                  setModel(v);
-                  const nextEff = modelEfforts(a, v);
-                  if (effort && !nextEff.includes(effort)) setEffort("");
-                }}
+                onChange={onPickModel}
                 onOpen={() => freshModels(m)}
               />
             )}
@@ -1977,7 +1999,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
                 label={tc("composer.param.effort")}
                 value={effort}
                 options={effortChoices}
-                onChange={setEffort}
+                onChange={onPickEffort}
               />
             )}
             {hasModes && (

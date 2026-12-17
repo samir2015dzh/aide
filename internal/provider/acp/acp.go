@@ -1137,6 +1137,7 @@ func authMethod(want []string, offered []struct {
 type rpcError struct {
 	Code    int
 	Message string
+	Data    json.RawMessage
 }
 
 func (e *rpcError) Error() string { return fmt.Sprintf("%s (code %d)", e.Message, e.Code) }
@@ -1145,17 +1146,43 @@ func (e *rpcError) Error() string { return fmt.Sprintf("%s (code %d)", e.Message
 const (
 	codeAuthRequired     = -32000
 	codeResourceNotFound = -32002
+	codeQuotaExceeded    = -32003
 )
 
-// classified gives an agent error its failure kind: auth_required by code,
-// otherwise by text, else fallback.
+// classified gives an agent error its failure kind: auth_required and
+// quota exceeded by code, otherwise by text, else fallback.
 func classified(err error, fallback sessionv1.FailureKind) error {
 	var re *rpcError
 	if errors.As(err, &re) && re.Code == codeAuthRequired {
 		return provider.Fail(sessionv1.FailureKind_FAILURE_KIND_AUTH, err.Error())
 	}
+	if errors.As(err, &re) && re.Code == codeQuotaExceeded {
+		return &provider.FailureError{Failure: provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: err.Error(), RetryAfter: quotaResetIn(re.Data)}}
+	}
 	f := provider.FailureOf(err, fallback)
 	return &provider.FailureError{Failure: *f}
+}
+
+// quotaResetIn is how long until a refused quota resets, as the data of
+// ACP's -32003 (Quota exceeded) says it: resetsAt, RFC 3339 — what
+// claude-agent-acp and codex-acp (the registry's 0.118.1 and 2.16.1) give:
+// when the exceeded meter that resets last does (工单 #292). 0 when it
+// names none, or one past.
+func quotaResetIn(data json.RawMessage) time.Duration {
+	var d struct {
+		ResetsAt string `json:"resetsAt"`
+	}
+	if json.Unmarshal(data, &d) != nil || d.ResetsAt == "" {
+		return 0
+	}
+	at, err := time.Parse(time.RFC3339, d.ResetsAt)
+	if err != nil {
+		return 0
+	}
+	if in := at.Sub(timeNow()); in > 0 {
+		return (in + time.Second - 1).Truncate(time.Second) // whole seconds, not before it
+	}
+	return 0
 }
 
 // resumeError classifies a session/load or session/resume error: only a
@@ -2027,8 +2054,9 @@ type message struct {
 	Params json.RawMessage  `json:"params"`
 	Result json.RawMessage  `json:"result"`
 	Error  *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
+		Code    int             `json:"code"`
+		Message string          `json:"message"`
+		Data    json.RawMessage `json:"data"`
 	} `json:"error"`
 }
 
@@ -2059,7 +2087,7 @@ func (s *session) read() {
 			if done != nil {
 				r := rpcResult{result: m.Result}
 				if m.Error != nil {
-					r.err = &rpcError{Code: m.Error.Code, Message: m.Error.Message}
+					r.err = &rpcError{Code: m.Error.Code, Message: m.Error.Message, Data: m.Error.Data}
 				}
 				done(r)
 			}
@@ -2806,6 +2834,35 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	if s.fixedMode {
 		return provider.ErrModeFixed
 	}
+	return s.setLive(ctx, "mode", mode, "session/set_mode", "modeId")
+}
+
+// SetModel changes the running session's model (工单 #296), through its
+// model option or session/set_model as configure does at its start: its
+// next turn runs on it, in the same conversation; the reasoning efforts
+// the session then offers are the model's.
+func (s *session) SetModel(ctx context.Context, model string) ([]string, error) {
+	if err := s.setLive(ctx, "model", model, "session/set_model", "modelId"); err != nil {
+		return nil, err
+	}
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	o := &provider.Offers{Models: []provider.Model{{ID: model}}}
+	s.cfg.addEffortsFor(o, model)
+	return o.Models[0].Efforts, nil
+}
+
+// SetEffort changes the running session's reasoning effort (工单 #296),
+// through its thought_level option.
+func (s *session) SetEffort(ctx context.Context, effort string) error {
+	return s.setLive(ctx, "thought_level", effort, "", "")
+}
+
+// setLive sets one of a running session's settings: on a copy of its
+// configuration, changed apart, not under cfgMu: the reader takes it for a
+// tool call or a permission request the agent sends before its answer, and
+// only the reader delivers that answer (工单 #239 P-02).
+func (s *session) setLive(ctx context.Context, category, value, method, param string) error {
 	s.setMu.Lock()
 	defer s.setMu.Unlock()
 	s.cfgMu.Lock()
@@ -2815,10 +2872,7 @@ func (s *session) SetMode(ctx context.Context, mode string) error {
 	}
 	c := s.cfg.clone()
 	s.cfgMu.Unlock()
-	// Changed apart, not under cfgMu: the reader takes it for a tool call
-	// or a permission request the agent sends before its answer, and only
-	// the reader delivers that answer (工单 #239 P-02).
-	if err := s.set(ctx, c, "mode", mode, "session/set_mode", "modeId"); err != nil {
+	if err := s.set(ctx, c, category, value, method, param); err != nil {
 		return err
 	}
 	s.cfgMu.Lock()

@@ -249,6 +249,8 @@
     "modeHint": "会话运行中也能改：下一次工具调用起按新档判",
     "modeFixed": "DSH 在开会话时选定权限档，之后不能改：要换档请开新会话",
     "modeChanged": "权限档已改为「{{mode}}」：下一次工具调用起按它",
+    "modelChanged": "模型已改为「{{model}}」：下一轮起按它跑，仍在本会话",
+    "effortChanged": "推理强度已改为「{{effort}}」：下一轮起按它跑，仍在本会话",
     "autoAllow": "只读自动放行 <b>{{value}}</b>",
     "autoAllowMenu": "只读自动放行",
     "autoAllowOff": "关闭（默认）",

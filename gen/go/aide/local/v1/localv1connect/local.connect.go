@@ -238,6 +238,9 @@ const (
 	// LocalServiceSetSessionModeProcedure is the fully-qualified name of the LocalService's
 	// SetSessionMode RPC.
 	LocalServiceSetSessionModeProcedure = "/aide.local.v1.LocalService/SetSessionMode"
+	// LocalServiceSetSessionModelProcedure is the fully-qualified name of the LocalService's
+	// SetSessionModel RPC.
+	LocalServiceSetSessionModelProcedure = "/aide.local.v1.LocalService/SetSessionModel"
 	// LocalServiceSetSessionAutoAllowProcedure is the fully-qualified name of the LocalService's
 	// SetSessionAutoAllow RPC.
 	LocalServiceSetSessionAutoAllowProcedure = "/aide.local.v1.LocalService/SetSessionAutoAllow"
@@ -751,6 +754,8 @@ type LocalServiceClient interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// A session's model and reasoning effort, while it lives (aide.session.v1.SessionService.SetSessionModel, 工单 #296).
+	SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error)
 	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
 	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
 	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
@@ -1429,6 +1434,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceSetSessionModeProcedure,
 			connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
+			connect.WithClientOptions(opts...),
+		),
+		setSessionModel: connect.NewClient[v12.SetSessionModelRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetSessionModelProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetSessionModel")),
 			connect.WithClientOptions(opts...),
 		),
 		setSessionAutoAllow: connect.NewClient[v12.SetSessionAutoAllowRequest, v1.SessionResponse](
@@ -2205,6 +2216,7 @@ type localServiceClient struct {
 	readToolOutput                 *connect.Client[v1.ReadToolOutputRequest, v12.ToolOutputChunk]
 	readAttachment                 *connect.Client[v12.ReadAttachmentRequest, v12.ReadAttachmentResponse]
 	setSessionMode                 *connect.Client[v12.SetSessionModeRequest, v1.SessionResponse]
+	setSessionModel                *connect.Client[v12.SetSessionModelRequest, v1.SessionResponse]
 	setSessionAutoAllow            *connect.Client[v12.SetSessionAutoAllowRequest, v1.SessionResponse]
 	rescueSession                  *connect.Client[v1.RescueSessionRequest, v1.SessionResponse]
 	warmSessionCache               *connect.Client[v12.WarmSessionCacheRequest, v1.SessionResponse]
@@ -2958,6 +2970,15 @@ func (c *localServiceClient) ReadAttachment(ctx context.Context, req *v12.ReadAt
 // SetSessionMode calls aide.local.v1.LocalService.SetSessionMode.
 func (c *localServiceClient) SetSessionMode(ctx context.Context, req *v12.SetSessionModeRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionMode.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetSessionModel calls aide.local.v1.LocalService.SetSessionModel.
+func (c *localServiceClient) SetSessionModel(ctx context.Context, req *v12.SetSessionModelRequest) (*v1.SessionResponse, error) {
+	response, err := c.setSessionModel.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4216,6 +4237,8 @@ type LocalServiceHandler interface {
 	ReadAttachment(context.Context, *v12.ReadAttachmentRequest) (*v12.ReadAttachmentResponse, error)
 	// A session's mode, while it lives (aide.session.v1.SessionService.SetSessionMode, 工单 #170).
 	SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error)
+	// A session's model and reasoning effort, while it lives (aide.session.v1.SessionService.SetSessionModel, 工单 #296).
+	SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error)
 	// Session auto-allow, rescue, cache warmup and detailed stats (工单 #208/#210/#211/#214).
 	SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error)
 	RescueSession(context.Context, *v1.RescueSessionRequest) (*v1.SessionResponse, error)
@@ -4890,6 +4913,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceSetSessionModeProcedure,
 		svc.SetSessionMode,
 		connect.WithSchema(localServiceMethods.ByName("SetSessionMode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServiceSetSessionModelHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetSessionModelProcedure,
+		svc.SetSessionModel,
+		connect.WithSchema(localServiceMethods.ByName("SetSessionModel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceSetSessionAutoAllowHandler := connect.NewUnaryHandlerSimple(
@@ -5736,6 +5765,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceReadAttachmentHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionModeProcedure:
 			localServiceSetSessionModeHandler.ServeHTTP(w, r)
+		case LocalServiceSetSessionModelProcedure:
+			localServiceSetSessionModelHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionAutoAllowProcedure:
 			localServiceSetSessionAutoAllowHandler.ServeHTTP(w, r)
 		case LocalServiceRescueSessionProcedure:
@@ -6267,6 +6298,10 @@ func (UnimplementedLocalServiceHandler) ReadAttachment(context.Context, *v12.Rea
 
 func (UnimplementedLocalServiceHandler) SetSessionMode(context.Context, *v12.SetSessionModeRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionMode is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) SetSessionModel(context.Context, *v12.SetSessionModelRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionModel is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) SetSessionAutoAllow(context.Context, *v12.SetSessionAutoAllowRequest) (*v1.SessionResponse, error) {
