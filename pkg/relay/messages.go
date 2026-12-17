@@ -414,7 +414,7 @@ func (m *messageService) Fetch(ctx context.Context, req *relayv1.FetchMessagesRe
 	res := &relayv1.FetchMessagesResponse{More: len(waiting) > limit}
 	var ids []string
 	for _, w := range waiting[:min(limit, len(waiting))] {
-		res.Messages = append(res.Messages, &relayv1.SealedMessage{Inbox: w.Inbox, MessageId: w.ID, Sealed: w.Sealed, ReceivedAt: timestamppb.New(w.ReceivedAt)})
+		res.Messages = append(res.Messages, &relayv1.SealedMessage{Inbox: w.Inbox, MessageId: w.ID, Sealed: w.Sealed, ReceivedAt: timestamppb.New(w.ReceivedAt), Sender: w.Sender})
 		ids = append(ids, w.ID)
 	}
 	if len(ids) > 0 && !req.Peek {

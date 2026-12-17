@@ -222,11 +222,10 @@ func (s *Sessions) SetAutoWarmup(_ context.Context, p *Principal, id string, aut
 	if auto {
 		l.row.meta.ColdMissTripped = false
 	}
-	meta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	row := snapshotRow(l.row)
 	l.mu.Unlock()
 
-	s.saveSessionMeta(id, meta)
 	s.audit.Log(AuditRecord{
 		Kind:     "session.auto_warmup",
 		Subject:  p.ID(),
@@ -452,11 +451,10 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 		l.noteOffTurnLocked(now, provider.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CostUSD: costUSD})
 	}
 	l.idleSince = now
-	meta := l.row.meta
+	s.saveSessionMeta(id, l.row.meta)
 	row := snapshotRow(l.row)
 	l.mu.Unlock()
 
-	s.saveSessionMeta(id, meta)
 	s.emit(l, &sessionv1.SessionEvent{
 		Kind: &sessionv1.SessionEvent_CacheWarmup{
 			CacheWarmup: &sessionv1.CacheWarmupEvent{

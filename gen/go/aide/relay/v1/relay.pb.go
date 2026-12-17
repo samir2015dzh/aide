@@ -6396,7 +6396,12 @@ type SealedMessage struct {
 	// address's session, "room_…"): set by the sender, so the owner's devices
 	// can see what waits at the post office for a host that is away (工单
 	// #74). Only the room's id: its words stay sealed.
-	Room          string `protobuf:"bytes,6,opt,name=room,proto3" json:"room,omitempty"`
+	Room string `protobuf:"bytes,6,opt,name=room,proto3" json:"room,omitempty"`
+	// Who put it in the post office, as the relay recorded it: set by the
+	// relay on what it hands out (Fetch), "hook:" and the hook's id for what
+	// one of a machine's inbound webhooks took (工单 #297), so the machine can
+	// tell a hook's event from one an agent sealed itself.
+	Sender        string `protobuf:"bytes,7,opt,name=sender,proto3" json:"sender,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6469,6 +6474,13 @@ func (x *SealedMessage) GetRing() string {
 func (x *SealedMessage) GetRoom() string {
 	if x != nil {
 		return x.Room
+	}
+	return ""
+}
+
+func (x *SealedMessage) GetSender() string {
+	if x != nil {
+		return x.Sender
 	}
 	return ""
 }
@@ -8150,7 +8162,7 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x126\n" +
 	"\bproblems\x18\x03 \x03(\v2\x1a.aide.relay.v1.WakeProblemR\bproblems\x12\x12\n" +
-	"\x04page\x18\x04 \x01(\tR\x04page\"\xcf\x01\n" +
+	"\x04page\x18\x04 \x01(\tR\x04page\"\xe7\x01\n" +
 	"\rSealedMessage\x12\x14\n" +
 	"\x05inbox\x18\x01 \x01(\tR\x05inbox\x12\x1d\n" +
 	"\n" +
@@ -8159,7 +8171,8 @@ const file_aide_relay_v1_relay_proto_rawDesc = "" +
 	"\vreceived_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"receivedAt\x12\x17\n" +
 	"\x04ring\x18\x05 \x01(\tH\x00R\x04ring\x88\x01\x01\x12\x12\n" +
-	"\x04room\x18\x06 \x01(\tR\x04roomB\a\n" +
+	"\x04room\x18\x06 \x01(\tR\x04room\x12\x16\n" +
+	"\x06sender\x18\a \x01(\tR\x06senderB\a\n" +
 	"\x05_ring\"T\n" +
 	"\x14RegisterInboxRequest\x12<\n" +
 	"\fregistration\x18\x01 \x01(\v2\x18.aide.identity.v1.SignedR\fregistration\"\x17\n" +

@@ -312,7 +312,8 @@ func (n *Machine) takeSealed(ctx context.Context, sm *relayv1.SealedMessage) str
 	}
 	if signed.HookEvent != nil {
 		// What one of this machine's inbound webhooks took (工单 #281): the
-		// relay sealed it, and it is taken for a hook of this machine only.
+		// relay sealed it, and it is taken for a hook of this machine only,
+		// when the relay says that hook put it there (工单 #297).
 		return n.takeHookEvent(ctx, sm, signed.HookEvent)
 	}
 	info, err := n.trust.VerifyContact(signed.Sender)

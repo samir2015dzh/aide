@@ -100,7 +100,9 @@ func erase(ctx context.Context, w io.Writer, ask func(string) (string, error), d
 		}
 	}
 	// Its owner's devices stop listing it, when the server can be reached.
-	if n, err := openWhenStopped(cfg); err == nil {
+	if n, err := openWhenStopped(cfg); err != nil { // its daemon still has it (工单 #297 #27)
+		fmt.Fprintf(os.Stderr, "warning: the server didn't remove it from its owner (%v); remove it there\n", err)
+	} else {
 		if n.Paired() {
 			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			if err := n.LeaveOwner(ctx); err != nil {
