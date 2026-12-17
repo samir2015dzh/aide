@@ -126,6 +126,23 @@ func (s *Sessions) contPut(id string, r *continueRec) {
 	s.contSave()
 }
 
+// contClaim stores r as the move id unless there is one by that id: then
+// it is that one, unchanged (a copy), and r is not stored.
+func (s *Sessions) contClaim(id string, r *continueRec) *continueRec {
+	s.cont.mu.Lock()
+	defer s.cont.mu.Unlock()
+	s.contLoad()
+	if had := s.cont.recs[id]; had != nil {
+		c := *had
+		return &c
+	}
+	c := *r
+	c.At = time.Now()
+	s.cont.recs[id] = &c
+	s.contSave()
+	return nil
+}
+
 func (s *Sessions) contFile(id, ext string) string {
 	return filepath.Join(s.dataDir, "continue", id+ext)
 }
@@ -845,11 +862,14 @@ func (s *Sessions) ReceiveContinue(ctx context.Context, p *Principal, next func(
 	if err := badContinueID(cid); err != nil {
 		return nil, err
 	}
-	if rec := s.contGet(cid); rec != nil {
+	again := func(rec *continueRec) (*sessionv1.Session, error) {
 		if !rec.From && rec.Made { // asked again: made already
 			return s.Get(p, rec.Session)
 		}
 		return nil, reason.New(connect.CodeFailedPrecondition, "continue_under_way", fmt.Sprintf("move %s is under way here already", cid))
+	}
+	if rec := s.contGet(cid); rec != nil {
+		return again(rec)
 	}
 	src := h.Session
 	if src == nil || h.BundleSize == 0 || len(h.Head) < 40 || len(h.Index) < 40 || len(h.Worktree) < 40 {
@@ -873,7 +893,11 @@ func (s *Sessions) ReceiveContinue(ctx context.Context, p *Principal, next func(
 	}
 	id := "s_" + strings.TrimPrefix(s.machineID, "m_")[:8] + "_" + strings.ToLower(ulid.Make().String())
 	rec := &continueRec{Session: id, Repo: proj.Path}
-	s.contPut(cid, rec)
+	// Looked for and kept at once (工单 #297 #22): the same move asked
+	// twice at a time (a client's retry) makes one session.
+	if had := s.contClaim(cid, rec); had != nil {
+		return again(had)
+	}
 	made := false
 	defer func() {
 		if !made {
