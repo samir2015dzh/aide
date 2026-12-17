@@ -35,11 +35,21 @@ export function writeDraft(key: string, text: string) {
 }
 
 /**
- * The text a box shows once a send that began with `sent` went (工单 #291 #8): cleared only when nothing was written
- * meanwhile, else what was written since stays.
+ * The text a box shows once a send that began with `sent` went (工单 #291 #8): what was written since stays, the words
+ * that went do not (工单 #297 #15); words changed within what went are the writer's, kept whole.
  */
 export function afterSend(current: string, sent: string): string {
-  return current === sent ? "" : current;
+  return sent !== "" && current.startsWith(sent) ? current.slice(sent.length).replace(/^\s+/, "") : current;
+}
+
+/**
+ * Once a send from the conversation `key` that took `sent` went (工单 #297 #7 #14 #15): the box, when it still shows
+ * that conversation (`shown`), takes it as afterSend says (`show`); when it shows another by now, that conversation's
+ * kept draft does and the box is left as it is.
+ */
+export function settleSent(key: string, sent: string, shown: string, show: (f: (cur: string) => string) => void) {
+  if (key === shown) show((cur) => afterSend(cur, sent));
+  else writeDraft(key, afterSend(readDraft(key), sent));
 }
 
 // The files about to go with a message, by conversation: kept in memory only (a file's bytes are not written to disk).
@@ -52,6 +62,20 @@ export function readDraftFiles<T>(key: string): T[] {
 export function writeDraftFiles<T>(key: string, list: T[]) {
   if (list.length === 0) files.delete(key);
   else files.set(key, list);
+}
+
+/** The files with these ids taken from the conversation `key`'s kept ones (a send from it went while it was not shown). */
+export function dropDraftFiles<T extends { id: string }>(key: string, ids: readonly string[], revoke?: (file: T) => void) {
+  const list = readDraftFiles<T>(key);
+  if (revoke) list.filter((d) => ids.includes(d.id)).forEach(revoke);
+  writeDraftFiles(key, list.filter((d) => !ids.includes(d.id)));
+}
+
+/** A deleted conversation's draft goes with it (工单 #297 #35): its words on this device and its files in memory. */
+export function forgetDraft(key: string) {
+  writeDraft(key, "");
+  readDraftFiles<{ url?: string }>(key).forEach((d) => d.url && URL.revokeObjectURL(d.url));
+  writeDraftFiles(key, []);
 }
 
 /** Every draft forgotten (signing out, another account): they were the account's words. */
