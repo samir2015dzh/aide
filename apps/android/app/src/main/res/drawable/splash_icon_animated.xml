@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动屏动效（工单 #297），共 800ms：外圈轨道 0–600ms 从 0 画到满，中心点 450–650ms、缺口里的小星 600–800ms 依次弹入。
+     弹入用整段时长的关键帧（不用 startOffset），动画开始前也不会先露出整个标志。 -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_icon">
+    <target
+        android:name="orbit"
+        android:animation="@animator/splash_orbit_draw" />
+    <target
+        android:name="dot"
+        android:animation="@animator/splash_dot_pop" />
+    <target
+        android:name="star"
+        android:animation="@animator/splash_star_pop" />
+</animated-vector>

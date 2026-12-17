@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
@@ -16,6 +17,9 @@ import io.aide.android.ui.AideTheme
 import io.aide.android.ui.Root
 import io.aide.android.ui.t
 
+/** Whether the splash leaves with its animation: not with the system's animations off (animator duration scale 0, 工单 #297). */
+internal fun splashExitAnimated(animatorScale: Float): Boolean = animatorScale > 0f
+
 /** The app's one window. */
 class MainActivity : ComponentActivity() {
     private val model get() = (application as AideApp).model
@@ -23,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         holdSplash()
+        leaveSplash()
         enableEdgeToEdge()
         setContent { AideTheme { Root(model) } }
         if (savedInstanceState == null) handle(intent)
@@ -51,6 +56,22 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    /**
+     * The splash leaves (工单 #297): its mark shrinks a little as the splash fades, a quarter of a second, onto the first
+     * screen; at once with the system's animations off.
+     */
+    private fun leaveSplash() {
+        if (Build.VERSION.SDK_INT < 31) return
+        splashScreen.setOnExitAnimationListener { view ->
+            if (!splashExitAnimated(Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f))) {
+                view.remove()
+                return@setOnExitAnimationListener
+            }
+            view.iconView?.animate()?.scaleX(0.8f)?.scaleY(0.8f)?.setDuration(SPLASH_EXIT_MS)?.start()
+            view.animate().alpha(0f).setDuration(SPLASH_EXIT_MS).withEndAction { view.remove() }.start()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -74,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val SPLASH_MAX_MS = 2_000L
+        private const val SPLASH_EXIT_MS = 250L
         private const val EXTRA_HANDLED = "io.aide.android.EXTRA_INTENT_HANDLED"
     }
 }
