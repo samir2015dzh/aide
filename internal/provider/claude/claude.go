@@ -985,7 +985,7 @@ func (s *session) read() {
 				// claude-agent-acp's -32003, 工单 #292).
 				limited := f.Kind == sessionv1.FailureKind_FAILURE_KIND_QUOTA || f.Kind == sessionv1.FailureKind_FAILURE_KIND_RATE_LIMIT
 				if in := time.Until(reset); limited && in > 0 {
-					f.Kind, f.RetryAfter = sessionv1.FailureKind_FAILURE_KIND_QUOTA, (in+time.Second-1).Truncate(time.Second) // whole seconds, not before it
+					f.Kind, f.RetryAfter = sessionv1.FailureKind_FAILURE_KIND_QUOTA, (in + time.Second - 1).Truncate(time.Second) // whole seconds, not before it
 				}
 				e.IsError, e.Failure = true, f
 				if strings.TrimSpace(e.Text) == "" {
