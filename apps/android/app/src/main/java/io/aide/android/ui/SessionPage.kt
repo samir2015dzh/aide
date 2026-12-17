@@ -451,11 +451,11 @@ fun SessionPage(
                     // Its last failure not signed in, while Claude Code still is not: signed in from here (工单 #51, #108).
                     val m = world.machines.firstOrNull { it.machineId == s?.machineId }
                     val signIn = items.lastOrNull { it is Item.Error && it.auth || it is Item.TurnEnd && it.auth }?.key
+                        ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
                     // Its current failure's card (its last turn failed) says when it can be tried again and, its quota's,
                     // whether its machine resumes it by itself then (工单 #293).
                     val resume = s?.let { autoResumeLine(it, m?.status?.agents?.firstOrNull { a -> a.name == it.agent }?.quotaRecovery?.autoResumeOnReset, Instant.now()) }
                     val failedKey = items.lastOrNull { it is Item.Error || it is Item.TurnEnd && it.failed }?.key?.takeIf { s?.progress?.lastFailure != null }
-                        ?.takeIf { s?.agent == "claude" && m != null && codingBotState(m, "claude", Instant.now())?.login == true }
                     // Its pictures come from its machine (工单 #156, #158).
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
                     val canFork = s != null && s.status != SessionStatus.ARCHIVED && !isLive(s) && (s.workspace != "WORKSPACE_IN_PLACE" || s.agent == "antigravity")
