@@ -300,10 +300,10 @@ func defaultCapabilitiesFor(name string, p provider.Provider) provider.Capabilit
 			Audio:                false,
 			Restart:              true,
 		}
-	case "pi", "omp", "zcode":
+	case "pi", "omp", "zcode": // no model switch within a session (工单 #297)
 		return provider.Capabilities{
 			SelectModel:          true,
-			SwitchModelInSession: true,
+			SwitchModelInSession: false,
 			SelectEffort:         false,
 			SelectMode:           false,
 			LoginInAide:          false,
