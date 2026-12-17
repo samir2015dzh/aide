@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -169,6 +170,20 @@ func TestBatch253To269EndToEnd(t *testing.T) {
 		}
 		if !sawFwd {
 			t.Fatal("expected ForwardedInfo attribution recorded in target session")
+		}
+		// An attachment that can't be read any more: said, nothing forwarded
+		// without it (工单 #297 条目 33).
+		for _, ev := range evs.Events {
+			for _, a := range ev.GetUserMessage().GetAttachments() {
+				if err := os.Remove(a.Path); err != nil {
+					t.Fatalf("the attachment as kept: %v", err)
+				}
+			}
+		}
+		if _, err := w.app.client.ForwardSessionMessage(ctx, &localv1.ForwardSessionMessageRequest{
+			SourceSessionId: srcRes.Session.SessionId, SourceEventSeq: userSeq, TargetSessionId: dstRes.Session.SessionId, IncludeAttachments: true,
+		}); err == nil || !strings.Contains(err.Error(), "notes.txt") {
+			t.Fatalf("forwarded with an attachment that can't be read: %v", err)
 		}
 	})
 
