@@ -600,7 +600,7 @@ func (n *Machine) execAdmin(ctx context.Context, cmd *identityv1.AdminCommand) (
 					return "", err
 				}
 				n.adoptDefaultProject(ex.ID, ex.Agents)
-				return "the folder is project " + ex.ID + " already: its agents are " + cmpOr(strings.Join(ex.Agents, ", "), "all"), nil
+				return folderIsProject + ex.ID + " already: its agents are " + cmpOr(strings.Join(ex.Agents, ", "), "all"), nil
 			}
 			name = folderName(p.ProjectId, path, projects)
 		}

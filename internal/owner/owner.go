@@ -2618,12 +2618,15 @@ func (o *Owner) RemoveMachine(ctx context.Context, machineID string, eraseHer bo
 // AddProject adds a project, or the agents to the project that is its folder
 // already (工单 #297): the project it is, as the machine lists it now.
 func (o *Owner) AddProject(ctx context.Context, req *localv1.AddProjectRequest) (string, error) {
-	_, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
+	msg, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: req.ProjectId, Path: req.Path, DefaultBaseRef: req.DefaultBaseRef, Workspace: req.Workspace,
 			Description: req.Description, Agents: req.Agents}}
 	})
 	if err != nil {
 		return "", err
+	}
+	if id, ok := machine.FolderIsProject(msg); ok {
+		return id, nil
 	}
 	res, err := onMachine(ctx, o, req.MachineId, func(l *machine.Local) (*machinev1.ListProjectsResponse, error) {
 		return l.ListProjects(ctx)
@@ -2636,18 +2639,16 @@ func (o *Owner) AddProject(ctx context.Context, req *localv1.AddProjectRequest) 
 	return addedProject(res, req.ProjectId, req.Path), nil
 }
 
-// addedProject is the project a folder added as id is now (工单 #297): the
-// one kept of its folder, id when that is it.
+// addedProject is the project a folder added as id is now (工单 #297): id
+// when it is listed as its own, the one it duplicates when it is one, else
+// (added to a folder that was a project already) the one kept of its folder.
 func addedProject(res *machinev1.ListProjectsResponse, id, path string) string {
 	found := ""
 	for _, p := range res.Projects {
-		if p.DuplicateOf != "" || !paths.SameFolder(p.Path, path) {
-			continue
-		}
 		if p.ProjectId == id {
-			return id
+			return cmp.Or(p.DuplicateOf, id)
 		}
-		if found == "" {
+		if found == "" && p.DuplicateOf == "" && paths.SameFolder(p.Path, path) {
 			found = p.ProjectId
 		}
 	}

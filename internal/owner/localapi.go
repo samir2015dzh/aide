@@ -961,8 +961,12 @@ func (l *localService) ListProjects(ctx context.Context, req *localv1.ListProjec
 
 func (l *localService) AddProject(ctx context.Context, req *localv1.AddProjectRequest) (*localv1.AddProjectResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
+		msg := ""
 		if err == nil {
-			err = onlyMachineSettings(ctx, m, req.MachineId, func(c *identityv1.AdminCommand) {
+			err = onlyThisMachine(m, req.MachineId)
+		}
+		if err == nil {
+			msg, err = m.ApplySettings(ctx, func(c *identityv1.AdminCommand) {
 				c.Command = &identityv1.AdminCommand_AddProject{AddProject: &identityv1.AddProject{ProjectId: req.ProjectId, Path: req.Path, DefaultBaseRef: req.DefaultBaseRef,
 					Workspace: req.Workspace, Description: req.Description, Agents: req.Agents}}
 			})
@@ -970,8 +974,11 @@ func (l *localService) AddProject(ctx context.Context, req *localv1.AddProjectRe
 		if err != nil {
 			return nil, err
 		}
-		id := req.ProjectId
-		if res, err := m.ListProjects(ctx); err == nil {
+		id, ok := machine.FolderIsProject(msg)
+		if !ok {
+			id = req.ProjectId
+		}
+		if res, err := m.ListProjects(ctx); err == nil && !ok {
 			id = addedProject(res, req.ProjectId, req.Path)
 		}
 		return &localv1.AddProjectResponse{ProjectId: id}, nil

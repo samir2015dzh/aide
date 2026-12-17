@@ -3,6 +3,8 @@ package owner
 import (
 	"context"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -89,6 +91,14 @@ func exerciseOneFolderOneProject(t *testing.T, cli localv1connect.LocalServiceCl
 	}
 	if id := add("acme-2", dir+"/", "codex"); id != "acme" {
 		t.Fatalf("added again as %q", id)
+	}
+	// The machine keeps the folder resolved (symlinks, Windows short names):
+	// a path that reads otherwise is still the one folder.
+	link := filepath.Join(t.TempDir(), "link")
+	if os.Symlink(dir, link) == nil {
+		if id := add("acme-3", link, "codex"); id != "acme" {
+			t.Fatalf("added by a link as %q", id)
+		}
 	}
 	ps := list()
 	if len(ps) != 1 || !slices.Equal(ps["acme"].Agents, []string{"claude", "codex"}) {

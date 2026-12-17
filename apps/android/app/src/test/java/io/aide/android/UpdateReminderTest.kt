@@ -100,7 +100,7 @@ class UpdateReminderTest {
         // work-pc's row says it; home-pc's, off, says its state, not a pill to press.
         assertEquals(1, rule.onAllNodesWithText("新版 2.1.348").fetchSemanticsNodes().size)
         rule.onNodeWithText("全部更新").performClick()
-        rule.waitUntil(5_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
+        rule.waitUntilMain(5_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
         synchronized(asked) {
             assertTrue(asked["UpdateMachineAgent"]!!.single().let { "\"machineId\":\"m1\"" in it && "\"name\":\"claude\"" in it })
             assertTrue(asked["InstallDSHBridge"]!!.single().contains("\"machineId\":\"m1\""))
@@ -118,10 +118,10 @@ class UpdateReminderTest {
         val shown = mutableStateOf(true)
         rule.setContent { AideTheme { Column { if (shown.value) UpdatesBanner(model, ups) } } }
         rule.onNodeWithText("全部更新").performClick()
-        rule.waitUntil(5_000) { synchronized(asked) { asked["UpdateMachineAgent"] != null } }
+        rule.waitUntilMain(5_000) { synchronized(asked) { asked["UpdateMachineAgent"] != null } }
         rule.runOnIdle { shown.value = false }
-        rule.waitUntil(10_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
-        rule.waitUntil(10_000) { !model.updateRun.value.busy }
+        rule.waitUntilMain(10_000) { synchronized(asked) { asked["UpdateMachine"] != null } }
+        rule.waitUntilMain(10_000) { !model.updateRun.value.busy }
         synchronized(asked) {
             assertEquals(1, asked["InstallDSHBridge"]!!.size)
             assertEquals(1, asked["UpdateMachine"]!!.size)

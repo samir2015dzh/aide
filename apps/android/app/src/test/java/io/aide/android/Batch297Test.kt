@@ -193,10 +193,10 @@ class Batch297Test {
         rule.onNodeWithText("合并到「Acme」？").assertExists()
         assertEquals(null, synchronized(asked) { asked["MergeProjects"] })
         rule.onNodeWithText("确认合并").performClick()
-        rule.waitUntil(5_000) { synchronized(asked) { asked["MergeProjects"] != null } }
+        rule.waitUntilMain(5_000) { synchronized(asked) { asked["MergeProjects"] != null } }
         val sent = synchronized(asked) { asked["MergeProjects"]!!.single() }
         assertTrue(sent, "\"machineId\":\"m1\"" in sent && "\"keepProjectId\":\"acme\"" in sent && "\"dropProjectIds\":[\"Acme\"]" in sent)
-        rule.waitUntil(5_000) { model.world.value.projects.none { it.projectId == "Acme" } }
+        rule.waitUntilMain(5_000) { model.world.value.projects.none { it.projectId == "Acme" } }
         assertEquals(listOf("acme", "docs"), model.world.value.projects.map { it.projectId })
     }
 

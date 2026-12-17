@@ -41,6 +41,23 @@ func folderKeeps(projects []Project) map[string]string {
 	return out
 }
 
+// folderIsProject opens what adding a folder that is a project already
+// says; the owner reads the project from it (FolderIsProject), since the
+// folder as the machine resolved it (symlinks, Windows short names) need
+// not read as the path asked.
+const folderIsProject = "the folder is project "
+
+// FolderIsProject is the project an AddProject's result says the folder is
+// already, if it says so.
+func FolderIsProject(result string) (string, bool) {
+	rest, ok := strings.CutPrefix(result, folderIsProject)
+	if !ok {
+		return "", false
+	}
+	id, _, ok := strings.Cut(rest, " ")
+	return id, ok && id != ""
+}
+
 // folderProject is the project kept of path's folder, if there is one.
 func folderProject(projects []Project, path string) *Project {
 	keeps := folderKeeps(projects)

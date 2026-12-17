@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 )
@@ -15,6 +16,13 @@ func TestSessionMetaConcurrentEdits(t *testing.T) {
 	h := newHarness(t, Limits{})
 	id := h.start("say hi")
 	h.wait(id, idle)
+	// The turn's own receipt is noted after the session goes idle, slower on
+	// some systems: wait for it, so it does not land over a round's.
+	for deadline := time.Now().Add(15 * time.Second); h.s.loadSessionMeta(id).Receipt == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the turn's own receipt was never noted")
+		}
+	}
 	const n = 40
 	for round := 0; round < 5; round++ {
 		r := &receiptMeta{Turn: uint32(round + 1), Kind: "turn_done"}
