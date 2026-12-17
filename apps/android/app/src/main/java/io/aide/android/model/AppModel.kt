@@ -1297,6 +1297,17 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /**
+     * Folds projects of a machine that are the same folder into keep (工单 #297): on success they leave the list at once
+     * (the Watch says so too).
+     */
+    suspend fun mergeProjects(machineId: String, keep: String, drop: List<String>): Boolean = report {
+        api!!.mergeProjects(machineId, keep, drop)
+        val w = _world.value
+        _world.value = w.copy(projects = w.projects.filterNot { it.machineId == machineId && it.projectId in drop })
+        true
+    } ?: false
+
     /** Updates project-level default scoped read-only auto-allow (工单 #210). */
     suspend fun setProjectAutoAllow(machineId: String, projectId: String, value: String): Boolean = report {
         api!!.setProjectAutoAllow(machineId, projectId, value)

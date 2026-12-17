@@ -476,6 +476,9 @@ private fun PauseLine(a: AgentStatus) {
 internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide.android.api.Project>) {
     if (projects.isEmpty()) return
     var opened by remember { mutableStateOf<io.aide.android.api.Project?>(null) }
+    // Projects that are the same folder (工单 #297), as its machine says: each such folder said once, to merge.
+    val twins = remember(projects) { duplicateGroups(projects) }
+    var merging by remember(m.machineId) { mutableStateOf<Pair<io.aide.android.api.Project, List<io.aide.android.api.Project>>?>(null) }
     var expanded by remember(m.machineId) { mutableStateOf(false) }
     val collapsible = projects.size > 3
     val shown = if (!collapsible || expanded) projects else projects.take(2)
@@ -499,6 +502,18 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 }
             }
         }
+        twins.forEach { g ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t("${projectTitle(g.first)}: ${g.second.size + 1} projects are the same folder", "${projectTitle(g.first)} 有 ${g.second.size + 1} 个项目是同一个文件夹"),
+                    style = MaterialTheme.typography.bodySmall, color = Warning, modifier = Modifier.weight(1f),
+                )
+                if (m.online) TintedButton(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), modifier = Modifier.padding(start = 8.dp),
+                    onClick = { merging = g },
+                ) { Text(t("Merge", "合并")) }
+            }
+        }
         shown.forEachIndexed { i, p ->
             if (i > 0) Hairline(Modifier.padding(start = 40.dp))
             val autoAllow = io.aide.android.model.normalizeAutoAllow(p.acpAutoAllow)
@@ -510,7 +525,7 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
                 HSpace(10)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(projectTitle(p), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (p.path.isNotEmpty()) Text(p.path, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    projectPathLine(p).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
                     if (autoAllow != "off") Text(
                         t("Auto-allow: ", "自动放行：") + io.aide.android.model.autoAllowLabel(autoAllow),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -525,6 +540,53 @@ internal fun MachineProjects(model: AppModel, m: Machine, projects: List<io.aide
         // Read from the list as it is now, so a change made in the sheet shows there at once.
         ProjectSheet(model, m, projects.firstOrNull { it.projectId == p.projectId } ?: p) { opened = null }
     }
+    merging?.let { (keep, drops) -> MergeProjectsAlert(model, m, keep, drops) { merging = null } }
+}
+
+/**
+ * Projects of a machine that are the same folder (工单 #297): by the one to keep, the others its machine names
+ * (Project.duplicateOf); one whose kept project isn't listed is left out.
+ */
+internal fun duplicateGroups(projects: List<io.aide.android.api.Project>): List<Pair<io.aide.android.api.Project, List<io.aide.android.api.Project>>> =
+    projects.filter { it.duplicateOf.isNotEmpty() }.groupBy { it.duplicateOf }
+        .mapNotNull { (keep, drops) -> projects.firstOrNull { it.projectId == keep && it.duplicateOf.isEmpty() }?.let { it to drops } }
+
+/** A project's second line: its folder; with the id too when another project is that folder (工单 #297), to tell them apart. */
+internal fun projectPathLine(p: io.aide.android.api.Project): String =
+    if (p.duplicateOf.isEmpty()) p.path else listOf(p.path, p.projectId).filter { it.isNotEmpty() }.joinToString(" · ")
+
+/**
+ * Merging projects that are the same folder (工单 #297), asked first: which is kept and which go, by name and folder;
+ * the kept one takes their coding agents, sessions and settings. Asked of the app, so the alert closed meanwhile doesn't
+ * call it off.
+ */
+@Composable
+private fun MergeProjectsAlert(model: AppModel, m: Machine, keep: io.aide.android.api.Project, drops: List<io.aide.android.api.Project>, onDismiss: () -> Unit) {
+    var busy by remember(keep.projectId) { mutableStateOf(false) }
+    val title = projectTitle(keep)
+    val gone = drops.joinToString("\n") { t("· ${projectTitle(it)} (${projectPathLine(it)})", "· ${projectTitle(it)}（${projectPathLine(it)}）") }
+    IosAlert(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = t("Merge into $title?", "合并到「$title」？"),
+        message = t(
+            "Kept: $title (${keep.path.ifEmpty { keep.projectId }})\nMerged into it and removed:\n$gone\nTheir coding agents, sessions, agent defaults and bot settings move to the kept project.",
+            "保留：$title（${keep.path.ifEmpty { keep.projectId }}）\n合并进去后移除：\n$gone\n它们的编码 Agent、会话、Agent 默认设置和 bot 参数都改到保留的项目上。",
+        ),
+        actions = listOf(
+            AlertAction(t("Cancel", "取消"), AlertRole.Cancel, enabled = !busy, onClick = onDismiss),
+            AlertAction(if (busy) t("Merging…", "合并中…") else t("Merge Them", "确认合并"), AlertRole.Preferred, enabled = !busy) {
+                busy = true
+                model.scope.launch {
+                    val ok = model.mergeProjects(m.machineId, keep.projectId, drops.map { it.projectId })
+                    busy = false
+                    if (ok) {
+                        model.say(t("Merged into $title", "已合并到「$title」"))
+                        onDismiss()
+                    }
+                }
+            },
+        ),
+    )
 }
 
 /** A project's name: the one the owner gave it, else its folder's, else its id. */
