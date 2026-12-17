@@ -2835,17 +2835,12 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	if req.StatOnly {
 		return resp, nil
 	}
-	d, err := git(ctx, proj.Path, "diff", "--binary", from, to)
+	d, more, err := gitPage(ctx, proj.Path, req.Offset, maxDiff, "diff", "--binary", from, to)
 	if err != nil {
 		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
-	if req.Offset > uint64(len(d)) {
-		req.Offset = uint64(len(d))
-	}
-	d = d[req.Offset:]
-	if len(d) > maxDiff {
-		page := diffPage(d, maxDiff)
-		d, resp.Truncated, resp.NextOffset = page, true, req.Offset+uint64(len(page))
+	if more {
+		resp.Truncated, resp.NextOffset = true, req.Offset+uint64(len(d))
 	}
 	resp.Diff = d
 	return resp, nil
