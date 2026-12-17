@@ -3,6 +3,7 @@ package machine
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,9 +30,9 @@ func folderOf(path string) string {
 	return f
 }
 
-// autoID: id is what the apps make of folder f — its name in lowercase
-// ASCII ("project" when nothing of it is), with "-2", "-3", … when taken.
-func autoID(id, f string) bool {
+// folderID is what the apps make of folder f before making it unique: its
+// name in lowercase ASCII ("project" when nothing of it is).
+func folderID(f string) string {
 	s := strings.TrimLeft(strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
 			return r
@@ -44,8 +45,27 @@ func autoID(id, f string) bool {
 	if r := []rune(s); len(r) > 60 {
 		s = string(r[:60])
 	}
+	return s
+}
+
+// autoID: id is what the apps make of folder f — folderID, with "-2", "-3",
+// … when taken.
+func autoID(id, f string) bool {
+	s := folderID(f)
 	n, ok := strings.CutPrefix(id, s+"-")
 	return id == s || ok && n != "" && strings.Trim(n, "0123456789") == ""
+}
+
+// projectIDFromFolder is the id the apps give a new project in folder f
+// (signin.ts projectIdFromFolder), unique among projects.
+func projectIDFromFolder(f string, projects []Project) string {
+	s := folderID(f)
+	taken := func(id string) bool { return slices.ContainsFunc(projects, func(p Project) bool { return p.ID == id }) }
+	id := s
+	for n := 2; taken(id); n++ {
+		id = fmt.Sprintf("%s-%d", s, n)
+	}
+	return id
 }
 
 // folderName is the name a new project in path is shown by: its folder's,

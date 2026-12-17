@@ -355,6 +355,9 @@ type Project struct {
 	// DSH's own configuration. Antigravity's sessions take it too where
 	// Antigravity has a mode of that name.
 	DSHPreset string
+	// Created is when it was added (Unix seconds): of two projects that are
+	// one folder, the older is kept (工单 #297).
+	Created int64
 }
 
 // InPlace: sessions work directly in the project directory.
@@ -376,7 +379,7 @@ func splitAgents(s string) []string {
 }
 
 func (s *Store) Projects() ([]Project, error) {
-	rows, err := s.rdb.Query(`SELECT project_id, path, default_base_ref, workspace, description, agents, name, dsh_preset FROM projects ORDER BY project_id`)
+	rows, err := s.rdb.Query(`SELECT project_id, path, default_base_ref, workspace, description, agents, name, dsh_preset, created_at FROM projects ORDER BY project_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +388,7 @@ func (s *Store) Projects() ([]Project, error) {
 	for rows.Next() {
 		var p Project
 		var agents string
-		if err := rows.Scan(&p.ID, &p.Path, &p.DefaultBaseRef, &p.Workspace, &p.Description, &agents, &p.Name, &p.DSHPreset); err != nil {
+		if err := rows.Scan(&p.ID, &p.Path, &p.DefaultBaseRef, &p.Workspace, &p.Description, &agents, &p.Name, &p.DSHPreset, &p.Created); err != nil {
 			return nil, err
 		}
 		p.Agents = splitAgents(agents)

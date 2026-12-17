@@ -79,3 +79,74 @@ func TestProjectAgents(t *testing.T) {
 		t.Fatalf("gemini in site: %+v", r)
 	}
 }
+
+// TestOneFolderOneProject (工单 #297): the owner adds one folder for Gemini,
+// then for Cursor, as the desktop's two entries do, each under the id it
+// makes of the folder and written its own way. It is one project, which
+// AddProject names both times; the agent CLI lists it for both agents, and
+// each starts its session there.
+func TestOneFolderOneProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("e2e")
+	}
+	fake := filepath.Join(binaries(t), "fakeacp")
+	w := newOwnerMac(t, []string{"AIDE_GEMINI_BIN=" + fake, "AIDE_CURSOR_BIN=" + fake, "FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")},
+		&localv1.GrantSpec{Agents: []string{"gemini", "cursor"}})
+	ctx := context.Background()
+	ms, err := w.app.client.ListMachines(ctx, &localv1.ListMachinesRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := ms.Machines[0].MachineId
+	repo := gitRepo(t, map[string]string{"README.md": "# site\n"})
+	for _, c := range []struct{ id, path, agent string }{{"site", repo, "gemini"}, {"site-2", repo + "/", "cursor"}} {
+		res, err := w.app.client.AddProject(ctx, &localv1.AddProjectRequest{MachineId: m, ProjectId: c.id, Path: c.path, Agents: []string{c.agent}})
+		if err != nil || res.ProjectId != "site" {
+			t.Fatalf("adding %s for %s: %v %v", c.path, c.agent, res, err)
+		}
+	}
+	ps, err := w.app.client.ListProjects(ctx, &localv1.ListProjectsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var site []*localv1.Project
+	for _, p := range ps.Projects {
+		if p.Path != "" && filepath.Clean(p.Path) == filepath.Clean(repo) {
+			site = append(site, p)
+		}
+	}
+	if len(site) != 1 || site[0].ProjectId != "site" || !slices.Equal(site[0].Agents, []string{"gemini", "cursor"}) || site[0].DuplicateOf != "" {
+		t.Fatalf("the folder's projects: %v", site)
+	}
+
+	r := w.cli(30*time.Second, "project", "list", "-o", "json")
+	var doc struct {
+		Projects []struct {
+			Project string
+			Agents  []struct{ Name string }
+		}
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("project list: %v\n%+v", err, r)
+	}
+	var agents []string
+	for _, p := range doc.Projects {
+		if strings.HasPrefix(p.Project, "owner-mac/site") {
+			if p.Project != "owner-mac/site" {
+				t.Fatalf("listed: %+v", doc.Projects)
+			}
+			for _, a := range p.Agents {
+				agents = append(agents, a.Name)
+			}
+		}
+	}
+	slices.Sort(agents)
+	if !slices.Equal(agents, []string{"cursor", "gemini"}) {
+		t.Fatalf("agents in site: %v", agents)
+	}
+	for _, a := range []string{"gemini", "cursor"} {
+		if r := w.cli(time.Minute, "session", "start", "--project", "site", "--agent", a, "--wait", "--prompt", "say from "+a); r.code != 0 {
+			t.Fatalf("%s in site: %+v", a, r)
+		}
+	}
+}

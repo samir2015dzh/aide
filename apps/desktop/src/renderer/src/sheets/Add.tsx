@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { i18n } from "../../../shared/i18n";
 import { useTranslation } from "react-i18next";
 import { Workspace } from "@aide/proto/identity";
-import { folderName, isAbsolutePath, projectIdFromFolder } from "@aide/core";
+import { codingAgentTitle, folderName, isAbsolutePath, projectIdFromFolder, projectTitle, sameFolder } from "@aide/core";
 import { Mark } from "@aide/ui";
 import { local } from "../api";
 import { Icon } from "../icons";
@@ -253,6 +253,8 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
   const away = !!machine && !machine.online && !here;
   const platform = machine?.status?.platform ?? "";
   const taken = new Set(st.projects.filter((p) => p.machineId === mid).map((p) => p.projectId));
+  // A folder that is a project already is not a second one (工单 #297): adding gives that project this agent too.
+  const existing = path.trim() ? st.projects.find((p) => p.machineId === mid && !p.duplicateOf && sameFolder(p.path, path.trim())) : undefined;
 
   useEffect(() => {
     if (!browsing || !mid) return;
@@ -288,21 +290,23 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
   };
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    const projectId = id.trim();
-    const ok = await act.go(() =>
-      local.addProject({
+    let projectId = id.trim();
+    const ok = await act.go(async () => {
+      const r = await local.addProject({
         machineId: mid,
         projectId,
         path: path.trim(),
         workspace: worktree ? Workspace.WORKTREE : Workspace.IN_PLACE,
         defaultBaseRef: worktree ? base.trim() : "",
         agents: agent ? [agent] : [],
-      }),
-    );
+      });
+      projectId = r.projectId || projectId;
+    });
     if (ok) {
       // Opened from New Session: back to it, with what was typed there and this project picked (工单 #291 #4).
       st.set({ sheet: back?.kind === "newSession" ? { ...back, draft: { prompt: "", files: [], ...back.draft, project: projectId } } : (back ?? null) });
-      st.show(t("addProject.added", { name: projectId }));
+      const same = projectId !== id.trim() ? st.projects.find((p) => p.machineId === mid && p.projectId === projectId) : undefined;
+      st.show(same ? t("addProject.joined", { name: projectTitle(same) }) : t("addProject.added", { name: projectId }));
       st.refresh();
     }
   };
@@ -341,6 +345,15 @@ export function AddProjectSheet({ machineId, agent, back }: { machineId?: string
             </button>
           )}
         </div>
+        {existing && (
+          <div className="frow">
+            <span className="fdesc" role="note" data-testid="folder-is-project">
+              {agent
+                ? t("addProject.existing", { name: projectTitle(existing), agent: codingAgentTitle(agent) })
+                : t("addProject.existingAll", { name: projectTitle(existing) })}
+            </span>
+          </div>
+        )}
         {browsing && !away && (
           <div className="frow" style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
             <div className="dir-cur">

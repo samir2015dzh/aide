@@ -24,6 +24,26 @@ export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? "";
 }
 
+/**
+ * Whether a and b are one folder written two ways (工单 #297), as the machine
+ * tells (internal/paths FolderKey): a Windows path (a drive, or a "\" in it)
+ * with either separator, in any case, with or without a trailing one; any
+ * other with or without a trailing "/".
+ */
+export function sameFolder(a: string, b: string): boolean {
+  return folderKey(a) === folderKey(b);
+}
+
+function folderKey(path: string): string {
+  const win = path.includes("\\") || /^[A-Za-z]:/.test(path);
+  const unc = win && /^[\\/]{2}/.test(path);
+  let s = path.replace(win ? /[\\/]+/g : /\/+/g, "/");
+  if (s.length > 1) s = s.replace(/\/+$/, "");
+  if (win && /^[A-Za-z]:$/.test(s)) s += "/";
+  if (unc) s = "/" + s;
+  return win ? s.toLowerCase() : s;
+}
+
 /** The coding agents Aide helps install: shown even when missing. */
 const suggestedAgents = ["claude", "codex"];
 

@@ -257,15 +257,20 @@ func (n *Machine) adoptDefaultProject(project string, agents []string) {
 
 // forgetDefaultProject clears project as every agent's default workspace,
 // once it is removed.
-func (n *Machine) forgetDefaultProject(project string) {
+func (n *Machine) forgetDefaultProject(project string) { n.moveDefaultProject(project, "") }
+
+// moveDefaultProject makes project to the default workspace of every agent
+// whose default is project from ("": none), as from is merged into to (工单
+// #297) or removed.
+func (n *Machine) moveDefaultProject(from, to string) {
 	n.defaultsMu.Lock() // with setAgentDefaults (工单 #239 R-L05)
 	defer n.defaultsMu.Unlock()
 	n.mu.Lock()
 	var changed []*identityv1.AgentDefaults
 	for a, d := range n.defaults {
-		if d.GetProject() == project {
+		if d.GetProject() == from {
 			c := proto.CloneOf(d)
-			c.Project = ""
+			c.Project = to
 			n.defaults[a] = c
 			changed = append(changed, c)
 		}
@@ -273,7 +278,7 @@ func (n *Machine) forgetDefaultProject(project string) {
 	n.mu.Unlock()
 	for _, d := range changed {
 		if err := n.st.SetProto(kAgentDefaults+d.Agent, d); err != nil {
-			n.log.Warn("clearing a removed project as a default", "agent", d.Agent, "err", err)
+			n.log.Warn("moving or clearing a project as a default", "agent", d.Agent, "err", err)
 		}
 	}
 }
