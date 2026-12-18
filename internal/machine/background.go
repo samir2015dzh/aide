@@ -33,9 +33,16 @@ func (s *Sessions) setBackground(l *live, ps provider.Session, tasks []string) {
 		l.mu.Unlock()
 		return
 	}
+	ended := len(l.row.Background) > 0 && len(tasks) == 0
 	l.row.Background, l.bgProc = nil, ps
 	if len(tasks) > 0 {
 		l.row.Background = slices.Clone(tasks)
+	}
+	if ended {
+		// Idle again from now, not from the last turn's end: the turn
+		// the agent begins for it comes next, and the janitor must not
+		// let the process go in between (工单 #299).
+		l.idleSince = time.Now()
 	}
 	l.mu.Unlock()
 	s.storeQuietly(l)

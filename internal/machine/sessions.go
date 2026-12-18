@@ -4735,7 +4735,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 		for _, l := range ls {
 			l.mu.Lock()
 			st, ps := l.row.Status, l.sess
-			idleSince := l.idleSince
+			idleSince, background := l.idleSince, len(l.row.Background) > 0
 			stopStart, prepStarted := l.prepCancel, l.prepStarted
 			autoWarm := l.continuing == "" && s.maybeAutoWarmLocked(l, now)
 			warming := l.warming
@@ -4773,14 +4773,17 @@ func (s *Sessions) Janitor(ctx context.Context) {
 				// The session never ends by itself; only its idle agent
 				// process goes, and the next message resumes it. One with
 				// work running in the background is kept longer: the work
-				// would stop with it.
+				// would stop with it. The session's own record counts too,
+				// as the agent can say its work ended a moment before the
+				// session hears of it and of the turn it begins for it.
 				ttl := s.limits.IdleProcessTTL
-				if b, ok := ps.(provider.Backgrounder); ok && b.Background() {
+				if b, ok := ps.(provider.Backgrounder); background || ok && b.Background() {
 					ttl = max(ttl, s.limits.BackgroundProcessTTL)
 				}
 				if !warming && ps != nil && now.Sub(idleSince) > ttl {
 					l.mu.Lock()
-					reap := !l.warming && l.sess == ps
+					// Still idle since then: not woken meanwhile (工单 #299).
+					reap := !l.warming && l.sess == ps && l.row.Status == st && l.idleSince.Equal(idleSince)
 					if reap {
 						l.sess, l.row.Pgid = nil, 0
 						if l.bgProc == ps {
