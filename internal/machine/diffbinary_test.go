@@ -7,6 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"connectrpc.com/connect"
+	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/reason"
 )
 
 // A binary file bigger than bigBinary is in the diff as git's one line,
@@ -112,5 +116,15 @@ func TestDiffWithoutBigBinaryIsUnchanged(t *testing.T) {
 	cmds, err := diffCommands(context.Background(), dir, from, to)
 	if err != nil || len(cmds) != 1 || strings.Join(cmds[0], " ") != "diff --binary "+from+" "+to {
 		t.Fatalf("%v %v", cmds, err)
+	}
+}
+
+// A session the machine keeps not is keyed session_not_found, worded as
+// before: the owner's devices forget what they kept of it (工单 #297 #35).
+func TestGoneSessionIsKeyed(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	_, err := h.s.ListEvents(h.p, &sessionv1.ListEventsRequest{SessionId: "s_gone_1", Limit: 1})
+	if reason.Of(err) != "session_not_found" || connect.CodeOf(err) != connect.CodeNotFound || !strings.Contains(err.Error(), "session s_gone_1 not found") {
+		t.Fatalf("%v (%q)", err, reason.Of(err))
 	}
 }

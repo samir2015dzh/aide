@@ -667,7 +667,9 @@ func (s *Sessions) find(p *Principal, id string, write bool) (*live, *sessionRow
 		}
 	}
 	if r == nil || !s.canRead(p, r) {
-		return nil, nil, cerr(connect.CodeNotFound, "session %s not found", id)
+		// Keyed (session_not_found): the owner's devices tell a session that is gone from one they cannot read
+		// now, and forget what they kept of it (工单 #297 #35).
+		return nil, nil, cerrReason(connect.CodeNotFound, "session_not_found", map[string]string{"session": id}, "session %s not found", id)
 	}
 	if write && !s.canWrite(p, r) {
 		if p.Kind == PrincipalOwner {
