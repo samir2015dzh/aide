@@ -2,10 +2,13 @@ package machine
 
 import (
 	"cmp"
+	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -126,6 +129,19 @@ func (n *Machine) mergeProjects(c *identityv1.MergeProjects) (string, error) {
 		return "", err
 	}
 	defer n.sessions.changes().project(keep.ID)
+	// What merged into what is kept (工单 #298), with the work counts of the
+	// projects dropped folded into the kept one's, in the writer's order with
+	// the turns being counted: a session started with a dropped id from now
+	// on (a client's, a contact's, a room's) is started in the kept one.
+	if err := n.sessions.w.sync(writeOp{merge: &projectMerge{from: drop, to: keep.ID}}); err != nil {
+		return "", err
+	}
+	for _, id := range drop {
+		if err := n.st.DeleteProject(id); err != nil {
+			return "", err
+		}
+		n.sessions.changes().project(id)
+	}
 	if err := n.sessions.moveProject(drop, keep.ID); err != nil {
 		return "", err
 	}
@@ -134,12 +150,81 @@ func (n *Machine) mergeProjects(c *identityv1.MergeProjects) (string, error) {
 	}
 	for _, id := range drop {
 		n.moveDefaultProject(id, keep.ID)
-		if err := n.st.DeleteProject(id); err != nil {
-			return "", err
-		}
-		n.sessions.changes().project(id)
 	}
 	return "projects " + strings.Join(drop, ", ") + " merged into " + keep.ID, nil
+}
+
+// projectMerge: projects from were merged into project to (a writer op).
+type projectMerge struct {
+	from []string
+	to   string
+}
+
+// recordMerge keeps, in tx, that projects from were merged into to: a
+// project merged into one of them before is now merged into to.
+func recordMerge(tx *sql.Tx, m *projectMerge) error {
+	now := time.Now().Unix()
+	for _, id := range m.from {
+		if _, err := tx.Exec(`UPDATE project_merges SET to_id=? WHERE to_id=?`, m.to, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO project_merges(from_id, to_id, merged_at) VALUES(?,?,?)
+			ON CONFLICT(from_id) DO UPDATE SET to_id=excluded.to_id, merged_at=excluded.merged_at`, id, m.to, now); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`DELETE FROM project_merges WHERE from_id=?`, m.to)
+	return err
+}
+
+// MergedInto is the project that project id was merged into (工单 #298),
+// when id is no project here itself; "" otherwise.
+func (s *Store) MergedInto(id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	var to string
+	err := s.rdb.QueryRow(`SELECT to_id FROM project_merges WHERE from_id=? AND NOT EXISTS (SELECT 1 FROM projects WHERE project_id=?)`, id, id).Scan(&to)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return to, err
+}
+
+// MergedProjects is, for each project, the ids of those merged into it.
+func (s *Store) MergedProjects() (map[string][]string, error) {
+	rows, err := s.rdb.Query(`SELECT from_id, to_id FROM project_merges ORDER BY merged_at, from_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, err
+		}
+		out[to] = append(out[to], from)
+	}
+	return out, rows.Err()
+}
+
+// merges is project_merges, read as the counts open.
+func (s *Store) merges() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT from_id, to_id FROM project_merges`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			return nil, err
+		}
+		out[from] = to
+	}
+	return out, rows.Err()
 }
 
 // moveProject has the sessions of projects from (stored, live and deleted)

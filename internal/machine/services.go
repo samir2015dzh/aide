@@ -259,6 +259,10 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 	}
 	active := s.n.sessions.ActiveByProject()
 	keeps := folderKeeps(projects)
+	merged, err := s.n.st.MergedProjects()
+	if err != nil {
+		return nil, err
+	}
 	out := &machinev1.ListProjectsResponse{}
 	for _, pr := range projects {
 		// The DSH plugin's install project is Aide's own, in no one's list,
@@ -268,7 +272,8 @@ func (s *machineService) projects(ctx context.Context, p *Principal, base bool) 
 		}
 		mp := &machinev1.Project{ProjectId: pr.ID, DefaultBaseRef: pr.DefaultBaseRef, Workspace: pr.Workspace,
 			Path: pr.Path, Description: pr.Description, ActiveSessions: active[pr.ID], Agents: pr.Agents, Name: pr.Name, DshPreset: pr.DSHPreset,
-			AcpAutoAllow: s.n.st.ProjectAutoAllow(pr.ID), HasAntigravityIgnore: agyignore.HasRules(pr.Path), DuplicateOf: keeps[pr.ID]}
+			AcpAutoAllow: s.n.st.ProjectAutoAllow(pr.ID), HasAntigravityIgnore: agyignore.HasRules(pr.Path), DuplicateOf: keeps[pr.ID],
+			MergedProjectIds: merged[pr.ID]}
 		if base {
 			mp.Base = projectBase(ctx, pr)
 		}

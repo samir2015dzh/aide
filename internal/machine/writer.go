@@ -34,6 +34,9 @@ type writeOp struct {
 	// workTick: a quarter in which the sessions with a turn in progress are
 	// marked at work (Sessions.CountWork).
 	workTick int64
+	// merge: projects merged into another (工单 #298), kept and their work
+	// counts folded, in order with the turns counted around it.
+	merge *projectMerge
 }
 
 type idemKey struct{ clientID, key, sessionID string }

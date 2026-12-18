@@ -775,6 +775,15 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		req = proto.CloneOf(req)
 		req.ProjectId = def
 	}
+	// A project merged into another (工单 #298): a client, a contact or a
+	// room that still names it starts in the one kept (the same folder),
+	// which its grant must allow.
+	if to, err := s.st.MergedInto(req.ProjectId); err != nil {
+		return nil, err
+	} else if to != "" {
+		req = proto.CloneOf(req)
+		req.ProjectId = to
+	}
 	if !owner && req.ProjectId == aideBridgeProject {
 		return nil, cerr(connect.CodePermissionDenied, "project %q is reserved for the owner", req.ProjectId)
 	}
