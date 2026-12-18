@@ -10,6 +10,11 @@ every test the package lists ran exactly once, in the shard it was given to.
   e2e_shards.py plan --of 4 tests.txt                      # every shard, with times
   e2e_shards.py ledger --of 4 tests.txt shard1.log ...     # the check, and new times
 
+--times names another file of times, for another package split the same way:
+the Windows job runs internal/machine in two halves with
+scripts/machine_windows_times.json (工单 #299), so that each half has its own
+go test timeout instead of the whole package racing one.
+
 Times come from scripts/e2e_shard_times.json: seconds per top-level test, as
 the shards' own logs reported them on the CI runner (Linux, race binaries).
 The ledger prints a fresh copy of that file; refresh it when the shards drift
@@ -128,6 +133,7 @@ def main():
         p.add_argument("--exclude", action="append", default=[], help="top-level test name to omit from sharding (run by another job)")
         if name == "run-pattern":
             p.add_argument("--shard", type=int, required=True, help="1-based shard")
+        p.add_argument("--times", default=str(TIMES), help="seconds per test (default scripts/e2e_shard_times.json)")
         p.add_argument("tests", help="go test -list output")
         if name == "ledger":
             p.add_argument("logs", nargs="+", help="each shard's go test -v log, shard 1 first")
@@ -156,7 +162,7 @@ def main():
         if not tests:
             sys.exit(f"{a.tests}: no tests left after --exclude")
         serial_specs = ()
-        times_path = TIMES
+        times_path = Path(a.times)
         rx = RESULT
         prefix = ""
 
@@ -222,7 +228,7 @@ def main():
     print(f"\nlisted {len(tests)}, ran once each: {sum(1 for t in tests if len(ran.get(t, [])) == 1)}; "
           + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     fresh = {"seconds": {t: round(ran[t][0][1][1], 2) for t in sorted(ran)}}
-    label = "scripts/windows_desktop_times.json" if is_desktop else "scripts/e2e_shard_times.json"
+    label = "scripts/windows_desktop_times.json" if is_desktop else f"scripts/{Path(times_path).name}"
     print(f"\nmeasured times ({label}):")
     print(json.dumps(fresh, indent=1))
     sys.exit(0 if ok else 1)
