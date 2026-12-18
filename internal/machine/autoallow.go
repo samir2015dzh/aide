@@ -70,6 +70,10 @@ type sessionMeta struct {
 	Pinned bool `json:"pinned,omitempty"`
 	// The owner's draft of its next message (工单 #296, drafts.go).
 	Draft *draftMeta `json:"draft,omitempty"`
+	// Who titled it (titles.go): "" Aide, by default, from its first
+	// prompt; titleSet whoever started it, or the owner renaming it;
+	// titleAgent its agent.
+	TitleBy string `json:"title_by,omitempty"`
 }
 
 func (m sessionMeta) isZero() bool {
@@ -87,7 +91,7 @@ func (m sessionMeta) isZero() bool {
 		m.HandedOffFromSessionID == "" && m.HandedOffFromAgent == "" &&
 		m.HandedOffToSessionID == "" && m.HandedOffToAgent == "" &&
 		m.SavedAgentID == "" && m.SystemPrompt == "" &&
-		m.RequestedModel == "" && m.RequestedEffort == "" && m.RequestedMode == ""
+		m.RequestedModel == "" && m.RequestedEffort == "" && m.RequestedMode == "" && m.TitleBy == ""
 }
 
 func (s *Sessions) loadSessionMeta(id string) sessionMeta {

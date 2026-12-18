@@ -221,6 +221,11 @@ const (
 	// EventCompacted: the agent compacted its context, replacing the
 	// conversation so far with a summary of it, as it went on (工单 #292).
 	EventCompacted
+	// EventTitle: the agent named its conversation (Text: the name).
+	// Generated: a title it made up from the first prompt, which replaces
+	// only the title Aide gave by default; else a rename (Claude Code's
+	// /rename), which replaces any (所有者 2026-12-18 裁定，工单 #292 跟进).
+	EventTitle
 )
 
 // Question is a question the agent asks mid-turn.
@@ -349,6 +354,9 @@ type Event struct {
 	// session has since let go: what became of the call is still so.
 	Background bool
 
+	// Generated: EventTitle's name is one the agent made up itself.
+	Generated bool
+
 	// Tasks: EventBackground's work running in the background.
 	Tasks []string
 }
@@ -417,10 +425,14 @@ type StartSpec struct {
 	// remember session-scoped owner approvals in memory.
 	ACPAutoAllow string
 	// Title is the session's title, for agents whose own apps list their
-	// sessions by name (Codex).
+	// sessions by name (Codex, Claude Code).
 	Title string
-	Env   []string
-	Gate  Gate
+	// AutoTitle: Title is only Aide's default (the first line of the first
+	// prompt), which an agent that titles its conversations may replace
+	// (EventTitle, Generated).
+	AutoTitle bool
+	Env       []string
+	Gate      Gate
 	// MCPServers are tools Aide gives the agent, as stdio MCP servers:
 	// the session's messages (docs/agent-messages.md §7.4).
 	MCPServers []MCPServer
@@ -521,7 +533,7 @@ type FixedModes interface {
 }
 
 // Titler is a Session that can rename its conversation in the agent's own
-// apps while it runs (Codex).
+// apps while it runs (Codex, Claude Code).
 type Titler interface {
 	SetTitle(ctx context.Context, title string) error
 }

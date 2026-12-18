@@ -182,7 +182,7 @@ func (s *session) setMode(mode string) error {
 }
 
 func (s *session) handleControlResponse(raw json.RawMessage) {
-	if len(raw) == 0 {
+	if len(raw) == 0 || s.titleResponse(raw) {
 		return
 	}
 	var resp struct {

@@ -894,6 +894,10 @@ func (s *Sessions) start(ctx context.Context, p *Principal, req *sessionv1.Start
 		meta.ExpectedOutputs = outputs
 	}
 	meta.ExpectPullRequest = req.ExpectPullRequest
+	meta.TitleBy = ""
+	if provider.CleanTitle(req.Title) != "" {
+		meta.TitleBy = titleSet
+	}
 	r := &sessionRow{ID: id, ProjectID: req.ProjectId, Agent: req.Agent,
 		Status: sessionv1.SessionStatus_SESSION_STATUS_QUEUED, CreatedBy: p.ID(), GrantID: g.GetGrantId(), Model: set.Model, Effort: set.Effort, Speed: set.Speed, Mode: set.Mode,
 		BaseCommit: baseRef, Workspace: proj.Workspace, QuestionTimeout: -1, Title: title, Conversation: req.Conversation, Progress: &sessionv1.SessionProgress{Phase: "queued"}, CreatedAt: now, UpdatedAt: now,
@@ -2490,6 +2494,11 @@ func (s *Sessions) Rename(ctx context.Context, p *Principal, id, title string) (
 			return nil, err
 		}
 	}
+	s.editMeta(id, func(m *sessionMeta) bool {
+		changed := m.TitleBy != titleSet
+		m.TitleBy = titleSet
+		return changed
+	})
 	// A running agent takes the new name now; one started later, at its
 	// start.
 	if t, ok := ps.(provider.Titler); ok {
@@ -3275,7 +3284,7 @@ func (s *Sessions) prepare(l *live) {
 	spec := provider.StartSpec{WorkDir: l.row.Worktree, TempDir: tmp, Prompt: prompt.text, Images: prompt.input().Images, Files: prompt.input().Files, ReadDirs: []string{files}, Model: l.row.Model,
 		ModelScope:   l.row.ProjectID + "/" + id,
 		ACPAutoAllow: l.row.meta.AcpAutoAllow,
-		Effort:       l.row.Effort, Speed: l.row.Speed, Mode: l.row.Mode, Title: l.row.Title, Env: env, Gate: gate}
+		Effort:       l.row.Effort, Speed: l.row.Speed, Mode: l.row.Mode, Title: l.row.Title, AutoTitle: l.row.meta.TitleBy == "", Env: env, Gate: gate}
 	if s.mcp != nil {
 		spec.MCPServers = append(spec.MCPServers, s.mcp(l.id)...)
 	}
@@ -3532,12 +3541,12 @@ func (s *Sessions) pump(l *live, ps provider.Session) {
 func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	l.mu.Lock()
 	l.lastEvent = time.Now()
-	if e.Kind != provider.EventError { // an error (a retry) is not progress
+	if e.Kind != provider.EventError && e.Kind != provider.EventTitle { // an error (a retry), or a name, is not progress
 		l.lastProgress = l.lastEvent
 	}
 	stale := l.sess != ps
 	wc := l.warmTurn
-	if wc == nil && l.awaitingFirst && e.Kind != provider.EventRef {
+	if wc == nil && l.awaitingFirst && e.Kind != provider.EventRef && e.Kind != provider.EventTitle {
 		l.awaitingFirst = false
 		mFirstEvent.Since(l.turnStarted)
 	}
@@ -3550,6 +3559,11 @@ func (s *Sessions) onEvent(l *live, ps provider.Session, e provider.Event) {
 	switch e.Kind {
 	case provider.EventBackground:
 		s.setBackground(l, ps, e.Tasks)
+		return
+	case provider.EventTitle:
+		if wc == nil {
+			s.agentTitle(l, e)
+		}
 		return
 	case provider.EventCompacted:
 		// Said in the conversation where it happened (工单 #292), as DSH's

@@ -345,6 +345,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 	effort := l.row.Effort
 	mode := l.row.Mode
 	title := l.row.Title
+	autoTitle := l.row.meta.TitleBy == ""
 	account := l.row.Account
 	autoAllow := l.row.meta.AcpAutoAllow
 	prevCtx := max(l.row.meta.PrevContextTokens, l.row.Progress.GetUsage().GetContextTokens())
@@ -365,7 +366,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 	if ps != nil {
 		startErr = ps.Send(ctx, provider.Input{Text: cacheWarmupPrompt})
 	} else {
-		ps, startErr = s.startWarmupProcess(ctx, l, projectID, workDir, providerRef, model, effort, mode, title, account, autoAllow)
+		ps, startErr = s.startWarmupProcess(ctx, l, projectID, workDir, providerRef, model, effort, mode, title, account, autoAllow, autoTitle)
 	}
 
 	if startErr != nil {
@@ -482,7 +483,7 @@ func (s *Sessions) execWarmCache(ctx context.Context, subject string, l *live, a
 func (s *Sessions) startWarmupProcess(
 	ctx context.Context,
 	l *live,
-	projectID, workDir, providerRef, model, effort, mode, title, account, autoAllow string,
+	projectID, workDir, providerRef, model, effort, mode, title, account, autoAllow string, autoTitle bool,
 ) (provider.Session, error) {
 	prov := s.provider("antigravity")
 	if prov == nil {
@@ -540,6 +541,7 @@ func (s *Sessions) startWarmupProcess(
 		ResumeRef:    providerRef,
 		ACPAutoAllow: autoAllow,
 		Title:        title,
+		AutoTitle:    autoTitle,
 		Env:          env,
 		Gate:         s.gate(l),
 		Instructions: workspacePrompt(proj.Path),

@@ -692,7 +692,9 @@ message Session {
   // reads it here once the session is idle again.
   string result = 15;
   // A short title for lists: the one the client gave, or the first line of
-  // the prompt. Empty for sessions started by an older machine.
+  // the prompt; then what the owner or the agent renamed it to, and, in
+  // place of the first line only, the title the agent made up (Claude Code).
+  // Empty for sessions started by an older machine.
   string title = 16;
   // The name under created_by that started it (an agent's bot, or its own
   // conversation), "" for the agent itself.

@@ -519,12 +519,21 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	// larger than the pipe); ctx ends them by ending the process (工单 #239
 	// P-01).
 	stop := context.AfterFunc(ctx, func() { s.Close() })
-	init := map[string]any{"type": "control_request", "request_id": "aide-init",
+	init := map[string]any{"type": "control_request", "request_id": titleInit,
 		"request": map[string]any{"subtype": "initialize",
 			"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": nil, "hookCallbackIds": []string{"gate"}}}}}}
 	err = s.write(init)
+	// A title Aide holds that is not its default is Claude Code's too
+	// (titles.go): given before the first prompt, it makes up none.
+	if err == nil && !spec.AutoTitle && spec.Title != "" && !spec.Ephemeral {
+		err = s.SetTitle(ctx, spec.Title)
+	}
 	if err == nil && !spec.Standby {
 		err = s.Send(ctx, provider.Input{Text: spec.Prompt, Images: spec.Images})
+	}
+	// A new session titled by default: the title Claude Code makes up.
+	if err == nil && spec.AutoTitle && spec.ResumeRef == "" && !spec.Standby {
+		err = s.askTitle(spec.Prompt)
 	}
 	if !stop() { // ctx ended: the process is being stopped
 		s.Close()
@@ -606,6 +615,12 @@ type session struct {
 	// for, by request id (工单 #200); ref is its session id.
 	perms map[string]permRequest
 	ref   string
+
+	// titleReady: Claude Code answered initialize, after which a
+	// session_title_changed is a rename; myTitles: renames Aide asked for
+	// whose echo is still to come (titles.go).
+	titleReady bool
+	myTitles   []string
 
 	// The work the main conversation left running in the background, as
 	// Claude Code last listed it (bgListed: it lists it), what of it ended
@@ -778,6 +793,7 @@ type line struct {
 	Subtype   string          `json:"subtype"`
 	SessionID string          `json:"session_id"`
 	Model     string          `json:"model"` // system init lines
+	Title     string          `json:"title"` // system session_title_changed lines
 	Message   json.RawMessage `json:"message"`
 	RequestID string          `json:"request_id"`
 	Request   json.RawMessage `json:"request"`
@@ -908,6 +924,10 @@ func (s *session) read() {
 		switch l.Type {
 		case "system":
 			if s.background(l.Subtype, b) {
+				return
+			}
+			if l.Subtype == "session_title_changed" {
+				s.titleChanged(l.Title)
 				return
 			}
 			// It compacted its context (auto, or /compact): the line after

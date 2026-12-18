@@ -2526,7 +2526,9 @@ type Session struct {
 	// reads it here once the session is idle again.
 	Result string `protobuf:"bytes,15,opt,name=result,proto3" json:"result,omitempty"`
 	// A short title for lists: the one the client gave, or the first line of
-	// the prompt. Empty for sessions started by an older machine.
+	// the prompt; then what the owner or the agent renamed it to, and, in
+	// place of the first line only, the title the agent made up (Claude Code).
+	// Empty for sessions started by an older machine.
 	Title string `protobuf:"bytes,16,opt,name=title,proto3" json:"title,omitempty"`
 	// The name under created_by that started it (an agent's bot, or its own
 	// conversation), "" for the agent itself.
