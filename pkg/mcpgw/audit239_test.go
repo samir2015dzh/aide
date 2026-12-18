@@ -406,8 +406,9 @@ func TestG05SweepKeepsALockAboutToBeTaken(t *testing.T) {
 	l := f.g.connLock("mc_x")
 	f.g.sweepLimits()
 	l.Lock()
-	in := make(chan struct{})
+	in, out := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(out)
 		l2 := f.g.connLock("mc_x")
 		l2.Lock()
 		close(in)
@@ -421,6 +422,10 @@ func TestG05SweepKeepsALockAboutToBeTaken(t *testing.T) {
 	}
 	l.Unlock()
 	<-in
+	// The second caller has let go only once its Unlock has returned: it
+	// gives its hold back after the mutex, so the lock it took is still held
+	// (refs 1) between the two (工单 #299).
+	<-out
 	f.g.sweepLimits()
 	f.g.mu.Lock()
 	n := len(f.g.connLocks)
