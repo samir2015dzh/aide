@@ -134,7 +134,9 @@ fun Root(model: AppModel) {
             AppModel.Phase.Ready -> {
                 // The bots' faces read their states from the sessions (工单 #83).
                 val world by model.world.collectAsState()
-                CompositionLocalProvider(LocalSessions provides world.sessions.values) { Home(model, snackbar) }
+                // The edits not saved on the pages shown (DiscardGuard): a notification tapped asks first (工单 #297 #40).
+                val unsaved = remember { mutableStateListOf<Any>() }
+                CompositionLocalProvider(LocalSessions provides world.sessions.values, LocalUnsavedEdits provides unsaved) { Home(model, snackbar) }
                 NotificationAsk(model)
                 BackgroundGuide(model)
                 // An agent's doorbell, to approve (工单 #228): from its link, its notification or Needs You.
@@ -168,6 +170,13 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         while (stack.isNotEmpty()) pop()
         route?.let { stack.add(it) }
     }
+    // An edit with changes not saved, on a page shown now (DiscardGuard, 工单 #297 #40): a notification tapped asks
+    // first, as back does, rather than drop it unasked; kept editing, the notification's page is not opened.
+    val leaveAllThen = rememberLeaveAll()
+    fun open(route: Route) {
+        model.opened()
+        leaveAllThen { resetTo(route) }
+    }
     // A page shown in another's place (a session continued, another topic of a room): what the old one kept goes.
     fun replaceTop(route: Route) {
         if (stack.isEmpty()) { stack.add(route); return }
@@ -193,8 +202,10 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     // Settings asked for (a notice's Update): its tab, over no page.
     LaunchedEffect(Unit) {
         model.toSettings.collect {
-            while (stack.isNotEmpty()) pop()
-            tab = Tab.Settings
+            leaveAllThen {
+                while (stack.isNotEmpty()) pop()
+                tab = Tab.Settings
+            }
         }
     }
     // A notification tapped: what it is about.
@@ -202,14 +213,12 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
     LaunchedEffect(opening, world.watched, world.machines) {
         val o = opening ?: return@LaunchedEffect
         if (o.session.isNotEmpty()) {
-            resetTo(Route.Session(o.session))
-            model.opened()
+            open(Route.Session(o.session))
             return@LaunchedEffect
         }
         // A bot's page (工单 #283: DSH's, where its plugin's new version is installed).
         if (o.bot.isNotEmpty()) {
-            resetTo(Route.Bot(o.bot))
-            model.opened()
+            open(Route.Bot(o.bot))
             return@LaunchedEffect
         }
         if (o.room.isNotEmpty()) {
@@ -217,15 +226,10 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             val allRooms = world.machines.flatMap { it.status?.rooms.orEmpty() }
             val hit = world.rooms.firstOrNull { it.roomId == o.room } ?: allRooms.firstOrNull { it.roomId == o.room }
             if (hit != null) {
-                if (hit.direct && !hit.shadow) {
-                    val botKey = hit.members.firstOrNull { it.botKey.isNotEmpty() }?.botKey
-                        ?: hit.members.firstOrNull { it.address.isNotEmpty() }?.let { "c:${it.address}" }
-                    if (!botKey.isNullOrEmpty()) resetTo(Route.Bot(botKey))
-                    else resetTo(Route.Room(hit.hostMachineId, hit.roomId))
-                } else {
-                    resetTo(Route.Room(hit.hostMachineId, hit.roomId))
-                }
-                model.opened()
+                val botKey = if (!hit.direct || hit.shadow) null
+                else hit.members.firstOrNull { it.botKey.isNotEmpty() }?.botKey
+                    ?: hit.members.firstOrNull { it.address.isNotEmpty() }?.let { "c:${it.address}" }
+                open(if (!botKey.isNullOrEmpty()) Route.Bot(botKey) else Route.Room(hit.hostMachineId, hit.roomId))
             } else if (world.machines.isNotEmpty() && world.machines.none { it.syncing }) {
                 model.opened()
             }

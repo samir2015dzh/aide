@@ -280,8 +280,43 @@ jobs:
           go-version-file: go.mod
       - name: vet
         run: go vet ./...
-      - name: unit tests
-        run: go test ./cmd/... ./internal/... ./pkg/... -count=1
+      # internal/machine alone took 535-600 s here, against go test's 10-minute
+      # timeout per run (工单 #299): it runs on its own, in two halves balanced by
+      # scripts/machine_windows_times.json, each with the whole timeout to itself,
+      # and the ledger checks that every test in it ran exactly once.
+      - name: unit tests (all but internal/machine)
+        shell: bash
+        run: go test $(go list ./cmd/... ./internal/... ./pkg/... | grep -v '/internal/machine$') -count=1
+      - name: internal/machine tests
+        shell: bash
+        run: go test ./internal/machine -list '^Test' | tr -d '\r' | grep '^Test' > "$RUNNER_TEMP/machine-tests.txt"
+      - name: internal/machine (1/2)
+        shell: bash
+        run: |
+          set -o pipefail
+          run=$(python3 scripts/e2e_shards.py run-pattern --times scripts/machine_windows_times.json --of 2 --shard 1 "$RUNNER_TEMP/machine-tests.txt")
+          go test ./internal/machine -count=1 -v -timeout 10m -run "$run" 2>&1 | tee "$RUNNER_TEMP/machine-1.log"
+      - name: internal/machine (2/2)
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -o pipefail
+          run=$(python3 scripts/e2e_shards.py run-pattern --times scripts/machine_windows_times.json --of 2 --shard 2 "$RUNNER_TEMP/machine-tests.txt")
+          go test ./internal/machine -count=1 -v -timeout 10m -run "$run" 2>&1 | tee "$RUNNER_TEMP/machine-2.log"
+      - name: internal/machine ledger
+        if: success() || failure()
+        shell: bash
+        run: |
+          python3 scripts/e2e_shards.py ledger --times scripts/machine_windows_times.json --of 2 "$RUNNER_TEMP/machine-tests.txt" "$RUNNER_TEMP/machine-1.log" "$RUNNER_TEMP/machine-2.log" | tee "$RUNNER_TEMP/machine-ledger.txt"
+          { echo "internal/machine on Windows, two halves"; echo '```'; sed -n '/^| shard/,/^$/p' "$RUNNER_TEMP/machine-ledger.txt"; grep -E ' (PASS|FAIL|SKIP) ' "$RUNNER_TEMP/machine-ledger.txt" | sort -k4 -rn | head -15; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-machine-tests
+          path: |
+            ${{ runner.temp }}/machine-*.log
+            ${{ runner.temp }}/machine-ledger.txt
+          retention-days: 7
       - name: install.ps1
         run: go test ./e2e -run '^TestWindowsInstall$' -count=1 -v
   # The end-to-end suite on Windows, sharded like Linux e2e (work order #125;

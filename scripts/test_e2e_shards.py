@@ -88,6 +88,30 @@ class E2EShardsTest(unittest.TestCase):
             bad = self._run("desktop-ledger", "--of", "2", *logs)
             self.assertNotEqual(bad.returncode, 0)
 
+    def test_another_packages_times(self):
+        # 工单 #299: internal/machine on Windows, in halves balanced by its own times.
+        tests = ["TestSlow", "TestA", "TestB", "TestC"]
+        with tempfile.TemporaryDirectory() as td:
+            tf = Path(td) / "tests.txt"
+            tf.write_text("\n".join(tests) + "\n")
+            times = Path(td) / "machine_windows_times.json"
+            times.write_text('{"seconds": {"TestSlow": 90, "TestA": 30, "TestB": 30, "TestC": 30}}')
+            halves = []
+            logs = []
+            for s in (1, 2):
+                r = self._run("run-pattern", "--times", str(times), "--of", "2", "--shard", str(s), str(tf))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                names = r.stdout.strip()[2:-2].split("|")
+                halves.append(sorted(names))
+                lf = Path(td) / f"m-{s}.log"
+                lf.write_text("\n".join(f"--- PASS: {n} (2.00s)\r" for n in names) + "\n")
+                logs.append(str(lf))
+            self.assertEqual(halves, [["TestSlow"], ["TestA", "TestB", "TestC"]])
+            lr = self._run("ledger", "--times", str(times), "--of", "2", str(tf), *logs)
+            self.assertEqual(lr.returncode, 0, lr.stdout + lr.stderr)
+            self.assertIn("listed 4, ran once each: 4", lr.stdout)
+            self.assertIn("scripts/machine_windows_times.json", lr.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

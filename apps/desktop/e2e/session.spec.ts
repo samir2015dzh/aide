@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { cli, fixture, launch, onWindows, snap, thisComputer, sessionList, navTo, openFromSearch, sys } from "./app";
+import { cli, fixture, launch, onWindows, shownOpacity, snap, thisComputer, sessionList, navTo, openFromSearch, sys } from "./app";
 
 // The session page: the conversation, the changes, the info panel, and the
 // control area where the owner answers the agent or stops it.
@@ -661,9 +661,9 @@ test("formulas, diagrams, callouts, folds, footnotes and tables show as the repl
   // A table's tools show under the pointer: Copy gives a sheet tabs, Expand shows it large until Escape.
   const table = md.locator(".md-table");
   const tools = table.locator(".md-table-tools");
-  await expect.poll(() => tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+  await expect.poll(() => shownOpacity(tools)).toBe("0");
   await table.locator("table").hover();
-  await expect.poll(() => tools.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await expect.poll(() => shownOpacity(tools)).toBe("1");
   await tools.getByRole("button", { name: sys("拷贝表格", "复制表格") }).click();
   // Windows' clipboard ends its lines with CRLF.
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()).then((text) => text.replace(/\r\n/g, "\n"))).toBe("指标\t本期\t上期\n收入\t123.45\t98.76");

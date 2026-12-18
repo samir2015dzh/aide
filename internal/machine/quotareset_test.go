@@ -148,4 +148,8 @@ func TestRateLimitRetrySaysWhen(t *testing.T) {
 	if _, err := h.s.Interrupt(context.Background(), h.p, id); err != nil {
 		t.Fatal(err)
 	}
+	// The stopped turn's snapshot is written into the repo before it is
+	// idle: the test ends after that, not while git still writes in the
+	// folder its cleanup removes (工单 #299).
+	h.wait(id, idle)
 }

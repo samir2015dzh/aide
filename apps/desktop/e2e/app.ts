@@ -95,6 +95,22 @@ export const thisComputer = onWindows ? "这台电脑" : "这台 Mac";
  * A Mac's words as the app says them on this system: on a PC "this computer" where a Mac's say "this Mac" (the
  * _win variants of src/locales), or `elsewhere` for a sentence that differs more.
  */
+/**
+ * The opacity an element's rule gives it now (a hover's, a focus's), with its fade cut short. A fade moves only as
+ * the window draws, and a window another covers draws nothing on Windows: two specs run side by side there, and the
+ * one whose window is behind read a fade stuck at its start until the poll gave up (工单 #299).
+ */
+export function shownOpacity(l: Locator): Promise<string> {
+  return l.evaluate((el) => {
+    const h = el as HTMLElement;
+    const was = h.style.transition;
+    h.style.transition = "none";
+    const o = getComputedStyle(h).opacity;
+    h.style.transition = was;
+    return o;
+  });
+}
+
 export function sys(mac: string, elsewhere?: string): string {
   if (!onWindows) return mac;
   return elsewhere ?? mac.replaceAll("这台 Mac ", "这台电脑").replaceAll("这台 Mac", "这台电脑").replaceAll("公司的 Mac", "公司的电脑");

@@ -185,6 +185,21 @@ func TestStartInMergedProject(t *testing.T) {
 	}
 }
 
+// TestStartOnItsWayWhenMerged (工单 #299): a session whose start read its
+// project's id just before a merge took it away finds the project kept, not
+// "no longer exists" (TestMergeWhileTurnsRun caught it as a crashed start).
+func TestStartOnItsWayWhenMerged(t *testing.T) {
+	h := mergeHarness(t)
+	h.merge("acme-2", "acme")
+	p, err := h.s.sessionProject("acme", "")
+	if err != nil || p == nil || p.ID != "acme-2" {
+		t.Fatalf("project of a start on its way: %v %v", p, err)
+	}
+	if p, err := h.s.sessionProject("nope", ""); err != nil || p != nil {
+		t.Fatalf("no such project: %v %v", p, err)
+	}
+}
+
 // TestMergeWhileTurnsRun (工单 #298, run with -race): a merge while turns
 // run in both projects loses no turn and leaves no count under the merged
 // id, though turns that began before it end after it.

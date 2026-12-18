@@ -52,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +84,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.aide.android.api.AgentStatus
 import io.aide.android.api.AttachmentIn
 import io.aide.android.api.Session
@@ -132,8 +136,7 @@ data class SlashCommand(val name: String, val label: String, val run: () -> Unit
 data class ComposerWhy(val text: String, val warn: Boolean = false, val action: Pair<String, () -> Unit>? = null)
 
 /** A file about to go with the message, read when it was added; pasted: the words it was made of, for a long paste (工单 #182). */
-class Draft(val name: String, val type: String, val bytes: ByteArray, val thumb: ImageBitmap? = null, val pasted: String? = null) {
-    val id = UUID.randomUUID().toString()
+class Draft(val name: String, val type: String, val bytes: ByteArray, val thumb: ImageBitmap? = null, val pasted: String? = null, val id: String = UUID.randomUUID().toString()) {
     val pending get() = PendingFile(name, type, bytes.size.toLong())
     val kind get() = attachKind(pending)
 }
@@ -171,26 +174,112 @@ class Attachments {
 /**
  * The files picked in a box, kept outside the composition by an id the box saves (工单 #297 #41): a rotation or a switch
  * to dark makes the page again, which finds them; the box gone for good (its page left, another conversation) drops
- * them. Their bytes stay in memory, never in the saved state.
+ * them. Their bytes are never in the saved state: they are kept in memory, and a copy in the app's own files, so a page
+ * Android makes again after it ended Aide in the background (to free memory) has them too.
  */
 @Composable
 fun rememberAttachments(key: Any? = null): Attachments {
     val id = rememberSaveable(key) { UUID.randomUUID().toString() }
-    val activity = LocalContext.current.findActivity()
-    DisposableEffect(id) {
-        onDispose { KeptAttachments.left(id, activity?.isChangingConfigurations == true) }
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val dir = remember(context) { KeptAttachments.dir(context) }
+    val a = remember(id) { KeptAttachments.of(id) }
+    LaunchedEffect(id) {
+        // Back from Android's ending Aide: the copy, before anything is written over it; then each change copied.
+        if (a.files.isEmpty()) {
+            val back = withContext(Dispatchers.IO) { KeptAttachments.read(dir, id) }
+            if (a.files.isEmpty() && back.isNotEmpty()) a.files.addAll(back)
+        }
+        snapshotFlow { a.files.toList() }.collect { now -> withContext(Dispatchers.IO) { KeptAttachments.write(dir, id, now) } }
     }
-    return remember(id) { KeptAttachments.of(id) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(id) {
+        // Made again: for a configuration change, or the page ended with Aide in the background by Android, not by
+        // the owner (destroyed, not finishing). Left otherwise: its page, or the app, closed.
+        onDispose {
+            val remade = activity?.isChangingConfigurations == true ||
+                (lifecycle.currentState == Lifecycle.State.DESTROYED && activity?.isFinishing == false)
+            KeptAttachments.left(id, remade, dir)
+        }
+    }
+    return a
 }
 
-/** The boxes' picked files, by the id each box saves (rememberAttachments). */
+/** The boxes' picked files, by the id each box saves (rememberAttachments), and their copies on this phone. */
 internal object KeptAttachments {
     private val kept = mutableMapOf<String, Attachments>()
+    /** A copy not touched in this long is a box no page will come back to (Aide closed from the recent apps). */
+    private const val STALE_MS = 24 * 60 * 60 * 1000L
+    private val swept = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun of(id: String): Attachments = kept.getOrPut(id) { Attachments() }
-    /** A box gone: its files are kept only while the page is made again for a configuration change. */
-    fun left(id: String, changingConfigurations: Boolean) {
-        if (!changingConfigurations) kept.remove(id)
+
+    /** A box gone: its files are kept only while its page is made again (remade), and dropped when it is left. */
+    fun left(id: String, remade: Boolean, dir: File? = null) {
+        if (remade) return
+        kept.remove(id)
+        synchronized(gone) { gone += id }
+        dir?.let { File(it, id).deleteRecursively() }
     }
+
+    /** The boxes left: a copy being written as one was left is not kept (write). */
+    private val gone = mutableSetOf<String>()
+
+    /** Where the copies are, the old ones cleared away once. */
+    fun dir(context: Context): File {
+        val d = File(context.noBackupFilesDir, "kept-attachments")
+        if (swept.compareAndSet(false, true)) sweep(d, System.currentTimeMillis())
+        return d
+    }
+
+    internal fun sweep(dir: File, now: Long) {
+        dir.listFiles()?.forEach { box -> if (now - box.lastModified() > STALE_MS) box.deleteRecursively() }
+    }
+
+    /** The box's files as copied: each file's bytes by its id, and their list in order. */
+    fun write(dir: File, id: String, files: List<Draft>) {
+        val box = File(dir, id)
+        if (files.isEmpty() || synchronized(gone) { id in gone }) {
+            box.deleteRecursively()
+            return
+        }
+        runCatching {
+            box.mkdirs()
+            val list = org.json.JSONArray()
+            for (f in files) {
+                val bin = File(box, f.id + ".bin")
+                if (!bin.exists() || bin.length() != f.bytes.size.toLong()) {
+                    val tmp = File(box, f.id + ".tmp")
+                    tmp.writeBytes(f.bytes)
+                    tmp.renameTo(bin)
+                }
+                list.put(org.json.JSONObject().put("id", f.id).put("name", f.name).put("type", f.type).put("pasted", f.pasted != null))
+            }
+            val tmp = File(box, "list.tmp")
+            tmp.writeText(list.toString())
+            tmp.renameTo(File(box, "list.json"))
+            val ids = files.map { it.id + ".bin" }.toSet() + "list.json"
+            box.listFiles()?.filter { it.name !in ids }?.forEach { it.delete() }
+            box.setLastModified(System.currentTimeMillis())
+        }
+    }
+
+    /** The box's files as last copied (none when there is no copy, or it cannot be read whole). */
+    fun read(dir: File, id: String): List<Draft> = runCatching {
+        val box = File(dir, id)
+        val list = File(box, "list.json").takeIf { it.isFile } ?: return emptyList()
+        val a = org.json.JSONArray(list.readText())
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            val fid = o.getString("id")
+            val bytes = File(box, "$fid.bin").readBytes()
+            val name = o.getString("name")
+            val type = o.getString("type")
+            val pasted = if (o.optBoolean("pasted")) String(bytes, Charsets.UTF_8) else null
+            val thumb = if (attachKind(PendingFile(name, type, bytes.size.toLong())) == AttachKind.IMAGE) thumbOf(bytes) else null
+            Draft(name, type, bytes, thumb, pasted, fid)
+        }
+    }.getOrDefault(emptyList())
 }
 
 /** The activity a composition shows in, under any wrapper of its context. */

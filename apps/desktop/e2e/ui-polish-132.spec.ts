@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { startDaemon, type Daemon } from "../perf/daemon";
 import { ids, titles } from "../perf/world";
-import { launch, navTo, sessionList, snap, sys } from "./app";
+import { launch, navTo, sessionList, shownOpacity, snap, sys } from "./app";
 
 // 工单 #132（含补充 P28）+ 工单 #134（含补充一/二）+ 工单 #135（P03/P04/P08/P02/P17/P25/P33）+ 工单 #138（P14/P15）+ Fluent 2 视觉与动效回归：
 // 1. #134 侧栏展开/收起图标位置守恒（切换钮/概览/搜索/账号）、左上角菜单不重复、概览无空顶栏、会话页顶栏带 agent 上下文且按钮贴齐右缘；
@@ -690,7 +690,7 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
   await expect(page.getByRole("complementary", { name: "会话列表" })).toHaveCount(0);
   expect(Math.round((await page.locator(".dmain").boundingBox())!.width)).toBeGreaterThanOrEqual(700);
   await page.locator(".am").first().hover();
-  await expect.poll(() => page.locator(".am-top-copy").first().evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await expect.poll(() => shownOpacity(page.locator(".am-top-copy").first())).toBe("1");
 
   await page.locator(".srow", { has: page.locator(".stitle", { hasText: titles.bigLive }) }).first().click();
   await expect(page.locator(".ctitle h2")).toHaveText(titles.bigLive);

@@ -120,13 +120,13 @@ class Batch297Test {
     @Test fun aBoxsFilesOutliveARotationNotThePageLeft() {
         val a = KeptAttachments.of("box-1")
         a.addText("x".repeat(6000))
-        KeptAttachments.left("box-1", changingConfigurations = true)
+        KeptAttachments.left("box-1", remade = true)
         assertSame(a, KeptAttachments.of("box-1"))
         assertEquals(1, KeptAttachments.of("box-1").files.size)
-        KeptAttachments.left("box-1", changingConfigurations = false)
+        KeptAttachments.left("box-1", remade = false)
         assertNotSame(a, KeptAttachments.of("box-1"))
         assertEquals(0, KeptAttachments.of("box-1").files.size)
-        KeptAttachments.left("box-1", changingConfigurations = false)
+        KeptAttachments.left("box-1", remade = false)
     }
 
     /** #42: a question's picks and typed answers come back from the saved state, but for a secret. */

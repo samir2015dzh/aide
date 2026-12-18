@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -90,6 +91,7 @@ func TestResendInPlace(t *testing.T) {
 		t.Fatalf("later: %v %v", later, err)
 	}
 
+	tapped := time.Now()
 	again, err := n.PostRoomMessage(ctx, &machinev1.PostRoomMessageRequest{RoomId: r.RoomId, ResendOf: old.MessageId, IdempotencyKey: "k3"})
 	if err != nil {
 		t.Fatal(err)
@@ -100,8 +102,12 @@ func TestResendInPlace(t *testing.T) {
 	if again.Deliveries[0].CopyId == old.Deliveries[0].CopyId || !again.LightChat || again.Text != "测试" {
 		t.Fatalf("its copy, as it was said: %v", again)
 	}
-	if !again.At.AsTime().After(later.At.AsTime()) {
-		t.Fatalf("now: %v, the later one %v", again.At.AsTime(), later.At.AsTime())
+	// Its time is the tap's, not the first send's. Two posts a moment apart can
+	// read the same on a coarse clock (Windows, 工单 #299), so the facts are that
+	// it is not before the tap nor before the later message; where it stands in
+	// the room is the list's order, checked next.
+	if at := again.At.AsTime(); at.Before(tapped) || at.Before(later.At.AsTime()) {
+		t.Fatalf("now: %v, tapped %v, the later one %v", at, tapped, later.At.AsTime())
 	}
 	l, _ := n.ListRoomMessages(&machinev1.ListRoomMessagesRequest{RoomId: r.RoomId})
 	if len(l.Messages) != 2 || l.Messages[0].MessageId != later.MessageId || l.Messages[1].MessageId != old.MessageId {

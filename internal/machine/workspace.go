@@ -141,6 +141,13 @@ func runGit(ctx context.Context, dir string, env []string, args []string) (out, 
 // than that is ever held (工单 #297 #3): what comes before skip is dropped
 // as it comes, and git is stopped once the page and a byte more are in.
 func gitPage(ctx context.Context, dir string, skip uint64, max int, args ...string) (string, bool, error) {
+	return gitPages(ctx, dir, skip, max, args)
+}
+
+// gitPages is gitPage over the output of several git commands, one after
+// the other, as if it were one: a page may end in one and the next start
+// in another.
+func gitPages(ctx context.Context, dir string, skip uint64, max int, cmds ...[]string) (string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	select {
@@ -150,11 +157,16 @@ func gitPage(ctx context.Context, dir string, skip uint64, max int, args ...stri
 	}
 	defer func() { <-gitSem }()
 	w := &pageWriter{skip: skip, max: max}
-	var errb bytes.Buffer
-	err := provider.RunCommandTo(ctx, gitBin(), append(slices.Clone(gitOptions), args...), dir,
-		append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"), w, &errb)
-	if err != nil && !w.full {
-		return "", false, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+	for _, args := range cmds {
+		var errb bytes.Buffer
+		err := provider.RunCommandTo(ctx, gitBin(), append(slices.Clone(gitOptions), args...), dir,
+			append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"), w, &errb)
+		if w.full {
+			break
+		}
+		if err != nil {
+			return "", false, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
+		}
 	}
 	if w.buf.Len() > max {
 		return diffPage(w.buf.String(), max), true, nil

@@ -667,7 +667,9 @@ func (s *Sessions) find(p *Principal, id string, write bool) (*live, *sessionRow
 		}
 	}
 	if r == nil || !s.canRead(p, r) {
-		return nil, nil, cerr(connect.CodeNotFound, "session %s not found", id)
+		// Keyed (session_not_found): the owner's devices tell a session that is gone from one they cannot read
+		// now, and forget what they kept of it (工单 #297 #35).
+		return nil, nil, cerrReason(connect.CodeNotFound, "session_not_found", map[string]string{"session": id}, "session %s not found", id)
 	}
 	if write && !s.canWrite(p, r) {
 		if p.Kind == PrincipalOwner {
@@ -2981,7 +2983,11 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	if req.StatOnly {
 		return resp, nil
 	}
-	d, more, err := gitPage(ctx, proj.Path, req.Offset, maxDiff, "diff", "--binary", from, to)
+	cmds, err := diffCommands(ctx, proj.Path, from, to)
+	if err != nil {
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
+	}
+	d, more, err := gitPages(ctx, proj.Path, req.Offset, maxDiff, cmds...)
 	if err != nil {
 		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
@@ -4729,7 +4735,7 @@ func (s *Sessions) Janitor(ctx context.Context) {
 		for _, l := range ls {
 			l.mu.Lock()
 			st, ps := l.row.Status, l.sess
-			idleSince := l.idleSince
+			idleSince, background := l.idleSince, len(l.row.Background) > 0
 			stopStart, prepStarted := l.prepCancel, l.prepStarted
 			autoWarm := l.continuing == "" && s.maybeAutoWarmLocked(l, now)
 			warming := l.warming
@@ -4767,14 +4773,17 @@ func (s *Sessions) Janitor(ctx context.Context) {
 				// The session never ends by itself; only its idle agent
 				// process goes, and the next message resumes it. One with
 				// work running in the background is kept longer: the work
-				// would stop with it.
+				// would stop with it. The session's own record counts too,
+				// as the agent can say its work ended a moment before the
+				// session hears of it and of the turn it begins for it.
 				ttl := s.limits.IdleProcessTTL
-				if b, ok := ps.(provider.Backgrounder); ok && b.Background() {
+				if b, ok := ps.(provider.Backgrounder); background || ok && b.Background() {
 					ttl = max(ttl, s.limits.BackgroundProcessTTL)
 				}
 				if !warming && ps != nil && now.Sub(idleSince) > ttl {
 					l.mu.Lock()
-					reap := !l.warming && l.sess == ps
+					// Still idle since then: not woken meanwhile (工单 #299).
+					reap := !l.warming && l.sess == ps && l.row.Status == st && l.idleSince.Equal(idleSince)
 					if reap {
 						l.sess, l.row.Pgid = nil, 0
 						if l.bgProc == ps {

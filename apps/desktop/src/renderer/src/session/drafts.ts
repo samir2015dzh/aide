@@ -102,6 +102,47 @@ export function forgetDraft(key: string) {
   writeDraftFiles(key, []);
 }
 
+/** The sessions this device keeps words (or the machine's copy) for, by id. */
+export function keptSessionDrafts(): string[] {
+  const ids = new Set<string>();
+  try {
+    const s = store();
+    if (!s || s.length === undefined || !s.key) return [];
+    for (let i = 0; i < s.length; i++) {
+      const k = s.key(i);
+      for (const p of [prefix + "session:", prefix + "base:session:"]) if (k?.startsWith(p)) ids.add(k.slice(p.length));
+    }
+  } catch {
+    // Nothing kept to read.
+  }
+  return [...ids].filter((id) => id !== "");
+}
+
+/** How many kept drafts one sweep asks about: one question each, to the session's machine. */
+export const SWEEP_MAX = 100;
+
+/**
+ * The drafts of sessions deleted while this app was closed, or on another device, forgotten as the app starts (工单
+ * #297 #35). Only a session its machine says is gone (gone(id) true) loses its draft: one on a machine out of reach,
+ * or that could not be asked, keeps it, for the session may well be there. The ids forgotten.
+ */
+export async function sweepGoneDrafts(gone: (sessionId: string) => Promise<boolean>, forget: (sessionId: string) => void = (id) => forgetDraft(`session:${id}`)): Promise<string[]> {
+  const out: string[] = [];
+  for (const id of keptSessionDrafts().slice(0, SWEEP_MAX)) {
+    let isGone = false;
+    try {
+      isGone = await gone(id);
+    } catch {
+      isGone = false;
+    }
+    if (isGone) {
+      forget(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
 /** Every draft forgotten (signing out, another account): they were the account's words. */
 export function forgetDrafts(revoke?: (file: unknown) => void) {
   if (revoke) for (const list of files.values()) list.forEach(revoke);
