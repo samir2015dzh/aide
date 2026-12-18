@@ -2981,7 +2981,11 @@ func (s *Sessions) Diff(ctx context.Context, p *Principal, req *sessionv1.GetDif
 	if req.StatOnly {
 		return resp, nil
 	}
-	d, more, err := gitPage(ctx, proj.Path, req.Offset, maxDiff, "diff", "--binary", from, to)
+	cmds, err := diffCommands(ctx, proj.Path, from, to)
+	if err != nil {
+		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
+	}
+	d, more, err := gitPages(ctx, proj.Path, req.Offset, maxDiff, cmds...)
 	if err != nil {
 		return nil, snapshotReadErr(ctx, proj.Path, snapshotOf(req.Turn), err, from, to)
 	}
