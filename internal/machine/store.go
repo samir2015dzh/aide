@@ -475,7 +475,9 @@ type sessionRow struct {
 	// Background is the work its agent process leaves running in the
 	// background now (工单 #276): while that process runs, never stored.
 	Background []string
-	// Title is the first line of the starting prompt, for lists.
+	// Title is for lists: the one it was started with, else the first line
+	// of the starting prompt, until it is renamed or its agent names it
+	// (titles.go).
 	Title                string
 	CreatedAt, UpdatedAt time.Time
 

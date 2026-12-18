@@ -97,8 +97,8 @@ sealed interface Route {
     @Serializable data class EditContact(val persona: io.aide.android.api.Persona) : Route
     /** A bot's own page (工单 #57). */
     @Serializable data class Bot(val key: String) : Route
-    /** A bot's settings, a page of their own from its page (工单 #97). */
-    @Serializable data class BotSettings(val key: String) : Route
+    /** A bot's settings, a page of their own from its page (工单 #97); focus "quota": opened at its auto-resume switch (工单 #293 跟进). */
+    @Serializable data class BotSettings(val key: String, val focus: String = "") : Route
     /** A room of several bots (G2-b/c), and making one. */
     @Serializable data class Room(val machineId: String, val roomId: String) : Route
     @Serializable data object NewRoom : Route
@@ -286,7 +286,10 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         ) {
         saved.SaveableStateProvider(pageKey(at.depth, top)) {
         when (top) {
-            is Route.Session -> SessionPage(model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq)
+            is Route.Session -> SessionPage(
+                model, top.id, back = { pop() }, open = { replaceTop(Route.Session(it)) }, initialTurn = top.initialTurn, initialSeq = top.initialSeq,
+                openResumeSetting = { machineId, agent -> stack.add(Route.BotSettings("m:$machineId/$agent", focus = "quota")) },
+            )
             is Route.DSHSession -> DSHSessionPage(model, top.entry, back = { pop() })
             is Route.ClaudeSession -> ClaudeSessionPage(model, top.entry, back = { pop() })
             is Route.AntigravitySession -> AntigravitySessionPage(model, top.entry, initialTurn = top.initialTurn, initialSeq = top.initialSeq, back = { pop() })
@@ -326,7 +329,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
                 },
                 back = { pop() },
             )
-            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, openSession = { stack.add(Route.Session(it)) }, back = { pop() })
+            is Route.BotSettings -> BotSettingsPage(model, top.key, edit = { stack.add(Route.EditContact(it)) }, openSession = { stack.add(Route.Session(it)) }, focus = top.focus, back = { pop() })
             is Route.EditContact -> ContactEditPage(model, top.persona) { pop() }
             is Route.Room -> RoomPage(model, top.machineId, top.roomId, openSession = { stack.add(Route.Session(it)) }, openTopic = { h, id -> replaceTop(Route.Room(h, id)) }, back = { pop() })
             Route.NewRoom -> NewRoomPage(model, opened = { r -> pop(); stack.add(Route.Room(r.hostMachineId, r.roomId)) }, back = { pop() })

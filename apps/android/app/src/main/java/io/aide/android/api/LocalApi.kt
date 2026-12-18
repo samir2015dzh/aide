@@ -5,7 +5,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 
@@ -256,6 +260,20 @@ class LocalApi(port: Long, token: String) {
     suspend fun setAgentQuotaWarmup(req: SetAgentQuotaWarmupRequest) {
         call<SetAgentQuotaWarmupRequest, JsonElement>("SetAgentQuotaWarmup", req)
     }
+
+    /**
+     * An agent's quota recovery policy on a machine (工单 #265), as its machine has it, every field; null when it gives
+     * none for agent.
+     */
+    suspend fun quotaRecoveryPolicy(machineId: String, agent: String): JsonObject? {
+        val ps = ((raw("GetQuotaRecoveryPolicy", GetQuotaRecoveryPolicyRequest(machineId, agent)) as? JsonObject)?.get("policies") as? JsonArray)
+            ?.mapNotNull { it as? JsonObject }.orEmpty()
+        return ps.firstOrNull { (it["agent"] as? JsonPrimitive)?.contentOrNull == agent } ?: ps.firstOrNull()
+    }
+
+    /** Sets an agent's whole quota recovery policy on a machine (工单 #265): the policy as its machine keeps it, or null if it said none. */
+    suspend fun setQuotaRecoveryPolicy(machineId: String, policy: JsonObject): JsonObject? =
+        (raw("SetQuotaRecoveryPolicy", SetQuotaRecoveryPolicyRequest(machineId, policy)) as? JsonObject)?.get("policy") as? JsonObject
 
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean) {
         call<SetAgentKickoffPackRequest, JsonElement>("SetAgentKickoffPack", SetAgentKickoffPackRequest(machineId, agent, enabled))

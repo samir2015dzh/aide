@@ -62,6 +62,10 @@
 //	                    later and between turns, it ends and the agent begins
 //	                    a turn by itself (EventWake "<w> completed"), says
 //	                    "woke: <w>" and ends the turn; stopped with the process
+//	rename <text>       the agent renames its conversation (EventTitle, as
+//	                    Claude Code's /rename)
+//	made-up-title <t>   the agent names its conversation t itself
+//	                    (EventTitle, Generated)
 //
 // Steer appends a script to the running turn, run before it completes.
 //
@@ -477,6 +481,8 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 			s.emit(provider.Event{Kind: provider.EventTurnCompleted, Text: "usage limit reached", IsError: true,
 				Failure: &provider.Failure{Kind: sessionv1.FailureKind_FAILURE_KIND_QUOTA, Message: "usage limit reached; resets in " + arg, RetryAfter: d}})
 			return "", true
+		case "rename", "made-up-title":
+			s.emit(provider.Event{Kind: provider.EventTitle, Text: arg, Generated: cmd == "made-up-title"})
 		case "fail-times":
 			n, text, _ := strings.Cut(arg, " ")
 			times, _ := strconv.Atoi(n)

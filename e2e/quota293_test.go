@@ -134,6 +134,10 @@ func TestQuotaResetShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	onMachine := agent("Claude Code's auto-resume on", func(a *machinev1.AgentStatus) bool { return a.GetQuotaRecovery().GetAutoResumeOnReset() })
+	// Turned on after it stopped (所有者 2026-12-18 裁定，工单 #293 跟进): the
+	// session the quota stopped before resumes too, when the agent said.
+	resumed := listed(exact, "the session stopped before the policy was on, its resume scheduled", func(s *sessionv1.Session) bool { return s.QuotaResumeAt != nil })
+	near("the resume of the session stopped before", resumed.QuotaResumeAt.AsTime(), f.ResetsAt.AsTime(), time.Minute)
 	before = time.Now()
 	guess := start("额度用完（估算）", "fail you've hit your limit")
 	guessS := listed(guess, "the estimated session failed, its resume scheduled", func(s *sessionv1.Session) bool { return idle(s) && s.QuotaResumeAt != nil })

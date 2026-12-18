@@ -12,6 +12,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
@@ -157,6 +158,14 @@ data class AgentAccount(
 /** machine.v1.QuotaRecoveryPolicy, what the session page reads of it (工单 #293). */
 @Serializable
 data class QuotaRecoveryPolicy(val autoResumeOnReset: Boolean = false)
+
+/**
+ * local.v1's Get/SetQuotaRecoveryPolicyRequest (工单 #265): the phone sets only auto-resume (工单 #293 跟进), so the policy
+ * goes back as its machine gave it, every field as JSON (model/Resets.kt withAutoResume), none of the other paths lost.
+ */
+@Serializable data class GetQuotaRecoveryPolicyRequest(val machineId: String, val agent: String)
+
+@Serializable data class SetQuotaRecoveryPolicyRequest(val machineId: String, val policy: JsonObject)
 
 /** machine.v1.QuotaWarmup (工单 #222, #278): what is set, how it stands ("watching", "waiting_reading", "running", "stopped") and why, and what it sent. */
 @Serializable

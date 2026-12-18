@@ -152,6 +152,7 @@ func (s *Sessions) Restart(ctx context.Context, p *Principal, id string) (*sessi
 		l.row.metaLoaded = true
 	}
 	acpAutoAllow := l.row.meta.AcpAutoAllow
+	autoTitle := l.row.meta.TitleBy == ""
 	savedInstructions := l.row.meta.SystemPrompt
 	savedMCP := l.row.meta.MCPServers
 	l.mu.Unlock()
@@ -182,6 +183,7 @@ func (s *Sessions) Restart(ctx context.Context, p *Principal, id string) (*sessi
 			Mode:         mode,
 			ACPAutoAllow: acpAutoAllow,
 			Title:        title,
+			AutoTitle:    autoTitle,
 			Env:          env,
 			Gate:         s.gate(l),
 			Project:      proj.ID,

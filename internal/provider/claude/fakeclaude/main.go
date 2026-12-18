@@ -18,6 +18,13 @@
 // (工单 #292). FAKE_CLAUDE_NO_MODE names a mode it does not
 // have (as auto, where the account or model has none): asked for it, it
 // runs in manual ("default") instead, as Claude Code does.
+//
+// It names its conversation as Claude Code does (所有者 2026-12-18 裁定，
+// 工单 #292 跟进): the title it holds is kept in FAKE_CLAUDE_DIR/title-<id>
+// and said in a session_title_changed line as it starts; a rename_session
+// request or a "/rename <name>" message renames it, said in the same line;
+// generate_session_title answers "标题：" and the description's first ten
+// characters. Each request it takes is written to FAKE_CLAUDE_DIR/requests.
 package main
 
 import (
@@ -86,30 +93,67 @@ func session(dir string, args []string) {
 	}
 	mode = take(mode)
 	out := json.NewEncoder(os.Stdout)
+	titleFile := filepath.Join(dir, "title-"+id)
+	retitle := func(t string) {
+		os.WriteFile(titleFile, []byte(t), 0o600)
+		out.Encode(map[string]any{"type": "system", "subtype": "session_title_changed", "title": t, "session_id": id})
+	}
+	if b, err := os.ReadFile(titleFile); err == nil {
+		out.Encode(map[string]any{"type": "system", "subtype": "session_title_changed", "title": string(b), "session_id": id})
+	}
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 1<<24)
 	inited := false
 	for in.Scan() {
 		var l struct {
-			Type    string `json:"type"`
-			Request struct {
-				Subtype string `json:"subtype"`
-				Mode    string `json:"mode"`
+			Type      string `json:"type"`
+			RequestID string `json:"request_id"`
+			Request   struct {
+				Subtype     string `json:"subtype"`
+				Mode        string `json:"mode"`
+				Title       string `json:"title"`
+				Description string `json:"description"`
 			} `json:"request"`
 		}
 		if json.Unmarshal(in.Bytes(), &l) != nil {
 			continue
 		}
+		if l.Type == "control_request" {
+			if f, err := os.OpenFile(filepath.Join(dir, "requests"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				f.Write(append(slices.Clone(in.Bytes()), '\n'))
+				f.Close()
+			}
+		}
+		ok := func(resp map[string]any) {
+			out.Encode(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": l.RequestID, "response": resp}})
+		}
 		switch {
 		case l.Type == "control_request" && l.Request.Subtype == "initialize" && !inited:
 			inited = true
+			ok(map[string]any{})
 			out.Encode(map[string]any{"type": "system", "subtype": "init", "session_id": id, "model": "claude-fake", "permissionMode": mode})
+		case l.Type == "control_request" && l.Request.Subtype == "rename_session":
+			retitle(l.Request.Title)
+			ok(nil)
+		case l.Type == "control_request" && l.Request.Subtype == "generate_session_title":
+			r := []rune(strings.TrimSpace(l.Request.Description))
+			ok(map[string]any{"title": "标题：" + string(r[:min(len(r), 10)])})
 		case l.Type == "control_request" && l.Request.Subtype == "set_permission_mode":
 			mode = take(l.Request.Mode)
 			out.Encode(map[string]any{"type": "system", "subtype": "status", "status": nil, "permissionMode": mode, "session_id": id})
 		case l.Type == "user":
 			text := "mode: " + mode
 			out.Encode(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "x"}, "isReplay": true})
+			var m struct {
+				Message struct {
+					Content any `json:"content"`
+				} `json:"message"`
+			}
+			json.Unmarshal(in.Bytes(), &m)
+			if c, _ := m.Message.Content.(string); strings.HasPrefix(c, "/rename ") {
+				retitle(strings.TrimSpace(strings.TrimPrefix(c, "/rename ")))
+				text = "renamed"
+			}
 			if strings.Contains(in.Text(), "compact-now") {
 				out.Encode(map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": id, "compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": 180000}})
 			}

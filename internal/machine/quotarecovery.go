@@ -281,7 +281,42 @@ func (n *Machine) SetQuotaRecoveryPolicy(req *machinev1.SetQuotaRecoveryPolicyRe
 			cp.AutoResumeOnReset, cp.AutoHandoffFallback, cp.AutoSwitchAccount),
 	})
 	n.kickStatus()
+	if cp.AutoResumeOnReset && !prev.AutoResumeOnReset {
+		n.resumeWaitingOnQuota(cp.Agent)
+	}
 	return &machinev1.SetQuotaRecoveryPolicyResponse{Policy: cp}, nil
+}
+
+// resumeWaitingOnQuota schedules the resume of agent's sessions that the
+// quota stopped before auto-resume was on, as it would have been had it
+// been on then (所有者 2026-12-18 裁定，工单 #293 跟进: turned on from a
+// session's failure, it resumes that session too): live, idle or crashed
+// with their last turn failed on quota, none scheduled yet.
+func (n *Machine) resumeWaitingOnQuota(agent string) {
+	n.sessions.mu.Lock()
+	ls := make([]*live, 0, len(n.sessions.live))
+	for _, l := range n.sessions.live {
+		ls = append(ls, l)
+	}
+	n.sessions.mu.Unlock()
+	for _, l := range ls {
+		l.mu.Lock()
+		st, f, turn := l.row.Status, l.row.Progress.GetLastFailure(), l.row.Progress.GetTurnCount()
+		waiting := l.row.Agent == agent && f.GetKind() == sessionv1.FailureKind_FAILURE_KIND_QUOTA &&
+			(st == sessionv1.SessionStatus_SESSION_STATUS_IDLE || st == sessionv1.SessionStatus_SESSION_STATUS_CRASHED)
+		l.mu.Unlock()
+		if !waiting {
+			continue
+		}
+		n.qr.mu.Lock()
+		n.qr.initLocked()
+		_, scheduled := n.qr.resumeAt[l.id]
+		n.qr.mu.Unlock()
+		if scheduled {
+			continue
+		}
+		n.scheduleQuotaResume(l.id, n.nextQuotaResetTime(agent, f.GetRetryAfterSeconds()), turn, &Principal{Kind: PrincipalOwner})
+	}
 }
 
 func (n *Machine) appendAccountSwitchLog(rec *machinev1.AccountSwitchRecord) {
