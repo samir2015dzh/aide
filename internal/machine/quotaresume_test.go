@@ -160,3 +160,57 @@ func TestSwitchAccountLeavesATurnUnderWay(t *testing.T) {
 		t.Fatalf("an idle session refused: %v", err)
 	}
 }
+
+// Auto-resume turned on after the quota stopped a session (所有者
+// 2026-12-18 裁定，工单 #293 跟进: from the session's failure, on the phone)
+// schedules that session's resume as well; one that went on since, or that
+// failed otherwise, is not resumed, and turning it on again schedules none
+// twice.
+func TestAutoResumeTurnedOnLater(t *testing.T) {
+	h := newHarness(t, DefaultLimits())
+	h.p = &Principal{Kind: PrincipalOwner}
+	n := h.n
+	waiting := func(id string) bool {
+		n.qr.mu.Lock()
+		defer n.qr.mu.Unlock()
+		_, ok := n.qr.resumeAt[id]
+		return ok
+	}
+	stopped := h.start("fail you've hit your limit")
+	h.wait(stopped, idle)
+	other := h.start("fail something else broke")
+	h.wait(other, idle)
+	wentOn := h.start("fail you've hit your limit")
+	h.wait(wentOn, idle)
+	h.send(wentOn, "say by hand")
+	h.wait(wentOn, idle)
+	if waiting(stopped) {
+		t.Fatal("scheduled while auto-resume was off")
+	}
+	set := func(on bool) {
+		t.Helper()
+		pol := DefaultQuotaRecoveryPolicy("fake")
+		pol.AutoResumeOnReset = on
+		if _, err := n.SetQuotaRecoveryPolicy(&machinev1.SetQuotaRecoveryPolicyRequest{Policy: pol}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(true)
+	if !waiting(stopped) || waiting(other) || waiting(wentOn) {
+		t.Fatalf("waiting: stopped %v, other failure %v, went on %v", waiting(stopped), waiting(other), waiting(wentOn))
+	}
+	if s, _ := h.s.Get(h.p, stopped); s.GetQuotaResumeAt() == nil {
+		t.Fatal("the session does not say when it resumes")
+	}
+	n.qr.mu.Lock()
+	at := n.qr.resumeAt[stopped]
+	n.qr.mu.Unlock()
+	set(false)
+	set(true)
+	n.qr.mu.Lock()
+	again := n.qr.resumeAt[stopped]
+	n.qr.mu.Unlock()
+	if !again.Equal(at) {
+		t.Fatalf("rescheduled: %v then %v", at, again)
+	}
+}
