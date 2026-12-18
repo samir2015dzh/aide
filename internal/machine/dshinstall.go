@@ -143,6 +143,16 @@ func (n *Machine) releaseBridgeProject() {
 // session works in, for a turn the owner asks of it after.
 func (s *Sessions) sessionProject(projectID, worktree string) (*Project, error) {
 	proj, err := s.st.Project(projectID)
+	if err == nil && proj == nil && projectID != aideBridgeProject {
+		// Merged into another while the session was on its way (工单 #298,
+		// #299): the start that read the old id before the merge moved its
+		// row goes on in the project kept, the same folder.
+		to, err := s.st.MergedInto(projectID)
+		if err != nil || to == "" {
+			return nil, err
+		}
+		return s.st.Project(to)
+	}
 	if err != nil || proj != nil || projectID != aideBridgeProject {
 		return proj, err
 	}
