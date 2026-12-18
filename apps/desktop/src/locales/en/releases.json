@@ -1,4 +1,22 @@
 {
+  "0.2.37": {
+      "improvements": [
+          "Sessions can now be pinned to the top of the list, and a 'Next one waiting for you' jump walks you through the sessions that need your answer or failed, in order.",
+          "On ACP-backed agents (Claude Code, Codex) you can now switch the model and thinking effort in the middle of a session - it takes effect in place, no new session needed. Text you are typing in a session also follows you across devices: start a draft on your phone, finish it on the desktop.",
+          "When a session stops on a quota limit, the session page now shows when the quota resets and whether an automatic resume is scheduled. Android gains an auto-resume switch, reachable right from the failure card, and turning it on also schedules sessions that already stopped.",
+          "The machine page now lists every account you have added for each machine and agent, with each account's usage (read-only).",
+          "The Claude Code and Codex adapters are updated to the latest versions: quota rejections carry their reset time, resumed and forked sessions keep their permission mode and model settings, sub-agent activity and image blocks replay, and approvals show the real command. Session titles also follow renames made inside Claude Code, and renames in Aide are pushed back the other way.",
+          "Session rows now show the machine name inline; long messages you send fold automatically past six lines; a 'context compressed' note appears inline in the session when compaction happens; and the project menu can archive all finished sessions of a project at once.",
+          "HTML deliverables can be previewed right in the app (sandboxed rendering), and on Android the top bar of a long session folds away as you scroll.",
+          "Duplicate projects for the same folder are now unified by path on the server side. Merging a duplicate also moves its work statistics to the kept project, re-issues client authorizations to point at it, and repoints contacts and saved agents - nothing needs to be set up again after a merge.",
+          "Android gets a new splash screen with an opening animation."
+      ],
+      "fixes": [
+          "A round of 47 defects across the server, desktop, Android and the protocol was fixed, and the four items left unfinished in that round (large-binary statistics, clearing stale drafts at startup, and two Android items) are now completed.",
+          "Fixed two timing races: a session starting while its project was being merged could wrongly report the project as missing, and an idle process could be reaped just as a wake-up turn started, leaving that turn unfinished.",
+          "Fixed several intermittent test failures caused by timing and clock-resolution assumptions in Windows CI (internal test stability; no change in behaviour)."
+      ]
+  },
   "0.2.36": {
       "improvements": [
           "Android interface pass: 42 refinements across the app - session list rows present their fields more clearly, overlapping tap targets were separated, home-screen hints fold into a dismissible banner, and cards and text sizes were unified across pages.",
