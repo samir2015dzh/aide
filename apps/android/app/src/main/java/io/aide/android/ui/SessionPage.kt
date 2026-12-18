@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import io.aide.android.model.DSH_AGENT
@@ -168,6 +169,7 @@ import io.aide.android.model.effortLabel
 import io.aide.android.model.extractStageChecklist
 import io.aide.android.model.ResumeLine
 import io.aide.android.model.autoResumeLine
+import io.aide.android.model.resumeSettings
 import io.aide.android.model.estimateHint
 import io.aide.android.model.failureAdvice
 import io.aide.android.model.resetLine
@@ -217,6 +219,8 @@ fun SessionPage(
     open: (String) -> Unit = {},
     initialTurn: Int = 0,
     initialSeq: Long = 0,
+    /** Its failure card's 「去设置开启」: the auto-resume switch of its machine's agent (工单 #293 跟进). */
+    openResumeSetting: (machineId: String, agent: String) -> Unit = { _, _ -> },
 ) {
     val world by model.world.collectAsState()
     val s = world.sessions[id]?.let(world::shown)
@@ -467,6 +471,7 @@ fun SessionPage(
                     // Its current failure's card (its last turn failed) says when it can be tried again and, its quota's,
                     // whether its machine resumes it by itself then (工单 #293).
                     val resume = s?.let { autoResumeLine(it, m?.status?.agents?.firstOrNull { a -> a.name == it.agent }?.quotaRecovery?.autoResumeOnReset, Instant.now()) }
+                    val toResumeSetting: () -> Unit = remember(s?.machineId, s?.agent) { { if (s != null) openResumeSetting(s.machineId, s.agent) } }
                     val failedKey = items.lastOrNull { it is Item.Error || it is Item.TurnEnd && it.failed }?.key?.takeIf { s?.progress?.lastFailure != null }
                     // Its pictures come from its machine (工单 #156, #158).
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
@@ -514,6 +519,7 @@ fun SessionPage(
                                         onRescue = onRescue,
                                         current = it.key == failedKey,
                                         resume = resume.takeIf { _ -> it.key == failedKey },
+                                        onResumeSetting = toResumeSetting,
                                     )
                                     if (it.key == signIn && m != null) Column(Modifier.padding(horizontal = 12.dp)) {
                                         Text(
@@ -1282,6 +1288,7 @@ internal fun ItemView(
     onRescue: (() -> Unit)? = null,
     current: Boolean = false,
     resume: ResumeLine? = null,
+    onResumeSetting: () -> Unit = {},
 ) {
     val pad = Modifier.padding(horizontal = 12.dp)
     when (item) {
@@ -1433,9 +1440,9 @@ internal fun ItemView(
             if (r.note.isNotBlank()) { Spacer(Modifier.height(4.dp)); MarkdownText(r.note) }
         }
         // An earlier failure's times are gone by, but a retry still waiting (工单 #293 #4).
-        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+        is Item.Error -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume, onResumeSetting = onResumeSetting,
             resetsAt = item.resetsAt.takeIf { current || item.resetSource == "RESET_SOURCE_RETRY" }.orEmpty(), resetSource = item.resetSource)
-        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume,
+        is Item.TurnEnd -> FailureView(item.kind, item.provider, item.text, agent, onRescue = onRescue, resume = resume, onResumeSetting = onResumeSetting,
             resetsAt = item.resetsAt.takeIf { current }.orEmpty(), resetSource = item.resetSource)
         is Item.Controlled -> {
             // 工单 #284: the owner sees their agent did it, and when, not a session gone quiet.
@@ -1623,7 +1630,7 @@ private fun resolutionText(r: String) = when (r) {
 @Composable
 private fun FailureView(
     kind: String, provider: String, raw: String, agent: String, onRescue: (() -> Unit)? = null,
-    resetsAt: String = "", resetSource: String = "", resume: ResumeLine? = null,
+    resetsAt: String = "", resetSource: String = "", resume: ResumeLine? = null, onResumeSetting: () -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 90f else 0f, tween(Motion.Short, easing = Motion.EaseOut), label = "chevron")
@@ -1646,7 +1653,16 @@ private fun FailureView(
                 )
                 if (line.estimate) Text(estimateHint(who), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            resume?.let { Text(it.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // Off: the way to its switch beside it, as the desktop's (所有者 2026-12-18 裁定).
+            resume?.let { r ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(r.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!r.scheduled) Text(
+                        resumeSettings(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(Radius.Sm)).clickable(role = Role.Button, onClick = onResumeSetting).padding(vertical = 4.dp),
+                    )
+                }
+            }
             if (onRescue != null) {
                 Row(Modifier.padding(top = 2.dp)) {
                     TintedButton(onClick = onRescue, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {

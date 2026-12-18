@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +33,8 @@ import io.aide.android.model.AppModel
 import io.aide.android.model.Bot
 import io.aide.android.model.agentTitle
 import io.aide.android.model.agoText
+import io.aide.android.model.autoResumeOf
+import io.aide.android.model.humanError
 import io.aide.android.model.effortLabel
 import io.aide.android.model.modeLabel
 import io.aide.android.model.modelChoices
@@ -137,7 +142,7 @@ internal fun AgentAccountsCard(a: AgentStatus) {
 }
 
 @Composable
-fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
+fun AgentSettings(model: AppModel, b: Bot, m: Machine, focusQuota: Boolean = false, quotaFocused: () -> Unit = {}) {
     val world by model.world.collectAsState()
     val liveMachine = world.machines.firstOrNull { it.machineId == m.machineId } ?: m
     val a = liveMachine.status?.agents.orEmpty().firstOrNull { it.name == b.agent } ?: return
@@ -284,6 +289,7 @@ fun AgentSettings(model: AppModel, b: Bot, m: Machine) {
         AgentAccountsCard(a)
         AgentDefaultsCard(model, m.machineId, a, liveMachine.online)
         QuotaWarmupCard(model, m.machineId, a, liveMachine.online)
+        QuotaRecoveryCard(model, m.machineId, a, liveMachine.online && liveMachine.unreachable.isEmpty(), focusQuota, quotaFocused)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).aideCard()) {
             if (a.pause != null) {
                 ActionRow(t("Resume", "恢复")) { scope.launch { model.setAgentPaused(m.machineId, a.name, false) } }
@@ -533,6 +539,74 @@ private fun QuotaWarmupCard(model: AppModel, machineId: String, a: AgentStatus, 
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.dimPress { all = !all }.padding(horizontal = 16.dp, vertical = 6.dp),
         )
+    }
+}
+
+/**
+ * Its auto-resume after its quota resets (所有者 2026-12-18 裁定, 工单 #293 跟进), the desktop's switch (设置 → 通用 → 额度,
+ * the same words) for this machine and agent: on, a session stopped by its quota resumes by itself when the quota is
+ * back. Only this path: the policy's others (fallback agents, handing off, switching accounts) are the desktop's, and go
+ * back as they were read. The switch works once its machine gave the policy, which only the owner may read and set
+ * (the machine's ownerOnly; ACCESS_WRITE): until then, or when it can't be read, it stays put and says why. focus: the
+ * failure card's 「去设置开启」 led here, so it is brought into view (focused once it was).
+ */
+@Composable
+private fun QuotaRecoveryCard(model: AppModel, machineId: String, a: AgentStatus, reachable: Boolean, focus: Boolean, focused: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var policy by remember(machineId, a.name) { mutableStateOf<kotlinx.serialization.json.JsonObject?>(null) }
+    var why by remember(machineId, a.name) { mutableStateOf<String?>(null) }
+    var busy by remember(machineId, a.name) { mutableStateOf(false) }
+    var note by remember(machineId, a.name) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val shown = a.quotaRecovery?.autoResumeOnReset
+    // Read as its machine has it, and again when its status says it changed (the desktop set it, or this did).
+    LaunchedEffect(machineId, a.name, reachable, shown) {
+        if (!reachable) return@LaunchedEffect
+        model.quotaRecoveryPolicy(machineId, a.name).fold({ policy = it; why = null }, { why = humanError(it) })
+    }
+    val requester = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val below = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(focus) {
+        if (!focus) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        // With room under it for what it says once set.
+        requester.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, size.width.toFloat(), size.height + below))
+        focused()
+    }
+    val on = policy?.let(::autoResumeOf) ?: (shown == true)
+    val can = reachable && policy != null && !busy
+    fun save(v: Boolean) {
+        val read = policy ?: return
+        busy = true
+        note = null
+        scope.launch {
+            model.setAutoResume(machineId, a.name, read, v).fold(
+                { kept -> policy = kept; note = true to t("Quota recovery policy saved", "配额恢复策略已保存") },
+                { e -> note = false to humanError(e) },
+            )
+            busy = false
+        }
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester).onSizeChanged { size = it }) {
+        SectionHeader(t("Quota Exhaustion Recovery", "配额耗尽恢复策略"))
+        Column(Modifier.fillMaxWidth().aideCard()) {
+            val press = remember { MutableInteractionSource() }
+            Row(
+                Modifier.fillMaxWidth().switchRow(on, enabled = can, interaction = press) { v -> save(v) }.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(t("Wait for reset & auto-resume", "等待配额重置后自动恢复"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IosSwitch(checked = on, enabled = can, onCheckedChange = null, interaction = press)
+            }
+            Text(
+                t("Automatically resume quota-paused sessions once the quota window resets.", "因配额中断的会话在窗口重置后自动续跑。"),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
+        }
+        val said = note ?: why?.let { false to t("Couldn't read its policy: $it", "读不到它的恢复策略：$it") }
+        said?.let { (ok, text) ->
+            Text(text, style = MaterialTheme.typography.labelSmall, color = if (ok) Positive else Warning, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
     }
 }
 

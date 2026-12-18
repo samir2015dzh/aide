@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -20,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +42,21 @@ import java.time.Instant
 // does is unchanged (#52, #82, #89, #93): only where it is shown moved. The controls are the app's own (#95); their new
 // look waits for the Android Fluent design (工单 #106).
 
-/** The page: from the bot page's Settings, back to it. */
+/**
+ * The page: from the bot page's Settings, back to it. focus "quota": from a session's failure card (「去设置开启」, 工单
+ * #293 跟进), opened at its auto-resume switch.
+ */
 @Composable
-fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openSession: (String) -> Unit = {}, back: () -> Unit) {
+fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openSession: (String) -> Unit = {}, focus: String = "", back: () -> Unit) {
     val world by model.world.collectAsState()
     val personas by model.personas.collectAsState()
     LaunchedEffect(Unit) { model.loadPersonas() }
     val b = rememberRoster(world, personas).all.firstOrNull { it.key == key }
     val m = b?.let { x -> world.machines.firstOrNull { it.machineId == x.machineId } }
     var removing by remember { mutableStateOf(false) }
+    // Brought to once, not again on coming back to the page.
+    var toQuota by rememberSaveable { mutableStateOf(focus == "quota") }
+    val list = rememberLazyListState()
     Scaffold(
         snackbarHost = { PageFeedback(model) },
         topBar = {
@@ -65,9 +73,13 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openS
             return@Scaffold
         }
         val agent = m?.status?.agents.orEmpty().firstOrNull { it.name == b.agent }
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+        val connection = if (m != null && b.coding) io.aide.android.model.machineAgents(m, Instant.now()).firstOrNull { it.agent == b.agent } else null
+        // Its own settings, where the switch is, scrolled to first: the switch then brings itself into view.
+        val agentAt = listOfNotNull(connection, m?.takeIf { b.coding }).size
+        LaunchedEffect(toQuota, agent != null) { if (toQuota && agent != null) list.scrollToItem(agentAt) }
+        LazyColumn(Modifier.fillMaxSize().padding(pad), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             // Its connection first (from the machine card, 所有者 2026-12-16): its parts, signing in, updating it.
-            if (m != null && b.coding) io.aide.android.model.machineAgents(m, Instant.now()).firstOrNull { it.agent == b.agent }?.let { e ->
+            if (m != null) connection?.let { e ->
                 item(key = "connection") {
                     Column(Modifier.fillMaxWidth()) {
                         SectionHeader(t("Connection", "连接"))
@@ -77,7 +89,7 @@ fun BotSettingsPage(model: AppModel, key: String, edit: (Persona) -> Unit, openS
             }
             if (m != null && b.coding) item(key = "names") { NamesAndFaces(world, b, m, edit) }
             // A coding agent's own settings, taking it off Aide among them (#93).
-            if (m != null && b.coding && agent != null) item(key = "agent") { AgentSettings(model, b, m) }
+            if (m != null && b.coding && agent != null) item(key = "agent") { AgentSettings(model, b, m, focusQuota = toQuota) { toQuota = false } }
             b.client?.let { c -> item(key = "grant") { GrantCard(c) } }
             // Any other is deleted from the roster as a long press there does (#82): a grant of its own revoked.
             if (!(m != null && b.coding && agent != null)) item(key = "remove") {

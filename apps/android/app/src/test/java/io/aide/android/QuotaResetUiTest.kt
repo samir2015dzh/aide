@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -51,7 +54,7 @@ import java.util.Locale
  * quota293-recorded.json): a session that stopped on its agent's quota says in its failure card when the quota is back
  * (「额度约 HH:MM 恢复」 when the agent said it; an estimate in other words, 「额度预计 HH:MM 前后恢复（估算）」, said to
  * be one) and whether its machine resumes it by itself (「已安排自动续跑（HH:MM）」 with the owner's policy on,
- * 「未开启自动续跑」 and where it is turned on with it off); a turn waiting to retry after a rate limit says when it
+ * 「未开启自动续跑」 with it off, 「去设置开启」 leading to its switch); a turn waiting to retry after a rate limit says when it
  * retries. The recorded times are replayed as far from now as they were from the recording.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -87,7 +90,7 @@ class QuotaResetUiTest {
     private fun machine(key: String) = ConnectClient.json.decodeFromJsonElement(Machine.serializer(), doc[key]!!)
     private fun events(key: String) = (doc[key] as JsonArray).map { it.toString() }
 
-    private fun page(s: Session, m: Machine, eventsOf: List<String>, waitFor: String) {
+    private fun page(s: Session, m: Machine, eventsOf: List<String>, waitFor: String, openResumeSetting: (String, String) -> Unit = { _, _ -> }): MutableStateFlow<World> {
         events = eventsOf
         val w = World(
             status = GetStatusResponse(initialized = true, relayConnected = true, account = "owner"),
@@ -99,12 +102,14 @@ class QuotaResetUiTest {
         val model = AppModel(ApplicationProvider.getApplicationContext())
         AppModel::class.java.getDeclaredField("api").apply { isAccessible = true }.set(model, LocalApi(server.port.toLong(), "t"))
         @Suppress("UNCHECKED_CAST")
-        (AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(model) as MutableStateFlow<World>).value = w
+        val world = AppModel::class.java.getDeclaredField("_world").apply { isAccessible = true }.get(model) as MutableStateFlow<World>
+        world.value = w
         @Suppress("UNCHECKED_CAST")
         (AppModel::class.java.getDeclaredField("_foreground").apply { isAccessible = true }.get(model) as MutableStateFlow<Boolean>).value = true
-        rule.setContent { AideTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { SessionPage(model, s.sessionId, back = {}) } } }
+        rule.setContent { AideTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { SessionPage(model, s.sessionId, back = {}, openResumeSetting = openResumeSetting) } } }
         rule.waitForIdle()
         rule.waitUntil(10_000) { count(waitFor) > 0 }
+        return world
     }
 
     private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
@@ -115,12 +120,27 @@ class QuotaResetUiTest {
 
     @Test fun anExactResetWithAutoResumeOff() {
         val s = session("exact")
-        page(s, machine("offMachine"), events("exactEvents"), waitFor = "额度已用完")
+        var opened: Pair<String, String>? = null
+        val world = page(s, machine("offMachine"), events("exactEvents"), waitFor = "额度已用完") { m, a -> opened = m to a }
         shown("额度约 ${at(s.progress!!.lastFailure!!.resetsAt)} 恢复")
         hidden("前后恢复（估算）")
-        shown("未开启自动续跑（去电脑端 Aide 设置 → 通用 → 额度开启）")
+        shown("未开启自动续跑")
+        hidden("去电脑端")
         hidden("已安排自动续跑")
         shot("293-android-exact-off")
+        // 所有者 2026-12-18 裁定: 「去设置开启」 leads to the switch of this session's machine and agent (BotSettingsPage, AutoResumeSwitchTest).
+        rule.onNodeWithText("去设置开启").assertHasClickAction().performClick()
+        assertEquals(s.machineId to s.agent, opened)
+        // Turned on there: its machine's status says so and the card no longer says it is off. The machine schedules a
+        // resume when a turn fails on its quota, so for this session, stopped before, it schedules none.
+        world.value = world.value.copy(machines = listOf(machine("onMachine")))
+        rule.waitForIdle()
+        hidden("未开启自动续跑")
+        hidden("去设置开启")
+        // A resume the machine schedules reaches the card with the session (Session.quotaResumeAt).
+        val resumeAt = Instant.now().plus(Duration.ofHours(2)).toString()
+        world.value = world.value.copy(sessions = mapOf(s.sessionId to s.copy(quotaResumeAt = resumeAt)))
+        rule.waitUntil(5_000) { count("已安排自动续跑（${at(resumeAt)}）") > 0 }
     }
 
     @Test fun anEstimateIsToldAsOneAndTheResumeIsScheduled() {

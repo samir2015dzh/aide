@@ -662,6 +662,40 @@ class AppModel(private val context: Context) {
         humanError(e)
     }
 
+    /**
+     * An agent's quota recovery policy on a machine, read for its switch (工单 #293 跟进): as its machine has it, every
+     * field; fails with why it can't be read (offline, or not the owner's to read).
+     */
+    suspend fun quotaRecoveryPolicy(machineId: String, agent: String): Result<kotlinx.serialization.json.JsonObject> = try {
+        Result.success(api!!.quotaRecoveryPolicy(machineId, agent) ?: kotlinx.serialization.json.JsonObject(emptyMap()))
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        Result.failure(e)
+    }
+
+    /**
+     * Turns an agent's auto-resume after its quota resets on or off (工单 #293 跟进), the policy read (read) going back
+     * with only that changed, as the desktop's settings set it; the machine's status says it at once, so a failure card
+     * stops saying it is off. The policy as the machine then keeps it, or why it wasn't set.
+     */
+    suspend fun setAutoResume(machineId: String, agent: String, read: kotlinx.serialization.json.JsonObject, on: Boolean): Result<kotlinx.serialization.json.JsonObject> = try {
+        val asked = withAutoResume(read, agent, on)
+        val kept = api!!.setQuotaRecoveryPolicy(machineId, asked) ?: asked
+        val w = _world.value
+        _world.value = w.copy(
+            machines = w.machines.map { m ->
+                if (m.machineId != machineId || m.status == null) m
+                else m.copy(status = m.status.copy(agents = m.status.agents.map { a ->
+                    if (a.name != agent) a else a.copy(quotaRecovery = (a.quotaRecovery ?: io.aide.android.api.QuotaRecoveryPolicy()).copy(autoResumeOnReset = autoResumeOf(kept)))
+                }))
+            },
+        )
+        Result.success(kept)
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        Result.failure(e)
+    }
+
     suspend fun setAgentKickoffPack(machineId: String, agent: String, enabled: Boolean): Boolean = report {
         api!!.setAgentKickoffPack(machineId, agent, enabled)
         val w = _world.value
