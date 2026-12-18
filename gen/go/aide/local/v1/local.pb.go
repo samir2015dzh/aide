@@ -5750,9 +5750,11 @@ type Project struct {
 	HasAntigravityIgnore bool   `protobuf:"varint,11,opt,name=has_antigravity_ignore,json=hasAntigravityIgnore,proto3" json:"has_antigravity_ignore,omitempty"`
 	// Another project of this machine is the same folder (工单 #297): the id
 	// of the one to keep; empty: no other is.
-	DuplicateOf   string `protobuf:"bytes,12,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DuplicateOf string `protobuf:"bytes,12,opt,name=duplicate_of,json=duplicateOf,proto3" json:"duplicate_of,omitempty"`
+	// The projects merged into this one (工单 #298).
+	MergedProjectIds []string `protobuf:"bytes,13,rep,name=merged_project_ids,json=mergedProjectIds,proto3" json:"merged_project_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -5867,6 +5869,13 @@ func (x *Project) GetDuplicateOf() string {
 		return x.DuplicateOf
 	}
 	return ""
+}
+
+func (x *Project) GetMergedProjectIds() []string {
+	if x != nil {
+		return x.MergedProjectIds
+	}
+	return nil
 }
 
 type ListProjectsRequest struct {
@@ -19721,7 +19730,7 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1b\n" +
 	"\terase_her\x18\x02 \x01(\bR\beraseHer\"\x17\n" +
-	"\x15RemoveMachineResponse\"\xac\x03\n" +
+	"\x15RemoveMachineResponse\"\xda\x03\n" +
 	"\aProject\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\x12\x1d\n" +
@@ -19738,7 +19747,8 @@ const file_aide_local_v1_local_proto_rawDesc = "" +
 	"\x0eacp_auto_allow\x18\n" +
 	" \x01(\tR\facpAutoAllow\x124\n" +
 	"\x16has_antigravity_ignore\x18\v \x01(\bR\x14hasAntigravityIgnore\x12!\n" +
-	"\fduplicate_of\x18\f \x01(\tR\vduplicateOf\"4\n" +
+	"\fduplicate_of\x18\f \x01(\tR\vduplicateOf\x12,\n" +
+	"\x12merged_project_ids\x18\r \x03(\tR\x10mergedProjectIds\"4\n" +
 	"\x13ListProjectsRequest\x12\x1d\n" +
 	"\n" +
 	"machine_id\x18\x01 \x01(\tR\tmachineId\"\x88\x01\n" +

@@ -1089,6 +1089,8 @@ message Project {
   // Another project of this machine is the same folder (工单 #297): the id
   // of the one to keep; empty: no other is.
   string duplicate_of = 12;
+  // The projects merged into this one (工单 #298).
+  repeated string merged_project_ids = 13;
 }
 
 message ListProjectsRequest {

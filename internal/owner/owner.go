@@ -70,7 +70,10 @@ type Owner struct {
 	// limits: what sessions' states are worked out with (docs/session-states.md).
 	limits sessionstate.Limits
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// repointed: by merge (machine, kept project, merged ids), when its
+	// grants and contacts may be looked at again (工单 #298, projectmerge.go).
+	repointed  map[string]time.Time
 	ownerID    string
 	relayURL   string
 	rootPub    *ecdsa.PublicKey
@@ -2660,6 +2663,9 @@ func (o *Owner) MergeProjects(ctx context.Context, req *localv1.MergeProjectsReq
 	_, err := o.admin(ctx, req.MachineId, func(c *identityv1.AdminCommand) {
 		c.Command = &identityv1.AdminCommand_MergeProjects{MergeProjects: &identityv1.MergeProjects{KeepProjectId: req.KeepProjectId, DropProjectIds: req.DropProjectIds}}
 	})
+	if err == nil { // the merge is done; what still names the old ids follows it (工单 #298)
+		o.repointMerged(ctx, req.MachineId, req.KeepProjectId, req.DropProjectIds, true)
+	}
 	return err
 }
 
@@ -2794,7 +2800,7 @@ func (o *Owner) ListProjects(ctx context.Context, machineID string) (*localv1.Li
 		for _, p := range res.Projects {
 			out.Projects = append(out.Projects, &localv1.Project{MachineId: meta.MachineId, ProjectId: p.ProjectId, DefaultBaseRef: p.DefaultBaseRef, Workspace: p.Workspace,
 				Description: p.Description, Agents: p.Agents, Path: p.Path, Name: p.Name, DshPreset: p.DshPreset,
-				AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore, DuplicateOf: p.DuplicateOf})
+				AcpAutoAllow: p.AcpAutoAllow, HasAntigravityIgnore: p.HasAntigravityIgnore, DuplicateOf: p.DuplicateOf, MergedProjectIds: p.MergedProjectIds})
 		}
 	}
 	bad, err := o.fanOut(ctx, ask, func(l *machine.Local, meta *localv1.Machine) error {
@@ -2811,6 +2817,13 @@ func (o *Owner) ListProjects(ctx context.Context, machineID string) (*localv1.Li
 		return err
 	})
 	out.Unreachable = append(out.Unreachable, bad...)
+	// A merge another device made, or whose grants and contacts were left
+	// behind: set them to the kept project now (工单 #298).
+	for _, p := range out.Projects {
+		if len(p.MergedProjectIds) > 0 {
+			go o.repointMerged(context.Background(), p.MachineId, p.ProjectId, p.MergedProjectIds, false)
+		}
+	}
 	return out, err
 }
 

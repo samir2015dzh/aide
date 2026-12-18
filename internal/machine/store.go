@@ -216,6 +216,14 @@ CREATE TABLE IF NOT EXISTS sent_messages (
 	// 工单 #239 S-01: when the agent's process group leader started, so that
 	// recovery tells it from a process that got its number since.
 	sqlitedb.AddColumn("sessions", "pgid_start", "INTEGER NOT NULL DEFAULT 0"),
+	// 工单 #298: the projects MergeProjects folded into another, and which.
+	`
+CREATE TABLE IF NOT EXISTS project_merges (
+  from_id TEXT PRIMARY KEY,
+  to_id TEXT NOT NULL,
+  merged_at INTEGER NOT NULL
+);
+`,
 }
 
 // Store uses one writer connection (db) and a pool of readers (rdb), so
@@ -230,6 +238,9 @@ type Store struct {
 	workSeq    int64
 	workSeqNow atomic.Int64
 	workKeys   map[workWho]int64
+	// workMerged: the projects merged into another (project_merges), for
+	// counts still named by the one merged (work.go mergeWork).
+	workMerged map[string]string
 }
 
 func OpenStore(path string) (*Store, error) {
@@ -787,6 +798,14 @@ func (s *Store) WriteBatch(ops []writeOp) error {
 	now := time.Now().Unix()
 	work := s.workTx(tx)
 	for _, op := range ops {
+		if op.merge != nil {
+			if err := recordMerge(tx, op.merge); err != nil {
+				return err
+			}
+			if err := work.merge(op.merge); err != nil {
+				return err
+			}
+		}
 		if op.workTick != 0 {
 			if err := work.tick(op.workTick); err != nil {
 				return err

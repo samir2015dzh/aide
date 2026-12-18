@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -43,14 +45,21 @@ type workTx struct {
 	hours   map[int64]bool
 	newKeys map[workWho]int64
 	used    bool
+	// merged: projects merged in this transaction, whose keys go (merge).
+	merged []string
 }
 
 func (s *Store) workTx(tx *sql.Tx) *workTx {
 	return &workTx{st: s, tx: tx, seq: s.workSeq + 1, hours: map[int64]bool{}, newKeys: map[workWho]int64{}}
 }
 
-// key is who's key, made the first time.
+// key is who's key, made the first time. Work in a project merged into
+// another is the other's (工单 #298): a turn that started before the merge
+// may end after it.
 func (w *workTx) key(who workWho) (int64, error) {
+	if to, ok := w.st.workMerged[who.project]; ok {
+		who.project = to
+	}
 	if k, ok := w.st.workKeys[who]; ok {
 		return k, nil
 	}
@@ -240,6 +249,10 @@ func (w *workTx) done() {
 	for who, k := range w.newKeys {
 		w.st.workKeys[who] = k
 	}
+	if len(w.merged) > 0 {
+		// Keys of projects merged are named by the kept one's now (key).
+		maps.DeleteFunc(w.st.workKeys, func(who workWho, _ int64) bool { return slices.Contains(w.merged, who.project) })
+	}
 	w.st.workSeq = w.seq
 	w.st.workSeqNow.Store(w.seq)
 }
@@ -256,6 +269,11 @@ func decodeSeq(b []byte) int64 {
 // or a rebuild).
 func (s *Store) openWork() error {
 	s.workKeys = map[workWho]int64{}
+	merged, err := s.merges()
+	if err != nil {
+		return err
+	}
+	s.workMerged = merged
 	store, err := s.Get(kWorkStore)
 	if err != nil {
 		return err
@@ -592,4 +610,110 @@ func (s *Sessions) CountWork(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// merge folds the counts of the projects m merges into m's kept one (工单
+// #298): a key of a project dropped is the kept one's from now on, or, when
+// its client and agent have a key there already, its sessions, quarters
+// and measures go to that key and it is no more. The hours it was in are
+// marked, so owner devices take them again whole.
+func (w *workTx) merge(m *projectMerge) error {
+	for from, to := range w.st.workMerged {
+		if slices.Contains(m.from, to) {
+			w.st.workMerged[from] = m.to
+		}
+	}
+	for _, id := range m.from {
+		w.st.workMerged[id] = m.to
+	}
+	delete(w.st.workMerged, m.to)
+	w.merged = append(w.merged, m.from...)
+	type key struct {
+		k             int64
+		client, agent string
+	}
+	var keys []key
+	for _, id := range m.from {
+		rows, err := w.tx.Query(`SELECT k, client, agent FROM work_keys WHERE project_id=?`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var x key
+			if err := rows.Scan(&x.k, &x.client, &x.agent); err != nil {
+				rows.Close()
+				return err
+			}
+			keys = append(keys, x)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	for _, d := range keys {
+		var e int64
+		err := w.tx.QueryRow(`SELECT k FROM work_keys WHERE client=? AND agent=? AND project_id=?`, d.client, d.agent, m.to).Scan(&e)
+		if errors.Is(err, sql.ErrNoRows) {
+			if _, err := w.tx.Exec(`UPDATE work_keys SET project_id=?, seq=? WHERE k=?`, m.to, w.seq, d.k); err != nil {
+				return err
+			}
+			w.used = true
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := w.foldKey(d.k, e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// foldKey has key e count what key d counted, and forgets d.
+func (w *workTx) foldKey(d, e int64) error {
+	rows, err := w.tx.Query(`SELECT q FROM work_quarters WHERE k=? UNION SELECT q FROM work_measures WHERE k=?`, d, d)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var q int64
+		if err := rows.Scan(&q); err != nil {
+			rows.Close()
+			return err
+		}
+		w.hours[workstats.Hour(q)] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, stmt := range []string{
+		`UPDATE work_sessions SET k=?, seq=? WHERE k=?`,
+		`UPDATE work_sessions SET turn_k=?, seq=? WHERE turn_k=?`,
+	} {
+		if _, err := w.tx.Exec(stmt, e, w.seq, d); err != nil {
+			return err
+		}
+	}
+	for _, stmt := range []string{
+		`INSERT OR IGNORE INTO work_quarters(q, k, n) SELECT q, ?, n FROM work_quarters WHERE k=?`,
+		`INSERT INTO work_measures(q, k, turns, failed_turns, input_tokens, output_tokens, busy_seconds)
+			SELECT q, ?, turns, failed_turns, input_tokens, output_tokens, busy_seconds FROM work_measures WHERE k=?
+			ON CONFLICT(q, k) DO UPDATE SET turns=turns+excluded.turns, failed_turns=failed_turns+excluded.failed_turns,
+			input_tokens=input_tokens+excluded.input_tokens, output_tokens=output_tokens+excluded.output_tokens,
+			busy_seconds=busy_seconds+excluded.busy_seconds`,
+	} {
+		if _, err := w.tx.Exec(stmt, e, d); err != nil {
+			return err
+		}
+	}
+	for _, stmt := range []string{`DELETE FROM work_quarters WHERE k=?`, `DELETE FROM work_measures WHERE k=?`, `DELETE FROM work_keys WHERE k=?`} {
+		if _, err := w.tx.Exec(stmt, d); err != nil {
+			return err
+		}
+	}
+	w.used = true
+	return nil
 }

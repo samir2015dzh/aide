@@ -900,6 +900,10 @@ message Project {
   // of the one to keep (the oldest); empty: no other is. MergeProjects folds
   // this one into it.
   string duplicate_of = 13;
+  // The projects MergeProjects folded into this one (工单 #298): their ids,
+  // which a session started with is started here. Owner devices point what
+  // still names them (grants, contacts) here.
+  repeated string merged_project_ids = 14;
 }
 
 message ListProjectsResponse {
