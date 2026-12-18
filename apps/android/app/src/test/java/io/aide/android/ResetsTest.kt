@@ -6,11 +6,20 @@ import io.aide.android.api.SessionProgress
 import io.aide.android.model.ResetLine
 import io.aide.android.model.ResumeLine
 import io.aide.android.model.autoResumeLine
+import io.aide.android.model.autoResumeOf
 import io.aide.android.model.clockAt
 import io.aide.android.model.estimateHint
 import io.aide.android.model.resetLine
+import io.aide.android.model.resumeSettings
+import io.aide.android.model.withAutoResume
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDateTime
@@ -53,10 +62,25 @@ class ResetsTest {
             Session(progress = SessionProgress(lastFailure = Failure(kind = kind, resetsAt = ts(14), resetSource = "RESET_SOURCE_AGENT")), quotaResumeAt = resume)
         assertEquals(ResumeLine("已安排自动续跑（14:00）", true), autoResumeLine(quota(ts(14)), true, now, zone))
         assertEquals("已安排自动续跑（12月18日 08:00）", autoResumeLine(quota(ts(8, 0, 18)), null, now, zone)?.text)
-        assertEquals(ResumeLine("未开启自动续跑（去电脑端 Aide 设置 → 通用 → 额度开启）", false), autoResumeLine(quota(), false, now, zone))
+        assertEquals(ResumeLine("未开启自动续跑", false), autoResumeLine(quota(), false, now, zone))
         assertNull(autoResumeLine(quota(), true, now, zone))
         assertNull(autoResumeLine(quota(), null, now, zone))
         assertNull(autoResumeLine(quota(kind = "FAILURE_KIND_RATE_LIMIT"), false, now, zone))
+        assertEquals("去设置开启", resumeSettings())
+    }
+
+    // 工单 #293 跟进: the phone's switch sets only auto-resume, the policy's other paths back as they were read.
+    @Test fun onlyAutoResumeIsSet() {
+        val read = Json.parseToJsonElement(
+            """{"agent":"claude","fallbackAgents":["codex"],"autoHandoffFallback":true,"autoSwitchAccount":true,"autoSwitchRiskAcknowledged":true,"autoSwitchEnabledAt":"2026-12-18T00:00:00Z","later":7}""",
+        ).jsonObject
+        assertFalse(autoResumeOf(read))
+        val on = withAutoResume(read, "claude", true)
+        assertTrue(autoResumeOf(on))
+        assertEquals(read + ("autoResumeOnReset" to JsonPrimitive(true)), on)
+        assertEquals(read + ("autoResumeOnReset" to JsonPrimitive(false)), withAutoResume(on, "claude", false))
+        // A policy that came back without its agent (none set yet) names it.
+        assertEquals(JsonObject(mapOf("agent" to JsonPrimitive("codex"), "autoResumeOnReset" to JsonPrimitive(true))), withAutoResume(JsonObject(emptyMap()), "codex", true))
     }
 
     @Test fun aTimeOnAnotherDayHasItsDate() {

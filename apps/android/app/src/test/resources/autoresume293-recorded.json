@@ -1,0 +1,214 @@
+{
+ "offMachine": {
+  "machineId": "m_cltwidlus6oqhfxp33fmhwcr",
+  "machineName": "owner-mac",
+  "online": true,
+  "lastSeen": "2026-12-18T00:49:22.407739253Z",
+  "status": {
+   "name": "owner-mac",
+   "protocolVersion": 1,
+   "platform": "linux/amd64",
+   "agents": [
+    {
+     "name": "claude",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "claude",
+      "project": "demo"
+     },
+     "usage": {
+      "fetchedAt": "2026-12-18T00:49:22.411792759Z",
+      "unavailable": "signed_out",
+      "detail": "Claude Code cache: .claude.json keeps no plan usage (Claude Code here has not read it); claude -p /usage: not asked (no signed-in Claude Code found here); usage endpoint: signed_out",
+      "lastAttemptAt": "2026-12-18T00:49:22.411807895Z"
+     },
+     "checkedAt": "2026-12-18T00:49:22.410462166Z",
+     "desktop": {},
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "selectMode": true,
+      "loginInAide": true,
+      "usage": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "relogin": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "claude",
+      "fallbackAgents": [
+       "codex",
+       "gemini"
+      ],
+      "autoHandoffFallback": true,
+      "autoSwitchAccount": true,
+      "autoSwitchRiskAcknowledged": true,
+      "autoSwitchEnabledAt": "2026-12-18T00:49:22.988618827Z"
+     }
+    },
+    {
+     "name": "codex",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "codex",
+      "project": "demo"
+     },
+     "checkedAt": "2026-12-18T00:49:22.410337995Z",
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "codex"
+     }
+    }
+   ],
+   "version": "0.1.0-dev",
+   "her": {
+    "unsupported": "removed"
+   },
+   "modelCatalog": {
+    "source": "snapshot",
+    "modelCount": 136,
+    "syncedAt": "2026-11-26T08:03:42Z"
+   },
+   "selfUpdate": {
+    "unsupported": "manual"
+   }
+  },
+  "deviceKeyId": "wy3taof6ez5mqokznenbgvdjmcir5gv6h2nawdgofu7czkfpteza",
+  "version": "0.1.0-dev"
+ },
+ "onMachine": {
+  "machineId": "m_cltwidlus6oqhfxp33fmhwcr",
+  "machineName": "owner-mac",
+  "online": true,
+  "lastSeen": "2026-12-18T00:49:22.407739253Z",
+  "status": {
+   "name": "owner-mac",
+   "protocolVersion": 1,
+   "platform": "linux/amd64",
+   "agents": [
+    {
+     "name": "claude",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "claude",
+      "project": "demo"
+     },
+     "usage": {
+      "fetchedAt": "2026-12-18T00:49:22.411792759Z",
+      "unavailable": "signed_out",
+      "detail": "Claude Code cache: .claude.json keeps no plan usage (Claude Code here has not read it); claude -p /usage: not asked (no signed-in Claude Code found here); usage endpoint: signed_out",
+      "lastAttemptAt": "2026-12-18T00:49:22.411807895Z"
+     },
+     "checkedAt": "2026-12-18T00:49:22.410462166Z",
+     "desktop": {},
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "selectMode": true,
+      "loginInAide": true,
+      "usage": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "relogin": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "claude",
+      "autoResumeOnReset": true,
+      "fallbackAgents": [
+       "codex",
+       "gemini"
+      ],
+      "autoHandoffFallback": true,
+      "autoSwitchAccount": true,
+      "autoSwitchRiskAcknowledged": true,
+      "autoSwitchEnabledAt": "2026-12-18T00:49:22.988618827Z"
+     }
+    },
+    {
+     "name": "codex",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "codex",
+      "project": "demo"
+     },
+     "checkedAt": "2026-12-18T00:49:22.410337995Z",
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "codex"
+     }
+    }
+   ],
+   "version": "0.1.0-dev",
+   "her": {
+    "unsupported": "removed"
+   },
+   "modelCatalog": {
+    "source": "snapshot",
+    "modelCount": 136,
+    "syncedAt": "2026-11-26T08:03:42Z"
+   },
+   "selfUpdate": {
+    "unsupported": "manual"
+   }
+  },
+  "deviceKeyId": "wy3taof6ez5mqokznenbgvdjmcir5gv6h2nawdgofu7czkfpteza",
+  "version": "0.1.0-dev"
+ },
+ "read": {
+  "policies": [
+   {
+    "agent": "claude",
+    "fallbackAgents": [
+     "codex",
+     "gemini"
+    ],
+    "autoHandoffFallback": true,
+    "autoSwitchAccount": true,
+    "autoSwitchRiskAcknowledged": true,
+    "autoSwitchEnabledAt": "2026-12-18T00:49:22.988618827Z"
+   }
+  ]
+ }
+}

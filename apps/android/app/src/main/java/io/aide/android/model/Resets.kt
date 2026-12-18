@@ -2,6 +2,9 @@ package io.aide.android.model
 
 import io.aide.android.api.Session
 import io.aide.android.ui.t
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -56,14 +59,25 @@ data class ResumeLine(val text: String, val scheduled: Boolean)
 /**
  * The automatic resume after the quota resets, for a session whose last failure is its quota: scheduled (and when), or
  * off by its agent's policy (autoResume: the machine's AgentStatus.quotaRecovery.autoResumeOnReset; null when not
- * known). null when neither: another failure, or on with nothing scheduled. The phone has no switch for it: off, it says
- * where it is turned on.
+ * known). null when neither: another failure, or on with nothing scheduled. Off, the failure card leads to its switch
+ * (resumeSettings), on its agent's settings page (所有者 2026-12-18 裁定).
  */
 fun autoResumeLine(s: Session, autoResume: Boolean?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): ResumeLine? {
     if (s.progress?.lastFailure?.kind != "FAILURE_KIND_QUOTA") return null
     instantOrNull(s.quotaResumeAt)?.let { return ResumeLine(t("Auto-resume scheduled (${clockAt(it, now, zone)})", "已安排自动续跑（${clockAt(it, now, zone)}）"), true) }
-    if (autoResume == false) return ResumeLine(
-        t("Auto-resume is off (turn it on in Aide's settings on the computer: General, quota)", "未开启自动续跑（去电脑端 Aide 设置 → 通用 → 额度开启）"), false,
-    )
+    if (autoResume == false) return ResumeLine(t("Auto-resume is off", "未开启自动续跑"), false)
     return null
 }
+
+/** The way from 「未开启自动续跑」 to its switch, as the desktop's (chat.resumeSettings). */
+fun resumeSettings(): String = t("Turn it on in Settings", "去设置开启")
+
+/** Whether a quota recovery policy, as its machine gave it (protojson), resumes by itself after the quota resets. */
+fun autoResumeOf(policy: JsonObject): Boolean = (policy["autoResumeOnReset"] as? JsonPrimitive)?.booleanOrNull ?: false
+
+/**
+ * The policy as its machine gave it, with only its auto-resume set (工单 #293 跟进): its other paths — the fallback
+ * agents, handing off, switching accounts and its risk fields — go back exactly as they were read.
+ */
+fun withAutoResume(policy: JsonObject, agent: String, on: Boolean): JsonObject =
+    JsonObject(policy + mapOf("agent" to JsonPrimitive(agent), "autoResumeOnReset" to JsonPrimitive(on)))
