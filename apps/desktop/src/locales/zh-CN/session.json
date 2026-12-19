@@ -462,8 +462,10 @@
   "extras": {
     "restartTitle": "重启引擎进程",
     "restarted": "底层引擎已重启（PID {{prev}} → {{next}}）",
-    "quotaTitle": "配额已用 {{pct}}% · 消耗速率 {{burn}} · 预计耗尽 {{eta}}",
-    "quotaEta": "预计 {{eta}}",
+    "quotaLine": "{{window}}：已用 {{pct}}%",
+    "quotaBurn": "每小时 {{burn}}%",
+    "quotaOpen": "外圈 5 小时、内圈每周；点按打开额度设置",
+    "quotaEta": "约 {{eta}}后耗尽",
     "forwardTitle": "转发消息",
     "forwardSub": "把这条消息连同附件交给另一个会话；对方回复后会回到这里。",
     "forwardTarget": "目标会话",

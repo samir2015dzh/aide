@@ -467,8 +467,10 @@
   "extras": {
     "restartTitle": "Restart engine process",
     "restarted": "Engine restarted (PID {{prev}} → {{next}})",
-    "quotaTitle": "Quota {{pct}}% · Burn {{burn}} · ETA {{eta}}",
-    "quotaEta": "ETA {{eta}}",
+    "quotaLine": "{{window}}: {{pct}}% used",
+    "quotaBurn": "{{burn}}% an hour",
+    "quotaOpen": "Outer ring 5 hours, inner the week; click for quota settings",
+    "quotaEta": "runs out in ~{{eta}}",
     "forwardTitle": "Forward message",
     "forwardSub": "Hands this message, with its attachments, to another session; its reply comes back here.",
     "forwardTarget": "Target session",

@@ -260,6 +260,9 @@ esac
 				ghDir, env = fakeGhEnv(t)
 				more = append(more, env...)
 			}
+			if name == "quotabadge" { // Claude Code's week running out before it resets, in the session bar's badge (所有者 2026-12-19)
+				more = append(more, quotaBadgeWorld(t)...)
+			}
 			if name == "accounts294" { // Claude Code and Codex naming each account and reading its usage in its folder (工单 #294)
 				more = append(more, accounts294World(t)...)
 			}
