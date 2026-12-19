@@ -224,7 +224,7 @@ func TestDSHBridgePlugin(t *testing.T) {
 
 	// A session another DSH process wrote (Aide's `dsh --profile acp`) goes
 	// in DSH Desktop's sidebar (工单 #279): in a workspace made for its
-	// folder, under Aide's title, and an open window is told of it.
+	// folder, under Aide's title.
 	// One DSH has not written yet, or whose folder is gone, is refused so.
 	if !b.Hello.Has("attach") {
 		t.Fatalf("features: %v", b.Hello.Features)
@@ -238,16 +238,10 @@ func TestDSHBridgePlugin(t *testing.T) {
 	if m := next("the session in a workspace"); asJSON(m["workspaceAttached"]) != asJSON(map[string]any{"sessionId": "s-aide", "path": at.Path, "title": "demo · Aide"}) {
 		t.Fatalf("DSH was asked %v", m)
 	}
-	if m := next("the session announced"); m["emit"] != "api-session/added" || m["arg"].(map[string]any)["sessionId"] != "s-aide" {
-		t.Fatalf("DSH was asked %v", m)
-	}
 	if again, err := b.Attach(ctx, "s-aide", "demo · Aide"); err != nil || again.Added || again.Created || again.WorkspaceID != at.WorkspaceID {
 		t.Fatalf("attach again: %+v %v", again, err)
 	}
 	next("the session in a workspace again")
-	if m := next("the session announced again"); m["emit"] != "api-session/added" || m["arg"].(map[string]any)["sessionId"] != "s-aide" {
-		t.Fatalf("DSH was asked %v", m)
-	}
 	if _, err := b.Attach(ctx, "s-unwritten", ""); !errors.As(err, &be) || be.Code != "not-found" {
 		t.Fatalf("a session DSH has not written: %v", err)
 	}

@@ -199,7 +199,7 @@
 | **Claude Code** | `claude` | 官方 CLI / ACP | 流式回复、中途提问回答（`AskUserQuestion`）、模型选择、套餐用量实时遥测、多账号目录切换（`CLAUDE_CONFIG_DIR`）、本机外部 Claude 会话读取与寄宿续聊 |
 | **Codex** | `codex` | 官方 CLI (`app-server`) | 流式回复、模型与推理强度/速度档位选择、套餐用量显示、多账号目录切换（`CODEX_HOME`）、消息钩子 |
 | **Google Antigravity** | `antigravity` | 官方独立 ACP 服务 (`agy_acp_server`) | 应用内一键从官方 ACP Registry 校验 SHA-256 安装、`aide agent login antigravity` 授权（个人 Google / 企业 OAuth / API Key / Cloud）、动态模型目录与推理强度档位、额度与耗尽识别、本机应用对话只读浏览、多账号切换（`GEMINI_HOME`）。详见 [docs/antigravity.md](docs/antigravity.md) |
-| **DeepSeek Harness (DSH)** | `deepseek` | `dsh --profile acp` + `@aide/dsh-bridge` | 启动 ACP 编码会话（自动合并桌面 profile 自定义供应商与权限预设）；只读列出本机 DSH 原生会话（`dsh_…`），一键安装桥接插件后可在桌面/手机端直接**接管**原生会话发消息与中断。详见 [docs/dsh-takeover.md](docs/dsh-takeover.md) |
+| **DeepSeek Harness (DSH)** | `deepseek` | `@aide/dsh-bridge`（装了插件）或 `dsh --profile acp` | 装了桥接插件后，新会话由 DSH Desktop 原生运行，实时进侧栏、可在两边续聊（需 DSH Desktop 开着）；没装插件则启动 ACP 编码会话（自动合并桌面 profile 自定义供应商与权限预设）；只读列出本机 DSH 原生会话（`dsh_…`），一键安装桥接插件后可在桌面/手机端直接**接管**原生会话发消息与中断。详见 [docs/dsh-takeover.md](docs/dsh-takeover.md) |
 | **主流内置 ACP Agent** | `gemini` / `cursor` / `copilot` / `opencode` / `qwen` / `goose` / `auggie` / `kimi` / `kiro` / `qoder` / `codebuddy` / `grok` | 各工具官方 ACP 子命令 | 安装并登录后自动识别，统一享受 Git Worktree 隔离、实时流式查看、中断与归档 |
 | **自定义 ACP Agent** | 自定义名称 | 任意兼容 ACP 的命令 | 在桌面端「设置 › 连接 › 其他 Agent」填入命令、参数、工作目录与环境变量（先握手实测通过再保存；敏感变量在 Windows 下经 DPAPI 密封隔离保存） |
 

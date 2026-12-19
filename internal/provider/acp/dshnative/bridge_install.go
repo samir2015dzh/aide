@@ -33,6 +33,18 @@ type InstallReport struct {
 	At     time.Time `json:"at"`
 }
 
+// BridgeInstalled reports whether DSH Desktop's profile has the plugin: its
+// package.json names it, or, where that can't be read, it has run there.
+func BridgeInstalled(home string) bool {
+	var p struct {
+		Dependencies map[string]string `json:"dependencies"`
+	}
+	if readJSON(filepath.Join(home, "profiles", "desktop", "package.json"), &p) == nil {
+		return p.Dependencies["@aide/dsh-bridge"] != ""
+	}
+	return fileExists(rendezvousFile(home))
+}
+
 func installFile(home string) string { return filepath.Join(BridgeDir(home), "install.json") }
 
 // ReportFile is where `aided dsh-bridge report` leaves DSH's report.

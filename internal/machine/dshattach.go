@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -9,8 +10,10 @@ import (
 	"github.com/samir2015dzh/aide/internal/provider/acp/dshnative"
 )
 
-// The sessions Aide starts in DSH (`dsh --profile acp`) in DSH Desktop's
-// sidebar (工单 #279). That DSH process writes them to the DSH home DSH
+// The sessions a DSH process of Aide's own (`dsh --profile acp`) wrote, in
+// DSH Desktop's sidebar (工单 #279): those from before DSH Desktop ran
+// Aide's sessions itself (工单 #303, dshnative.go), or from before the
+// plugin was there. That DSH process writes them to the DSH home DSH
 // Desktop reads, but DSH Desktop groups sessions into workspaces only on
 // its very first start: one written later is in no workspace, and an open
 // window does not list it. The Aide plugin in DSH Desktop puts each in the
@@ -20,14 +23,8 @@ import (
 // plugin could (backfill) as the new ones, each once.
 
 // dshAttachRetry: how long a session DSH has not written yet (or a refusal
-// that may pass) waits before aided asks again. DSH writes a new session
-// within a moment of its first message, so for its first dshAttachFresh a
-// session is asked for every dshAttachSoon (工单 #300).
-const (
-	dshAttachRetry = time.Minute
-	dshAttachSoon  = time.Second
-	dshAttachFresh = 2 * time.Minute
-)
+// that may pass) waits before aided asks again.
+const dshAttachRetry = time.Minute
 
 func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 
@@ -35,9 +32,7 @@ func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 // again: to be placed (later), to be archived or unarchived (archiveLater,
 // dsharchive.go).
 type dshAttacher struct {
-	later map[string]time.Time
-	// since: when each not yet written was first asked for.
-	since        map[string]time.Time
+	later        map[string]time.Time
 	archiveLater map[string]time.Time
 	// archiveTooOld: said once that the plugin can't archive yet.
 	archiveTooOld bool
@@ -70,6 +65,17 @@ func (s *Store) dshUnplaced() ([]dshUnplaced, error) {
 	return out, rows.Err()
 }
 
+// dshWorkspaceTitle names the DSH workspace of a session's folder: a
+// worktree's for its project; "" for the project's own folder, which DSH
+// names itself.
+func (n *Machine) dshWorkspaceTitle(projectID, folder string) string {
+	p, err := n.st.Project(projectID)
+	if err != nil || p == nil || filepath.Clean(folder) == filepath.Clean(p.Path) {
+		return ""
+	}
+	return cmp.Or(p.Name, filepath.Base(p.Path)) + " · Aide"
+}
+
 // attachDSHSessions asks the plugin to place each DSH session of Aide's not
 // placed yet. A session in a worktree gets a workspace of its own, named
 // for its project; one in the project's folder joins that folder's.
@@ -87,26 +93,14 @@ func (n *Machine) attachDSHSessions(ctx context.Context, b *dshnative.Bridge, a 
 		if now.Before(a.later[u.ref]) {
 			continue
 		}
-		title := ""
-		if p, err := n.st.Project(u.projectID); err == nil && p != nil && filepath.Clean(u.worktree) != filepath.Clean(p.Path) {
-			name := p.Name
-			if name == "" {
-				name = filepath.Base(p.Path)
-			}
-			title = name + " · Aide"
-		}
 		actx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		w, err := b.Attach(actx, u.ref, title)
+		w, err := b.Attach(actx, u.ref, n.dshWorkspaceTitle(u.projectID, u.worktree))
 		cancel()
 		var be *dshnative.BridgeError
 		switch {
 		case err == nil:
 			n.st.Set(dshAttachedKey(u.ref), []byte(w.WorkspaceID))
 			delete(a.later, u.ref)
-			delete(a.since, u.ref)
-			if w.Announced != nil && !*w.Announced {
-				n.log.Warn("DSH session in its workspace, but open DSH Desktop windows were not told", "session", u.ref)
-			}
 			if w.Added {
 				n.log.Info("DSH session put in DSH Desktop's sidebar", "session", u.ref, "workspace", w.Path, "created", w.Created)
 			}
@@ -124,19 +118,7 @@ func (n *Machine) attachDSHSessions(ctx context.Context, b *dshnative.Bridge, a 
 			if a.later == nil {
 				a.later = map[string]time.Time{}
 			}
-			wait := dshAttachRetry
-			if be.Code == "not-found" {
-				if a.since == nil {
-					a.since = map[string]time.Time{}
-				}
-				if a.since[u.ref].IsZero() {
-					a.since[u.ref] = now
-				}
-				if now.Sub(a.since[u.ref]) < dshAttachFresh {
-					wait = dshAttachSoon
-				}
-			}
-			a.later[u.ref] = now.Add(wait)
+			a.later[u.ref] = now.Add(dshAttachRetry)
 		default:
 			return // the plugin stopped answering: the next connection goes on
 		}

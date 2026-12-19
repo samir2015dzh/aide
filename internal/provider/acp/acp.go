@@ -114,12 +114,26 @@ type Provider struct {
 	// greeted: the last handshake a check had answered (工单 #176), kept
 	// for passive checks while its program is the same file.
 	greeted greeting
+	// Native says how a session of DSH's is to run in DSH Desktop itself
+	// (工单 #303); nil, or answering nil: by a process of its own.
+	Native func(ctx context.Context, spec provider.StartSpec) (*Native, error)
 	// client: the name the owner set for Aide to give it ("" Aide's own;
 	// 工单 #187, SetClientName).
 	client atomic.Value
 	// Home is the account's folder its checks, sign-in, models and usage
 	// run with (工单 #191; Antigravity's GEMINI_HOME).
 	provider.Home
+}
+
+// Native is a session the DSH Host in DSH Desktop runs as its own: Command
+// speaks ACP on stdio for it (`aided dsh-bridge acp`), the agent behind it
+// the Host. Beyond ACP it takes _aide/steer and _aide/set_title, and tells
+// of turns begun in DSH Desktop (_aide/turn; docs/dsh-takeover.md §2.4).
+type Native struct {
+	Command []string
+	// WorkspaceTitle names the workspace DSH makes for the session's folder,
+	// when it has none ("": DSH's own name for it).
+	WorkspaceTitle string
 }
 
 // HomeVar: Antigravity's server keeps its sign-in where GEMINI_HOME says
@@ -487,7 +501,19 @@ func withPath(env []string, path string) []string {
 }
 
 func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Session, error) {
+	var native *Native
+	if p.Native != nil {
+		var err error
+		if native, err = p.Native(ctx, spec); err != nil {
+			return nil, provider.Fail(sessionv1.FailureKind_FAILURE_KIND_START_FAILED, fmt.Sprintf("%s: %v", p.Name(), err))
+		}
+	}
+	// DSH's own process: its preset and providers are set as it starts.
+	own := p.DSHPresets && native == nil
 	bin, pre, env := p.command()
+	if native != nil {
+		bin, env = native.Command[0], nil
+	}
 	if bin == "" {
 		return nil, errors.New(p.Command + " not found")
 	}
@@ -498,12 +524,15 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		spec.Env = append(append(slices.Clip(spec.Env), env...), p.Env...)
 	}
 	args := p.args(bin, pre)
+	if native != nil {
+		args = native.Command[1:]
+	}
 	// DSH's configuration, as dsh composes it: read when its presets or the
 	// desktop profile's providers need it.
 	var dump []byte
 	var dumpErr error
 	var desktop *yaml.Node
-	if p.DSHPresets {
+	if own {
 		desktop = dshDesktopProviders(spec.Env)
 		if spec.ResumeRef == "" || desktop != nil {
 			dump, dumpErr = dumpDSH(ctx, spec.Env, append([]string{bin}, args...))
@@ -520,7 +549,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 	// DSH's presets: a new session's is chosen as its process starts.
 	var presets *dshPresets
 	startMode := spec.Mode
-	if p.DSHPresets && spec.ResumeRef == "" {
+	if own && spec.ResumeRef == "" {
 		err := dumpErr
 		if err == nil {
 			presets, err = parseDSHPresets(dump, spec.Env)
@@ -563,7 +592,7 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		gate: spec.Gate, origGate: origGate, workDir: spec.WorkDir, startMode: startMode, ctx: ctx,
 		known: map[string]*toolCall{}, calls: map[string]provider.Decision{}, finished: map[string]bool{},
 		sessionAllowed: map[string]bool{}, perms: map[string]pendingPerm{},
-		liveMode: live, fixedMode: p.DSHPresets, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env,
+		liveMode: live, fixedMode: own, native: native != nil, dsh: p.DSHPresets, ephemeral: spec.Ephemeral, env: spec.Env,
 		bgPollDur: bgPoll, wakeQuietDur: wakeQuiet, bgLingerDur: bgLinger}
 	s.SetAutoAllow(spec.ACPAutoAllow)
 	s.compact.since = time.Now().UnixMilli()
@@ -613,6 +642,9 @@ func (p *Provider) Start(ctx context.Context, spec provider.StartSpec) (provider
 		servers = append(servers, map[string]any{"name": m.Name, "command": m.Command, "args": m.Args, "env": env})
 	}
 	params := map[string]any{"cwd": spec.WorkDir, "mcpServers": servers}
+	if native != nil {
+		params["_meta"] = map[string]any{"aide": map[string]string{"title": spec.Title, "workspaceTitle": native.WorkspaceTitle}}
+	}
 	caps := init.AgentCapabilities
 	switch {
 	case spec.ResumeRef == "":
@@ -1147,6 +1179,7 @@ const (
 	codeAuthRequired     = -32000
 	codeResourceNotFound = -32002
 	codeQuotaExceeded    = -32003
+	codeInternal         = -32603 // JSON-RPC's own
 )
 
 // classified gives an agent error its failure kind: auth_required and
@@ -1242,6 +1275,10 @@ type session struct {
 	// for a mode changed over ACP (工单 #170).
 	liveMode  *atomic.Value
 	fixedMode bool
+	// native: the DSH Host in DSH Desktop runs it (Native); waking: the turn
+	// under way is one begun there.
+	native    bool
+	waking    atomic.Bool
 	autoAllow atomic.Value // string: "", "once", "session"
 	// dsh: DeepSeek Harness, whose process's first turn is sent again once
 	// if it failed for a key DSH had not loaded yet (dshkeys.go); sent:
@@ -1835,6 +1872,23 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.interrupted = false
 	s.stopMu.Unlock()
 	s.mu.Lock()
+	s.waking.Store(false)
+	s.beginTurnLocked()
+	s.prompting.Store(true)
+	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
+	if s.sent++; s.sent == 1 {
+		s.firstPrompt = params
+	}
+	s.mu.Unlock()
+	err := s.request("session/prompt", params, s.turnDone)
+	if err != nil {
+		s.prompting.Store(false)
+	}
+	return err
+}
+
+// beginTurnLocked forgets what the last turn left (s.mu held).
+func (s *session) beginTurnLocked() {
 	if s.wake != nil {
 		s.wake.Stop()
 	}
@@ -1856,17 +1910,39 @@ func (s *session) Send(ctx context.Context, in provider.Input) error {
 	s.held = false
 	s.promptSentAt = time.Now()
 	s.firstOutputAt = time.Time{}
-	s.prompting.Store(true)
-	params := map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)}
-	if s.sent++; s.sent == 1 {
-		s.firstPrompt = params
+}
+
+// hostTurn is _aide/turn: a turn begun in DSH Desktop (the owner went on
+// with the session there, or DSH did by itself) started, or ended as a
+// session/prompt would.
+func (s *session) hostTurn(params json.RawMessage) {
+	var p struct {
+		State string `json:"state"`
+		By    string `json:"by"`
+		Error string `json:"error"`
 	}
-	s.mu.Unlock()
-	err := s.request("session/prompt", params, s.turnDone)
-	if err != nil {
-		s.prompting.Store(false)
+	json.Unmarshal(params, &p)
+	switch p.State {
+	case "started":
+		if !s.prompting.CompareAndSwap(false, true) {
+			return // a prompt of Aide's is on its way: its answer ends both
+		}
+		s.flush()
+		s.mu.Lock()
+		s.beginTurnLocked()
+		s.mu.Unlock()
+		s.waking.Store(true)
+		s.emit(provider.Event{Kind: provider.EventWake, Text: strings.TrimSuffix("DSH Desktop: "+p.By, ": ")})
+	case "ended":
+		if !s.waking.CompareAndSwap(true, false) {
+			return
+		}
+		r := rpcResult{result: params}
+		if p.Error != "" {
+			r.err = &rpcError{Code: codeInternal, Message: p.Error}
+		}
+		s.turnDone(r)
 	}
-	return err
 }
 
 // maxInlineAudio bounds an audio file sent inline (base64, as an image is).
@@ -1920,9 +1996,24 @@ func fileURI(path string) string {
 	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
-// Steer is not part of ACP: a session takes one prompt per turn.
-func (s *session) Steer(context.Context, provider.Input) error {
-	return errors.New(s.name + " (ACP) takes input only between turns")
+// Steer is not part of ACP: a session takes one prompt per turn. The DSH
+// Host takes it into the turn under way.
+func (s *session) Steer(ctx context.Context, in provider.Input) error {
+	if !s.native {
+		return errors.New(s.name + " (ACP) takes input only between turns")
+	}
+	_, err := s.call(ctx, "_aide/steer", map[string]any{"sessionId": s.sessionID, "prompt": s.prompt(in)})
+	return err
+}
+
+// SetTitle renames the session in DSH Desktop (provider.Titler); another
+// ACP agent has no name for it to change.
+func (s *session) SetTitle(ctx context.Context, title string) error {
+	if !s.native {
+		return nil
+	}
+	_, err := s.call(ctx, "_aide/set_title", map[string]any{"sessionId": s.sessionID, "title": title})
+	return err
 }
 
 func (s *session) Interrupt(ctx context.Context) error {
@@ -2100,6 +2191,8 @@ func (s *session) read() {
 			if !s.replaying.Load() {
 				s.handleUpdate(m.Params)
 			}
+		case m.Method == "_aide/turn" && s.native:
+			s.hostTurn(m.Params)
 		}
 	})
 }
@@ -2882,5 +2975,11 @@ func (s *session) setLive(ctx context.Context, category, value, method, param st
 }
 
 // ModesFixed: DSH's preset is chosen as its process starts and stays, a
-// resumed session's too (工单 #170).
-func (p *Provider) ModesFixed() bool { return p.DSHPresets }
+// resumed session's too (工单 #170); one DSH Desktop runs takes another.
+func (p *Provider) ModesFixed() bool {
+	if !p.DSHPresets || p.Native == nil {
+		return p.DSHPresets
+	}
+	native, err := p.Native(context.Background(), provider.StartSpec{})
+	return native == nil && err == nil
+}

@@ -73,6 +73,7 @@ which checks it against your DSH, and turns it off or removes it there.`,
 			return nil
 		},
 	})
+	cmd.AddCommand(dshBridgeACPCommand())
 	// The report DSH makes after installing the plugin for the owner (工单 #59): aided
 	// reads it, checks the plugin again and shows the outcome on the Connect page.
 	var ok, failed bool

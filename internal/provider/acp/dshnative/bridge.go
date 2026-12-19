@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/samir2015dzh/aide/internal/legacy"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/samir2015dzh/aide/internal/legacy"
 	"github.com/samir2015dzh/aide/internal/localipc"
 )
 
@@ -53,6 +54,9 @@ var (
 	// ErrBridgeTooOld: the plugin in DSH Desktop predates choosing a
 	// session's model and permissions from Aide.
 	ErrBridgeTooOld = errors.New("the Aide plugin in DSH Desktop is older than this Aide and can't set a session's model or permissions: install the new one (准备安装…), then restart DSH Desktop")
+	// ErrBridgeNoNative: the plugin in DSH Desktop can't run Aide's sessions
+	// there: it predates it, or that DSH lacks what it takes.
+	ErrBridgeNoNative = errors.New("the Aide plugin in DSH Desktop can't run Aide's sessions there: install the one this Aide brings (Connect page, or `aided dsh-bridge prepare`), then restart DSH Desktop; if it is that one already, update DSH Desktop")
 )
 
 // BridgeError is a refusal the bridge (or DSH behind it) answered with:
@@ -79,7 +83,8 @@ type Hello struct {
 	// Features beyond the first version: "options" (Options), "selections"
 	// (a prompt's model and permission), "from" (a prompt names the agent
 	// it is from: PromptFrom), "outbox" (the sessions' sends through Aide:
-	// Outbox, OutboxDone). An older plugin has none.
+	// Outbox, OutboxDone), "native" (it runs Aide's sessions in the Host:
+	// ACP). An older plugin has none.
 	Features []string `json:"features"`
 }
 
@@ -311,12 +316,10 @@ type Attached struct {
 	// Created: DSH made the workspace for it; Added: the session was new to it.
 	Created bool `json:"created"`
 	Added   bool `json:"added"`
-	// Announced: open windows were told (a plugin before 0.6.0 does not say).
-	Announced *bool `json:"announced"`
 }
 
-// Attach puts a session Aide started (`dsh --profile acp` writes it, so DSH
-// Desktop knows nothing of it) in DSH Desktop's sidebar, in the workspace of
+// Attach puts a session a DSH process of Aide's own wrote (`dsh --profile
+// acp`, so DSH Desktop knows nothing of it) in DSH Desktop's sidebar, in the workspace of
 // the folder it works in, made with title when there is none (工单 #279).
 // The bridge's refusals: "not-found" (DSH has not written it yet), "gone"
 // (its folder is), "unavailable" (no workspaces in that profile).
@@ -332,28 +335,23 @@ func (c *Bridge) Attach(ctx context.Context, sessionID, title string) (*Attached
 	return &a, nil
 }
 
-// ShowSession is a session Aide runs as it is now: at work or not, its title.
-type ShowSession struct {
-	SessionID string `json:"sessionId"`
-	Running   bool   `json:"running"`
-	Title     string `json:"title,omitempty"`
-}
-
-// MaxShow is how many sessions one Show may name.
-const MaxShow = 200
-
-// Show has open DSH Desktop windows show the sessions Aide runs as they are
-// now (工单 #300): all aided has to say of, each time; one no longer named
-// no longer runs, and running ones are believed 45 s without another Show.
-// ErrBridgeTooOld from a bridge without "show".
-func (c *Bridge) Show(ctx context.Context, sessions []ShowSession) error {
-	if !c.Hello.Has("show") {
-		return ErrBridgeTooOld
+// ACP hands the connection over to ACP (docs/dsh-takeover.md §2.4): from
+// here the DSH Host at its other end is the agent, for one session of
+// Aide's, and nothing else is asked over it. Closing it lets go of the
+// session, which stays the Host's. ErrBridgeNoNative from a bridge without
+// "native".
+func (c *Bridge) ACP(ctx context.Context) (io.ReadWriteCloser, error) {
+	if !c.Hello.Has("native") {
+		return nil, ErrBridgeNoNative
 	}
-	if sessions == nil {
-		sessions = []ShowSession{}
+	if err := c.call(ctx, "acp", nil, nil); err != nil {
+		return nil, err
 	}
-	return c.call(ctx, "show", map[string]any{"sessions": sessions}, nil)
+	c.broken = true // for calls
+	return struct {
+		io.Reader
+		io.WriteCloser
+	}{c.r, c.conn}, nil
 }
 
 // Archive archives a session in DSH Desktop's sidebar, or brings it back

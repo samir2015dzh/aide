@@ -16,6 +16,16 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "isolating CODEX_HOME:", err)
 		os.Exit(1)
 	}
+	// Nor may a machine here run its DSH sessions in the user's own DSH
+	// Desktop (工单 #303): a test names its DSH home.
+	dsh, err := os.MkdirTemp("", "aide-dsh-home-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "isolating DSH_HOME:", err)
+		os.Exit(1)
+	}
+	if os.Getenv("AIDE_REAL_DSH") == "" {
+		os.Setenv("DSH_HOME", dsh)
+	}
 	// These tests' agents stand for agents on other computers, though they
 	// run on this one beside the machines: they reach them through the
 	// relay. TestLocalAgent turns the local way on for its own.

@@ -92,10 +92,6 @@ func TestAttachDSHSessions(t *testing.T) {
 	fb.mu.Lock()
 	delete(fb.attachErr, "r_new")
 	fb.mu.Unlock()
-	// A new one is asked for again in a second, not a minute (工单 #300).
-	if d := time.Until(a.later["r_new"]); d > dshAttachSoon {
-		t.Fatalf("a new session waits %s", d)
-	}
 	a.later["r_new"] = time.Now().Add(-time.Second)
 	h.n.attachDSHSessions(ctx, b, &a)
 	if got := asked(); len(got) != 3 || got[2] != "r_new|" {

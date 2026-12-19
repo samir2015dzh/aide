@@ -10,13 +10,12 @@ import (
 	localv1 "github.com/samir2015dzh/aide/gen/go/aide/local/v1"
 )
 
-// The DSH sessions Aide starts are in DSH Desktop's sidebar (工单 #279):
-// once DSH has written one, aided has the Aide plugin in DSH Desktop put it
-// in the workspace of the folder it works in (a worktree's own, named for
-// its project), through DSH's workspace registry, and an open window is
-// told of it. A session from before DSH Desktop ran is placed once the
-// plugin answers (backfill), one started meanwhile while it runs; each
-// once. aided writes nothing of DSH's own: the workspaces are the stand-in
+// The DSH sessions a DSH process of Aide's own ran are in DSH Desktop's
+// sidebar too (工单 #279): one from before the Aide plugin was there is put,
+// once the plugin answers, in the workspace of the folder it works in (a
+// worktree's own, named for its project), through DSH's workspace registry;
+// once. (Those started since are DSH Desktop's own: dsh_sessions_test.go.)
+// aided writes nothing of DSH's own: the workspaces are the stand-in
 // Host's, in memory.
 func TestDSHSessionsInDesktopSidebar(t *testing.T) {
 	if testing.Short() {
@@ -54,36 +53,12 @@ func TestDSHSessionsInDesktopSidebar(t *testing.T) {
 			a, _ := m["workspaceAttached"].(map[string]any)
 			return a != nil && a["sessionId"] == ref
 		})
-		host.next(t, ref+" announced", func(m map[string]any) bool {
-			a, _ := m["arg"].(map[string]any)
-			return m["emit"] == "api-session/added" && a["sessionId"] == ref
-		})
 		return m["workspaceAttached"].(map[string]any)
 	}
 	a := placed(before)
 	if !same(a["path"].(string), beforeCwd) || !strings.HasSuffix(a["title"].(string), " · Aide") {
 		t.Fatalf("placed %v, working in %s", a, beforeCwd)
 	}
-	during, duringCwd := start()
-	// In seconds, though aided's outbox wait is 20 s (工单 #300).
-	written := time.Now()
-	if b := placed(during); !same(b["path"].(string), duringCwd) {
-		t.Fatalf("placed %v, working in %s", b, duringCwd)
-	}
-	if d := time.Since(written); d > 10*time.Second {
-		t.Fatalf("in the sidebar only after %s", d)
-	}
-	// Then its row with Aide's title, which DSH Desktop's own list lacks.
-	host.next(t, during+" shown with its title", func(m map[string]any) bool {
-		a, _ := m["arg"].(map[string]any)
-		if m["emit"] != "api-session/added" || a["sessionId"] != during || a["running"] != false {
-			return false
-		}
-		p, _ := a["projections"].(map[string]any)
-		v, _ := p["values"].(map[string]any)
-		title, _ := v["title"].(string)
-		return title != ""
-	})
 	// Each once: nothing asked again in the next round.
 	deadline := time.After(25 * time.Second)
 	for {

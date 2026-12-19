@@ -370,6 +370,9 @@ func Open(cfg Config) (*Machine, error) {
 	if c, ok := cfg.Providers["claude"].(*claude.Provider); ok && c.Log == nil {
 		c.Log = n.log
 	}
+	if d, ok := cfg.Providers[dshAgent].(*acp.Provider); ok {
+		d.Native = n.dshNative
+	}
 	if cfg.ClaudeUsage {
 		n.usageSrc = &claude.UsageReader{AutoRenew: true, HTTP: cfg.HTTPClient, Log: n.log}
 		n.usageCLI = &claude.CLIUsage{}

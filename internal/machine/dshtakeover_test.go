@@ -39,7 +39,6 @@ type fakeBridge struct {
 	attached  []map[string]any
 	attachErr map[string]string // session → the code attach answers it with
 	archived  []map[string]any
-	shows     []map[string]any
 	archErr   map[string]string // session → the code archive answers it with
 }
 
@@ -131,9 +130,6 @@ func (f *fakeBridge) serve(c net.Conn) {
 			}
 			f.attached = append(f.attached, req.Params)
 			reply(map[string]any{"result": map[string]any{"workspaceId": "w_" + id, "path": "/work", "title": "", "created": true, "added": true}})
-		case "show":
-			f.shows = append(f.shows, req.Params)
-			reply(map[string]any{"result": map[string]any{"shown": 0}})
 		case "outbox":
 			f.mu.Unlock()
 			time.Sleep(time.Duration(req.Params["waitMs"].(float64)) * time.Millisecond)
