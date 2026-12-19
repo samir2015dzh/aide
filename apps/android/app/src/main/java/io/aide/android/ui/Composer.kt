@@ -83,12 +83,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.aide.android.api.AgentStatus
 import io.aide.android.api.AttachmentIn
 import io.aide.android.api.Session
+import io.aide.android.api.UsageWindow
 import io.aide.android.model.AppModel
 import io.aide.android.model.AttachKind
 import io.aide.android.model.FeedTelemetry
@@ -106,6 +112,11 @@ import io.aide.android.model.pastedAsText
 import io.aide.android.model.pastedFileName
 import io.aide.android.model.sizeText
 import io.aide.android.model.withPasted
+import io.aide.android.model.QuotaRings
+import io.aide.android.model.QuotaTone
+import io.aide.android.model.quotaRings
+import io.aide.android.model.quotaTone
+import io.aide.android.model.remainingPct
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -749,7 +760,7 @@ fun ComposerTelemetryBar(
     val tokPerSec = feedTelemetry?.tokPerSec ?: 0.0
     val rateStr = formatTokPerSec(tokPerSec)
     val usage = agent?.usage
-    val windows = usage?.windows.orEmpty().take(2)
+    val windows = usage?.windows.orEmpty()
     val fetchedHm = remember(usage?.fetchedAt) { usageClock(usage?.fetchedAt.orEmpty()) }
     val hasUsageBlock = windows.isNotEmpty() ||
         fetchedHm.isNotEmpty() ||
@@ -845,30 +856,9 @@ fun ComposerTelemetryBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                windows.forEach { w ->
-                    val used = Math.round(w.utilization).toInt().coerceIn(0, 100)
-                    val rem = (100 - used).coerceIn(0, 100)
-                    val barColor = when {
-                        rem <= 10 -> aide.redText
-                        rem <= 25 -> Warning
-                        else -> aide.accent
-                    }
-                    val winName = when (w.key) {
-                        "five_hour" -> "5h"
-                        "seven_day" -> t("7d", "周")
-                        "window_1440m" -> t("24h", "日")
-                        else -> w.key.replace("seven_day_", "7d ")
-                    }
-                    val grp = shortUsageGroup(w.label)
-                    val prefix = listOf(grp, winName).filter { it.isNotEmpty() }.joinToString(" ")
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(aide.fill2)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth(rem / 100f).clip(CircleShape).background(barColor))
-                        }
-                        val txt = if (prefix.isNotEmpty()) t("$prefix $rem% left", "$prefix 剩余 $rem%") else t("$rem% left", "剩余 $rem%")
-                        Text(txt, style = IosType.Micro, color = if (rem <= 25) barColor else muted, maxLines = 1)
-                    }
-                }
+                // Two rings (工单 #304): outer the five hours, inner the week, each what is left, as on the desktop.
+                val rings = quotaRings(windows)
+                if (rings.outer != null || rings.inner != null) QuotaRingsLabel(rings, muted)
 
                 if (windows.isEmpty() && !refreshing && refreshOutcome == null) {
                     val unavailText = if (usage?.detail?.isNotEmpty() == true) {
@@ -902,6 +892,73 @@ fun ComposerTelemetryBar(
                 }
             }
         }
+    }
+}
+
+/** A window's short name in the composer's row: "5h", "周", with its group of models ("Gemini 周", 工单 #185). */
+private fun usageWindowShort(w: UsageWindow): String {
+    val name = when (w.key) {
+        "five_hour" -> "5h"
+        "seven_day" -> t("7d", "周")
+        "window_1440m" -> t("24h", "日")
+        else -> w.key.replace("seven_day_", "7d ")
+    }
+    return listOf(shortUsageGroup(w.label), name).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+/**
+ * The plan usage as two rings and two numbers (工单 #304，所有者 2026-12-19「安卓那边的额度显示也改成两个圈」): outer the
+ * five hours, inner the week, each arc and number what is left, green while fine, orange when it runs out before it
+ * resets (or less than 15% left), red when used up; read out as "5h 剩余 80%，周 剩余 36%".
+ */
+@Composable
+private fun QuotaRingsLabel(rings: QuotaRings, muted: Color) {
+    val ok = Positive
+    val warn = Warning
+    val full = aide.redText
+    fun color(w: UsageWindow) = when (quotaTone(w)) {
+        QuotaTone.Ok -> ok
+        QuotaTone.Warn -> warn
+        QuotaTone.Full -> full
+    }
+    val shown = listOfNotNull(rings.outer, rings.inner)
+    val described = shown.joinToString(t(" · ", "，")) { w ->
+        val left = remainingPct(w.utilization)
+        t("${usageWindowShort(w)} $left% left", "${usageWindowShort(w)} 剩余 $left%")
+    }
+    Row(
+        Modifier.semantics { contentDescription = described },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Canvas(Modifier.size(13.dp)) {
+            // As the desktop's 16-unit drawing: outer ring radius 7, inner 3.5, both 2 wide; the arc from the top, clockwise.
+            val unit = size.minDimension / 16f
+            val sw = 2f * unit
+            val c = Offset(size.width / 2f, size.height / 2f)
+            fun ring(w: UsageWindow, r: Float) {
+                val col = color(w)
+                drawCircle(col.copy(alpha = 0.22f), radius = r, center = c, style = Stroke(width = sw))
+                val left = remainingPct(w.utilization)
+                if (left > 0) {
+                    drawArc(col, startAngle = -90f, sweepAngle = 360f * left / 100f, useCenter = false,
+                        topLeft = Offset(c.x - r, c.y - r), size = Size(2f * r, 2f * r), style = Stroke(width = sw))
+                }
+            }
+            rings.outer?.let { ring(it, 7f * unit) }
+            rings.inner?.let { ring(it, 3.5f * unit) }
+        }
+        Text(
+            buildAnnotatedString {
+                shown.forEachIndexed { i, w ->
+                    if (i > 0) withStyle(SpanStyle(color = muted, fontWeight = FontWeight.Normal)) { append(" / ") }
+                    withStyle(SpanStyle(color = color(w))) { append("${remainingPct(w.utilization)}%") }
+                }
+            },
+            style = IosType.Micro,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 

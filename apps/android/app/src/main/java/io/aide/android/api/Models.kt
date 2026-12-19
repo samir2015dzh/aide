@@ -254,7 +254,16 @@ data class ClaudeUsage(
 )
 
 @Serializable
-data class UsageWindow(val key: String = "", val utilization: Double = 0.0, val resetsAt: String = "", val label: String = "")
+data class UsageWindow(
+    val key: String = "",
+    val utilization: Double = 0.0,
+    val resetsAt: String = "",
+    val label: String = "",
+    // Points used an hour, when it runs out, and whether that is before it resets (工单 #265): the badge's colour (#304).
+    val burnRatePerHour: Double = 0.0,
+    val estimatedExhaustionAt: String = "",
+    val exhaustsBeforeReset: Boolean = false,
+)
 
 /**
  * resolved: the specific model an alias id runs on that machine (Claude Code's "opus" → "claude-opus-5-5", 工单 #99);
