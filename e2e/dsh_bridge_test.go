@@ -224,7 +224,7 @@ func TestDSHBridgePlugin(t *testing.T) {
 
 	// A session another DSH process wrote (Aide's `dsh --profile acp`) goes
 	// in DSH Desktop's sidebar (工单 #279): in a workspace made for its
-	// folder, under Aide's title, and an open window is told of it; once.
+	// folder, under Aide's title, and an open window is told of it.
 	// One DSH has not written yet, or whose folder is gone, is refused so.
 	if !b.Hello.Has("attach") {
 		t.Fatalf("features: %v", b.Hello.Features)
@@ -245,6 +245,9 @@ func TestDSHBridgePlugin(t *testing.T) {
 		t.Fatalf("attach again: %+v %v", again, err)
 	}
 	next("the session in a workspace again")
+	if m := next("the session announced again"); m["emit"] != "api-session/added" || m["arg"].(map[string]any)["sessionId"] != "s-aide" {
+		t.Fatalf("DSH was asked %v", m)
+	}
 	if _, err := b.Attach(ctx, "s-unwritten", ""); !errors.As(err, &be) || be.Code != "not-found" {
 		t.Fatalf("a session DSH has not written: %v", err)
 	}

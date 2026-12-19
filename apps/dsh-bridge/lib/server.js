@@ -10,14 +10,17 @@
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
 // model?: {provider, model, effort?}, permission?}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
-// error?}; attach {sessionId, title?}; archive {sessionId, archived}. hello
+// error?}; attach {sessionId, title?}; archive {sessionId, archived}; show
+// {sessions: [{sessionId, running, title?}]}. hello
 // lists the features beyond the first version ("options", "selections";
 // "from": a prompt may name the agent it is from and its message id, which
 // the session's model reads before the text; "outbox": the session's sends
 // through Aide, which aided takes with outbox and answers with outboxDone;
 // "attach": a session Aide started goes in DSH Desktop's sidebar, 工单 #279;
 // "archive": a session archived in Aide is archived in DSH Desktop through
-// DSH's own workspace registry, so aided never writes DSH's files), so
+// DSH's own workspace registry, so aided never writes DSH's files;
+// "show": the sessions Aide runs show in open DSH Desktop windows as they
+// are now, 工单 #300), so
 // aided knows what an older bridge lacks. A
 // prompt waits at most promptTimeoutMs for DSH to accept it and then fails
 // as "timeout": the caller is never left with a message that silently
@@ -34,6 +37,7 @@ const MAX_TEXT = 100 * 1024;
 const MAX_ID = 200;
 const MAX_OUTBOX_WAIT = 25_000;
 const MAX_TITLE = 100;
+const MAX_SHOW = 200;
 export class BridgeServer {
     host;
     opts;
@@ -164,10 +168,21 @@ export class BridgeServer {
     async call(method, p, connSignal) {
         switch (method) {
             case "hello":
-                return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive"] };
+                return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "show"] };
             case "attach": {
-                const title = typeof p.title === "string" ? p.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) : "";
-                return await this.host.attach(id(p.sessionId, "sessionId"), title || undefined);
+                return await this.host.attach(id(p.sessionId, "sessionId"), titleOf(p.title));
+            }
+            case "show": {
+                if (!Array.isArray(p.sessions) || p.sessions.length > MAX_SHOW)
+                    throw new BridgeError("bad-request", `sessions must be a list of at most ${MAX_SHOW}`);
+                const sessions = p.sessions.map((v) => {
+                    const s = (v ?? {});
+                    if (typeof s.running !== "boolean")
+                        throw new BridgeError("bad-request", "running must be true or false");
+                    const title = titleOf(s.title);
+                    return { sessionId: id(s.sessionId, "sessionId"), running: s.running, ...(title ? { title } : {}) };
+                });
+                return await this.host.show(sessions);
             }
             case "archive": {
                 if (typeof p.archived !== "boolean")
@@ -277,6 +292,9 @@ function fromOf(p) {
     const mid = p.messageId === undefined ? "" : id(p.messageId, "messageId");
     const who = name ? `${name} (${f.address})` : f.address;
     return `[Aide] A message${mid ? ` (${mid})` : ""} from the agent ${who}, through the owner's Aide. To answer, call aide_message_send.\n\n`;
+}
+function titleOf(v) {
+    return (typeof v === "string" && v.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)) || undefined;
 }
 function id(v, name) {
     if (typeof v !== "string" || v === "" || v.length > MAX_ID || /[\s/\\]/.test(v))

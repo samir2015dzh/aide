@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
-import { type Attached, BridgeError, DshHost, type Host, type Selections, type SessionOptions } from "./host.ts";
+import { type Attached, type ShowSession, BridgeError, DshHost, type Host, type Selections, type SessionOptions } from "./host.ts";
 import { bridgeHome } from "./index.ts";
 import { BridgeServer, type Rendezvous } from "./server.ts";
 import { Outbox, replyTool, type Send } from "./outbox.ts";
@@ -39,7 +39,12 @@ class FakeHost implements Host {
   async attach(sessionId: string, title?: string): Promise<Attached> {
     if (this.fail) throw this.fail;
     this.attached.push({ sessionId, ...(title ? { title } : {}) });
-    return { workspaceId: "w1", path: "/work", title: title ?? "work", created: true, added: true };
+    return { workspaceId: "w1", path: "/work", title: title ?? "work", created: true, added: true, announced: true };
+  }
+  shows: ShowSession[][] = [];
+  async show(sessions: ShowSession[]) {
+    this.shows.push(sessions);
+    return { shown: sessions.length };
   }
   archives: { sessionId: string; archived: boolean }[] = [];
   async archive(sessionId: string, archived: boolean) {
@@ -217,7 +222,7 @@ test("options and a prompt's model and permission, over the wire; a bad one refu
   const c = await client(r);
   try {
     const hello = (await c.call("hello")).result as { features: string[] };
-    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive"]);
+    assert.deepEqual(hello.features, ["options", "selections", "from", "outbox", "attach", "archive", "show"]);
     const opts = (await c.call("options", { sessionId: "s_live" })).result as SessionOptions;
     assert.equal(opts.models[0].model, "m1");
     assert.deepEqual(opts.current, { permission: "ask" });
@@ -460,7 +465,7 @@ function fakeRegistry(headers: Map<string, { cwd?: string; origin?: string }>) {
       const w = {
         id: `w${workspaces.length + 1}`,
         path: real,
-        title: title ?? real.split("/").pop()!,
+        title: title ?? basename(real),
         sessionIds: [] as string[],
         async attachSession(id: string) {
           const h = headers.get(id);
@@ -491,33 +496,28 @@ test("DshHost.attach: a session another DSH process wrote goes in its folder's w
   ]);
   const registry = fakeRegistry(headers);
   const emitted: unknown[][] = [];
-  const listed: string[] = [];
   const services: Record<string, unknown> = {
     workspaceRegistry: registry,
     sessions: { get: (id: string) => (id === "s_live" ? { header: headers.get(id) } : undefined) },
-    sessionPersistence: { stat: async (id: string) => (id === "s_live" || !headers.has(id) ? undefined : { header: { id, ...headers.get(id) } }) },
-    sessionController: {
-      prompt: async () => {},
-      list: async () => {
-        listed.push("list");
-        return { items: [...headers.keys()].map((sessionId) => ({ sessionId, updatedAt: 1 })) };
-      },
-    },
+    sessionPersistence: { stat: async (id: string) => (id === "s_live" || !headers.has(id) ? undefined : { header: { id, createdAt: 1, ...headers.get(id) }, formatStatus: "current" }) },
+    sessionController: { prompt: async () => {} },
   };
   const host = new DshHost({ get: (n) => services[n], emit: (...a) => void emitted.push(a) });
 
   // A worktree: its own workspace, made with the title Aide gives.
-  assert.deepEqual(await host.attach("s_wt", "demo · Aide"), { workspaceId: "w1", path: wt, title: "demo · Aide", created: true, added: true });
-  assert.deepEqual(emitted, [["api-session/added", { sessionId: "s_wt", updatedAt: 1 }]]);
+  assert.deepEqual(await host.attach("s_wt", "demo · Aide"), { workspaceId: "w1", path: wt, title: "demo · Aide", created: true, added: true, announced: true });
+  // The row as DSH 0.3.0 lists a session of another process (SessionSummary).
+  assert.deepEqual(emitted, [["api-session/added", { sessionId: "s_wt", updatedAt: 1, agentAvailable: false, formatStatus: "current", running: false, blank: false, cwd: wt }]]);
   // A project folder the owner already has as a workspace: the session joins it.
   const existing = await registry.create(proj);
   const a = await host.attach("s_proj", "ignored");
-  assert.deepEqual(a, { workspaceId: existing.id, path: proj, title: "proj", created: false, added: true });
+  assert.deepEqual(a, { workspaceId: existing.id, path: proj, title: "proj", created: false, added: true, announced: true });
   assert.deepEqual(existing.sessionIds, ["s_proj"]);
-  // Again: nothing new, nothing announced.
+  // Again (the first answer was lost): nothing new, its row once more.
   emitted.length = 0;
   assert.deepEqual(await host.attach("s_proj"), { ...a, added: false });
-  assert.deepEqual(emitted, []);
+  assert.equal(emitted.length, 1);
+  emitted.length = 0;
   // A session live in this Host is listed already: only its workspace changes.
   assert.equal((await host.attach("s_live")).added, true);
   assert.deepEqual(emitted, []);
@@ -529,12 +529,69 @@ test("DshHost.attach: a session another DSH process wrote goes in its folder's w
   await assert.rejects(host.attach("s_gone"), (e: BridgeError) => e.code === "gone");
   assert.equal(registry.workspaces.length, 2, "no workspace for a refused session");
 
-  // A Host without an event bus or a list still attaches.
+  // A Host without an event bus still attaches, and says no window was told.
   const quiet = new DshHost({ get: (n) => (n === "sessionController" ? { prompt: async () => {} } : services[n]) });
-  assert.equal((await quiet.attach("s_proj2")).added, true);
+  const q = await quiet.attach("s_proj2");
+  assert.deepEqual([q.added, q.announced], [true, false]);
   // A profile without workspaces (DSH's acp) says so.
   await assert.rejects(new DshHost({ get: () => undefined }).attach("s_proj"), (e: BridgeError) => e.code === "unavailable");
   rmSync(root, { recursive: true, force: true });
+});
+
+test("DshHost.show: rows go out with Aide's title and whether a turn runs, as they change; a turn aided no longer names ends (工单 #300)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const emitted: [string, ...unknown[]][] = [];
+  const stored = new Set(["s1", "s2", "s_live"]);
+  const live = new Set(["s_live"]);
+  const services: Record<string, unknown> = {
+    sessions: { get: (id: string) => (live.has(id) ? { header: { cwd: "/w" } } : undefined) },
+    sessionPersistence: { stat: async (id: string) => (stored.has(id) ? { header: { id, cwd: "/w", createdAt: 5 }, formatStatus: "current" } : undefined) },
+  };
+  const host = new DshHost({ get: (n) => services[n], emit: (n, ...a) => void emitted.push([n, ...a]) });
+  const rows = () => {
+    const out = emitted.filter((e) => e[0] === "api-session/added").map((e) => e[1] as { sessionId: string; running: boolean; updatedAt: number; projections?: { kind: string; values: { title: string } } });
+    emitted.length = 0;
+    return out.map((r) => [r.sessionId, r.running, r.projections?.values.title ?? "", r.updatedAt]);
+  };
+  const run = { sessionId: "s1", running: true, title: "Fix it" };
+  const idle = { sessionId: "s2", running: false, title: "Done" };
+  // One not on disk yet, and one live in DSH Desktop itself: nothing said of them.
+  await host.show([run, idle, { sessionId: "s_none", running: true }, { sessionId: "s_live", running: false, title: "x" }]);
+  assert.ok(emitted.some((e) => e[0] === "api-session/activity" && e[1] === "s1" && e[2] === 1_000_000));
+  assert.deepEqual(rows(), [["s1", true, "Fix it", 1_000_000], ["s2", false, "Done", 5]]);
+  // Unchanged: nothing, until a window may have pulled DSH's own list since.
+  await host.show([run, idle]);
+  assert.deepEqual(rows(), []);
+  t.mock.timers.tick(10_000);
+  await host.show([run, idle]);
+  assert.deepEqual(rows(), [["s1", true, "Fix it", 1_000_000]]);
+  // The turn ends; a new title.
+  await host.show([{ ...run, running: false }, { ...idle, title: "Renamed" }]);
+  assert.deepEqual(rows(), [["s1", false, "Fix it", 5], ["s2", false, "Renamed", 5]]);
+  // aided goes silent with a turn running: it does not run for ever.
+  await host.show([run]);
+  rows();
+  t.mock.timers.tick(45_000);
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.deepEqual(rows(), [["s1", false, "Fix it", 5]]);
+  host.close();
+});
+
+test("show over the wire: a list of sessions, each checked", async () => {
+  const host = new FakeHost();
+  const { server, r } = await started(host);
+  const c = await client(r);
+  try {
+    assert.deepEqual((await c.call("show", { sessions: [{ sessionId: "s1", running: true, title: " a\n b " }, { sessionId: "s2", running: false }] })).result, { shown: 2 });
+    assert.deepEqual(host.shows, [[{ sessionId: "s1", running: true, title: "a b" }, { sessionId: "s2", running: false }]]);
+    for (const sessions of [undefined, [{ sessionId: "s1" }], [{ sessionId: "../x", running: true }], [null], Array(201).fill({ sessionId: "s", running: false })]) {
+      assert.equal(((await c.call("show", { sessions })).error as { code: string }).code, "bad-request");
+    }
+    assert.equal(host.shows.length, 1);
+  } finally {
+    c.close();
+    await server.close();
+  }
 });
 
 test("attach over the wire: the title is one short line; DSH's refusal comes back with its code", async () => {
