@@ -382,6 +382,26 @@ class ComposerControlsTest {
         rule.waitUntil(5_000) {
             rule.onAllNodesWithText("刷新失败：rate limited by upstream", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(rule.onAllNodesWithText("5h 剩余 58%", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("5h 剩余 58%", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(count("58%") > 0)
+    }
+
+    // #304: two rings and two numbers, outer the five hours and inner the fullest week, each what is left; read out in words.
+    @Test fun telemetryBarShowsTwoRingsOfWhatIsLeft() {
+        val withUsage = antigravity.copy(
+            usage = io.aide.android.api.ClaudeUsage(
+                windows = listOf(
+                    io.aide.android.api.UsageWindow(key = "seven_day", utilization = 40.0),
+                    io.aide.android.api.UsageWindow(key = "five_hour", utilization = 20.0),
+                    io.aide.android.api.UsageWindow(key = "seven_day_opus", utilization = 64.0, exhaustsBeforeReset = true),
+                ),
+                fetchedAt = "2026-11-30T09:35:00Z",
+            ),
+        )
+        world.value = world(agents = listOf(withUsage))
+        bot()
+        assertEquals(1, count("80% / 36%"))
+        assertTrue(rule.onAllNodesWithContentDescription("5h 剩余 80%，7d opus 剩余 36%", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, rule.onAllNodesWithText("剩余", substring = true).fetchSemanticsNodes().size)
     }
 }

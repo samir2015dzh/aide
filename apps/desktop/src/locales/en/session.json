@@ -467,7 +467,7 @@
   "extras": {
     "restartTitle": "Restart engine process",
     "restarted": "Engine restarted (PID {{prev}} → {{next}})",
-    "quotaLine": "{{window}}: {{pct}}% used",
+    "quotaLine": "{{window}}: {{pct}}% left",
     "quotaBurn": "{{burn}}% an hour",
     "quotaOpen": "Outer ring 5 hours, inner the week; click for quota settings",
     "quotaEta": "runs out in ~{{eta}}",
