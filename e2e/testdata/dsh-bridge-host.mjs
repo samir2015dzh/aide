@@ -17,8 +17,7 @@
 // workspace of the folder its header names. Sessions are read from
 // DSH_HOME/sessions/*/<id>/session.v4.jsonl (uncompressed), as DSH's session
 // store lists what another DSH process wrote. A session placed prints
-// {"workspaceAttached": {sessionId, path, title}}; an event the plugin emits
-// prints {"emit": name, "arg"}.
+// {"workspaceAttached": {sessionId, path, title}}.
 import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -156,7 +155,7 @@ const services = {
   },
 };
 const disposers = [];
-mod.apply({ get: (name) => services[name], effect: (fn) => disposers.push(fn()), emit: (name, arg) => out({ emit: name, arg }) });
+mod.apply({ get: (name) => services[name], effect: (fn) => disposers.push(fn()) });
 out({ ready: true });
 let buf = "";
 process.stdin.setEncoding("utf8");

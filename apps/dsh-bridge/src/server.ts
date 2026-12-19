@@ -10,17 +10,17 @@
 // Methods: hello; state {sessionId}; prompt {sessionId, requestId, text,
 // model?: {provider, model, effort?}, permission?}; options {sessionId};
 // cancel {sessionId}; outbox {waitMs}; outboxDone {id, ok, messageId?, to?,
-// error?}; attach {sessionId, title?}; archive {sessionId, archived}; show
-// {sessions: [{sessionId, running, title?}]}. hello
+// error?}; attach {sessionId, title?}; archive {sessionId, archived}; acp. hello
 // lists the features beyond the first version ("options", "selections";
 // "from": a prompt may name the agent it is from and its message id, which
 // the session's model reads before the text; "outbox": the session's sends
 // through Aide, which aided takes with outbox and answers with outboxDone;
-// "attach": a session Aide started goes in DSH Desktop's sidebar, 工单 #279;
+// "attach": a session an older Aide started in a DSH process of its own goes
+// in DSH Desktop's sidebar, 工单 #279;
 // "archive": a session archived in Aide is archived in DSH Desktop through
 // DSH's own workspace registry, so aided never writes DSH's files;
-// "show": the sessions Aide runs show in open DSH Desktop windows as they
-// are now, 工单 #300), so
+// "native": after acp, the connection is an ACP agent's whose session is this
+// Host's own, 工单 #303: native.ts), so
 // aided knows what an older bridge lacks. A
 // prompt waits at most promptTimeoutMs for DSH to accept it and then fails
 // as "timeout": the caller is never left with a message that silently
@@ -30,16 +30,18 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
-import { BridgeError, type Host, type Selections, type ShowSession } from "./host.ts";
+import { BridgeError, type Host, type Selections } from "./host.ts";
+import type { NativeConnection, NativeSessions } from "./native.ts";
 import { Outbox } from "./outbox.ts";
 
 export const PROTOCOL = 1;
 const MAX_LINE = 256 * 1024;
+// An ACP connection's: a message's images come inline (aided's own limit).
+const MAX_NATIVE_LINE = 32 * 1024 * 1024;
 const MAX_TEXT = 100 * 1024;
 const MAX_ID = 200;
 const MAX_OUTBOX_WAIT = 25_000;
 const MAX_TITLE = 100;
-const MAX_SHOW = 200;
 
 export interface Options {
   /** Where bridge.json (and on Unix the socket) go. */
@@ -48,6 +50,8 @@ export interface Options {
   version: string;
   promptTimeoutMs?: number;
   platform?: NodeJS.Platform;
+  /** Runs Aide's sessions in this Host; none: it can't. */
+  native?: NativeSessions;
 }
 
 /** What aided reads to find the bridge. */
@@ -62,11 +66,12 @@ export interface Rendezvous {
 
 export class BridgeServer {
   private readonly host: Host;
-  private readonly opts: Required<Options>;
+  private readonly opts: Required<Omit<Options, "native">> & Pick<Options, "native">;
   private readonly token = randomBytes(32).toString("hex");
   private server: Server | undefined;
   private endpoint = "";
   private readonly sockets = new Set<Socket>();
+  private readonly acp = new Map<Socket, NativeConnection>();
   private readonly inflight = new Set<AbortController>();
   /** The sessions' sends through Aide, for aided to take. */
   readonly outbox: Outbox;
@@ -118,7 +123,9 @@ export class BridgeServer {
     } catch {
       // Gone already.
     }
+    const acp = [...this.acp.values()];
     for (const s of this.sockets) s.destroy();
+    await Promise.allSettled(acp.map((c) => c.close()));
     const server = this.server;
     this.server = undefined;
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -131,6 +138,8 @@ export class BridgeServer {
     const drop = () => {
       connAc.abort();
       this.sockets.delete(s);
+      void this.acp.get(s)?.close();
+      this.acp.delete(s);
     };
     s.on("close", drop);
     s.on("error", () => {
@@ -143,12 +152,15 @@ export class BridgeServer {
       buf += chunk;
       let nl: number;
       while ((nl = buf.indexOf("\n")) >= 0) {
-        if (nl > MAX_LINE) return s.destroy();
+        const acp = this.acp.get(s);
+        if (nl > (acp ? MAX_NATIVE_LINE : MAX_LINE)) return s.destroy();
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
-        if (line.trim() !== "") void this.answer(s, line, connAc.signal);
+        if (line.trim() === "") continue;
+        if (acp) acp.receive(line);
+        else void this.answer(s, line, connAc.signal);
       }
-      if (buf.length > MAX_LINE) return s.destroy();
+      if (buf.length > (this.acp.has(s) ? MAX_NATIVE_LINE : MAX_LINE)) return s.destroy();
     });
   }
 
@@ -163,6 +175,12 @@ export class BridgeServer {
       if (!this.authorized(req.token)) {
         reply({ error: { code: "unauthorized", message: "wrong token" } });
         return s.destroy();
+      }
+      if (req.method === "acp") {
+        if (!this.opts.native?.available()) throw new BridgeError("unavailable", "this DSH can't run Aide's sessions (not DSH Desktop's profile?)");
+        // What aided writes once it has read this answer is ACP.
+        this.acp.set(s, this.opts.native.connect((m) => void (s.destroyed || s.write(JSON.stringify(m) + "\n"))));
+        return reply({ result: {} });
       }
       reply({ result: await this.call(String(req.method), (req.params ?? {}) as Record<string, unknown>, connSignal) });
     } catch (e) {
@@ -182,19 +200,9 @@ export class BridgeServer {
   private async call(method: string, p: Record<string, unknown>, connSignal: AbortSignal): Promise<unknown> {
     switch (method) {
       case "hello":
-        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", "show"] };
+        return { protocol: PROTOCOL, version: this.opts.version, pid: process.pid, services: this.host.services(), features: ["options", "selections", "from", "outbox", "attach", "archive", ...(this.opts.native?.available() ? ["native"] : [])] };
       case "attach": {
         return await this.host.attach(id(p.sessionId, "sessionId"), titleOf(p.title));
-      }
-      case "show": {
-        if (!Array.isArray(p.sessions) || p.sessions.length > MAX_SHOW) throw new BridgeError("bad-request", `sessions must be a list of at most ${MAX_SHOW}`);
-        const sessions = p.sessions.map((v: unknown): ShowSession => {
-          const s = (v ?? {}) as Record<string, unknown>;
-          if (typeof s.running !== "boolean") throw new BridgeError("bad-request", "running must be true or false");
-          const title = titleOf(s.title);
-          return { sessionId: id(s.sessionId, "sessionId"), running: s.running, ...(title ? { title } : {}) };
-        });
-        return await this.host.show(sessions);
       }
       case "archive": {
         if (typeof p.archived !== "boolean") throw new BridgeError("bad-request", "archived must be true or false");

@@ -30,6 +30,13 @@ type dshHostIO struct {
 // plugin, that one (oldDSHBridge) instead of apps/dsh-bridge's.
 func startDSHHostIO(t *testing.T, home, log string, plugin ...string) *dshHostIO {
 	t.Helper()
+	return startDSHHostScript(t, "dsh-bridge-host.mjs", home, log, plugin...)
+}
+
+// startDSHHostScript is startDSHHostIO of the stand-in Host in script
+// (e2e/testdata).
+func startDSHHostScript(t *testing.T, script, home, log string, plugin ...string) *dshHostIO {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not installed")
@@ -38,7 +45,7 @@ func startDSHHostIO(t *testing.T, home, log string, plugin ...string) *dshHostIO
 	if len(plugin) > 0 {
 		entry = plugin[0]
 	}
-	script, _ := filepath.Abs(filepath.Join("e2e", "testdata", "dsh-bridge-host.mjs"))
+	script, _ = filepath.Abs(filepath.Join("e2e", "testdata", script))
 	os.Remove(filepath.Join(dshnative.BridgeDir(home), "bridge.json")) // the last one's
 	h := &dshHostIO{cmd: exec.Command(node, script, entry), lines: make(chan map[string]any, 64), done: make(chan struct{})}
 	h.cmd.Env = append(os.Environ(), "DSH_HOME="+home, "FAKE_DSH_LOG="+log)

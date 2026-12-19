@@ -2,8 +2,10 @@
 // itself exposes in-process (the same ones Agents Anywhere's bridge calls):
 // the session controller's prompt, in queue mode, and the live Agent's
 // cancel; and the workspace registry's attachSession, which puts a session
-// Aide started in DSH Desktop's sidebar (工单 #279), and its archiveSession
-// and unarchiveSession, which archive one as Aide does. Nothing here reads or
+// an older Aide started in a DSH process of its own in DSH Desktop's sidebar
+// (工单 #279), and its archiveSession and unarchiveSession, which archive one
+// as Aide does. The sessions Aide runs in this Host are native.ts's. Nothing
+// here reads or
 // writes DSH's files, and nothing takes a session's write lock behind DSH's
 // back: a prompt goes to the Host that owns the session, as one typed in its
 // own window would.
@@ -12,11 +14,6 @@
 // below has the same shape in both, but sessionProjections.snapshot, which
 // 0.3.0 keeps as a deprecated name of getProjections. The archive set and
 // its errors (by name) are the same in 0.2.2-rc.1 and 0.3.0-rc.2.
-// How often an unchanged row goes out again, and how long a running one is
-// believed with no word from aided (which sends every 10 s).
-const SHOW_AGAIN_RUNNING_MS = 9_000;
-const SHOW_AGAIN_MS = 60_000;
-const SHOW_LEASE_MS = 45_000;
 /** A refusal the bridge reports with its code (BridgeError on the wire). */
 export class BridgeError extends Error {
     code;
@@ -28,8 +25,6 @@ export class BridgeError extends Error {
 /** The Host as DSH's own services give it. */
 export class DshHost {
     ctx;
-    shown = new Map();
-    lease;
     constructor(ctx) {
         this.ctx = ctx;
     }
@@ -57,11 +52,30 @@ export class DshHost {
         const read = p?.getProjections ?? p?.snapshot;
         return read?.call(p, session, ["modelSelection"]).values.modelSelection?.next ?? undefined;
     }
-    async attach(sessionId, title) {
+    /** The workspace of the folder cwd, made (named title) when there is none. */
+    async workspaceFor(cwd, title) {
         const registry = this.get("workspaceRegistry");
         if (typeof registry?.resolveByPath !== "function" || typeof registry.create !== "function") {
             throw new BridgeError("unavailable", "this DSH keeps no workspaces (not DSH Desktop's profile?)");
         }
+        let ws;
+        try {
+            ws = await registry.resolveByPath(cwd);
+        }
+        catch (e) {
+            // The folder is gone (a worktree removed): no workspace can take the session.
+            throw new BridgeError("gone", `the session's folder ${cwd} is gone: ${dshMessage(e)}`);
+        }
+        if (ws)
+            return { ws, created: false };
+        try {
+            return { ws: await registry.create(cwd, title || undefined), created: true };
+        }
+        catch (e) {
+            throw new BridgeError("failed", `DSH did not make a workspace for ${cwd}: ${dshMessage(e)}`);
+        }
+    }
+    async attach(sessionId, title) {
         // The header as DSH has it: live in this Host, or as its other process wrote it.
         const sessions = this.get("sessions");
         let header = typeof sessions?.get === "function" ? sessions.get(sessionId)?.header : undefined;
@@ -78,21 +92,7 @@ export class DshHost {
             throw new BridgeError("bad-request", "a subagent's or side conversation's session has no place of its own in the sidebar");
         if (!header.cwd)
             throw new BridgeError("bad-request", "the session names no folder it works in");
-        let ws;
-        try {
-            ws = await registry.resolveByPath(header.cwd);
-        }
-        catch (e) {
-            // The folder is gone (a worktree removed): no workspace can take the session.
-            throw new BridgeError("gone", `the session's folder ${header.cwd} is gone: ${dshMessage(e)}`);
-        }
-        const created = ws === undefined;
-        try {
-            ws ??= await registry.create(header.cwd, title || undefined);
-        }
-        catch (e) {
-            throw new BridgeError("failed", `DSH did not make a workspace for ${header.cwd}: ${dshMessage(e)}`);
-        }
+        const { ws, created } = await this.workspaceFor(header.cwd, title);
         const added = !ws.sessionIds.includes(sessionId);
         try {
             await ws.attachSession(sessionId);
@@ -100,9 +100,7 @@ export class DshHost {
         catch (e) {
             throw new BridgeError("failed", `DSH did not put the session in the workspace ${ws.path}: ${dshMessage(e)}`);
         }
-        // In its workspace either way: a window not told shows it once it pulls its list.
-        const announced = await this.announce(sessionId, this.shown.get(sessionId)).catch(() => false);
-        return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added, announced };
+        return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added };
     }
     async archive(sessionId, archived) {
         const registry = this.get("workspaceRegistry");
@@ -126,80 +124,6 @@ export class DshHost {
             throw new BridgeError("failed", `DSH did not ${archived ? "archive" : "unarchive"} the session: ${dshMessage(e)}`);
         }
         return { archived, changed: was === undefined ? true : was !== archived };
-    }
-    // An open DSH Desktop window lists a session another process wrote only
-    // when it pulls the list again (a restart or a reconnect); a workspace
-    // member without its row waits for it. So its row goes out as DSH's own
-    // session controller announces a session (api-session/added, which every
-    // open window takes as "add or update this row"; 工单 #300). Its title and
-    // whether it works now are Aide's word: the process that runs it is Aide's,
-    // and DSH Desktop's own list would say untitled and not running. false: no
-    // row went out (no event bus, or DSH has no such session on disk). One live
-    // in this Host is DSH's own to announce.
-    async announce(sessionId, shown) {
-        if (typeof this.ctx.emit !== "function")
-            return false;
-        const live = () => this.get("sessions")?.get?.(sessionId) !== undefined;
-        if (live())
-            return true;
-        const stored = await this.get("sessionPersistence")?.stat?.(sessionId);
-        if (!stored?.header.cwd)
-            return false;
-        if (live())
-            return true; // opened here meanwhile
-        const { header, formatStatus } = stored;
-        this.ctx.emit("api-session/added", {
-            sessionId,
-            updatedAt: Math.max(header.createdAt ?? 0, shown?.startedAt ?? 0),
-            agentAvailable: false,
-            ...(formatStatus === undefined ? {} : { formatStatus }),
-            running: shown?.running ?? false,
-            blank: false, // DSH hides a blank one; Aide's has its first message
-            cwd: header.cwd,
-            ...(header.parentSession === undefined ? {} : { parentSessionId: header.parentSession }),
-            ...(header.origin === undefined ? {} : { origin: header.origin }),
-            // "cached" never outranks a title DSH itself has read from the session.
-            ...(shown?.title ? { projections: { kind: "cached", asOfSeq: 0, values: { title: shown.title } } } : {}),
-        });
-        // An existing row keeps its time but for this event: the list is by it.
-        if (shown?.startedAt)
-            this.ctx.emit("api-session/activity", sessionId, shown.startedAt);
-        return true;
-    }
-    async show(sessions) {
-        const now = Date.now();
-        for (const s of sessions) {
-            const was = this.shown.get(s.sessionId);
-            const next = { running: s.running, title: s.title ?? "", startedAt: s.running ? (was?.running ? was.startedAt : now) : 0, at: now };
-            const same = was !== undefined && was.running === next.running && was.title === next.title;
-            // Again now and then: a window that pulled DSH's list since (a
-            // reconnect) has DSH Desktop's own word for it back.
-            if (same && now - was.at < (s.running ? SHOW_AGAIN_RUNNING_MS : SHOW_AGAIN_MS))
-                continue;
-            if (await this.announce(s.sessionId, next))
-                this.shown.set(s.sessionId, next);
-        }
-        // One aided no longer names: none of its turns runs.
-        const named = new Set(sessions.map((s) => s.sessionId));
-        for (const [id, was] of [...this.shown]) {
-            if (named.has(id))
-                continue;
-            if (was.running)
-                await this.announce(id, { ...was, running: false, startedAt: 0 });
-            this.shown.delete(id);
-        }
-        clearTimeout(this.lease);
-        this.lease = undefined;
-        if (sessions.some((s) => s.running)) {
-            // aided gone: no window keeps showing a turn nobody runs.
-            this.lease = setTimeout(() => void this.show([]).catch(() => { }), SHOW_LEASE_MS);
-            this.lease.unref?.();
-        }
-        return { shown: this.shown.size };
-    }
-    close() {
-        clearTimeout(this.lease);
-        this.lease = undefined;
     }
     async options(sessionId) {
         const llm = this.get("llm");
@@ -265,20 +189,23 @@ export class DshHost {
                 await controller.selectModel({ sessionId, ...want });
             }
         }
-        if (sel.permission) {
-            const presets = this.get("permissionPresets");
-            if (!presets || !presets.names.includes(sel.permission) || sel.permission === "custom")
-                throw new BridgeError("bad-request", `DSH has no permission preset ${sel.permission}`);
-            if (presets.current(agent.session) !== sel.permission) {
-                const commands = this.get("commands");
-                if (!commands?.find(agent, "permission"))
-                    throw new BridgeError("unavailable", "this session has no /permission command");
-                const r = await commands.execute(agent, `/permission ${sel.permission}`, [], signal);
-                // 0.3.0 says why (a veto's reason) in the result's text.
-                if (r?.result.kind !== "success")
-                    throw new BridgeError("failed", `DSH did not switch the permission preset to ${sel.permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
-            }
-        }
+        if (sel.permission)
+            await this.setPermission(agent, sel.permission, signal);
+    }
+    /** Sets the session's permission preset as DSH's own picker does, where it has another. */
+    async setPermission(agent, permission, signal) {
+        const presets = this.get("permissionPresets");
+        if (!presets || !presets.names.includes(permission) || permission === "custom")
+            throw new BridgeError("bad-request", `DSH has no permission preset ${permission}`);
+        if (presets.current(agent.session) === permission)
+            return;
+        const commands = this.get("commands");
+        if (!commands?.find(agent, "permission"))
+            throw new BridgeError("unavailable", "this session has no /permission command");
+        const r = await commands.execute(agent, `/permission ${permission}`, [], signal);
+        // 0.3.0 says why (a veto's reason) in the result's text.
+        if (r?.result.kind !== "success")
+            throw new BridgeError("failed", `DSH did not switch the permission preset to ${permission}${r?.result.text ? `: ${r.result.text}` : ""}`);
     }
     async prompt(sessionId, requestId, text, signal, selections) {
         const controller = this.controller();
@@ -319,7 +246,7 @@ export class DshHost {
 }
 // DSH's remote errors carry a code such as session/agent-busy or
 // session/not-found; anything else is just "failed".
-function dshCode(e) {
+export function dshCode(e) {
     const code = typeof e === "object" && e !== null ? e.code : undefined;
     if (typeof code !== "string")
         return "failed";
@@ -331,7 +258,7 @@ function dshCode(e) {
         return "held";
     return "failed";
 }
-function dshMessage(e) {
+export function dshMessage(e) {
     const m = e instanceof Error ? e.message : String(e);
     const code = typeof e === "object" && e !== null ? e.code : undefined;
     return typeof code === "string" && !m.includes(code) ? `${code}: ${m}` : m;

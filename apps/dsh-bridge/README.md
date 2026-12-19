@@ -22,17 +22,15 @@ DSH's back.
   `outboxDone`). aided decides who a send may go to (an agent, only from a
   session the owner took over) and sends it; the plugin sends nothing
   itself.
-- **Aide's sessions in DSH Desktop's sidebar** (0.4.0): the sessions Aide
-  starts in DSH (`dsh --profile acp`, another DSH process) are in no
-  workspace, and an open window does not list them. aided asks the plugin
-  (`attach`) to put each in the workspace of the folder it works in, made
-  when there is none, through DSH's own workspace registry, and the plugin
-  tells open windows of it as DSH does of a new session
-  (`api-session/added`).
-- **Live in open windows** (0.6.0): aided says which sessions Aide runs,
-  their titles and whether a turn runs (`show`), and the plugin tells open
-  windows of each row as it changes, so a new one shows within seconds and
-  without a restart.
+- **Aide's sessions, run by DSH Desktop** (0.7.0): a DSH session Aide
+  starts is made and run in this Host, through DSH's own services (session
+  controller, workspace registry, model, permission presets), and aided
+  follows it by the Host's events, over ACP on the same endpoint (`acp`).
+  So DSH Desktop lists it at once and continues it as its own. While DSH
+  Desktop is closed, Aide can't start one, and says so.
+- **The ones from before** (0.4.0): a session another DSH process of Aide's
+  wrote is put (`attach`) in the workspace of the folder it works in, made
+  when there is none, through DSH's own workspace registry.
 - **Archived in Aide, archived in DSH Desktop** (0.5.0): aided asks the
   plugin (`archive`) to archive or unarchive a session Aide runs as the
   owner did in Aide; the plugin asks DSH's own workspace registry
@@ -42,8 +40,8 @@ DSH's back.
 - **DSH 0.3.0** (0.4.0): `engines.dsh` `>=0.2.2-rc.1 <0.4.0-0`; checked
   against 0.3.0-rc.2 in Aide's `docs/dsh-takeover.md` §7.
 - **What it does not do**: read or write DSH's files (sessions, workspaces:
-  only through DSH's services), change settings, start sessions, or talk
-  to anything off this computer.
+  only through DSH's services), change the owner's settings, or talk to
+  anything off this computer.
 - **Install / remove**: from Aide, which hands installing it to DSH (it
   backs up the profile first, then a DSH task installs it with DSH Desktop's
   plugin manager, restarts DSH Desktop and reports with

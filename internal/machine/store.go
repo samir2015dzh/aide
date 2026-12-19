@@ -241,10 +241,6 @@ type Store struct {
 	// workMerged: the projects merged into another (project_merges), for
 	// counts still named by the one merged (work.go mergeWork).
 	workMerged map[string]string
-	// dshWake gets a word when a DSH session is new to DSH, or its status
-	// or title changed (dshshow.go); dshSeen, the writer's, is what each was.
-	dshWake chan struct{}
-	dshSeen map[string]dshFace
 }
 
 func OpenStore(path string) (*Store, error) {
@@ -272,7 +268,7 @@ func OpenStore(path string) (*Store, error) {
 			return st.Size()
 		})
 	})
-	st := &Store{db: db, rdb: rdb, ckpt: ckpt, dshWake: make(chan struct{}, 1), dshSeen: map[string]dshFace{}}
+	st := &Store{db: db, rdb: rdb, ckpt: ckpt}
 	if err := st.openWork(); err != nil {
 		st.Close()
 		return nil, err
@@ -869,7 +865,6 @@ func (s *Store) WriteBatch(ops []writeOp) error {
 	mBatchCommit.Since(t1)
 	if err == nil {
 		work.done()
-		s.dshChanged(rows)
 	}
 	return err
 }

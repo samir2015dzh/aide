@@ -30,15 +30,15 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `show`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `native`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
   text, model?: {provider, model, effort?}, permission?}`, `options
   {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
-  {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session Aide
-  started, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
-  (plugin 0.5.0: archived in Aide, archived there, §7.3), `show
-  {sessions: [{sessionId, running, title?}]}` (plugin 0.6.0: live in open
-  windows, §7.4).
+  {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session a
+  DSH process of Aide's own wrote, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
+  (plugin 0.5.0: archived in Aide, archived there, §7.3), `acp`
+  (plugin 0.7.0: from here the connection speaks ACP, for one session the
+  Host runs, §2.4).
 - **Agents both ways** (plugin 0.3.0, features `from` and `outbox`;
   docs/agent-messages.md §15.3): `prompt` may carry `from: {address,
   name}` and `messageId`, which the plugin puts before the text for the
@@ -71,6 +71,28 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
 - **No silent waits**: the plugin gives DSH 20 seconds to accept a message
   and then answers `timeout` (DSH's own web page was measured to hang
   silently on a held lock); aided gives each call a deadline.
+
+### 2.4 ACP over the bridge (plugin 0.7.0, feature `native`)
+
+After `acp` is answered, the connection carries ACP (JSON-RPC 2.0, one
+message per line) with the Host as the agent, for one session:
+`initialize`, `session/new`, `session/resume`, `session/set_config_option`
+(`model`, `reasoning_effort`, `mode`), `session/prompt`, `session/cancel`,
+`session/close`; it sends `session/update`, `session/request_permission`
+and `elicitation/create`. Values and updates are as DSH's own ACP bridge
+has them. Beyond ACP:
+
+- `session/new` takes `_meta.aide {title, workspaceTitle}`: the session's
+  title, and the name of the workspace made for its folder when there is
+  none.
+- `_aide/steer {sessionId, prompt}`: a message into the turn under way;
+  refused when none is.
+- `_aide/set_title {sessionId, title}`.
+- The notification `_aide/turn {state: "started", by}`, then `{state:
+  "ended", stopReason | error}`: a turn Aide did not ask for.
+
+Closing the connection stops a turn Aide asked for and takes Aide's tools
+away; the session stays the Host's.
 
 ## 3. aided
 
@@ -299,8 +321,9 @@ rc.1 (not run):
 
 ### 7.2 Aide's sessions in DSH Desktop's sidebar (工单 #279)
 
-Aide runs DSH as `dsh --profile acp`: another DSH process, writing the
-session to the DSH home DSH Desktop reads. DSH Desktop's sidebar groups
+This is for the sessions a DSH process of Aide's own wrote: those from
+before plugin 0.7.0, or from before any plugin (§7.4 has the rest). Aide ran
+them as `dsh --profile acp`: another DSH process, writing the session to the DSH home DSH Desktop reads. DSH Desktop's sidebar groups
 sessions by workspace (`@deepseek-ai/dsh-workspace`), and groups the
 history only on its very first start: a session written later is in no
 workspace, and an open window learns of a session only from its own Host
@@ -308,29 +331,22 @@ workspace, and an open window learns of a session only from its own Host
 chats into a workspace does the same as this: `attachSession`, then the
 list again.
 
-So aided, once the plugin answers and then as sessions start (§7.4; with
-a plugin before 0.6.0, between two outbox waits, up to 20 s later), asks the plugin (`attach
+So aided, once the plugin answers and then between two outbox waits (up
+to 20 s), asks the plugin (`attach
 {sessionId, title?}`, feature `attach`) for each DSH session of Aide's not
 placed yet (`dsh-attached/<ref>` in its store): the plugin reads the
 session's header from DSH's session store (`sessionPersistence.stat`),
 finds the workspace of its folder (`workspaceRegistry.resolveByPath`) or
-makes one (`create`, titled `<project> · Aide` for a worktree), puts it
-there (`attachSession`, which DSH checks against the header's folder), and
-tells open windows with its row (`api-session/added`). The sessions from before
-are placed the same way (backfill), but those whose folder is gone (a
-removed worktree: "gone"). A session DSH has not written yet (it writes on
-the first message) is asked again every second for its first two minutes,
-then every minute. Not the install task's
+makes one (`create`, titled `<project> · Aide` for a worktree), and puts it
+there (`attachSession`, which DSH checks against the header's folder); an
+open window lists it once it pulls the list again. Not those whose folder
+is gone (a removed worktree: "gone"). A session DSH has not written yet
+(it writes on the first message) is asked again a minute later. Not the install task's
 own session, nor subagents'. aided writes nothing of DSH's for it.
 
 What it does not do: a worktree's workspace stays in the sidebar after
 the worktree is removed (DSH shows it as missing; the owner removes it
-there); a session Aide runs is held by Aide's DSH process (DSH's write
-lock), so DSH Desktop shows it but continues it only once Aide has let the
-process go (idle 10 minutes, or the session stopped): until then DSH says
-another instance of the app is using it. Continued in DSH Desktop, it is
-held there in turn, and DSH refuses Aide's next turn in it the same way
-until DSH Desktop lets it go.
+there).
 
 ### 7.3 Archived in Aide, archived in DSH Desktop (工单 #67; plugin 0.5.0)
 
@@ -359,42 +375,58 @@ is closed, or its plugin predates 0.5.0, waits for it (aided says once
 that the plugin is too old; the Connect page already reminds the owner to
 update it).
 
-### 7.4 Live, without a restart (工单 #300; plugin 0.6.0)
+### 7.4 Aide's sessions are DSH Desktop's own (工单 #303; plugin 0.7.0)
 
-Read from DSH's source at the tag `dsh-v0.3.0-rc.4`, and run: the plugin's
-host code against that tag's own session store, JSONL persistence,
-workspace registry, session controller, event forwarding, the window's
-session manager and its sidebar tree, with a second persistence holding the
-session's write lock as `dsh --profile acp` does (not DSH Desktop itself).
+With the plugin in DSH Desktop's profile, the DSH Host in DSH Desktop runs
+the sessions Aide starts; no second DSH does. The window then lists a new
+one, titled and at work, continues it and stops it as any of its own,
+because it is: nothing is told to windows by Aide. (Plugin 0.6.0 announced
+the rows of another process's sessions to open windows, again and again;
+that is gone.)
 
-- **A window takes a row at any time.** `api-session/added` is in DSH's
-  forwarded events (`packages/api/remotes/src/remote-events.ts`), and the
-  window adds or updates the row it carries
-  (`SessionManager.handleSessionAdded`): no restart.
-- **What was missing (0.5.1)**: the row came from DSH Desktop's own list,
-  which has another process's session untitled (the title is in a
-  projection cache DSH Desktop reads at its start) and never running; it
-  went out once, so a window that pulled the list again lost what it had;
-  and aided asked only between two 20 s outbox waits, then a minute later
-  when DSH had not written the session yet.
-- **Now** aided has a second connection for the sidebar. A DSH session
-  that is new, or whose status or title changed, wakes it as the store
-  commits it; it places what is not placed, then says what it runs (`show`:
-  sessions at work, or lately so within a day, at most 200), again every
-  10 s. The plugin sends each changed row to the open windows with Aide's
-  title and whether a turn runs (a turn that waits for an answer does, as
-  DSH counts it), an unchanged one again now and then (9 s running, 60 s
-  not), and ends the running ones after 45 s without a word from aided. A
-  session open in DSH Desktop itself is left to DSH.
-- **Why not have DSH Desktop start the session** (`sessionController.create`
-  in-process, which a plugin can call): DSH Desktop's Host would then own and
-  run it, and Aide's ACP line (its questions, permissions, modes, resuming,
-  the process Aide stops) would have to be built anew on it.
-- **What the window decides itself**: a workspace new to it is shown folded
-  (`WorkspaceBrowser.tsx`, `groupExpansion`), so a worktree session's is one
-  click from its row; a workspace lists its first 5 sessions and those at
-  work, the rest under Show more. DSH's unread mark on a finished turn comes
-  only from turns its own Host ran.
+- **How aided runs one**: as any ACP agent, but its process is `aided
+  dsh-bridge acp --home <DSH home>`, which passes ACP between its stdio and
+  the bridge (§2.4). So what Aide does with an agent's turns, approvals,
+  questions, stalls and limits is the same code for both.
+- **What does the work in the Host**: `workspaceRegistry` (the folder's
+  workspace, found or made) and `sessionController` `create({workspaceId})`,
+  `prompt` (`queue`, `steer`), `cancel`, `updateQueue`, `rename`,
+  `resolveAgent`; the model and effort on the session's Agent
+  (`agent.model.select` after `llm.resolveCallConfig`, not `selectModel`,
+  which would also make it the owner's default for new sessions); the
+  permission preset by the session's `/permission` command. Each is read
+  back from DSH, and one DSH did not keep fails. Aide's tools are an MCP
+  client (`@deepseek-ai/dsh-mcp-client`) in the session's own scope, while
+  aided has the session.
+- **What aided hears** is the Host's events: `session/event`,
+  `agent/inbox/claimed`, `agent/error`, `agent/disposed`, and
+  `approval/request` and `user-questions/request` of a turn Aide asked for.
+  Those of a turn the owner began in a window are asked there.
+- **The owner goes on with it in DSH Desktop** while aided has the session
+  open: it runs in Aide too, and ends there with what it said. aided lets
+  go of a session idle for 10 minutes; what the owner does in it after that
+  is in DSH only, until Aide's next message in it.
+- **When it can't**: DSH Desktop closed, the plugin off, or one from before
+  0.7.0: the start fails and says which (`start_failed`); the session keeps
+  its message, and the next one sends both. A DSH of Aide's own is not
+  started instead. Just opened, DSH Desktop gets 10 s to have its services up.
+- **When `dsh --profile acp` still runs**: where the plugin was never
+  installed; for the install's own task, which restarts DSH Desktop; and
+  for a one-off turn. What DSH offers (models, presets) is also still found
+  that way.
+- **Differs from a process of Aide's own**: the session's shells do not
+  have `AIDE_SESSION`, `AIDE_PORT_BASE` and the like (DSH passes a
+  session's shells `DSH_*` only); the session's model also sees the
+  plugin's `aide_message_send`, which is refused for it, beside Aide's own
+  tools.
+
+Run against DSH 0.3.0-rc.4's published package (its `web` profile, which has
+the same session controller; not DSH Desktop's window), a DSH home of its
+own and a model on this computer: two sessions started one after the other
+in two folders, in the Host's list within about a second, titled, at work,
+in their workspaces; the model got the model and effort asked for; a
+message mid-turn, a stop, a turn typed and stopped in the Host, an
+approval, a question, Aide's tools; the Host closed and opened again.
 
 ## 8. Not known yet (to check on the owner's computer)
 
@@ -405,11 +437,9 @@ session's write lock as `dsh --profile acp` does (not DSH Desktop itself).
 - That DSH Desktop loads the plugin and its services answer as read above
   (the plugin was not run inside a real DSH here: running DSH is not allowed
   in the environment this was built in).
-- That on DSH 0.3.0 DSH Desktop installs plugin 0.4.0, and a DSH task Aide
-  starts shows in its sidebar within about 20 s, in its folder's workspace,
-  and opens there (§7.2).
-- That with plugin 0.6.0 DSH Desktop, left running, shows a DSH task Aide
-  starts within seconds, with its title and as running, then as done (§7.4).
+- That with plugin 0.7.0 DSH Desktop, left running, lists a DSH task Aide
+  starts within seconds, titled and at work, then done, and that it stays
+  so when the window is loaded again or the workspace changed (§7.4).
 - That with plugin 0.5.0 a DSH task archived in Aide is archived in DSH
   Desktop's sidebar within about 20 s while DSH Desktop is open, and stays
   so after DSH Desktop restarts (§7.3).
