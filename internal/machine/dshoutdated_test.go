@@ -162,10 +162,15 @@ func TestDSHBridgeInstallProject(t *testing.T) {
 		return err == nil && p != nil
 	}
 
+	// DSH at it until letGo: an install that ended has its project let go by
+	// the check InstallDSHBridge starts (工单 #305).
+	letGo := dsh.hold()
+	defer letGo()
 	res, err := h.n.InstallDSHBridge(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	<-h.n.CheckAgents(false, AgentsOnce) // that check, done
 	if !registered() {
 		t.Fatal("not registered for its install")
 	}
@@ -177,9 +182,10 @@ func TestDSHBridgeInstallProject(t *testing.T) {
 	}
 	// Not let go while DSH is at it.
 	h.n.releaseBridgeProject()
-	if s, _ := h.s.Get(owner, res.SessionId); installing(s) && !registered() {
-		t.Fatal("let go while its install works")
+	if s, _ := h.s.Get(owner, res.SessionId); !installing(s) || !registered() {
+		t.Fatalf("let go while its install works: %v", s)
 	}
+	letGo()
 	h.p = owner
 	h.wait(res.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	dir := dshnative.BridgeDir(home)
@@ -228,13 +234,17 @@ func TestDSHBridgeInstallProject(t *testing.T) {
 	}
 
 	// Installing again registers it again.
+	letGo = dsh.hold()
+	defer letGo()
 	again, err := h.n.InstallDSHBridge(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	<-h.n.CheckAgents(false, AgentsOnce)
 	if !registered() || again.SessionId == res.SessionId {
 		t.Fatalf("installed again: registered %v, session %s", registered(), again.SessionId)
 	}
+	letGo()
 	h.wait(again.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	h.n.releaseBridgeProject()
 	if registered() {

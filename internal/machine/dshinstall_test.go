@@ -26,12 +26,20 @@ func TestInstallDSHBridge(t *testing.T) {
 	ctx := context.Background()
 	owner := &Principal{Kind: PrincipalOwner}
 
+	// DSH at it until letGo: an install that ended has its project let go by
+	// the check InstallDSHBridge starts (工单 #283, #305).
+	letGo := dsh.hold()
+	defer letGo()
 	res, err := h.n.InstallDSHBridge(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.PackagePath != dshnative.PreparedPackage(home) || res.PackagePath == "" {
 		t.Fatalf("package: %q, prepared %q", res.PackagePath, dshnative.PreparedPackage(home))
+	}
+	<-h.n.CheckAgents(false, AgentsOnce) // that check, done
+	if in := h.n.dshBridgeState(ctx, home).Install; in.GetState() != machinev1.DSHBridgeInstallState_DSH_BRIDGE_INSTALL_STATE_RUNNING {
+		t.Fatalf("DSH at it: %v", in)
 	}
 	proj, err := h.n.st.Project(aideBridgeProject)
 	if err != nil || proj == nil || proj.Path != dshnative.BridgeDir(home) || proj.Workspace != identityv1.Workspace_WORKSPACE_IN_PLACE || !proj.AllowsAgent("deepseek") || proj.AllowsAgent("fake") {
@@ -41,6 +49,7 @@ func TestInstallDSHBridge(t *testing.T) {
 	if err != nil || s.Agent != "deepseek" || s.ProjectId != aideBridgeProject || s.CreatedBy != "owner" {
 		t.Fatalf("the DSH session: %v %v", s, err)
 	}
+	letGo()
 	h.p = owner
 	h.wait(res.SessionId, sessionv1.SessionStatus_SESSION_STATUS_IDLE)
 	dsh.mu.Lock()
