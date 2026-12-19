@@ -28,13 +28,38 @@ type recorder struct {
 	fake.Provider
 	mu     sync.Mutex
 	starts []provider.StartSpec
+	held   chan struct{} // the starts wait until it closes (hold)
 }
 
 func (r *recorder) Start(ctx context.Context, spec provider.StartSpec) (provider.Session, error) {
 	r.mu.Lock()
 	r.starts = append(r.starts, spec)
+	held := r.held
 	r.mu.Unlock()
+	if held != nil {
+		select {
+		case <-held:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	return r.Provider.Start(ctx, spec)
+}
+
+// hold keeps the sessions started from now on at work, their turns not
+// begun, until the func it returns is called: a fake turn ends at once, and
+// what a test looks at while one works would race with its end.
+func (r *recorder) hold() (letGo func()) {
+	held := make(chan struct{})
+	r.mu.Lock()
+	r.held = held
+	r.mu.Unlock()
+	return sync.OnceFunc(func() {
+		r.mu.Lock()
+		r.held = nil
+		r.mu.Unlock()
+		close(held)
+	})
 }
 
 func (r *recorder) spec(i int) provider.StartSpec {
