@@ -507,18 +507,90 @@
   margin-bottom: 4px;
 }
 
+/* 会话顶栏的额度徽章（#265）：两个圈，外圈 5 小时限额、内圈每周限额，各按已用画弧；旁边两个数字同色
+   （所有者 2026-12-19，附参考图）。不铺底：好好的是绿，重置前会耗尽是橙，满了是红；悬停才有一层浅底。 */
 .quota-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  flex: none;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
   font-size: 11.5px;
-  padding: 2px 7px;
-  border-radius: 999px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--l2);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-fluent);
 }
 
-.quota-badge.warn {
+.quota-badge:hover {
+  background: var(--fill2);
+}
+
+.quota-badge .qb-rings {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.quota-badge :is(.qb-track, .qb-arc) {
+  fill: none;
+  stroke-width: 2;
+}
+
+.quota-badge .qb-track {
+  stroke: currentColor;
+  opacity: 0.22;
+}
+
+.quota-badge .qb-arc {
+  stroke: currentColor;
+}
+
+.quota-badge .qb-ok {
+  color: var(--green);
+}
+
+.quota-badge .qb-warn {
   color: var(--orange-t);
-  background: var(--orange-bg);
+}
+
+.quota-badge .qb-full {
+  color: var(--red-t);
+}
+
+.quota-badge .qb-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quota-badge .qb-sep {
+  font-weight: 400;
+  color: var(--l3);
+}
+
+/* 再窄（窗口最小 560 宽，会话列表还开着时顶栏左半只剩一百来像素）：先只留两个圈，再整个收起，
+   不压到右侧按钮上；数字在悬停提示与设置页里都还有。 */
+.ctitle-wrap {
+  container: shead / inline-size;
+}
+
+@container shead (max-width: 250px) {
+  .quota-badge .qb-nums {
+    display: none;
+  }
+}
+
+@container shead (max-width: 180px) {
+  .quota-badge {
+    display: none;
+  }
 }
 
 .quota-switch-pill {

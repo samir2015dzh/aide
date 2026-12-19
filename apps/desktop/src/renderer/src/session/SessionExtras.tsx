@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { codingAgentTitle, dateOf, displayTitle, durationText } from "@aide/core";
 import type { Persona } from "@aide/proto/identity";
 import type { ChatCommand } from "@aide/proto/local";
-import { AutomationSchedule_Kind } from "@aide/proto/machine";
+import { AutomationSchedule_Kind, type UsageWindow } from "@aide/proto/machine";
 import { SessionStatus, type AgentTodo, type Session, type SessionEvent } from "@aide/proto/session";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
@@ -13,7 +14,10 @@ import { Check, ClockField, Picker, Segmented, Stepper, clockValid } from "../Pi
 import { SRow, Switch } from "../settings/common";
 import { ErrorLine, useAction } from "../sheets/common";
 import { machineName } from "../Sidebar";
+import { shortUsageGroup } from "../composerTelemetry";
+import { usageWindow } from "../plainWords";
 import { errorText, useStore, type Sheet, type Store } from "../store";
+import { quotaRings, quotaTone, ringArc } from "./quotaRings";
 
 /** Restarts the underlying coding-agent process in place without clearing session history or unsent draft (#258). */
 export async function restartSessionEngine(st: Store, s: Session): Promise<boolean> {
@@ -29,35 +33,65 @@ export async function restartSessionEngine(st: Store, s: Session): Promise<boole
   }
 }
 
-/** Quota burn-rate and exhaustion ETA badge in the session toolbar (#265). */
+/** One window in words for the badge's tooltip: "5 小时：已用 20% · 每小时 0.7% · 约 2 天后耗尽". */
+function quotaLine(w: UsageWindow, t: TFunction<"session">): string {
+  const u = usageWindow(w.key);
+  const name = [shortUsageGroup(w.label), i18n.t(`common:usageWindow.${u.key}`, { count: u.count, model: u.model })].filter(Boolean).join(" ");
+  const parts = [t("extras.quotaLine", { window: name, pct: Math.round(w.utilization) })];
+  if (w.burnRatePerHour > 0) parts.push(t("extras.quotaBurn", { burn: w.burnRatePerHour.toFixed(1) }));
+  const at = dateOf(w.estimatedExhaustionAt);
+  if (at) parts.push(t("extras.quotaEta", { eta: durationText(Math.max(0, at.getTime() - Date.now())) }));
+  return parts.join(" · ");
+}
+
+/** One ring of the badge: its track, and the used part as an arc from the top, clockwise. */
+function QuotaRing({ w, r, which }: { w: UsageWindow; r: number; which: "outer" | "inner" }) {
+  const arc = ringArc(w.utilization);
+  return (
+    <g className={`qb-ring qb-${which} qb-${quotaTone(w)}`} data-pct={arc}>
+      <circle className="qb-track" cx="8" cy="8" r={r} />
+      {arc > 0 && <circle className="qb-arc" cx="8" cy="8" r={r} pathLength={100} strokeDasharray={`${arc} 100`} transform="rotate(-90 8 8)" />}
+    </g>
+  );
+}
+
+/**
+ * The session bar's plan usage (#265), as two rings (所有者 2026-12-19，附参考图「两个圈，内圈代表周限额，外圈代表五小时限额」):
+ * outer the five hours, inner the week, each arc what is used, green while fine and orange when it runs out before it
+ * resets, with the two numbers beside them in the same colours; the rate and when it runs out in its tooltip. A click
+ * opens the quota settings.
+ */
 export function QuotaBadge({ s }: { s: Session }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const machine = st.machines.find((m) => m.machineId === s.machineId);
   const agent = machine?.status?.agents.find((a) => a.name === s.agent);
-  const windows = agent?.usage?.windows ?? [];
-  const top = useMemo(() => {
-    if (windows.length === 0) return undefined;
-    return [...windows].sort((a, b) => b.utilization - a.utilization)[0];
-  }, [windows]);
-  if (!top) return null;
-  const pct = Math.round(top.utilization);
-  const burn = top.burnRatePerHour > 0 ? `${top.burnRatePerHour.toFixed(1)}%/h` : "";
-  const etaDate = dateOf(top.estimatedExhaustionAt);
-  const eta = etaDate ? durationText(Math.max(0, etaDate.getTime() - Date.now())) : "";
-  const warn = top.exhaustsBeforeReset || pct >= 85;
+  const windows = agent?.usage?.windows;
+  const { outer, inner } = useMemo(() => quotaRings(windows ?? []), [windows]);
+  if (!outer && !inner) return null;
+  const tip = [outer, inner].filter((w): w is UsageWindow => !!w).map((w) => quotaLine(w, t));
+  tip.push(t("extras.quotaOpen"));
+  const num = (w: UsageWindow, which: "outer" | "inner") => (
+    <span className={`qb-n qb-${which} qb-${quotaTone(w)}`}>{Math.round(w.utilization)}%</span>
+  );
   return (
     <button
       type="button"
-      className={`tb quota-badge ${warn ? "warn" : ""}`}
+      className="quota-badge"
       data-testid="session-quota-badge"
-      title={t("extras.quotaTitle", { pct, burn: burn || "-", eta: eta || "-" })}
+      title={tip.join("\n")}
+      aria-label={tip.join("; ")}
       onClick={() => window.aide?.openSettings("general")}
     >
-      <Icon name="clock" className="sm" />
-      <span>{pct}%</span>
-      {burn && <span className="dim">{burn}</span>}
-      {eta && <span className="dim">{t("extras.quotaEta", { eta })}</span>}
+      <svg className="qb-rings" viewBox="0 0 16 16" aria-hidden="true">
+        {outer && <QuotaRing w={outer} r={7} which="outer" />}
+        {inner && <QuotaRing w={inner} r={3.5} which="inner" />}
+      </svg>
+      <span className="qb-nums">
+        {outer && num(outer, "outer")}
+        {outer && inner && <span className="qb-sep">/</span>}
+        {inner && num(inner, "inner")}
+      </span>
     </button>
   );
 }
