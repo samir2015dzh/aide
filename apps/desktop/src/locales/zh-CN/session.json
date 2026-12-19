@@ -462,7 +462,7 @@
   "extras": {
     "restartTitle": "重启引擎进程",
     "restarted": "底层引擎已重启（PID {{prev}} → {{next}}）",
-    "quotaLine": "{{window}}：已用 {{pct}}%",
+    "quotaLine": "{{window}}：剩余 {{pct}}%",
     "quotaBurn": "每小时 {{burn}}%",
     "quotaOpen": "外圈 5 小时、内圈每周；点按打开额度设置",
     "quotaEta": "约 {{eta}}后耗尽",

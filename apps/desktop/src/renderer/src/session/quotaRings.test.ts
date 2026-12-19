@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UsageWindow } from "@aide/proto/machine";
-import { quotaRings, quotaTone, ringArc } from "./quotaRings.ts";
+import { quotaRings, quotaTone, remainingPct } from "./quotaRings.ts";
 
 const w = (key: string, utilization: number, more: Partial<UsageWindow> = {}) =>
   ({ key, utilization, label: "", burnRatePerHour: 0, exhaustsBeforeReset: false, paceStatus: "", ...more }) as UsageWindow;
@@ -33,9 +33,10 @@ test("tone: running out before the reset or nearly full is warn, full is full", 
   assert.equal(quotaTone(w("five_hour", 100)), "full");
 });
 
-test("arc: the used share, kept within the circle", () => {
-  assert.equal(ringArc(63.6), 64);
-  assert.equal(ringArc(-3), 0);
-  assert.equal(ringArc(130), 100);
-  assert.equal(ringArc(Number.NaN), 0);
+test("what is left: the rest of the window, kept within the circle", () => {
+  assert.equal(remainingPct(63.6), 36);
+  assert.equal(remainingPct(0), 100);
+  assert.equal(remainingPct(-3), 100);
+  assert.equal(remainingPct(130), 0);
+  assert.equal(remainingPct(Number.NaN), 100);
 });

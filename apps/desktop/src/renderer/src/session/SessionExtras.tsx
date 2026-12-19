@@ -17,7 +17,7 @@ import { machineName } from "../Sidebar";
 import { shortUsageGroup } from "../composerTelemetry";
 import { usageWindow } from "../plainWords";
 import { errorText, useStore, type Sheet, type Store } from "../store";
-import { quotaRings, quotaTone, ringArc } from "./quotaRings";
+import { quotaRings, quotaTone, remainingPct } from "./quotaRings";
 
 /** Restarts the underlying coding-agent process in place without clearing session history or unsent draft (#258). */
 export async function restartSessionEngine(st: Store, s: Session): Promise<boolean> {
@@ -33,20 +33,20 @@ export async function restartSessionEngine(st: Store, s: Session): Promise<boole
   }
 }
 
-/** One window in words for the badge's tooltip: "5 小时：已用 20% · 每小时 0.7% · 约 2 天后耗尽". */
+/** One window in words for the badge's tooltip: "5 小时：剩余 80% · 每小时 0.7% · 约 2 天后耗尽". */
 function quotaLine(w: UsageWindow, t: TFunction<"session">): string {
   const u = usageWindow(w.key);
   const name = [shortUsageGroup(w.label), i18n.t(`common:usageWindow.${u.key}`, { count: u.count, model: u.model })].filter(Boolean).join(" ");
-  const parts = [t("extras.quotaLine", { window: name, pct: Math.round(w.utilization) })];
+  const parts = [t("extras.quotaLine", { window: name, pct: remainingPct(w.utilization) })];
   if (w.burnRatePerHour > 0) parts.push(t("extras.quotaBurn", { burn: w.burnRatePerHour.toFixed(1) }));
   const at = dateOf(w.estimatedExhaustionAt);
   if (at) parts.push(t("extras.quotaEta", { eta: durationText(Math.max(0, at.getTime() - Date.now())) }));
   return parts.join(" · ");
 }
 
-/** One ring of the badge: its track, and the used part as an arc from the top, clockwise. */
+/** One ring of the badge: its track, and what is left as an arc from the top, clockwise. */
 function QuotaRing({ w, r, which }: { w: UsageWindow; r: number; which: "outer" | "inner" }) {
-  const arc = ringArc(w.utilization);
+  const arc = remainingPct(w.utilization);
   return (
     <g className={`qb-ring qb-${which} qb-${quotaTone(w)}`} data-pct={arc}>
       <circle className="qb-track" cx="8" cy="8" r={r} />
@@ -57,8 +57,8 @@ function QuotaRing({ w, r, which }: { w: UsageWindow; r: number; which: "outer" 
 
 /**
  * The session bar's plan usage (#265), as two rings (所有者 2026-12-19，附参考图「两个圈，内圈代表周限额，外圈代表五小时限额」):
- * outer the five hours, inner the week, each arc what is used, green while fine and orange when it runs out before it
- * resets, with the two numbers beside them in the same colours; the rate and when it runs out in its tooltip. A click
+ * outer the five hours, inner the week, each arc and number what is left (所有者裁定「改成剩余吧」, #304), green while
+ * fine and orange when it runs out before it resets, red when used up, the two numbers beside them in the same colours; the rate and when it runs out in its tooltip. A click
  * opens the quota settings.
  */
 export function QuotaBadge({ s }: { s: Session }) {
@@ -72,7 +72,7 @@ export function QuotaBadge({ s }: { s: Session }) {
   const tip = [outer, inner].filter((w): w is UsageWindow => !!w).map((w) => quotaLine(w, t));
   tip.push(t("extras.quotaOpen"));
   const num = (w: UsageWindow, which: "outer" | "inner") => (
-    <span className={`qb-n qb-${which} qb-${quotaTone(w)}`}>{Math.round(w.utilization)}%</span>
+    <span className={`qb-n qb-${which} qb-${quotaTone(w)}`}>{remainingPct(w.utilization)}%</span>
   );
   return (
     <button
