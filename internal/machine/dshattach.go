@@ -20,8 +20,14 @@ import (
 // plugin could (backfill) as the new ones, each once.
 
 // dshAttachRetry: how long a session DSH has not written yet (or a refusal
-// that may pass) waits before aided asks again.
-const dshAttachRetry = time.Minute
+// that may pass) waits before aided asks again. DSH writes a new session
+// within a moment of its first message, so for its first dshAttachFresh a
+// session is asked for every dshAttachSoon (工单 #300).
+const (
+	dshAttachRetry = time.Minute
+	dshAttachSoon  = time.Second
+	dshAttachFresh = 2 * time.Minute
+)
 
 func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 
@@ -29,7 +35,9 @@ func dshAttachedKey(ref string) string { return "dsh-attached/" + ref }
 // again: to be placed (later), to be archived or unarchived (archiveLater,
 // dsharchive.go).
 type dshAttacher struct {
-	later        map[string]time.Time
+	later map[string]time.Time
+	// since: when each not yet written was first asked for.
+	since        map[string]time.Time
 	archiveLater map[string]time.Time
 	// archiveTooOld: said once that the plugin can't archive yet.
 	archiveTooOld bool
@@ -94,6 +102,11 @@ func (n *Machine) attachDSHSessions(ctx context.Context, b *dshnative.Bridge, a 
 		switch {
 		case err == nil:
 			n.st.Set(dshAttachedKey(u.ref), []byte(w.WorkspaceID))
+			delete(a.later, u.ref)
+			delete(a.since, u.ref)
+			if w.Announced != nil && !*w.Announced {
+				n.log.Warn("DSH session in its workspace, but open DSH Desktop windows were not told", "session", u.ref)
+			}
 			if w.Added {
 				n.log.Info("DSH session put in DSH Desktop's sidebar", "session", u.ref, "workspace", w.Path, "created", w.Created)
 			}
@@ -111,7 +124,19 @@ func (n *Machine) attachDSHSessions(ctx context.Context, b *dshnative.Bridge, a 
 			if a.later == nil {
 				a.later = map[string]time.Time{}
 			}
-			a.later[u.ref] = now.Add(dshAttachRetry)
+			wait := dshAttachRetry
+			if be.Code == "not-found" {
+				if a.since == nil {
+					a.since = map[string]time.Time{}
+				}
+				if a.since[u.ref].IsZero() {
+					a.since[u.ref] = now
+				}
+				if now.Sub(a.since[u.ref]) < dshAttachFresh {
+					wait = dshAttachSoon
+				}
+			}
+			a.later[u.ref] = now.Add(wait)
 		default:
 			return // the plugin stopped answering: the next connection goes on
 		}

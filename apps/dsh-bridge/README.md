@@ -29,6 +29,10 @@ DSH's back.
   when there is none, through DSH's own workspace registry, and the plugin
   tells open windows of it as DSH does of a new session
   (`api-session/added`).
+- **Live in open windows** (0.6.0): aided says which sessions Aide runs,
+  their titles and whether a turn runs (`show`), and the plugin tells open
+  windows of each row as it changes, so a new one shows within seconds and
+  without a restart.
 - **Archived in Aide, archived in DSH Desktop** (0.5.0): aided asks the
   plugin (`archive`) to archive or unarchive a session Aide runs as the
   owner did in Aide; the plugin asks DSH's own workspace registry

@@ -223,10 +223,24 @@ func (n *Machine) serveDSH(ctx context.Context) {
 			}
 			if err == nil {
 				n.flushDSHPending()
-				n.attachDSHSessions(ctx, b, &placing)
-				n.archiveDSHSessions(ctx, b, &placing)
-				if b.Hello.Has("outbox") {
-					n.followDSHOutbox(ctx, b, home, &stamp, &placing)
+				if b.Hello.Has("show") && b.Hello.Has("outbox") {
+					// The sidebar on a connection of its own: the outbox's waits
+					// are up to 20 s, and a session shows in seconds (工单 #300).
+					sctx, stop := context.WithCancel(ctx)
+					done := make(chan struct{})
+					go func() {
+						defer close(done)
+						n.followDSHSidebar(sctx, home, &placing)
+					}()
+					n.followDSHOutbox(ctx, b, home, &stamp, nil)
+					stop()
+					<-done
+				} else {
+					n.attachDSHSessions(ctx, b, &placing)
+					n.archiveDSHSessions(ctx, b, &placing)
+					if b.Hello.Has("outbox") {
+						n.followDSHOutbox(ctx, b, home, &stamp, &placing)
+					}
 				}
 				b.Close()
 			}
@@ -253,14 +267,16 @@ func (n *Machine) flushDSHPending() {
 
 // followDSHOutbox takes the sessions' sends from the plugin until it stops
 // answering, and between two waits puts the sessions Aide started since in
-// DSH Desktop's sidebar.
+// DSH Desktop's sidebar (placing nil: followDSHSidebar does).
 func (n *Machine) followDSHOutbox(ctx context.Context, b *dshnative.Bridge, home string, stamp *time.Time, placing *dshAttacher) {
 	first := true
 	for ctx.Err() == nil {
 		n.flushDSHPending()
 		if !first {
-			n.attachDSHSessions(ctx, b, placing)
-			n.archiveDSHSessions(ctx, b, placing)
+			if placing != nil {
+				n.attachDSHSessions(ctx, b, placing)
+				n.archiveDSHSessions(ctx, b, placing)
+			}
 			n.releaseBridgeProject()
 		}
 		first = false

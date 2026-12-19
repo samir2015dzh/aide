@@ -3,7 +3,7 @@
 // only this user can reach, to queue the owner's message into a session or
 // stop its turn, and the Host that owns the session does it, as its own
 // window would; to put the sessions Aide started in DSH in DSH Desktop's
-// sidebar (工单 #279); and to archive them there as the owner archives them
+// sidebar (工单 #279), live, as they work (工单 #300); and to archive them there as the owner archives them
 // in Aide. Turned off or removed in DSH's Plugins
 // page (or by aided), it leaves nothing running.
 
@@ -14,7 +14,7 @@ import { replyTool } from "./outbox.ts";
 import { BridgeServer } from "./server.ts";
 
 export const name = "aide-dsh-bridge";
-export const VERSION = "0.5.1";
+export const VERSION = "0.6.0";
 
 interface Tools {
   register(definition: unknown): () => void;
@@ -33,7 +33,8 @@ export function bridgeHome(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function apply(ctx: Context) {
-  const server = new BridgeServer(new DshHost(ctx), { home: bridgeHome(), version: VERSION });
+  const host = new DshHost(ctx);
+  const server = new BridgeServer(host, { home: bridgeHome(), version: VERSION });
   // A bridge that cannot start must not take the Host down with it.
   const started = server.start().catch((e: unknown) => {
     console.warn(`[aide-dsh-bridge] not started: ${e instanceof Error ? e.message : String(e)}`);
@@ -54,6 +55,7 @@ export function apply(ctx: Context) {
       unregister?.();
       await started;
       await server.close();
+      host.close();
     },
     "aide-dsh-bridge.close",
   );

@@ -65,9 +65,25 @@ func TestDSHSessionsInDesktopSidebar(t *testing.T) {
 		t.Fatalf("placed %v, working in %s", a, beforeCwd)
 	}
 	during, duringCwd := start()
+	// In seconds, though aided's outbox wait is 20 s (工单 #300).
+	written := time.Now()
 	if b := placed(during); !same(b["path"].(string), duringCwd) {
 		t.Fatalf("placed %v, working in %s", b, duringCwd)
 	}
+	if d := time.Since(written); d > 10*time.Second {
+		t.Fatalf("in the sidebar only after %s", d)
+	}
+	// Then its row with Aide's title, which DSH Desktop's own list lacks.
+	host.next(t, during+" shown with its title", func(m map[string]any) bool {
+		a, _ := m["arg"].(map[string]any)
+		if m["emit"] != "api-session/added" || a["sessionId"] != during || a["running"] != false {
+			return false
+		}
+		p, _ := a["projections"].(map[string]any)
+		v, _ := p["values"].(map[string]any)
+		title, _ := v["title"].(string)
+		return title != ""
+	})
 	// Each once: nothing asked again in the next round.
 	deadline := time.After(25 * time.Second)
 	for {

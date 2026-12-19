@@ -311,6 +311,8 @@ type Attached struct {
 	// Created: DSH made the workspace for it; Added: the session was new to it.
 	Created bool `json:"created"`
 	Added   bool `json:"added"`
+	// Announced: open windows were told (a plugin before 0.6.0 does not say).
+	Announced *bool `json:"announced"`
 }
 
 // Attach puts a session Aide started (`dsh --profile acp` writes it, so DSH
@@ -328,6 +330,30 @@ func (c *Bridge) Attach(ctx context.Context, sessionID, title string) (*Attached
 		return nil, err
 	}
 	return &a, nil
+}
+
+// ShowSession is a session Aide runs as it is now: at work or not, its title.
+type ShowSession struct {
+	SessionID string `json:"sessionId"`
+	Running   bool   `json:"running"`
+	Title     string `json:"title,omitempty"`
+}
+
+// MaxShow is how many sessions one Show may name.
+const MaxShow = 200
+
+// Show has open DSH Desktop windows show the sessions Aide runs as they are
+// now (工单 #300): all aided has to say of, each time; one no longer named
+// no longer runs, and running ones are believed 45 s without another Show.
+// ErrBridgeTooOld from a bridge without "show".
+func (c *Bridge) Show(ctx context.Context, sessions []ShowSession) error {
+	if !c.Hello.Has("show") {
+		return ErrBridgeTooOld
+	}
+	if sessions == nil {
+		sessions = []ShowSession{}
+	}
+	return c.call(ctx, "show", map[string]any{"sessions": sessions}, nil)
 }
 
 // Archive archives a session in DSH Desktop's sidebar, or brings it back

@@ -30,13 +30,15 @@ next turn (`mode: 'queue'`), as one typed in DSH would be.
   the endpoint and a random token; every request carries the token.
 - **Protocol** (one JSON object per line, version 1): `hello` (version,
   which DSH services the Host has, and `features` beyond the first
-  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`), `state {sessionId}` (whether the
+  plugin: `options`, `selections`, `from`, `outbox`, `attach`, `archive`, `show`), `state {sessionId}` (whether the
   session's Agent runs in this Host), `prompt {sessionId, requestId,
   text, model?: {provider, model, effort?}, permission?}`, `options
   {sessionId}`, `cancel {sessionId}`, `outbox {waitMs}`, `outboxDone
   {id, ok, …}`, `attach {sessionId, title?}` (plugin 0.4.0: a session Aide
   started, in DSH Desktop's sidebar, §7.2), `archive {sessionId, archived}`
-  (plugin 0.5.0: archived in Aide, archived there, §7.3).
+  (plugin 0.5.0: archived in Aide, archived there, §7.3), `show
+  {sessions: [{sessionId, running, title?}]}` (plugin 0.6.0: live in open
+  windows, §7.4).
 - **Agents both ways** (plugin 0.3.0, features `from` and `outbox`;
   docs/agent-messages.md §15.3): `prompt` may carry `from: {address,
   name}` and `messageId`, which the plugin puts before the text for the
@@ -306,19 +308,19 @@ workspace, and an open window learns of a session only from its own Host
 chats into a workspace does the same as this: `attachSession`, then the
 list again.
 
-So aided, once the plugin answers and then between two outbox waits (at
-most 20 s after DSH wrote the session), asks the plugin (`attach
+So aided, once the plugin answers and then as sessions start (§7.4; with
+a plugin before 0.6.0, between two outbox waits, up to 20 s later), asks the plugin (`attach
 {sessionId, title?}`, feature `attach`) for each DSH session of Aide's not
 placed yet (`dsh-attached/<ref>` in its store): the plugin reads the
 session's header from DSH's session store (`sessionPersistence.stat`),
 finds the workspace of its folder (`workspaceRegistry.resolveByPath`) or
 makes one (`create`, titled `<project> · Aide` for a worktree), puts it
 there (`attachSession`, which DSH checks against the header's folder), and
-tells open windows with the row DSH's own list gives
-(`sessionController.list`, `api-session/added`). The sessions from before
+tells open windows with its row (`api-session/added`). The sessions from before
 are placed the same way (backfill), but those whose folder is gone (a
 removed worktree: "gone"). A session DSH has not written yet (it writes on
-the first message) is asked again a minute later. Not the install task's
+the first message) is asked again every second for its first two minutes,
+then every minute. Not the install task's
 own session, nor subagents'. aided writes nothing of DSH's for it.
 
 What it does not do: a worktree's workspace stays in the sidebar after
@@ -357,6 +359,43 @@ is closed, or its plugin predates 0.5.0, waits for it (aided says once
 that the plugin is too old; the Connect page already reminds the owner to
 update it).
 
+### 7.4 Live, without a restart (工单 #300; plugin 0.6.0)
+
+Read from DSH's source at the tag `dsh-v0.3.0-rc.4`, and run: the plugin's
+host code against that tag's own session store, JSONL persistence,
+workspace registry, session controller, event forwarding, the window's
+session manager and its sidebar tree, with a second persistence holding the
+session's write lock as `dsh --profile acp` does (not DSH Desktop itself).
+
+- **A window takes a row at any time.** `api-session/added` is in DSH's
+  forwarded events (`packages/api/remotes/src/remote-events.ts`), and the
+  window adds or updates the row it carries
+  (`SessionManager.handleSessionAdded`): no restart.
+- **What was missing (0.5.1)**: the row came from DSH Desktop's own list,
+  which has another process's session untitled (the title is in a
+  projection cache DSH Desktop reads at its start) and never running; it
+  went out once, so a window that pulled the list again lost what it had;
+  and aided asked only between two 20 s outbox waits, then a minute later
+  when DSH had not written the session yet.
+- **Now** aided has a second connection for the sidebar. A DSH session
+  that is new, or whose status or title changed, wakes it as the store
+  commits it; it places what is not placed, then says what it runs (`show`:
+  sessions at work, or lately so within a day, at most 200), again every
+  10 s. The plugin sends each changed row to the open windows with Aide's
+  title and whether a turn runs (a turn that waits for an answer does, as
+  DSH counts it), an unchanged one again now and then (9 s running, 60 s
+  not), and ends the running ones after 45 s without a word from aided. A
+  session open in DSH Desktop itself is left to DSH.
+- **Why not have DSH Desktop start the session** (`sessionController.create`
+  in-process, which a plugin can call): DSH Desktop's Host would then own and
+  run it, and Aide's ACP line (its questions, permissions, modes, resuming,
+  the process Aide stops) would have to be built anew on it.
+- **What the window decides itself**: a workspace new to it is shown folded
+  (`WorkspaceBrowser.tsx`, `groupExpansion`), so a worktree session's is one
+  click from its row; a workspace lists its first 5 sessions and those at
+  work, the rest under Show more. DSH's unread mark on a finished turn comes
+  only from turns its own Host ran.
+
 ## 8. Not known yet (to check on the owner's computer)
 
 - That DSH Desktop's Plugins page offers installing from a file (the plugin
@@ -369,6 +408,8 @@ update it).
 - That on DSH 0.3.0 DSH Desktop installs plugin 0.4.0, and a DSH task Aide
   starts shows in its sidebar within about 20 s, in its folder's workspace,
   and opens there (§7.2).
+- That with plugin 0.6.0 DSH Desktop, left running, shows a DSH task Aide
+  starts within seconds, with its title and as running, then as done (§7.4).
 - That with plugin 0.5.0 a DSH task archived in Aide is archived in DSH
   Desktop's sidebar within about 20 s while DSH Desktop is open, and stays
   so after DSH Desktop restarts (§7.3).

@@ -21,7 +21,6 @@ export interface DshContext {
 }
 
 interface SessionController {
-  list?(request: object, signal: AbortSignal): Promise<{ items: readonly { sessionId: string }[] }>;
   prompt(request: { sessionId: string; requestId: string; mode: "queue" | "steer"; content: { type: "text"; text: string }[] }, signal: AbortSignal): Promise<unknown>;
   resolveAgent?(sessionId: string): Promise<{ agent: Agent } | { error: unknown }>;
   selectModel?(request: { sessionId: string; provider: string; model: string; reasoningEffort?: string }): Promise<unknown>;
@@ -94,10 +93,12 @@ interface SessionHeader {
   id?: string;
   cwd?: string;
   origin?: string;
+  createdAt?: number;
+  parentSession?: string;
 }
 
 interface SessionPersistence {
-  stat(id: string): Promise<{ header: SessionHeader } | undefined>;
+  stat(id: string): Promise<{ header: SessionHeader; formatStatus?: string } | undefined>;
 }
 
 // DSH's workspaces, as DSH Desktop's sidebar groups sessions by them
@@ -129,7 +130,31 @@ export interface Attached {
   title: string;
   created: boolean;
   added: boolean;
+  /** Whether open windows were told (or DSH itself lists it, live there). */
+  announced: boolean;
 }
+
+/** A session Aide runs, as aided has it now: at work or not, and its title. */
+export interface ShowSession {
+  sessionId: string;
+  running: boolean;
+  title?: string;
+}
+
+interface Shown {
+  running: boolean;
+  title: string;
+  /** When the turn that runs began to show; 0 when none does. */
+  startedAt: number;
+  /** When the row last went out. */
+  at: number;
+}
+
+// How often an unchanged row goes out again, and how long a running one is
+// believed with no word from aided (which sends every 10 s).
+const SHOW_AGAIN_RUNNING_MS = 9_000;
+const SHOW_AGAIN_MS = 60_000;
+const SHOW_LEASE_MS = 45_000;
 
 /** A refusal the bridge reports with its code (BridgeError on the wire). */
 export class BridgeError extends Error {
@@ -160,6 +185,11 @@ export interface Host {
    */
   attach(sessionId: string, title?: string): Promise<Attached>;
   /**
+   * Shows Aide's sessions (all aided has to say of, each time) in open DSH
+   * Desktop windows as they are now: the row, its title, whether it works.
+   */
+  show(sessions: ShowSession[]): Promise<{ shown: number }>;
+  /**
    * Archives a session in DSH Desktop's sidebar, or brings it back (archived
    * false), through DSH's own workspace registry, so DSH writes its own
    * workspace file. changed: false when it already was so.
@@ -170,6 +200,8 @@ export interface Host {
 /** The Host as DSH's own services give it. */
 export class DshHost implements Host {
   private readonly ctx: DshContext;
+  private readonly shown = new Map<string, Shown>();
+  private lease: ReturnType<typeof setTimeout> | undefined;
   constructor(ctx: DshContext) {
     this.ctx = ctx;
   }
@@ -240,8 +272,9 @@ export class DshHost implements Host {
     } catch (e) {
       throw new BridgeError("failed", `DSH did not put the session in the workspace ${ws.path}: ${dshMessage(e)}`);
     }
-    if (added) await this.publish(sessionId);
-    return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added };
+    // In its workspace either way: a window not told shows it once it pulls its list.
+    const announced = await this.announce(sessionId, this.shown.get(sessionId)).catch(() => false);
+    return { workspaceId: ws.id, path: ws.path, title: ws.title ?? "", created, added, announced };
   }
 
   async archive(sessionId: string, archived: boolean) {
@@ -265,21 +298,70 @@ export class DshHost implements Host {
 
   // An open DSH Desktop window lists a session another process wrote only
   // when it pulls the list again (a restart or a reconnect); a workspace
-  // member without its row waits for it. So the row goes out as DSH's own
-  // session-controller announces a session that became visible
-  // (api-session/added, with the row its session.list gives). Best effort:
-  // the session is in its workspace either way.
-  private async publish(sessionId: string) {
-    if (typeof this.ctx.emit !== "function" || this.get<Sessions>("sessions")?.get?.(sessionId)) return; // a live one is listed already
-    const controller = this.controller();
-    if (typeof controller?.list !== "function") return;
-    try {
-      const { items } = await controller.list({}, AbortSignal.timeout(10_000));
-      const row = items.find((i) => i.sessionId === sessionId);
-      if (row) this.ctx.emit("api-session/added", row);
-    } catch {
-      // Shown once the window pulls its list again.
+  // member without its row waits for it. So its row goes out as DSH's own
+  // session controller announces a session (api-session/added, which every
+  // open window takes as "add or update this row"; 工单 #300). Its title and
+  // whether it works now are Aide's word: the process that runs it is Aide's,
+  // and DSH Desktop's own list would say untitled and not running. false: no
+  // row went out (no event bus, or DSH has no such session on disk). One live
+  // in this Host is DSH's own to announce.
+  private async announce(sessionId: string, shown?: Shown): Promise<boolean> {
+    if (typeof this.ctx.emit !== "function") return false;
+    const live = () => this.get<Sessions>("sessions")?.get?.(sessionId) !== undefined;
+    if (live()) return true;
+    const stored = await this.get<SessionPersistence>("sessionPersistence")?.stat?.(sessionId);
+    if (!stored?.header.cwd) return false;
+    if (live()) return true; // opened here meanwhile
+    const { header, formatStatus } = stored;
+    this.ctx.emit("api-session/added", {
+      sessionId,
+      updatedAt: Math.max(header.createdAt ?? 0, shown?.startedAt ?? 0),
+      agentAvailable: false,
+      ...(formatStatus === undefined ? {} : { formatStatus }),
+      running: shown?.running ?? false,
+      blank: false, // DSH hides a blank one; Aide's has its first message
+      cwd: header.cwd,
+      ...(header.parentSession === undefined ? {} : { parentSessionId: header.parentSession }),
+      ...(header.origin === undefined ? {} : { origin: header.origin }),
+      // "cached" never outranks a title DSH itself has read from the session.
+      ...(shown?.title ? { projections: { kind: "cached", asOfSeq: 0, values: { title: shown.title } } } : {}),
+    });
+    // An existing row keeps its time but for this event: the list is by it.
+    if (shown?.startedAt) this.ctx.emit("api-session/activity", sessionId, shown.startedAt);
+    return true;
+  }
+
+  async show(sessions: ShowSession[]): Promise<{ shown: number }> {
+    const now = Date.now();
+    for (const s of sessions) {
+      const was = this.shown.get(s.sessionId);
+      const next: Shown = { running: s.running, title: s.title ?? "", startedAt: s.running ? (was?.running ? was.startedAt : now) : 0, at: now };
+      const same = was !== undefined && was.running === next.running && was.title === next.title;
+      // Again now and then: a window that pulled DSH's list since (a
+      // reconnect) has DSH Desktop's own word for it back.
+      if (same && now - was.at < (s.running ? SHOW_AGAIN_RUNNING_MS : SHOW_AGAIN_MS)) continue;
+      if (await this.announce(s.sessionId, next)) this.shown.set(s.sessionId, next);
     }
+    // One aided no longer names: none of its turns runs.
+    const named = new Set(sessions.map((s) => s.sessionId));
+    for (const [id, was] of [...this.shown]) {
+      if (named.has(id)) continue;
+      if (was.running) await this.announce(id, { ...was, running: false, startedAt: 0 });
+      this.shown.delete(id);
+    }
+    clearTimeout(this.lease);
+    this.lease = undefined;
+    if (sessions.some((s) => s.running)) {
+      // aided gone: no window keeps showing a turn nobody runs.
+      this.lease = setTimeout(() => void this.show([]).catch(() => {}), SHOW_LEASE_MS);
+      this.lease.unref?.();
+    }
+    return { shown: this.shown.size };
+  }
+
+  close() {
+    clearTimeout(this.lease);
+    this.lease = undefined;
   }
 
   async options(sessionId: string): Promise<SessionOptions> {

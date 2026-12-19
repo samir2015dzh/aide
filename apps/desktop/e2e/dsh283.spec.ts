@@ -60,7 +60,7 @@ test("DSH's plugin out of date: 插件过旧 on its bot, one reminder, the insta
   const bot = page.getByRole("region", { name: /^DSH/ });
   const alert = bot.getByRole("region", { name: "插件过旧" });
   await expect(alert).toBeVisible();
-  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.5.1）");
+  await expect(bot.locator("header").first()).toContainText("DSH 的 Aide 插件过旧（0.3.0，最新 0.6.0）");
   const card = alert.getByRole("region", { name: "安装 Aide 插件" });
   await expect(card).toContainText("这一单落在 Aide 专用的项目 aide-dsh-bridge");
   await expect(card).toContainText("不进你的项目列表，装完自动注销");
