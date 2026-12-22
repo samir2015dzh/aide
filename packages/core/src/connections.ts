@@ -167,18 +167,32 @@ export function bridgeSilentText(b: DSHBridge | undefined): string {
 export type BridgeReminder = { machine: Machine; key: string; since?: Date; version: string; latest: string };
 
 export function bridgeReminders(machines: readonly Machine[]): BridgeReminder[] {
-  const out: BridgeReminder[] = [];
-  for (const m of machines) {
-    if (!((m.online || m.local) && !m.unreachable)) continue;
-    const a = m.status?.agents.find((x) => x.name === "deepseek");
-    if (!a || a.hidden || !a.available) continue;
-    const b = a.dshBridge;
-    if (bridgeView(b) !== "outdated") continue;
+  return dshAgents(machines).flatMap(({ machine, dsh: { dshBridge: b } }) => {
+    if (bridgeView(b) !== "outdated") return [];
     const s = b?.outdatedSince?.seconds;
     const since = s ? new Date(Number(s) * 1000) : undefined;
-    out.push({ machine: m, key: `${m.machineId}:${s ?? "now"}`, since, version: b?.version ?? "", latest: b?.latestVersion ?? "" });
-  }
-  return out;
+    return [{ machine, key: `${machine.machineId}:${s ?? "now"}`, since, version: b?.version ?? "", latest: b?.latestVersion ?? "" }];
+  });
+}
+
+/**
+ * The machines whose DSH plugin does not come up in an open DSH Desktop (bridgeView "silent", 工单 #307), and what that
+ * means: no task for DSH goes out until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a
+ * notification. Not where the owner paused DSH, nor what mends without the owner (starting) or is not known.
+ */
+export function bridgesSilent(machines: readonly Machine[]): { machine: Machine; text: string }[] {
+  return dshAgents(machines)
+    .filter(({ dsh }) => !dsh.pause && bridgeView(dsh.dshBridge) === "silent")
+    .map(({ machine, dsh }) => ({ machine, text: bridgeSilentText(dsh.dshBridge) }));
+}
+
+/** DSH on the machines that can be reached and have it, not hidden there. */
+function dshAgents(machines: readonly Machine[]): { machine: Machine; dsh: AgentStatus }[] {
+  return machines.flatMap((machine) => {
+    if (!((machine.online || machine.local) && !machine.unreachable)) return [];
+    const dsh = machine.status?.agents.find((x) => x.name === "deepseek");
+    return dsh?.available && !dsh.hidden ? [{ machine, dsh }] : [];
+  });
 }
 
 /** a is a later version than b ("0.3.0" > "0.2.9"); internal/machine newerVersion compares the same way. */

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
-  agoText, bridgeReminders, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
+  agoText, bridgeReminders, bridgesSilent, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
 } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
 import { local } from "../api";
@@ -42,16 +42,19 @@ export function needsYou(st: Store, now: Date) {
   const unwellBells = st.status?.machineOnly ? [] : st.doorbells.wakes.filter(unwell);
   // DSH's Aide plugin out of date on a machine (工单 #283): the owner's reminder, until the new one is installed.
   const bridges = bridgeReminders(st.machines);
+  // The plugin that does not come up there (工单 #307): nothing goes to DSH until it is installed again.
+  const silentBridges = bridgesSilent(st.machines);
   return {
     burns,
     sick,
     bridges,
+    silentBridges,
     waiting: team.waiting,
     failed: team.failed,
     expiring,
     wakeRequests,
     unwellBells,
-    count: burns.length + sick.length + bridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
+    count: burns.length + sick.length + bridges.length + silentBridges.length + wakeRequests.length + unwellBells.length + team.waiting.length + team.failed.length + expiring.length,
   };
 }
 
@@ -65,7 +68,7 @@ export function needsYou(st: Store, now: Date) {
 export function Attention({ now }: { now: Date }) {
   const { t } = useTranslation("overview");
   const st = useStore();
-  const { sick, bridges, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
+  const { sick, bridges, silentBridges, waiting, failed, expiring, wakeRequests, unwellBells, count } = needsYou(st, now);
   // The same rows, in the same state, as Usage shows (one shared hold: 工单 #291 #20).
   const { rows: burnRows, stop: stopBurn } = useBurns(now);
   const agentOf = (clientId: string) => {
@@ -129,6 +132,13 @@ export function Attention({ now }: { now: Date }) {
             ) : (
               <button className="btn" onClick={() => window.aide?.openSettings(`machines/${m.machineId}`)}>{i18n.t("common:health.view")}</button>
             )}
+          </Row>
+        ))}
+        {silentBridges.map(({ machine, text }) => (
+          <Row key={`${machine.machineId}:silent`} icon="warn" tint="y" title={t("attention.bridgeSilent", { machine: machine.machineName })} detail={text} wrap>
+            <button className="btn soft-accent" data-testid="bridge-silent-install" onClick={() => st.set({ selection: { kind: "bot", key: `m:${machine.machineId}/deepseek` } })}>
+              {t("attention.bridgeSilentInstall")}
+            </button>
           </Row>
         ))}
         {bridges.map((r) => (

@@ -40,7 +40,9 @@
     "bridgeOutdatedVersions": "plugin {{version}}, latest {{latest}}",
     "bridgeOutdatedDetail": "tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over",
     "bridgeOutdatedSince": "found {{when}}",
-    "bridgeOutdatedInstall": "Install the new one"
+    "bridgeOutdatedInstall": "Install the new one",
+    "bridgeSilent": "DSH’s Aide plugin on {{machine}} is not up",
+    "bridgeSilentInstall": "Install it again"
   },
   "map": {
     "title": "Connections",

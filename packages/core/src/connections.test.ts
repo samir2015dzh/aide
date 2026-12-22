@@ -3,7 +3,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { MachineSchema, type Machine } from "@aide/proto/local";
 import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeOffline, DSHBridgeState } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
-import { agentEntry, bridgeReminders, bridgeView, clientCategory, grantCategory, grantsByCategory, machineConnections, rowPresence } from "./connections";
+import { agentEntry, bridgeReminders, bridgeView, bridgesSilent, clientCategory, grantCategory, grantsByCategory, machineConnections, rowPresence } from "./connections";
 import { codingAgentShort, codingAgentTitle } from "./agents";
 import { FailureKind, FailureSchema } from "@aide/proto/session";
 import { codingBotState, personalBotState } from "./roster";
@@ -398,5 +398,22 @@ describe("the kind the owner set (工单 #52)", () => {
     // Hidden DSH: nothing.
     const hidden = machine([{ name: "deepseek", hidden: true, available: true, dshBridge: { state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.0", latestVersion: "0.4.0", outdated: true } }]);
     expect(bridgeReminders([hidden])).toEqual([]);
+  });
+
+  // 所有者 2026-12-22: a plugin that does not come up is under 需要你处理, and never a notification.
+  test("DSH's plugin not coming up needs the owner, without a notification", () => {
+    const dshWith = (offline: DSHBridgeOffline, agent: object = {}, over: Partial<Machine> = {}) =>
+      machine([{ name: "deepseek", available: true, loggedIn: true, dshBridge: { state: DSHBridgeState.DSH_BRIDGE_STATE_NOT_RUNNING, installedVersion: "0.3.0", latestVersion: "0.7.0", offline }, ...agent }], over);
+    const silent = DSHBridgeOffline.DSH_BRIDGE_OFFLINE_SILENT;
+    const [r, ...more] = bridgesSilent([dshWith(silent)]);
+    expect(more).toEqual([]);
+    expect(r.machine.machineId).toBe("m1");
+    expect(r.text).toContain("装的是 0.3.0，配套的是 0.7.0");
+    expect(bridgeOutdatedNotices([dshWith(silent)], new Set())).toEqual([]);
+    // DSH closed, waiting for its restart, just started, or not known: nothing the owner must see to here.
+    for (const o of [DSHBridgeOffline.DSH_BRIDGE_OFFLINE_DSH_CLOSED, DSHBridgeOffline.DSH_BRIDGE_OFFLINE_RESTART, DSHBridgeOffline.DSH_BRIDGE_OFFLINE_STARTING, DSHBridgeOffline.DSH_BRIDGE_OFFLINE_UNKNOWN])
+      expect(bridgesSilent([dshWith(o)])).toEqual([]);
+    // Hidden or paused by the owner, or its machine away.
+    expect(bridgesSilent([dshWith(silent, { hidden: true }), dshWith(silent, { pause: {} }), dshWith(silent, {}, { online: false })])).toEqual([]);
   });
 });

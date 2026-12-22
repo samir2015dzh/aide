@@ -22,6 +22,14 @@ test("a plugin that never comes up: said so on every page, installed again from 
     return win;
   };
 
+  // 需要你处理 lists it, on the overview the app opens at, and leads to DSH's page.
+  const row = page.getByRole("region", { name: "需要你处理" }).getByRole("listitem").filter({ hasText: /上 DSH 的 Aide 插件没上线/ });
+  await expect(row).toHaveCount(1, { timeout: 60_000 });
+  await expect(row).toContainText(why);
+  await snap(page, "307-needs-you");
+  await row.getByRole("button", { name: "去重新安装" }).click();
+  await expect(page.getByRole("region", { name: /^DSH/ }).getByRole("region", { name: "插件没上线" })).toBeVisible();
+
   // The sidebar and DSH's page: its word, why, and the way out under it.
   await showSidebar(page);
   const sideBot = page.getByRole("region", { name: "Bot" }).getByRole("button", { name: /^DSH/ }).first();
