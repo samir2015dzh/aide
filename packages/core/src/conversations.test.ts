@@ -16,6 +16,7 @@ describe("a bot's conversations (工单 #67)", () => {
     s("new", { updatedAt: at(5) }),
     s("arch", { status: SessionStatus.ARCHIVED, updatedAt: at(9) }),
     s("muse", { createdBy: "c_muse", updatedAt: at(7) }),
+    s("musearch", { createdBy: "c_muse", status: SessionStatus.ARCHIVED, updatedAt: at(8) }),
     s("codex", { agent: "codex" }),
     s("there", { machineId: "m2" }),
   ];
@@ -25,6 +26,7 @@ describe("a bot's conversations (工单 #67)", () => {
     expect(c.open.map((x) => x.sessionId)).toEqual(["new", "old"]);
     expect(c.archived.map((x) => x.sessionId)).toEqual(["arch"]);
     expect(c.others.map((x) => x.sessionId)).toEqual(["muse"]);
+    expect(c.othersArchived.map((x) => x.sessionId)).toEqual(["musearch"]); // 工单 #312
   });
 
   test("rule 1: it goes on in the one chosen, else the one last active; rule 2: a new one when asked", () => {

@@ -184,6 +184,9 @@
 .conv-row .tb{opacity:0;transition:opacity var(--duration-fast) var(--ease-fluent)}
 .conv-row:hover .tb,.conv-row:focus-within .tb{opacity:1}
 .conv-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:9px 10px;border:0;background:none;text-align:left;font:inherit;color:inherit}
+/* One another agent handed it, with its archive and delete beside it (工单 #312): the row's own hover, not a second one. */
+.conv-row .bot-work{flex:1;width:auto;min-width:0}
+.conv-row .bot-work:hover{background:none}
 .conv-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .conv-t b{font-size:var(--text-body);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .conv-t span{font-size:12px;color:var(--l2)}
@@ -192,11 +195,12 @@
 .conv-group{display:flex;align-items:center;gap:6px;margin-top:10px;padding:6px 10px;border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--l2);text-align:left}
 .conv-group .shut{transform:rotate(-90deg)}
 .conv-group.static{cursor:default}
-/* Deleting an archived conversation (工单 #199): the bin in red under the pointer, and how it went, in the list. */
+/* Deleting an archived conversation (工单 #199): the bin in red under the pointer, and how it went, in the list; at its
+   foot, in sight however long the list is (工单 #312). */
 .conv-row .tb.conv-del:hover{color:var(--red-t)}
-.conv-note{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:6px 10px;border-radius:var(--radius-control);font-size:var(--text-caption);background:var(--green-bg);color:var(--l1)}
+.conv-note{display:flex;align-items:center;gap:6px;margin:4px 6px;padding:6px 10px;border-radius:var(--radius-control);font-size:var(--text-caption);background:linear-gradient(var(--green-bg),var(--green-bg)),var(--surface-solid-white);color:var(--l1);position:sticky;bottom:0;z-index:1}
 .conv-note.done .ic{color:var(--green)}
-.conv-note.error{background:var(--red-bg);color:var(--red-t)}
+.conv-note.error{background:linear-gradient(var(--red-bg),var(--red-bg)),var(--surface-solid-white);color:var(--red-t)}
 
 .room-away{display:flex;align-items:center;gap:8px;margin:10px 24px 0;padding:8px 12px;border-radius:var(--radius-card);background:var(--orange-bg);color:var(--orange-t);font-size:var(--text-caption)}
 .room-rename{width:min(320px,50vw);height:32px;font-size:16px}

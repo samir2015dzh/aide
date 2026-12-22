@@ -349,6 +349,8 @@ class Conversation(val botKey: String) {
     /** The archived conversation asked to be deleted (工单 #199), and how deleting went, said under the list (failed or not). */
     var deleting by mutableStateOf<Session?>(null)
     var deleteNote by mutableStateOf<Pair<Boolean, String>?>(null)
+    /** The archived one another agent handed it, asked to be deleted (工单 #312). */
+    var deletingHanded by mutableStateOf<Session?>(null)
 }
 
 @Composable
@@ -429,17 +431,18 @@ private fun LazyListScope.conversationItems(model: AppModel, c: Conversation, b:
                     Modifier.padding(vertical = 6.dp, horizontal = 16.dp),
                 ) { c.showOthers = !c.showOthers }
                 if (c.showOthers) {
-                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }) { openSession(s.sessionId) } } } }
+                    if (convs.others.isNotEmpty()) Column { convs.others.forEachIndexed { i, s -> Box(Modifier.groupRow(i, convs.others.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.archiveFromList(s) }, more = true) { openSession(s.sessionId) } } } }
                     if (handedArchived.isNotEmpty()) {
                         Text(
                             if (c.showOthersArchived) t("Hide archived", "收起已归档") else t("Archived (${handedArchived.size})", "已归档（${handedArchived.size}）"),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.dimPress { c.showOthersArchived = !c.showOthersArchived }.padding(vertical = 6.dp, horizontal = 16.dp),
                         )
-                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), null) { openSession(s.sessionId) } } } }
+                        if (c.showOthersArchived) Column { handedArchived.forEachIndexed { i, s -> Box(Modifier.groupRow(i, handedArchived.size, inset = 68.dp)) { SessionRow(s, rowWords(s, world), { model.unarchiveFromList(s) }, delete = { c.deletingHanded = s }, more = true) { openSession(s.sessionId) } } } }
                     }
                 }
             }
+            c.deletingHanded?.let { DeleteFromList(model, it) { c.deletingHanded = null } }
             // The count and the list say the same (工单 #135 P33): how many are shown of all, and of which kinds.
             io.aide.android.model.convCountHint(convs, rows.size + if (c.showOthers) convs.others.size else 0)?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
@@ -476,6 +479,13 @@ private fun DeleteConversationDialog(model: AppModel, s: Session, cancel: () -> 
             },
         ),
     )
+}
+
+/** An archived session deleted from a list of them (工单 #312), asked first; how it went is said at the page's foot, as archiving there is. */
+@Composable
+internal fun DeleteFromList(model: AppModel, s: Session, close: () -> Unit) = DeleteConversationDialog(model, s, close) { why ->
+    close()
+    model.say(if (why == null) t("Deleted “${displayTitle(s)}”", "已删除「${displayTitle(s)}」") else t("Couldn’t delete “${displayTitle(s)}”: $why", "没删掉「${displayTitle(s)}」：$why"))
 }
 
 @Composable

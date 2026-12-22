@@ -476,7 +476,7 @@ function WorkRow({ s }: { s: Session }) {
   const st = useStore();
   const now = useNow(30_000);
   return (
-    <button className="frow bot-work" role="listitem" onClick={() => st.select(s.sessionId)}>
+    <button className="frow bot-work" onClick={() => st.select(s.sessionId)}>
       <StatusDot s={s} />
       <span className="bot-work-t">
         <b>{displayTitle(s)}</b>
@@ -603,9 +603,11 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const [showArchived, setShowArchived] = useState(false);
   // 别的 Agent 派给它的: folded as the archived are, its count on it (工单 #224), not a list that only grows.
   const [showOthers, setShowOthers] = useState(false);
+  const [showOthersArchived, setShowOthersArchived] = useState(false);
   const { open: listOpen, setOpen: setListOpen, flyout, flyoutRef, btnRef: allBtnRef, close: closeList, onKey: onFlyoutKey } = useConvList();
-  // How deleting an archived conversation went, said in the list it was deleted from (工单 #199), until it closes.
-  const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string } | null>(null);
+  // How deleting an archived conversation went, said in the list it was deleted from (工单 #199; handed: among those
+  // other agents handed it, 工单 #312), until it closes.
+  const [listNote, setListNote] = useState<{ tone: "done" | "error"; text: string; handed: boolean } | null>(null);
   useEffect(() => {
     if (!listOpen) setListNote(null);
   }, [listOpen]);
@@ -664,9 +666,10 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   // its record, events and turns go from the machine (Sessions.Delete), its diff notes from this computer.
   const remove = (s: Session) => {
     const title = displayTitle(s);
+    const handed = s.createdBy !== "owner";
     setListNote(null);
     confirmDelete(st, s, (failed) =>
-      setListNote(failed === undefined ? { tone: "done", text: t("conv.deleted", { title }) } : { tone: "error", text: t("conv.deleteFailed", { title, why: failed }) }),
+      setListNote(failed === undefined ? { tone: "done", text: t("conv.deleted", { title }), handed } : { tone: "error", text: t("conv.deleteFailed", { title, why: failed }), handed }),
     );
   };
   // What the next message does, said over the box before it is sent.
@@ -752,6 +755,19 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
         : fixed(modeLabelText, <Icon name="shield" className="sm" />)}
     </>
   );
+  // What a row in the list does besides: archive, or once archived unarchive and delete.
+  const rowActs = (s: Session, archived: boolean) => (
+    <>
+      <button className="tb" title={t(archived ? "conv.unarchive" : "conv.archive")} aria-label={t(archived ? "conv.unarchive" : "conv.archive")} onClick={() => void archive(s, !archived)}>
+        <Icon name={archived ? "unarchive" : "archive"} />
+      </button>
+      {archived && (
+        <button className="tb conv-del" title={t("conv.delete")} aria-label={t("conv.delete")} onClick={() => remove(s)}>
+          <Icon name="trash" />
+        </button>
+      )}
+    </>
+  );
   const row = (s: Session, archived = false) => {
     const isCur = s.sessionId === current?.sessionId;
     const why = stuckWhy(s, st.projects, m);
@@ -769,17 +785,24 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
           {isCur && <span className="conv-badge">{t("conv.current")}</span>}
         </button>
         <button className="tb" title={t("conv.open")} aria-label={t("conv.open")} onClick={() => (setListOpen(false), st.select(s.sessionId))}><Icon name="expand" /></button>
-        <button className="tb" title={t(archived ? "conv.unarchive" : "conv.archive")} aria-label={t(archived ? "conv.unarchive" : "conv.archive")} onClick={() => void archive(s, !archived)}>
-          <Icon name={archived ? "unarchive" : "archive"} />
-        </button>
-        {archived && (
-          <button className="tb conv-del" title={t("conv.delete")} aria-label={t("conv.delete")} onClick={() => remove(s)}>
-            <Icon name="trash" />
-          </button>
-        )}
+        {rowActs(s, archived)}
       </div>
     );
   };
+  // One another agent handed it (工单 #312): opened by a click, and archived, brought back or deleted as the owner's own
+  // are — the machine lets the owner, whoever started it.
+  const handedRow = (s: Session, archived = false) => (
+    <div key={s.sessionId} className="conv-row" role="listitem">
+      <WorkRow s={s} />
+      {rowActs(s, archived)}
+    </div>
+  );
+  const noteLine = (n: { tone: "done" | "error"; text: string }) => (
+    <div className={`conv-note ${n.tone}`} role={n.tone === "error" ? "alert" : "status"}>
+      <Icon name={n.tone === "error" ? "alert" : "check"} className="sm" />
+      {n.text}
+    </div>
+  );
   const curArchived = current?.status === SessionStatus.ARCHIVED;
   const curLive = !!current && (isActive(current) || current.status === SessionStatus.WAITING_INPUT);
   const curPrefixKey = curArchived ? "conv.archivedIs" : curLive ? "conv.currentIs" : "conv.selectedIs";
@@ -841,19 +864,22 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
                 </button>
               )}
               {showArchived && convs.archived.map((s) => row(s, true))}
-              {listNote && (
-                <div className={`conv-note ${listNote.tone}`} role={listNote.tone === "error" ? "alert" : "status"}>
-                  <Icon name={listNote.tone === "error" ? "alert" : "check"} className="sm" />
-                  {listNote.text}
-                </div>
-              )}
-              {convs.others.length > 0 && (
+              {listNote && !listNote.handed && noteLine(listNote)}
+              {(convs.others.length > 0 || convs.othersArchived.length > 0) && (
                 <button className="conv-group" aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
                   {t("conv.othersGroup", { count: convs.others.length })}
                   <Icon name="caret" className={`sm ${showOthers ? "" : "shut"}`} />
                 </button>
               )}
-              {showOthers && convs.others.map((s) => <WorkRow key={s.sessionId} s={s} />)}
+              {showOthers && convs.others.map((s) => handedRow(s))}
+              {showOthers && convs.othersArchived.length > 0 && (
+                <button className="conv-group" aria-expanded={showOthersArchived} onClick={() => setShowOthersArchived(!showOthersArchived)}>
+                  {t("conv.othersArchivedGroup", { count: convs.othersArchived.length })}
+                  <Icon name="caret" className={`sm ${showOthersArchived ? "" : "shut"}`} />
+                </button>
+              )}
+              {showOthers && showOthersArchived && convs.othersArchived.map((s) => handedRow(s, true))}
+              {listNote?.handed && noteLine(listNote)}
               <OwnSessions b={b} m={m} />
             </div>
           </div>
