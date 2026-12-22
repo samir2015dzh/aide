@@ -417,7 +417,8 @@ func (n *Machine) PrepareDSHBridge() (*machinev1.PrepareDSHBridgeResponse, error
 // the DSH agent's status show it: whether it answers, and whether its
 // package was prepared and which version this aided ships, so the owner
 // can tell not prepared, prepared but not installed, installed, and out of
-// date apart (工单 #46).
+// date apart (工单 #46). Why an installed one does not answer is
+// dshBridgeState's to say.
 func dshBridge(ctx context.Context, home string) *machinev1.DSHBridge {
 	b := dialDSHBridge(ctx, home)
 	b.PackagePath = dshnative.PreparedPackage(home)

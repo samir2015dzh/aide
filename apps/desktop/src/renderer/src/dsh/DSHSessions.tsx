@@ -11,7 +11,7 @@ import { Composer as ChatComposer, type ComposerState } from "../bots/Composer";
 import { WritesTo } from "../MachineTag";
 import { ContextStrip, RunBar, SessionHead } from "../SessionHead";
 import { useTranslation } from "react-i18next";
-import { dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts } from "@aide/core";
+import { bridgeSilentText, dateOf, failureHeadline, groupSteps, isInterruption, lostLine, modeLabel, transcript, turnTexts } from "@aide/core";
 import { FailureKind } from "@aide/proto/session";
 import { DSHBridgeInstallState, DSHSessionState, type DSHBridge, type DSHBridgeInstall, type DSHSessionOptionsResponse, type PrepareDSHBridgeResponse } from "@aide/proto/machine";
 import type { DSHSessionEntry } from "@aide/proto/local";
@@ -319,8 +319,10 @@ function dshDraws({ it }: ReadRow): boolean {
  * clears what stops it, restarts DSH Desktop and tells Aide how it went; the row above follows by itself. The way by
  * hand (prepare the package, install it in DSH Desktop's Plugins page) stays, folded, for when DSH can't do it.
  */
-export function Install({ machineId, onPrepared, packagePath, install, said = true }: {
+export function Install({ machineId, onPrepared, packagePath, install, reinstall = false, said = true }: {
   machineId: string; onPrepared?: () => void; packagePath?: string; install?: DSHBridgeInstall;
+  /** It is installed and does not come up (工单 #307), said above: installing it again, whatever its last install came to. */
+  reinstall?: boolean;
   /** The row above already says how the install goes (the Connect page); false: this says it. */
   said?: boolean;
 }) {
@@ -347,7 +349,7 @@ export function Install({ machineId, onPrepared, packagePath, install, said = tr
   };
   const at = install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING;
   const pkg = prepared?.packagePath ?? packagePath;
-  const state = !said && install && install.state !== DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_DONE
+  const state = !said && !reinstall && install && install.state !== DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_DONE
     ? t(`dsh.install.state.${DSHBridgeInstallState[install.state]}`, { defaultValue: "" }) + install.reason
     : "";
   return (
@@ -356,7 +358,7 @@ export function Install({ machineId, onPrepared, packagePath, install, said = tr
       <div className="conn-acts">
         {!at && (
           <button className="btn sm primary" onClick={handOver} disabled={busy}>
-            {busy ? t("dsh.install.handing") : install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED ? t("dsh.install.again") : t("dsh.install.handOver")}
+            {busy ? t("dsh.install.handing") : reinstall ? t("dsh.install.reinstall") : install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED ? t("dsh.install.again") : t("dsh.install.handOver")}
           </button>
         )}
         {install?.sessionId && (
@@ -425,6 +427,10 @@ function DSHComposer({
   const s = entry.session!;
   const running = s.state === DSHSessionState.DSH_SESSION_STATE_RUNNING;
   const b = bridgeView(bridge);
+  // Installed and not coming up, or not answering for all the machine can tell (工单 #307): installing it again, here;
+  // an install of it under way or failed says so here too.
+  const reinstall = b.key === "silent" || b.key === "noAnswer";
+  const installShown = b.key === "notRunning" && (bridge?.install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING || bridge?.install?.state === DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED);
   const [text, setText] = useState("");
   const reqId = useRef("");
   const [busy, setBusy] = useState(false);
@@ -506,7 +512,7 @@ function DSHComposer({
         <div className="dsh-bridge warn" role="status">
           <Icon name="alert" className="sm" />
           <div>
-            {t(`dsh.bridge.${b.key}`)}
+            {b.key === "silent" ? bridgeSilentText(bridge) : t(`dsh.bridge.${b.key}`)}
             {b.key === "incompatible" && b.detail && <span>{b.detail}</span>}
           </div>
         </div>
@@ -518,8 +524,8 @@ function DSHComposer({
           <div>{bridge?.version && bridge.latestVersion ? t("dsh.bridge.outdated", { version: bridge.version, latest: bridge.latestVersion }) : t("dsh.bridge.outdatedBare")}</div>
         </div>
       )}
-      {takeover && (b.key === "notInstalled" || b.key === "incompatible" || (b.ok && b.outdated)) && (
-        <Install machineId={entry.machineId} packagePath={bridge?.packagePath} install={bridge?.install} said={false} onPrepared={failed} />
+      {takeover && (b.key === "notInstalled" || b.key === "incompatible" || reinstall || installShown || (b.ok && b.outdated)) && (
+        <Install machineId={entry.machineId} packagePath={bridge?.packagePath} install={bridge?.install} reinstall={reinstall} said={false} onPrepared={failed} />
       )}
       {asking && off && (
         <div className="dsh-confirm" role="dialog" aria-label={t("dsh.takeoverAsk")}>

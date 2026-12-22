@@ -972,6 +972,13 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val outdated: Boolean = false,
     /** While out of date: when the machine found it so (its one reminder for the owner); null: not out of date. */
     val outdatedSince: String? = null,
+    /**
+     * Installed and not answering: why, as the machine works it out (工单 #307): DSH_BRIDGE_OFFLINE_DSH_CLOSED, _RESTART,
+     * _STARTING, _SILENT, _UNKNOWN; "": it answers, is not installed, or its install says the rest, or an older machine.
+     */
+    val offline: String = "",
+    /** The version in DSH Desktop's profile, whether it answers or not (工单 #307); "" when it can't be read. */
+    val installedVersion: String = "",
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */

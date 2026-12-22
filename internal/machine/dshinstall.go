@@ -104,12 +104,13 @@ func installing(s *sessionv1.Session) bool {
 }
 
 // dshBridgeState is the bridge as the owner is shown it: dshBridge, with how
-// the last install handed to DSH went.
+// the last install handed to DSH went, and why it does not answer (工单 #307).
 // Whether it is out of date is noted (工单 #283), and the install's project
 // let go once no install works in it.
 func (n *Machine) dshBridgeState(ctx context.Context, home string) *machinev1.DSHBridge {
 	b := dshBridge(ctx, home)
 	b.Install = n.dshBridgeInstall(home, b.State == machinev1.DSHBridgeState_DSH_BRIDGE_STATE_RUNNING)
+	n.noteDSHBridgeOffline(home, b, time.Now())
 	n.noteDSHBridgeOutdated(b, time.Now())
 	n.releaseBridgeProject()
 	return b

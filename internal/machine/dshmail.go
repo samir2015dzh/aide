@@ -90,7 +90,7 @@ func (n *Machine) deliverDSHLetter(ctx context.Context, p *Principal, m *inboxv1
 		return "", cerr(connect.CodeFailedPrecondition, "%s", ie.Reason)
 	case err != nil:
 		n.dshWaiting()
-		return "", later("DSH Desktop is not running: delivered once its Aide plugin answers")
+		return "", later("the Aide plugin in DSH Desktop does not answer: delivered once it does")
 	}
 	defer b.Close()
 	reqID := dshnative.RequestPrefix + strings.ToLower(strings.TrimPrefix(m.MessageId, "msg_"))
@@ -202,6 +202,7 @@ func (n *Machine) serveDSH(ctx context.Context) {
 	// Desktop restarted with it installed) and when DSH reports an install
 	// (工单 #59): the Connect page follows without the owner asking.
 	up, stamp := false, time.Time{}
+	var looked time.Time
 	var placing dshAttacher
 	if home, err := dshnative.Home(shellenv.Environ()); err == nil {
 		stamp = dshnative.ReportStamp(home)
@@ -229,6 +230,10 @@ func (n *Machine) serveDSH(ctx context.Context) {
 					n.followDSHOutbox(ctx, b, home, &stamp, &placing)
 				}
 				b.Close()
+				n.dshAnswered(time.Now()) // until now
+			} else if time.Since(looked) >= dshOfflineLook {
+				looked = time.Now()
+				n.lookDSHOffline(ctx, home)
 			}
 		}
 		select {

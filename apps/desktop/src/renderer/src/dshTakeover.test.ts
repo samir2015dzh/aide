@@ -25,6 +25,8 @@ test("the bridge as the page tells it", () => {
   assert.deepEqual(bridgeView({ ...b(3, "0.3.0"), outdated: true }), { ok: true, key: "running", detail: "0.3.0", outdated: true });
   assert.deepEqual(bridgeView(b(1, "", "install it")), { ok: false, key: "notInstalled", detail: "install it" });
   assert.equal(bridgeView(b(2)).key, "notRunning");
+  // Why an installed one does not answer, as its machine says (工单 #307).
+  assert.deepEqual([1, 2, 3, 4, 5].map((offline) => bridgeView({ ...b(2), offline }).key), ["closed", "restart", "starting", "silent", "noAnswer"]);
   assert.equal(bridgeView(b(4)).key, "incompatible");
   assert.deepEqual(bridgeView(undefined), { ok: false, key: "unknown", detail: "" });
 });

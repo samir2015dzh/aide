@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { MachineSchema, type Machine } from "@aide/proto/local";
-import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeState } from "@aide/proto/machine";
+import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeOffline, DSHBridgeState } from "@aide/proto/machine";
 import { describe, expect, test } from "vitest";
 import { agentEntry, bridgeReminders, bridgeView, clientCategory, grantCategory, grantsByCategory, machineConnections, rowPresence } from "./connections";
 import { codingAgentShort, codingAgentTitle } from "./agents";
@@ -110,6 +110,39 @@ describe("connections", () => {
     expect([restart.text, restart.fix]).toEqual(["已装好，等 DSH Desktop 重启", "openDSH"]);
     const done = row({ state: DSHBridgeState.DSH_BRIDGE_STATE_RUNNING, version: "0.3.1", install: { state: DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED } });
     expect([done.state, done.text]).toEqual(["ok", "已安装 · 0.3.1"]);
+  });
+
+  test("installed and not answering (工单 #307): as its machine says why; only a restart it waits for is called that", () => {
+    const { DSH_CLOSED, RESTART, STARTING, SILENT, UNKNOWN } = {
+      DSH_CLOSED: DSHBridgeOffline.DSH_BRIDGE_OFFLINE_DSH_CLOSED, RESTART: DSHBridgeOffline.DSH_BRIDGE_OFFLINE_RESTART, STARTING: DSHBridgeOffline.DSH_BRIDGE_OFFLINE_STARTING,
+      SILENT: DSHBridgeOffline.DSH_BRIDGE_OFFLINE_SILENT, UNKNOWN: DSHBridgeOffline.DSH_BRIDGE_OFFLINE_UNKNOWN,
+    };
+    const dsh = (bridge: object) => machine([{ name: "deepseek", available: true, loggedIn: true, version: "1.4.0", dshBridge: { latestVersion: "0.7.0", state: DSHBridgeState.DSH_BRIDGE_STATE_NOT_RUNNING, ...bridge } }]);
+    const row = (bridge: object) => machineConnections(dsh(bridge), now).rows[1];
+    const bot = (bridge: object) => codingBotState(dsh(bridge), "deepseek", now)!;
+    // A silent one's install is sent as failed, for older apps: its own state is said here.
+    const failed = { state: DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_FAILED, sessionId: "s1", reason: "给旧版看的话" };
+    const old = { offline: SILENT, installedVersion: "0.3.0", install: failed };
+    expect([row(old).state, row(old).text, row(old).fix]).toEqual(["partial", "已安装，但没上线", "reinstallBridge"]);
+    expect(row(old).lacks).toContain("装的是 0.3.0，配套的是 0.7.0，可能太旧");
+    expect(row(old).lacks).toContain("重启解决不了，点「重新安装／更新插件」");
+    expect([bot(old).word, bot(old).line, bot(old).presence, bot(old).fix, bot(old).alert]).toEqual(["插件没上线", row(old).lacks, "unconfirmed", "reinstallBridge", "bridgeDown"]);
+    // The very version Aide brings is not called old; a version that can't be read may be.
+    expect(row({ offline: SILENT, installedVersion: "0.7.0" }).lacks).toContain("版本是配套的 0.7.0");
+    expect(row({ offline: SILENT, installedVersion: "0.7.0" }).lacks).not.toContain("旧");
+    expect(row({ offline: SILENT }).lacks).toContain("可能版本过旧");
+    // Being installed again, or that failed: still DSH's word, with the install's own.
+    expect([bot({ installedVersion: "0.3.0", install: { state: DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING } })].map((b) => [b.word, b.alert, b.fix])).toEqual([["正在装插件", "bridgeDown", "installBridge"]]);
+    expect([bot({ installedVersion: "0.3.0", install: failed })].map((b) => [b.word, b.line, b.fix])).toEqual([["插件没装成功", "给旧版看的话", "installBridge"]]);
+    const restart = { offline: RESTART, installedVersion: "0.7.0" };
+    expect([row(restart).text, row(restart).fix, bot(restart).word, bot(restart).alert]).toEqual(["已装好，等 DSH Desktop 重启", "openDSH", "插件待重启", undefined]);
+    expect([row({ offline: DSH_CLOSED }).text, row({ offline: DSH_CLOSED }).fix, bot({ offline: DSH_CLOSED }).word]).toEqual(["已安装，DSH Desktop 没开", "openDSH", "已登录"]);
+    expect(row({ offline: DSH_CLOSED }).lacks).toContain("插件没问题");
+    expect([row({ offline: STARTING }).state, row({ offline: STARTING }).text]).toEqual(["checking", "已安装，等它上线"]);
+    expect([row({ offline: UNKNOWN }).text, row({ offline: UNKNOWN }).fix]).toEqual(["已安装，没有应答", "reinstallBridge"]);
+    for (const offline of [DSH_CLOSED, STARTING, UNKNOWN]) expect(row({ offline }).lacks).not.toContain("重启");
+    // A machine before 工单 #307 says no offline: as it was.
+    expect([row({ version: "0.3.0" }).text, bot({ install: failed }).word]).toEqual(["已安装，DSH Desktop 没开", "已登录"]);
   });
 
   test("one entry per agent, one name, one state (工单 #53): DSH is DSH, DeepSeek only its models", () => {

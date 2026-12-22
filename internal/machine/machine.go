@@ -151,6 +151,7 @@ type Machine struct {
 	infos       map[string]provider.Info // what the last check of each coding agent found
 	runs        map[string]*checkRun     // each agent's checks that failed in a row (agentsteady.go)
 	dshBridge   *machinev1.DSHBridge     // the DSH bridge plugin, as the last check of DSH found it
+	dshHeard    time.Time                // when that plugin last answered, since aided started (工单 #307)
 	logins      map[string]*agentLogin   // sign-ins started from Aide (agentlogin.go)
 	hidden      map[string]hiddenAgent   // the coding agents the owner hid (hiddenagents.go)
 	// The coding agents the owner paused, when each last resumed by itself,

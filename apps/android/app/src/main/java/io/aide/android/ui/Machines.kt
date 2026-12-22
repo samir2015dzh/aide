@@ -53,6 +53,7 @@ import io.aide.android.api.Device
 import io.aide.android.api.Machine
 import io.aide.android.model.AgentEntry
 import io.aide.android.model.AppModel
+import io.aide.android.model.ConnRow
 import io.aide.android.model.ConnState
 import io.aide.android.model.agentTitle
 import io.aide.android.model.agoText
@@ -219,6 +220,45 @@ fun connTone(s: ConnState): Tone = when (s) {
 private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 /**
+ * Installing DSH's bridge plugin (工单 #59), for its row p: handed to DSH with one press; its task to open (where the
+ * page can) while it works or after. The same wherever the plugin's state shows (工单 #307).
+ */
+@Composable
+internal fun PluginInstall(model: AppModel, m: Machine, p: ConnRow, openSession: ((String) -> Unit)? = null, handed: suspend () -> Unit = {}) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val task = p.installSession.takeIf { it.isNotEmpty() && openSession != null }
+    if (p.install || task != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        if (p.install && m.online && m.unreachable.isEmpty()) PlainButton(enabled = !busy, contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = {
+            busy = true
+            scope.launch {
+                model.installDSHBridge(m.machineId)
+                handed()
+                busy = false
+            }
+        }) {
+            Text(
+                when {
+                    busy -> t("Handing it to DSH…", "正在交给 DSH…")
+                    p.reinstall -> t("Reinstall or update the plugin", "重新安装／更新插件")
+                    p.installSession.isNotEmpty() -> t("Have DSH try again", "再让 DSH 试一次")
+                    else -> t("Have DSH install it", "让 DSH 装好它")
+                },
+            )
+        }
+        if (task != null) PlainButton(onClick = { openSession?.invoke(task) }) { Text(t("Open the install task", "看安装任务")) }
+    }
+    // Where the install works (工单 #283): Aide's own project, named, and what becomes of it.
+    if (p.install) Text(
+        t(
+            "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
+            "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
+        ),
+        style = MaterialTheme.typography.labelSmall, color = aide.faint,
+    )
+}
+
+/**
  * A coding agent's connection, at the top of its settings page (moved there from the machine card, 所有者 2026-12-16; 工单 #57, #53): what its state means,
  * its parts (Claude Desktop and the command line, DSH's bridge plugin) and its account (DSH's DeepSeek), said quietly
  * without a second state; signing it in from here (工单 #51); whether it is paused, and the way to its bot's settings,
@@ -226,7 +266,6 @@ private val whenFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT
  */
 @Composable
 internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSession: (String) -> Unit = {}) {
-    val scope = rememberCoroutineScope()
     val now = Instant.now()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Its version, unless a part below already says it (命令行 · 2.1.333).
@@ -248,21 +287,7 @@ internal fun AgentConnection(model: AppModel, m: Machine, e: AgentEntry, openSes
                         Text(p.was?.let { t("Last: $it", "上次：$it") } ?: p.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.58f))
                     }
                     if (p.was == null) p.lacks?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = aide.faint) }
-                    // The bridge plugin (工单 #59): handed to DSH with one press; its task to open while it works or after.
-                    if (p.was == null && (p.install || p.installSession.isNotEmpty())) Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (p.install && m.online && m.unreachable.isEmpty()) PlainButton(contentPadding = PaddingValues(end = 10.dp, top = 8.dp, bottom = 8.dp), onClick = { scope.launch { model.installDSHBridge(m.machineId) } }) {
-                            Text(if (p.installSession.isNotEmpty()) t("Have DSH try again", "再让 DSH 试一次") else t("Have DSH install it", "让 DSH 装好它"))
-                        }
-                        if (p.installSession.isNotEmpty()) PlainButton(onClick = { openSession(p.installSession) }) { Text(t("Open the install task", "看安装任务")) }
-                    }
-                    // Where the install works (工单 #283): Aide's own project, named, and what becomes of it.
-                    if (p.was == null && p.install) Text(
-                        t(
-                            "This uses Aide’s own project aide-dsh-bridge: the aide-bridge folder in the DSH folder (where the plugin’s package and the configuration backups are), and DSH installs it there, in place. The project is not in your list of projects and is removed when the install ends; the folder and the install’s record stay.",
-                            "这一单落在 Aide 专用的项目 aide-dsh-bridge：它就是 DSH 目录下的 aide-bridge 文件夹（插件包、配置备份都在那里），DSH 在那里就地安装。这个项目不进你的项目列表，装完自动注销，文件夹和安装记录留着。",
-                        ),
-                        style = MaterialTheme.typography.labelSmall, color = aide.faint,
-                    )
+                    if (p.was == null) PluginInstall(model, m, p, openSession)
                 }
             }
         }

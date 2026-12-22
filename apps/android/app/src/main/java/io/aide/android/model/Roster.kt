@@ -33,6 +33,8 @@ data class BotState(
     val presence: Presence = Presence.UNKNOWN,
     /** DSH's Aide plugin out of date (工单 #283, as core roster.ts's alert): its word says so; installing the new one fixes it. */
     val bridgeOutdated: Boolean = false,
+    /** DSH's plugin, installed, not coming up, or being installed again, or that failed (工单 #307): nothing gets to DSH; installing it is the way. */
+    val bridgeDown: Boolean = false,
 )
 
 /** A coding agent on a machine as one state (工单 #56); null: the machine reports no such agent (hidden or absent). */
@@ -46,7 +48,20 @@ fun codingBotState(m: Machine, agent: String, now: Instant, c: MachineConnection
     val s = codingState(main, c.reachable, paused, word).copy(login = main.login)
     // DSH's plugin out of date (工单 #283, as core roster.ts): never a silent PARTIAL, but its own word and the install.
     val b = a?.dshBridge
-    if (agent == "deepseek" && (s.state == ConnState.OK || s.state == ConnState.PARTIAL) && s.why != NotReady.PAUSED && bridgeView(b) == BridgeView.OUTDATED) {
+    val view = if (agent == "deepseek" && (s.state == ConnState.OK || s.state == ConnState.PARTIAL) && s.why != NotReady.PAUSED) bridgeView(b) else null
+    // Installed and not up (工单 #307): DSH takes nothing until it is, so its word says so, as the machine works it out.
+    val down = when (view) {
+        BridgeView.SILENT -> t("Plugin not online", "插件没上线")
+        BridgeView.INSTALLING -> t("Installing the plugin", "正在装插件")
+        BridgeView.INSTALL_FAILED -> t("Plugin not installed", "插件没装成功")
+        BridgeView.INSTALL_RESTART -> t("Plugin waits for a restart", "插件待重启")
+        else -> null
+    }
+    if (down != null && b != null && (b.offline.isNotEmpty() || b.installedVersion.isNotEmpty())) {
+        val row = rows.first { it.id == "deepseek-bridge" }
+        return s.copy(word = down, line = row.lacks ?: row.text, presence = Presence.UNCONFIRMED, bridgeDown = view != BridgeView.INSTALL_RESTART)
+    }
+    if (view == BridgeView.OUTDATED) {
         val line = if (b != null && b.version.isNotEmpty() && b.latestVersion.isNotEmpty()) t(
             "DSH’s Aide plugin is out of date (${b.version}; latest ${b.latestVersion}): tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
             "DSH 的 Aide 插件过旧（${b.version}，最新 ${b.latestVersion}）：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",

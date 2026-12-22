@@ -69,6 +69,7 @@ import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.currentConversation
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
+import io.aide.android.model.machineConnections
 import io.aide.android.model.modeChoice
 import io.aide.android.model.modeLabel
 import io.aide.android.model.effortFor
@@ -265,6 +266,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val peerShadows = world.rooms.filter { it.shadow && it.members.any { mem -> mem.botKey == b.key } }
         val conv = if (m != null && b.coding) rememberConversation(model, b, m) else null
         val own = if (m != null && b.coding) rememberOwnSessions(model, b) else null
+        val plugin = if (m != null && (b.state.bridgeOutdated || b.state.bridgeDown)) machineConnections(m, java.time.Instant.now()).rows.firstOrNull { it.id == "deepseek-bridge" } else null
         // A personal agent's chat follows its newest message as a room does (工单 #241): what was sent and what comes
         // back in view, with the pill back to the end once the owner has scrolled up.
         val list = rememberLazyListState()
@@ -284,7 +286,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                                 HSpace(8)
                                 BotPill(b)
                             }
-                            Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (plugin != null) Int.MAX_VALUE else 2)
                             // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
                             if (b.coding && b.state.login && m != null) AgentSignIn(model, m)
                             else if (b.coding && b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED) {
@@ -292,6 +294,10 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                             }
                         }
                     }
+                }
+                // DSH's Aide plugin out of date (工单 #283) or not coming up (工单 #307): the install, right here; the head says why.
+                if (plugin != null && m != null) item(key = "plugin") {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { PluginInstall(model, m, plugin, openSession) }
                 }
                 taskItems(b, world, openSession, model::archiveFromList)
                 if (peerShadows.isNotEmpty()) peerShadowItems(peerShadows, openRoom)

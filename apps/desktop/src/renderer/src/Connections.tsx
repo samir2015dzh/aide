@@ -194,7 +194,8 @@ function Fix({ r, m, recheck }: { r: ConnRow; m: Machine; recheck: () => void })
   switch (r.fix) {
     case "prepareBridge":
     case "installBridge":
-      return <Install machineId={m.machineId} packagePath={bridge?.packagePath} install={bridge?.install} onPrepared={recheck} />;
+    case "reinstallBridge":
+      return <Install machineId={m.machineId} packagePath={bridge?.packagePath} install={bridge?.install} reinstall={r.fix === "reinstallBridge"} onPrepared={recheck} />;
     case "claudeCLI":
       return <p className="conn-fix">{t("conn.fixClaudeCLI")}</p>;
     case "claudeLogin":

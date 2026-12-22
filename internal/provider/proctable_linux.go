@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // procArgs returns pid's arguments (nil when they cannot be read).
@@ -51,4 +52,18 @@ func listProcs() []procInfo {
 		ps = append(ps, procInfo{pid: pid, ppid: ppid, start: start})
 	}
 	return ps
+}
+
+// startTime is when p started, to the second: the kernel counts it from the
+// boot (/proc/stat's btime) in ticks, 100 a second on every platform Go runs
+// on; the zero time when it can't be told.
+func (p procInfo) startTime() time.Time {
+	b, _ := os.ReadFile("/proc/stat")
+	_, after, _ := strings.Cut(string(b), "\nbtime ")
+	line, _, _ := strings.Cut(after, "\n")
+	boot, err := strconv.ParseInt(line, 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(boot, 0).Add(time.Duration(p.start) * (time.Second / 100))
 }
