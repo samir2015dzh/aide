@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { DiffStatSchema, FailureKind, FailureSchema, SessionCursorSchema, SessionSeenSchema, SessionStatus, UsageSchema, type Session } from "@aide/proto/session";
+import { DiffStatSchema, FailureKind, FailureSchema, SessionCursorSchema, SessionSeenSchema, SendMode, SessionStatus, SteerSupport, UsageSchema, type Session } from "@aide/proto/session";
 import { describe, expect, test } from "vitest";
 import {
   createdDate,
@@ -14,6 +14,8 @@ import {
   pendingQuestion,
   relistedCursor,
   searchSessions,
+  sendMode,
+  sendWays,
   sessionFilter,
   sessionSections,
   sessionView,
@@ -24,6 +26,22 @@ import {
 import { ask, now, progressOf, session } from "./testing";
 
 const ids = (list: Session[]) => list.map((s) => s.sessionId);
+
+describe("the way a message goes while a turn runs (工单 #302)", () => {
+  const s = (status: SessionStatus, steer: SteerSupport) => Object.assign(session("s", status), { steer });
+  test("a choice only while a turn runs on a machine that knows it", () => {
+    expect(sendWays(s(SessionStatus.RUNNING, SteerSupport.YES))).toEqual({ steer: true });
+    expect(sendWays(s(SessionStatus.RUNNING, SteerSupport.AGENT_CANNOT))).toEqual({ steer: false, why: "agent" });
+    expect(sendWays(s(SessionStatus.RUNNING, SteerSupport.OTHERS_TURN))).toEqual({ steer: false, why: "turn" });
+    expect(sendWays(s(SessionStatus.RUNNING, SteerSupport.UNSPECIFIED))).toBeUndefined(); // an older machine
+    for (const st of [SessionStatus.IDLE, SessionStatus.PREPARING, SessionStatus.WAITING_INPUT]) {
+      expect(sendWays(s(st, SteerSupport.YES))).toBeUndefined();
+    }
+  });
+  test("no choice asks the machine for nothing", () => {
+    expect([sendMode("steer"), sendMode("queue"), sendMode(undefined)]).toEqual([SendMode.STEER, SendMode.QUEUE, SendMode.UNSPECIFIED]);
+  });
+});
 
 describe("session list", () => {
   test("by status (the default): needs you, running, done; archived only on request, last", () => {

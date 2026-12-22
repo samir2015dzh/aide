@@ -15,6 +15,12 @@
 /* 底色走令牌 --surface-stage-solid，深浅一条规则（工单 #291 #62） */
 .mbox{position:absolute;left:0;right:0;bottom:0;z-index:4;pointer-events:none;padding:20px 16px 12px;background:linear-gradient(to bottom,transparent,var(--surface-stage-solid) 24px)}
 .mbox .composer{pointer-events:auto;max-width:var(--conversation-width);margin:0 auto}
+/* Which way the next message goes while a turn runs (SendWay.tsx, 工单 #302). */
+.sendway{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:var(--conversation-width);margin:0 auto;padding:0 6px}
+.sendway+.composer{margin-top:6px}
+.sendway-hint{min-width:0;font-size:12px;color:var(--l2)}
+.um-way{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:0 6px 2px;font-size:12px;color:var(--l2)}
+.um-way.failed{color:var(--orange-t)}
 .mbox .ro-foot{pointer-events:auto;margin:0 auto}
 .dwrap.dock .mbox{right:var(--size-list-pane)}
 /* The session's review (Insights.tsx): its Markdown, then what to copy. */
@@ -76,6 +82,10 @@
 .outbox-item.outbox-pending .outbox-meta,.outbox-item.outbox-sending .outbox-meta{color:var(--l2)}
 .outbox-item .outbox-meta .link{color:inherit;text-decoration:underline}
 .outbox-item.outbox-failed .outbox-meta{color:var(--red-t)}
+/* 在机器上排着、等下一轮的（工单 #302）：还没交给 Agent，用等待色。 */
+.outbox-item.outbox-waiting .ubub{background:var(--orange-bg);color:var(--l1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 40%,transparent)}
+.outbox-item.outbox-waiting .outbox-meta{color:var(--l2)}
+.outbox-item .outbox-wait{display:flex;align-items:center;gap:4px;margin-top:4px}
 .outbox-list>.outbox-meta{align-self:center;font-size:12px;color:var(--red-t)}
 /* Asking again for a sent picture that could not be read now (工单 #291 #22). */
 .um-file .tb{flex:none;height:24px;min-width:24px;padding:0;margin-left:auto}
