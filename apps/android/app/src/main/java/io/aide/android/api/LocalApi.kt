@@ -189,10 +189,11 @@ class LocalApi(port: Long, token: String) {
         files: List<AttachmentIn> = emptyList(),
         clientMessageId: String = "",
         clientSeq: Long = 0,
+        mode: String = SendMode.UNSPECIFIED,
     ): Session? =
         call<SendMessageRequest, SessionResponse>(
             "SendMessage",
-            SendMessageRequest(sessionId, text, files, clientMessageId, clientSeq),
+            SendMessageRequest(sessionId, text, files, clientMessageId, clientSeq, mode),
             timeoutSeconds = 120,
         ).session
     /** Archived on its machine: the one archive Aide and the agent's side share (工单 #67 rule 6). */

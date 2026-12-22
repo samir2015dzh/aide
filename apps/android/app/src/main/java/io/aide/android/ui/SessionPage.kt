@@ -106,6 +106,7 @@ import io.aide.android.model.sizeText
 import io.aide.android.model.OutboxCodec
 import io.aide.android.model.OutboxMessage
 import io.aide.android.model.OutboxStatus
+import io.aide.android.model.SendWay
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -347,6 +348,7 @@ fun SessionPage(
         bottomBar = {
             if (s != null) {
                 val q = s.progress?.pendingQuestion
+                val sendWay = rememberSendWay(s)
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
@@ -370,7 +372,7 @@ fun SessionPage(
                         AntigravityCacheBar(model, s)
                     }
                     // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, feedTel, lastSeq = { feed.lastSeq })
+                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq })
                 }
             }
         },
@@ -531,7 +533,12 @@ fun SessionPage(
                                     }
                                 }
                             }
-                            items(queued, key = { "outbox:${it.id}" }) { msg ->
+                            // What the machine has waiting for the next turn (工单 #302), as it says; what has not reached it, after.
+                            val waiting = s?.queuedMessages.orEmpty()
+                            items(waiting, key = { "queued:${it.clientMessageIds.firstOrNull() ?: waiting.indexOf(it)}" }) { q ->
+                                QueuedMessageRow(q, writtenBy(q.from, q.fromName, s?.createdBy.orEmpty(), names))
+                            }
+                            items(queued.filter { m -> waiting.none { m.id in it.clientMessageIds } }, key = { "outbox:${it.id}" }) { msg ->
                                 OutboxItemView(
                                     msg = msg,
                                     // null: the queue could not be written at all; then none of it outlasts the app.
@@ -814,7 +821,7 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 
 /** The box under the owner's own session (工单 #91/#92, #218): data-driven Model, Effort, and Mode controls. */
 @Composable
-private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
+private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     // Followed across the owner's devices through the session's machine (工单 #296).
@@ -841,6 +848,8 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     }
     val modeNeedsFollowOn = chosenMode != runsMode && (!canLiveMode || chosenMode.isEmpty())
     val other = (chosenModel != runsModel) || (chosenEffort != runsEffort) || modeNeedsFollowOn
+    // A follow-on session's first message has no running turn to go into.
+    val sendWay = sendWayNow.takeIf { !other }
 
     val permission = modeChoice(s.agent, chosenMode, project, a?.modes.orEmpty())
     val ownMode = a?.own?.mode.orEmpty().let { id -> if (id.isEmpty()) "" else modeLabel(s.agent, a?.modes?.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id)) }
@@ -869,7 +878,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                 }, { e -> state = ComposerState.Failed(humanError(e)) { send() } })
                 return@launch
             }
-            model.enqueueMessage(s.sessionId, sent, attach.wire(), afterSeq = lastSeq())
+            model.enqueueMessage(s.sessionId, sent, attach.wire(), afterSeq = lastSeq(), way = sendWay?.way)
             text = afterSend(text, sent); attach.clear(); state = ComposerState.Idle
         }
     }
@@ -904,6 +913,8 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
         why = why,
+        way = sendWay?.let { { SendWayChooser(agentTitle(s.agent), it) } },
+        sendLabel = sendWay?.label,
         chips = {
             if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -954,6 +965,20 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
 }
 
 
+/** Who wrote a message, when that is not who the conversation belongs to. */
+private fun writtenBy(from: String, fromName: String, starter: String, names: Map<String, String>): String? = when {
+    from.isEmpty() || from == starter -> null
+    from == "owner" -> t("You", "你")
+    // By the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
+    else -> names[from]?.ifEmpty { null } ?: fromName.ifEmpty { from }
+}
+
+private fun wayWord(way: SendWay?) = when (way) {
+    SendWay.STEER -> t("Steer", "插话") + " · "
+    SendWay.QUEUE -> t("Queue", "排队") + " · "
+    null -> ""
+}
+
 /** Local outbound queue item rendered inline with truthful delivery state (工单 #115, Fluent #106). */
 @Composable
 private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: () -> Unit, onCancel: () -> Unit) {
@@ -997,7 +1022,7 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
                     )
                 }
                 Text(
-                    "#${msg.clientSeq} · $statusLabel",
+                    "#${msg.clientSeq} · ${wayWord(msg.way)}$statusLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (failed) aide.redText else aide.onBubble,
                 )
@@ -1301,12 +1326,10 @@ internal fun ItemView(
                     "" -> null
                     else -> item.fromName.ifEmpty { item.from }.let { t("$it via Aide", "$it 经 Aide 发送") }
                 }
-                item.from.isEmpty() || item.from == starter -> null
-                item.from == "owner" -> t("You", "你")
-                // By the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
-                else -> names[item.from]?.ifEmpty { null } ?: item.fromName.ifEmpty { item.from }
+                else -> writtenBy(item.from, item.fromName, starter, names)
             }
             by?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)) }
+            WayLabel(item.route)
             // Fluent #106 user bubble: #0078d4 accent fill + white text + 18dp radius with 6dp bottom-end tail (both light & dark).
             val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.

@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.Machine
+import io.aide.android.api.MessageRoute
 import io.aide.android.api.Persona
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
@@ -77,6 +78,7 @@ import io.aide.android.model.withCatalogModels
 import io.aide.android.model.paramsOf
 import io.aide.android.model.botLook
 import io.aide.android.model.withLook
+import io.aide.android.model.queuedRoute
 import io.aide.android.model.roster
 import io.aide.android.model.stuckWhy
 import io.aide.android.model.withContext
@@ -545,6 +547,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val stuck = cur?.let { stuckWhy(it, world.projects, m) }
     val changed = cur?.let { changedParams(it, p, a?.models.orEmpty()) }.orEmpty()
     val fresh = cur == null || changed.isNotEmpty()
+    val sendWay = rememberSendWay(cur.takeIf { !fresh })
     val names = mapOf("project" to t("project", "项目"), "model" to t("model", "模型"), "effort" to t("effort", "推理强度"), "mode" to t("mode", "模式"))
     // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
     val permission = modeChoice(b.agent, p.mode, if (p.projectId.isEmpty()) defaultProject else projects.firstOrNull { it.projectId == p.projectId }, a?.modes.orEmpty())
@@ -563,10 +566,14 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         scope.launch {
             val to = if (contextOf == null && !fresh) cur else null
             val prompt = contextOf?.let { withContext(it, displayTitle(it), body) } ?: body
-            model.converse(m.machineId, b.agent, to, p, prompt, key, attach.wire()).fold({ s ->
+            model.converse(m.machineId, b.agent, to, p, prompt, key, attach.wire(), sendWay?.way).fold({ s ->
+                // Waiting for the next turn is said so, not as sent (工单 #302).
+                val route = queuedRoute(s, key)
                 if (to == null) { c.chosen = s.sessionId; model.chooseConversation(b.key, s.sessionId) }
                 c.state = ComposerState.Done(
                     when {
+                        to != null && route == MessageRoute.QUEUED -> t("Queued in “${displayTitle(to)}”: it goes with the next turn", "已排队，「${displayTitle(to)}」这一轮跑完就发出")
+                        to != null && route == MessageRoute.STEER_FAILED -> t("Couldn't join the running turn: queued in “${displayTitle(to)}” for the next one", "没能插进这一轮，已在「${displayTitle(to)}」里排队，下一轮发出")
                         to != null -> t("Sent in “${displayTitle(to)}”", "已发到「${displayTitle(to)}」")
                         cur != null && changed.isNotEmpty() -> t("New conversation: you changed the ${changed.joinToString(", ") { names[it]!! }}", "已开新对话：换了${changed.joinToString("、") { names[it]!! }}")
                         else -> t("New conversation started", "已开新对话")
@@ -597,6 +604,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         t("Message ${b.name}", "给 ${b.name} 发消息"), c.state,
         enabled = b.state.usable != Usable.NO && projects.isNotEmpty() && (stuck == null || stuck == Stuck.ARCHIVED),
         why = why,
+        way = sendWay?.let { { SendWayChooser(b.name, it) } },
+        sendLabel = sendWay?.label,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
         images = a?.capabilities?.images ?: true,

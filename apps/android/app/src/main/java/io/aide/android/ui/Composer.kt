@@ -426,6 +426,9 @@ fun Composer(
     images: Boolean = true,
     commands: List<SlashCommand> = emptyList(),
     mentions: (@Composable () -> Unit)? = null,
+    /** While a turn runs: into it, or the next one (SendWay.kt, 工单 #302); the send button's words then. */
+    way: (@Composable () -> Unit)? = null,
+    sendLabel: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -476,6 +479,7 @@ fun Composer(
                 }
             }
         }
+        way?.invoke()
         // The commands what is typed names, over the box.
         if (shown.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.Xl)).background(aide.menu).border(1.dp, aide.cardEdge, RoundedCornerShape(Radius.Xl))) {
@@ -564,7 +568,7 @@ fun Composer(
                 }) { Icon(MicIcon, t("Dictate", "语音输入"), Modifier.size(19.dp)) }
                 RoundButton(enabled = can, filled = true, onClick = onSend) {
                     if (sending) ActivityIndicator(size = 17.dp, color = Color.White)
-                    else Icon(AideIcons.Send, t("Send", "发送"), Modifier.size(21.dp))
+                    else Icon(AideIcons.Send, sendLabel ?: t("Send", "发送"), Modifier.size(21.dp))
                 }
             }
         }

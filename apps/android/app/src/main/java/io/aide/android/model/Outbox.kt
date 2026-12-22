@@ -40,6 +40,8 @@ data class OutboxMessage(
     val attempted: Boolean = false,
     /** Its files were too large to keep across a restart, and the app restarted before it went. */
     val attachmentsLost: Boolean = false,
+    /** Where the owner sent it while a turn ran (工单 #302); null when there was nothing to choose. */
+    val way: SendWay? = null,
 )
 
 @Serializable
@@ -150,6 +152,7 @@ object OutboxCodec {
         id: String = UUID.randomUUID().toString(),
         now: String = Instant.now().toString(),
         afterSeq: Long? = null,
+        way: SendWay? = null,
     ): Pair<OutboxState, OutboxMessage> {
         val seq = state.nextSeq[sessionId] ?: 1L
         val item = OutboxMessage(
@@ -162,6 +165,7 @@ object OutboxCodec {
             createdAt = now,
             updatedAt = now,
             afterSeq = afterSeq,
+            way = way,
         )
         val next = state.copy(
             nextSeq = state.nextSeq + (sessionId to (seq + 1L)),
