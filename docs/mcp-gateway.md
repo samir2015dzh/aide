@@ -558,6 +558,9 @@ fixed order with `ttlMs` set, as 2026-07-28 asks.
   call it only when the user asked, after saying which turns go, and it
   needs `yes=true` (without: `usage`, nothing changes). Refused while a
   turn runs and for `in_place` sessions (no per-turn snapshots).
+  New files that no snapshot of the session holds are kept; one in the
+  way of the turn's own files refuses the rollback. A tool cannot have
+  them deleted: that takes the owner, on the app's preview.
 - Annotations: `auth_status`, `project_list`, `session_get`, `session_wait`,
   `session_list`, `session_events`, `session_diff`, `session_insights` are
   `readOnlyHint`; the others
