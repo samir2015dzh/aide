@@ -340,6 +340,10 @@ type live struct {
 	// (starting, finishing, or an agent without mid-turn input); they
 	// become the next turn when this one succeeds.
 	followUps []message
+	// steerMu lets one message at a time into the running turn, so that the
+	// session records them in the order its agent got them (工单 #302). It is
+	// taken before mu and emitMu.
+	steerMu sync.Mutex
 	// unsentSaved: the store keeps messages of pending or followUps
 	// (saveUnsent).
 	unsentSaved bool
@@ -518,6 +522,7 @@ func (s *Sessions) Recover() error {
 		if n := s.loadStartNotes(r.ID); n != (startNotes{}) {
 			l.forkRef, l.copyDirtyFrom, l.rollbackNotice, l.notesSaved = n.ForkRef, n.CopyDirtyFrom, n.Notice, true
 		}
+		r.Queued = l.waiting()
 		s.mu.Lock()
 		s.live[r.ID] = l
 		s.mu.Unlock()
@@ -1181,20 +1186,16 @@ const maxClientMessageID = 128
 // resends that carry the same non-empty clientMsgID (工单 #115): a resend
 // of one already taken saves nothing and starts nothing, and one that
 // comes while the first is still being delivered waits for its outcome.
-// SendWithRequest delivers a SendMessageRequest, preserving ForwardedInfo
-// provenance and honoring expect_reply=false (record-only forward, 工单 #263).
-func (s *Sessions) SendWithRequest(ctx context.Context, p *Principal, req *sessionv1.SendMessageRequest) (*sessionv1.Session, error) {
-	if req.GetForwarded() == nil {
-		return s.SendWithID(ctx, p, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq)
-	}
-	return s.sendWithOptions(ctx, p, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq, req.Forwarded, req.ExpectReply)
-}
-
 func (s *Sessions) SendWithID(ctx context.Context, p *Principal, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64) (*sessionv1.Session, error) {
-	return s.sendWithOptions(ctx, p, id, text, atts, clientMsgID, clientSeq, nil, nil)
+	return s.SendWithRequest(ctx, p, &sessionv1.SendMessageRequest{SessionId: id, Text: text, Attachments: atts, ClientMessageId: clientMsgID, ClientSeq: clientSeq})
 }
 
-func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64, forwarded *sessionv1.ForwardedInfo, expectReply *bool) (*sessionv1.Session, error) {
+// SendWithRequest delivers a SendMessageRequest: SendWithID, into the
+// running turn or the next one as its mode says (工单 #302), preserving
+// ForwardedInfo provenance and honoring expect_reply=false (record-only
+// forward, 工单 #263).
+func (s *Sessions) SendWithRequest(ctx context.Context, p *Principal, req *sessionv1.SendMessageRequest) (*sessionv1.Session, error) {
+	id, text, atts, clientMsgID := req.SessionId, req.Text, req.Attachments, req.ClientMessageId
 	if len(clientMsgID) > maxClientMessageID {
 		return nil, cerr(connect.CodeInvalidArgument, "client_message_id is %d bytes; at most %d", len(clientMsgID), maxClientMessageID)
 	}
@@ -1222,7 +1223,7 @@ func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text s
 		}
 		defer release()
 		// Before any file is saved: a resend leaves nothing behind.
-		dup, err := s.st.ReserveSentMessage(p.ID(), id, clientMsgID, clientSeq)
+		dup, err := s.st.ReserveSentMessage(p.ID(), id, clientMsgID, req.ClientSeq)
 		if err != nil {
 			return nil, err
 		}
@@ -1239,17 +1240,17 @@ func (s *Sessions) sendWithOptions(ctx context.Context, p *Principal, id, text s
 		}
 		return nil, fmt.Errorf("saving attachments: %w", err)
 	}
-	m.by, m.byName = p.ID(), p.Name()
+	m.by, m.byName, m.mode = p.ID(), p.Name(), req.Mode
 	if p.literal {
 		m.conv = roomConv
 	}
 	if clientMsgID != "" {
 		m.clientIDs = []string{clientMsgID}
 	}
-	m.forwarded = forwarded
+	m.forwarded = req.Forwarded
 	// Record-only forward (expect_reply=false, 工单 #263): persist the forwarded
 	// UserMessage event and attachments in the target session without waking the bot.
-	if forwarded != nil && expectReply != nil && !*expectReply {
+	if req.Forwarded != nil && req.ExpectReply != nil && !*req.ExpectReply {
 		s.emitUser(l, m)
 		l.mu.Lock()
 		l.row.UpdatedAt = time.Now()
@@ -1319,8 +1320,10 @@ func (s *Sessions) holdSend(ctx context.Context, key string) (func(), error) {
 // as the turn after the current one. A message from someone else than the
 // turn's asker, an agent and its name (docs/agent-names.md §6), never goes
 // into that turn and never answers its question: it waits for a turn of
-// its own (docs/agent-messages.md §7.2). It says what became of m: "turn",
-// "joined", "answer" or "queued".
+// its own (docs/agent-messages.md §7.2). m.mode chooses between the running
+// turn and the next (工单 #302): a steer goes past the messages already
+// waiting for the next turn, which stay as they are, in their order. It says
+// what became of m: "turn", "joined", "answer" or "queued".
 func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error) {
 	// ordered: l.emitMu is held as m joins a turn being restarted, so that
 	// m is recorded in that turn before an interrupt that comes right then
@@ -1370,16 +1373,18 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			return "queued", nil
 		}
 		if (l.asker != m.by || l.askerConv != m.conv) && turnBusy(l.row.Status) {
-			l.asked = append(l.asked, m)
+			l.asked = append(l.asked, m.queued())
 			s.saveAsked(l)
 			l.mu.Unlock()
+			s.storeQuietly(l) // its queued messages changed
 			return "queued", nil
 		}
 		switch l.row.Status {
 		case sessionv1.SessionStatus_SESSION_STATUS_WAITING_INPUT: // the answer to the agent's question
-			if l.finishing || len(l.questions) == 0 {
+			if l.finishing || len(l.questions) == 0 || m.mode == sessionv1.SendMode_SEND_MODE_QUEUE {
 				// The turn is being finished: its questions go with it, and
-				// m waits for the next turn (工单 #239 S-L02).
+				// m waits for the next turn (工单 #239 S-L02). So does one
+				// sent for the next turn before the agent asked.
 				break
 			}
 			l.mu.Unlock()
@@ -1388,10 +1393,21 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			}
 			continue // answered meanwhile
 		case sessionv1.SessionStatus_SESSION_STATUS_IDLE, sessionv1.SessionStatus_SESSION_STATUS_CRASHED:
+			if m.mode == sessionv1.SendMode_SEND_MODE_STEER { // the turn it was for is over
+				m = m.queued()
+			}
 			return "turn", s.nextTurn(ctx, l, m)
 		case sessionv1.SessionStatus_SESSION_STATUS_QUEUED: // not started: one prompt
-			l.pending = l.pending.join(m)
 			restarting := l.restarting
+			if restarting && m.mode == sessionv1.SendMode_SEND_MODE_QUEUE {
+				break // that turn had begun: not into it
+			}
+			if restarting {
+				m.route = sessionv1.MessageRoute_MESSAGE_ROUTE_STEERED
+			} else if m.mode == sessionv1.SendMode_SEND_MODE_STEER { // the turn it was for is over
+				m = m.queued()
+			}
+			l.pending = l.pending.join(m)
 			if restarting {
 				l.restartJoined = append(l.restartJoined, m)
 			}
@@ -1408,21 +1424,31 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 		case sessionv1.SessionStatus_SESSION_STATUS_RUNNING:
 			// Not once it is being finished: that ends the turn, and m waits
 			// for the next one (工单 #239 S-L01).
+			if m.mode == sessionv1.SendMode_SEND_MODE_QUEUE {
+				break
+			}
 			if l.retryTimer != nil && !l.finishing { // waiting to retry after a rate limit: now, with m
+				m.route = sessionv1.MessageRoute_MESSAGE_ROUTE_STEERED
 				s.startRetry(l, m, true)
 				return "joined", nil
 			}
-			ps := l.sess
+			ps, turn := l.sess, l.turn
 			if ps == nil || l.finishing {
 				break
 			}
 			l.mu.Unlock()
-			if ps.Steer(ctx, m.input()) == nil {
-				l.mu.Lock()
-				l.turnMsg = l.turnMsg.join(m) // a restarted turn includes it
-				l.mu.Unlock()
-				s.emitUser(l, m)
+			l.steerMu.Lock()
+			l.mu.Lock()
+			// Not into a turn that began while m waited for another's steer.
+			same := l.sess == ps && l.turn == turn && l.row.Status == sessionv1.SessionStatus_SESSION_STATUS_RUNNING
+			l.mu.Unlock()
+			taken := same && s.steer(ctx, l, ps, m)
+			l.steerMu.Unlock()
+			if taken {
 				return "joined", nil
+			}
+			if !same {
+				continue
 			}
 			l.mu.Lock()
 			if st := l.row.Status; st != sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
@@ -1434,18 +1460,71 @@ func (s *Sessions) take(ctx context.Context, l *live, m message) (string, error)
 			l.mu.Unlock()
 			return "", reason.New(connect.CodeFailedPrecondition, "session_archived", fmt.Sprintf("session %s is archived (read-only); unarchive it to send messages", l.id))
 		}
+		if l.row.Status != sessionv1.SessionStatus_SESSION_STATUS_PREPARING || m.mode == sessionv1.SendMode_SEND_MODE_QUEUE {
+			m = m.queued() // else its agent, once started, may take it into this turn (prepare)
+		}
 		l.followUps = append(l.followUps, m)
 		s.saveUnsent(l)
 		l.mu.Unlock()
+		s.storeQuietly(l) // its queued messages changed
 		return "joined", nil
 	}
 }
+
+// steer gives m to ps's running turn and records it there; false: the agent
+// did not take it. l.steerMu is held.
+func (s *Sessions) steer(ctx context.Context, l *live, ps provider.Session, m message) bool {
+	if ps.Steer(ctx, m.input()) != nil {
+		return false
+	}
+	m.route = sessionv1.MessageRoute_MESSAGE_ROUTE_STEERED
+	l.mu.Lock()
+	l.turnMsg = l.turnMsg.join(m) // a restarted turn includes it
+	l.mu.Unlock()
+	s.emitUser(l, m)
+	return true
+}
+
+// steerSupport is whether a message of the owner's can go into the running
+// turn (l.mu held).
+func (l *live) steerSupport() sessionv1.SteerSupport {
+	if l.asker != "owner" || l.askerConv != "" {
+		return sessionv1.SteerSupport_STEER_SUPPORT_OTHERS_TURN
+	}
+	can := defaultCapabilitiesFor(l.row.Agent, nil).Steer
+	if ps, ok := l.sess.(provider.Steerer); ok {
+		can = ps.CanSteer()
+	}
+	if can {
+		return sessionv1.SteerSupport_STEER_SUPPORT_YES
+	}
+	return sessionv1.SteerSupport_STEER_SUPPORT_AGENT_CANNOT
+}
+
+// waiting are the messages that wait for the next turn, as clients see them
+// (l.mu held): not those its agent, still starting, may take into this one,
+// nor agents' messages, recorded as they came (MessageReceived).
+func (l *live) waiting() []*sessionv1.QueuedMessage {
+	var out []*sessionv1.QueuedMessage
+	for _, m := range slices.Concat(l.followUps, l.asked) {
+		if m.quiet || m.route == sessionv1.MessageRoute_MESSAGE_ROUTE_UNSPECIFIED {
+			continue
+		}
+		text, _ := provider.Truncate(m.text, maxQueuedText)
+		out = append(out, &sessionv1.QueuedMessage{Text: text, Attachments: m.files, From: m.by, FromName: m.byName, ClientMessageIds: m.clientIDs, Route: m.route})
+	}
+	return out
+}
+
+// maxQueuedText bounds the text of a Session's queued_messages, sent with
+// each change of the session.
+const maxQueuedText = 4000
 
 // joinsRestart reports whether take gives m to the session's turn being
 // restarted (l.mu held): one waiting to retry after a rate limit, or one
 // queued to start again.
 func (l *live) joinsRestart(m message) bool {
-	if l.warming && l.warmDone != nil || l.rollback != nil || l.asker != m.by || l.askerConv != m.conv {
+	if l.warming && l.warmDone != nil || l.rollback != nil || l.asker != m.by || l.askerConv != m.conv || m.mode == sessionv1.SendMode_SEND_MODE_QUEUE {
 		return false
 	}
 	switch l.row.Status {
@@ -1569,6 +1648,8 @@ type askedJSON struct {
 	ClientIDs []string `json:"client_ids,omitempty"`
 	// Events: what a joined message's turn records (message.events).
 	Events [][]byte `json:"events,omitempty"`
+	// Route: message.route (工单 #302).
+	Route sessionv1.MessageRoute `json:"route,omitempty"`
 }
 
 func askedKey(id string) string { return "asked/" + id }
@@ -1576,6 +1657,7 @@ func askedKey(id string) string { return "asked/" + id }
 // saveAsked stores the messages waiting for a turn of their own, so that
 // they outlast a restart; it is called with l.mu held.
 func (s *Sessions) saveAsked(l *live) {
+	l.row.Queued = l.waiting()
 	if err := s.saveMessages(askedKey(l.id), l.asked); err != nil {
 		s.log.Warn("storing the messages waiting for a turn", "session", l.id, "err", err)
 	}
@@ -1644,7 +1726,7 @@ func (s *Sessions) loadFYI(id string) []message {
 func (s *Sessions) saveMessages(key string, ms []message) error {
 	out := []askedJSON{}
 	for _, m := range ms {
-		a := askedJSON{Text: m.text, By: m.by, ByName: m.byName, Conv: m.conv, Quiet: m.quiet, Answer: m.answer, ClientIDs: m.clientIDs}
+		a := askedJSON{Text: m.text, By: m.by, ByName: m.byName, Conv: m.conv, Quiet: m.quiet, Answer: m.answer, ClientIDs: m.clientIDs, Route: m.route}
 		for _, f := range m.files {
 			b, _ := proto.Marshal(f)
 			a.Files = append(a.Files, b)
@@ -1668,7 +1750,7 @@ func (s *Sessions) loadMessages(key string) []message {
 	json.Unmarshal(b, &in)
 	var out []message
 	for _, a := range in {
-		m := message{text: a.Text, by: a.By, byName: a.ByName, conv: a.Conv, quiet: a.Quiet, answer: a.Answer, clientIDs: a.ClientIDs}
+		m := message{text: a.Text, by: a.By, byName: a.ByName, conv: a.Conv, quiet: a.Quiet, answer: a.Answer, clientIDs: a.ClientIDs, route: a.Route}
 		for _, f := range a.Files {
 			info := &sessionv1.AttachmentInfo{}
 			if proto.Unmarshal(f, info) == nil {
@@ -1694,6 +1776,7 @@ func unsentKey(id string) string { return "unsent/" + id }
 // that they outlast a restart (工单 #239 S-02); it is called with l.mu
 // held, after they changed.
 func (s *Sessions) saveUnsent(l *live) {
+	l.row.Queued = l.waiting()
 	var ms []message
 	if !l.restarting && (l.pending.text != "" || len(l.pending.files) > 0) {
 		ms = append(ms, l.pending)
@@ -3458,6 +3541,9 @@ func (s *Sessions) prepare(l *live) {
 	turn, took := l.turn, time.Since(l.prepStarted).Round(time.Millisecond)
 	l.mu.Unlock()
 	s.log.Info("agent started", "session", id, "agent", agent, "pid", ps.Pgid(), "resumed", spec.ResumeRef != "", "took", took)
+	// No later message goes into the turn before those that came while the
+	// agent was starting (below, 工单 #302).
+	l.steerMu.Lock()
 	s.setStatus(l, sessionv1.SessionStatus_SESSION_STATUS_RUNNING, "")
 	if !restarting { // a restarted turn was already announced
 		s.emit(l, &sessionv1.SessionEvent{Kind: &sessionv1.SessionEvent_TurnStarted{TurnStarted: &sessionv1.TurnStarted{Turn: turn, Asker: prompt.by}}})
@@ -3469,21 +3555,20 @@ func (s *Sessions) prepare(l *live) {
 	pending := l.followUps
 	l.followUps = nil
 	l.mu.Unlock()
+	var left []message // the next turn's, before any that came for it meanwhile
 	for _, m := range pending {
-		if ps.Steer(ctx, m.input()) == nil {
-			l.mu.Lock()
-			l.turnMsg = l.turnMsg.join(m)
-			l.mu.Unlock()
-			s.emitUser(l, m)
-			continue
+		if m.mode == sessionv1.SendMode_SEND_MODE_QUEUE || !s.steer(ctx, l, ps, m) {
+			left = append(left, m.queued())
 		}
-		l.mu.Lock()
-		l.followUps = append(l.followUps, m)
-		l.mu.Unlock()
 	}
+	l.steerMu.Unlock()
 	l.mu.Lock()
-	s.saveUnsent(l) // what it did not take of these is the next turn's
+	l.followUps = append(left, l.followUps...)
+	s.saveUnsent(l)
 	l.mu.Unlock()
+	if len(left) > 0 {
+		s.storeQuietly(l) // its queued messages changed
+	}
 	go s.pump(l, ps)
 	// An interrupt that came after the check above, while the session was
 	// still preparing, had nothing to cancel: it stops the turn now, and
@@ -4423,6 +4508,10 @@ func (s *Sessions) setStatusLocked(l *live, st sessionv1.SessionStatus) bool {
 	}
 	l.row.Status = st
 	l.row.Progress.Phase = phaseOf(st)
+	l.row.Steer = sessionv1.SteerSupport_STEER_SUPPORT_UNSPECIFIED
+	if st == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
+		l.row.Steer = l.steerSupport()
+	}
 	if st == sessionv1.SessionStatus_SESSION_STATUS_IDLE || st == sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.idleSince = time.Now()
 	}
@@ -4663,7 +4752,8 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		OutputCheck: outputCheckProto(meta.ExpectedOutputs, meta.OutputCheck), BackgroundTasks: slices.Clone(r.Background),
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
 		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
-		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID), Draft: meta.Draft.proto()}
+		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID), Draft: meta.Draft.proto(),
+		Steer: r.Steer, QueuedMessages: r.Queued}
 }
 
 // quotaResumeAtOf is when session id is resumed after its quota resets,

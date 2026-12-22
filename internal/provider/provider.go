@@ -532,6 +532,13 @@ type FixedModes interface {
 	ModesFixed() bool
 }
 
+// Steerer is a Session that knows whether its agent takes a message mid-turn
+// (Steer) better than its provider's Capabilities say (工单 #302: a DSH
+// session does only when DSH Desktop runs it).
+type Steerer interface {
+	CanSteer() bool
+}
+
 // Titler is a Session that can rename its conversation in the agent's own
 // apps while it runs (Codex, Claude Code).
 type Titler interface {

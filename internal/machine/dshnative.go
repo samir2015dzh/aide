@@ -39,6 +39,13 @@ func (n *Machine) dshNative(ctx context.Context, spec provider.StartSpec) (*acp.
 	return &acp.Native{Command: []string{exe, "dsh-bridge", "acp", "--home", home}, WorkspaceTitle: n.dshWorkspaceTitle(spec.Project, spec.WorkDir)}, nil
 }
 
+// dshInDesktop: DSH's sessions run in DSH Desktop (dshNative), its plugin
+// installed there: they take a message into a running turn (工单 #302).
+func dshInDesktop() bool {
+	home, err := dshnative.Home(shellenv.Environ())
+	return err == nil && dshnative.BridgeInstalled(home)
+}
+
 // dshStarting is how long DSH Desktop may take, its plugin answering, to
 // have the rest it runs sessions with: it starts them side by side.
 const dshStarting = 10 * time.Second

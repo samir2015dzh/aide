@@ -244,6 +244,11 @@ func (n *Machine) truthfulCapabilities(name string, p provider.Provider, info pr
 		caps.SelectMode = caps.SelectMode || len(info.Modes) > 0
 		caps.SelectEffort = caps.SelectEffort || slices.ContainsFunc(info.Models, func(m provider.Model) bool { return len(m.Efforts) > 0 })
 	}
+	// DSH takes a message into a running turn where DSH Desktop runs its
+	// sessions, not over ACP (工单 #302).
+	if ap, ok := p.(*acp.Provider); ok && ap.Native != nil {
+		caps.Steer = dshInDesktop()
+	}
 	// Antigravity's ACP server signs in from Aide (工单 #183, startACPLogin).
 	if name == "antigravity" {
 		caps.LoginInAide = true
