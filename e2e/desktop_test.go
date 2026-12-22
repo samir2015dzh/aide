@@ -283,7 +283,7 @@ esac
 				f = workspaceWorld(t)
 			} else if name == "rollback" || name == "batch248" || name == "share" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too; 工单 #295/#296 write and link a page
 				f = rollbackWorld(t)
-			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
+			} else if name == "background276" || name == "longsession308" { // the scripted fake agent, which leaves work running in the background (工单 #276), or writes a long conversation (工单 #308)
 				f = backgroundWorld(t)
 			} else if name == "steer302" { // the scripted fake agent, which takes a message mid-turn, and an ACP one, which can't (工单 #302)
 				f = steer302World(t)

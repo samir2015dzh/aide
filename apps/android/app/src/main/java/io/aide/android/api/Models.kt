@@ -945,6 +945,14 @@ data class SessionEvent(
     @EncodeDefault val view: String = "EVENT_VIEW_BASIC",
     @EncodeDefault val partial: Boolean = true,
 )
+/** A page of a session's stored events (工单 #308): the last ones, or those just before beforeSeq. */
+@Serializable data class ListSessionEventsRequest(
+    val sessionId: String,
+    @Serializable(with = Int64::class) val beforeSeq: Long = 0,
+    val limit: Int = 0,
+    @EncodeDefault val view: String = "EVENT_VIEW_BASIC",
+)
+@Serializable data class ListSessionEventsResponse(val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false)
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
 @Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
 @Serializable data class SetInterruptionDismissedRequest(val sessionId: String, val dismissed: Boolean = false)

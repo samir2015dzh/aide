@@ -67,11 +67,23 @@ async function open(title: string) {
   await expect(page.locator(".tr > .vrow").first()).toBeVisible();
 }
 
-test("a long conversation opens at its end and draws only the rows near what is in sight", async () => {
+test("a long conversation opens at its end on its last segment, and read back whole draws only the rows near what is in sight", async () => {
   await open(titles.bigIdle);
   await expect(page.locator(".tr .am").last()).toContainText("第 40 轮：");
   await settle();
   expect(await below()).toBeLessThan(80);
+  // Its last segment (工单 #308); scrolled up to its start, all of it. The tests below read it whole.
+  expect(await heldRows()).toBeLessThan(100);
+  await wheel(-300);
+  await expect
+    .poll(async () => {
+      await page.evaluate((sel) => (document.querySelector(sel)!.scrollTop = 0), scroller);
+      return page.getByTestId("earlier").count();
+    }, { timeout: 30_000, intervals: [100] })
+    .toBe(0);
+  await page.locator(".tobottom.on").click();
+  await expect.poll(below).toBeLessThan(80);
+  await settle();
   const held = await heldRows();
   const shown = await drawnRows();
   const nodes = await page.locator(".tr *").count();

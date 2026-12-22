@@ -68,18 +68,25 @@ internal data class CachedFeed(val whole: Boolean = false, val events: List<Sess
  * A session's conversation while its page is open: its events are restored from
  * local disk cache (surviving process kill), then followed via StreamSessionEvents
  * (with follow and drafts), waking immediately on network reconnect or WiFi/cellular
- * switch so missed chunks catch up without gaps or duplicates (工单 #115). A cache
- * that holds the whole conversation goes on after its last event; one that holds
- * only its last events shows them at once while the conversation is read again from
- * its start, so that no earlier turn goes missing. Reading and writing the cache is
- * off the main thread, writes coalesced.
+ * switch so missed chunks catch up without gaps or duplicates (工单 #115). It goes on
+ * after the last event held; a long conversation opens on its last segment, the
+ * earlier ones read as they are asked for (EventSegment, 工单 #308). Reading and
+ * writing the cache is off the main thread, writes coalesced.
  */
 class SessionFeed(private val model: AppModel, val sessionId: String) {
     private var transcript = Transcript()
-    /** The last MAX_CACHED_EVENTS stored events, as kept on disk. */
-    private val cachedEvents = ArrayDeque<SessionEvent>()
-    /** cachedEvents begin at the conversation's start: nothing before them was left out. */
-    private var cacheWhole = true
+    /** The stored events held; the last MAX_CACHED_EVENTS of them are kept on disk. */
+    private val events = ArrayList<SessionEvent>()
+    /** They begin at the conversation's start: nothing before them is left to read. */
+    private var whole = false
+    private val _from = MutableStateFlow(0L)
+    /** The seq the page shows the conversation from; 0 when nothing before it is left to read (工单 #308). */
+    val from = _from.asStateFlow()
+    private val _earlier = MutableStateFlow(Earlier.Idle)
+    /** The reading of the events before [from]. */
+    val earlier = _earlier.asStateFlow()
+    /** The page's work, what it asks to be read included. */
+    private var work: CoroutineScope? = null
     /** What was kept of the conversations when the page opened (AppModel.clearLocalConversations). */
     private val epoch = model.conversationsEpoch
     private var saveJob: Job? = null
@@ -120,7 +127,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         }.getOrDefault(CachedFeed())
     }
 
-    /** Keeps cachedEvents on disk, a moment after the last change, off the main thread. */
+    /** Keeps the last events on disk, a moment after the last change, off the main thread. */
     private fun scheduleSave() {
         saveDirty = true
         if (saveJob?.isActive == true) return
@@ -130,7 +137,7 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                 delay(SAVE_DELAY_MS)
                 saveDirty = false
                 if (model.conversationsEpoch != epoch) return@launch // forgotten meanwhile (signed out)
-                val snapshot = CachedFeed(cacheWhole, cachedEvents.toList())
+                val snapshot = CachedFeed(whole && events.size <= MAX_CACHED_EVENTS, events.takeLast(MAX_CACHED_EVENTS))
                 withContext(Dispatchers.IO) { persist(snapshot) }
             }
         }
@@ -169,25 +176,72 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
         }
     }
 
-    fun start(scope: CoroutineScope): Job = scope.launch {
-        val held = withContext(Dispatchers.IO) { loadCachedEvents() }
-        // The stream's transcript shows once it gets here: past what was held, read again from the start.
-        var showFrom = 0L
-        if (held.events.isNotEmpty()) {
-            val shown = Transcript()
-            for (e in held.events) shown.add(e)
-            show(shown)
-            _telemetry.value = measureEventsTelemetry(held.events)
-            _loading.value = false
-            lastSeq = held.events.last().seq
-            model.reconcileOutbox(sessionId, held.events)
-            if (held.whole) {
-                transcript = shown
-                cachedEvents.addAll(held.events)
-            } else {
-                showFrom = held.events.last().seq
+    /** The turn (its id) the conversation shows from partway, its start not read yet; "" when there is none. */
+    var cutTurn = ""
+        private set
+
+    /** Holds seg from now on, and shows it from its first row. */
+    private fun hold(seg: EventSegment) {
+        val start = seg.shownFrom()
+        val shown = if (start == 0L) seg.events else seg.events.dropWhile { it.seq < start }
+        // The owner's message may stand before its turn's start: its turn is told by that.
+        cutTurn = if (start == 0L) "" else shown.firstOrNull()?.takeIf { it.turnStarted == null && it.userMessage == null }?.turnId.orEmpty()
+        val draft = transcript.draft
+        transcript = Transcript(cutTurn.substringBefore('.').toIntOrNull() ?: 0).also { t -> shown.forEach(t::add); t.draft = draft }
+        events.clear()
+        events.addAll(seg.events)
+        whole = seg.whole
+        _from.value = start
+        lastSeq = maxOf(lastSeq, seg.last)
+        model.reconcileOutbox(sessionId, events)
+        show()
+        _telemetry.value = measureEventsTelemetry(events.takeLast(MAX_CACHED_EVENTS))
+    }
+
+    /** Reads the events before those held, page after page until enough, one reading at a time. */
+    private fun readEarlier(limit: Int, then: Int = limit, enough: (EventSegment) -> Boolean) {
+        if (_earlier.value == Earlier.Loading || whole || events.isEmpty()) return
+        val api = model.api ?: return
+        val work = work ?: return
+        _earlier.value = Earlier.Loading
+        work.launch {
+            var size = limit
+            val state = try {
+                do {
+                    val before = events.first().seq
+                    val page = api.listSessionEvents(sessionId, before, size)
+                    // The last segment took the place of an old copy meanwhile: what was before that copy does not join it.
+                    if (events.first().seq == before) {
+                        hold(EventSegment(events.toList(), whole).withEarlier(page.events, page.hasMoreBefore))
+                        size = then
+                    }
+                } while (!whole && !enough(EventSegment(events, whole)))
+                Earlier.Idle
+            } catch (e: ApiError) {
+                Earlier.Failed
             }
+            _earlier.value = state
         }
+    }
+
+    /** One more segment before what shows (as the owner scrolls up). */
+    fun loadEarlier() {
+        val from = _from.value
+        readEarlier(EventSegment.SIZE, EventSegment.MOST) { it.shownFrom() < from }
+    }
+
+    /** Everything back to seq (a search hit there, a message sent after it). */
+    fun reach(seq: Long) = readEarlier(EventSegment.MOST) { it.shownFrom() <= seq }
+
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        work = this
+        val held = withContext(Dispatchers.IO) { loadCachedEvents() }.let { EventSegment(it.events, it.whole).unbroken() }
+        if (held.events.isNotEmpty()) {
+            hold(held)
+            _loading.value = false
+        }
+        var tail = EventSegment.readsTail(held.last, model.world.value.sessions[sessionId]?.progress?.lastEventSeq ?: 0L)
+        if (!tail && held.events.isEmpty()) whole = true // read from its start
         var backoff = 1000L
         while (isActive) {
             model.awaitForegroundActive()
@@ -196,28 +250,29 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
             draftBaseChars = 0
             draftChars = 0
             try {
-                api.sessionEvents(sessionId, transcript.lastSeq).collect { e ->
+                if (tail) {
+                    val page = api.listSessionEvents(sessionId, 0, EventSegment.SIZE)
+                    hold(EventSegment(events.toList(), whole).withTail(page.events, page.hasMoreBefore))
+                    tail = false
+                    scheduleSave()
+                    recovered()
+                    if (events.isNotEmpty()) _loading.value = false
+                }
+                if (EventSegment(events, whole).readsOn()) readEarlier(EventSegment.SIZE) { !it.readsOn() }
+                api.sessionEvents(sessionId, lastSeq).collect { e ->
                     backoff = 1000L
                     val prevSeq = transcript.lastSeq
                     transcript.add(e)
                     if (transcript.lastSeq > lastSeq) lastSeq = transcript.lastSeq
-                    val caughtUp = transcript.lastSeq >= showFrom
                     if (e.seq > prevSeq && e.agentDraft == null) {
-                        cachedEvents.addLast(e)
-                        while (cachedEvents.size > MAX_CACHED_EVENTS) {
-                            cachedEvents.removeFirst()
-                            cacheWhole = false
-                        }
-                        if (caughtUp) {
-                            scheduleSave()
-                            val snapEvents = cachedEvents.toList()
-                            model.reconcileOutbox(sessionId, snapEvents)
-                            _telemetry.value = measureEventsTelemetry(snapEvents)
-                            draftStartMs = 0L
-                            draftBaseChars = 0
-                            draftChars = 0
-                        }
-                    } else if (e.agentDraft != null && caughtUp) {
+                        events += e
+                        scheduleSave()
+                        model.reconcileOutbox(sessionId, events)
+                        _telemetry.value = measureEventsTelemetry(events.takeLast(MAX_CACHED_EVENTS))
+                        draftStartMs = 0L
+                        draftBaseChars = 0
+                        draftChars = 0
+                    } else if (e.agentDraft != null) {
                         draftChars = if (e.agentDraft.whole) e.agentDraft.text.length else draftChars + e.agentDraft.text.length
                         val nowMs = System.currentTimeMillis()
                         if (draftStartMs == 0L || draftChars < draftBaseChars) {
@@ -231,11 +286,9 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
                             }
                         }
                     }
-                    if (caughtUp) {
-                        if (e.agentDraft == null) show() else showDraft(scope)
-                        _loading.value = false
-                    }
-                    _error.value = null
+                    if (e.agentDraft == null) show() else showDraft(scope)
+                    _loading.value = false
+                    recovered()
                 }
             } catch (e: ApiError) {
                 _error.value = humanError(e)
@@ -253,6 +306,14 @@ class SessionFeed(private val model: AppModel, val sessionId: String) {
             timer.cancel()
         }
     }
+
+    /** The machine answers again: what of the earlier events could not be read may be asked for again. */
+    private fun recovered() {
+        _error.value = null
+        if (_earlier.value == Earlier.Failed) _earlier.value = Earlier.Idle
+    }
+
+    enum class Earlier { Idle, Loading, Failed }
 
     companion object {
         const val MAX_CACHED_EVENTS = 250

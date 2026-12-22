@@ -241,6 +241,12 @@ fun SessionPage(
     val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
+    // A long conversation shows from its last part; what is before comes in as the owner scrolls up (工单 #308).
+    val from by feed.from.collectAsState()
+    val earlier by feed.earlier.collectAsState()
+    // It opened on its last part: what stands over the list then stays as it is while the earlier parts come in.
+    var openedPartly by remember(id) { mutableStateOf(false) }
+    if (from > 0) openedPartly = true
     val list = rememberLazyListState()
     // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
     val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
@@ -283,9 +289,12 @@ fun SessionPage(
     val jumping = initialTurn > 0 || initialSeq > 0
     val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
     var fellBack by remember(id, initialTurn, initialSeq) { mutableStateOf(false) }
-    LaunchedEffect(items.size, initialTurn, initialSeq) {
+    LaunchedEffect(items.size, initialTurn, initialSeq, from, earlier) {
         if (jumped || !jumping || items.isEmpty()) return@LaunchedEffect
-        val idx = findJumpIndex(items, initialTurn, initialSeq)
+        // It may be in what is not read yet: read back to it first (a turn is counted from the conversation's start).
+        val at = if (initialSeq > 0) initialSeq else 1L
+        val idx = if (from > at) -1 else findJumpIndex(items, initialTurn, initialSeq)
+        if (from > at && earlier == SessionFeed.Earlier.Idle) feed.reach(at)
         if (idx >= 0) {
             jumped = true
             follow.hold()
@@ -296,14 +305,25 @@ fun SessionPage(
             follow.toEnd()
         }
     }
-    val checklist = remember(items) { extractStageChecklist(items) }
-    // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over.
-    val turns = remember(stored, s?.status) { turnTexts(stored, s != null && isLive(s)) }
-    val userTurnOrdinal = remember(stored) {
+    KeepPlaceAsEarlierCome(list, items)
+    // Near the top, whoever scrolled there: a screen and more before it is reached. Not on the way to the end as the page opens.
+    LaunchedEffect(feed, list) {
+        snapshotFlow { from > 0 && earlier == SessionFeed.Earlier.Idle && list.layoutInfo.totalItemsCount > 0 && list.firstVisibleItemIndex < 15 && !(follow.following && list.canScrollForward) }
+            .collect { if (it) feed.loadEarlier() }
+    }
+    val checklist = remember(items) { extractStageChecklist(if (openedPartly) items.drop(items.indexOfLast { it is Item.User }.coerceAtLeast(0)) else items) }
+    // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over. One
+    // whose start is not read yet gives its last message alone, not as the whole of it.
+    val turns = remember(stored, s?.status, from) {
+        val all = turnTexts(stored, s != null && isLive(s))
+        val cut = feed.cutTurn
+        if (cut.isEmpty()) all else all.mapValues { (key, words) -> stored.firstOrNull { it.key == key }.let { if (it is Item.Agent && it.turnId == cut) TurnText("", it.text) else words } }
+    }
+    val userTurnOrdinal = remember(stored, from) {
         var n = 0
         stored.mapNotNull { it as? Item.User }.associate { u ->
             n++
-            u.key to (if (u.turn > 0) u.turn else n)
+            u.key to (if (u.turn > 0) u.turn else if (from > 0) 0 else n)
         }
     }
 
@@ -416,7 +436,7 @@ fun SessionPage(
                         val parent = s.forkedFromSessionId
                         add(PageNote(words) { LinkNote(words, MaterialTheme.colorScheme.primary, if (parent in world.sessions) ({ open(parent) }) else null) })
                     }
-                    if (s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
+                    if (s.rescuedFromSessionId.isNotEmpty() && (openedPartly || items.none { it is Item.Rescued })) {
                         val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
                         val words = t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」")
                         val parent = s.rescuedFromSessionId
@@ -447,7 +467,14 @@ fun SessionPage(
                     if (was != null && ids.any { it !in was }) follow.toEnd(smooth = true)
                 }
                 val machineOnline = s != null && world.machines.firstOrNull { it.machineId == s.machineId }?.let { it.online || it.local } == true
-                val caughtUp = s != null && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
+                // Whether a sent message reached the session shows in the events after it: they are read back to it before
+                // it can be said not to have (工单 #308).
+                val sentAfter = remember(queued) { queued.filter { it.status == OutboxStatus.SENT }.minOfOrNull { (it.afterSeq ?: 0L) + 1 } }
+                val behind = sentAfter != null && from > sentAfter
+                LaunchedEffect(sentAfter, behind, earlier) {
+                    if (sentAfter != null && behind && earlier == SessionFeed.Earlier.Idle) feed.reach(sentAfter)
+                }
+                val caughtUp = s != null && !behind && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
                 val idleAndEmpty = machineOnline && caughtUp &&
                     (s.status == SessionStatus.IDLE || s.status == SessionStatus.CRASHED || s.status == SessionStatus.ARCHIVED)
                 val oldestSentMs = remember(queued) {
@@ -559,6 +586,7 @@ fun SessionPage(
                         }
                     }
                 }
+                EarlierPill(earlier, near = from > 0 && !follow.following, list, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) { feed.loadEarlier() }
                 // Over the list's foot, above the composer (the bottom bar): never over it (工单 #241).
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
             }

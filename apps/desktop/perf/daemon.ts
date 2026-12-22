@@ -134,6 +134,12 @@ export async function startDaemon(socket: string): Promise<Daemon> {
         for (const e of evs) if (e.seq > req.afterSeq) yield e;
         if (req.follow) yield* ch.drain();
       },
+      listSessionEvents: (req) => {
+        const all = events(req.sessionId).filter((e) => e.seq > req.afterSeq && (req.beforeSeq === 0n || e.seq < req.beforeSeq));
+        const limit = req.limit || 50;
+        const page = req.afterSeq > 0n ? all.slice(0, limit) : all.slice(-limit);
+        return { events: page, hasMoreBefore: page.length > 0 && page[0] !== events(req.sessionId)[0], hasMoreAfter: page.at(-1) !== all.at(-1) };
+      },
       queryWork: (req) => {
         // By day, agent and machine from the first day asked, as aided counts (usageRequest); an agent's work on one machine (工单 #142).
         const [y, m, d] = req.firstDay.split("-").map(Number);

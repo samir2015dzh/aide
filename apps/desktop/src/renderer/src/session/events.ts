@@ -3,16 +3,20 @@ import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { EventView, SessionEventSchema, type SessionEvent } from "@aide/proto/session";
 import { mergeSessionEvents } from "@aide/core";
 import { local } from "../api";
-import { keptRecord, readKeptRecord, resumeAfter } from "./keep";
+import { keptRecord, readKeptRecord } from "./keep";
 import { followAgainIn } from "./retry";
+import { eventSegment, eventSegmentMost, joinEarlier, joinTail, readsOn, readsTail, shownOf, unbroken, type Segment } from "./segments";
 
 /**
  * A session's stored events, whether the agent is writing a reply (drafting), and that reply (live, read with
  * useLiveDraft: it grows every few dozen ms, and only what shows it draws again, not the page, 工单 #291 #26);
  * failed: why its events could not be read (工单 #291 #21), until some are, with a way to try again now (it tries
- * again by itself meanwhile).
+ * again by itself meanwhile); earlier: the events before these, while there are some not read yet (工单 #308).
  */
-export type Conversation = { events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure };
+export type Conversation = { events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure; earlier?: Earlier };
+
+/** The part of a conversation before what is read of it: load reads a segment more, reach reads back to the event seq. */
+export type Earlier = { state: "idle" | "loading" | "failed"; load: () => void; reach: (seq: bigint) => void };
 
 /** The reply the agent is still writing ("" when none), apart from the events (工单 #291 #26). */
 export type LiveDraft = { readonly get: () => string; readonly subscribe: (on: () => void) => () => void };
@@ -56,12 +60,11 @@ export type ReadFailure = { error: unknown; retrying: boolean; retry: () => void
  * The conversations opened last, the newest last: going back to one shows
  * it at once (also while its machine cannot be reached), and its stream
  * picks up after what it holds. Also persisted to localStorage (工单 #115)
- * so restarting the app shows them at once: a conversation kept whole
- * resumes after its last event; one kept only in part (its last
- * persistMaxEvents) is read again from its start, so that no earlier turn
- * goes missing.
+ * so restarting the app shows them at once. One kept only in part (its last
+ * persistMaxEvents) goes on after its last event too; what is before it is
+ * read as the person scrolls up (工单 #308).
  */
-export type Held = { events: SessionEvent[]; whole: boolean };
+export type Held = Segment<SessionEvent>;
 const kept = new Map<string, Held>();
 const keepAtMost = 10;
 const persistPrefix = "aide.sessionEvents.v1:";
@@ -73,7 +76,7 @@ function loadPersisted(id: string): Held {
     if (typeof localStorage === "undefined") return { events: [], whole: false };
     const rec = readKeptRecord(localStorage.getItem(persistPrefix + id));
     const events = rec.events.map((s) => fromJsonString(SessionEventSchema, s));
-    return { events: mergeSessionEvents([], events).events, whole: rec.whole };
+    return unbroken({ events: mergeSessionEvents([], events).events, whole: rec.whole });
   } catch {
     return { events: [], whole: false };
   }
@@ -138,6 +141,9 @@ if (typeof window !== "undefined") {
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && persistNow());
 }
 
+/** What a page shows of what is held (shownOf), and whether it is all there is. */
+const viewOf = (held: Held, from?: bigint) => ({ events: shownOf(held, from), whole: held.whole });
+
 /** Forgets every conversation kept on this device, in memory and on disk (signing out). */
 export function clearSessionEventCache() {
   kept.clear();
@@ -169,10 +175,11 @@ export function dropPersistedSessionEvents() {
  * up after the last event it got when it breaks (as the Mac app did), strictly
  * deduplicating by server seq and waking immediately when connectivity returns
  * (工单 #115). last is the session's last event as the list knows it: the events
- * up to it show as soon as they are all in.
+ * up to it show as soon as they are all in. A long conversation opens on its last
+ * segment, the earlier ones read as they are asked for (segments.ts, 工单 #308).
  */
 export function useSessionEvents(sessionId: string, last: bigint): Conversation {
-  const [got, setGot] = useState<{ id: string; events: SessionEvent[]; drafting: boolean }>(() => ({ id: sessionId, events: cached(sessionId).events, drafting: false }));
+  const [got, setGot] = useState(() => ({ id: sessionId, ...viewOf(cached(sessionId)), drafting: false }));
   // The reply being written, kept apart from the events (工单 #291 #26).
   const [drafts] = useState(draftCell);
   const live = useMemo(() => drafts.feed(sessionId), [drafts, sessionId]);
@@ -181,39 +188,75 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
   // Why reading broke, while nothing has come since (工单 #291 #21).
   const [broke, setBroke] = useState<{ id: string; error: unknown; retrying: boolean }>();
   known.current = last;
+  const [earlier, setEarlier] = useState<{ id: string; state: Earlier["state"] }>({ id: sessionId, state: "idle" });
+  // How the page asks for the events before these: the running effect's.
+  const back = useRef<Pick<Earlier, "load" | "reach">>({ load: () => {}, reach: () => {} });
   useEffect(() => {
     wakeRef.current?.();
   }, [last]);
 
   useEffect(() => {
     const stop = new AbortController();
-    const held = cached(sessionId);
-    // Held in part: read again from the start, the held tail showing meanwhile.
-    let whole = held.whole || held.events.length === 0;
-    const firstHeld = held.events.find((e) => e.seq > 0n)?.seq ?? 0n;
-    let caughtUp = held.events.length > 0 && held.whole;
-    if (held.events.length > 0) setGot((g) => (g.id === sessionId ? g : { id: sessionId, events: held.events, drafting: false }));
+    // What is held, as last shown and kept: changed here only, outside the state's updater (工单 #291 #25).
+    let held = cached(sessionId);
+    let view = viewOf(held);
+    let caughtUp = held.events.length > 0;
+    if (caughtUp) setGot((g) => (g.id === sessionId ? g : { id: sessionId, ...view, drafting: false }));
+    setEarlier({ id: sessionId, state: "idle" });
     drafts.set(sessionId, "");
     let batch: SessionEvent[] = [];
     let draft = "";
-    // The events as last shown: merged here, outside the state's updater, and kept (工单 #291 #25).
-    let events = held.events;
+    // from: where the page shows from, while events only came in at the end.
+    const hold = (next: Held, from?: bigint) => {
+      held = next;
+      view = viewOf(held, from);
+      keep(sessionId, held);
+    };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const flush = () => {
       timer = undefined;
       const add = batch;
       batch = [];
       if (add.length) {
-        const merged = mergeSessionEvents(events, add).events;
-        if (merged !== events) {
-          events = merged;
-          keep(sessionId, { events, whole });
-        }
+        const merged = mergeSessionEvents(held.events, add).events;
+        if (merged !== held.events) hold({ ...held, events: merged }, view.events[0]?.seq);
       }
       // Only the reply growing: only what shows it draws again (工单 #291 #26).
       drafts.set(sessionId, draft);
       const drafting = draft !== "";
-      setGot((g) => (g.id === sessionId && g.events === events && g.drafting === drafting ? g : { id: sessionId, events, drafting }));
+      setGot((g) => (g.id === sessionId && g.events === view.events && g.whole === view.whole && g.drafting === drafting ? g : { id: sessionId, ...view, drafting }));
+    };
+
+    // Earlier events, one reading at a time: page after page until enough (工单 #308).
+    let reading = false;
+    const readEarlier = async (enough: () => boolean, limit: number, then = limit) => {
+      if (reading || held.whole || held.events.length === 0) return;
+      reading = true;
+      setEarlier({ id: sessionId, state: "loading" });
+      let state: Earlier["state"] = "idle";
+      try {
+        do {
+          const before = held.events[0].seq;
+          const page = await local.listSessionEvents({ sessionId, beforeSeq: before, limit, view: EventView.BASIC }, { signal: stop.signal });
+          // The last segment took the place of an old copy meanwhile: what was before that copy does not join it.
+          if (held.events[0].seq !== before) continue;
+          hold(joinEarlier(held, page.events, page.hasMoreBefore));
+          limit = then;
+        } while (!held.whole && !enough());
+      } catch {
+        state = "failed";
+      }
+      reading = false;
+      if (stop.signal.aborted) return;
+      setEarlier({ id: sessionId, state });
+      flush();
+    };
+    back.current = {
+      load: () => {
+        const first = view.events[0]?.seq ?? 0n;
+        void readEarlier(() => view.events[0].seq < first, eventSegment, eventSegmentMost);
+      },
+      reach: (seq) => void readEarlier(() => view.events[0].seq <= seq, eventSegmentMost),
     };
 
     let wakeSleep: (() => void) | null = null;
@@ -227,16 +270,33 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
     if (typeof window !== "undefined") window.addEventListener("online", onOnline);
 
     (async () => {
-      let after = resumeAfter(held.events.map((e) => e.seq), held.whole);
+      let after = held.events.at(-1)?.seq ?? 0n;
+      let tail = readsTail(after, known.current);
+      if (!tail && after === 0n) held = { events: [], whole: true }; // read from its start
       let broken = 0; // times in a row the stream broke with nothing received
+      const recovered = () => {
+        broken = 0;
+        setBroke(undefined);
+        setEarlier((x) => (x.state === "failed" ? { ...x, state: "idle" } : x)); // asked for again, if still wanted
+      };
       while (!stop.signal.aborted) {
         let again = 3000;
-        // A stream that stays open a moment without failing is healthy again, even with nothing new to send (工单 #291 #21).
-        const healthy = broken > 0 ? setTimeout(() => ((broken = 0), setBroke(undefined)), 2000) : undefined;
+        let healthy: ReturnType<typeof setTimeout> | undefined;
         try {
+          if (tail) {
+            const page = await local.listSessionEvents({ sessionId, limit: eventSegment, view: EventView.BASIC }, { signal: stop.signal });
+            hold(joinTail(held, page.events, page.hasMoreBefore));
+            after = held.events.at(-1)?.seq ?? 0n;
+            tail = false;
+            caughtUp = after > 0n;
+            if (broken > 0) recovered();
+            flush();
+          }
+          if (readsOn(held)) void readEarlier(() => !readsOn(held), eventSegment);
+          // A stream that stays open a moment without failing is healthy again, even with nothing new to send (工单 #291 #21).
+          if (broken > 0) healthy = setTimeout(recovered, 2000);
           for await (const e of local.streamSessionEvents({ sessionId, afterSeq: after, follow: true, partial: true, view: EventView.BASIC }, { signal: stop.signal })) {
-            if (broken > 0) setBroke(undefined);
-            broken = 0;
+            if (broken > 0) recovered();
             if (e.kind.case === "agentDraft") {
               draft = e.kind.value.whole ? e.kind.value.text : draft + e.kind.value.text;
               timer ??= setTimeout(flush, 30);
@@ -244,8 +304,6 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
             }
             if (e.seq > 0n && e.seq <= after) continue; // strict seq deduplication on reconnect overlap
             if (e.seq > after) after = e.seq;
-            // Read from the start up to the held tail: what is held is now the whole conversation.
-            if (!whole && e.seq >= firstHeld) whole = true;
             batch.push(e);
             draft = "";
             if (!caughtUp && e.seq >= known.current) {
@@ -285,7 +343,17 @@ export function useSessionEvents(sessionId: string, last: bigint): Conversation 
       clearTimeout(timer);
     };
   }, [sessionId]);
-  const conv: Conversation = got.id === sessionId ? { events: got.events, drafting: got.drafting, live } : { events: cached(sessionId).events, drafting: false, live };
+  const first = useMemo(() => viewOf(cached(sessionId)), [sessionId]);
+  const now = got.id === sessionId ? got : { ...first, drafting: false };
+  const conv: Conversation = {
+    events: now.events,
+    drafting: now.drafting,
+    live,
+    earlier:
+      now.whole || now.events.length === 0
+        ? undefined
+        : { state: earlier.id === sessionId ? earlier.state : "idle", load: () => back.current.load(), reach: (seq) => back.current.reach(seq) },
+  };
   if (!broke || broke.id !== sessionId) return conv;
   const retry = () => {
     setBroke((b) => (b ? { ...b, retrying: true } : b));

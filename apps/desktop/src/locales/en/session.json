@@ -60,6 +60,10 @@
       "provisioned": "provisioned",
       "confirmed": "confirmed"
     },
+    "earlier": {
+      "loading": "Loading earlier messages…",
+      "failed": "Couldn’t load earlier messages"
+    },
     "unread": {
       "offline": "{{name}} is offline",
       "offlineDetail": "This conversation is stored on that machine and will appear once it reconnects.",

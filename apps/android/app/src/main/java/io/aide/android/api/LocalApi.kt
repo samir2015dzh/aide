@@ -124,6 +124,10 @@ class LocalApi(port: Long, token: String) {
     fun sessionEvents(sessionId: String, afterSeq: Long): Flow<SessionEvent> =
         stream("StreamSessionEvents", StreamSessionEventsRequest(sessionId, afterSeq))
 
+    /** The limit events just before beforeSeq, oldest first; the session's last ones with 0. */
+    suspend fun listSessionEvents(sessionId: String, beforeSeq: Long, limit: Int): ListSessionEventsResponse =
+        call("ListSessionEvents", ListSessionEventsRequest(sessionId, beforeSeq, limit))
+
     suspend fun answer(sessionId: String, questionId: String, answers: List<Answer>, decline: Boolean): Session? =
         call<AnswerQuestionRequest, AnswerQuestionResponse>("AnswerQuestion", AnswerQuestionRequest(sessionId, questionId, answers, decline)).session
 

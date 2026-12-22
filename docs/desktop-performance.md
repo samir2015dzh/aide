@@ -192,7 +192,9 @@ page changes nothing but its clocks. Both tests fail on the code before.
   apart from the clocks. Fewer moving things is the only way lower.
 - **Opening the long conversation** is dominated by streaming its 258 KB of
   events (the stand-in daemon, written in JS, is slower at this than
-  aided); only a window of its rows is laid out (§7).
+  aided); only a window of its rows is laid out (§7). Since 工单 #308 it
+  opens on its last 200 events, the rest read on scrolling up
+  ([state-sync.md](state-sync.md) §6).
 - **Memory**: the renderer's footprint is mostly allocator and V8 regions
   around a 9 MB heap; nothing grows with use. Going lower would mean V8 flags
   that trade CPU for memory.
