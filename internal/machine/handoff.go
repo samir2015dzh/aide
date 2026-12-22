@@ -1,15 +1,26 @@
 package machine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 
+	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
+	"github.com/samir2015dzh/aide/internal/reason"
+)
+
+const (
+	// handoffSettle: how long a handoff waits for the source's turn, once
+	// interrupted, to end and its files to be snapshotted.
+	handoffSettle = time.Minute
+	// handoffFiles: how many files the note to the next engine names.
+	handoffFiles = 40
 )
 
 // Handoff transfers a session on this machine to another coding engine with a
@@ -30,24 +41,37 @@ func (s *Sessions) Handoff(ctx context.Context, p *Principal, req *sessionv1.Han
 	if srcRow == nil {
 		return nil, cerr(connect.CodeNotFound, "session %s not found", req.SessionId)
 	}
-	// Stop any active turn on the source before reading its workspace state.
+	// Stop any active turn on the source, and wait for its end: the turn's
+	// last edits are in the session's files only then, and until then it
+	// can't be archived.
 	if l != nil {
-		l.mu.Lock()
-		active := turnActive(l.row.Status)
-		l.mu.Unlock()
-		if active {
-			s.interrupt(l, "handed off to "+targetAgent)
+		sctx, cancel := context.WithTimeout(ctx, handoffSettle)
+		err := s.settleForContinue(sctx, l, true, "handed off to "+targetAgent)
+		cancel()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, reason.New(connect.CodeFailedPrecondition, "turn_in_progress", fmt.Sprintf("session %s's turn has not stopped yet, so it was not handed off; try again in a moment", req.SessionId))
 		}
+		l.mu.Lock()
+		srcRow = cloneRow(l.row)
+		l.mu.Unlock()
+	}
+	if err := s.w.sync(writeOp{}); err != nil { // what is read below is stored
+		return nil, err
 	}
 
-	summary := s.buildHandoffSummary(ctx, srcRow, req.Summary, req.UserNote)
+	from := s.handoffWorkspace(ctx, srcRow)
+	summary := s.buildHandoffSummary(ctx, srcRow, from, req.Summary, req.UserNote)
 	handoffPrompt := FormatHandoffPrompt(srcRow.Title, srcRow.Agent, targetAgent, summary)
 
 	// Start the target session on the same project with the structured handoff
-	// prompt, copying dirty workspace state if using worktrees.
+	// prompt, its files as the source left them.
 	startReq := &sessionv1.StartSessionRequest{
 		IdempotencyKey: req.IdempotencyKey,
 		ProjectId:      srcRow.ProjectID,
+		BaseRef:        from.baseRef,
 		Agent:          targetAgent,
 		Prompt:         handoffPrompt,
 		Model:          req.TargetModel,
@@ -59,15 +83,16 @@ func (s *Sessions) Handoff(ctx context.Context, p *Principal, req *sessionv1.Han
 		Skills:         req.Skills,
 		McpServers:     req.McpServers,
 	}
-	var opts startOpts
-	opts.copyDirtyFrom = srcRow.Worktree
-	targetSess, err := s.start(ctx, p, startReq, opts)
+	targetSess, err := s.start(ctx, p, startReq, startOpts{inPlaceDir: from.inPlaceDir, copyDirtyFrom: from.copyFrom})
 	if err != nil {
 		return nil, err
 	}
 
 	// Record bidirectional handoff lineage metadata.
-	if tl, ok := s.live[targetSess.SessionId]; ok && tl != nil {
+	s.mu.Lock()
+	tl := s.live[targetSess.SessionId]
+	s.mu.Unlock()
+	if tl != nil {
 		tl.mu.Lock()
 		if !tl.row.metaLoaded {
 			tl.row.meta = s.loadSessionMeta(tl.id)
@@ -118,9 +143,140 @@ func (s *Sessions) Handoff(ctx context.Context, p *Principal, req *sessionv1.Han
 	}, nil
 }
 
+// handoffFrom is where a handoff's target goes on from.
+type handoffFrom struct {
+	// baseRef: the commit its worktree starts at, the source's last; "" is
+	// the project's default.
+	baseRef string
+	// inPlaceDir: it works in this folder, the source's, instead.
+	inPlaceDir string
+	// copyFrom: a worktree holding changes no commit has, copied over.
+	copyFrom string
+	// state and files tell its engine what is there.
+	state string
+	files []string
+}
+
+// handoffWorkspace finds the source session's files. Every turn's edits are
+// committed to the session's branch as it ends (Workspace.Snapshot), so a
+// target started at the project's default base, with only the uncommitted
+// ones copied, would have none of the work it takes over (工单 #313).
+func (s *Sessions) handoffWorkspace(ctx context.Context, src *sessionRow) handoffFrom {
+	proj, _ := s.st.Project(src.ProjectID)
+	if proj == nil {
+		return handoffFrom{} // the start says so
+	}
+	var from handoffFrom
+	if src.Workspace == identityv1.Workspace_WORKSPACE_IN_PLACE || proj.InPlace() {
+		if dir := cmp.Or(src.Worktree, proj.Path); dirExists(dir) {
+			from.inPlaceDir = dir
+			from.state = "The workspace is the folder the previous session worked in, as it left it: " + dir
+			if open, err := uncommittedFiles(ctx, dir); err == nil {
+				var sb strings.Builder
+				sb.WriteString(from.state)
+				listFiles(&sb, "Not committed in git", open)
+				from.state, from.files = sb.String(), filePaths(open)
+			}
+		}
+		return from
+	}
+	if s.ws.none {
+		return from
+	}
+	dir := proj.Path
+	var open []string // the uncommitted ones
+	if src.Worktree != "" && dirExists(src.Worktree) {
+		if head, err := resolveCommit(ctx, src.Worktree, "HEAD"); err == nil {
+			dir, from.baseRef = src.Worktree, head
+			// Clean, there is nothing to copy, and archiving the source
+			// frees the worktree; with changes, archiving keeps it.
+			if open, err = uncommittedFiles(ctx, dir); err != nil || len(open) > 0 {
+				from.copyFrom = dir
+			}
+		}
+	}
+	if from.baseRef == "" { // archived, its worktree gone: the last turn's snapshot
+		c, err := s.turnSnapshot(src.ID, src.BaseCommit, src.Progress.GetTurnCount())
+		if err != nil || c == "" || !isCommit(ctx, proj.Path, c) {
+			return from
+		}
+		from.baseRef = c
+	}
+	// Before its first turn BaseCommit may name a ref, or nothing.
+	base := src.BaseCommit
+	if base == "" || !isCommit(ctx, dir, base) {
+		base = from.baseRef
+	}
+	committed, err := changedFiles(ctx, dir, base, from.baseRef)
+	if err != nil {
+		s.log.Warn("handoff: the source's changes not listed", "session", src.ID, "err", err)
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "The workspace starts with the previous session's files, from its last commit %s.", short(from.baseRef))
+	if err == nil && len(committed)+len(open) == 0 {
+		sb.WriteString("\nThat session changed no files.")
+	}
+	listFiles(&sb, "Changed by that session", committed)
+	listFiles(&sb, "Not committed yet", open)
+	from.state, from.files = sb.String(), filePaths(committed, open)
+	return from
+}
+
+// changedFiles lists what differs between two commits, as "M path".
+func changedFiles(ctx context.Context, dir, from, to string) ([]string, error) {
+	out, err := git(ctx, dir, "diff", "--name-status", "--no-renames", "--no-ext-diff", "-z", from, to, "--")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	f := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(f); i += 2 {
+		files = append(files, f[i]+" "+f[i+1])
+	}
+	return files, nil
+}
+
+// uncommittedFiles lists what git status says of dir, as "?? path".
+func uncommittedFiles(ctx context.Context, dir string) ([]string, error) {
+	out, err := git(ctx, dir, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all", "--ignore-submodules=none")
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for e := range strings.SplitSeq(out, "\x00") {
+		if len(e) > 3 {
+			files = append(files, strings.TrimSpace(e[:2])+" "+e[3:])
+		}
+	}
+	return files, nil
+}
+
+// listFiles writes files under title, the first handoffFiles of them.
+func listFiles(sb *strings.Builder, title string, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	fmt.Fprintf(sb, "\n%s (%d):\n%s", title, len(files), strings.Join(files[:min(len(files), handoffFiles)], "\n"))
+	if n := len(files) - handoffFiles; n > 0 {
+		fmt.Fprintf(sb, "\n… and %d more", n)
+	}
+}
+
+// filePaths are the paths listed, each once, the first handoffFiles.
+func filePaths(lists ...[]string) []string {
+	var paths []string
+	for _, f := range slices.Concat(lists...) {
+		if _, p, _ := strings.Cut(f, " "); len(paths) < handoffFiles && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
 // buildHandoffSummary fills any omitted fields of HandoffSummary from the
-// source session's stored events and git workspace state (工单 #266).
-func (s *Sessions) buildHandoffSummary(ctx context.Context, src *sessionRow, given *sessionv1.HandoffSummary, userNote string) *sessionv1.HandoffSummary {
+// source session's stored events and the files the target goes on from
+// (工单 #266).
+func (s *Sessions) buildHandoffSummary(ctx context.Context, src *sessionRow, from handoffFrom, given *sessionv1.HandoffSummary, userNote string) *sessionv1.HandoffSummary {
 	out := &sessionv1.HandoffSummary{}
 	if given != nil {
 		out.Goal = strings.TrimSpace(given.Goal)
@@ -135,7 +291,7 @@ func (s *Sessions) buildHandoffSummary(ctx context.Context, src *sessionRow, giv
 		out.UserNote = strings.TrimSpace(userNote)
 	}
 
-	events, _ := s.st.Events(src.ID, 0, 500)
+	events, _ := s.allEvents(src.ID)
 	var firstPrompt string
 	var historyLines []string
 	var completedItems []string
@@ -190,52 +346,13 @@ func (s *Sessions) buildHandoffSummary(ctx context.Context, src *sessionRow, giv
 		out.HistorySummary = strings.Join(historyLines, "\n")
 	}
 
-	if src.Worktree != "" && (out.WorkspaceState == "" || len(out.KeyFiles) == 0) {
-		wsState, files := inspectWorkspaceForHandoff(ctx, src.Worktree)
-		if out.WorkspaceState == "" {
-			out.WorkspaceState = wsState
-		}
-		if len(out.KeyFiles) == 0 {
-			out.KeyFiles = files
-		}
+	if out.WorkspaceState == "" {
+		out.WorkspaceState = from.state
+	}
+	if len(out.KeyFiles) == 0 {
+		out.KeyFiles = from.files
 	}
 	return out
-}
-
-func inspectWorkspaceForHandoff(ctx context.Context, dir string) (string, []string) {
-	gctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	statusOut, err := exec.CommandContext(gctx, "git", "-C", dir, "status", "--short").Output()
-	if err != nil {
-		return "Workspace directory: " + dir, nil
-	}
-	statusText := strings.TrimSpace(string(statusOut))
-	var files []string
-	for _, line := range strings.Split(statusText, "\n") {
-		line = strings.TrimSpace(line)
-		if len(line) < 3 {
-			continue
-		}
-		f := strings.TrimSpace(line[2:])
-		if idx := strings.Index(f, " -> "); idx >= 0 {
-			f = strings.TrimSpace(f[idx+4:])
-		}
-		if f != "" {
-			files = append(files, f)
-		}
-	}
-	branchOut, _ := exec.CommandContext(gctx, "git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD").Output()
-	branch := strings.TrimSpace(string(branchOut))
-	var sb strings.Builder
-	if branch != "" {
-		sb.WriteString("Branch: " + branch + "\n")
-	}
-	if statusText == "" {
-		sb.WriteString("Working tree clean.")
-	} else {
-		sb.WriteString("Git status:\n" + statusText)
-	}
-	return sb.String(), files
 }
 
 // FormatHandoffPrompt renders the structured handoff note passed to the receiving

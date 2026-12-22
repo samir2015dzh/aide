@@ -212,7 +212,7 @@ func (s *Sessions) PrepareContinue(ctx context.Context, p *Principal, req *machi
 			s.abortFrom(context.WithoutCancel(ctx), cid)
 		}
 	}()
-	if err := s.settleForContinue(ctx, l, req.Interrupt); err != nil {
+	if err := s.settleForContinue(ctx, l, req.Interrupt, "owner: moving to another machine"); err != nil {
 		return nil, err
 	}
 	l.mu.Lock()
@@ -237,8 +237,8 @@ func idleForContinue(l *live) bool {
 }
 
 // settleForContinue waits until the session's turn has ended, interrupting
-// it when interrupt.
-func (s *Sessions) settleForContinue(ctx context.Context, l *live, interrupt bool) error {
+// it when interrupt, for the reason by.
+func (s *Sessions) settleForContinue(ctx context.Context, l *live, interrupt bool, by string) error {
 	var asked time.Time
 	for {
 		l.mu.Lock()
@@ -248,7 +248,7 @@ func (s *Sessions) settleForContinue(ctx context.Context, l *live, interrupt boo
 			return nil
 		}
 		if interrupt && time.Since(asked) > 2*time.Second {
-			s.interrupt(l, "owner: moving to another machine")
+			s.interrupt(l, by)
 			asked = time.Now()
 		}
 		select {
