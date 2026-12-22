@@ -154,6 +154,11 @@ const headlines: Partial<Record<FailureKind, Headline>> = {
   [FailureKind.MEMORY_LIMIT]: "memoryLimit",
 };
 
+/** Kinds the app has its own words for; any other (unknown, or newer than this app) is not told apart. */
+export function isToldApart(k: FailureKind): boolean {
+  return headlines[k] !== undefined;
+}
+
 /**
  * A failure told of the coding agent, in a sentence ("Codex couldn’t start"): the title of the card a failed session ends with.
  * The model provider the machine found in its message, when it found one, is named (工单 #105: "DSH has no DeepSeek API key").

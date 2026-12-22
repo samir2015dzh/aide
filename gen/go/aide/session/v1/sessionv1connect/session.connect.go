@@ -104,6 +104,9 @@ const (
 	// SessionServiceSetSessionPinnedProcedure is the fully-qualified name of the SessionService's
 	// SetSessionPinned RPC.
 	SessionServiceSetSessionPinnedProcedure = "/aide.session.v1.SessionService/SetSessionPinned"
+	// SessionServiceSetInterruptionDismissedProcedure is the fully-qualified name of the
+	// SessionService's SetInterruptionDismissed RPC.
+	SessionServiceSetInterruptionDismissedProcedure = "/aide.session.v1.SessionService/SetInterruptionDismissed"
 	// SessionServiceSetSessionDraftProcedure is the fully-qualified name of the SessionService's
 	// SetSessionDraft RPC.
 	SessionServiceSetSessionDraftProcedure = "/aide.session.v1.SessionService/SetSessionDraft"
@@ -244,6 +247,14 @@ type SessionServiceClient interface {
 	// of the owner agrees. Only the owner's devices may pin. It is not
 	// activity: updated_at stays. An archived session is refused.
 	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
+	// SetInterruptionDismissed puts away what the session's last turn left
+	// broken off (a turn that failed, was stopped, or ended with its work not
+	// done, 工单 #306), or brings it back, on its machine, so every device of
+	// the owner agrees (Session.interruption_dismissed). Only the owner's
+	// devices may. It is not activity: updated_at stays. A session at work has
+	// nothing to put away: nothing is kept then. An archived session is
+	// refused.
+	SetInterruptionDismissed(context.Context, *v1.SetInterruptionDismissedRequest) (*v1.Session, error)
 	// SetSessionDraft keeps the words the owner is writing to the session and
 	// has not sent (Session.draft, 工单 #296), on its machine, so every
 	// device of the owner's shows them: text only, "" when there are none.
@@ -476,6 +487,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
 			connect.WithClientOptions(opts...),
 		),
+		setInterruptionDismissed: connect.NewClient[v1.SetInterruptionDismissedRequest, v1.Session](
+			httpClient,
+			baseURL+SessionServiceSetInterruptionDismissedProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SetInterruptionDismissed")),
+			connect.WithClientOptions(opts...),
+		),
 		setSessionDraft: connect.NewClient[v1.SetSessionDraftRequest, v1.Session](
 			httpClient,
 			baseURL+SessionServiceSetSessionDraftProcedure,
@@ -577,46 +594,47 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	startSession          *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
-	getSession            *connect.Client[v1.GetSessionRequest, v1.Session]
-	listSessions          *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	watchSessions         *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
-	streamEvents          *connect.Client[v1.StreamEventsRequest, v1.SessionEvent]
-	listEvents            *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
-	sendMessage           *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
-	deliverMessage        *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
-	interruptSession      *connect.Client[v1.InterruptSessionRequest, v1.Session]
-	archiveSession        *connect.Client[v1.ArchiveSessionRequest, v1.Session]
-	unarchiveSession      *connect.Client[v1.UnarchiveSessionRequest, v1.Session]
-	deleteSession         *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
-	renameSession         *connect.Client[v1.RenameSessionRequest, v1.Session]
-	getDiff               *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
-	answerQuestion        *connect.Client[v1.AnswerQuestionRequest, v1.Session]
-	readToolOutput        *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
-	pushSession           *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
-	rollbackSession       *connect.Client[v1.RollbackSessionRequest, v1.Session]
-	previewRollback       *connect.Client[v1.PreviewRollbackRequest, v1.RollbackPreview]
-	forkSession           *connect.Client[v1.ForkSessionRequest, v1.Session]
-	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
-	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
-	markSessionSeen       *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
-	setSessionPinned      *connect.Client[v1.SetSessionPinnedRequest, v1.Session]
-	setSessionDraft       *connect.Client[v1.SetSessionDraftRequest, v1.Session]
-	getSessionInsights    *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
-	getSessionPullRequest *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
-	readAttachment        *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
-	setSessionMode        *connect.Client[v1.SetSessionModeRequest, v1.Session]
-	setSessionModel       *connect.Client[v1.SetSessionModelRequest, v1.Session]
-	rescueSession         *connect.Client[v1.RescueSessionRequest, v1.Session]
-	setSessionAutoAllow   *connect.Client[v1.SetSessionAutoAllowRequest, v1.Session]
-	warmSessionCache      *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
-	setSessionAutoWarmup  *connect.Client[v1.SetSessionAutoWarmupRequest, v1.Session]
-	getSessionStats       *connect.Client[v1.GetSessionStatsRequest, v1.AntigravitySessionStats]
-	restartSession        *connect.Client[v1.RestartSessionRequest, v1.RestartSessionResponse]
-	handoffSession        *connect.Client[v1.HandoffSessionRequest, v1.HandoffSessionResponse]
-	listAgentTodos        *connect.Client[v1.ListAgentTodosRequest, v1.ListAgentTodosResponse]
-	upsertAgentTodo       *connect.Client[v1.UpsertAgentTodoRequest, v1.UpsertAgentTodoResponse]
-	deleteAgentTodo       *connect.Client[v1.DeleteAgentTodoRequest, v1.DeleteAgentTodoResponse]
+	startSession             *connect.Client[v1.StartSessionRequest, v1.StartSessionResponse]
+	getSession               *connect.Client[v1.GetSessionRequest, v1.Session]
+	listSessions             *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	watchSessions            *connect.Client[v1.WatchSessionsRequest, v1.WatchSessionsResponse]
+	streamEvents             *connect.Client[v1.StreamEventsRequest, v1.SessionEvent]
+	listEvents               *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	sendMessage              *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
+	deliverMessage           *connect.Client[v1.DeliverMessageRequest, v1.DeliverMessageResponse]
+	interruptSession         *connect.Client[v1.InterruptSessionRequest, v1.Session]
+	archiveSession           *connect.Client[v1.ArchiveSessionRequest, v1.Session]
+	unarchiveSession         *connect.Client[v1.UnarchiveSessionRequest, v1.Session]
+	deleteSession            *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	renameSession            *connect.Client[v1.RenameSessionRequest, v1.Session]
+	getDiff                  *connect.Client[v1.GetDiffRequest, v1.GetDiffResponse]
+	answerQuestion           *connect.Client[v1.AnswerQuestionRequest, v1.Session]
+	readToolOutput           *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
+	pushSession              *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
+	rollbackSession          *connect.Client[v1.RollbackSessionRequest, v1.Session]
+	previewRollback          *connect.Client[v1.PreviewRollbackRequest, v1.RollbackPreview]
+	forkSession              *connect.Client[v1.ForkSessionRequest, v1.Session]
+	listCheckpoints          *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
+	clearCheckpoints         *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
+	markSessionSeen          *connect.Client[v1.MarkSessionSeenRequest, v1.Session]
+	setSessionPinned         *connect.Client[v1.SetSessionPinnedRequest, v1.Session]
+	setInterruptionDismissed *connect.Client[v1.SetInterruptionDismissedRequest, v1.Session]
+	setSessionDraft          *connect.Client[v1.SetSessionDraftRequest, v1.Session]
+	getSessionInsights       *connect.Client[v1.GetSessionInsightsRequest, v1.SessionInsights]
+	getSessionPullRequest    *connect.Client[v1.GetSessionPullRequestRequest, v1.SessionPullRequest]
+	readAttachment           *connect.Client[v1.ReadAttachmentRequest, v1.ReadAttachmentResponse]
+	setSessionMode           *connect.Client[v1.SetSessionModeRequest, v1.Session]
+	setSessionModel          *connect.Client[v1.SetSessionModelRequest, v1.Session]
+	rescueSession            *connect.Client[v1.RescueSessionRequest, v1.Session]
+	setSessionAutoAllow      *connect.Client[v1.SetSessionAutoAllowRequest, v1.Session]
+	warmSessionCache         *connect.Client[v1.WarmSessionCacheRequest, v1.Session]
+	setSessionAutoWarmup     *connect.Client[v1.SetSessionAutoWarmupRequest, v1.Session]
+	getSessionStats          *connect.Client[v1.GetSessionStatsRequest, v1.AntigravitySessionStats]
+	restartSession           *connect.Client[v1.RestartSessionRequest, v1.RestartSessionResponse]
+	handoffSession           *connect.Client[v1.HandoffSessionRequest, v1.HandoffSessionResponse]
+	listAgentTodos           *connect.Client[v1.ListAgentTodosRequest, v1.ListAgentTodosResponse]
+	upsertAgentTodo          *connect.Client[v1.UpsertAgentTodoRequest, v1.UpsertAgentTodoResponse]
+	deleteAgentTodo          *connect.Client[v1.DeleteAgentTodoRequest, v1.DeleteAgentTodoResponse]
 }
 
 // StartSession calls aide.session.v1.SessionService.StartSession.
@@ -817,6 +835,15 @@ func (c *sessionServiceClient) MarkSessionSeen(ctx context.Context, req *v1.Mark
 // SetSessionPinned calls aide.session.v1.SessionService.SetSessionPinned.
 func (c *sessionServiceClient) SetSessionPinned(ctx context.Context, req *v1.SetSessionPinnedRequest) (*v1.Session, error) {
 	response, err := c.setSessionPinned.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// SetInterruptionDismissed calls aide.session.v1.SessionService.SetInterruptionDismissed.
+func (c *sessionServiceClient) SetInterruptionDismissed(ctx context.Context, req *v1.SetInterruptionDismissedRequest) (*v1.Session, error) {
+	response, err := c.setInterruptionDismissed.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1057,6 +1084,14 @@ type SessionServiceHandler interface {
 	// of the owner agrees. Only the owner's devices may pin. It is not
 	// activity: updated_at stays. An archived session is refused.
 	SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error)
+	// SetInterruptionDismissed puts away what the session's last turn left
+	// broken off (a turn that failed, was stopped, or ended with its work not
+	// done, 工单 #306), or brings it back, on its machine, so every device of
+	// the owner agrees (Session.interruption_dismissed). Only the owner's
+	// devices may. It is not activity: updated_at stays. A session at work has
+	// nothing to put away: nothing is kept then. An archived session is
+	// refused.
+	SetInterruptionDismissed(context.Context, *v1.SetInterruptionDismissedRequest) (*v1.Session, error)
 	// SetSessionDraft keeps the words the owner is writing to the session and
 	// has not sent (Session.draft, 工单 #296), on its machine, so every
 	// device of the owner's shows them: text only, "" when there are none.
@@ -1285,6 +1320,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("SetSessionPinned")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceSetInterruptionDismissedHandler := connect.NewUnaryHandlerSimple(
+		SessionServiceSetInterruptionDismissedProcedure,
+		svc.SetInterruptionDismissed,
+		connect.WithSchema(sessionServiceMethods.ByName("SetInterruptionDismissed")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceSetSessionDraftProcedure,
 		svc.SetSessionDraft,
@@ -1431,6 +1472,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceMarkSessionSeenHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionPinnedProcedure:
 			sessionServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case SessionServiceSetInterruptionDismissedProcedure:
+			sessionServiceSetInterruptionDismissedHandler.ServeHTTP(w, r)
 		case SessionServiceSetSessionDraftProcedure:
 			sessionServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionInsightsProcedure:
@@ -1566,6 +1609,10 @@ func (UnimplementedSessionServiceHandler) MarkSessionSeen(context.Context, *v1.M
 
 func (UnimplementedSessionServiceHandler) SetSessionPinned(context.Context, *v1.SetSessionPinnedRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetSessionPinned is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SetInterruptionDismissed(context.Context, *v1.SetInterruptionDismissedRequest) (*v1.Session, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.SetInterruptionDismissed is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) SetSessionDraft(context.Context, *v1.SetSessionDraftRequest) (*v1.Session, error) {

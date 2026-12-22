@@ -384,6 +384,17 @@
     "stopped": "Background work stopped with the process and won't wake the session: {{what}}",
     "note": "Send it a message to have it go on."
   },
+  "interruption": {
+    "stopped": "Stopped by hand",
+    "exited": "Process exited",
+    "quota": "Out of quota",
+    "network": "Network lost",
+    "unfinished": "Not done",
+    "failed": "Failed",
+    "unknown": "Reason unknown",
+    "unknownDetail": "Nothing says what stopped it; open the session to see",
+    "resumes": "Waiting to resume by itself ({{time}})"
+  },
   "receipt": {
     "sent": "Delivered",
     "waiting": "Waiting for the relay",

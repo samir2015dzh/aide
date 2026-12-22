@@ -314,6 +314,9 @@ esac
 			if name == "list295" { // work-mac: a second machine for the rows' machine names, and a second project (工单 #292, #295)
 				f.OtherMac = otherMacSession(t, f)
 			}
+			if name == "unfinished306" { // work-mac: the machine a 继续 can't reach (工单 #306)
+				f.OtherMac = otherMacSession(t, f)
+			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
 				f.OtherMac = otherMacSession(t, f)
 			}

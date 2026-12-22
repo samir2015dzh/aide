@@ -646,6 +646,8 @@ data class Session(
     val steer: String = "",
     /** What waits for the next turn (工单 #302), in the order the agent will be given it. */
     val queuedMessages: List<QueuedMessage> = emptyList(),
+    /** The owner put away what its last turn left broken off (工单 #306), kept by its machine until its next turn. */
+    val interruptionDismissed: Boolean = false,
 )
 
 object SteerSupport {
@@ -945,6 +947,7 @@ data class SessionEvent(
 )
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
 @Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
+@Serializable data class SetInterruptionDismissedRequest(val sessionId: String, val dismissed: Boolean = false)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)

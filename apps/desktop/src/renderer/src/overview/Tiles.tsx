@@ -25,7 +25,7 @@ export function Tiles({ now }: { now: Date }) {
   };
   return (
     <div className="ov-tiles" role="group" aria-label={t("tiles.label")}>
-      <button type="button" className={`ov-tile need ${waits > 0 ? "on" : ""}`} onClick={() => goSection("ov-attention", () => goSection("ov-working"))}>
+      <button type="button" className={`ov-tile need ${waits > 0 ? "on" : ""}`} onClick={() => goSection("ov-attention", () => goSection("ov-unfinished", () => goSection("ov-working")))}>
         <span className="ov-tile-ic" aria-hidden="true"><Icon name="bell" /></span>
         <span className="ov-tile-body">
           <b>{waits}</b>

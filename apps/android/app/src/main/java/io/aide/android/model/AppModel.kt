@@ -54,6 +54,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -1216,6 +1218,41 @@ class AppModel(private val context: Context) {
         }
     }
 
+    private val _interruptionActs = MutableStateFlow(InterruptionActs())
+    /** What is under way on 未完成's rows, and why it failed (工单 #306): said in the row, which stays. */
+    val interruptionActs: StateFlow<InterruptionActs> = _interruptionActs
+
+    /**
+     * 「继续」 (工单 #306): the message that goes on with s in the same session, by the call the composer's queue ends in,
+     * but not queued: one its machine can't take now is not sent later behind the owner's back.
+     */
+    fun continueInterrupted(s: Session) = actOnInterruption(s, Notice(t("“${displayTitle(s)}” is going on", "已让「${displayTitle(s)}」接着做"))) {
+        api!!.sendMessage(s.sessionId, continuePrompt(), clientMessageId = continueMessageId(s))
+    }
+
+    /** 「忽略」: put away on its machine, for every device, with an undo; back by itself when it breaks off again. */
+    fun dismissInterruption(s: Session, dismissed: Boolean = true): Unit = actOnInterruption(
+        s, if (dismissed) Notice(t("Dismissed “${displayTitle(s)}”", "已忽略「${displayTitle(s)}」"), t("Undo", "撤销")) { dismissInterruption(s, false) } else null,
+    ) { api!!.setInterruptionDismissed(s.sessionId, dismissed) }
+
+    private fun actOnInterruption(s: Session, done: Notice?, run: suspend () -> Session?) {
+        val key = continueMessageId(s)
+        if (s.sessionId in _interruptionActs.value.busy) return
+        _interruptionActs.update { it.copy(busy = it.busy + s.sessionId, errors = it.errors - key) }
+        scope.launch {
+            try {
+                run()?.let { replace(it) }
+                done?.let(::say)
+            } catch (e: Exception) {
+                val away = e is ApiError && e.code == "unavailable" && e.reason.isEmpty() && _world.value.machines.any { it.machineId == s.machineId && !it.local }
+                val why = if (away) _world.value.machineName(s.machineId).let { t("$it couldn’t be reached; try again once it is back", "连不上 $it，这次没有做成，等它连上再试") } else humanError(e)
+                _interruptionActs.update { it.copy(errors = it.errors + (key to why)) }
+            } finally {
+                _interruptionActs.update { it.copy(busy = it.busy - s.sessionId) }
+            }
+        }
+    }
+
     /** Brings an archived conversation back from a list (工单 #242: the archive is where 归档全部已完成 puts them). */
     fun unarchiveFromList(s: Session) {
         if (s.status != SessionStatus.ARCHIVED) return
@@ -1486,6 +1523,9 @@ class AppModel(private val context: Context) {
         _world.value = w.copy(sessions = mergeSessions(w.sessions, listOf(s)))
     }
 }
+
+/** 未完成's rows at work (busy, by session) and why one's action failed (errors, by its interruption: continueMessageId). */
+data class InterruptionActs(val busy: Set<String> = emptySet(), val errors: Map<String, String> = emptyMap())
 
 /**
  * An error as the person reads it (工单 #42): never a raw status like "404 Not Found". The owner's server without

@@ -119,6 +119,10 @@ func (s *sessionService) SetSessionPinned(ctx context.Context, req *sessionv1.Se
 	return s.n.sessions.SetPinned(ctx, principalFrom(ctx), req.SessionId, req.Pinned)
 }
 
+func (s *sessionService) SetInterruptionDismissed(ctx context.Context, req *sessionv1.SetInterruptionDismissedRequest) (*sessionv1.Session, error) {
+	return s.n.sessions.SetInterruptionDismissed(principalFrom(ctx), req)
+}
+
 func (s *sessionService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
 	return s.n.sessions.SetDraft(principalFrom(ctx), req)
 }

@@ -4603,6 +4603,9 @@ func (s *Sessions) setStatusLocked(l *live, st sessionv1.SessionStatus) bool {
 	if st == sessionv1.SessionStatus_SESSION_STATUS_RUNNING {
 		l.row.Steer = l.steerSupport()
 	}
+	if turnBusy(st) { // it works again: what the owner put away is over (工单 #306)
+		s.setDismissedLocked(l, false)
+	}
 	if st == sessionv1.SessionStatus_SESSION_STATUS_IDLE || st == sessionv1.SessionStatus_SESSION_STATUS_CRASHED {
 		l.idleSince = time.Now()
 	}
@@ -4844,7 +4847,7 @@ func (s *Sessions) toProto(r *sessionRow) *sessionv1.Session {
 		ExpectPullRequest: meta.ExpectPullRequest, Unfinished: unfinishedProto(r.Status, meta.Unfinished), Receipt: meta.Receipt.proto(),
 		RequestedModel: meta.RequestedModel, RequestedEffort: meta.RequestedEffort, RequestedMode: meta.RequestedMode,
 		Pinned: meta.Pinned, QuotaResumeAt: s.quotaResumeAtOf(r.ID), Draft: meta.Draft.proto(),
-		Steer: r.Steer, QueuedMessages: r.Queued}
+		Steer: r.Steer, QueuedMessages: r.Queued, InterruptionDismissed: meta.InterruptionDismissed}
 }
 
 // quotaResumeAtOf is when session id is resumed after its quota resets,

@@ -1106,6 +1106,7 @@ export class Session {
   draft: SessionDraft | null = null;
   steer: number = 0;
   queuedMessages: QueuedMessage[] = [];
+  interruptionDismissed: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1171,6 +1172,7 @@ export class Session {
     if (f56 !== null) w.message(56, f56.encode());
     if (!(this.steer === 0)) w.tagged(57, WIRE_VARINT).int64(this.steer);
     for (const x of this.queuedMessages) w.message(58, x.encode());
+    if (!(!this.interruptionDismissed)) w.tagged(59, WIRE_VARINT).varint(this.interruptionDismissed ? 1 : 0);
     return w.finish();
   }
 
@@ -1435,6 +1437,11 @@ export class Session {
         case 58:
           if (r.wire === WIRE_BYTES) m.queuedMessages.push(QueuedMessage.decode(r.bytes()));
           else r.skip();
+          break;
+        case 59:
+          if (r.wire === WIRE_VARINT) {
+            m.interruptionDismissed = r.varint() !== 0;
+          } else r.skip();
           break;
         default:
           r.skip();

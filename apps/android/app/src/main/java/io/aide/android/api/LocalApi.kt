@@ -143,6 +143,10 @@ class LocalApi(port: Long, token: String) {
     suspend fun setPinned(sessionId: String, pinned: Boolean): Session? =
         call<SetSessionPinnedRequest, SessionResponse>("SetSessionPinned", SetSessionPinnedRequest(sessionId, pinned)).session
 
+    /** Puts away what its last turn left broken off, or brings it back (工单 #306); a machine older than that says unimplemented. */
+    suspend fun setInterruptionDismissed(sessionId: String, dismissed: Boolean): Session? =
+        call<SetInterruptionDismissedRequest, SessionResponse>("SetInterruptionDismissed", SetInterruptionDismissedRequest(sessionId, dismissed)).session
+
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
 

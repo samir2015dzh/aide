@@ -383,6 +383,10 @@ func (l *Local) SetPinned(ctx context.Context, id string, pinned bool) (*session
 	return l.n.sessions.SetPinned(ctx, l.p, id, pinned)
 }
 
+func (l *Local) SetInterruptionDismissed(req *sessionv1.SetInterruptionDismissedRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.SetInterruptionDismissed(l.p, req)
+}
+
 func (l *Local) SetDraft(req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
 	return l.n.sessions.SetDraft(l.p, req)
 }
