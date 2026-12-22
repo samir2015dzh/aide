@@ -125,6 +125,8 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
     // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
     val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<Session?>(null) }
+    deleting?.let { DeleteFromList(model, it) { deleting = null } }
     // 最近 is a short preview on Home (工单 #272): its first RECENT_PREVIEW, the rest one tap away, on every machine filter.
     var showAllRecent by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -202,7 +204,7 @@ fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) 
                         modifier = Modifier.dimPress { showArchived = !showArchived }.padding(vertical = 10.dp, horizontal = 16.dp),
                     )
                 }
-                if (showArchived) section(t("Archived", "已归档"), archived, world, open, Tone.Quiet, model::unarchiveFromList)
+                if (showArchived) section(t("Archived", "已归档"), archived, world, open, Tone.Quiet, model::unarchiveFromList, delete = { deleting = it })
             }
             // A year of tokens by coding agent or by machine, last as on the desktop's overview (工单 #142).
             item(key = "usage") { UsageCard(model, openSession = open, showSilentBurns = false) }
@@ -301,6 +303,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     quickAnswer: ((Session, QuestionItem, String) -> Job)? = null,
     total: Int = sessions.size,
     pin: ((Session) -> Unit)? = null,
+    delete: ((Session) -> Unit)? = null,
     bridges: List<Machine> = emptyList(),
     openBot: (String) -> Unit = {},
 ) {
@@ -317,7 +320,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
-            SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }) { open(s.sessionId) }
+            SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }, delete?.let { d -> { d(s) } }) { open(s.sessionId) }
         }
     }
 }
@@ -343,13 +346,13 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
 @Composable
 /** archive: a long press offers it (工单 #165), when given; one that can't be archived now (a turn running) says so. */
 @OptIn(ExperimentalLayoutApi::class)
-/** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. pin: the long press offers 置顶 / 取消置顶 beside archiving (工单 #295). */
-fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, pin: (() -> Unit)? = null, onClick: () -> Unit) {
+/** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. pin: the long press offers 置顶 / 取消置顶 beside archiving (工单 #295). delete, more: RowWithMenu's. */
+fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, pin: (() -> Unit)? = null, delete: (() -> Unit)? = null, more: Boolean = false, onClick: () -> Unit) {
     val waits = needsYou(s)
     val quick = if (quickAnswer != null && s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion?.let(::quickChoiceItem) else null
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
-    RowWithMenu(s, archive, pin, onClick) { press ->
-        Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.Top) {
+    RowWithMenu(s, archive, pin, onClick, delete, more) { press ->
+        Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = if (more) 48.dp else 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.Top) {
             Box {
                 AgentFace(s.agent, 40)
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp)) { StatusDot(s) }
@@ -404,10 +407,13 @@ fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quick
     }
 }
 
-/** A session's row in a list: a tap opens it, a long press offers archive and pin when given; row draws it with that press. */
+/**
+ * A session's row in a list: a tap opens it, a long press offers archive and pin when given, and delete once it is
+ * archived (工单 #312); more: a ⋯ at its end opens the same menu. row draws it with that press.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun RowWithMenu(s: Session, archive: (() -> Unit)?, pin: (() -> Unit)?, onClick: () -> Unit, row: @Composable (press: Modifier) -> Unit) {
+internal fun RowWithMenu(s: Session, archive: (() -> Unit)?, pin: (() -> Unit)?, onClick: () -> Unit, delete: (() -> Unit)? = null, more: Boolean = false, row: @Composable (press: Modifier) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     // A long press is felt, as in a session's own menu (工单 #288).
     val haptic = LocalHapticFeedback.current
@@ -418,8 +424,12 @@ internal fun RowWithMenu(s: Session, archive: (() -> Unit)?, pin: (() -> Unit)?,
             if (pin != null && s.status != SessionStatus.ARCHIVED) MenuEntry(if (s.pinned) t("Unpin", "取消置顶") else t("Pin", "置顶")) { menu = false; pin() } else null,
             if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
             else MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
+            if (delete != null && s.status == SessionStatus.ARCHIVED) MenuEntry(t("Delete", "删除"), destructive = true) { menu = false; delete() } else null,
         ))
         row(press)
+        if (more) Box(Modifier.align(Alignment.CenterEnd)) {
+            BarButton({ menu = true }) { Icon(AideIcons.More, t("More actions", "更多操作"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
 }
 

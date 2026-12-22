@@ -26,6 +26,8 @@ export type BotConversations = {
   archived: Session[];
   /** Work others (personal agents) handed it: listed apart, not the owner's conversations. */
   others: Session[];
+  /** Those of them archived (工单 #312): apart inside their group, never lost from the bot's page; in none of its counts. */
+  othersArchived: Session[];
 };
 
 const newest = (a: Session, b: Session) => updatedDate(b).getTime() - updatedDate(a).getTime();
@@ -34,10 +36,12 @@ const newest = (a: Session, b: Session) => updatedDate(b).getTime() - updatedDat
 export function botConversations(b: Pick<Bot, "machineId" | "agent">, sessions: readonly Session[]): BotConversations {
   const its = sessions.filter((s) => s.machineId === b.machineId && s.agent === b.agent);
   const mine = its.filter((s) => s.createdBy === "owner");
+  const handed = its.filter((s) => s.createdBy !== "owner");
   return {
     open: mine.filter((s) => s.status !== SessionStatus.ARCHIVED).sort(newest),
     archived: mine.filter((s) => s.status === SessionStatus.ARCHIVED).sort(newest),
-    others: its.filter((s) => s.createdBy !== "owner" && s.status !== SessionStatus.ARCHIVED).sort(newest),
+    others: handed.filter((s) => s.status !== SessionStatus.ARCHIVED).sort(newest),
+    othersArchived: handed.filter((s) => s.status === SessionStatus.ARCHIVED).sort(newest),
   };
 }
 

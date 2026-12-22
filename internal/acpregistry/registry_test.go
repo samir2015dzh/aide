@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -388,38 +390,95 @@ func TestInstallTarBz2AndBareExecutable(t *testing.T) {
 	}
 }
 
+// pipeNet serves HTTP over in-memory connections: a test on synctest's clock
+// needs every wait to be one the clock knows, and a socket's is not.
+type pipeNet struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *pipeNet) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	client, server := net.Pipe()
+	select {
+	case l.conns <- server:
+		return client, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (l *pipeNet) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeNet) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *pipeNet) Addr() net.Addr { return &net.UnixAddr{Name: "pipe", Net: "pipe"} }
+
 // 审计 D: a large download on a slow line succeeds while bytes keep coming;
 // one that stops sending fails on the idle timeout, not a total one.
+//
+// On synctest's clock, with the production timeout: on the real one a
+// machine too busy to send for the test's shorter timeout stalled the
+// steady download (工单 #253).
 func TestDownloadIdleTimeout(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fl := w.(http.Flusher)
-		for i := 0; i < 8; i++ {
-			w.Write([]byte("chunk"))
-			fl.Flush()
-			if r.URL.Path == "/stall" && i == 1 {
-				select {
-				case <-r.Context().Done():
-				case <-time.After(5 * time.Second):
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		const chunks, pause = 8, downloadIdleTimeout * 3 / 4
+		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fl := w.(http.Flusher)
+			for i := range chunks {
+				w.Write([]byte("chunk"))
+				fl.Flush()
+				if r.URL.Path == "/stall" && i == 1 {
+					<-r.Context().Done()
+					return
 				}
-				return
+				select {
+				case <-time.After(pause):
+				case <-r.Context().Done():
+					return
+				}
 			}
-			time.Sleep(50 * time.Millisecond)
+		})}
+		ln := &pipeNet{conns: make(chan net.Conn), closed: make(chan struct{})}
+		go srv.Serve(ln)
+		defer srv.Close()
+		tr := &http.Transport{DialContext: ln.dial}
+		defer tr.CloseIdleConnections()
+		reg := New(Options{DataDir: dir, HTTPClient: &http.Client{Transport: tr}})
+		dst := filepath.Join(dir, "f")
+
+		start := time.Now()
+		if _, err := reg.downloadAndHash(t.Context(), "http://registry.test/slow", dst); err != nil {
+			t.Fatalf("slow but steady download (%s): %v", time.Since(start), err)
 		}
-	}))
-	defer srv.Close()
-	reg := New(Options{DataDir: t.TempDir(), HTTPClient: srv.Client()})
-	reg.idle = 200 * time.Millisecond
-	dst := filepath.Join(t.TempDir(), "f")
-	start := time.Now()
-	if _, err := reg.downloadAndHash(context.Background(), srv.URL+"/slow", dst); err != nil {
-		t.Fatalf("slow but steady download (%s): %v", time.Since(start), err)
-	}
-	if time.Since(start) <= reg.idle {
-		t.Fatalf("the slow download should outlast the idle timeout")
-	}
-	if _, err := reg.downloadAndHash(context.Background(), srv.URL+"/stall", dst); err == nil || !strings.Contains(err.Error(), "stalled") {
-		t.Fatalf("stalled download: %v", err)
-	}
+		if got, want := time.Since(start), chunks*pause; got != want || got <= reg.idle {
+			t.Fatalf("the slow download took %s, want %s, longer than the idle timeout %s", got, want, reg.idle)
+		}
+		if b, _ := os.ReadFile(dst); string(b) != strings.Repeat("chunk", chunks) {
+			t.Fatalf("downloaded %q", b)
+		}
+
+		start = time.Now()
+		if _, err := reg.downloadAndHash(t.Context(), "http://registry.test/stall", dst); err == nil || !strings.Contains(err.Error(), "stalled") {
+			t.Fatalf("stalled download: %v", err)
+		}
+		if got, want := time.Since(start), pause+reg.idle; got != want {
+			t.Fatalf("the stalled download failed after %s, want %s: the idle timeout from its last byte", got, want)
+		}
+	})
 	// The production download client has no total timeout.
 	if New(Options{}).download.Timeout != 0 {
 		t.Fatal("downloads must not have a total timeout")

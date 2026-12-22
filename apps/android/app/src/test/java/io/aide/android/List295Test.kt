@@ -192,7 +192,7 @@ class List295Test {
         rule.waitForIdle()
         scrollTo("已置顶")
         assertEquals(1, count("已置顶"))
-        rule.waitUntil(5_000) { calls("SetSessionPinned").isNotEmpty() }
+        rule.waitUntilMain(5_000) { calls("SetSessionPinned").isNotEmpty() }
         val sent = calls("SetSessionPinned").single()
         assertTrue(sent, "\"sessionId\":\"done\"" in sent && "\"pinned\":true" in sent)
         assertTrue(model.world.value.sessions["done"]!!.pinned)
@@ -203,7 +203,7 @@ class List295Test {
         rule.onNodeWithText("写完了").performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("取消置顶").performClick()
-        rule.waitUntil(5_000) { calls("SetSessionPinned").size == 2 && count("已置顶") == 0 }
+        rule.waitUntilMain(5_000) { calls("SetSessionPinned").size == 2 && count("已置顶") == 0 }
         assertTrue("\"pinned\"" !in calls("SetSessionPinned")[1])
     }
 
@@ -231,7 +231,7 @@ class List295Test {
         rule.onNodeWithText("归档该项目全部已完成（2）").performClick()
         // Moved at once (as 归档全部已完成), then each archived by its machine.
         assertTrue(listOf("done", "new").all { model.world.value.sessions[it]!!.status == SessionStatus.ARCHIVED })
-        rule.waitUntil(5_000) { rule.waitForIdle(); calls("ArchiveSession").size == 2 }
+        rule.waitUntilMain(5_000) { rule.waitForIdle(); calls("ArchiveSession").size == 2 }
         val sent = calls("ArchiveSession")
         assertEquals(2, sent.size)
         assertTrue(sent.toString(), sent.any { "\"sessionId\":\"done\"" in it } && sent.any { "\"sessionId\":\"new\"" in it })

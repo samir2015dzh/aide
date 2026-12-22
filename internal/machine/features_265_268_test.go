@@ -158,6 +158,9 @@ func TestCrossEngineHandoffAndCLIImport(t *testing.T) {
 	if ho.TargetSession.Agent != "codex" || ho.TargetSession.HandedOffFromSessionId != src.SessionId {
 		t.Fatalf("unexpected target handoff session: %+v", ho.TargetSession)
 	}
+	// Its first turn ends in this test, not in the cleanup: the snapshot
+	// was still writing to the repo as it was removed (工单 #253).
+	h.waitIdle(ho.TargetSession.SessionId)
 
 	// Terminal CLI session discovery + import for Claude Code and Codex.
 	claudeDir := t.TempDir()

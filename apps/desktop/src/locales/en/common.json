@@ -959,6 +959,7 @@
     "archivedGroup_one": "Archived · {{count}}",
     "archivedGroup_other": "Archived · {{count}}",
     "othersGroup": "Handed to it by other agents · {{count}}",
+    "othersArchivedGroup": "Archived of these · {{count}}",
     "readOnly": "read only",
     "archivedNote": "Sending will unarchive and continue.",
     "stuckProject": "This conversation’s project is gone: read only.",

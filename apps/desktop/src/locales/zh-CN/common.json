@@ -940,6 +940,7 @@
     "unarchived": "已取消归档「{{title}}」",
     "archivedGroup_other": "已归档 · {{count}}",
     "othersGroup": "别的 Agent 派给它的 · {{count}}",
+    "othersArchivedGroup": "其中已归档 · {{count}}",
     "readOnly": "只读",
     "archivedNote": "发消息将自动取消归档并继续。",
     "stuckProject": "这条对话的项目已经不在了：只读。",
