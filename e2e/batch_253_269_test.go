@@ -238,6 +238,42 @@ func TestBatch253To269EndToEnd(t *testing.T) {
 			t.Fatalf("expected cross-machine handoff to vps-1, got %+v", hoRes)
 		}
 
+		// A handoff on one machine, this one and one over the relay: the
+		// target has the files the source's turns left.
+		for machineID, worktree := range map[string]func(id string) string{
+			macID: w.worktree,
+			vpsID: func(id string) string { return filepath.Join(findDir(filepath.Join(w.tmp, "vps-1"), "worktrees"), id) },
+		} {
+			st, err := w.app.client.StartSession(ctx, &localv1.StartSessionRequest{MachineId: machineID,
+				Session: &sessionv1.StartSessionRequest{ProjectId: "demo", Agent: "claude", Prompt: "write handed.txt over"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			settled := func(id string) func() bool {
+				return func() bool {
+					s := appSession(t, w, id)
+					return s != nil && s.Status == sessionv1.SessionStatus_SESSION_STATUS_IDLE && s.Progress.GetTurnCount() >= 1
+				}
+			}
+			eventually(t, 30*time.Second, "the source's turn", settled(st.Session.SessionId))
+			res, err := w.app.client.HandoffSession(ctx, &localv1.HandoffSessionRequest{SessionId: st.Session.SessionId, TargetAgent: "claude",
+				// Its goal is given: one made of the prompt would write the file again.
+				Summary: &sessionv1.HandoffSummary{Goal: "go on"}})
+			if err != nil {
+				t.Fatalf("handoff on %s: %v", machineID, err)
+			}
+			if res.CrossMachine || res.SourceSession.Status != sessionv1.SessionStatus_SESSION_STATUS_ARCHIVED {
+				t.Fatalf("handoff on %s: %+v", machineID, res)
+			}
+			eventually(t, 30*time.Second, "the target's turn", settled(res.TargetSession.SessionId))
+			if b, err := os.ReadFile(filepath.Join(worktree(res.TargetSession.SessionId), "handed.txt")); strings.TrimSpace(string(b)) != "over" {
+				t.Errorf("handoff on %s: the target's handed.txt is %q (%v)", machineID, b, err)
+			}
+			if !strings.Contains(res.Summary.WorkspaceState, "A handed.txt") {
+				t.Errorf("handoff on %s: the note's workspace:\n%s", machineID, res.Summary.WorkspaceState)
+			}
+		}
+
 		// #267: Save a Saved Agent recipe and verify ListPersonas returns it with recipe fields.
 		savedPersona, err := w.app.client.SavePersona(ctx, &localv1.SavePersonaRequest{
 			Persona: &identityv1.Persona{
