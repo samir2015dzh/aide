@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,7 @@ func TestDSHSessionsInDesktopHost(t *testing.T) {
 	// What DSH offers, as Aide finds before a session: from `dsh --profile acp`.
 	const model = `["magpie","group/deepseek-v4.1"]`
 	w := newOwnerMac(t, []string{"DSH_HOME=" + home, "AIDE_DEEPSEEK_BIN=" + filepath.Join(binaries(t), "fakeacp"+exe), "FAKE_ACP_STATE=" + t.TempDir(),
+		"AIDE_DSH_DESKTOP_APP=DSH Desktop e2e none", // not the DSH Desktop this computer may have open
 		"FAKE_ACP_CONFIG=1", "FAKE_ACP_PRESETS=", "FAKE_ACP_EFFORTS=" + model + "=low|high",
 		"FAKE_ACP_PROVIDERS=" + asJSON([]any{map[string]any{"id": "model", "groups": []any{map[string]any{"name": "Magpie", "models": []any{map[string]string{"value": model, "name": "V4.1"}}}}}})},
 		&localv1.GrantSpec{Agents: []string{"deepseek"}})
@@ -181,7 +183,11 @@ func TestDSHSessionsInDesktopHost(t *testing.T) {
 	// DSH Desktop closed: said, not lost, and no DSH of Aide's own instead.
 	host.stop()
 	_, r := w.startSession(time.Minute, "--agent", "deepseek", "--wait", "--prompt", "cwd")
-	if r.code == 0 || !strings.Contains(r.stdout+r.stderr, "open DSH Desktop") {
+	why := "DSH Desktop is not running: open it"
+	if runtime.GOOS == "linux" {
+		why = "the Aide plugin in DSH Desktop does not answer: open DSH Desktop" // whether it runs can't be told there (工单 #307)
+	}
+	if r.code == 0 || !strings.Contains(r.stdout+r.stderr, why) {
 		t.Fatalf("a session with DSH Desktop closed: %+v", r)
 	}
 	host = startDSHHostScript(t, "dsh-native-host.mjs", home, "")

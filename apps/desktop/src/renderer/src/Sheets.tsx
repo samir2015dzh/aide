@@ -60,6 +60,9 @@ export function SheetHost() {
   }, [sheet, close, asking]);
   // Closed, it fades out as it was.
   const { shown, leaving } = useLeaving(sheet);
+  // Opened again while it still fades out, it starts anew, not as it was left (a rollback's old preview, 工单 #310).
+  const [opening, setOpening] = useState({ n: 0, open: false });
+  if (opening.open !== !!sheet) setOpening({ n: opening.n + (sheet ? 1 : 0), open: !!sheet });
   // The keyboard stays in it while open, and goes back where it was (工单 #291 #48); a sheet after another takes it in again.
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, !!sheet, sheet?.kind);
@@ -68,7 +71,7 @@ export function SheetHost() {
     <SheetCloseContext.Provider value={{ close, setDirty }}>
       <div className={`sheet-scrim ${leaving ? "leaving" : ""}`} />
       <div ref={box} tabIndex={-1} className={`sheet ${leaving ? "leaving" : ""}`} inert={leaving} role="dialog" aria-modal="true" aria-labelledby="sheet-title" style={{ width: widths[shown.kind] }}>
-        <Body key={shown.kind} sheet={shown} />
+        <Body key={`${shown.kind} ${opening.n}`} sheet={shown} />
         {asking && (
           <div className="sheet-discard" role="alertdialog" aria-label={asking.ask}>
             <span>{asking.ask}</span>

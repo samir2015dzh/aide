@@ -216,11 +216,15 @@ test("a new file in the way of the rollback holds it until it is moved or delete
     await sheet.getByRole("button", { name: "重新查看" }).click();
     await expect(sheet.getByRole("region", { name: "快照里没有的新文件（1 个）" })).toContainText("要恢复.txt.bak");
     await expect(go).toBeEnabled();
-    // Back in the way: the owner has it deleted.
-    await sheet.getByRole("button", { name: "取消" }).click();
+    // Back in the way, and asked again while the sheet is still going: it looks again, not at what it had. The owner
+    // has it deleted.
     fs.renameSync(`${file}.bak`, file);
-    await prompt.hover();
-    await prompt.getByRole("button", { name: "回滚到这条消息之前" }).click();
+    const again = await prompt.getByRole("button", { name: "回滚到这条消息之前" }).elementHandle();
+    await sheet.getByRole("button", { name: "取消" }).evaluate(async (cancel: HTMLElement, again) => {
+      cancel.click();
+      while (!document.querySelector(".sheet.leaving")) await new Promise(requestAnimationFrame);
+      (again as HTMLElement).click();
+    }, again);
     await expect(go).toBeDisabled();
     await sheet.getByRole("switch", { name: "把这 1 个文件也删掉" }).click();
     await go.click();
