@@ -12,7 +12,7 @@ import io.aide.android.push.LiveNotices
 fun pendingQueue(sessions: Collection<Session>): List<Session> {
     val visible = sessions.filter { it.status != SessionStatus.ARCHIVED }
     val waiting = visible.filter { it.status == SessionStatus.WAITING_INPUT }.sortedByDescending { instant(it.updatedAt) }
-    val failed = visible.filter(LiveNotices::failed).sortedByDescending { instant(it.updatedAt) }
+    val failed = visible.filter { LiveNotices.failed(it) && !it.interruptionDismissed }.sortedByDescending { instant(it.updatedAt) }
     return waiting + failed
 }
 

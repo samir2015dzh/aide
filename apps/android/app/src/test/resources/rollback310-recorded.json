@@ -1,0 +1,637 @@
+{
+ "again": {
+  "token": "c7d366694ac2dcda9d249f72f7457a099d9b7956631ebd31498c1098424a7523",
+  "turn": 1,
+  "changed": [
+   {
+    "path": "src/登录页.tsx",
+    "change": "ROLLBACK_FILE_CHANGE_DELETED"
+   },
+   {
+    "path": "方案.md",
+    "change": "ROLLBACK_FILE_CHANGE_REVERTED",
+    "uncommitted": true
+   }
+  ],
+  "changedCount": 2,
+  "uncommittedCount": 1,
+  "newFiles": [
+   {
+    "path": "笔记.txt",
+    "change": "ROLLBACK_FILE_CHANGE_DELETED",
+    "uncommitted": true
+   }
+  ],
+  "newCount": 1
+ },
+ "events": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T01:12:44.378697526Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T01:12:44.379681582Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T01:12:44.404458061Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T01:12:44.404463323Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T01:12:44.404464546Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "write 方案.md 一\nsay 第一版方案写好了。",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T01:12:44.404928921Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "call-b",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "方案.md",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-22T01:12:44.404931145Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "call-b",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-22T01:12:44.404932126Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "第一版方案写好了。"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-22T01:12:44.477424906Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "第一版方案写好了。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {
+     "filesChanged": 1,
+     "insertions": 1
+    },
+    "commit": "158453fea24c322ec451586ca45d87a589ea0f5f"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-22T01:12:44.477490711Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-22T01:12:44.596575265Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-22T01:12:44.596580734Z",
+   "turnId": "2",
+   "turnStarted": {
+    "turn": 2,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-22T01:12:44.596581819Z",
+   "turnId": "2",
+   "userMessage": {
+    "text": "write 方案.md 二\nwrite src/登录页.tsx two\nsay 登录页也改好了。",
+    "from": "owner",
+    "clientMessageIds": [
+     "second"
+    ]
+   }
+  },
+  {
+   "seq": "14",
+   "ts": "2026-12-22T01:12:44.597401394Z",
+   "turnId": "2",
+   "toolCall": {
+    "callId": "call-d",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "方案.md",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "15",
+   "ts": "2026-12-22T01:12:44.597404231Z",
+   "turnId": "2",
+   "toolResult": {
+    "callId": "call-d",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "16",
+   "ts": "2026-12-22T01:12:44.597405014Z",
+   "turnId": "2",
+   "toolCall": {
+    "callId": "call-e",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "src/登录页.tsx",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "17",
+   "ts": "2026-12-22T01:12:44.597405485Z",
+   "turnId": "2",
+   "toolResult": {
+    "callId": "call-e",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "18",
+   "ts": "2026-12-22T01:12:44.597406337Z",
+   "turnId": "2",
+   "agentMessage": {
+    "text": "登录页也改好了。"
+   }
+  },
+  {
+   "seq": "19",
+   "ts": "2026-12-22T01:12:44.628059536Z",
+   "turnId": "2",
+   "turnCompleted": {
+    "turn": 2,
+    "result": "登录页也改好了。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {
+     "filesChanged": 2,
+     "insertions": 2,
+     "deletions": 1
+    },
+    "commit": "bc64a4e239b901f3c9a5a56f8137fd42eb9c5b77"
+   }
+  }
+ ],
+ "eventsAfter": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T01:12:44.378697526Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T01:12:44.379681582Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T01:12:44.404458061Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T01:12:44.404463323Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T01:12:44.404464546Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "write 方案.md 一\nsay 第一版方案写好了。",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T01:12:44.404928921Z",
+   "turnId": "1",
+   "toolCall": {
+    "callId": "call-b",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "方案.md",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-22T01:12:44.404931145Z",
+   "turnId": "1",
+   "toolResult": {
+    "callId": "call-b",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-22T01:12:44.404932126Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "第一版方案写好了。"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-22T01:12:44.477424906Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "第一版方案写好了。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {
+     "filesChanged": 1,
+     "insertions": 1
+    },
+    "commit": "158453fea24c322ec451586ca45d87a589ea0f5f"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-22T01:12:44.477490711Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-22T01:12:44.596575265Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-22T01:12:44.596580734Z",
+   "turnId": "2",
+   "turnStarted": {
+    "turn": 2,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-22T01:12:44.596581819Z",
+   "turnId": "2",
+   "userMessage": {
+    "text": "write 方案.md 二\nwrite src/登录页.tsx two\nsay 登录页也改好了。",
+    "from": "owner",
+    "clientMessageIds": [
+     "second"
+    ]
+   }
+  },
+  {
+   "seq": "14",
+   "ts": "2026-12-22T01:12:44.597401394Z",
+   "turnId": "2",
+   "toolCall": {
+    "callId": "call-d",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "方案.md",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "15",
+   "ts": "2026-12-22T01:12:44.597404231Z",
+   "turnId": "2",
+   "toolResult": {
+    "callId": "call-d",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "16",
+   "ts": "2026-12-22T01:12:44.597405014Z",
+   "turnId": "2",
+   "toolCall": {
+    "callId": "call-e",
+    "kind": "edit",
+    "name": "Write",
+    "summary": "src/登录页.tsx",
+    "decision": "allow"
+   }
+  },
+  {
+   "seq": "17",
+   "ts": "2026-12-22T01:12:44.597405485Z",
+   "turnId": "2",
+   "toolResult": {
+    "callId": "call-e",
+    "summary": "ok"
+   }
+  },
+  {
+   "seq": "18",
+   "ts": "2026-12-22T01:12:44.597406337Z",
+   "turnId": "2",
+   "agentMessage": {
+    "text": "登录页也改好了。"
+   }
+  },
+  {
+   "seq": "19",
+   "ts": "2026-12-22T01:12:44.628059536Z",
+   "turnId": "2",
+   "turnCompleted": {
+    "turn": 2,
+    "result": "登录页也改好了。",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {
+     "filesChanged": 2,
+     "insertions": 2,
+     "deletions": 1
+    },
+    "commit": "bc64a4e239b901f3c9a5a56f8137fd42eb9c5b77"
+   }
+  },
+  {
+   "seq": "20",
+   "ts": "2026-12-22T01:12:44.628122274Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  },
+  {
+   "seq": "21",
+   "ts": "2026-12-22T01:12:45.090705245Z",
+   "turnId": "1.1",
+   "rolledBack": {
+    "turn": 1,
+    "lastTurn": 2,
+    "commit": "158453fea24c322ec451586ca45d87a589ea0f5f",
+    "discardedCommit": "bc64a4e239b901f3c9a5a56f8137fd42eb9c5b77",
+    "by": "owner"
+   }
+  }
+ ],
+ "machine": {
+  "machineId": "m_yfvtufaiopelpdrk3ryzppol",
+  "machineName": "owner-mac",
+  "online": true,
+  "lastSeen": "2026-12-22T01:12:43.151454311Z",
+  "status": {
+   "name": "owner-mac",
+   "protocolVersion": 1,
+   "platform": "linux/amd64",
+   "agents": [
+    {
+     "name": "claude",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "claude",
+      "project": "demo"
+     },
+     "usage": {
+      "fetchedAt": "2026-12-22T01:12:43.179150476Z",
+      "unavailable": "signed_out",
+      "detail": "Claude Code cache: .claude.json keeps no plan usage (Claude Code here has not read it); claude -p /usage: not asked (no signed-in Claude Code found here); usage endpoint: signed_out",
+      "lastAttemptAt": "2026-12-22T01:12:43.179174943Z"
+     },
+     "checkedAt": "2026-12-22T01:12:43.165368769Z",
+     "desktop": {},
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "selectMode": true,
+      "loginInAide": true,
+      "usage": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "relogin": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "signInSeen": {
+      "signedIn": true,
+      "at": "2026-12-22T01:12:44Z"
+     },
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "claude"
+     }
+    },
+    {
+     "name": "codex",
+     "available": true,
+     "version": "1.0.0",
+     "loggedIn": true,
+     "defaults": {
+      "agent": "codex",
+      "project": "demo"
+     },
+     "checkedAt": "2026-12-22T01:12:43.168351650Z",
+     "capabilities": {
+      "selectModel": true,
+      "switchModelInSession": true,
+      "selectEffort": true,
+      "rollback": true,
+      "steer": true,
+      "resume": true,
+      "images": true,
+      "restart": true
+     },
+     "source": "builtin",
+     "quotaWarmup": {},
+     "quotaRecovery": {
+      "agent": "codex"
+     }
+    }
+   ],
+   "version": "0.1.0-dev",
+   "sessions": {
+    "idle": 1
+   },
+   "her": {
+    "unsupported": "removed"
+   },
+   "modelCatalog": {
+    "source": "snapshot",
+    "modelCount": 136,
+    "syncedAt": "2026-11-26T08:03:42Z"
+   },
+   "selfUpdate": {
+    "unsupported": "manual"
+   }
+  },
+  "deviceKeyId": "r7i3ckl3iee26ply7grikuvyxibtzlufssngh2idrivfo7wzf2qa",
+  "version": "0.1.0-dev"
+ },
+ "preview": {
+  "token": "df1d1c5b219f9305532da9bce6894eb7c74cfd0aef2e591b1b908b8cbf539a84",
+  "turn": 1,
+  "changed": [
+   {
+    "path": "src/登录页.tsx",
+    "change": "ROLLBACK_FILE_CHANGE_DELETED"
+   },
+   {
+    "path": "方案.md",
+    "change": "ROLLBACK_FILE_CHANGE_REVERTED"
+   }
+  ],
+  "changedCount": 2,
+  "newFiles": [
+   {
+    "path": "笔记.txt",
+    "change": "ROLLBACK_FILE_CHANGE_DELETED",
+    "uncommitted": true
+   }
+  ],
+  "newCount": 1
+ },
+ "rolledBack": {
+  "session": {
+   "sessionId": "s_yfvtufai_01madmxn2f2hhjkph7khn0ckdk",
+   "machineId": "m_yfvtufaiopelpdrk3ryzppol",
+   "projectId": "demo",
+   "agent": "claude",
+   "status": "SESSION_STATUS_IDLE",
+   "createdBy": "owner",
+   "progress": {
+    "turnCount": 1,
+    "phase": "idle",
+    "lastMessageExcerpt": "第一版方案写好了。",
+    "diffStat": {
+     "filesChanged": 1,
+     "insertions": 1
+    },
+    "usage": {
+     "inputTokens": "20",
+     "outputTokens": "10"
+    },
+    "lastEventSeq": "21",
+    "lastEventAt": "2026-12-22T01:12:45.090705245Z"
+   },
+   "createdAt": "2026-12-22T01:12:44Z",
+   "updatedAt": "2026-12-22T01:12:45Z",
+   "branch": "aide/s_yfvtufai_01madmxn2f2hhjkph7khn0ckdk",
+   "workspace": "WORKSPACE_WORKTREE",
+   "result": "第一版方案写好了。",
+   "title": "登录页改版",
+   "seen": {}
+  }
+ },
+ "session": {
+  "sessionId": "s_yfvtufai_01madmxn2f2hhjkph7khn0ckdk",
+  "machineId": "m_yfvtufaiopelpdrk3ryzppol",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 2,
+   "phase": "idle",
+   "lastMessageExcerpt": "登录页也改好了。",
+   "diffStat": {
+    "filesChanged": 2,
+    "insertions": 2
+   },
+   "usage": {
+    "inputTokens": "20",
+    "outputTokens": "10"
+   },
+   "lastEventSeq": "20",
+   "lastEventAt": "2026-12-22T01:12:44.628122274Z"
+  },
+  "providerSessionRef": "9f145cbd-19cf-4da6-9253-7ecf1394c0cd",
+  "createdAt": "2026-12-22T01:12:44Z",
+  "updatedAt": "2026-12-22T01:12:44Z",
+  "branch": "aide/s_yfvtufai_01madmxn2f2hhjkph7khn0ckdk",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "登录页也改好了。",
+  "title": "登录页改版",
+  "seen": {}
+ },
+ "stale": {
+  "code": "failed_precondition",
+  "message": "the files of session s_yfvtufai_01madmxn2f2hhjkph7khn0ckdk changed since the preview: nothing was rolled back; look at a new preview first",
+  "details": [
+   {
+    "type": "aide.local.v1.ErrorReason",
+    "value": "ChZyb2xsYmFja19wcmV2aWV3X3N0YWxl",
+    "debug": {
+     "reason": "rollback_preview_stale"
+    }
+   }
+  ]
+ }
+}

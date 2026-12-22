@@ -39,10 +39,19 @@ export type BotState = {
   fix?: ConnFix;
   /**
    * Something wrong besides its state, said in its word (工单 #283): DSH's Aide plugin out of date. It still takes Aide's
-   * work, but can't take over DSH's own sessions; fix: installing the new plugin.
+   * work, but can't take over DSH's own sessions; fix: installing the new plugin. Or the plugin, installed, not coming
+   * up (工单 #307): nothing gets to DSH; fix: installing it again, which stays here while it is under way or failed.
    */
-  alert?: "bridgeOutdated";
+  alert?: "bridgeOutdated" | "bridgeDown";
 };
+
+/** DSH's word while its installed plugin is not up. */
+const downWord = {
+  silent: "roster.bridgeSilent",
+  installing: "roster.bridgeInstalling",
+  installFailed: "roster.bridgeInstallFailed",
+  installRestart: "roster.bridgeRestart",
+} as const;
 
 /** A coding agent on a machine as one state (工单 #56); undefined: the machine reports no such agent (hidden or absent). */
 export function codingBotState(m: Machine, agent: string, now: Date, c: MachineConnections = machineConnections(m, now)): BotState | undefined {
@@ -52,7 +61,14 @@ export function codingBotState(m: Machine, agent: string, now: Date, c: MachineC
   const s: BotState = { ...stateOf(e.main, c.reachable, !!a?.pause), fix: e.main.fix };
   // DSH's plugin out of date (工单 #283): never a silent PARTIAL, but its own word and the way to install the new one —
   // while what DSH's own row says is current (not stale, not away, not paused, not missing).
-  if (agent === "deepseek" && (s.state === "ok" || s.state === "partial") && s.why !== "paused" && bridgeView(a?.dshBridge) === "outdated") {
+  const view = agent === "deepseek" && (s.state === "ok" || s.state === "partial") && s.why !== "paused" ? bridgeView(a?.dshBridge) : undefined;
+  // Installed and not up (工单 #307): DSH takes nothing until it is, so its word says so, as the machine works it out.
+  const down = view && view in downWord ? downWord[view as keyof typeof downWord] : undefined;
+  if (down && (a!.dshBridge!.offline || a!.dshBridge!.installedVersion)) {
+    const row = c.rows.find((r) => r.id === "deepseek-bridge")!;
+    return { ...s, word: t(down), line: row.lacks ?? row.text, presence: "unconfirmed", fix: row.fix, alert: view === "installRestart" ? undefined : "bridgeDown" };
+  }
+  if (view === "outdated") {
     const b = a!.dshBridge!;
     return {
       ...s,

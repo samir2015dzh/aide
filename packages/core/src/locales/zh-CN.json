@@ -235,6 +235,9 @@
       "prepared": "未安装",
       "installed": "已安装 · {{version}}",
       "notRunning": "已安装，DSH Desktop 没开",
+      "starting": "已安装，等它上线",
+      "silent": "已安装，但没上线",
+      "noAnswer": "已安装，没有应答",
       "outdated": "版本过旧（{{version}}，最新 {{latest}}）",
       "unknown": "状态未知",
       "installing": "DSH 正在安装…",
@@ -243,6 +246,12 @@
     },
     "bridgeGap": "可以用：Aide 发起的 DSH 任务。还用不了：看见、接管你在 DSH Desktop 里自己开的会话——装好插件后才行。点「让 DSH 装好它」，DSH 会自己装、自己重启、装完告诉 Aide。",
     "bridgeNotRunning": "打开 DSH Desktop（插件保持开启），才能看见、接管它自己开的会话。",
+    "bridgeClosed": "打开 DSH Desktop 就行，插件没问题：它开着，才能看见、接管它自己开的会话，派给 DSH 的任务也才发得出去。",
+    "bridgeStarting": "DSH Desktop 刚打开，或者插件刚断开：一般一两分钟内就会上线，这一行会自己更新。",
+    "bridgeSilentOld": "DSH Desktop 开着，插件却一直没上线：装的是 {{version}}，配套的是 {{latest}}，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版；换好之前，派给 DSH 的任务发不出去。",
+    "bridgeSilentCurrent": "DSH Desktop 开着，插件却一直没上线：版本是配套的 {{version}}，可能没装好，或者在 DSH 的插件页里被关掉了。先看它是不是开着；开着就点「重新安装／更新插件」再装一次。上线之前，派给 DSH 的任务发不出去。",
+    "bridgeSilent": "DSH Desktop 开着，插件却一直没上线，可能版本过旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版；换好之前，派给 DSH 的任务发不出去。",
+    "bridgeNoAnswer": "看不出 DSH Desktop 现在开没开：没开就先打开它；开着还没有应答，就点「重新安装／更新插件」再装一次。",
     "bridgeOutdated": "旧版接管不了会话：点「让 DSH 装好它」，DSH 会自己换上新版。",
     "agentSignedOut": "{{agent}} 装了但没登录：这台机器上暂时不能把任务派给它。",
     "agentUnconfirmed": "{{agent}} 已检测到，但登录状态未确认。可照常派活或发一轮测试任务自动验证，通过后会自动更新为已登录。",
@@ -288,7 +297,11 @@
     "version": "版本 {{version}}",
     "bridgeOutdated": "插件过旧",
     "bridgeOutdatedLine": "DSH 的 Aide 插件过旧（{{version}}，最新 {{latest}}）：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",
-    "bridgeOutdatedLineBare": "DSH 的 Aide 插件过旧，Aide 用不了它：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。"
+    "bridgeOutdatedLineBare": "DSH 的 Aide 插件过旧，Aide 用不了它：Aide 派的任务照常能跑，但接管不了你在 DSH Desktop 里自己开的会话。点「让 DSH 装好它」换上新版。",
+    "bridgeSilent": "插件没上线",
+    "bridgeInstalling": "正在装插件",
+    "bridgeInstallFailed": "插件没装成功",
+    "bridgeRestart": "插件待重启"
   },
   "attach": {
     "kind": {
@@ -357,6 +370,17 @@
     "noPrInPlace": "约定要开 PR，但它在项目目录里干活，没有自己的分支",
     "stopped": "后台任务随进程停止，不会再唤醒会话：{{what}}",
     "note": "要它接着做，就发一条消息。"
+  },
+  "interruption": {
+    "stopped": "手动停止",
+    "exited": "进程退出",
+    "quota": "额度用完",
+    "network": "网络断开",
+    "unfinished": "没做完",
+    "failed": "出错停下",
+    "unknown": "原因未知",
+    "unknownDetail": "没有记下是什么让它停下的，打开会话看看",
+    "resumes": "等待自动续跑（{{time}}）"
   },
   "receipt": {
     "sent": "已送达",

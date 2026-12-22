@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import type { Client, Machine } from "@aide/proto/local";
 import { Workspace } from "@aide/proto/identity";
 import {
-  FailureKind, SessionLink, SessionStatus,
-  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
+  FailureKind, MessageRoute, SessionLink, SessionStatus,
+  type AttachmentInfo, type CacheWarmupEvent, type Failure, type ForwardedInfo, type QueuedMessage, type Session, type SessionEvent, type SessionRescued, type ToolCall, type ToolResult,
 } from "@aide/proto/session";
 import {
   agoText, autoAllowTrace, checkpoints, clockText, codingBotState, dateOf, displayTitle, elapsedSeconds, codingAgentTitle, createdDate, currentTurn,
@@ -13,7 +13,7 @@ import {
   turnStartedAt, turnTimeLine, durationText, lostDuring, stateLine, t as coreT, listedModel, attachmentKind, sizeText,
   type OutboxMessage, type StageChecklist, type Step, type TurnText, type Deliverable,
   deliverableFile, replyDeliverables, turnCopyText, turnTexts, backgroundStoppedLine, backgroundStoppedTitle, wokenTitle,
-  modelSwitchHelps, retryableFailure, withContext,
+  modelSwitchHelps, retryableFailure, userWords, withContext,
   withCatalogModels,
 } from "@aide/core";
 import { AgentLogo, Mark, agentName } from "@aide/ui";
@@ -34,7 +34,7 @@ import { Composer, attachmentsOf, useAttachments, type ComposerState } from "../
 import { useSessionDraft } from "./followDraft";
 import { PagePreviewButton } from "./PagePreview";
 import { afterSend } from "./drafts";
-import { useLiveDraft, type LiveDraft, type ReadFailure } from "./events";
+import { useLiveDraft, type Earlier, type LiveDraft, type ReadFailure } from "./events";
 import { CacheStatusSlot, ComposerTelemetry } from "../bots/ComposerTelemetry";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, type PickerOption } from "../Picker";
@@ -60,12 +60,13 @@ import { rememberSent, retryPictures, usePicture } from "./sentFiles";
 import { Lightbox, PicturesContext, ReplyContext, shownPictures } from "./Picture";
 import { ResetTimes, RetryAt } from "./ResetTimes";
 import { freshModels } from "../agents";
+import { SendWayChooser, WayLabel, useSendWay } from "./SendWay";
 /**
  * The conversation, newest at the bottom, ending with the reply the agent is
  * still writing (draft); while a turn is live, the control area sits over
- * its bottom edge.
+ * its bottom edge. A long one starts partway (`earlier`): what is before comes in above as the person scrolls up (工单 #308).
  */
-export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure }) {
+export function Chat({ s, events, drafting, live: liveDraft, failed, earlier }: { s: Session; events: SessionEvent[]; drafting: boolean; live: LiveDraft; failed?: ReadFailure; earlier?: Earlier }) {
   const { t } = useTranslation("session");
   const st = useStore();
   const grant = grantLabel(st, s);
@@ -99,7 +100,8 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   // Each row with what it shows worked out from all the items; rows that would draw nothing are left out, as an
   // empty row in the list would still take a gap. The reply being written is the row its stored message will be
   // (the next event's), so finishing it keeps its code, tables and diagrams as they are.
-  const settled = useMemo(() => rowsOf(items, turns, current), [items, turns, current?.kind, current?.message]);
+  const partial = earlier !== undefined;
+  const settled = useMemo(() => rowsOf(items, turns, current, partial), [items, turns, current?.kind, current?.message, partial]);
   const next = (events.at(-1)?.seq ?? 0n) + 1n;
   // The reply being written is one row whose words it reads itself (AgentRowText): the list changes only as it starts
   // and ends, not with each word (工单 #291 #26).
@@ -115,10 +117,14 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
       }),
     [s.sessionId],
   );
+  const [awaited, setAwaited] = useState<bigint>();
   const [jumpTarget, setJumpTarget] = useState<{ key: string; nonce: number }>();
   useEffect(() => {
     const pending = peekSessionJump(s.sessionId);
-    if (!pending || rows.length === 0) return;
+    // It may be in what is not read yet: read back to it first (a turn is counted from the conversation's start).
+    const at = pending && (pending.eventSeq ?? (pending.turn ? 1n : undefined));
+    setAwaited(at);
+    if (!pending || rows.length === 0 || (partial && at !== undefined && events[0].seq > at)) return;
     let matched: ChatRow | undefined;
     if (pending.eventSeq !== undefined) {
       matched =
@@ -141,9 +147,10 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
     }
     if (matched) {
       consumeSessionJump(s.sessionId);
+      setAwaited(undefined);
       setJumpTarget({ key: matched.key, nonce: pending.nonce });
     }
-  }, [s.sessionId, rows, items, jumpNonce]);
+  }, [s.sessionId, rows, items, jumpNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editResend = async (turn: number, edited: string) => {
     try {
@@ -174,6 +181,9 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   };
 
   const outbox = useSessionOutbox(s.sessionId);
+  // Those the machine has waiting for the next turn show as it says them (QueuedRows), on every device alike.
+  const waiting = new Set(s.queuedMessages.flatMap((q) => q.clientMessageIds));
+  const unsent = outbox.filter((it) => !waiting.has(it.id));
   // The person's own message, sent from here: back to the end with it, however far up they were (所有者裁定
   // 2026-12-04, 工单 #241). Only one new since this conversation opened; another conversation's are not.
   const queued = useRef<{ id: string; ids: ReadonlySet<string> } | null>(null);
@@ -188,7 +198,17 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
   useEffect(() => {
     desktopOutbox().reconcile(s.sessionId, events);
   }, [s.sessionId, events]);
-  const caughtUp = (events.at(-1)?.seq ?? 0n) >= (s.progress?.lastEventSeq ?? 0n);
+  // Whether a sent message reached the session shows in the events after it: they are read back to it before it can be said not to have (工单 #308).
+  const sentAfter = useMemo(() => {
+    const after = outbox.filter((it) => it.status === "sent").map((it) => BigInt(it.afterSeq ?? 0) + 1n);
+    return after.length ? after.reduce((a, b) => (b < a ? b : a)) : undefined;
+  }, [outbox]);
+  const shownBackTo = (seq: bigint | undefined) => !partial || seq === undefined || (events[0]?.seq ?? 0n) <= seq;
+  const wanted = !shownBackTo(sentAfter) ? sentAfter : !shownBackTo(awaited) ? awaited : undefined;
+  useEffect(() => {
+    if (wanted !== undefined && earlier?.state === "idle") earlier.reach(wanted);
+  }, [wanted, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const caughtUp = (events.at(-1)?.seq ?? 0n) >= (s.progress?.lastEventSeq ?? 0n) && shownBackTo(sentAfter);
   const idleAndEmpty =
     machineConnected &&
     caughtUp &&
@@ -246,6 +266,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
         }
         jump={jumpTarget}
         unread={unread ? <Unread s={s} failed={failed} /> : undefined}
+        earlier={earlier}
         head={
           <>
             {/* Moved to another machine (工单 #250): the note over the conversation says so, and where it goes on. */}
@@ -286,7 +307,8 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
         }}
         foot={
           <>
-            {outbox.length > 0 && <OutboxRows items={outbox} />}
+            {s.queuedMessages.length > 0 && <QueuedRows items={s.queuedMessages} starter={s.createdBy} clients={st.clients} />}
+            {unsent.length > 0 && <OutboxRows items={unsent} />}
             <Stale s={s} behind={(events.at(-1)?.seq ?? 0n) < (s.progress?.lastEventSeq ?? 0n)} failed={failed} />
             {isFailed(s) && (failure || s.error !== "" || s.status === SessionStatus.CRASHED) && <Failed s={s} failure={failure} grant={who} />}
             {s.status === SessionStatus.IDLE && !isFailed(s) && !isInterruption(failure) && items.length > 0 && <DoneLine text={mine ? t("chat.turnDoneYou") : t("chat.turnDone", { grant })} />}
@@ -316,7 +338,7 @@ export function Chat({ s, events, drafting, live: liveDraft, failed }: { s: Sess
  * counting the messages that came in meanwhile (工单 #241).
  * `control`, while a turn is live, sits over its bottom edge; `dock` (a message box) under it, at the very bottom.
  */
-export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, control, mergeJump = false, dock, follow, sent = 0, jump }: {
+export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top, head, foot, unread, earlier, control, mergeJump = false, dock, follow, sent = 0, jump }: {
   rows: R[];
   initial: Record<string, number>;
   label: string;
@@ -325,6 +347,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
   head?: ReactNode;
   foot?: ReactNode;
   unread?: ReactNode;
+  /** What is before the rows, not read yet: asked for as they near the top; `head` shows once there is none. */
+  earlier?: Earlier;
   control?: (onHeight: (h: number) => void, lift: number, jumpToEnd: { away: boolean; unread: number; toEnd: () => void }) => ReactNode;
   /** When true, the live jump-to-bottom button merges into the live control dock instead of stacking a second pill. */
   mergeJump?: boolean;
@@ -375,11 +399,28 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     if (gliding.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     else el.scrollTop = el.scrollHeight;
   };
+  // Reading above the end, the row at the top of the view stays where it is.
+  const anchor = useRef<{ key: string; top: number } | null>(null);
+  const holdPlace = (el: HTMLElement) => {
+    const row = anchor.current && el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(anchor.current.key)}"]`);
+    if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current!.top;
+  };
+  const firstRow = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const el = scroll.current;
+    const cameAbove = firstRow.current !== undefined && firstRow.current !== rows[0]?.key;
+    firstRow.current = rows[0]?.key;
     if (el && atEnd.current) stick(el);
+    else if (el && cameAbove) holdPlace(el); // earlier rows, before they are painted (工单 #308)
     if (el) lastTop.current = el.scrollTop;
   }, [rows, bottom, follow]);
+
+  // Earlier rows are asked for a screen and a half before the top is reached; a failed reading waits for the person.
+  const askEarlier = () => {
+    const el = scroll.current;
+    if (el && earlier?.state === "idle" && el.scrollTop < 1.5 * el.clientHeight) earlier.load();
+  };
+  useEffect(askEarlier, [rows, earlier?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!jump || !rows.some((r) => r.key === jump.key)) return;
@@ -400,9 +441,8 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     };
   }, [jump?.nonce, jump?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fonts, formulas, diagrams and tables can resize without a new event. Reading above the end, the row at the top
-  // of the view stays where it is; at the end, the end stays in view.
-  const anchor = useRef<{ key: string; top: number } | null>(null);
+  // Fonts, formulas, diagrams and tables can resize without a new event: the place is held then too, and at the end,
+  // the end stays in view.
   const rememberAnchor = () => {
     const el = scroll.current;
     if (!el) return;
@@ -430,10 +470,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (anchor.current) {
-          const row = el.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(anchor.current.key)}"]`);
-          if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.top;
-        }
+        holdPlace(el);
         lastTop.current = el.scrollTop;
         rememberAnchor();
       });
@@ -470,6 +507,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
     setFollowing(atEnd.current);
     setAway(!atEnd.current && el.scrollHeight - el.scrollTop - el.clientHeight > AWAY);
     rememberAnchor();
+    askEarlier();
   };
   const toEnd = () => {
     const el = scroll.current;
@@ -518,7 +556,7 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       {top}
       <div className="cscroll markdown-chat" ref={scrollRef} onScroll={onScroll} onWheel={touch} onTouchMove={touch} onKeyDown={touch} onPointerDown={hold}>
         {empty ? unread : <div className="dbody" style={bottom > 0 ? { paddingBottom: bottom + 40 } : undefined}>
-          {head}
+          {earlier ? <EarlierRow earlier={earlier} /> : head}
           <div className="tr" role="log" aria-live="off" aria-label={label} ref={setList} data-rows={rows.length}>
             {/* One flat list of keyed rows and spaces: a row keeps its element (and what is selected in it) however the parts change. */}
             {virtual.parts.flatMap((part) =>
@@ -539,6 +577,23 @@ export function ChatFrame<R extends VirtualRow>({ rows, initial, label, row, top
       {control?.(setCtlHeight, dock ? dockHeight : 0, { away, unread: unreadCount, toEnd })}
       {dock?.(setDockHeight)}
     </>
+  );
+}
+
+/** Over the first row shown while there are earlier ones: they are coming, or could not be read (工单 #308). As high either way. */
+function EarlierRow({ earlier }: { earlier: Earlier }) {
+  const { t } = useTranslation("session");
+  const failed = earlier.state === "failed";
+  return (
+    <div className="earlier" role="status" data-testid="earlier" data-state={earlier.state}>
+      {failed ? <Icon name="warn" className="sm" /> : <span className="busy" aria-hidden="true"><i /></span>}
+      <span>{t(failed ? "chat.earlier.failed" : "chat.earlier.loading")}</span>
+      {failed && (
+        <button type="button" className="btn sm" onClick={earlier.load}>
+          {t("chat.retry")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -685,14 +740,19 @@ const rowHeights: Record<string, number> = { agentControl: 30, compacted: 30, tu
 /**
  * The rows the conversation draws, in order: the items but those that draw nothing (a time line within half an hour of
  * the turn before, a question still pending, a turn that went well, the session's current failure, told at the end).
+ * partial: earlier items are not read yet (工单 #308); the first turn's time line waits for the turn before it, and the
+ * words of a reply whose start is among them are not given as the whole of it.
  */
-function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined): ChatRow[] {
+function rowsOf(items: Step[], turns: Map<bigint, TurnText>, current: Failure | undefined, partial: boolean): ChatRow[] {
   const out: ChatRow[] = [];
+  let begun = !partial; // a turn's start came by
   items.forEach((it, i) => {
     const previous = previousTurn(items, i);
-    if (!draws(it, previous, current)) return;
+    const first = it.kind === "turn" && !begun;
+    if (it.kind === "turn") begun = true;
+    if ((first && !it.woken) || !draws(it, previous, current)) return;
     const turn = turns.get(it.seq);
-    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn, live: false, previous });
+    out.push({ key: String(it.seq), kind: it.kind, it, end: turn !== undefined, turn: begun ? turn : undefined, live: false, previous });
   });
   return out;
 }
@@ -787,6 +847,16 @@ function sameStep(a: Step, b: Step): boolean {
   }
 }
 
+/**
+ * Who wrote a message, when it is said: the one who started the session speaks on the right with no name (the card
+ * says who); anyone else who wrote into it (you, in a session one of your agents started; another agent) is named: by
+ * the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
+ */
+function writtenBy(from: string, fromName: string, starter: string, clients: Client[], you: string): string | undefined {
+  if (from === "" || from === starter) return undefined;
+  return from === "owner" ? you : agentName(clients.find((c) => c.clientId === from)?.label || fromName || from);
+}
+
 function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, starter, previous, rollback, fork, editResend }: RowProps) {
   const { t } = useTranslation("session");
   switch (it.kind) {
@@ -794,16 +864,8 @@ function RowView({ it, rowKey, end, turn, live, sessionId, clients, grant, start
       if (it.woken) return <><TimeLine at={it.at} previous={previous} /><WokenLine turn={it.turn} by={it.wokenBy ?? ""} /></>;
       return <TimeLine at={it.at} previous={previous} />;
     case "user": {
-      // The one who started the session speaks on the right with no name (the card says who); anyone else
-      // who wrote into it (you, in a session one of your agents started; another agent) is named: by the name its
-      // connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
-      const by =
-        it.from === "" || it.from === starter
-          ? undefined
-          : it.from === "owner"
-            ? t("chat.fromYou")
-            : agentName(clients.find((c) => c.clientId === it.from)?.label || it.fromName || it.from);
-      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} forwarded={it.forwarded} />;
+      const by = writtenBy(it.from, it.fromName, starter, clients, t("chat.fromYou"));
+      return <UserBubble text={it.text} at={it.at} by={by} seq={it.seq} rollback={rollback} fork={fork} editResend={editResend} files={it.attachments} forwarded={it.forwarded} route={it.route} />;
     }
     case "agent":
       // A turn's reply is one, however many times it writes: when it is over, its last words say when and Copy.
@@ -1019,7 +1081,8 @@ function CacheWarmupRow({ warmup }: { warmup: CacheWarmupEvent }) {
  * What was sent to the agent, on the right; no name (the info card says who). On hover, its actions (when it was sent,
  * Copy, Fork, Inline Edit #206, rolling back): the user-actions slot, as dsh-rewind seats its rewind (工单 #248).
  * by: who wrote it, when that isn't who the conversation belongs to. seq: its stored event's, its durable id, which
- * its actions address it by; none for a message not stored yet.
+ * its actions address it by; none for a message not stored yet. route: how it reached the agent, when it was sent
+ * while a turn ran (工单 #302).
  */
 export function UserBubble({
   text,
@@ -1031,6 +1094,7 @@ export function UserBubble({
   editResend,
   files = [],
   forwarded,
+  route,
 }: {
   text: string;
   at?: Date;
@@ -1041,6 +1105,7 @@ export function UserBubble({
   editResend?: (edited: string) => Promise<void>;
   files?: AttachmentInfo[];
   forwarded?: ForwardedInfo;
+  route?: MessageRoute;
 }) {
   const { t } = useTranslation("session");
   const [editing, setEditing] = useState(false);
@@ -1080,6 +1145,7 @@ export function UserBubble({
   return (
     <div className={`um ${editing ? "editing" : ""}`} data-message-seq={seq === undefined ? undefined : String(seq)}>
       {by && <div className="um-by">{by}</div>}
+      <WayLabel route={route} />
       {forwarded && (forwarded.sourceSessionTitle || forwarded.sourceMachineName || forwarded.sourceSessionId) && (
         <div className="um-fwd" data-testid="forwarded-attribution">
           <Icon name="reply" className="sm" />
@@ -1733,8 +1799,8 @@ export function ControlBar({ panel, onHeight, lift = 0, children }: { panel?: Re
 
 /**
  * Where the owner writes to a session the owner started: ↩ sends, ⇧↩ breaks the line, nothing is sent while an
- * input method composes. Sent while a turn runs, the message joins it or runs next, as the agent takes it; while
- * the agent asks, it is the answer. Failures become a toast and the text stays.
+ * input method composes. Sent while a turn runs, the message joins it or runs next, as chosen over the box (工单
+ * #302); while the agent asks, it is the answer. Failures become a toast and the text stays.
  */
 const MessageBox = memo(MessageBoxView);
 
@@ -1868,6 +1934,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
     }
   };
 
+  const sendWay = useSendWay(other ? undefined : s);
+
   // Those the next message carries: not delivered, nor riding on one still queued (工单 #291 #9).
   const notesNow = () => notesToSend(loadNotes(s.sessionId), (id) => desktopOutbox().queued(id)).length;
   const [pendingNotesCount, setPendingNotesCount] = useState(notesNow);
@@ -1928,7 +1996,7 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         }
         markNotesSent(s.sessionId, notes.ids);
       } else {
-        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq);
+        const item = desktopOutbox().enqueue(s.sessionId, finalText, attachments, s.progress?.lastEventSeq, sendWay?.way);
         // From here they follow the queued message: delivered once it went, pending again if cancelled (工单 #291 #9).
         markNotesSent(s.sessionId, notes.ids, item.id);
         const now = desktopOutbox().outcome(item.id);
@@ -1963,6 +2031,8 @@ function MessageBoxView({ s, events, onHeight }: { s: Session; events: SessionEv
         onChange={(v) => (setText(v), state.kind === "error" && setState({ kind: "idle" }))}
         onSend={() => void send()}
         placeholder={t("composer.label", { agent })}
+        way={sendWay && <SendWayChooser agent={agent} {...sendWay} />}
+        sendLabel={sendWay?.label}
         state={state}
         attach={attach}
         images={a?.capabilities?.images ?? true}
@@ -2094,11 +2164,36 @@ function LostSpans({ s }: { s: Session }) {
   return <span className="ph lostspan" title={spans.map((x) => `${hm(x.from)}–${x.to ? hm(x.to) : ""}`).join(coreT("conn.listSeparator"))}>{text}</span>;
 }
 
-/** When the turn in progress started: from its events, else when the session was created. */
+/** When the turn in progress started: from its events, or as its machine says (its start not read yet, 工单 #308), else when the session was created. */
 export function turnStart(s: Session, events: SessionEvent[]): Date {
-  return turnStartedAt(events) ?? createdDate(s);
+  return turnStartedAt(events) ?? dateOf(s.progress?.turnStartedAt) ?? createdDate(s);
 }
 
+
+/** What waits on the machine for the next turn (工单 #302), in the order the agent will be given it. */
+function QueuedRows({ items, starter, clients }: { items: QueuedMessage[]; starter: string; clients: Client[] }) {
+  const { t } = useTranslation("session");
+  return (
+    <div className="outbox-list" data-testid="queued-list" aria-live="polite">
+      {items.map((q, i) => {
+        const by = writtenBy(q.from, q.fromName, starter, clients, t("chat.fromYou"));
+        return (
+          <div key={q.clientMessageIds[0] ?? i} className="outbox-item outbox-waiting">
+            {by && <div className="um-by">{by}</div>}
+            <div className="ubub">
+              <div className="umsg">{userWords(q.text, q.attachments.length)}</div>
+              {q.attachments.length > 0 && <div className="outbox-meta">{t("chat.outbox.attachments", { count: q.attachments.length })}</div>}
+              <div className="outbox-meta outbox-wait">
+                <Icon name="clock" className="sm" />
+                {t(q.route === MessageRoute.STEER_FAILED ? "way.waitingSteerFailed" : "way.waiting")}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Local outbound queue items shown inline with truthful delivery state (工单 #115). */
 function OutboxRows({ items }: { items: OutboxMessage[] }) {
@@ -2142,7 +2237,7 @@ function OutboxRows({ items }: { items: OutboxMessage[] }) {
                 )
               )}
               <div className="outbox-meta" style={{ fontSize: "12px", marginTop: "4px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                <span>#{item.clientSeq} · {statusLabel}</span>
+                <span>#{item.clientSeq} · {item.way ? `${t(`way.${item.way}`)} · ` : ""}{statusLabel}</span>
                 {/* The transport's own error is the log's (工单 #139): the state above says what it means. */}
                 {unsent && (
                   <>

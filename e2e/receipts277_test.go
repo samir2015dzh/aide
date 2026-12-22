@@ -25,7 +25,7 @@ func TestUnfinishedTurnReceipt(t *testing.T) {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{})
 	const as = "muse"
 	s, r := w.startSession(30*time.Second, "--as", as, "--prompt",
-		"say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。\nbackground 6s 采集端分支任务")
+		"say 采集端与主系统两个分支任务还在跑，待收拢后跑验证、开成对 PR。\nbackground 12s 采集端分支任务")
 	if s.SessionID == "" {
 		t.Fatalf("start: %+v", r)
 	}
@@ -92,7 +92,6 @@ func TestUnfinishedTurnReceipt(t *testing.T) {
 	if !strings.Contains(m.Text, "ended, but its work is NOT finished") {
 		t.Fatalf("text: %q", m.Text)
 	}
-	w.cli(30*time.Second, "--as", as, "message", "ack", m.ID)
 
 	type got struct {
 		Status     string      `json:"status"`
@@ -106,6 +105,7 @@ func TestUnfinishedTurnReceipt(t *testing.T) {
 			} `json:"recipients"`
 		} `json:"receipt"`
 	}
+	var g got
 	get := func() got {
 		t.Helper()
 		var g got
@@ -114,14 +114,23 @@ func TestUnfinishedTurnReceipt(t *testing.T) {
 		}
 		return g
 	}
-	g := get()
+	// The receipt is read before it is acknowledged, when it can only be on
+	// its way or sent: once it is, the machine makes it handled whenever it
+	// next asks the post office (receiptack.go), at any moment (工单 #301).
+	state := func(turn int, want string) func() bool {
+		return func() bool {
+			g = get()
+			return g.Receipt != nil && g.Receipt.Turn == turn && len(g.Receipt.Recipients) == 1 && g.Receipt.Recipients[0].State == want
+		}
+	}
+	eventually(t, 10*time.Second, "the receipt sent", state(1, "sent"))
 	if g.Unfinished == nil || g.Unfinished.Turn != 1 || len(g.Unfinished.Reasons) != 2 {
 		t.Fatalf("session get, unfinished: %+v", g)
 	}
-	if g.Receipt == nil || g.Receipt.Kind != "turn_unfinished" || len(g.Receipt.Recipients) != 1 ||
-		g.Receipt.Recipients[0].State != "sent" || g.Receipt.Recipients[0].As != as || !strings.HasPrefix(g.Receipt.Recipients[0].Inbox, "c_") {
+	if g.Receipt.Kind != "turn_unfinished" || g.Receipt.Recipients[0].As != as || !strings.HasPrefix(g.Receipt.Recipients[0].Inbox, "c_") {
 		t.Fatalf("session get, receipt: %+v", g.Receipt)
 	}
+	w.cli(30*time.Second, "--as", as, "message", "ack", m.ID)
 
 	// The work ends: the session goes on by itself, and that turn is done.
 	eventually(t, 60*time.Second, "the woken turn's receipt", func() bool {
@@ -131,12 +140,14 @@ func TestUnfinishedTurnReceipt(t *testing.T) {
 	if n := l.Messages[0].News; n == nil || n.Kind != "turn_done" || n.Turn != 2 || n.Unfinished != nil {
 		t.Fatalf("the woken turn's receipt: %+v", l.Messages[0])
 	}
+	eventually(t, 30*time.Second, "the woken turn's receipt sent", state(2, "sent"))
+	if g.Unfinished != nil || g.Receipt.Kind != "turn_done" {
+		t.Fatalf("after the work ended: %+v", g)
+	}
+	// Acknowledged, it ends handled, and stays the receipt of work done.
 	w.cli(30*time.Second, "--as", as, "message", "ack", l.Messages[0].ID)
-	eventually(t, 30*time.Second, "unfinished gone", func() bool {
-		g = get()
-		return g.Unfinished == nil && g.Receipt != nil && g.Receipt.Turn == 2
-	})
-	if g.Receipt.Kind != "turn_done" || g.Receipt.Recipients[0].State != "sent" {
-		t.Fatalf("after the work ended: %+v", g.Receipt)
+	eventually(t, 60*time.Second, "the woken turn's receipt handled", state(2, "handled"))
+	if g.Unfinished != nil || g.Receipt.Kind != "turn_done" {
+		t.Fatalf("after it was acknowledged: %+v", g)
 	}
 }

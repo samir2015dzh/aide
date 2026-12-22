@@ -30,6 +30,9 @@ func (n *Machine) dshNative(ctx context.Context, spec provider.StartSpec) (*acp.
 		return nil, nil
 	}
 	if err := dshReady(ctx, home); err != nil {
+		if errors.Is(err, dshnative.ErrBridgeNotRunning) {
+			err = &dshnative.OfflineError{Why: n.dshWhyOffline(home)} // as every page says it (工单 #307)
+		}
 		return nil, fmt.Errorf("DSH sessions run in DSH Desktop, and it can't take this one: %w", err)
 	}
 	exe, err := os.Executable()
@@ -37,6 +40,13 @@ func (n *Machine) dshNative(ctx context.Context, spec provider.StartSpec) (*acp.
 		return nil, err
 	}
 	return &acp.Native{Command: []string{exe, "dsh-bridge", "acp", "--home", home}, WorkspaceTitle: n.dshWorkspaceTitle(spec.Project, spec.WorkDir)}, nil
+}
+
+// dshInDesktop: DSH's sessions run in DSH Desktop (dshNative), its plugin
+// installed there: they take a message into a running turn (工单 #302).
+func dshInDesktop() bool {
+	home, err := dshnative.Home(shellenv.Environ())
+	return err == nil && dshnative.BridgeInstalled(home)
 }
 
 // dshStarting is how long DSH Desktop may take, its plugin answering, to

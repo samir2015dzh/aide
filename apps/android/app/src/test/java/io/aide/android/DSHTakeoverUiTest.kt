@@ -6,6 +6,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
@@ -77,10 +80,12 @@ class DSHTakeoverUiTest {
     private lateinit var model: AppModel
     private lateinit var world: MutableStateFlow<World>
     private var dshState = "DSH_SESSION_STATE_RUNNING"
+    private var bridge = RUNS
 
     @Before fun setUp() {
         Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
         asked.clear()
+        bridge = RUNS
         dshState = "DSH_SESSION_STATE_RUNNING"
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -88,7 +93,9 @@ class DSHTakeoverUiTest {
                 val body = request.body.readUtf8()
                 synchronized(asked) { asked.getOrPut(method) { mutableListOf() } += body }
                 val out = when (method) {
-                    "ListDSHSessions" -> """{"bridges":[{"machineId":"m1","bridge":{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.3.1","latestVersion":"0.3.1"}}]}"""
+                    "ListDSHSessions" -> """{"bridges":[{"machineId":"m1","bridge":$bridge}]}"""
+                    // Handed to DSH: at it from here on.
+                    "InstallDSHBridge" -> { bridge = bridge.replace(SILENT, ""","install":{"state":"DSH_BRIDGE_INSTALL_STATE_RUNNING","sessionId":"s9"}"""); """{"sessionId":"s9"}""" }
                     "ReadDSHSession" -> """{"session":{"sessionId":"d1","title":"整理发版检查清单","cwd":"/repo/aide","state":"$dshState"},"events":[{"seq":"1","userMessage":{"text":"检查安卓构建脚本","from":"owner"}},{"seq":"2","agentMessage":{"text":"正在核对 `build.gradle.kts` 配置。"}}]}"""
                     "SetDSHTakeover" -> {
                         val on = Json.parseToJsonElement(body).jsonObject["on"]?.jsonPrimitive?.content == "true"
@@ -140,6 +147,68 @@ class DSHTakeoverUiTest {
             }
         }
         rule.waitForIdle()
+    }
+
+    /** 工单 #307: an old plugin that never comes up: why, and installing it again, in the message area; then how that goes. */
+    @Test fun aSilentPluginIsReinstalledFromTheSession() {
+        bridge = """{"state":"DSH_BRIDGE_STATE_NOT_RUNNING","latestVersion":"0.7.0","installedVersion":"0.3.0"$SILENT}"""
+        val entry = DSHSessionEntry("m1", "workstation", DSHSession("d1", "整理发版检查清单", cwd = "/repo/aide", state = "DSH_SESSION_STATE_IDLE", takeover = true))
+        show { DSHSessionPage(model, entry) {} }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("重新安装／更新插件").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("装的是 0.3.0，配套的是 0.7.0，可能太旧", substring = true).assertExists()
+        rule.onNodeWithText("配置备份都在那里", substring = true).assertExists()
+        rule.onNodeWithText("重新安装／更新插件").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("DSH 正在安装…", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(synchronized(asked) { asked["InstallDSHBridge"]!!.single() }.contains("\"m1\""))
+        rule.onAllNodesWithText("重新安装／更新插件").assertCountEquals(0)
+    }
+
+    /** The same from DSH's own page, where its word is 插件没上线, and its settings page, where the plugin has its row. */
+    @Test fun aSilentPluginIsReinstalledFromDSHsPages() {
+        val silent = DSHBridge("DSH_BRIDGE_STATE_NOT_RUNNING", latestVersion = "0.7.0", offline = "DSH_BRIDGE_OFFLINE_SILENT", installedVersion = "0.3.0")
+        world.value = world.value.copy(machines = world.value.machines.map { m ->
+            if (m.machineId != "m1") m else m.copy(status = MachineStatus(agents = listOf(AgentStatus("deepseek", available = true, loggedIn = true, checkedAt = Instant.now().toString(), dshBridge = silent))))
+        })
+        var settings by androidx.compose.runtime.mutableStateOf(false)
+        show {
+            if (settings) io.aide.android.ui.BotSettingsPage(model, "m:m1/deepseek", edit = {}) {}
+            else io.aide.android.ui.BotPage(model, "m:m1/deepseek", {}, {}) {}
+        }
+        for (page in listOf(false, true)) {
+            settings = page
+            rule.waitForIdle()
+            rule.onAllNodesWithText(if (page) "已安装，但没上线" else "插件没上线").onFirst().assertExists()
+            rule.onAllNodesWithText("重启解决不了", substring = true).onFirst().assertExists()
+            rule.onNodeWithText("重新安装／更新插件").performClick()
+            rule.waitUntil(5_000) { synchronized(asked) { asked["InstallDSHBridge"].orEmpty().size } == if (page) 2 else 1 }
+        }
+    }
+
+    /** 所有者 2026-12-22: Home lists it under 需要你处理, counted with it, on every machine filter it belongs to; the button opens DSH's page. */
+    @Test fun aSilentPluginNeedsTheOwnerOnHome() {
+        fun dsh(offline: String, pause: io.aide.android.api.AgentPause? = null) = MachineStatus(agents = listOf(AgentStatus("deepseek", available = true, loggedIn = true, pause = pause, dshBridge = DSHBridge("DSH_BRIDGE_STATE_NOT_RUNNING", latestVersion = "0.7.0", offline = offline, installedVersion = "0.3.0"))))
+        val (m1, m2) = world.value.machines
+        val silent = m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_SILENT"))
+        world.value = world.value.copy(machines = listOf(silent, m2))
+        assertEquals(listOf("m1"), world.value.silentBridges.map { it.machineId })
+        for (other in listOf(m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_DSH_CLOSED")), m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_RESTART")), m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_SILENT", io.aide.android.api.AgentPause())), silent.copy(online = false)))
+            assertEquals(emptyList<Machine>(), world.value.copy(machines = listOf(other, m2)).silentBridges)
+        // Never a notification, not even as it comes about while the phone looks.
+        val notices = io.aide.android.push.LiveNotices()
+        notices.look(world.value.copy(machines = listOf(m1, m2)), Instant.now().minusSeconds(120))
+        assertEquals(emptyList<Any>(), notices.look(world.value).show)
+        var opened = ""
+        show { io.aide.android.ui.SessionsTab(model, openBot = { opened = it }) {} }
+        rule.onNodeWithText("workstation 上 DSH 的 Aide 插件没上线").assertExists()
+        rule.onNodeWithText("装的是 0.3.0，配套的是 0.7.0，可能太旧", substring = true).assertExists()
+        rule.onAllNodesWithText("需要你处理").assertCountEquals(2) // the tile and the section
+        rule.onNodeWithText("去重新安装").performClick()
+        assertEquals("m:m1/deepseek", opened)
+    }
+
+    private companion object {
+        const val RUNS = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.3.1","latestVersion":"0.3.1"}"""
+        const val SILENT = ""","offline":"DSH_BRIDGE_OFFLINE_SILENT""""
     }
 
     @Test fun dshOptionHelpersFormatModelsWithSlashesAndLocalizedPermissions() {

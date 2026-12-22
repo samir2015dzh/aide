@@ -43,11 +43,11 @@ test("map height waits for the first resize delivery after navigation", async ()
 // Work (the overview): what needs the owner, the link map of grants,
 // machines and projects, what runs now (questions and failures first), what
 // finished last and a year of usage, from the fixture's sessions.
-test("进行中 is a card per running session: status, time worked, who started it and where; questions and failures wait under 需要你处理", async () => {
+test("进行中 is a card per running session: status, time worked, who started it and where; questions wait under 需要你处理, failures under 未完成", async () => {
   const { app, page } = await launch();
   const work = page.getByRole("region", { name: "进行中" });
   const cards = work.getByRole("listitem");
-  // A session that asks or failed is said once, under 需要你处理 (工单 #193), not here again.
+  // A session that asks or failed is said once, under 需要你处理 or 未完成 (工单 #193, #306), not here again.
   await expect(cards).toHaveCount(1);
   const running = cards.filter({ hasText: "跑很久" });
   await expect(running).toContainText("运行中");
@@ -56,13 +56,18 @@ test("进行中 is a card per running session: status, time worked, who started 
   // What is not asked for is not there: no coding-agent counts, no tool phase.
   await expect(work).not.toContainText("Gemini CLI");
   await expect(work).not.toContainText("sleep 1800");
-  // The question and the failures wait under 需要你处理 (docs/her-team.md §14.4), and the overview at the sidebar's
-  // top counts them (工单 #102; the account's avatar did, 工单 #63): the tile, the section and the sidebar count the
-  // same list (工单 #193).
+  // The question waits under 需要你处理 (docs/her-team.md §14.4), the failures under 未完成 (工单 #306), and the
+  // overview at the sidebar's top counts both (工单 #102; the account's avatar did, 工单 #63), as the tile does (工单 #193).
   const needs = page.getByRole("region", { name: "需要你处理" });
-  for (const title of ["选颜色", "限流", "崩溃"]) await expect(needs).toContainText(title);
-  const n = (await needs.locator(".sec-h .n").innerText()).trim();
-  expect(Number(n)).toBeGreaterThanOrEqual(3);
+  await expect(needs).toContainText("选颜色");
+  const broken = page.getByRole("region", { name: "未完成" });
+  for (const title of ["限流", "崩溃"]) {
+    await expect(broken).toContainText(title);
+    await expect(needs).not.toContainText(title);
+  }
+  const count = async (l: typeof needs) => Number((await l.locator(".sec-h .n").innerText()).trim());
+  expect(await count(broken)).toBeGreaterThanOrEqual(2);
+  const n = String(await count(needs)); // 未完成 counts its own (所有者 2026-12-22)
   await expect(page.locator(".ov-tile.need b")).toHaveText(n);
   // The tiles say what the sections say (所有者 2026-12-11): 需要你处理, 进行中.
   await expect(page.getByRole("group", { name: "一览" }).getByRole("button")).toContainText([/需要你处理$/, /已完成$/, /进行中$/]);
@@ -263,11 +268,11 @@ test("the overview stays centered when resizing the window or hiding the sidebar
 });
 
 // 工单 #165: a failed session the overview shows is archived from it, as from its row in the list; it leaves the overview
-// at once and the line that says so undoes it. A failed one is shown under 需要你处理 alone (工单 #193), archived there.
+// at once and the line that says so undoes it. A failed one is shown under 未完成 alone (工单 #193, #306), archived there.
 test("a failed session is archived from the overview, and the line that says so undoes it", async () => {
   const { app, page } = await launch();
   try {
-    const card = page.getByRole("region", { name: "需要你处理" }).getByRole("listitem").filter({ hasText: "限流" });
+    const card = page.getByRole("region", { name: "未完成" }).getByRole("listitem").filter({ hasText: "限流" });
     await expect(card).toHaveCount(1);
     await card.getByRole("button", { name: "归档" }).click();
     const said = page.getByRole("status").filter({ hasText: "已归档「限流」" });

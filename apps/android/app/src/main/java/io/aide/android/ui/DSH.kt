@@ -61,8 +61,12 @@ import io.aide.android.api.DSHSessionOptionsResponse
 import io.aide.android.api.SessionEvent
 import io.aide.android.model.humanError
 import io.aide.android.model.AppModel
+import io.aide.android.model.BridgeView
 import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.Transcript
+import io.aide.android.model.bridgeRow
+import io.aide.android.model.bridgeSilentText
+import io.aide.android.model.bridgeView
 import io.aide.android.model.durationText
 import io.aide.android.model.effortLabel
 import io.aide.android.model.instantOrNull
@@ -80,8 +84,17 @@ import kotlinx.coroutines.launch
 // Desktop, queued after a turn that runs, as DSH queues its own. A machine that can't be reached keeps
 // its sessions here as last read, lost: their state last known, never shown as now (docs/session-states.md).
 
-/** What the page says of the bridge plugin, or null when messages can go. */
-fun dshBridgeProblem(b: DSHBridge?): String? = when (b?.state) {
+/** What the page says of the bridge plugin, or null when messages can go: why it does not answer where its machine says (工单 #307). */
+fun dshBridgeProblem(b: DSHBridge?): String? = when (b?.offline) {
+    "DSH_BRIDGE_OFFLINE_DSH_CLOSED" -> t("DSH Desktop isn’t open, so messages can’t go: just open it, nothing is wrong with the plugin.", "DSH Desktop 没开，发不了消息：打开它就行，插件没问题。")
+    "DSH_BRIDGE_OFFLINE_RESTART" -> t("The Aide plugin is installed, but DSH Desktop hasn’t restarted yet, so messages can’t go: it takes effect once DSH Desktop restarts.", "Aide 插件装好了，但 DSH Desktop 还没重启，发不了消息：重启 DSH Desktop 后生效。")
+    "DSH_BRIDGE_OFFLINE_STARTING" -> t("The Aide plugin in DSH Desktop isn’t online yet, so messages can’t go for now: it usually takes a minute or two.", "DSH Desktop 里的 Aide 插件还没上线，暂时发不了消息：一般一两分钟内就好。")
+    "DSH_BRIDGE_OFFLINE_SILENT" -> bridgeSilentText(b)
+    "DSH_BRIDGE_OFFLINE_UNKNOWN" -> t("The Aide plugin in DSH Desktop doesn’t answer, so messages can’t go. Open DSH Desktop if it isn’t open; if it is, reinstall the plugin.", "DSH Desktop 里的 Aide 插件没有响应，发不了消息。DSH Desktop 没开就先打开它；开着还这样，就重新安装插件。")
+    else -> bridgeStateProblem(b)
+}
+
+private fun bridgeStateProblem(b: DSHBridge?): String? = when (b?.state) {
     "DSH_BRIDGE_STATE_RUNNING" -> null
     "DSH_BRIDGE_STATE_NOT_INSTALLED" -> t("DSH Desktop doesn't have the Aide plugin yet, so messages can't go.", "DSH Desktop 里还没有 Aide 插件，发不了消息。")
     "DSH_BRIDGE_STATE_NOT_RUNNING" -> t("The Aide plugin in DSH Desktop doesn't answer, so messages can't go.", "DSH Desktop 里的 Aide 插件没有响应，发不了消息。")
@@ -223,7 +236,13 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
         } catch (_: ApiError) {
         }
     }
-    LaunchedEffect(entry) { readBridge() }
+    // Read again every 15 s while the page is open, as the desktop does: an install it asks for shows how it goes (工单 #307).
+    LaunchedEffect(entry) {
+        while (true) {
+            readBridge()
+            delay(15_000)
+        }
+    }
     suspend fun setOn(on: Boolean) {
         switchError = null
         try {
@@ -299,7 +318,7 @@ fun DSHSessionPage(model: AppModel, entry: DSHSessionEntry, back: () -> Unit) {
                 switchError = switchError,
                 setTakeover = { on -> if (on) asking = true else scope.launch { setOn(false) } },
                 sent = { follow.toEnd(smooth = true); scope.launch { delay(1500); read(0) } },
-                failed = { scope.launch { readBridge() } },
+                failed = ::readBridge,
             )
         }
     }) { pad ->
@@ -368,7 +387,7 @@ private fun DSHComposer(
     switchError: String?,
     setTakeover: (Boolean) -> Unit,
     sent: () -> Unit,
-    failed: () -> Unit,
+    failed: suspend () -> Unit,
 ) {
     val world by model.world.collectAsState()
     val s = entry.session
@@ -470,6 +489,15 @@ private fun DSHComposer(
         if (takeover) ::interrupt else null,
         enabled = problem == null,
     )
+    // Not there, or not coming up (工单 #307): why, then installing it, here, and how that goes.
+    val plugin = if (problem != null) bridgeRow(bridge, null).takeIf { it.install || it.installSession.isNotEmpty() } else null
+    val m = world.machines.firstOrNull { it.machineId == entry.machineId }
+    if (plugin != null && m != null) Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(problem.orEmpty(), style = MaterialTheme.typography.labelMedium, color = Warning)
+        val at = bridgeView(bridge)
+        if (at == BridgeView.INSTALLING || at == BridgeView.INSTALL_FAILED) Text("${plugin.text} ${plugin.lacks.orEmpty()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PluginInstall(model, m, plugin, handed = failed)
+    }
     Composer(
         value = text,
         onChange = { text = it; reqId = ""; if (error != null) error = null },
@@ -478,7 +506,7 @@ private fun DSHComposer(
         state = composerState,
         enabled = takeover && !busy,
         canSend = problem == null,
-        why = problem?.let { ComposerWhy(it, warn = true) }
+        why = problem?.takeIf { plugin == null || m == null }?.let { ComposerWhy(it, warn = true) }
             ?: outdated?.let { ComposerWhy(it, warn = true, action = t("Have DSH install it", "让 DSH 装好它") to { scope.launch { model.installDSHBridge(entry.machineId) }; Unit }) },
         chips = {
             // The switch, beside sending: off, the box above can't be written in.

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.Answer
+import io.aide.android.api.Machine
 import io.aide.android.api.Question
 import io.aide.android.api.QuestionItem
 import io.aide.android.api.Session
@@ -76,6 +77,7 @@ import io.aide.android.model.AppModel
 import io.aide.android.model.SessionLink
 import io.aide.android.model.World
 import io.aide.android.model.agentTitle
+import io.aide.android.model.bridgeSilentText
 import io.aide.android.model.displayTitle
 import io.aide.android.model.isLive
 import io.aide.android.model.needsYou
@@ -98,7 +100,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 /** Every machine's sessions: those that need you, those at work, the rest. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SessionsTab(model: AppModel, open: (String) -> Unit) {
+fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) -> Unit) {
     val world by model.world.collectAsState()
     val link by model.link.collectAsState()
     val personas by model.personas.collectAsState()
@@ -107,10 +109,19 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     val ids = world.machines.map { it.machineId }
     val all = world.buckets
     val on = { l: List<Session> -> onMachine(l, { it.machineId }, picked, ids) }
-    val b = Buckets(on(all.needsYou), on(all.unseen), on(all.inProgress), on(all.recent))
+    // One that failed is under 未完成, or, once another session took it over, under 最近.
+    val b = Buckets(on(world.asking), on(all.unseen), on(all.inProgress), on((all.recent + (all.needsYou - world.asking.toSet())).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }))
     // Pinned ones (工单 #295) first, in a section of their own above the others, which show the rest; the tiles count all.
+    // 未完成 (工单 #306), from what is last known: those are said there, not under 需要你处理 or 最近 again.
+    val unfinished = onMachine(world.interruptions, { it.session.machineId }, picked, ids)
+    // DSH's plugin not coming up on a machine (工单 #307, 所有者 2026-12-22): first under 需要你处理, and counted with it.
+    val bridges = onMachine(world.silentBridges, { it.machineId }, picked, ids)
+    val needs = b.needsYou.size + bridges.size
+    val acts by model.interruptionActs.collectAsState()
+    var showAllUnfinished by rememberSaveable { mutableStateOf(false) }
+    val broken = unfinished.mapTo(HashSet()) { it.session.sessionId }
     val pinned = (b.needsYou + b.unseen + b.inProgress + b.recent).filter { it.pinned }.sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
-    val rest = Buckets(b.needsYou.filterNot { it.pinned }, b.unseen.filterNot { it.pinned }, b.inProgress.filterNot { it.pinned }, b.recent.filterNot { it.pinned })
+    val rest = Buckets(b.needsYou.filterNot { it.pinned }, b.unseen.filterNot { it.pinned }, b.inProgress.filterNot { it.pinned }, b.recent.filterNot { it.pinned || it.sessionId in broken })
     // The archive (工单 #242: where 归档全部已完成 puts them), at the list's end on request.
     val archived = on(world.sessions.values.filter { it.status == SessionStatus.ARCHIVED }).sortedByDescending { io.aide.android.model.instant(it.updatedAt) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -134,7 +145,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
         val pinnedStart = 1
         val needsStart = pinnedStart + (if (pinned.isEmpty()) 0 else 1 + pinned.size)
-        val unseenStart = needsStart + (if (rest.needsYou.isEmpty()) 0 else 1 + rest.needsYou.size)
+        val needsRows = bridges.size + rest.needsYou.size
+        val unfinishedStart = needsStart + (if (needsRows == 0) 0 else 1 + needsRows)
+        val unseenStart = unfinishedStart + unfinishedItems(unfinished.size, showAllUnfinished)
         val inProgStart = unseenStart + (if (rest.unseen.isEmpty()) 0 else 1 + rest.unseen.size)
         // A tile whose sessions are all pinned goes to the pinned section.
         val to = { shown: List<Session>, start: Int -> if (shown.isEmpty()) pinnedStart else start }
@@ -147,9 +160,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
-                        t("Need you", "需要你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
-                        tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
-                        onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(to(rest.needsYou, needsStart)) } }) else null,
+                        t("Need you", "需要你处理"), "$needs", Modifier.weight(1f).riseIn("tile-needs", 1),
+                        tone = if (needs == 0) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
+                        onClick = if (needs > 0) ({ scope.launch { list.animateScrollToItem(if (needsRows > 0) needsStart else if (unfinished.isNotEmpty()) unfinishedStart else pinnedStart) } }) else null,
                     )
                     StatTile(
                         t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f).riseIn("tile-work", 2),
@@ -167,7 +180,8 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 BulkBar(model, b.unseen + b.recent)
             } }
             section(t("Pinned", "已置顶"), pinned, world, open, Tone.Quiet, model::archiveFromList, quick, pin = model::togglePinned)
-            section(t("Needs You", "需要你处理"), rest.needsYou, world, open, Tone.Warn, model::archiveFromList, quick, pin = model::togglePinned)
+            section(t("Needs You", "需要你处理"), rest.needsYou, world, open, Tone.Warn, model::archiveFromList, quick, pin = model::togglePinned, total = needsRows, bridges = bridges, openBot = openBot)
+            unfinishedSection(unfinished, world, acts, model, showAllUnfinished, { showAllUnfinished = it }, open)
             section(t("New Results", "有新结果未看"), rest.unseen, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
             section(t("In Progress", "进行中"), rest.inProgress, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
             section(t("Recent", "最近"), if (showAllRecent) rest.recent else rest.recent.take(RECENT_PREVIEW), world, open, Tone.Quiet, model::archiveFromList, total = rest.recent.size, pin = model::togglePinned)
@@ -253,7 +267,8 @@ fun NeedsYouTab(model: AppModel, open: (String) -> Unit) {
 @Composable
 internal fun BulkBar(model: AppModel, sessions: List<Session>) {
     val toRead = sessions.filter(::readable)
-    val toArchive = sessions.filter(::finished)
+    val world by model.world.collectAsState()
+    val toArchive = sessions.filter { finished(it, world.unfinishedIds) }
     if (toRead.isEmpty() && toArchive.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TintedButton(onClick = { model.markAllRead(toRead) }, enabled = toRead.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)) {
@@ -286,9 +301,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     quickAnswer: ((Session, QuestionItem, String) -> Job)? = null,
     total: Int = sessions.size,
     pin: ((Session) -> Unit)? = null,
+    bridges: List<Machine> = emptyList(),
+    openBot: (String) -> Unit = {},
 ) {
-    if (sessions.isEmpty()) return
+    if (sessions.isEmpty() && bridges.isEmpty()) return
     item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
+    items(bridges, key = { "bridge-${it.machineId}" }, contentType = { "bridge" }) { m ->
+        Box(Modifier.padding(bottom = 8.dp)) {
+            DoorbellCard(
+                title = t("DSH’s Aide plugin on ${m.machineName} is not up", "${m.machineName} 上 DSH 的 Aide 插件没上线"),
+                detail = bridgeSilentText(m.status?.agents?.firstOrNull { it.name == "deepseek" }?.dshBridge),
+                bad = false, action = t("Install it again", "去重新安装"), busy = false, lines = Int.MAX_VALUE,
+            ) { openBot("m:${m.machineId}/deepseek") }
+        }
+    }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
             SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }) { open(s.sessionId) }
@@ -316,23 +342,13 @@ fun SessionRow(s: Session, world: World, archive: (() -> Unit)? = null, quickAns
 
 @Composable
 /** archive: a long press offers it (工单 #165), when given; one that can't be archived now (a turn running) says so. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 /** quickAnswer: answers the question's one item with an option; its job ends with the answer, the chips taking no tap meanwhile. pin: the long press offers 置顶 / 取消置顶 beside archiving (工单 #295). */
 fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quickAnswer: ((QuestionItem, String) -> Job)? = null, pin: (() -> Unit)? = null, onClick: () -> Unit) {
     val waits = needsYou(s)
     val quick = if (quickAnswer != null && s.status == SessionStatus.WAITING_INPUT) s.progress?.pendingQuestion?.let(::quickChoiceItem) else null
     var answering by remember(s.progress?.pendingQuestion?.questionId) { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    // A long press is felt, as in a session's own menu (工单 #288).
-    val haptic = LocalHapticFeedback.current
-    val press = if (archive == null) Modifier.rowPress(onClick)
-    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = onClick)
-    Box(Modifier.fillMaxWidth()) {
-        if (archive != null) IosMenu(menu, { menu = false }, listOfNotNull(
-            if (pin != null && s.status != SessionStatus.ARCHIVED) MenuEntry(if (s.pinned) t("Unpin", "取消置顶") else t("Pin", "置顶")) { menu = false; pin() } else null,
-            if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
-            else MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
-        ))
+    RowWithMenu(s, archive, pin, onClick) { press ->
         Row(Modifier.fillMaxWidth().then(press).padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.Top) {
             Box {
                 AgentFace(s.agent, 40)
@@ -385,6 +401,25 @@ fun SessionRow(s: Session, words: RowWords, archive: (() -> Unit)? = null, quick
                 Box(Modifier.padding(top = 4.dp).width(3.dp).height(32.dp).background(aide.orange, CircleShape))
             }
         }
+    }
+}
+
+/** A session's row in a list: a tap opens it, a long press offers archive and pin when given; row draws it with that press. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun RowWithMenu(s: Session, archive: (() -> Unit)?, pin: (() -> Unit)?, onClick: () -> Unit, row: @Composable (press: Modifier) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    // A long press is felt, as in a session's own menu (工单 #288).
+    val haptic = LocalHapticFeedback.current
+    val press = if (archive == null) Modifier.rowPress(onClick)
+    else Modifier.combinedClickable(remember { MutableInteractionSource() }, Highlight(aide.pressed), onLongClickLabel = if (s.status == SessionStatus.ARCHIVED) t("Unarchive", "取消归档") else t("Archive", "归档"), onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = true }, onClick = onClick)
+    Box(Modifier.fillMaxWidth()) {
+        if (archive != null) IosMenu(menu, { menu = false }, listOfNotNull(
+            if (pin != null && s.status != SessionStatus.ARCHIVED) MenuEntry(if (s.pinned) t("Unpin", "取消置顶") else t("Pin", "置顶")) { menu = false; pin() } else null,
+            if (s.status == SessionStatus.ARCHIVED) MenuEntry(t("Unarchive", "取消归档")) { menu = false; archive() }
+            else MenuEntry(if (isArchivable(s)) t("Archive", "归档") else t("Archive (not while it works or waits for you)", "归档（进行中或等你回答时不能归档）"), enabled = isArchivable(s)) { menu = false; archive() },
+        ))
+        row(press)
     }
 }
 

@@ -224,6 +224,9 @@ service LocalService {
   // SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
   // session's machine (工单 #295).
   rpc SetSessionPinned(aide.session.v1.SetSessionPinnedRequest) returns (SessionResponse);
+  // SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
+  // the session's machine (工单 #306).
+  rpc SetInterruptionDismissed(aide.session.v1.SetInterruptionDismissedRequest) returns (SessionResponse);
   // SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
   // session's machine (工单 #296).
   rpc SetSessionDraft(aide.session.v1.SetSessionDraftRequest) returns (SessionResponse);
@@ -237,6 +240,8 @@ service LocalService {
   rpc PushSession(PushSessionRequest) returns (aide.session.v1.PushSessionResponse);
   // aide.session.v1.SessionService.RollbackSession, as the owner.
   rpc RollbackSession(RollbackSessionRequest) returns (SessionResponse);
+  // aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+  rpc PreviewSessionRollback(aide.session.v1.PreviewRollbackRequest) returns (aide.session.v1.RollbackPreview);
   // aide.session.v1.SessionService.ForkSession, as the owner: the new
   // session, on the source session's machine.
   rpc ForkSession(ForkSessionRequest) returns (SessionResponse);
@@ -1525,6 +1530,8 @@ message SendMessageRequest {
   string client_message_id = 4;
   // Optional client-local monotonic outbox sequence number (工单 #115).
   uint64 client_seq = 5;
+  // Into the running turn, or the next one (工单 #302).
+  aide.session.v1.SendMode mode = 6;
 }
 
 message InterruptSessionRequest {
@@ -1648,6 +1655,9 @@ message RollbackSessionRequest {
   uint32 turn = 2;
   // As aide.session.v1.RollbackSessionRequest.message_seq (工单 #248).
   uint64 message_seq = 3;
+  // As aide.session.v1.RollbackSessionRequest's (工单 #310).
+  string preview_token = 4;
+  bool delete_new_files = 5;
 }
 
 message ForkSessionRequest {

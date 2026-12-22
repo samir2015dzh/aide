@@ -2,8 +2,10 @@ package transport
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +20,7 @@ import (
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
 	"github.com/samir2015dzh/aide/gen/go/aide/relay/v1/relayv1connect"
+	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/pkg/identity"
 )
 
@@ -363,5 +366,80 @@ func TestDialRetriesTransientHandshakeDrop(t *testing.T) {
 	conn.Close()
 	if got := attempts.Load(); got != 2 {
 		t.Fatalf("attempts = %d, want 2", got)
+	}
+}
+
+// A tunnel the relay does not take fails with the reason it gives (工单
+// #309); one from a relay older than that just ends, as before, and what a
+// machine sends first is read whole. A WebSocket message past the limit ends
+// the connection, which then says so.
+func TestRefusals(t *testing.T) {
+	first := append([]byte{0x16}, bytes.Repeat([]byte("x"), 100)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{"aide.v1"}})
+		if err != nil {
+			return
+		}
+		defer ws.CloseNow()
+		conn := NetConnFromWS(ws)
+		WriteFrame(conn, &relayv1.Challenge{Nonce: make([]byte, 32), RelayId: "r"})
+		if err := ReadFrame(conn, &relayv1.Hello{}); err != nil {
+			return
+		}
+		WriteFrame(conn, &relayv1.HelloResult{Ok: true})
+		sess, err := yamux.Server(conn, YamuxConfig())
+		if err != nil {
+			return
+		}
+		for {
+			st, err := sess.AcceptStream()
+			if err != nil {
+				return
+			}
+			var h relayv1.StreamHeader
+			ReadFrame(st, &h)
+			switch h.MachineId {
+			case "refused":
+				Refuse(st, &h, ReasonBusy, "too many open")
+			case "older":
+				st.Close()
+			case "machine":
+				st.Write(first)
+			case "large":
+				ws.Write(r.Context(), websocket.MessageBinary, make([]byte, maxWebSocketMessage+1<<20))
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := dialer(t, srv.URL, false).Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	read := func(machine string) ([]byte, error) {
+		st, err := c.OpenTunnel(machine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.SetReadDeadline(time.Now().Add(10 * time.Second))
+		b := make([]byte, len(first))
+		n, err := io.ReadFull(st, b)
+		return b[:n], err
+	}
+	if _, err := read("refused"); reason.Of(err) != ReasonBusy || err.Error() != "unavailable: too many open" {
+		t.Fatalf("refused: %v", err)
+	}
+	if _, err := read("older"); err != io.EOF {
+		t.Fatalf("closed by an older relay: %v", err)
+	}
+	if b, err := read("machine"); err != nil || !bytes.Equal(b, first) {
+		t.Fatalf("a machine's first bytes: %q %v", b, err)
+	}
+	if _, err := read("large"); err == nil {
+		t.Fatal("the connection goes on past a message too large")
+	}
+	<-c.Done()
+	if _, err := c.OpenTunnel("machine"); reason.Of(err) != ReasonTooBig {
+		t.Fatalf("after a message too large: %v", err)
 	}
 }

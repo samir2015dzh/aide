@@ -1,0 +1,701 @@
+{
+ "cannot": {
+  "sessionId": "s_qf6wzdgq_01madkdhsven78tqe0s8sacn3r",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "gemini",
+  "status": "SESSION_STATUS_RUNNING",
+  "createdBy": "owner",
+  "progress": {
+   "phase": "running",
+   "lastEventSeq": "5",
+   "turnStartedAt": "2026-12-22T00:46:28.196116959Z",
+   "lastEventAt": "2026-12-22T00:46:28.206128891Z"
+  },
+  "providerSessionRef": "fake-23794-1797900388193695329",
+  "createdAt": "2026-12-22T00:46:28Z",
+  "updatedAt": "2026-12-22T00:46:28Z",
+  "branch": "aide/s_qf6wzdgq_01madkdhsven78tqe0s8sacn3r",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "整理文档",
+  "seen": {},
+  "steer": "STEER_SUPPORT_AGENT_CANNOT",
+  "queuedMessages": [
+   {
+    "text": "say 目录也更新",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 目录也更新"
+    ],
+    "route": "MESSAGE_ROUTE_QUEUED"
+   }
+  ]
+ },
+ "cannotEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:28.157240421Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:28.158082374Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:28.206089534Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:28.206127334Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:28.206128891Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 开工了\nsleep 6s\nsay 整理完了",
+    "from": "owner"
+   }
+  }
+ ],
+ "done": {
+  "sessionId": "s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 2,
+   "phase": "idle",
+   "lastMessageExcerpt": "移动端也改好了",
+   "usage": {
+    "inputTokens": "20",
+    "outputTokens": "10"
+   },
+   "lastEventSeq": "17",
+   "lastEventAt": "2026-12-22T00:46:24.816098214Z"
+  },
+  "providerSessionRef": "2f700135-0908-4e8c-8ff4-c28da78d0bba",
+  "createdAt": "2026-12-22T00:46:18Z",
+  "updatedAt": "2026-12-22T00:46:24Z",
+  "branch": "aide/s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "移动端也改好了",
+  "title": "改首页配色",
+  "seen": {}
+ },
+ "doneEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:18.762577789Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:18.763659618Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:18.775538325Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:18.775547967Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:18.775549008Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 开工了\nsleep 6s\nsay 配色改好了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T00:46:18.775608101Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "开工了"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-22T00:46:18.809386113Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 收到，按钮用深蓝",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 收到，按钮用深蓝"
+    ],
+    "route": "MESSAGE_ROUTE_STEERED"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-22T00:46:18.814998635Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 链接也是",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 链接也是"
+    ],
+    "route": "MESSAGE_ROUTE_STEERED"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-22T00:46:24.776290517Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "配色改好了"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-22T00:46:24.776300225Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "收到，按钮用深蓝"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-22T00:46:24.776300791Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "链接也是"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-22T00:46:24.797826797Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "链接也是",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "d571158e016301594698f5533322abacc3e49591"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-22T00:46:24.798184004Z",
+   "turnId": "2",
+   "turnStarted": {
+    "turn": 2,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "14",
+   "ts": "2026-12-22T00:46:24.798186067Z",
+   "turnId": "2",
+   "userMessage": {
+    "text": "say 移动端也改好了",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 移动端也改好了"
+    ],
+    "route": "MESSAGE_ROUTE_QUEUED"
+   }
+  },
+  {
+   "seq": "15",
+   "ts": "2026-12-22T00:46:24.798213386Z",
+   "turnId": "2",
+   "agentMessage": {
+    "text": "移动端也改好了"
+   }
+  },
+  {
+   "seq": "16",
+   "ts": "2026-12-22T00:46:24.816063114Z",
+   "turnId": "2",
+   "turnCompleted": {
+    "turn": 2,
+    "result": "移动端也改好了",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "d571158e016301594698f5533322abacc3e49591"
+   }
+  },
+  {
+   "seq": "17",
+   "ts": "2026-12-22T00:46:24.816098214Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "failed": {
+  "sessionId": "s_qf6wzdgq_01madkdeqcds1swqf9vpe2h2gv",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_RUNNING",
+  "createdBy": "owner",
+  "progress": {
+   "phase": "running",
+   "lastMessageExcerpt": "开工了",
+   "lastEventSeq": "6",
+   "turnStartedAt": "2026-12-22T00:46:25.026669803Z",
+   "lastEventAt": "2026-12-22T00:46:25.027800483Z"
+  },
+  "providerSessionRef": "3b3d5002-1574-4392-aefc-85f1249cdcac",
+  "createdAt": "2026-12-22T00:46:25Z",
+  "updatedAt": "2026-12-22T00:46:25Z",
+  "branch": "aide/s_qf6wzdgq_01madkdeqcds1swqf9vpe2h2gv",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "代码审查",
+  "seen": {},
+  "steer": "STEER_SUPPORT_YES",
+  "queuedMessages": [
+   {
+    "text": "say 顺带看测试",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 顺带看测试"
+    ],
+    "route": "MESSAGE_ROUTE_STEER_FAILED"
+   }
+  ]
+ },
+ "failedDone": {
+  "sessionId": "s_qf6wzdgq_01madkdeqcds1swqf9vpe2h2gv",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_IDLE",
+  "createdBy": "owner",
+  "progress": {
+   "turnCount": 2,
+   "phase": "idle",
+   "lastMessageExcerpt": "顺带看测试",
+   "usage": {
+    "inputTokens": "20",
+    "outputTokens": "10"
+   },
+   "lastEventSeq": "13",
+   "lastEventAt": "2026-12-22T00:46:28.062451392Z"
+  },
+  "providerSessionRef": "3b3d5002-1574-4392-aefc-85f1249cdcac",
+  "createdAt": "2026-12-22T00:46:25Z",
+  "updatedAt": "2026-12-22T00:46:28Z",
+  "branch": "aide/s_qf6wzdgq_01madkdeqcds1swqf9vpe2h2gv",
+  "workspace": "WORKSPACE_WORKTREE",
+  "result": "顺带看测试",
+  "title": "代码审查",
+  "seen": {}
+ },
+ "failedDoneEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:25.004608085Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:25.005014538Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:25.026923009Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:25.026935805Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:25.026936883Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "refuse-steer\nsay 开工了\nsleep 3s\nsay 审完了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T00:46:25.027800483Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "开工了"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-22T00:46:28.027260452Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "审完了"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-22T00:46:28.044788185Z",
+   "turnId": "1",
+   "turnCompleted": {
+    "turn": 1,
+    "result": "审完了",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "d571158e016301594698f5533322abacc3e49591"
+   }
+  },
+  {
+   "seq": "9",
+   "ts": "2026-12-22T00:46:28.045102113Z",
+   "turnId": "2",
+   "turnStarted": {
+    "turn": 2,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "10",
+   "ts": "2026-12-22T00:46:28.045104230Z",
+   "turnId": "2",
+   "userMessage": {
+    "text": "say 顺带看测试",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 顺带看测试"
+    ],
+    "route": "MESSAGE_ROUTE_STEER_FAILED"
+   }
+  },
+  {
+   "seq": "11",
+   "ts": "2026-12-22T00:46:28.045128622Z",
+   "turnId": "2",
+   "agentMessage": {
+    "text": "顺带看测试"
+   }
+  },
+  {
+   "seq": "12",
+   "ts": "2026-12-22T00:46:28.061809798Z",
+   "turnId": "2",
+   "turnCompleted": {
+    "turn": 2,
+    "result": "顺带看测试",
+    "usage": {
+     "inputTokens": "10",
+     "outputTokens": "5"
+    },
+    "diffStat": {},
+    "commit": "d571158e016301594698f5533322abacc3e49591"
+   }
+  },
+  {
+   "seq": "13",
+   "ts": "2026-12-22T00:46:28.062451392Z",
+   "turnId": "2",
+   "status": {
+    "status": "SESSION_STATUS_IDLE"
+   }
+  }
+ ],
+ "failedEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:25.004608085Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:25.005014538Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:25.026923009Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:25.026935805Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:25.026936883Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "refuse-steer\nsay 开工了\nsleep 3s\nsay 审完了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T00:46:25.027800483Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "开工了"
+   }
+  }
+ ],
+ "queued": {
+  "sessionId": "s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_RUNNING",
+  "createdBy": "owner",
+  "progress": {
+   "phase": "running",
+   "lastMessageExcerpt": "开工了",
+   "lastEventSeq": "8",
+   "turnStartedAt": "2026-12-22T00:46:18.775431169Z",
+   "lastEventAt": "2026-12-22T00:46:18.814998635Z"
+  },
+  "providerSessionRef": "2f700135-0908-4e8c-8ff4-c28da78d0bba",
+  "createdAt": "2026-12-22T00:46:18Z",
+  "updatedAt": "2026-12-22T00:46:18Z",
+  "branch": "aide/s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "改首页配色",
+  "seen": {},
+  "steer": "STEER_SUPPORT_YES",
+  "queuedMessages": [
+   {
+    "text": "say 移动端也改好了",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 移动端也改好了"
+    ],
+    "route": "MESSAGE_ROUTE_QUEUED"
+   }
+  ]
+ },
+ "queuedEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:18.762577789Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:18.763659618Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:18.775538325Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:18.775547967Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:18.775549008Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 开工了\nsleep 6s\nsay 配色改好了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T00:46:18.775608101Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "开工了"
+   }
+  },
+  {
+   "seq": "7",
+   "ts": "2026-12-22T00:46:18.809386113Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 收到，按钮用深蓝",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 收到，按钮用深蓝"
+    ],
+    "route": "MESSAGE_ROUTE_STEERED"
+   }
+  },
+  {
+   "seq": "8",
+   "ts": "2026-12-22T00:46:18.814998635Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 链接也是",
+    "from": "owner",
+    "clientMessageIds": [
+     "cmid say 链接也是"
+    ],
+    "route": "MESSAGE_ROUTE_STEERED"
+   }
+  }
+ ],
+ "running": {
+  "sessionId": "s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "machineId": "m_qf6wzdgq6j7q436vosazjy7u",
+  "projectId": "demo",
+  "agent": "claude",
+  "status": "SESSION_STATUS_RUNNING",
+  "createdBy": "owner",
+  "progress": {
+   "phase": "running",
+   "lastMessageExcerpt": "开工了",
+   "lastEventSeq": "6",
+   "turnStartedAt": "2026-12-22T00:46:18.775431169Z",
+   "lastEventAt": "2026-12-22T00:46:18.775608101Z"
+  },
+  "providerSessionRef": "2f700135-0908-4e8c-8ff4-c28da78d0bba",
+  "createdAt": "2026-12-22T00:46:18Z",
+  "updatedAt": "2026-12-22T00:46:18Z",
+  "branch": "aide/s_qf6wzdgq_01madkd8matcz34rn9mmnfzxbc",
+  "workspace": "WORKSPACE_WORKTREE",
+  "title": "改首页配色",
+  "seen": {},
+  "steer": "STEER_SUPPORT_YES"
+ },
+ "runningEvents": [
+  {
+   "seq": "1",
+   "ts": "2026-12-22T00:46:18.762577789Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_QUEUED"
+   }
+  },
+  {
+   "seq": "2",
+   "ts": "2026-12-22T00:46:18.763659618Z",
+   "turnId": "0",
+   "status": {
+    "status": "SESSION_STATUS_PREPARING"
+   }
+  },
+  {
+   "seq": "3",
+   "ts": "2026-12-22T00:46:18.775538325Z",
+   "turnId": "1",
+   "status": {
+    "status": "SESSION_STATUS_RUNNING"
+   }
+  },
+  {
+   "seq": "4",
+   "ts": "2026-12-22T00:46:18.775547967Z",
+   "turnId": "1",
+   "turnStarted": {
+    "turn": 1,
+    "asker": "owner"
+   }
+  },
+  {
+   "seq": "5",
+   "ts": "2026-12-22T00:46:18.775549008Z",
+   "turnId": "1",
+   "userMessage": {
+    "text": "say 开工了\nsleep 6s\nsay 配色改好了",
+    "from": "owner"
+   }
+  },
+  {
+   "seq": "6",
+   "ts": "2026-12-22T00:46:18.775608101Z",
+   "turnId": "1",
+   "agentMessage": {
+    "text": "开工了"
+   }
+  }
+ ]
+}

@@ -486,6 +486,11 @@ type sessionRow struct {
 	// Background is the work its agent process leaves running in the
 	// background now (工单 #276): while that process runs, never stored.
 	Background []string
+	// Steer and Queued are the running turn's steer and the messages waiting
+	// for the next one (Session.steer, queued_messages; 工单 #302): kept with
+	// the live session, never stored here.
+	Steer  sessionv1.SteerSupport
+	Queued []*sessionv1.QueuedMessage
 	// Title is for lists: the one it was started with, else the first line
 	// of the starting prompt, until it is renamed or its agent names it
 	// (titles.go).
@@ -967,6 +972,24 @@ func (s *Store) TurnCommit(sessionID string, turn uint32) (string, error) {
 		return "", nil
 	}
 	return c, err
+}
+
+// TurnCommits is the snapshots recorded for the session's turns, in order.
+func (s *Store) TurnCommits(sessionID string) ([]string, error) {
+	rows, err := s.rdb.Query(`SELECT commit_sha FROM turns WHERE session_id=? AND commit_sha<>'' ORDER BY turn`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) Idempotent(clientID, key string) (string, error) {

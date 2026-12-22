@@ -43,6 +43,10 @@ import io.aide.android.ui.DevicesTab
 import io.aide.android.ui.Root
 import io.aide.android.ui.SessionsTab
 import io.aide.android.ui.statusLine
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -183,6 +187,16 @@ class BatchJBotSettingsTest {
         show { BotSettingsPage(model, "c:c1", edit = {}) {} }
         assertEquals(1, count("接入凭据"))
         assertEquals(1, count("删除…"))
+    }
+
+    /** A page left while it reads the contacts: the names known stay, and nothing is said to have failed. */
+    @Test fun leavingAPageKeepsTheNames() = runBlocking {
+        contacts += JsonObject(mapOf("personaId" to JsonPrimitive("p1"), "name" to JsonPrimitive("前端助手")))
+        model.loadPersonas()
+        val reading = launch(start = CoroutineStart.UNDISPATCHED) { model.loadPersonas() }
+        reading.cancelAndJoin()
+        assertEquals(listOf("前端助手"), model.personas.value?.map { it.name })
+        assertEquals(null, model.personasError.value)
     }
 
     /** Through the app: the roster, DSH's page, its Settings; changed there, seen back on its page and in the roster. */

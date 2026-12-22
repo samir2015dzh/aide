@@ -15,7 +15,7 @@ sealed interface Item {
 
     /** from: who wrote it ("owner", an agent's client id, or "" when not known); fromName: an agent's name. */
     /** files: what went with it (工单 #143); text the words alone, without the list of them the machine adds for the agent. */
-    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList(), val turn: Int = 0) : Item
+    data class User(override val key: String, val text: String, val from: String = "", val fromName: String = "", val files: List<AttachmentInfo> = emptyList(), val turn: Int = 0, val route: String = "") : Item
     /** turnId: its turn's; kept: the pictures the turn kept of what its replies showed, by path (工单 #158), once the turn ends. */
     data class Agent(override val key: String, val text: String, val turnId: String = "", val kept: Map<String, AttachmentInfo> = emptyMap()) : Item
     /** The reply the agent is writing now; gone once a stored event follows. */
@@ -73,16 +73,18 @@ data class Tool(val callId: String, val name: String, val summary: String, val r
  * A session's events folded into what its page shows (as the iPhone's
  * AideSessions Transcript): consecutive tool calls in one group, each
  * with its result; questions with how they were resolved; the draft being
- * written last, until a stored event ends it.
+ * written last, until a stored event ends it. turn: the turn the first event is in, when the events before it are
+ * not here (工单 #308); 0 from the session's start.
  */
-class Transcript {
+class Transcript(turn: Int = 0) {
     private val items = mutableListOf<Item>()
     // The stored items as one list, made again only when a stored event changed them: a draft growing keeps the same
     // instance, so what is worked out from the stored items (a turn's words, the stage checklist) is not redone for
     // every piece of the draft (工单 #288).
     private var snapshot: List<Item>? = null
-    private var draft: String? = null
-    private var currentTurn: Int = 0
+    /** The reply being written; a transcript made again from the stored events takes it over. */
+    internal var draft: String? = null
+    private var currentTurn: Int = turn
     var lastSeq: Long = 0
         private set
 
@@ -108,7 +110,7 @@ class Transcript {
                 }
                 if (e.turnStarted.woken) items += Item.Woken(key, currentTurn, e.turnStarted.wokenBy)
             }
-            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn)
+            e.userMessage != null -> items += Item.User(key, userWords(e.userMessage.text, e.userMessage.attachments.size), e.userMessage.from, e.userMessage.fromName, e.userMessage.attachments, turn = currentTurn, route = e.userMessage.route)
             e.agentMessage != null -> if (e.agentMessage.text.isNotBlank()) items += Item.Agent(key, e.agentMessage.text, e.turnId)
             e.toolCall != null -> {
                 val t = Tool(e.toolCall.callId, e.toolCall.name.ifEmpty { e.toolCall.kind }, e.toolCall.summary, title = e.toolCall.title, reason = e.toolCall.reason, decision = e.toolCall.decision, kind = e.toolCall.kind)

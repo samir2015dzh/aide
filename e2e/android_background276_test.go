@@ -153,6 +153,13 @@ func TestAndroidBackgroundWork(t *testing.T) {
 // and w's status.
 func newPhone(t *testing.T, w *ownerMac) (localv1connect.LocalServiceClient, *localv1.GetStatusResponse) {
 	t.Helper()
+	phone, _, st := newPhoneCore(t, w)
+	return phone, st
+}
+
+// newPhoneCore is newPhone with the core itself, to ask it as the app does.
+func newPhoneCore(t *testing.T, w *ownerMac) (localv1connect.LocalServiceClient, *mobile.Core, *localv1.GetStatusResponse) {
+	t.Helper()
 	ctx := context.Background()
 	st, err := w.app.client.GetStatus(ctx, &localv1.GetStatusRequest{})
 	if err != nil {
@@ -172,7 +179,7 @@ func newPhone(t *testing.T, w *ownerMac) (localv1connect.LocalServiceClient, *lo
 	if _, err := phone.LogIn(ctx, &localv1.LogInRequest{RelayUrl: st.RelayUrl, Account: testAccount, Password: testPassword, Label: "Pixel 9", Platform: "android"}); err != nil {
 		t.Fatalf("phone log in: %v", err)
 	}
-	return phone, st
+	return phone, core, st
 }
 
 // appJSON is m as the app's JSON codec has it: protojson, compacted.

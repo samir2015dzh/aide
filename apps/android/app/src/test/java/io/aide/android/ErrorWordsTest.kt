@@ -66,6 +66,11 @@ class ErrorWordsTest {
         server.shutdown()
     }
 
+    @Test fun whatTheRelayRefusedIsSaidInPlainWords() { // 工单 #309
+        assertEquals("内容太大，服务器（中继）不收：删短一些再试。", humanError(ApiError("resource_exhausted", "too large for the server: at most 4 MiB", "relay_too_big")))
+        assertEquals("这台设备在服务器（中继）上打开的连接太多了：退出 Aide 再打开，然后重试。", humanError(ApiError("unavailable", "the server has 128 connections open for this device", "relay_busy")))
+    }
+
     @Test fun aPageThatLeftMidCallSaysNothing() {
         val model = AppModel(ApplicationProvider.getApplicationContext())
         AppModel::class.java.getDeclaredField("api").apply { isAccessible = true }.set(model, LocalApi(server.port.toLong(), "t"))

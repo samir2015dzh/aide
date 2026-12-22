@@ -33,7 +33,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
   const st = useStore();
   // failed: why its events could not be read, said with a retry in place of a wait without end (工单 #291 #21).
   // drafting/live: the reply being written, read by what shows it, so the page does not draw again with each word (工单 #291 #26).
-  const { events, drafting, live, failed } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
+  const { events, drafting, live, failed, earlier } = useSessionEvents(s.sessionId, s.progress?.lastEventSeq ?? 0n);
   // Tells the app's notifications this session is in front: none about it while so, and what was posted goes (工单 #291 #42).
   useEffect(() => {
     window.aide?.sessionOpen?.(s.sessionId);
@@ -216,7 +216,7 @@ export function SessionPage({ s, listed = false }: { s: Session; listed?: boolea
       <div className={`dwrap ${docked ? "dock" : ""}`}>
         <div className="dmain" ref={dmainRef} style={{ position: "relative" }}>
           <OpenInChanges.Provider value={openInChanges}>
-            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} />
+            <Chat key={s.sessionId} s={s} events={events} drafting={drafting} live={live} failed={failed} earlier={earlier} />
           </OpenInChanges.Provider>
           <MiniAssistantPopover key={`mini:${s.sessionId}`} s={s} containerRef={dmainRef} />
           {changes && <Changes key={s.sessionId} s={s} focus={focus} />}

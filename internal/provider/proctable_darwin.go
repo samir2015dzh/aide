@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -44,3 +45,6 @@ func listProcs() []procInfo {
 	}
 	return ps
 }
+
+// startTime is when p started.
+func (p procInfo) startTime() time.Time { return time.UnixMicro(p.start) }

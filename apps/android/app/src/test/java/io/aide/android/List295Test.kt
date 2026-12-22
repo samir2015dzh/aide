@@ -165,8 +165,8 @@ class List295Test {
         assertEquals("ask", nextPending(all, "new")?.sessionId)
         assertNull(nextPending(listOf(asking, unseen, done), "ask"))
         // A result not opened yet is finished too, as 归档全部已完成 takes it (bulk.ts finished / Bulk.kt finished).
-        assertEquals(listOf("new", "done"), ids(finishedOf(all, "m1", "web")))
-        assertEquals(listOf("api-done"), ids(finishedOf(all, "m1", "api")))
+        assertEquals(listOf("new", "done"), ids(finishedOf(all, "m1", "web", emptySet())))
+        assertEquals(listOf("api-done"), ids(finishedOf(all, "m1", "api", emptySet())))
     }
 
     /** 工单 #292 条目 2: with several machines a row says its own (as it did before this batch). */

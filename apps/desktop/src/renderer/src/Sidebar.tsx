@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Keybo
 import { useTranslation } from "react-i18next";
 import { SessionLink, SessionStatus, type Session } from "@aide/proto/session";
 import {
-  backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, isActive, isArchivable, isFailed, listTime,
+  backgroundChip, backgroundWaiting, unfinishedChip, unfinishedLine, unfinishedShown, bucketTitle, clockText, elapsedSeconds, codingAgentShort, codingAgentTitle, createdDate, dateOf, displayTitle, interruptions, isActive, isArchivable, isFailed, listTime,
   durationText, pendingUpdates, sessionSections, statusTitle, t as coreT, teamState, updatedDate, type SessionBucket, type SessionSection, type SessionView,
 } from "@aide/core";
 import { AgentLogo, DeviceFace } from "@aide/ui";
@@ -66,7 +66,7 @@ export function setPinned(st: Store, s: Session, pinned: boolean) {
  * of the project's sessions (as 归档全部已完成 takes them, bulk.ts), nothing at work or waiting.
  */
 export async function projectMenu(st: Store, project: string) {
-  const done = finishedOf(st.sessions, project);
+  const done = finishedOf(st.sessions, project, new Set(interruptions(st.sessions).map((i) => i.session.sessionId)));
   const id = await window.aide?.popupMenu([{ id: "archiveDone", label: i18n.t("common:bulk.projectArchive", { count: done.length }), enabled: done.length > 0 }]);
   if (id === "archiveDone") await archiveFinished(st, done);
 }

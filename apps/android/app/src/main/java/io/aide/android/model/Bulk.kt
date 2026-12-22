@@ -14,15 +14,18 @@ import java.util.Locale
 fun readable(s: Session): Boolean =
     s.status == SessionStatus.IDLE && s.progress?.lastFailure == null && s.progress?.pendingQuestion == null && unseen(s)
 
-/** Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. */
-fun finished(s: Session): Boolean {
+/**
+ * Finished (well, or stopped on purpose), nothing waiting on it: what 归档全部已完成 takes. Not one 「未完成」 lists
+ * ([unfinished]: their ids, World.unfinishedIds, 所有者 2026-12-22), until the owner puts it away there.
+ */
+fun finished(s: Session, unfinished: Set<String>): Boolean {
     val f = s.progress?.lastFailure
-    return s.status == SessionStatus.IDLE && s.progress?.pendingQuestion == null && (f == null || f.kind == "FAILURE_KIND_INTERRUPTED")
+    return s.status == SessionStatus.IDLE && s.progress?.pendingQuestion == null && (f == null || f.kind == "FAILURE_KIND_INTERRUPTED") && s.sessionId !in unfinished
 }
 
 /** What 归档该项目全部已完成 takes (工单 #292 条目 5): what finished, as 归档全部已完成 takes it, of one machine's project alone. */
-fun finishedOf(sessions: Collection<Session>, machineId: String, projectId: String): List<Session> =
-    sessions.filter { it.machineId == machineId && it.projectId == projectId && finished(it) }
+fun finishedOf(sessions: Collection<Session>, machineId: String, projectId: String, unfinished: Set<String>): List<Session> =
+    sessions.filter { it.machineId == machineId && it.projectId == projectId && finished(it, unfinished) }
 
 /**
  * What a silent burn alert says in words (工单 #243, as packages/core silentBurnText): what is using quota, the evidence

@@ -1,5 +1,5 @@
 import type { Client, Machine } from "@aide/proto/local";
-import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeState, type AgentStatus, type DSHBridge } from "@aide/proto/machine";
+import { AgentLoginState, AgentProblem, DSHBridgeInstallState, DSHBridgeOffline, DSHBridgeState, type AgentStatus, type DSHBridge } from "@aide/proto/machine";
 import { kindNamed } from "@aide/ui";
 import { codingAgentTitle } from "./agents";
 import { t } from "./i18n";
@@ -38,7 +38,7 @@ export type ConnState = "ok" | "partial" | "missing" | "unknown" | "checking";
 export type Presence = "online" | "signedIn" | "unconfirmed" | "signedOut" | "checking" | "unknown";
 
 /** What a fix takes the owner to. */
-export type ConnFix = "prepareBridge" | "installBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "agentLogin" | "signIn" | "install";
+export type ConnFix = "prepareBridge" | "installBridge" | "reinstallBridge" | "openDSH" | "claudeCLI" | "claudeLogin" | "agentLogin" | "signIn" | "install";
 
 export type ConnRow = {
   /** "claude-desktop", "claude-cli", "deepseek", "deepseek-bridge", or the agent's name. */
@@ -98,8 +98,11 @@ export type MachineConnections = {
 
 const order: ConnState[] = ["missing", "unknown", "partial", "checking", "ok"];
 
-/** The DSH bridge plugin's state as the owner tells it apart (工单 #46). */
-export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" | "outdated" | "unknown" | "installing" | "installFailed" | "installRestart";
+/**
+ * The DSH bridge plugin's state as the owner tells it apart (工单 #46). silent: installed, DSH Desktop open, and it does
+ * not come up; noAnswer: installed and not answering, whether DSH Desktop is open not known (工单 #307).
+ */
+export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" | "starting" | "silent" | "noAnswer" | "outdated" | "unknown" | "installing" | "installFailed" | "installRestart";
 
 /**
  * The bridge as the owner tells it apart (工单 #46), and the install handed to DSH while it is not answering yet
@@ -107,6 +110,19 @@ export type BridgeView = "unprepared" | "prepared" | "installed" | "notRunning" 
  */
 export function bridgeView(b: DSHBridge | undefined): BridgeView {
   if (!b) return "unknown";
+  // Installed and not answering: the machine works out why (工单 #307); one before that says only the rest.
+  switch (b.offline) {
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_DSH_CLOSED:
+      return "notRunning";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_RESTART:
+      return "installRestart";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_STARTING:
+      return "starting";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_SILENT:
+      return "silent";
+    case DSHBridgeOffline.DSH_BRIDGE_OFFLINE_UNKNOWN:
+      return "noAnswer";
+  }
   if (b.state !== DSHBridgeState.DSH_BRIDGE_STATE_RUNNING) {
     switch (b.install?.state) {
       case DSHBridgeInstallState.DSH_BRIDGE_INSTALL_STATE_RUNNING:
@@ -133,6 +149,17 @@ export function bridgeView(b: DSHBridge | undefined): BridgeView {
 }
 
 /**
+ * What a plugin that does not come up (bridgeView "silent", 工单 #307) means and what to do, the same on every page: an
+ * older version than the machine's Aide brings may be too old for that DSH; the very one it brings may be broken or off.
+ */
+export function bridgeSilentText(b: DSHBridge | undefined): string {
+  const version = b?.installedVersion ?? "";
+  const latest = b?.latestVersion ?? "";
+  if (!version || !latest) return t("conn.bridgeSilent");
+  return t(newer(latest, version) ? "conn.bridgeSilentOld" : "conn.bridgeSilentCurrent", { version, latest });
+}
+
+/**
  * The DSH plugin out of date on a machine (工单 #283), as a reminder for the owner: from when the machine found it so
  * (DSHBridge.outdated_since, the reminder's identity: one reminder for that moment, never a second), with the
  * versions. None while the machine can't be reached, DSH is hidden there, or its plugin is not out of date.
@@ -140,18 +167,32 @@ export function bridgeView(b: DSHBridge | undefined): BridgeView {
 export type BridgeReminder = { machine: Machine; key: string; since?: Date; version: string; latest: string };
 
 export function bridgeReminders(machines: readonly Machine[]): BridgeReminder[] {
-  const out: BridgeReminder[] = [];
-  for (const m of machines) {
-    if (!((m.online || m.local) && !m.unreachable)) continue;
-    const a = m.status?.agents.find((x) => x.name === "deepseek");
-    if (!a || a.hidden || !a.available) continue;
-    const b = a.dshBridge;
-    if (bridgeView(b) !== "outdated") continue;
+  return dshAgents(machines).flatMap(({ machine, dsh: { dshBridge: b } }) => {
+    if (bridgeView(b) !== "outdated") return [];
     const s = b?.outdatedSince?.seconds;
     const since = s ? new Date(Number(s) * 1000) : undefined;
-    out.push({ machine: m, key: `${m.machineId}:${s ?? "now"}`, since, version: b?.version ?? "", latest: b?.latestVersion ?? "" });
-  }
-  return out;
+    return [{ machine, key: `${machine.machineId}:${s ?? "now"}`, since, version: b?.version ?? "", latest: b?.latestVersion ?? "" }];
+  });
+}
+
+/**
+ * The machines whose DSH plugin does not come up in an open DSH Desktop (bridgeView "silent", 工单 #307), and what that
+ * means: no task for DSH goes out until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a
+ * notification. Not where the owner paused DSH, nor what mends without the owner (starting) or is not known.
+ */
+export function bridgesSilent(machines: readonly Machine[]): { machine: Machine; text: string }[] {
+  return dshAgents(machines)
+    .filter(({ dsh }) => !dsh.pause && bridgeView(dsh.dshBridge) === "silent")
+    .map(({ machine, dsh }) => ({ machine, text: bridgeSilentText(dsh.dshBridge) }));
+}
+
+/** DSH on the machines that can be reached and have it, not hidden there. */
+function dshAgents(machines: readonly Machine[]): { machine: Machine; dsh: AgentStatus }[] {
+  return machines.flatMap((machine) => {
+    if (!((machine.online || machine.local) && !machine.unreachable)) return [];
+    const dsh = machine.status?.agents.find((x) => x.name === "deepseek");
+    return dsh?.available && !dsh.hidden ? [{ machine, dsh }] : [];
+  });
 }
 
 /** a is a later version than b ("0.3.0" > "0.2.9"); internal/machine newerVersion compares the same way. */
@@ -348,8 +389,20 @@ function dshRows(a: AgentStatus, now: Date): ConnRow[] {
       bridge.state = "ok";
       break;
     case "notRunning":
-      bridge.lacks = t("conn.bridgeNotRunning");
+      bridge.lacks = t(b?.offline ? "conn.bridgeClosed" : "conn.bridgeNotRunning");
       bridge.fix = "openDSH";
+      break;
+    case "starting":
+      bridge.state = "checking";
+      bridge.lacks = t("conn.bridgeStarting");
+      break;
+    case "silent":
+      bridge.lacks = bridgeSilentText(b);
+      bridge.fix = "reinstallBridge";
+      break;
+    case "noAnswer":
+      bridge.lacks = t("conn.bridgeNoAnswer");
+      bridge.fix = "reinstallBridge";
       break;
     case "unprepared":
       bridge.lacks = t("conn.bridgeGap");

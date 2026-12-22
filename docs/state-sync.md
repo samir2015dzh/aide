@@ -506,6 +506,20 @@ agent with FULL views, as today (§3.1).
   arrives (rows of failed tools, which open by themselves, read at once). The last 10 opened
   conversations are kept in memory and resume from their last seq, so
   going back to one shows at once.
+- **A long conversation opens on its last segment** (工单 #308), on the
+  desktop ([segments.ts](../apps/desktop/src/renderer/src/session/segments.ts))
+  and on Android ([EventSegments.kt](../apps/android/app/src/main/java/io/aide/android/model/EventSegments.kt))
+  by one rule: nothing held and more than 200 events known (or more than 200
+  missed since the copy held), `ListSessionEvents(limit: 200)` reads the last
+  ones, then the stream follows after them; else the stream alone, from the
+  last event held. Scrolling up reads the 200 before
+  (`before_seq`), up to 1000 at a time when a page holds no row to show from
+  or something further back is needed (a search hit, a message sent from this
+  device). What is held is always without a gap; it shows from a turn's start
+  or a message, never from inside a run of tools, so a call is not split from
+  its result. Over 300 ms RTT and 1 Mbit/s, 3,642 events took 5.2 s and
+  588 KB whole, 0.7 s and 16 KB by the last segment
+  ([longsession308_test.go](../e2e/longsession308_test.go)).
 - **Sessions of an unreachable machine** stay in the lists, marked as on a
   machine that cannot be reached. A turn in progress or a question shows as
   "state unknown" with no clock running; they count neither as in progress
@@ -553,9 +567,6 @@ Steps 3, 4 and 5 are independent of each other. All five were built on
 - **Persisting the replica.** Writing it to disk would give an instant cold
   start and last-known state of offline machines. The replica has room for
   it; it waits for a need.
-- **Tail-first loading of long conversations.** `ListSessionEvents(before_seq)`
-  makes it possible. Rows must not split a tool call from its result, so it
-  waits until BASIC events prove not enough.
 - **A generic sync engine, CRDTs or field masks.** Three streams of one
   shape are enough.
 - **Direct LAN connections between devices and machines.** That is about

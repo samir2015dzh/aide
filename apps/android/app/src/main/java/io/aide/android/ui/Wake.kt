@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -304,17 +307,17 @@ fun DoorbellAlerts(model: AppModel) {
 }
 
 @Composable
-private fun DoorbellCard(title: String, detail: String, bad: Boolean, action: String, busy: Boolean, onClick: () -> Unit) {
+internal fun DoorbellCard(title: String, detail: String, bad: Boolean, action: String, busy: Boolean, lines: Int = 3, onClick: () -> Unit) {
     val shape = RoundedCornerShape(Radius.Lg)
     val tint = if (bad) aide.red else aide.orange
     Row(
-        Modifier.fillMaxWidth().aideCard(shape).border(1.dp, tint.copy(alpha = 0.35f), shape).rowPress(onClick = { if (!busy) onClick() }),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).aideCard(shape).border(1.dp, tint.copy(alpha = 0.35f), shape).rowPress(onClick = { if (!busy) onClick() }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(3.dp).heightIn(min = 64.dp).background(tint))
+        Box(Modifier.width(3.dp).fillMaxHeight().heightIn(min = 64.dp).background(tint))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = lines, overflow = TextOverflow.Ellipsis)
         }
         TintedButton(onClick = onClick, enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), modifier = Modifier.padding(end = 12.dp)) {
             Text(if (busy) t("Trying…", "正在试…") else action)

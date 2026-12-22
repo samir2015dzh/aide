@@ -17,10 +17,12 @@ import {
   recoverOutboxOnBoot,
   removeOutbox,
   retryOutbox,
+  sendMode,
   serializeOutboxState,
   type OutboxAttachment,
   type OutboxMessage,
   type OutboxState,
+  type SendWay,
 } from "@aide/core";
 import { local } from "../api";
 import { errorText } from "../store";
@@ -191,12 +193,14 @@ class DesktopOutboxManager {
   /**
    * afterSeq: the session's last event seq the window knows now, so that an older server
    * (no echoed client_message_id) only matches the message against later events.
+   * way: into the running turn or the next one, as the owner chose (工单 #302); none when no choice was offered.
    */
   enqueue(
     sessionId: string,
     text: string,
     attachments: Array<{ name: string; mediaType: string; data: Uint8Array }>,
     afterSeq?: bigint,
+    way?: SendWay,
   ): OutboxMessage {
     const encoded: OutboxAttachment[] = attachments.map((a) => ({
       name: a.name,
@@ -207,7 +211,7 @@ class DesktopOutboxManager {
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const { state, item } = enqueueOutbox(this.state, { id, sessionId, text, attachments: encoded, afterSeq });
+    const { state, item } = enqueueOutbox(this.state, { id, sessionId, text, attachments: encoded, afterSeq, way });
     this.setState(state);
     void this.flushSession(sessionId);
     return item;
@@ -274,6 +278,7 @@ class DesktopOutboxManager {
             attachments: atts,
             clientMessageId: item.id,
             clientSeq: BigInt(item.clientSeq),
+            mode: sendMode(item.way),
           });
           this.retryAttempt = 0;
           this.setState(markOutboxSent(this.state, item.id));

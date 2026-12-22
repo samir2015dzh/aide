@@ -63,7 +63,9 @@ type Server struct {
 	// noticeLimit bounds the notices each machine sends.
 	noticeLimit *rateLimiter
 	pushSem     chan struct{}
-	pushMem     memoryPush
+	// refusals bounds how often one refusal is logged (limits.go).
+	refusals *rateLimiter
+	pushMem  memoryPush
 	// The post office (messages.go): its store when the Backend has none,
 	// its limits, and what hears of each message it takes in.
 	messageMem   memoryMessages
@@ -154,6 +156,12 @@ type peer struct {
 	inProcess bool
 	// heard: when it was last heard from (nil in process).
 	heard func() time.Time
+	// ended is why the relay ended its connection, "" when the peer did (or
+	// it was replaced, or revoked: said on its own).
+	ended func() string
+	// taken is how many of its streams are being served, given how many the
+	// relay opened to it (limits.go).
+	taken, given atomic.Int32
 	// expiryTimer closes a ROLE_CLIENT session when its grant expires.
 	expiryTimer *time.Timer
 	// save keeps what it was admitted with (register).
@@ -169,6 +177,7 @@ func New(cfg Config) (*Server, error) {
 	s.messageLimit = newRateLimiter(messagesPerMinute, time.Minute)
 	s.pairLimit = newRateLimiter(pairPerHour, time.Hour)
 	s.loginLimit = newRateLimiter(loginsPerMinute, time.Minute)
+	s.refusals = newRateLimiter(1, time.Minute)
 	st, err := OpenStore(filepath.Join(cfg.DataDir, "relay.db"))
 	if err != nil {
 		return nil, err
@@ -386,7 +395,8 @@ func (s *Server) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, "ok\n")
 	})
-	mux.Handle(relayv1connect.NewRelayPublicServiceHandler(&publicService{s: s}))
+	path, h := relayv1connect.NewRelayPublicServiceHandler(&publicService{s: s})
+	mux.Handle(path, s.limitCalls(transport.MaxPublicCall, h))
 }
 
 // ---------------------------------------------------------------------------
@@ -432,6 +442,10 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	var hello relayv1.Hello
 	if err := transport.ReadFrame(conn, &hello); err != nil {
+		if errors.Is(err, transport.ErrFrameTooLarge) {
+			s.refused("too_big", clientIP(r.RemoteAddr), "admission refused: its first message is too large", "remote", r.RemoteAddr, "err", err)
+			transport.WriteFrame(conn, &relayv1.HelloResult{Ok: false, Error: "the first message is too large"})
+		}
 		return
 	}
 	admitStart := time.Now()
@@ -450,18 +464,23 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	conn.SetDeadline(time.Time{})
 	cfg := transport.YamuxConfig()
 	cfg.EnableKeepAlive = false // keepAlive, which decides by how long the peer was quiet
-	heard := &heardConn{Conn: conn}
+	quiet := peerQuiet
+	if p.role == relayv1.Role_ROLE_OWNER {
+		quiet = ownerQuiet
+	}
+	heard := &heardConn{Conn: conn, stall: writeStall}
 	heard.at.Store(time.Now().UnixNano())
 	sess, err := yamux.Server(heard, cfg)
 	if err != nil {
 		return
 	}
-	quiet := peerQuiet
-	if p.role == relayv1.Role_ROLE_OWNER {
-		quiet = ownerQuiet
-	}
-	go keepAlive(sess, heard.last, cfg.KeepAliveInterval, quiet)
-	p.sess, p.remote, p.heard = sess, r.RemoteAddr, heard.last
+	go func() {
+		if keepAlive(sess, heard.last, cfg.KeepAliveInterval, quiet) {
+			heard.end("not heard from for " + quiet.String())
+			sess.Close()
+		}
+	}()
+	p.sess, p.remote, p.heard, p.ended = sess, r.RemoteAddr, heard.last, heard.why
 	p.epoch, p.since, p.inProcess = identity.RandomCode(16), time.Now(), inProcess
 	if err := s.register(p); err != nil {
 		s.log.Info("admitted peer revoked before it was registered", "owner", p.t.ownerID, "role", p.role, "subject", p.subject.ID, "err", err)
@@ -482,6 +501,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
+		if n := sess.NumStreams() - int(p.given.Load()); n > hoardedStreams {
+			st.Close()
+			heard.end(fmt.Sprintf("holds %d streams open", n))
+			return
+		}
 		go s.handleStream(p, st)
 	}
 }
@@ -499,10 +523,38 @@ const ownerQuiet = 5 * time.Minute
 // after it was last heard from (yamux's keepalive took 30–45 s).
 const peerQuiet = 20 * time.Second
 
-// heardConn notes when its peer was last heard from.
+// heardConn notes when its peer was last heard from, and ends the
+// connection of one that takes nothing: a write still waiting after stall
+// (0: however long) closes it.
 type heardConn struct {
 	net.Conn
-	at atomic.Int64 // UnixNano
+	at    atomic.Int64 // UnixNano
+	stall time.Duration
+	ended atomic.Pointer[string]
+}
+
+// end notes why the relay ends the connection; the first reason stays.
+func (c *heardConn) end(why string) { c.ended.CompareAndSwap(nil, &why) }
+
+func (c *heardConn) why() string {
+	if w := c.ended.Load(); w != nil {
+		return *w
+	}
+	return ""
+}
+
+func (c *heardConn) Write(p []byte) (int, error) {
+	if c.stall == 0 {
+		return c.Conn.Write(p)
+	}
+	from := time.Now()
+	c.Conn.SetWriteDeadline(from.Add(c.stall))
+	n, err := c.Conn.Write(p)
+	c.Conn.SetWriteDeadline(time.Time{})
+	if err != nil && time.Since(from) >= c.stall {
+		c.end("took nothing for " + c.stall.String())
+	}
+	return n, err
 }
 
 func (c *heardConn) Read(p []byte) (int, error) {
@@ -510,20 +562,23 @@ func (c *heardConn) Read(p []byte) (int, error) {
 	if n > 0 {
 		c.at.Store(time.Now().UnixNano())
 	}
+	if errors.Is(err, websocket.ErrMessageTooBig) {
+		c.end("sent a message too large")
+	}
 	return n, err
 }
 
 func (c *heardConn) last() time.Time { return time.Unix(0, c.at.Load()) }
 
-// keepAlive pings sess every interval, and closes it once a ping is not
+// keepAlive pings sess every interval, and returns true once a ping is not
 // answered and the peer was not heard from at all (heard: when it last
-// was) for quiet. Anything it sends counts: a peer on a busy link answers
-// late, but is there.
-func keepAlive(sess *yamux.Session, heard func() time.Time, every, quiet time.Duration) {
+// was) for quiet; false once sess is closed. Anything it sends counts: a
+// peer on a busy link answers late, but is there.
+func keepAlive(sess *yamux.Session, heard func() time.Time, every, quiet time.Duration) bool {
 	for {
 		select {
 		case <-sess.CloseChan():
-			return
+			return false
 		case <-time.After(every):
 		}
 		sent := time.Now()
@@ -536,12 +591,11 @@ func keepAlive(sess *yamux.Session, heard func() time.Time, every, quiet time.Du
 		for !heard().After(sent) {
 			left := time.Until(heard().Add(quiet))
 			if left <= 0 {
-				sess.Close()
-				return
+				return true
 			}
 			select {
 			case <-sess.CloseChan():
-				return
+				return false
 			case <-answered:
 			case <-time.After(min(left, time.Second)):
 				continue
@@ -816,7 +870,14 @@ func (s *Server) unregister(p *peer) {
 	s.mu.Unlock()
 	p.sess.Close()
 	s.store.LogConnection(t.ownerID, int(p.role), p.subject.ID, p.remote, "disconnect")
-	s.log.Info("peer disconnected", "owner", t.ownerID, "role", p.role, "subject", p.subject.ID)
+	args := []any{"owner", t.ownerID, "role", p.role, "subject", p.subject.ID}
+	if p.ended != nil {
+		if why := p.ended(); why != "" {
+			mDropped.Inc()
+			args = append(args, "dropped", why)
+		}
+	}
+	s.log.Info("peer disconnected", args...)
 }
 
 // ---------------------------------------------------------------------------
@@ -830,15 +891,25 @@ func (s *Server) handleStream(p *peer, st net.Conn) {
 	st.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var h relayv1.StreamHeader
 	if err := transport.ReadFrame(st, &h); err != nil {
+		if errors.Is(err, transport.ErrFrameTooLarge) {
+			s.refused("too_big", p.subject.ID, "stream refused: its header is too large", "role", p.role, "err", err)
+		}
 		st.Close()
 		return
 	}
 	st.SetReadDeadline(time.Time{})
+	if n := p.taken.Add(1); n > transport.MaxStreams {
+		p.taken.Add(-1)
+		s.refused("too_many_streams", p.subject.ID, "stream refused: its peer has as many open as it may", "role", p.role, "open", n-1)
+		transport.Refuse(st, &h, transport.ReasonBusy, fmt.Sprintf("the server has %d connections open for this device, the most it takes; close some or restart Aide, then try again", transport.MaxStreams))
+		return
+	}
+	defer p.taken.Add(-1)
 	switch h.Kind {
 	case relayv1.StreamKind_STREAM_KIND_CONTROL:
 		defer st.Close()
 		ctx := context.WithValue(context.Background(), peerKey{}, p)
-		transport.ServeH2(ctx, st, s.controlMux(p.role))
+		transport.ServeControl(ctx, st, s.limitCalls(transport.MaxControlCall, s.controlMux(p.role)))
 	case relayv1.StreamKind_STREAM_KIND_TUNNEL:
 		s.handleTunnel(p, st, h.MachineId)
 	default:
@@ -940,6 +1011,8 @@ func (s *Server) handleTunnel(p *peer, st net.Conn, machineID string) {
 // principal and splices st with it.
 func (s *Server) spliceToMachine(st net.Conn, machine *peer, machineID string, role relayv1.Role, subjectID string) {
 	openStart := time.Now()
+	machine.given.Add(1)
+	defer machine.given.Add(-1)
 	ns, err := machine.sess.OpenStream()
 	if err != nil {
 		return

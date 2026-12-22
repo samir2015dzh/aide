@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Session } from "@aide/proto/session";
-import { displayTitle } from "@aide/core";
+import { displayTitle, interruptions } from "@aide/core";
 import { local } from "./api";
 import { eachOf, finished, readable, someNames, stillUnread } from "./bulk";
 import { Icon } from "./icons";
@@ -20,7 +20,8 @@ export function BulkActions({ sessions }: { sessions: readonly Session[] }) {
   // How far it is while it runs, n of all (工单 #291 #38).
   const [through, setThrough] = useState({ n: 0, of: 0 });
   const toRead = sessions.filter(readable);
-  const toArchive = sessions.filter(finished);
+  const unfinished = new Set(interruptions(st.sessions).map((i) => i.session.sessionId));
+  const toArchive = sessions.filter((s) => finished(s, unfinished));
   if (toRead.length === 0 && toArchive.length === 0 && busy === "") return null;
   const step = (of: number) => (setThrough({ n: 0, of }), (n: number) => setThrough({ n, of }));
 

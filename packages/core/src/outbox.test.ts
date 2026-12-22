@@ -182,6 +182,16 @@ describe("outbox (工单 #115)", () => {
     expect(outboxForSession(st, "s1")).toEqual([]);
   });
 
+  it("keeps the chosen way over a restart, and takes nothing else for one (工单 #302)", () => {
+    let st = enqueueOutbox(emptyOutboxState(), { id: "m1", sessionId: "s1", text: "a", way: "queue" }).state;
+    st = enqueueOutbox(st, { id: "m2", sessionId: "s1", text: "b", way: "steer" }).state;
+    st = enqueueOutbox(st, { id: "m3", sessionId: "s1", text: "c" }).state;
+    const raw = JSON.parse(serializeOutboxState(st));
+    raw.items.push({ ...raw.items[2], id: "m4", clientSeq: 4, way: "sideways" });
+    const kept = recoverOutboxOnBoot(parseOutboxState(JSON.stringify(raw)));
+    expect(outboxForSession(kept, "s1").map((x) => x.way)).toEqual(["queue", "steer", undefined, undefined]);
+  });
+
   it("drops an echoed entry that is still pending (its answer was lost, the server has it)", () => {
     let st = emptyOutboxState();
     st = enqueueOutbox(st, { id: "m1", sessionId: "s1", text: "hi" }).state;

@@ -17,6 +17,8 @@ import io.aide.android.api.Persona
 import io.aide.android.api.QueryWorkRequest
 import io.aide.android.api.QueryWorkResponse
 import io.aide.android.api.ReadAttachmentResponse
+import io.aide.android.api.RollbackPreview
+import io.aide.android.api.RollbackSessionRequest
 import io.aide.android.api.Session
 import io.aide.android.api.SessionSeen
 import io.aide.android.api.SessionStatus
@@ -52,6 +54,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -926,6 +930,8 @@ class AppModel(private val context: Context) {
         try {
             _personas.value = api!!.listPersonas()
             _personasError.value = null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // the page that asked was left: no failure, and the names known stay
         } catch (e: Exception) {
             _personas.value = emptyList()
             _personasError.value = humanError(e)
@@ -945,11 +951,11 @@ class AppModel(private val context: Context) {
      * composer's choices. What became of it is the caller's to say, in its box (工单 #61): a failure comes back as
      * the error's words, never said elsewhere.
      */
-    suspend fun converse(machineId: String, agent: String, to: Session?, p: ConvParams, text: String, key: String, files: List<io.aide.android.api.AttachmentIn> = emptyList()): Result<Session> = try {
+    suspend fun converse(machineId: String, agent: String, to: Session?, p: ConvParams, text: String, key: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), way: SendWay? = null): Result<Session> = try {
         val api = api!!
         val s = if (to != null) {
             if (to.status == io.aide.android.api.SessionStatus.ARCHIVED) api.archive(to.sessionId, false)
-            api.sendMessage(to.sessionId, text, files, clientMessageId = key)
+            api.sendMessage(to.sessionId, text, files, clientMessageId = key, mode = sendMode(way))
         } else {
             api.startSession(machineId, p.projectId, agent, text, key, p.model, p.effort, p.mode, files)
         }
@@ -1034,8 +1040,8 @@ class AppModel(private val context: Context) {
     }
 
     /** Enqueues a message locally first with monotonic clientSeq, then flushes in order (工单 #115). */
-    fun enqueueMessage(sessionId: String, text: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), afterSeq: Long? = null): OutboxMessage {
-        val (next, item) = OutboxCodec.enqueue(_outbox.value, sessionId, text, files, afterSeq = afterSeq)
+    fun enqueueMessage(sessionId: String, text: String, files: List<io.aide.android.api.AttachmentIn> = emptyList(), afterSeq: Long? = null, way: SendWay? = null): OutboxMessage {
+        val (next, item) = OutboxCodec.enqueue(_outbox.value, sessionId, text, files, afterSeq = afterSeq, way = way)
         updateOutbox(next)
         flushOutbox(sessionId)
         return item
@@ -1084,7 +1090,7 @@ class AppModel(private val context: Context) {
                     }
                     updateOutbox(OutboxCodec.markSending(_outbox.value, head.id))
                     try {
-                        localApi.sendMessage(head.sessionId, head.text, head.attachments, head.id, head.clientSeq)?.let { replace(it) }
+                        localApi.sendMessage(head.sessionId, head.text, head.attachments, head.id, head.clientSeq, sendMode(head.way))?.let { replace(it) }
                         updateOutbox(OutboxCodec.markSent(_outbox.value, head.id))
                         outboxRetries = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1175,7 +1181,7 @@ class AppModel(private val context: Context) {
      * a question waiting or a failure is never taken.
      */
     fun archiveAllDone(list: List<Session>) {
-        val targets = list.filter(::finished)
+        val targets = list.filter { finished(it, world.value.unfinishedIds) }
         if (targets.isEmpty()) return
         targets.forEach { replace(it.copy(status = SessionStatus.ARCHIVED)) }
         scope.launch {
@@ -1210,6 +1216,41 @@ class AppModel(private val context: Context) {
             } catch (e: Exception) {
                 replace(s)
                 say(humanError(e))
+            }
+        }
+    }
+
+    private val _interruptionActs = MutableStateFlow(InterruptionActs())
+    /** What is under way on 未完成's rows, and why it failed (工单 #306): said in the row, which stays. */
+    val interruptionActs: StateFlow<InterruptionActs> = _interruptionActs
+
+    /**
+     * 「继续」 (工单 #306): the message that goes on with s in the same session, by the call the composer's queue ends in,
+     * but not queued: one its machine can't take now is not sent later behind the owner's back.
+     */
+    fun continueInterrupted(s: Session) = actOnInterruption(s, Notice(t("“${displayTitle(s)}” is going on", "已让「${displayTitle(s)}」接着做"))) {
+        api!!.sendMessage(s.sessionId, continuePrompt(), clientMessageId = continueMessageId(s))
+    }
+
+    /** 「忽略」: put away on its machine, for every device, with an undo; back by itself when it breaks off again. */
+    fun dismissInterruption(s: Session, dismissed: Boolean = true): Unit = actOnInterruption(
+        s, if (dismissed) Notice(t("Dismissed “${displayTitle(s)}”", "已忽略「${displayTitle(s)}」"), t("Undo", "撤销")) { dismissInterruption(s, false) } else null,
+    ) { api!!.setInterruptionDismissed(s.sessionId, dismissed) }
+
+    private fun actOnInterruption(s: Session, done: Notice?, run: suspend () -> Session?) {
+        val key = continueMessageId(s)
+        if (s.sessionId in _interruptionActs.value.busy) return
+        _interruptionActs.update { it.copy(busy = it.busy + s.sessionId, errors = it.errors - key) }
+        scope.launch {
+            try {
+                run()?.let { replace(it) }
+                done?.let(::say)
+            } catch (e: Exception) {
+                val away = e is ApiError && e.code == "unavailable" && e.reason.isEmpty() && _world.value.machines.any { it.machineId == s.machineId && !it.local }
+                val why = if (away) _world.value.machineName(s.machineId).let { t("$it couldn’t be reached; try again once it is back", "连不上 $it，这次没有做成，等它连上再试") } else humanError(e)
+                _interruptionActs.update { it.copy(errors = it.errors + (key to why)) }
+            } finally {
+                _interruptionActs.update { it.copy(busy = it.busy - s.sessionId) }
             }
         }
     }
@@ -1331,6 +1372,20 @@ class AppModel(private val context: Context) {
     } catch (e: Exception) {
         Result.failure(UserError(humanError(e)))
     }
+
+    /** What rolling the session back to before the message of event seq does to its files (工单 #310); the core's error as it is. */
+    suspend fun previewRollback(sessionId: String, seq: Long): RollbackPreview = api!!.previewRollback(sessionId, seq)
+
+    /** Rolls the session back; the core's error as it is (rollback_preview_stale: look again). */
+    suspend fun rollbackSession(req: RollbackSessionRequest) {
+        api!!.rollbackSession(req)?.let(::replace)
+    }
+
+    // Words put in a session's message box from elsewhere on its page (the desktop's prefill.ts): held until it takes them.
+    private val _prefills = MutableStateFlow<Map<String, String>>(emptyMap())
+    val prefills = _prefills.asStateFlow()
+    fun prefill(sessionId: String, text: String) { _prefills.value += sessionId to text }
+    fun prefilled(sessionId: String) { _prefills.value -= sessionId }
 
     /** Rescues a failed/interrupted session into a new reconstructed session (工单 #211). */
     suspend fun rescueSession(
@@ -1471,6 +1526,9 @@ class AppModel(private val context: Context) {
     }
 }
 
+/** 未完成's rows at work (busy, by session) and why one's action failed (errors, by its interruption: continueMessageId). */
+data class InterruptionActs(val busy: Set<String> = emptySet(), val errors: Map<String, String> = emptyMap())
+
 /**
  * An error as the person reads it (工单 #42): never a raw status like "404 Not Found". The owner's server without
  * contacts yet (an older relay) says so; a call the other side doesn't know says an update is due; else what it said.
@@ -1563,6 +1621,8 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         )
         "signed_out" -> t("This account is signed out on this device: sign in again.", "这台设备上的账号已经登出：请重新登录。")
         "no_relay" -> t("No server (relay) is set up yet.", "还没有配置服务器（中继）。")
+        "relay_busy" -> t("The server (relay) has too many connections open for this device: quit Aide and open it again, then retry.", "这台设备在服务器（中继）上打开的连接太多了：退出 Aide 再打开，然后重试。")
+        "relay_too_big" -> t("This is too large for the server (relay): make it shorter, then try again.", "内容太大，服务器（中继）不收：删短一些再试。")
         "machine_older" -> t("Aide on that machine is older and doesn’t know this yet: update it there, then try again.", "那台机器上的 Aide 版本较旧，还不认识这个操作：先在那台机器上更新 Aide，再试一次。")
         "no_host_online" -> t("No machine of yours is online to keep the conversation: start Aide on one.", "没有在线的机器能负责这场对话：先在一台机器上打开 Aide。")
         "no_room_host_online" -> t("No machine of yours is online to keep the room: start Aide on one.", "没有在线的机器能负责这个房间：先在一台机器上打开 Aide。")
@@ -1606,6 +1666,9 @@ fun reasonText(reason: String, args: Map<String, String>, raw: String): String? 
         "fork_snapshot_missing" -> t("The snapshot for that turn is no longer in the project’s repository, so it cannot be forked from.", "那一轮的快照已经不在项目仓库里，无法分叉。")
         "checkpoint_read_canceled" -> t("Reading the snapshot was cancelled before it finished: nothing was changed, and the snapshot is still there. Try again.", "读取快照时被取消了：什么都没改，快照还在，可以再试一次。")
         "checkpoint_not_found" -> t("That snapshot is no longer in the project’s repository.", "这个快照已经不在项目仓库里了。")
+        "rollback_preview_stale" -> t("Files in the worktree changed after you looked: nothing was rolled back. Please look again.", "刚才看过之后，工作区里的文件又变了：什么都没回滚，请再看一遍。")
+        "rollback_files_in_the_way" -> t("${a("path")} is where a file has to be put back, and no snapshot holds it as it is now: nothing was rolled back. Move it out of the worktree first.", "${a("path")} 占着要恢复的文件的位置，任何快照里都没有它现在的内容：什么都没回滚。请先把它移出工作区。")
+        "rollback_repository_in_the_way" -> t("${a("path")} is a git repository of its own, where a file has to be put back. Rolling back would delete it whole, so nothing was rolled back. Move it out of the worktree first.", "${a("path")} 是一个单独的 git 仓库，占着要恢复的文件的位置：回滚会把它整个删掉，所以没有回滚。请先把它移出工作区。")
         "checkpoint_unavailable" -> t("That snapshot is still in the project’s repository, but its files can’t be read on this machine: some of its objects are missing and could not be fetched.", "这个快照还在项目仓库里，但这台机器上读不到它的文件：部分对象缺失，也没能取回。")
         "login_no_url" -> t("Claude Code’s sign-in has not printed its link yet: wait a moment and try again.", "Claude Code 的登录链接还没出来：稍等片刻再试。")
         "login_bad_code" -> t("That is not a valid sign-in code.", "这不是有效的登录码。")

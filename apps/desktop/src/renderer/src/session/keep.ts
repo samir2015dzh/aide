@@ -29,16 +29,6 @@ export function readKeptRecord(raw: string | null): KeptRecord {
 }
 
 /**
- * Where a conversation's stream picks up: after the last event held when the
- * events held are the whole conversation, else from its start (the held ones
- * still show meanwhile; the stream's overlap with them is dropped by seq).
- */
-export function resumeAfter(seqs: readonly bigint[], whole: boolean): bigint {
-  if (!whole) return 0n;
-  return seqs.reduce((m, s) => (s > m ? s : m), 0n);
-}
-
-/**
  * The tray panel, settings, update and about windows load the same bundle as
  * the main window (App.tsx routes them by hash): only the main window, with
  * no hash, sends the outbox and writes it, so that no two windows resend the

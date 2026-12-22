@@ -24,6 +24,8 @@
 //	oom-idle <d>        d after this line, the memory guard stops the process,
 //	                    whatever it is doing (between turns, say)
 //	hang                no output until stopped
+//	refuse-steer        the turn takes no more steered messages (as Codex's
+//	                    review does not: activeTurnNotSteerable)
 //	tool-sleep <d>      a shell tool that runs for d without output
 //	output <n>          a shell tool printing n bytes (numbered lines, then END)
 //	chatter <d>         output that is not an event (thinking) for d
@@ -130,6 +132,7 @@ func (Provider) Start(ctx context.Context, spec provider.StartSpec) (provider.Se
 	s.events <- provider.Event{Kind: provider.EventRef, Ref: ref}
 	if !spec.Standby {
 		s.inbox <- provider.Input{Text: spec.Prompt, Images: spec.Images, Files: spec.Files}
+		s.inTurn = true // from the start, as an agent reading its input
 	}
 	go s.run(ctx)
 	return s, nil
@@ -153,6 +156,7 @@ type session struct {
 	// after its own script, before it completes.
 	inTurn  bool
 	steered []string
+	refuses bool             // refuse-steer
 	images  []provider.Image // this turn's
 	files   []provider.File  // this turn's
 	usage   provider.Usage   // this turn's, from tokens
@@ -202,6 +206,9 @@ func (s *session) Steer(_ context.Context, in provider.Input) error {
 	defer s.mu.Unlock()
 	if !s.inTurn {
 		return errors.New("no turn is running")
+	}
+	if s.refuses {
+		return errors.New("this turn takes no input")
 	}
 	s.steered = append(s.steered, in.Text)
 	s.images = append(s.images, in.Images...)
@@ -324,7 +331,7 @@ func (s *session) turn(ctx context.Context, in provider.Input) {
 	}
 	defer func() {
 		s.mu.Lock()
-		s.inTurn, s.steered = false, nil
+		s.inTurn, s.steered, s.refuses = false, nil, false
 		s.mu.Unlock()
 	}()
 	var last string
@@ -509,6 +516,10 @@ func (s *session) script(ctx context.Context, prompt string) (last string, ended
 		case "hang":
 			<-s.done
 			return "", true
+		case "refuse-steer":
+			s.mu.Lock()
+			s.refuses = true
+			s.mu.Unlock()
 		case "output": // a shell command printing arg bytes, numbered lines ending "END"
 			n, _ := strconv.Atoi(arg)
 			var b strings.Builder

@@ -129,7 +129,8 @@ dispatcher may write, only where the owner opened the door):
   provider/model[/effort]] [--permission <preset>]`; `aide session get
   dsh_…` shows `takeover` and, taken over, the choices.
 - `ListDSHSessions` gives the owner the bridge's state: not installed, not
-  running (DSH Desktop closed, or the plugin off), running, incompatible.
+  running (and why, where it is installed: §4, "Not answering"), running,
+  incompatible.
 
 The audit log records each switch, send (the message's hash) and stop.
 
@@ -167,7 +168,7 @@ install itself in `install.json`). aided's DSH loop (every 5 s) checks the
 agents again when a report comes and when the plugin starts answering, so
 the Connect page follows without the owner asking: DSH at it (with its
 task to open), failed (DSH's reason as written), installed but not answering
-(restart DSH Desktop), installed. A task that ended without a report shows
+(why: "Not answering" below), installed. A task that ended without a report shows
 as failed, saying to open it.
 
 **By hand**, folded under 让 DSH 装好它 for when DSH can't: Aide prepares
@@ -177,7 +178,7 @@ configuration files (the DSH home's and each profile's `package.json`,
 `<DSH home>/aide-bridge/backups/<time>`, and writes the plugin's package
 there (aided carries it: `apps/dsh-bridge/embed.go`). The owner installs
 that file in DSH Desktop › Plugins and restarts DSH Desktop.
-`aided dsh-bridge status` says whether the plugin answers.
+`aided dsh-bridge status` says whether the plugin answers, and why not.
 
 **The install's project (工单 #283).** The install keeps working in place
 in `aide-dsh-bridge`, Aide's own project (never the default workspace: DSH
@@ -221,6 +222,34 @@ is a new moment. That moment is the owner's one reminder:
   local notification; clicking either opens DSH's bot page.
 - A taken-over DSH session's page says the plugin is out of date above the
   box, with 让 DSH 装好它, instead of calling it fine.
+
+**Not answering (工单 #307).** Installed is not running: a plugin too old
+for its DSH stays silent however often DSH Desktop restarts, and "restart
+DSH Desktop" then leads nowhere. aided works out why an installed plugin
+does not answer and says it in `DSHBridge.offline`, the one field every page
+and `aided dsh-bridge status` read, with the version in DSH Desktop's
+profile in `installed_version` (`dshnative.WhyOffline`):
+
+| `offline` | What aided sees | What the owner is told |
+|---|---|---|
+| `DSH_CLOSED` | No DSH Desktop process | Open it; nothing is wrong with the plugin |
+| `RESTART` | The plugin's folder is newer than the running DSH Desktop | Restart DSH Desktop |
+| `STARTING` | DSH Desktop started, or the plugin last answered, under 2 minutes ago | It comes online by itself |
+| `SILENT` | DSH Desktop has run longer than that and the plugin is silent | 插件没上线: maybe too old (both versions); restarting does not help; 重新安装／更新插件 |
+| `UNKNOWN` | Whether DSH Desktop runs can't be told | Open it if it is closed; else reinstall |
+
+`SILENT` is also listed, and counted, under 需要你处理 on the desktop overview
+and the phone’s Home, leading to DSH’s page; it never sends a notification
+(所有者 2026-12-22).
+
+The process is looked for by DSH Desktop's program name, without its helper
+processes or the CLI Aide runs from it (`provider.RunningApp`). On Linux
+one not found is unknown, not closed; there a plugin put in within 10
+minutes is taken to wait for a restart. While an install is under way or has
+failed, `offline` is unset and the install says the rest. 重新安装／更新插件 is
+the install above, on DSH's page, the machine's page, the Connect page and
+above the box of a taken-over session. Older apps read `install` alone, so a
+silent plugin is a failed install there, which offers it again.
 
 ## 5. Apps
 

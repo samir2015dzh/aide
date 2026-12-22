@@ -54,6 +54,20 @@ type message struct {
 	clientIDs []string
 	// forwarded: cross-machine/cross-session forwarding provenance (工单 #263).
 	forwarded *sessionv1.ForwardedInfo
+	// mode: into the running turn or the next (SendMessageRequest.mode);
+	// route: how it got to the agent, as its UserMessage says (工单 #302).
+	mode  sessionv1.SendMode
+	route sessionv1.MessageRoute
+}
+
+// queued is m to wait for the next turn: as asked for, or because it could
+// not go into the running one.
+func (m message) queued() message {
+	m.route = sessionv1.MessageRoute_MESSAGE_ROUTE_QUEUED
+	if m.mode == sessionv1.SendMode_SEND_MODE_STEER {
+		m.route = sessionv1.MessageRoute_MESSAGE_ROUTE_STEER_FAILED
+	}
+	return m
 }
 
 func (m message) input() provider.Input {
@@ -75,7 +89,7 @@ func (m message) join(o message) message {
 	j := message{text: m.text + "\n\n" + o.text, files: append(append([]*sessionv1.AttachmentInfo{}, m.files...), o.files...), by: m.by, conv: m.conv, byName: m.byName,
 		quiet: m.quiet && o.quiet, answer: m.answerText() + "\n\n" + o.answerText(),
 		clientIDs: append(append([]string(nil), m.clientIDs...), o.clientIDs...),
-		forwarded: m.forwarded}
+		forwarded: m.forwarded, route: max(m.route, o.route)} // one that could not be steered is said of the whole
 	if m.quiet != o.quiet || m.events != nil || o.events != nil {
 		j.events = append(m.userEvents(), o.userEvents()...)
 	}
@@ -97,7 +111,7 @@ func (m message) userEvents() []*sessionv1.SessionEvent {
 	if m.quiet {
 		return nil
 	}
-	return []*sessionv1.SessionEvent{{Kind: &sessionv1.SessionEvent_UserMessage{UserMessage: &sessionv1.UserMessage{Text: m.text, Attachments: m.files, From: m.by, FromName: m.byName, ClientMessageIds: m.clientIDs, Forwarded: m.forwarded}}}}
+	return []*sessionv1.SessionEvent{{Kind: &sessionv1.SessionEvent_UserMessage{UserMessage: &sessionv1.UserMessage{Text: m.text, Attachments: m.files, From: m.by, FromName: m.byName, ClientMessageIds: m.clientIDs, Forwarded: m.forwarded, Route: m.route}}}}
 }
 
 // checkAttachments validates a message's files before anything is saved.

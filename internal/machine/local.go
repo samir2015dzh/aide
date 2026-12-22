@@ -352,12 +352,7 @@ func (l *Local) Start(ctx context.Context, req *sessionv1.StartSessionRequest) (
 
 // Send sends a message to a session the owner started.
 func (l *Local) Send(ctx context.Context, id, text string, atts []*sessionv1.Attachment) (*sessionv1.Session, error) {
-	return l.SendWithID(ctx, id, text, atts, "", 0)
-}
-
-// SendWithID sends a message with an optional client deduplication id and local sequence (工单 #115).
-func (l *Local) SendWithID(ctx context.Context, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64) (*sessionv1.Session, error) {
-	return l.n.sessions.SendWithID(ctx, l.p, id, text, atts, clientMsgID, clientSeq)
+	return l.n.sessions.Send(ctx, l.p, id, text, atts)
 }
 
 func (l *Local) Interrupt(ctx context.Context, id string) (*sessionv1.Session, error) {
@@ -388,6 +383,10 @@ func (l *Local) SetPinned(ctx context.Context, id string, pinned bool) (*session
 	return l.n.sessions.SetPinned(ctx, l.p, id, pinned)
 }
 
+func (l *Local) SetInterruptionDismissed(req *sessionv1.SetInterruptionDismissedRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.SetInterruptionDismissed(l.p, req)
+}
+
 func (l *Local) SetDraft(req *sessionv1.SetSessionDraftRequest) (*sessionv1.Session, error) {
 	return l.n.sessions.SetDraft(l.p, req)
 }
@@ -413,8 +412,12 @@ func (l *Local) Push(ctx context.Context, id string) (*sessionv1.PushSessionResp
 	return l.n.sessions.Push(ctx, l.p, id)
 }
 
-func (l *Local) Rollback(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
-	return l.n.sessions.Rollback(ctx, l.p, id, turn, messageSeq)
+func (l *Local) Rollback(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
+	return l.n.sessions.Rollback(ctx, l.p, req)
+}
+
+func (l *Local) PreviewRollback(ctx context.Context, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	return l.n.sessions.PreviewRollback(ctx, l.p, req)
 }
 
 // Fork starts a session from an earlier turn of another, as the owner.

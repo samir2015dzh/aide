@@ -60,8 +60,9 @@ func WebSocketURL(relayURL, path string) (string, error) {
 
 // NetConnFromWS adapts an accepted or dialed websocket to a net.Conn.
 func NetConnFromWS(c *websocket.Conn) net.Conn {
-	c.SetReadLimit(4 << 20)
-	return websocket.NetConn(context.Background(), c, websocket.MessageBinary)
+	nc := websocket.NetConn(context.Background(), c, websocket.MessageBinary)
+	c.SetReadLimit(maxWebSocketMessage) // after NetConn, which takes the limit away
+	return nc
 }
 
 // Dialer connects a machine, client or owner device to the relay.
@@ -206,6 +207,9 @@ type admission struct {
 	once sync.Once
 	done chan struct{}
 	err  error
+	// ended is why the relay ended the connection once admitted, where it
+	// said (refusal).
+	ended atomic.Pointer[error]
 	// read is when the relay was last heard from (by now, in nanoseconds).
 	read atomic.Int64
 	now  func() time.Time
@@ -231,6 +235,9 @@ func (a *admission) Read(p []byte) (int, error) {
 	n, err := a.Conn.Read(p)
 	if n > 0 {
 		a.read.Store(a.now().UnixNano())
+	}
+	if big := tooBig(err); big != nil {
+		a.ended.CompareAndSwap(nil, &big)
 	}
 	return n, err
 }
@@ -306,8 +313,8 @@ func (c *RelayConn) Admitted(ctx context.Context) error {
 	}
 }
 
-// Explain returns why the relay refused the connection in place of err, the
-// failure of a call sent ahead of its answer.
+// Explain returns why the relay refused the connection, or ended it, in
+// place of err, the failure of a call made on it.
 func (c *RelayConn) Explain(err error) error {
 	if c.sess.IsClosed() {
 		<-c.admit.done // with the connection closed, reading the answer ends at once
@@ -318,6 +325,9 @@ func (c *RelayConn) Explain(err error) error {
 			return c.admit.err
 		}
 	default:
+	}
+	if why := c.admit.ended.Load(); why != nil && c.sess.IsClosed() {
+		return *why
 	}
 	return err
 }
@@ -360,7 +370,11 @@ func (t explaining) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // OpenTunnel opens a raw byte stream to a machine through the relay.
 func (c *RelayConn) OpenTunnel(machineID string) (net.Conn, error) {
-	return c.openStream(&relayv1.StreamHeader{Kind: relayv1.StreamKind_STREAM_KIND_TUNNEL, MachineId: machineID})
+	s, err := c.openStream(&relayv1.StreamHeader{Kind: relayv1.StreamKind_STREAM_KIND_TUNNEL, MachineId: machineID, TakesRefusal: true})
+	if err != nil {
+		return nil, err
+	}
+	return &tunnelConn{Conn: s}, nil
 }
 
 func (c *RelayConn) openStream(h *relayv1.StreamHeader) (net.Conn, error) {

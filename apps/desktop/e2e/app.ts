@@ -30,6 +30,8 @@ export type Fixture = {
   ghDir?: string;
   /** The unseen285 spec: a file named restart put here restarts aided under the open app; restarted appears once it answers. */
   restartDir?: string;
+  /** The rollback spec: the folder with each session's worktree, by its id. */
+  worktrees?: string;
 };
 
 /** Loaded first in every launch: the app's windows open without taking focus. */

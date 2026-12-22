@@ -244,6 +244,9 @@
       "prepared": "Not installed",
       "installed": "Installed · {{version}}",
       "notRunning": "Installed, DSH Desktop not open",
+      "starting": "Installed, coming online",
+      "silent": "Installed, but not online",
+      "noAnswer": "Installed, not answering",
       "outdated": "Out of date ({{version}}; latest {{latest}})",
       "unknown": "Unknown",
       "installing": "DSH is installing it…",
@@ -252,6 +255,12 @@
     },
     "bridgeGap": "Works: DSH tasks Aide starts. Doesn't: seeing or taking over the sessions you open in DSH Desktop yourself, until the plugin is installed. Press “Have DSH install it”: DSH installs it, restarts, and tells Aide when it is done.",
     "bridgeNotRunning": "Open DSH Desktop (with the plugin turned on) to see and take over its own sessions.",
+    "bridgeClosed": "Just open DSH Desktop, nothing is wrong with the plugin: while it is open you can see and take over its own sessions, and tasks for DSH can go.",
+    "bridgeStarting": "DSH Desktop was just opened, or the plugin just disconnected: it usually comes online within a minute or two, and this line updates by itself.",
+    "bridgeSilentOld": "DSH Desktop is open, but the plugin never came online: {{version}} is installed and this Aide brings {{latest}}, so it may be too old to run in this DSH. Restarting does not help: press “Reinstall or update the plugin” to put in the new one. Until then, tasks for DSH can’t go.",
+    "bridgeSilentCurrent": "DSH Desktop is open, but the plugin never came online: it is the version this Aide brings ({{version}}), so it may not be installed properly, or it is turned off in DSH’s Plugins page. Check that it is on; if it is, press “Reinstall or update the plugin”. Until it is online, tasks for DSH can’t go.",
+    "bridgeSilent": "DSH Desktop is open, but the plugin never came online; it may be too old to run in this DSH. Restarting does not help: press “Reinstall or update the plugin” to put in the new one. Until then, tasks for DSH can’t go.",
+    "bridgeNoAnswer": "Whether DSH Desktop is open can’t be told: open it if it isn’t; if it is and the plugin still doesn’t answer, press “Reinstall or update the plugin”.",
     "bridgeOutdated": "The old one can't take over sessions: press “Have DSH install it” and DSH puts in the new one.",
     "agentSignedOut": "{{agent}} is installed but not signed in: no task can go to it here.",
     "agentUnconfirmed": "{{agent}} was detected, but its sign-in state is unconfirmed. Send a task or run a test task to verify automatically; it updates to Signed in once confirmed.",
@@ -297,7 +306,11 @@
     "version": "Version {{version}}",
     "bridgeOutdated": "Plugin out of date",
     "bridgeOutdatedLine": "DSH’s Aide plugin is out of date ({{version}}; latest {{latest}}): tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
-    "bridgeOutdatedLineBare": "DSH’s Aide plugin is out of date and Aide can’t use it: tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one."
+    "bridgeOutdatedLineBare": "DSH’s Aide plugin is out of date and Aide can’t use it: tasks from Aide still run, but the sessions you open in DSH Desktop can’t be taken over. Press “Have DSH install it” to put in the new one.",
+    "bridgeSilent": "Plugin not online",
+    "bridgeInstalling": "Installing the plugin",
+    "bridgeInstallFailed": "Plugin not installed",
+    "bridgeRestart": "Plugin waits for a restart"
   },
   "attach": {
     "kind": {
@@ -370,6 +383,17 @@
     "noPrInPlace": "A pull request was expected, but it works in the project's folder, with no branch of its own",
     "stopped": "Background work stopped with the process and won't wake the session: {{what}}",
     "note": "Send it a message to have it go on."
+  },
+  "interruption": {
+    "stopped": "Stopped by hand",
+    "exited": "Process exited",
+    "quota": "Out of quota",
+    "network": "Network lost",
+    "unfinished": "Not done",
+    "failed": "Failed",
+    "unknown": "Reason unknown",
+    "unknownDetail": "Nothing says what stopped it; open the session to see",
+    "resumes": "Waiting to resume by itself ({{time}})"
   },
   "receipt": {
     "sent": "Delivered",

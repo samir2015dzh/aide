@@ -106,6 +106,7 @@ import io.aide.android.model.sizeText
 import io.aide.android.model.OutboxCodec
 import io.aide.android.model.OutboxMessage
 import io.aide.android.model.OutboxStatus
+import io.aide.android.model.SendWay
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -168,6 +169,9 @@ import io.aide.android.model.effortFor
 import io.aide.android.model.effortLabel
 import io.aide.android.model.extractStageChecklist
 import io.aide.android.model.ResumeLine
+import io.aide.android.model.RollbackAsk
+import io.aide.android.model.canRollBack
+import io.aide.android.model.rollbackAsks
 import io.aide.android.model.autoResumeLine
 import io.aide.android.model.resumeSettings
 import io.aide.android.model.estimateHint
@@ -237,6 +241,12 @@ fun SessionPage(
     val feedTel by feed.telemetry.collectAsState()
     val loading by feed.loading.collectAsState()
     val feedError by feed.error.collectAsState()
+    // A long conversation shows from its last part; what is before comes in as the owner scrolls up (工单 #308).
+    val from by feed.from.collectAsState()
+    val earlier by feed.earlier.collectAsState()
+    // It opened on its last part: what stands over the list then stays as it is while the earlier parts come in.
+    var openedPartly by remember(id) { mutableStateOf(false) }
+    if (from > 0) openedPartly = true
     val list = rememberLazyListState()
     // Scrolled down, the bar folds to its NavBar row; scrolled up, or at the top, it is whole again (工单 #295 条目 4).
     val foldAfter = with(LocalDensity.current) { 24.dp.toPx() }
@@ -245,6 +255,7 @@ fun SessionPage(
     var switching by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var continuing by remember { mutableStateOf(false) }
+    var rollback by remember(id) { mutableStateOf<RollbackAsk?>(null) }
     var showChanges by remember { mutableStateOf(false) }
     var showForward by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
@@ -278,9 +289,12 @@ fun SessionPage(
     val jumping = initialTurn > 0 || initialSeq > 0
     val follow = rememberFollowEnd(list, remember(items) { messageKeys(items) }, startAtEnd = !jumping)
     var fellBack by remember(id, initialTurn, initialSeq) { mutableStateOf(false) }
-    LaunchedEffect(items.size, initialTurn, initialSeq) {
+    LaunchedEffect(items.size, initialTurn, initialSeq, from, earlier) {
         if (jumped || !jumping || items.isEmpty()) return@LaunchedEffect
-        val idx = findJumpIndex(items, initialTurn, initialSeq)
+        // It may be in what is not read yet: read back to it first (a turn is counted from the conversation's start).
+        val at = if (initialSeq > 0) initialSeq else 1L
+        val idx = if (from > at) -1 else findJumpIndex(items, initialTurn, initialSeq)
+        if (from > at && earlier == SessionFeed.Earlier.Idle) feed.reach(at)
         if (idx >= 0) {
             jumped = true
             follow.hold()
@@ -291,14 +305,25 @@ fun SessionPage(
             follow.toEnd()
         }
     }
-    val checklist = remember(items) { extractStageChecklist(items) }
-    // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over.
-    val turns = remember(stored, s?.status) { turnTexts(stored, s != null && isLive(s)) }
-    val userTurnOrdinal = remember(stored) {
+    KeepPlaceAsEarlierCome(list, items)
+    // Near the top, whoever scrolled there: a screen and more before it is reached. Not on the way to the end as the page opens.
+    LaunchedEffect(feed, list) {
+        snapshotFlow { from > 0 && earlier == SessionFeed.Earlier.Idle && list.layoutInfo.totalItemsCount > 0 && list.firstVisibleItemIndex < 15 && !(follow.following && list.canScrollForward) }
+            .collect { if (it) feed.loadEarlier() }
+    }
+    val checklist = remember(items) { extractStageChecklist(if (openedPartly) items.drop(items.indexOfLast { it is Item.User }.coerceAtLeast(0)) else items) }
+    // Each finished turn's words, by its reply's last (工单 #248): what it copies, and what its reply handed over. One
+    // whose start is not read yet gives its last message alone, not as the whole of it.
+    val turns = remember(stored, s?.status, from) {
+        val all = turnTexts(stored, s != null && isLive(s))
+        val cut = feed.cutTurn
+        if (cut.isEmpty()) all else all.mapValues { (key, words) -> stored.firstOrNull { it.key == key }.let { if (it is Item.Agent && it.turnId == cut) TurnText("", it.text) else words } }
+    }
+    val userTurnOrdinal = remember(stored, from) {
         var n = 0
         stored.mapNotNull { it as? Item.User }.associate { u ->
             n++
-            u.key to (if (u.turn > 0) u.turn else n)
+            u.key to (if (u.turn > 0) u.turn else if (from > 0) 0 else n)
         }
     }
 
@@ -347,6 +372,7 @@ fun SessionPage(
         bottomBar = {
             if (s != null) {
                 val q = s.progress?.pendingQuestion
+                val sendWay = rememberSendWay(s)
                 Column(
                     Modifier.windowInsetsPadding(
                         androidx.compose.foundation.layout.WindowInsets.navigationBars.union(androidx.compose.foundation.layout.WindowInsets.ime),
@@ -370,7 +396,7 @@ fun SessionPage(
                         AntigravityCacheBar(model, s)
                     }
                     // A session the owner started takes the owner's messages, here, as on the desktop.
-                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, feedTel, lastSeq = { feed.lastSeq })
+                    if (q == null && s.createdBy == "owner" && s.status != SessionStatus.ARCHIVED) SessionComposer(model, s, open, sendWay, feedTel, lastSeq = { feed.lastSeq })
                 }
             }
         },
@@ -395,6 +421,7 @@ fun SessionPage(
         if (s != null && showChanges) ChangesSheet(model, s) { showChanges = false }
         if (s != null && showForward) ForwardMessageSheet(model, s, items) { showForward = false }
         if (showStats) AntigravityStatsSheet(stats = statsData, loading = statsLoading, error = statsError) { showStats = false }
+        rollback?.let { ask -> if (s != null) RollbackSheet(model, s, ask) { rollback = null } }
         if (s != null && continuing) ContinueSheet(model, s) { continuing = false }
         Column(Modifier.fillMaxSize().padding(pad)) {
             if (s != null) ContinueStrip(model, s, world, open)
@@ -409,7 +436,7 @@ fun SessionPage(
                         val parent = s.forkedFromSessionId
                         add(PageNote(words) { LinkNote(words, MaterialTheme.colorScheme.primary, if (parent in world.sessions) ({ open(parent) }) else null) })
                     }
-                    if (s.rescuedFromSessionId.isNotEmpty() && items.none { it is Item.Rescued }) {
+                    if (s.rescuedFromSessionId.isNotEmpty() && (openedPartly || items.none { it is Item.Rescued })) {
                         val parentTitle = world.sessions[s.rescuedFromSessionId]?.let(::displayTitle) ?: s.rescuedFromSessionId.take(12)
                         val words = t("Rescued from “$parentTitle”", "救援恢复自「$parentTitle」")
                         val parent = s.rescuedFromSessionId
@@ -440,7 +467,14 @@ fun SessionPage(
                     if (was != null && ids.any { it !in was }) follow.toEnd(smooth = true)
                 }
                 val machineOnline = s != null && world.machines.firstOrNull { it.machineId == s.machineId }?.let { it.online || it.local } == true
-                val caughtUp = s != null && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
+                // Whether a sent message reached the session shows in the events after it: they are read back to it before
+                // it can be said not to have (工单 #308).
+                val sentAfter = remember(queued) { queued.filter { it.status == OutboxStatus.SENT }.minOfOrNull { (it.afterSeq ?: 0L) + 1 } }
+                val behind = sentAfter != null && from > sentAfter
+                LaunchedEffect(sentAfter, behind, earlier) {
+                    if (sentAfter != null && behind && earlier == SessionFeed.Earlier.Idle) feed.reach(sentAfter)
+                }
+                val caughtUp = s != null && !behind && feed.lastSeq >= (s.progress?.lastEventSeq ?: 0L)
                 val idleAndEmpty = machineOnline && caughtUp &&
                     (s.status == SessionStatus.IDLE || s.status == SessionStatus.CRASHED || s.status == SessionStatus.ARCHIVED)
                 val oldestSentMs = remember(queued) {
@@ -477,6 +511,8 @@ fun SessionPage(
                     val pictures = remember(sid) { if (sid.isEmpty()) null else PictureSource(sid, model::readAttachment) }
                     val canFork = s != null && s.status != SessionStatus.ARCHIVED && !isLive(s) && (s.workspace != "WORKSPACE_IN_PLACE" || s.agent == "antigravity")
                     val shareWs = s?.agent == "antigravity"
+                    // The messages it can be rolled back to before (工单 #310), as the desktop offers them.
+                    val rollbacks = remember(stored, s, m) { if (s != null && canRollBack(s, m)) rollbackAsks(stored, s.progress?.turnCount ?: 0) else emptyMap() }
                     val onRescue: (() -> Unit)? = if (s != null && s.status != SessionStatus.ARCHIVED && !isLive(s)) ({
                         scope.launch {
                             model.rescueSession(s).fold(
@@ -508,6 +544,7 @@ fun SessionPage(
                                                 )
                                             }
                                         }) else null,
+                                        onRollback = rollbacks[it.key]?.let { ask -> { rollback = ask } },
                                         onEditAndBranch = if (canFork && it is Item.User && userTurn > 0) ({ edited ->
                                             scope.launch {
                                                 model.forkSession(s, turn = (userTurn - 1).coerceAtLeast(0), prompt = edited, shareWorkspace = shareWs).fold(
@@ -531,7 +568,12 @@ fun SessionPage(
                                     }
                                 }
                             }
-                            items(queued, key = { "outbox:${it.id}" }) { msg ->
+                            // What the machine has waiting for the next turn (工单 #302), as it says; what has not reached it, after.
+                            val waiting = s?.queuedMessages.orEmpty()
+                            items(waiting, key = { "queued:${it.clientMessageIds.firstOrNull() ?: waiting.indexOf(it)}" }) { q ->
+                                QueuedMessageRow(q, writtenBy(q.from, q.fromName, s?.createdBy.orEmpty(), names))
+                            }
+                            items(queued.filter { m -> waiting.none { m.id in it.clientMessageIds } }, key = { "outbox:${it.id}" }) { msg ->
                                 OutboxItemView(
                                     msg = msg,
                                     // null: the queue could not be written at all; then none of it outlasts the app.
@@ -544,6 +586,7 @@ fun SessionPage(
                         }
                     }
                 }
+                EarlierPill(earlier, near = from > 0 && !follow.following, list, Modifier.align(Alignment.TopCenter).padding(top = 10.dp)) { feed.loadEarlier() }
                 // Over the list's foot, above the composer (the bottom bar): never over it (工单 #241).
                 ToBottomPill(follow, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), streaming = s != null && isLive(s))
             }
@@ -814,11 +857,12 @@ private fun AntigravityCacheBar(model: AppModel, s: Session) {
 
 /** The box under the owner's own session (工单 #91/#92, #218): data-driven Model, Effort, and Mode controls. */
 @Composable
-private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
+private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit, sendWayNow: SendWayChoice?, feedTel: FeedTelemetry = FeedTelemetry(), lastSeq: () -> Long = { 0L }) {
     val scope = rememberCoroutineScope()
     var text by rememberSaveable(s.sessionId) { mutableStateOf("") }
     // Followed across the owner's devices through the session's machine (工单 #296).
     FollowSessionDraft(model, s, text) { text = it }
+    TakePrefill(model, s, text) { text = it }
     var state by remember(s.sessionId) { mutableStateOf<ComposerState>(ComposerState.Idle) }
     val attach = rememberAttachments(s.sessionId)
     val world by model.world.collectAsState()
@@ -841,6 +885,8 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
     }
     val modeNeedsFollowOn = chosenMode != runsMode && (!canLiveMode || chosenMode.isEmpty())
     val other = (chosenModel != runsModel) || (chosenEffort != runsEffort) || modeNeedsFollowOn
+    // A follow-on session's first message has no running turn to go into.
+    val sendWay = sendWayNow.takeIf { !other }
 
     val permission = modeChoice(s.agent, chosenMode, project, a?.modes.orEmpty())
     val ownMode = a?.own?.mode.orEmpty().let { id -> if (id.isEmpty()) "" else modeLabel(s.agent, a?.modes?.firstOrNull { it.id == id } ?: io.aide.android.api.AgentMode(id)) }
@@ -869,7 +915,7 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
                 }, { e -> state = ComposerState.Failed(humanError(e)) { send() } })
                 return@launch
             }
-            model.enqueueMessage(s.sessionId, sent, attach.wire(), afterSeq = lastSeq())
+            model.enqueueMessage(s.sessionId, sent, attach.wire(), afterSeq = lastSeq(), way = sendWay?.way)
             text = afterSend(text, sent); attach.clear(); state = ComposerState.Idle
         }
     }
@@ -904,6 +950,8 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
             SlashCommand("archive", t("Archive this session", "归档这个会话")) { scope.launch { model.archive(s, true)?.let { state = ComposerState.Failed(it) } } },
         ),
         why = why,
+        way = sendWay?.let { { SendWayChooser(agentTitle(s.agent), it) } },
+        sendLabel = sendWay?.label,
         chips = {
             if (canPickModel || efforts.isNotEmpty() || modeOptions.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -954,6 +1002,20 @@ private fun SessionComposer(model: AppModel, s: Session, open: (String) -> Unit,
 }
 
 
+/** Who wrote a message, when that is not who the conversation belongs to. */
+private fun writtenBy(from: String, fromName: String, starter: String, names: Map<String, String>): String? = when {
+    from.isEmpty() || from == starter -> null
+    from == "owner" -> t("You", "你")
+    // By the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
+    else -> names[from]?.ifEmpty { null } ?: fromName.ifEmpty { from }
+}
+
+private fun wayWord(way: SendWay?) = when (way) {
+    SendWay.STEER -> t("Steer", "插话") + " · "
+    SendWay.QUEUE -> t("Queue", "排队") + " · "
+    null -> ""
+}
+
 /** Local outbound queue item rendered inline with truthful delivery state (工单 #115, Fluent #106). */
 @Composable
 private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: () -> Unit, onCancel: () -> Unit) {
@@ -997,7 +1059,7 @@ private fun OutboxItemView(msg: OutboxMessage, inMemoryOnly: Boolean, onRetry: (
                     )
                 }
                 Text(
-                    "#${msg.clientSeq} · $statusLabel",
+                    "#${msg.clientSeq} · ${wayWord(msg.way)}$statusLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (failed) aide.redText else aide.onBubble,
                 )
@@ -1284,6 +1346,7 @@ internal fun ItemView(
     names: Map<String, String> = emptyMap(),
     agent: String = "",
     onBranchHere: (() -> Unit)? = null,
+    onRollback: (() -> Unit)? = null,
     onEditAndBranch: ((String) -> Unit)? = null,
     onRescue: (() -> Unit)? = null,
     current: Boolean = false,
@@ -1301,12 +1364,10 @@ internal fun ItemView(
                     "" -> null
                     else -> item.fromName.ifEmpty { item.from }.let { t("$it via Aide", "$it 经 Aide 发送") }
                 }
-                item.from.isEmpty() || item.from == starter -> null
-                item.from == "owner" -> t("You", "你")
-                // By the name its connection has now, not the one kept with the message (工单 #101: "Muse (<its address>)" from before #85).
-                else -> names[item.from]?.ifEmpty { null } ?: item.fromName.ifEmpty { item.from }
+                else -> writtenBy(item.from, item.fromName, starter, names)
             }
             by?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp, bottom = 2.dp)) }
+            WayLabel(item.route)
             // Fluent #106 user bubble: #0078d4 accent fill + white text + 18dp radius with 6dp bottom-end tail (both light & dark).
             val shape = RoundedCornerShape(topStart = Radius.Bubble, topEnd = Radius.Bubble, bottomStart = Radius.Bubble, bottomEnd = Radius.BubbleTail)
             // The files that went with it (工单 #143), over its words: a picture sent from this phone as its thumbnail.
@@ -1341,7 +1402,7 @@ internal fun ItemView(
                 }
             } else {
                 // Its actions on a long press (所有者 2026-12-16: the desktop shows them only on hover; under every message
-                // they were clutter): Copy, Edit & Branch, Branch here, Select Text.
+                // they were clutter): Copy, Edit & Branch, Branch here, Roll back, Select Text.
                 if (item.text.isNotEmpty()) {
                     var selecting by remember(item.key) { mutableStateOf(false) }
                     var unfolded by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -1353,6 +1414,7 @@ internal fun ItemView(
                             add(MenuEntry(t("Copy", "拷贝")) { copyText(context, "message", item.text); say(t("Copied", "已拷贝")) })
                             if (!dsh && onEditAndBranch != null) add(MenuEntry(t("Edit & Branch", "原位编辑")) { draftText = item.text; editing = true })
                             if (!dsh && onBranchHere != null) add(MenuEntry(t("Branch here", "从此轮分支"), onClick = onBranchHere))
+                            if (!dsh && onRollback != null) add(MenuEntry(t("Roll back to before this message", "回滚到这条消息之前"), destructive = true, onClick = onRollback))
                             add(MenuEntry(t("Select Text", "选择文字")) { selecting = true })
                         },
                     ) {

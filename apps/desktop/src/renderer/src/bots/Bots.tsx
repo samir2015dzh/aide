@@ -2,12 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import type { Persona } from "@aide/proto/identity";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { SessionStatus, type Session } from "@aide/proto/session";
+import { MessageRoute, SessionStatus, type Session } from "@aide/proto/session";
 import type { Machine } from "@aide/proto/local";
 import { RoomDeliveryState, RoomMode, type Room, type RoomMessage } from "@aide/proto/machine";
 import { oneShadowEach, RoomTimeline, SidebarRooms } from "./Rooms";
 import {
-  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, roster, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
+  allBots, botConversations, changedParams, codingAgentTitle, currentConversation, displayTitle, hasPermissionPresets, isActive, listTime, modeChoice, modeLabel, modelEfforts, paramsChanged, paramsOf, projectTitle, queuedRoute, roster, sendMode, stateDetail, stuckWhy, updatedDate, whileReconnecting, withContext,
   type Bot, type ConvParams, type Roster, withCatalogModels,
 } from "@aide/core";
 import { botLook, botMood, botSeed, botSessions, personaLook, reactMs, type BotMood } from "@aide/core/avatar";
@@ -21,6 +21,7 @@ import { Icon } from "../icons";
 import { AgentLogo } from "@aide/ui";
 import { effortMark, modelFace, modelOptions } from "../modelOptions";
 import { Picker, Segmented, type PickerOption } from "../Picker";
+import { SendWayChooser, useSendWay } from "../session/SendWay";
 import { LookSheet } from "../settings/LookSheet";
 import { blankPersona, lookFields, personasChanged } from "../sheets/Contacts";
 import { errorText, useNow, useStore, type Sheet } from "../store";
@@ -423,10 +424,10 @@ export function BotPage({ botKey, native, settings = false }: { botKey: string; 
           <Icon name="pin" />
         </button>
       </header>
-      {/* DSH's Aide plugin out of date (工单 #283): the install, right here — where its reminder leads; the head above says why. */}
-      {coding && b.state.alert === "bridgeOutdated" && (
+      {/* DSH's Aide plugin out of date (工单 #283), or not coming up (工单 #307): the install, right here — where its reminder leads; the head above says why. */}
+      {coding && b.state.alert && (
         <section className="bot-alert" role="region" aria-label={b.state.word}>
-          {((d) => <Install machineId={m!.machineId} packagePath={d?.packagePath} install={d?.install} onPrepared={() => void local.checkAgents({ machineId: m!.local ? "" : m!.machineId, onPurpose: true }).catch(() => {})} />)(
+          {((d) => <Install machineId={m!.machineId} packagePath={d?.packagePath} install={d?.install} reinstall={b.state.fix === "reinstallBridge"} onPrepared={() => void local.checkAgents({ machineId: m!.local ? "" : m!.machineId, onPurpose: true }).catch(() => {})} />)(
             m!.status?.agents.find((a) => a.name === "deepseek")?.dshBridge,
           )}
         </section>
@@ -615,6 +616,7 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
   const stuck = current ? stuckWhy(current, st.projects, m) : undefined;
   const fresh = !current || paramsChanged(current, params, a?.models);
   const changed = current ? changedParams(current, params, a?.models) : [];
+  const sendWay = useSendWay(fresh ? undefined : current);
   const usable = b.state.usable !== "no";
   // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
   const permission = modeChoice(b.agent, params.mode, params.projectId ? projects.find((p) => p.projectId === params.projectId) : defaultProject, a?.modes ?? []);
@@ -630,8 +632,10 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
       let to: Session | undefined;
       if (current && !fresh && !opts.withContextOf) {
         if (current.status === SessionStatus.ARCHIVED) await local.unarchiveSession({ sessionId: current.sessionId }); // rule 6
-        to = (await local.sendMessage({ sessionId: current.sessionId, text: body, attachments, clientMessageId: key })).session;
-        setState({ kind: "done", text: t("composer.sentIn", { title: displayTitle(current) }) });
+        to = (await local.sendMessage({ sessionId: current.sessionId, text: body, attachments, clientMessageId: key, mode: sendMode(sendWay?.way) })).session;
+        const route = queuedRoute(to, key); // waiting for the next turn is said so, not as sent (工单 #302)
+        const done = route === MessageRoute.QUEUED ? "composer.queuedIn" : route === MessageRoute.STEER_FAILED ? "composer.steerFailedIn" : "composer.sentIn";
+        setState({ kind: "done", text: t(done, { title: displayTitle(current) }) });
       } else {
         const prompt = opts.withContextOf ? withContext(opts.withContextOf, displayTitle(opts.withContextOf), body) : body;
         const res = await local.startSession({
@@ -917,6 +921,8 @@ function Conversations({ b, m }: { b: Bot; m: Machine }) {
             ? { ...why!, action: { label: t("conv.newWithContext"), run: () => void send({ withContextOf: current }) } }
             : why
         }
+        way={sendWay && <SendWayChooser agent={b.name} {...sendWay} />}
+        sendLabel={sendWay?.label}
         chips={chips}
         telemetry={<ComposerTelemetry machineId={m.machineId} agent={a} modelId={params.model} session={fresh ? undefined : current} />}
         attach={attach}

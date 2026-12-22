@@ -642,6 +642,38 @@ data class Session(
     val pinned: Boolean = false,
     /** The owner's words not sent yet, kept by its machine for every device (工单 #296); unset when none was ever kept. */
     val draft: SessionDraft? = null,
+    /** While its turn runs, whether a message can go into that turn (工单 #302): a SteerSupport; "" with none running, or from an older machine. */
+    val steer: String = "",
+    /** What waits for the next turn (工单 #302), in the order the agent will be given it. */
+    val queuedMessages: List<QueuedMessage> = emptyList(),
+    /** The owner put away what its last turn left broken off (工单 #306), kept by its machine until its next turn. */
+    val interruptionDismissed: Boolean = false,
+)
+
+object SteerSupport {
+    const val YES = "STEER_SUPPORT_YES"
+    /** The agent takes input only between turns. */
+    const val AGENT_CANNOT = "STEER_SUPPORT_AGENT_CANNOT"
+    /** Another of the owner's agents asked for the turn. */
+    const val OTHERS_TURN = "STEER_SUPPORT_OTHERS_TURN"
+}
+
+/** How a message sent while a turn ran reached the agent (工单 #302). */
+object MessageRoute {
+    const val STEERED = "MESSAGE_ROUTE_STEERED"
+    const val QUEUED = "MESSAGE_ROUTE_QUEUED"
+    const val STEER_FAILED = "MESSAGE_ROUTE_STEER_FAILED"
+}
+
+/** A message waiting for the next turn (工单 #302); route: a MessageRoute. */
+@Serializable
+data class QueuedMessage(
+    val text: String = "",
+    val attachments: List<AttachmentInfo> = emptyList(),
+    val from: String = "",
+    val fromName: String = "",
+    val clientMessageIds: List<String> = emptyList(),
+    val route: String = "",
 )
 
 /** A message the owner is writing to a session, as its machine kept it (工单 #296): text "" once it went or was cleared. */
@@ -795,7 +827,8 @@ data class QueryWorkResponse(val sessions: List<SessionCount> = emptyList(), val
     val image: Boolean = false,
 )
 /** clientMessageIds: the sends it records (SendMessageRequest.clientMessageId), for the outbox (工单 #115). */
-@Serializable data class UserMessage(val text: String = "", val attachments: List<AttachmentInfo> = emptyList(), val from: String = "", val fromName: String = "", val clientMessageIds: List<String> = emptyList())
+/** route: a MessageRoute, for one sent while a turn ran (工单 #302). */
+@Serializable data class UserMessage(val text: String = "", val attachments: List<AttachmentInfo> = emptyList(), val from: String = "", val fromName: String = "", val clientMessageIds: List<String> = emptyList(), val route: String = "")
 @Serializable data class AgentMessage(val text: String = "")
 @Serializable data class AgentDraft(val text: String = "", val whole: Boolean = false)
 /** title: the line it shows by when summary is its raw arguments (a session read from DSH's or Claude Desktop's records). */
@@ -912,8 +945,17 @@ data class SessionEvent(
     @EncodeDefault val view: String = "EVENT_VIEW_BASIC",
     @EncodeDefault val partial: Boolean = true,
 )
+/** A page of a session's stored events (工单 #308): the last ones, or those just before beforeSeq. */
+@Serializable data class ListSessionEventsRequest(
+    val sessionId: String,
+    @Serializable(with = Int64::class) val beforeSeq: Long = 0,
+    val limit: Int = 0,
+    @EncodeDefault val view: String = "EVENT_VIEW_BASIC",
+)
+@Serializable data class ListSessionEventsResponse(val events: List<SessionEvent> = emptyList(), val hasMoreBefore: Boolean = false)
 @Serializable data class AnswerQuestionRequest(val sessionId: String, val questionId: String, val answers: List<Answer> = emptyList(), val decline: Boolean = false)
 @Serializable data class SetSessionPinnedRequest(val sessionId: String, val pinned: Boolean = false)
+@Serializable data class SetInterruptionDismissedRequest(val sessionId: String, val dismissed: Boolean = false)
 @Serializable data class MarkSessionSeenRequest(val sessionId: String, val opened: Boolean = false, val questionId: String = "", val present: Boolean = false, val read: Boolean = false)
 @Serializable data class AnswerQuestionResponse(val session: Session? = null)
 @Serializable data class MachineIdRequest(val machineId: String)
@@ -972,6 +1014,13 @@ data class UpdateAgentResponse(val succeeded: Boolean = false, val command: Stri
     val outdated: Boolean = false,
     /** While out of date: when the machine found it so (its one reminder for the owner); null: not out of date. */
     val outdatedSince: String? = null,
+    /**
+     * Installed and not answering: why, as the machine works it out (工单 #307): DSH_BRIDGE_OFFLINE_DSH_CLOSED, _RESTART,
+     * _STARTING, _SILENT, _UNKNOWN; "": it answers, is not installed, or its install says the rest, or an older machine.
+     */
+    val offline: String = "",
+    /** The version in DSH Desktop's profile, whether it answers or not (工单 #307); "" when it can't be read. */
+    val installedVersion: String = "",
 )
 
 /** How the install handed to DSH went (工单 #59): DSH_BRIDGE_INSTALL_STATE_RUNNING, _DONE, _RESTART, _FAILED. */
@@ -1107,7 +1156,14 @@ typealias StartSessionSpec = StartSessionBody
     val attachments: List<AttachmentIn> = emptyList(),
     val clientMessageId: String = "",
     @Serializable(with = Int64::class) val clientSeq: Long = 0,
+    /** Into the running turn, or the next one (工单 #302): a SendMode. */
+    val mode: String = SendMode.UNSPECIFIED,
 )
+object SendMode {
+    const val UNSPECIFIED = "SEND_MODE_UNSPECIFIED"
+    const val STEER = "SEND_MODE_STEER"
+    const val QUEUE = "SEND_MODE_QUEUE"
+}
 @Serializable data class StartSessionRequest(val machineId: String, val session: StartSessionBody)
 
 // Contacts (docs/personas.md): aide.identity.v1.Persona and LocalService's calls for them.
@@ -1238,6 +1294,33 @@ data class TalkToPersonaResponse(
 @Serializable data class GetProjectIgnoreResponse(val projectId: String = "", val path: String = "", val exists: Boolean = false, val content: String = "")
 @Serializable data class SetProjectIgnoreRequest(val machineId: String, val projectId: String, val content: String = "")
 @Serializable data class SetProjectIgnoreResponse(val path: String = "", val exists: Boolean = false)
+
+/** aide.session.v1.PreviewRollbackRequest (工单 #310): to before the message of event messageSeq. */
+@Serializable data class PreviewRollbackRequest(val sessionId: String, val messageSeq: Long)
+
+/** aide.session.v1.RollbackFile: change, what the rollback does to it; uncommitted, no snapshot holds what is lost of it; inTheWay, it is where the rollback puts a file back. */
+@Serializable data class RollbackFile(val path: String = "", val change: String = "", val uncommitted: Boolean = false, val inTheWay: Boolean = false)
+
+/**
+ * aide.session.v1.RollbackPreview: what a rollback does to the worktree's files as they are. changed, tracked files;
+ * removed, new ones a snapshot holds; newFiles, those none holds, kept unless their deletion is asked for. The lists
+ * are capped, the counts are not. token goes back with the rollback, refused once a file changed.
+ */
+@Serializable data class RollbackPreview(
+    val token: String = "",
+    val turn: Int = 0,
+    val changed: List<RollbackFile> = emptyList(),
+    val changedCount: Int = 0,
+    val uncommittedCount: Int = 0,
+    val removed: List<RollbackFile> = emptyList(),
+    val removedCount: Int = 0,
+    val newFiles: List<RollbackFile> = emptyList(),
+    val newCount: Int = 0,
+    val inTheWayCount: Int = 0,
+)
+
+/** aide.local.v1.RollbackSessionRequest; previewToken "" with a machine that has no previews. */
+@Serializable data class RollbackSessionRequest(val sessionId: String, val messageSeq: Long, val previewToken: String = "", val deleteNewFiles: Boolean = false)
 
 @Serializable data class ForkSessionRequest(
     val sessionId: String,

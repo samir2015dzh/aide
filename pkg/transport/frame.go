@@ -10,8 +10,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const maxFrame = 1 << 20
-
 // WriteFrame writes a 4-byte big-endian length followed by the message.
 func WriteFrame(w io.Writer, m proto.Message) error {
 	b, err := proto.Marshal(m)
@@ -19,7 +17,7 @@ func WriteFrame(w io.Writer, m proto.Message) error {
 		return err
 	}
 	if len(b) > maxFrame {
-		return fmt.Errorf("frame too large: %d", len(b))
+		return fmt.Errorf("%w: %d", ErrFrameTooLarge, len(b))
 	}
 	var hdr [4]byte
 	binary.BigEndian.PutUint32(hdr[:], uint32(len(b)))
@@ -36,7 +34,7 @@ func ReadFrame(r io.Reader, m proto.Message) error {
 	}
 	n := binary.BigEndian.Uint32(hdr[:])
 	if n > maxFrame {
-		return fmt.Errorf("frame too large: %d", n)
+		return fmt.Errorf("%w: %d", ErrFrameTooLarge, n)
 	}
 	b := make([]byte, n)
 	if _, err := io.ReadFull(r, b); err != nil {

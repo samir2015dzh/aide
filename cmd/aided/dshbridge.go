@@ -30,8 +30,20 @@ func dshBridgeCommand() *cobra.Command {
 			defer cancel()
 			b, err := dshnative.DialBridge(ctx, h)
 			if err != nil {
+				silent := errors.Is(err, dshnative.ErrBridgeNotInstalled) || errors.Is(err, dshnative.ErrBridgeNotRunning)
+				if p := dshnative.InstalledPlugin(h); silent && p.Installed {
+					// Why, as the apps say it (工单 #307).
+					fmt.Printf("plugin      not usable: %v\n", &dshnative.OfflineError{Why: dshnative.WhyOffline(p, time.Time{}, time.Now())})
+					if p.Version != "" {
+						fmt.Printf("            on disk: version %s; this Aide brings %s\n", p.Version, dshnative.ShippedVersion())
+					}
+					return nil
+				}
+				if silent {
+					err = dshnative.ErrBridgeNotInstalled
+				}
 				fmt.Printf("plugin      not usable: %v\n", err)
-				if errors.Is(err, dshnative.ErrBridgeNotInstalled) {
+				if silent {
 					fmt.Println("            install it: aided dsh-bridge prepare")
 				}
 				return nil

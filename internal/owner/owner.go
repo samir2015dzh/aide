@@ -1328,7 +1328,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	}
 	n, err := c.Machine(ctx, machineID)
 	if err != nil {
-		return "", connect.NewError(connect.CodeUnavailable, err)
+		return "", unreached(err, err)
 	}
 	res, err := n.Admin.ApplyAdminCommand(ctx, req)
 	if err != nil {
@@ -1346,9 +1346,18 @@ func (o *Owner) machineClient(ctx context.Context, machineID string) (*peer.Mach
 	}
 	n, err := c.Machine(ctx, machineID)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, unreached(err, err)
 	}
 	return n, nil
+}
+
+// unreached answers a call for a machine that could not be reached (err):
+// with the reason the relay gave, as it gave it (工单 #309), else saying why.
+func unreached(err, why error) error {
+	if ce, _ := reason.With(err); ce != nil {
+		return ce
+	}
+	return connect.NewError(connect.CodeUnavailable, why)
 }
 
 // RecheckAgents has a machine check its coding agents now (Check Again)
@@ -3274,7 +3283,7 @@ func (o *Owner) sessionMachine(ctx context.Context, sessionID string) (*peer.Mac
 			}
 			pn, err := c.Machine(ctx, n.MachineId)
 			if err != nil {
-				return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s is unreachable: %w", n.MachineName, err))
+				return nil, unreached(err, fmt.Errorf("%s is unreachable: %w", n.MachineName, err))
 			}
 			return pn, nil
 		}
@@ -3421,25 +3430,22 @@ func (o *Owner) StartSession(ctx context.Context, machineID string, req *session
 
 // SendMessage sends a message to a session the owner started.
 func (o *Owner) SendMessage(ctx context.Context, id, text string, atts []*sessionv1.Attachment) (*sessionv1.Session, error) {
-	return o.SendMessageWithID(ctx, id, text, atts, "", 0)
+	return o.SendMessageWithRequest(ctx, &sessionv1.SendMessageRequest{SessionId: id, Text: text, Attachments: atts})
 }
 
-// SendMessageWithID sends a message with an optional weak-network deduplication id and sequence (工单 #115).
-func (o *Owner) SendMessageWithID(ctx context.Context, id, text string, atts []*sessionv1.Attachment, clientMsgID string, clientSeq uint64) (*sessionv1.Session, error) {
+// SendMessageWithRequest sends a message with an optional weak-network
+// deduplication id and sequence (工单 #115), into the running turn or the
+// next one (工单 #302).
+func (o *Owner) SendMessageWithRequest(ctx context.Context, req *sessionv1.SendMessageRequest) (*sessionv1.Session, error) {
+	id := req.SessionId
 	if l := o.localSession(id); l != nil {
-		return l.SendWithID(ctx, id, text, atts, clientMsgID, clientSeq)
+		return l.SendWithRequest(ctx, req)
 	}
 	n, err := o.sessionMachine(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	res, err := n.Session.SendMessage(ctx, &sessionv1.SendMessageRequest{
-		SessionId:       id,
-		Text:            text,
-		Attachments:     atts,
-		ClientMessageId: clientMsgID,
-		ClientSeq:       clientSeq,
-	})
+	res, err := n.Session.SendMessage(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -3519,15 +3525,28 @@ func (o *Owner) RenameSession(ctx context.Context, id, title string) (*sessionv1
 
 // RollbackSession rolls a session back to an earlier turn on its machine:
 // turn, or the turn the message at messageSeq began (工单 #248).
-func (o *Owner) RollbackSession(ctx context.Context, id string, turn uint32, messageSeq uint64) (*sessionv1.Session, error) {
-	if l := o.localSession(id); l != nil {
-		return l.Rollback(ctx, id, turn, messageSeq)
+func (o *Owner) RollbackSession(ctx context.Context, req *sessionv1.RollbackSessionRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.Rollback(ctx, req)
 	}
-	n, err := o.sessionMachine(ctx, id)
+	n, err := o.sessionMachine(ctx, req.SessionId)
 	if err != nil {
 		return nil, err
 	}
-	return o.written(id)(n.Session.RollbackSession(ctx, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn, MessageSeq: messageSeq}))
+	return o.written(req.SessionId)(n.Session.RollbackSession(ctx, req))
+}
+
+// PreviewSessionRollback asks a session's machine what rolling it back
+// would do to its files (工单 #310).
+func (o *Owner) PreviewSessionRollback(ctx context.Context, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.PreviewRollback(ctx, req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return n.Session.PreviewRollback(ctx, req)
 }
 
 // ForkSession starts a session from an earlier turn of another, on that
@@ -3593,6 +3612,19 @@ func (o *Owner) SetSessionPinned(ctx context.Context, req *sessionv1.SetSessionP
 		return nil, err
 	}
 	return o.written(req.SessionId)(n.Session.SetSessionPinned(ctx, req))
+}
+
+// SetInterruptionDismissed puts away what a session's last turn left broken
+// off, or brings it back, on its machine (工单 #306).
+func (o *Owner) SetInterruptionDismissed(ctx context.Context, req *sessionv1.SetInterruptionDismissedRequest) (*sessionv1.Session, error) {
+	if l := o.localSession(req.SessionId); l != nil {
+		return l.SetInterruptionDismissed(req)
+	}
+	n, err := o.sessionMachine(ctx, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return o.written(req.SessionId)(n.Session.SetInterruptionDismissed(ctx, req))
 }
 
 // SetSessionDraft keeps on a session's machine the words the owner is

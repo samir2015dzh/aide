@@ -31,8 +31,9 @@ test("全部标为已读 takes what finished well and is not read yet, nothing a
   assert.deepEqual(ids(readable), ["unseen"]);
 });
 
-test("归档全部已完成 takes what finished, read or not, or was stopped on purpose; never at work, asking, failed or crashed", () => {
-  assert.deepEqual(ids(finished), ["unseen", "seen", "stopped", "old machine"]);
+test("归档全部已完成 takes what finished, read or not, or was stopped on purpose; never at work, asking, failed, crashed or listed as 未完成", () => {
+  assert.deepEqual(ids((s) => finished(s, new Set())), ["unseen", "seen", "stopped", "old machine"]);
+  assert.deepEqual(ids((s) => finished(s, new Set(["stopped"]))), ["unseen", "seen", "old machine"]);
 });
 
 test("归档该项目全部已完成 takes what 归档全部已完成 would, of that project alone (工单 #292 条目 5)", () => {
@@ -41,7 +42,7 @@ test("归档该项目全部已完成 takes what 归档全部已完成 would, of 
     session("api done", { projectId: "api" }),
     session("api asks", { projectId: "api", status: WAITING, progress: { turnCount: 1, pendingQuestion: { questionId: "q" } } }),
   ];
-  const of = (p: string) => finishedOf(two, p).map((s) => s.sessionId);
+  const of = (p: string) => finishedOf(two, p, new Set()).map((s) => s.sessionId);
   assert.deepEqual(of("web"), ["unseen", "seen", "stopped", "old machine"]);
   assert.deepEqual(of("api"), ["api done"]);
   assert.deepEqual(of("none"), []);

@@ -327,9 +327,9 @@ fun <T> GroupRows(items: List<T>, modifier: Modifier = Modifier, inset: Dp = 16.
     }
 }
 
-/** Fluent pill segmented control (工单 #106: pill outer track & inner selected pill). */
+/** Fluent pill segmented control (工单 #106: pill outer track & inner selected pill); disabled: greyed, not to be picked. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, disabled: T? = null, onSelect: (T) -> Unit) {
     val i = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(i.toFloat(), tween(Motion.Short, easing = Motion.EaseOut), label = "segment")
     // Taller with a large system font (工单 #288), so its labels aren't cut.
@@ -344,9 +344,9 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
             options.forEach { (v, label) ->
                 val on = v == selected
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(v) },
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, enabled = v != disabled, role = Role.Tab) { onSelect(v) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = IosType.Subheadline, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ) { Text(label, style = IosType.Subheadline, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (v == disabled) aide.disabled else Color.Unspecified, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -501,12 +501,13 @@ fun IosSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
 /** Fluent bottom sheet (工单 #106): 24dp top corners, 32×4dp pill grabber, elevated Fluent surface. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun IosSheet(onDismissRequest: () -> Unit, title: String? = null, holdOpen: Boolean = false, onHeld: () -> Unit = {}, whole: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val k = aide.elevated(isSystemInDarkTheme())
     // Held open (工单 #288: something shown only once, not yet kept): a swipe, the scrim or back asks [onHeld] instead.
     val hold by rememberUpdatedState(holdOpen)
     val held by rememberUpdatedState(onHeld)
-    val state = rememberModalBottomSheetState(confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
+    // whole: open to its full height at once, so that the buttons at its foot are seen (工单 #310).
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = whole, confirmValueChange = { v -> if (v == SheetValue.Hidden && hold) { held(); false } else true })
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, sheetState = state, containerColor = k.grouped, contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = Radius.Xl, topEnd = Radius.Xl), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),

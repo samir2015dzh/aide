@@ -1381,13 +1381,15 @@ func (l *localService) StartSession(ctx context.Context, req *localv1.StartSessi
 }
 
 func (l *localService) SendMessage(ctx context.Context, req *localv1.SendMessageRequest) (*localv1.SessionResponse, error) {
+	send := &sessionv1.SendMessageRequest{SessionId: req.SessionId, Text: req.Text, Attachments: req.Attachments,
+		ClientMessageId: req.ClientMessageId, ClientSeq: req.ClientSeq, Mode: req.Mode}
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.SendWithID(ctx, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq))
+		return sessionResponse(m.SendWithRequest(ctx, send))
 	}
-	return sessionResponse(l.o().SendMessageWithID(ctx, req.SessionId, req.Text, req.Attachments, req.ClientMessageId, req.ClientSeq))
+	return sessionResponse(l.o().SendMessageWithRequest(ctx, send))
 }
 
 func (l *localService) InterruptSession(ctx context.Context, req *localv1.InterruptSessionRequest) (*localv1.SessionResponse, error) {
@@ -1456,6 +1458,16 @@ func (l *localService) SetSessionPinned(ctx context.Context, req *sessionv1.SetS
 	return sessionResponse(l.o().SetSessionPinned(ctx, req))
 }
 
+func (l *localService) SetInterruptionDismissed(ctx context.Context, req *sessionv1.SetInterruptionDismissedRequest) (*localv1.SessionResponse, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return sessionResponse(m.SetInterruptionDismissed(req))
+	}
+	return sessionResponse(l.o().SetInterruptionDismissed(ctx, req))
+}
+
 func (l *localService) SetSessionDraft(ctx context.Context, req *sessionv1.SetSessionDraftRequest) (*localv1.SessionResponse, error) {
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
@@ -1477,13 +1489,30 @@ func (l *localService) UnarchiveSession(ctx context.Context, req *localv1.Unarch
 }
 
 func (l *localService) RollbackSession(ctx context.Context, req *localv1.RollbackSessionRequest) (*localv1.SessionResponse, error) {
+	rollback := &sessionv1.RollbackSessionRequest{
+		SessionId:      req.SessionId,
+		Turn:           req.Turn,
+		MessageSeq:     req.MessageSeq,
+		PreviewToken:   req.PreviewToken,
+		DeleteNewFiles: req.DeleteNewFiles,
+	}
 	if m, ok, err := l.o().onlyMachine(); ok {
 		if err != nil {
 			return nil, err
 		}
-		return sessionResponse(m.Rollback(ctx, req.SessionId, req.Turn, req.MessageSeq))
+		return sessionResponse(m.Rollback(ctx, rollback))
 	}
-	return sessionResponse(l.o().RollbackSession(ctx, req.SessionId, req.Turn, req.MessageSeq))
+	return sessionResponse(l.o().RollbackSession(ctx, rollback))
+}
+
+func (l *localService) PreviewSessionRollback(ctx context.Context, req *sessionv1.PreviewRollbackRequest) (*sessionv1.RollbackPreview, error) {
+	if m, ok, err := l.o().onlyMachine(); ok {
+		if err != nil {
+			return nil, err
+		}
+		return m.PreviewRollback(ctx, req)
+	}
+	return l.o().PreviewSessionRollback(ctx, req)
 }
 
 func (l *localService) ForkSession(ctx context.Context, req *localv1.ForkSessionRequest) (*localv1.SessionResponse, error) {

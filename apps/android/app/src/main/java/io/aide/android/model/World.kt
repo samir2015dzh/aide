@@ -111,6 +111,16 @@ data class World(
     // Worked out once for this world (a new one comes with each change), not again by each reader (工单 #288).
     val buckets: Buckets by lazy { Buckets.of(sessions.values.map { shown(it) }) }
 
+    /** 未完成 (工单 #306), from the sessions as last known: one whose machine went offline stays. */
+    val interruptions: List<Interruption> by lazy { interruptions(sessions.values) }
+    val unfinishedIds: Set<String> by lazy { interruptions.mapTo(HashSet()) { it.session.sessionId } }
+
+    /** What 需要你处理 lists and counts of the sessions (所有者 2026-12-22): one that failed is 未完成's, said and counted there. */
+    val asking: List<Session> by lazy { buckets.needsYou.filterNot(LiveNotices::failed) }
+
+    /** Machines whose DSH plugin does not come up (工单 #307): 需要你处理 lists and counts them beside its sessions. */
+    val silentBridges: List<Machine> by lazy { bridgesSilent(machines) }
+
     /** One bot's tasks (工单 #97, #102): the buckets every task is put in, of its sessions alone (botSessions, as its face reads them), so both say a task the same. */
     fun bucketsOf(b: Bot): Buckets = Buckets.of(botSessions(b, sessions.values).map { shown(it) })
 }
@@ -221,8 +231,9 @@ data class Buckets(val needsYou: List<Session>, val unseen: List<Session>, val i
     }
 }
 
-/** Waiting for an answer, or stopped by a failure (as the desktop's needsAttention). */
-fun needsYou(s: Session): Boolean = s.status == SessionStatus.WAITING_INPUT || s.progress?.pendingQuestion != null || LiveNotices.failed(s)
+/** Waiting for an answer, or stopped by a failure the owner has not put away (工单 #306), as the desktop's needsAttention. */
+fun needsYou(s: Session): Boolean =
+    s.status == SessionStatus.WAITING_INPUT || s.progress?.pendingQuestion != null || (LiveNotices.failed(s) && !s.interruptionDismissed)
 
 /** Finished well, its result not opened yet; one whose state is not known now stays with it. */
 fun doneUnseen(s: Session): Boolean = s.status in setOf(SessionStatus.IDLE, SessionStatus.UNKNOWN) && s.progress?.lastFailure == null && unseen(s)

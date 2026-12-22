@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -149,6 +150,9 @@ type cutProxy struct {
 	mu    sync.Mutex
 	cut   bool
 	epoch int
+	// down counts the bytes forwarded to whoever connected here; rate, when
+	// set, is how many a second go that way.
+	down, rate atomic.Int64
 }
 
 func newCutProxy(t *testing.T, target string, setup time.Duration) (*cutProxy, string) {
@@ -158,11 +162,17 @@ func newCutProxy(t *testing.T, target string, setup time.Duration) (*cutProxy, s
 	}
 	t.Cleanup(func() { l.Close() })
 	p := &cutProxy{}
-	pump := func(dst, src net.Conn, epoch int) {
+	pump := func(dst, src net.Conn, epoch int, down bool) {
 		b := make([]byte, 32<<10)
 		for {
 			n, err := src.Read(b)
 			if n > 0 && !p.dead(epoch) {
+				if down {
+					p.down.Add(int64(n))
+					if rate := p.rate.Load(); rate > 0 {
+						time.Sleep(time.Duration(n) * time.Second / time.Duration(rate))
+					}
+				}
 				if _, err := dst.Write(b[:n]); err != nil {
 					break
 				}
@@ -196,8 +206,8 @@ func newCutProxy(t *testing.T, target string, setup time.Duration) (*cutProxy, s
 					c.Close()
 					return
 				}
-				go pump(r, c, epoch)
-				go pump(c, r, epoch)
+				go pump(r, c, epoch, false)
+				go pump(c, r, epoch, true)
 			}()
 		}
 	}()

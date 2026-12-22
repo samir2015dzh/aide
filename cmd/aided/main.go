@@ -920,17 +920,18 @@ func askDiagnostics(ctx context.Context, sock string) (string, error) {
 }
 
 // providers returns the coding agents; AIDE_FAKE_PROVIDERS=1 replaces
-// them with a scripted fake (tests only; it can only be set locally).
+// them with a scripted fake, besides the ACP agents given a program (tests
+// only; it can only be set locally).
 func providers() map[string]provider.Provider {
-	if os.Getenv("AIDE_FAKE_PROVIDERS") == "1" {
-		return map[string]provider.Provider{"claude": fake.Provider{}, "codex": fake.Provider{}}
-	}
 	ps := machine.DefaultProviders()
 	if b := brandenv.Get("CODEX_BIN"); b != "" {
 		ps["codex"] = &codex.Provider{PathEnv: shellenv.Path(), Binary: b}
 	}
 	if b := brandenv.Get("CLAUDE_BIN"); b != "" {
 		ps["claude"] = &claude.Provider{PathEnv: shellenv.Path(), Binary: b}
+	}
+	if os.Getenv("AIDE_FAKE_PROVIDERS") == "1" {
+		ps = map[string]provider.Provider{"claude": fake.Provider{}, "codex": fake.Provider{}}
 	}
 	for _, a := range acp.Agents {
 		if b := brandenv.Get(strings.ToUpper(a.Name) + "_BIN"); b != "" {

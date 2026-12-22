@@ -10,6 +10,8 @@ const NOT_INSTALLED = 1;
 const NOT_RUNNING = 2;
 const RUNNING = 3;
 const INCOMPATIBLE = 4;
+// DSHBridgeOffline's: why an installed plugin does not answer, as its machine works it out (工单 #307).
+const OFFLINE = [undefined, "closed", "restart", "starting", "silent", "noAnswer"] as const;
 
 /** A message's id for DSH ("aide-" + 26 lowercase letters and digits), which drops a second one with it. */
 export function newRequestId(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
@@ -27,17 +29,17 @@ export function retryKeepsId(e: unknown): boolean {
 }
 
 /** outdated: it runs, but out of date (工单 #283, the machine's DSHBridge.outdated): said, with the way to the new one. */
-export type BridgeView = { ok: boolean; key: "running" | "notInstalled" | "notRunning" | "incompatible" | "unknown"; detail: string; outdated?: boolean };
+export type BridgeView = { ok: boolean; key: "running" | "notInstalled" | "notRunning" | "closed" | "restart" | "starting" | "silent" | "noAnswer" | "incompatible" | "unknown"; detail: string; outdated?: boolean };
 
 /** What the page says of the bridge plugin; ok: messages can go. */
-export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> & Partial<Pick<DSHBridge, "outdated">> | undefined): BridgeView {
+export function bridgeView(b: Pick<DSHBridge, "state" | "version" | "detail"> & Partial<Pick<DSHBridge, "outdated" | "offline">> | undefined): BridgeView {
   switch (b?.state as number | undefined) {
     case RUNNING:
       return { ok: true, key: "running", detail: b!.version, outdated: !!b!.outdated };
     case NOT_INSTALLED:
       return { ok: false, key: "notInstalled", detail: b!.detail };
     case NOT_RUNNING:
-      return { ok: false, key: "notRunning", detail: b!.detail };
+      return { ok: false, key: OFFLINE[b!.offline ?? 0] ?? "notRunning", detail: b!.detail };
     case INCOMPATIBLE:
       return { ok: false, key: "incompatible", detail: b!.detail };
     default:

@@ -54,6 +54,20 @@ message StreamHeader {
   string subject_id = 4;
   string tunnel_id = 5;
   string trace_id = 6;
+  // Set by the opener of a tunnel that reads a StreamRefusal. The relay then
+  // says why before it closes a tunnel it does not take; without it (older
+  // peers), it closes it alone.
+  bool takes_refusal = 7;
+}
+
+// StreamRefusal is all that comes on a tunnel the relay does not take, framed
+// as StreamHeader is. Its first byte is 0, which no TLS record starts with.
+message StreamRefusal {
+  // A key the apps say in the owner's language ("relay_busy",
+  // "relay_too_big").
+  string reason = 1;
+  // The same in English.
+  string message = 2;
 }
 
 // ---------------------------------------------------------------------------

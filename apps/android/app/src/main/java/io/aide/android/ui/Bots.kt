@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.Machine
+import io.aide.android.api.MessageRoute
 import io.aide.android.api.Persona
 import io.aide.android.api.Session
 import io.aide.android.api.SessionStatus
@@ -69,6 +70,7 @@ import io.aide.android.model.DSH_AGENT
 import io.aide.android.model.currentConversation
 import io.aide.android.model.displayTitle
 import io.aide.android.model.instant
+import io.aide.android.model.machineConnections
 import io.aide.android.model.modeChoice
 import io.aide.android.model.modeLabel
 import io.aide.android.model.effortFor
@@ -77,6 +79,7 @@ import io.aide.android.model.withCatalogModels
 import io.aide.android.model.paramsOf
 import io.aide.android.model.botLook
 import io.aide.android.model.withLook
+import io.aide.android.model.queuedRoute
 import io.aide.android.model.roster
 import io.aide.android.model.stuckWhy
 import io.aide.android.model.withContext
@@ -265,6 +268,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
         val peerShadows = world.rooms.filter { it.shadow && it.members.any { mem -> mem.botKey == b.key } }
         val conv = if (m != null && b.coding) rememberConversation(model, b, m) else null
         val own = if (m != null && b.coding) rememberOwnSessions(model, b) else null
+        val plugin = if (m != null && (b.state.bridgeOutdated || b.state.bridgeDown)) machineConnections(m, java.time.Instant.now()).rows.firstOrNull { it.id == "deepseek-bridge" } else null
         // A personal agent's chat follows its newest message as a room does (工单 #241): what was sent and what comes
         // back in view, with the pill back to the end once the owner has scrolled up.
         val list = rememberLazyListState()
@@ -284,7 +288,7 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                                 HSpace(8)
                                 BotPill(b)
                             }
-                            Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Text(b.state.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (plugin != null) Int.MAX_VALUE else 2)
                             // Claude Code's command line not signed in, or unconfirmed: signed in from here (工单 #51, #108).
                             if (b.coding && b.state.login && m != null) AgentSignIn(model, m)
                             else if (b.coding && b.state.usable == Usable.NO && b.state.why != io.aide.android.model.NotReady.PAUSED) {
@@ -292,6 +296,10 @@ fun BotPage(model: AppModel, key: String, openSession: (String) -> Unit, edit: (
                             }
                         }
                     }
+                }
+                // DSH's Aide plugin out of date (工单 #283) or not coming up (工单 #307): the install, right here; the head says why.
+                if (plugin != null && m != null) item(key = "plugin") {
+                    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { PluginInstall(model, m, plugin, openSession) }
                 }
                 taskItems(b, world, openSession, model::archiveFromList)
                 if (peerShadows.isNotEmpty()) peerShadowItems(peerShadows, openRoom)
@@ -545,6 +553,7 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
     val stuck = cur?.let { stuckWhy(it, world.projects, m) }
     val changed = cur?.let { changedParams(it, p, a?.models.orEmpty()) }.orEmpty()
     val fresh = cur == null || changed.isNotEmpty()
+    val sendWay = rememberSendWay(cur.takeIf { !fresh })
     val names = mapOf("project" to t("project", "项目"), "model" to t("model", "模型"), "effort" to t("effort", "推理强度"), "mode" to t("mode", "模式"))
     // DSH's permission next to the project's (工单 #89): its default named, a choice above it said before sending.
     val permission = modeChoice(b.agent, p.mode, if (p.projectId.isEmpty()) defaultProject else projects.firstOrNull { it.projectId == p.projectId }, a?.modes.orEmpty())
@@ -563,10 +572,14 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         scope.launch {
             val to = if (contextOf == null && !fresh) cur else null
             val prompt = contextOf?.let { withContext(it, displayTitle(it), body) } ?: body
-            model.converse(m.machineId, b.agent, to, p, prompt, key, attach.wire()).fold({ s ->
+            model.converse(m.machineId, b.agent, to, p, prompt, key, attach.wire(), sendWay?.way).fold({ s ->
+                // Waiting for the next turn is said so, not as sent (工单 #302).
+                val route = queuedRoute(s, key)
                 if (to == null) { c.chosen = s.sessionId; model.chooseConversation(b.key, s.sessionId) }
                 c.state = ComposerState.Done(
                     when {
+                        to != null && route == MessageRoute.QUEUED -> t("Queued in “${displayTitle(to)}”: it goes with the next turn", "已排队，「${displayTitle(to)}」这一轮跑完就发出")
+                        to != null && route == MessageRoute.STEER_FAILED -> t("Couldn't join the running turn: queued in “${displayTitle(to)}” for the next one", "没能插进这一轮，已在「${displayTitle(to)}」里排队，下一轮发出")
                         to != null -> t("Sent in “${displayTitle(to)}”", "已发到「${displayTitle(to)}」")
                         cur != null && changed.isNotEmpty() -> t("New conversation: you changed the ${changed.joinToString(", ") { names[it]!! }}", "已开新对话：换了${changed.joinToString("、") { names[it]!! }}")
                         else -> t("New conversation started", "已开新对话")
@@ -597,6 +610,8 @@ private fun ConversationComposer(model: AppModel, c: Conversation, b: Bot, m: Ma
         t("Message ${b.name}", "给 ${b.name} 发消息"), c.state,
         enabled = b.state.usable != Usable.NO && projects.isNotEmpty() && (stuck == null || stuck == Stuck.ARCHIVED),
         why = why,
+        way = sendWay?.let { { SendWayChooser(b.name, it) } },
+        sendLabel = sendWay?.label,
         plus = listOf(PlusItem(t("New conversation", "开启新对话"), cur != null) { c.chosen = "new"; model.chooseConversation(b.key, "new") }),
         attach = attach,
         images = a?.capabilities?.images ?: true,

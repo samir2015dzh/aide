@@ -641,6 +641,8 @@ message AgentCapabilities {
   bool usage = 6;
   bool fork = 7;
   bool rollback = 8;
+  // Its sessions take a message into a running turn; the session's own steer
+  // says it of one (工单 #302).
   bool steer = 9;
   bool resume = 10;
   bool images = 11;
@@ -1530,6 +1532,33 @@ message DSHBridge {
   // owner's devices remind the owner of it once per such moment (its value
   // is the reminder's identity), until the plugin answers up to date again.
   google.protobuf.Timestamp outdated_since = 8;
+  // Why the plugin, recorded as installed, does not answer (工单 #307), worked
+  // out here so every screen says the same. Unspecified while it answers,
+  // where it is not installed, while an install is under way or failed
+  // (install says so), and from a machine before this field.
+  DSHBridgeOffline offline = 9;
+  // While offline: the version of the plugin in DSH Desktop's profile, read
+  // from disk; empty when it can't be read.
+  string installed_version = 10;
+}
+
+// DSHBridgeOffline is why an installed plugin does not answer (工单 #307).
+enum DSHBridgeOffline {
+  DSH_BRIDGE_OFFLINE_UNSPECIFIED = 0;
+  // DSH Desktop does not run: open it; nothing is wrong with the plugin.
+  DSH_BRIDGE_OFFLINE_DSH_CLOSED = 1;
+  // It was installed after the DSH Desktop running now started, which has yet
+  // to load it: restart DSH Desktop. Said only on evidence of that.
+  DSH_BRIDGE_OFFLINE_RESTART = 2;
+  // DSH Desktop started, or the plugin last answered, a moment ago: wait.
+  DSH_BRIDGE_OFFLINE_STARTING = 3;
+  // DSH Desktop runs, started with this plugin installed, and the plugin has
+  // not answered for long: it does not come up, maybe too old for that DSH.
+  // Restarting does not help; installing it again may.
+  DSH_BRIDGE_OFFLINE_SILENT = 4;
+  // Whether DSH Desktop runs can't be told: open it, or, open already,
+  // install the plugin again.
+  DSH_BRIDGE_OFFLINE_UNKNOWN = 5;
 }
 
 // DSHBridgeInstall is how the last install handed to DSH went (工单 #59).
@@ -1548,23 +1577,23 @@ enum DSHBridgeInstallState {
   DSH_BRIDGE_INSTALL_STATE_UNSPECIFIED = 0;
   // DSH is at it.
   DSH_BRIDGE_INSTALL_STATE_RUNNING = 1;
-  // DSH reported it installed and the plugin answers.
+  // DSH reported it installed; when the plugin does not answer all the same,
+  // offline says why.
   DSH_BRIDGE_INSTALL_STATE_DONE = 2;
   // DSH reported it installed, but the plugin does not answer yet: DSH
-  // Desktop has not restarted since.
+  // Desktop has not restarted since (offline is RESTART).
   DSH_BRIDGE_INSTALL_STATE_RESTART = 3;
   // DSH reported it could not install it (reason), or its session ended
-  // without a report.
+  // without a report. Also, for apps that don't read offline, one installed
+  // that does not come up (offline is SILENT).
   DSH_BRIDGE_INSTALL_STATE_FAILED = 4;
 }
 
 enum DSHBridgeState {
   DSH_BRIDGE_STATE_UNSPECIFIED = 0;
-  // It has never run in this DSH home: not installed, or DSH Desktop has
-  // not started since.
+  // It is not in DSH Desktop's profile, nor has it run in this DSH home.
   DSH_BRIDGE_STATE_NOT_INSTALLED = 1;
-  // It ran but does not answer now: DSH Desktop is closed, or the plugin
-  // was turned off.
+  // It is installed but does not answer now: offline says why.
   DSH_BRIDGE_STATE_NOT_RUNNING = 2;
   // It answers and can send.
   DSH_BRIDGE_STATE_RUNNING = 3;

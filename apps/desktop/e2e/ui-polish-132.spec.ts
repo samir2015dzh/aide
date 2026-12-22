@@ -647,10 +647,10 @@ test("UI Polish 批次（#1–#7）：高质感双色链路舞台与原版副官
   }
   await page.emulateMedia({ colorScheme: "light" });
 
-  // #4：概览顶部统计磁贴可交互跳转，且「需要你处理」中自发起的可重试失败会话具备行内「重试」与「归档」
+  // #4：概览顶部统计磁贴可交互跳转，且「未完成」中自发起的失败会话具备行内「继续」与「归档」（工单 #306）
   expect(await page.locator(".ov-tile").first().evaluate((el) => el.tagName)).toBe("BUTTON");
-  const failRow = page.locator("#ov-attention .arow", { hasText: "速率限制重试验证" });
-  await expect(failRow.getByRole("button", { name: "重试" })).toBeVisible();
+  const failRow = page.locator("#ov-unfinished .arow", { hasText: "速率限制重试验证" });
+  await expect(failRow.getByRole("button", { name: "继续" })).toBeVisible();
   await expect(failRow.getByRole("button", { name: "归档" })).toBeVisible();
   await expect(failRow.getByRole("button", { name: "打开" })).toBeVisible();
 
@@ -740,10 +740,10 @@ test("工单 #177/#193: 1280px 任务列旁没有第二份会话列表（快捷�
   await command("toggleInspector");
   await expect(page.getByRole("complementary", { name: "会话列表" })).toHaveCount(0);
 
-  // #3：概览「重试」双击，等回音期间按钮不可点，「继续」只发一次
+  // #3：概览「继续」双击，等回音期间按钮不可点，「继续」只发一次
   await navTo(page, /^概览/);
-  const failRow = page.locator("#ov-attention .arow", { hasText: "速率限制重试验证" });
-  const retry = failRow.getByRole("button", { name: "重试" });
+  const failRow = page.locator("#ov-unfinished .arow", { hasText: "速率限制重试验证" });
+  const retry = failRow.getByRole("button", { name: /继续/ });
   const before = daemon.sent.length;
   await retry.dblclick();
   await expect(retry).toBeEnabled({ timeout: 5_000 });

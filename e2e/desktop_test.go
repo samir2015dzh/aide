@@ -54,6 +54,7 @@ type desktopFixture struct {
 	// daemon (this Mac's machine with it) stop and start again while the app
 	// stays open; restarted appears once it answers again (restartOnAsk).
 	RestartDir string `json:"restartDir,omitempty"`
+	Worktrees  string `json:"worktrees,omitempty"` // rollback: where the sessions' worktrees are
 	owner      *ownerMac
 }
 
@@ -214,7 +215,11 @@ esac
 			}
 			if name == "dsh" || name == "dsh283" { // the owner's own DSH session, and DSH (with the Aide plugin) to take it over through; dsh283: the plugin out of date
 				dshHome = dshDesktopHome(t)
-				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe))
+				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_DSH_DESKTOP_APP=DSH Desktop e2e none")
+			}
+			if name == "dsh307" { // DSH Desktop open, its Aide plugin an old one that never comes up (工单 #307)
+				dshHome = dshDesktopHome(t)
+				more = append(more, "DSH_HOME="+dshHome, "AIDE_DEEPSEEK_BIN="+filepath.Join(binaries(t), "fakeacp"+exe), "AIDE_DSH_SILENT_AFTER=1s", "AIDE_DSH_DESKTOP_APP=DSH Desktop e2e 307")
 			}
 			if name == "compaction292" { // DSH compacting its context (in its log), and the owner's own DSH session that did (工单 #292)
 				home := dshDesktopHome(t)
@@ -278,8 +283,10 @@ esac
 				f = workspaceWorld(t)
 			} else if name == "rollback" || name == "batch248" || name == "share" { // rollback-capable scripted fake provider (#113 refuses ACP rollback); 工单 #248 rolls back too; 工单 #295/#296 write and link a page
 				f = rollbackWorld(t)
-			} else if name == "background276" { // the scripted fake agent, which leaves work running in the background (工单 #276)
+			} else if name == "background276" || name == "longsession308" { // the scripted fake agent, which leaves work running in the background (工单 #276), or writes a long conversation (工单 #308)
 				f = backgroundWorld(t)
+			} else if name == "steer302" { // the scripted fake agent, which takes a message mid-turn, and an ACP one, which can't (工单 #302)
+				f = steer302World(t)
 			} else if name == "quota293" { // the scripted fake agent hitting its quota, and a rate limit it retries (工单 #293)
 				f = quota293World(t)
 			} else if name == "receipts277" { // an agent's session whose turn ended with its work not done (工单 #277)
@@ -299,7 +306,15 @@ esac
 				log := dshDesktopSession(t, dshHome)
 				f.DSHHost, f.DSHHome, f.DSHLog = startDSHHost(t, dshHome, log, oldDSHBridge(t, "0.3.0")), dshHome, log
 			}
+			if name == "dsh307" {
+				f.DSHHome, f.DSHLog = dshHome, dshDesktopSession(t, dshHome)
+				putDSHPlugin(t, dshHome, "0.3.0", time.Now().Add(-600*time.Hour))
+				startDSHDesktopApp(t, "DSH Desktop e2e 307")
+			}
 			if name == "list295" { // work-mac: a second machine for the rows' machine names, and a second project (工单 #292, #295)
+				f.OtherMac = otherMacSession(t, f)
+			}
+			if name == "unfinished306" { // work-mac: the machine a 继续 can't reach (工单 #306)
 				f.OtherMac = otherMacSession(t, f)
 			}
 			if name == "states" || name == "batchk" { // work-mac: for states, a turn to start and freeze; for batchk, a second machine's project on the map (工单 #119)
@@ -450,11 +465,12 @@ func rollbackWorld(t *testing.T) desktopFixture {
 	}
 	ownerOpened(t, w, s.SessionID)
 	return desktopFixture{
-		Socket:   w.sock,
-		Sessions: map[string]string{"就地": s.SessionID},
-		CLI:      filepath.Join(w.bin, "aide"),
-		CLIEnv:   w.cliEnv,
-		owner:    w,
+		Socket:    w.sock,
+		Sessions:  map[string]string{"就地": s.SessionID},
+		CLI:       filepath.Join(w.bin, "aide"),
+		CLIEnv:    w.cliEnv,
+		Worktrees: filepath.Dir(w.worktree("any")),
+		owner:     w,
 	}
 }
 
@@ -463,6 +479,14 @@ func rollbackWorld(t *testing.T) desktopFixture {
 // turns (background <d> <w>): the spec starts its sessions as the app does.
 func backgroundWorld(t *testing.T) desktopFixture {
 	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1"}, &localv1.GrantSpec{}, "--retry-delay", "0")
+	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
+}
+
+// steer302World is backgroundWorld with fakeacp as Gemini, whose protocol
+// has no way into a running turn (工单 #302).
+func steer302World(t *testing.T) desktopFixture {
+	w := newOwnerMac(t, []string{"AIDE_FAKE_PROVIDERS=1", "AIDE_GEMINI_BIN=" + filepath.Join(binaries(t), "fakeacp"),
+		"FAKE_ACP_STATE=" + filepath.Join(t.TempDir(), "fakeacp")}, &localv1.GrantSpec{}, "--retry-delay", "0")
 	return desktopFixture{Socket: w.sock, Sessions: map[string]string{}, CLI: filepath.Join(w.bin, "aide"), CLIEnv: w.cliEnv, owner: w}
 }
 

@@ -124,6 +124,10 @@ class LocalApi(port: Long, token: String) {
     fun sessionEvents(sessionId: String, afterSeq: Long): Flow<SessionEvent> =
         stream("StreamSessionEvents", StreamSessionEventsRequest(sessionId, afterSeq))
 
+    /** The limit events just before beforeSeq, oldest first; the session's last ones with 0. */
+    suspend fun listSessionEvents(sessionId: String, beforeSeq: Long, limit: Int): ListSessionEventsResponse =
+        call("ListSessionEvents", ListSessionEventsRequest(sessionId, beforeSeq, limit))
+
     suspend fun answer(sessionId: String, questionId: String, answers: List<Answer>, decline: Boolean): Session? =
         call<AnswerQuestionRequest, AnswerQuestionResponse>("AnswerQuestion", AnswerQuestionRequest(sessionId, questionId, answers, decline)).session
 
@@ -142,6 +146,10 @@ class LocalApi(port: Long, token: String) {
     /** Pins a session to the top of the lists, or unpins it (工单 #295), on its machine. */
     suspend fun setPinned(sessionId: String, pinned: Boolean): Session? =
         call<SetSessionPinnedRequest, SessionResponse>("SetSessionPinned", SetSessionPinnedRequest(sessionId, pinned)).session
+
+    /** Puts away what its last turn left broken off, or brings it back (工单 #306); a machine older than that says unimplemented. */
+    suspend fun setInterruptionDismissed(sessionId: String, dismissed: Boolean): Session? =
+        call<SetInterruptionDismissedRequest, SessionResponse>("SetInterruptionDismissed", SetInterruptionDismissedRequest(sessionId, dismissed)).session
 
     suspend fun interrupt(sessionId: String): Session? =
         call<SessionIdRequest, SessionResponse>("InterruptSession", SessionIdRequest(sessionId)).session
@@ -189,10 +197,11 @@ class LocalApi(port: Long, token: String) {
         files: List<AttachmentIn> = emptyList(),
         clientMessageId: String = "",
         clientSeq: Long = 0,
+        mode: String = SendMode.UNSPECIFIED,
     ): Session? =
         call<SendMessageRequest, SessionResponse>(
             "SendMessage",
-            SendMessageRequest(sessionId, text, files, clientMessageId, clientSeq),
+            SendMessageRequest(sessionId, text, files, clientMessageId, clientSeq, mode),
             timeoutSeconds = 120,
         ).session
     /** Archived on its machine: the one archive Aide and the agent's side share (工单 #67 rule 6). */
@@ -228,6 +237,13 @@ class LocalApi(port: Long, token: String) {
             ForkSessionRequest(sessionId, turn, prompt, idempotencyKey, title, shareWorkspace),
             timeoutSeconds = 120,
         ).session
+
+    /** What rolling the session back to before that message does to its files (工单 #310). */
+    suspend fun previewRollback(sessionId: String, messageSeq: Long): RollbackPreview =
+        call("PreviewSessionRollback", PreviewRollbackRequest(sessionId, messageSeq), timeoutSeconds = 120)
+
+    suspend fun rollbackSession(req: RollbackSessionRequest): Session? =
+        call<RollbackSessionRequest, SessionResponse>("RollbackSession", req, timeoutSeconds = 120).session
 
     suspend fun rescueSession(
         sessionId: String,

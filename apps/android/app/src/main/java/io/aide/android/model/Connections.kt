@@ -33,6 +33,8 @@ data class ConnRow(
     val was: String? = null,
     /** Installing it can be handed to DSH from here (the DSH bridge plugin, 工单 #59). */
     val install: Boolean = false,
+    /** It is there and does not come up (工单 #307): that install is a reinstall, and called so. */
+    val reinstall: Boolean = false,
     /** The DSH session installing it, or that last tried. */
     val installSession: String = "",
     /** Its dot when that is not what its state alone says (rowPresence): set where the label is about the sign-in. */
@@ -85,10 +87,46 @@ fun checkFailureText(a: AgentStatus): String? {
     ) else t("Its last check ($at) found: $why — ${f.inARow} check(s) in a row.", "最近一次检查（$at）的结果：$why（连续 ${f.inARow} 次）。")
 }
 
-enum class BridgeView { UNPREPARED, PREPARED, INSTALLED, NOT_RUNNING, OUTDATED, UNKNOWN, INSTALLING, INSTALL_FAILED, INSTALL_RESTART }
+enum class BridgeView { UNPREPARED, PREPARED, INSTALLED, NOT_RUNNING, OUTDATED, UNKNOWN, INSTALLING, INSTALL_FAILED, INSTALL_RESTART, STARTING, SILENT, NO_ANSWER }
 
-/** As the desktop's bridgeView: the install handed to DSH (工单 #59) while the plugin does not answer yet. */
-fun bridgeView(b: DSHBridge?): BridgeView = if (b != null && b.state != "DSH_BRIDGE_STATE_RUNNING" && b.install?.state in setOf("DSH_BRIDGE_INSTALL_STATE_RUNNING", "DSH_BRIDGE_INSTALL_STATE_FAILED", "DSH_BRIDGE_INSTALL_STATE_RESTART")) {
+/**
+ * As the desktop's bridgeView: why an installed plugin does not answer, as its machine works it out (工单 #307); else the
+ * install handed to DSH (工单 #59) while the plugin does not answer yet.
+ */
+fun bridgeView(b: DSHBridge?): BridgeView = when (b?.offline) {
+    "DSH_BRIDGE_OFFLINE_DSH_CLOSED" -> BridgeView.NOT_RUNNING
+    "DSH_BRIDGE_OFFLINE_RESTART" -> BridgeView.INSTALL_RESTART
+    "DSH_BRIDGE_OFFLINE_STARTING" -> BridgeView.STARTING
+    "DSH_BRIDGE_OFFLINE_SILENT" -> BridgeView.SILENT
+    "DSH_BRIDGE_OFFLINE_UNKNOWN" -> BridgeView.NO_ANSWER
+    else -> bridgeInstallView(b)
+}
+
+/**
+ * What a plugin that does not come up (SILENT, 工单 #307) means and what to do, as the desktop's bridgeSilentText: an
+ * older version than the machine's Aide brings may be too old for that DSH; the very one it brings may be broken or off.
+ */
+fun bridgeSilentText(b: DSHBridge?): String {
+    val version = b?.installedVersion.orEmpty()
+    val latest = b?.latestVersion.orEmpty()
+    return when {
+        version.isEmpty() || latest.isEmpty() -> t("DSH Desktop is open, but the plugin never came online; it may be too old to run in this DSH. Restarting does not help: press “Reinstall or update the plugin” to put in the new one. Until then, tasks for DSH can’t go.", "DSH Desktop 开着，插件却一直没上线，可能版本过旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版；换好之前，派给 DSH 的任务发不出去。")
+        newer(latest, version) -> t("DSH Desktop is open, but the plugin never came online: $version is installed and this Aide brings $latest, so it may be too old to run in this DSH. Restarting does not help: press “Reinstall or update the plugin” to put in the new one. Until then, tasks for DSH can’t go.", "DSH Desktop 开着，插件却一直没上线：装的是 $version，配套的是 $latest，可能太旧，在现在的 DSH 里跑不起来。重启解决不了，点「重新安装／更新插件」换上新版；换好之前，派给 DSH 的任务发不出去。")
+        else -> t("DSH Desktop is open, but the plugin never came online: it is the version this Aide brings ($version), so it may not be installed properly, or it is turned off in DSH’s Plugins page. Check that it is on; if it is, press “Reinstall or update the plugin”. Until it is online, tasks for DSH can’t go.", "DSH Desktop 开着，插件却一直没上线：版本是配套的 $version，可能没装好，或者在 DSH 的插件页里被关掉了。先看它是不是开着；开着就点「重新安装／更新插件」再装一次。上线之前，派给 DSH 的任务发不出去。")
+    }
+}
+
+/**
+ * The machines whose DSH plugin does not come up in an open DSH Desktop (工单 #307), as the desktop's bridgesSilent: no task
+ * for DSH goes out until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a notification. Not where
+ * the owner paused or hid DSH, or the machine can't be reached.
+ */
+fun bridgesSilent(machines: List<Machine>): List<Machine> = machines.filter { m ->
+    val dsh = m.status?.agents?.firstOrNull { it.name == "deepseek" }
+    (m.online || m.local) && m.unreachable.isEmpty() && dsh != null && dsh.available && !dsh.hidden && dsh.pause == null && bridgeView(dsh.dshBridge) == BridgeView.SILENT
+}
+
+private fun bridgeInstallView(b: DSHBridge?): BridgeView = if (b != null && b.state != "DSH_BRIDGE_STATE_RUNNING" && b.install?.state in setOf("DSH_BRIDGE_INSTALL_STATE_RUNNING", "DSH_BRIDGE_INSTALL_STATE_FAILED", "DSH_BRIDGE_INSTALL_STATE_RESTART")) {
     when (b.install?.state) {
         "DSH_BRIDGE_INSTALL_STATE_RUNNING" -> BridgeView.INSTALLING
         "DSH_BRIDGE_INSTALL_STATE_FAILED" -> BridgeView.INSTALL_FAILED
@@ -220,23 +258,20 @@ private fun claudeRows(a: AgentStatus): List<ConnRow> {
     return rows
 }
 
-private fun dshRows(a: AgentStatus): List<ConnRow> {
-    val at = checked(a)
-    if (a.checking && at == null) return listOf(ConnRow("deepseek", "deepseek", "DSH", ConnState.CHECKING, t("Checking…", "正在检测…")))
-    if (!a.available) {
-        return listOf(ConnRow("deepseek", "deepseek", "DSH", ConnState.MISSING, unavailableLabel(a), if (a.problem == NOT_FOUND) null else unavailableDetail(a), at))
-    }
-    val b = a.dshBridge
-    val v = bridgeView(b)
+/** The DSH bridge plugin's row, checked at. */
+fun bridgeRow(b: DSHBridge?, at: Instant?): ConnRow {
     val gap = t(
         "Works: DSH tasks Aide starts. Doesn't: seeing or taking over the sessions you open in DSH Desktop yourself, until the plugin is installed. Press “Have DSH install it”: DSH installs it, restarts, and tells Aide when it is done.",
         "能用：Aide 发起的 DSH 任务。不能用：看见、接管你在 DSH Desktop 里自己开的会话——装好插件后才行。点「让 DSH 装好它」，DSH 会自己装、自己重启、装完告诉 Aide。",
     )
     val bridgeTitle = t("Aide plugin for DSH", "DSH 的 Aide 插件")
     val session = b?.install?.sessionId.orEmpty()
-    val bridge = when (v) {
+    return when (bridgeView(b)) {
         BridgeView.INSTALLED -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.OK, t("Installed · ${b?.version}", "已安装 · ${b?.version}"), null, at)
-        BridgeView.NOT_RUNNING -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Installed, DSH Desktop not open", "已安装，DSH Desktop 没开"), t("Open DSH Desktop (with the plugin turned on) to see and take over its own sessions.", "打开 DSH Desktop（插件保持开启），才能看见、接管它自己开的会话。"), at)
+        BridgeView.NOT_RUNNING -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Installed, DSH Desktop not open", "已安装，DSH Desktop 没开"), if (b?.offline.isNullOrEmpty()) t("Open DSH Desktop (with the plugin turned on) to see and take over its own sessions.", "打开 DSH Desktop（插件保持开启），才能看见、接管它自己开的会话。") else t("Just open DSH Desktop, nothing is wrong with the plugin: while it is open you can see and take over its own sessions, and tasks for DSH can go.", "打开 DSH Desktop 就行，插件没问题：它开着，才能看见、接管它自己开的会话，派给 DSH 的任务也才发得出去。"), at)
+        BridgeView.STARTING -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.CHECKING, t("Installed, coming online", "已安装，等它上线"), t("DSH Desktop was just opened, or the plugin just disconnected: it usually comes online within a minute or two, and this line updates by itself.", "DSH Desktop 刚打开，或者插件刚断开：一般一两分钟内就会上线，这一行会自己更新。"), at)
+        BridgeView.SILENT -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Installed, but not online", "已安装，但没上线"), bridgeSilentText(b), at, install = true, reinstall = true, installSession = session)
+        BridgeView.NO_ANSWER -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Installed, not answering", "已安装，没有应答"), t("Whether DSH Desktop is open can’t be told: open it if it isn’t; if it is and the plugin still doesn’t answer, press “Reinstall or update the plugin”.", "看不出 DSH Desktop 现在开没开：没开就先打开它；开着还没有应答，就点「重新安装／更新插件」再装一次。"), at, install = true, reinstall = true, installSession = session)
         BridgeView.UNPREPARED, BridgeView.PREPARED -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Not installed", "未安装"), gap, at, install = true)
         BridgeView.OUTDATED -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Out of date (${b?.version}; latest ${b?.latestVersion})", "版本过旧（${b?.version}，最新 ${b?.latestVersion}）"), t("The old one can't take over sessions: press “Have DSH install it” and DSH puts in the new one.", "旧版接管不了会话：点「让 DSH 装好它」，DSH 会自己换上新版。"), at, install = true)
         BridgeView.INSTALLING -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.CHECKING, t("DSH is installing it…", "DSH 正在安装…"), t("DSH installs the plugin on that computer and restarts DSH Desktop; it tells Aide when it is done, and this line updates by itself.", "DSH 在那台电脑上装插件、重启 DSH Desktop，装完会告诉 Aide，这一行会自己更新。"), at, installSession = session)
@@ -244,6 +279,16 @@ private fun dshRows(a: AgentStatus): List<ConnRow> {
         BridgeView.INSTALL_RESTART -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.PARTIAL, t("Installed, waiting for DSH Desktop to restart", "已装好，等 DSH Desktop 重启"), listOfNotNull(t("Takes effect once DSH Desktop restarts (this line turns “Installed” as soon as the plugin answers).", "重启 DSH Desktop 后生效（插件一开始应答，这一行会自己变成「已安装」）。"), b?.install?.reason?.ifEmpty { null }).joinToString(" "), at, installSession = session)
         BridgeView.UNKNOWN -> ConnRow("deepseek-bridge", "deepseek", bridgeTitle, ConnState.UNKNOWN, t("Unknown", "状态未知"), null, at)
     }
+}
+
+private fun dshRows(a: AgentStatus): List<ConnRow> {
+    val at = checked(a)
+    if (a.checking && at == null) return listOf(ConnRow("deepseek", "deepseek", "DSH", ConnState.CHECKING, t("Checking…", "正在检测…")))
+    if (!a.available) {
+        return listOf(ConnRow("deepseek", "deepseek", "DSH", ConnState.MISSING, unavailableLabel(a), if (a.problem == NOT_FOUND) null else unavailableDetail(a), at))
+    }
+    val b = a.dshBridge
+    val bridge = bridgeRow(b, at)
     val dshUnconfirmed = !a.loggedIn && a.loginUnconfirmed
     val dshText = when {
         a.loggedIn -> versioned("Signed in", "已登录", a.version)

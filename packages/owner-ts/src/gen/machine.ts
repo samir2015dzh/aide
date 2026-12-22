@@ -47,6 +47,15 @@ export class AgentProblem {
   static readonly AGENT_PROBLEM_FAILED: number = 6;
 }
 
+export class DSHBridgeOffline {
+  static readonly DSH_BRIDGE_OFFLINE_UNSPECIFIED: number = 0;
+  static readonly DSH_BRIDGE_OFFLINE_DSH_CLOSED: number = 1;
+  static readonly DSH_BRIDGE_OFFLINE_RESTART: number = 2;
+  static readonly DSH_BRIDGE_OFFLINE_STARTING: number = 3;
+  static readonly DSH_BRIDGE_OFFLINE_SILENT: number = 4;
+  static readonly DSH_BRIDGE_OFFLINE_UNKNOWN: number = 5;
+}
+
 export class DSHBridgeInstallState {
   static readonly DSH_BRIDGE_INSTALL_STATE_UNSPECIFIED: number = 0;
   static readonly DSH_BRIDGE_INSTALL_STATE_RUNNING: number = 1;
@@ -2268,6 +2277,8 @@ export class DSHBridge {
   install: DSHBridgeInstall | null = null;
   outdated: boolean = false;
   outdatedSince: Timestamp | null = null;
+  offline: number = 0;
+  installedVersion: string = "";
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -2281,6 +2292,8 @@ export class DSHBridge {
     if (!(!this.outdated)) w.tagged(7, WIRE_VARINT).varint(this.outdated ? 1 : 0);
     const f8 = this.outdatedSince;
     if (f8 !== null) w.message(8, f8.encode());
+    if (!(this.offline === 0)) w.tagged(9, WIRE_VARINT).int64(this.offline);
+    if (!(this.installedVersion === "")) w.bytes(10, utf8(this.installedVersion), true);
     return w.finish();
   }
 
@@ -2327,6 +2340,16 @@ export class DSHBridge {
         case 8:
           if (r.wire === WIRE_BYTES) {
             m.outdatedSince = Timestamp.decode(r.bytes());
+          } else r.skip();
+          break;
+        case 9:
+          if (r.wire === WIRE_VARINT) {
+            m.offline = r.int64();
+          } else r.skip();
+          break;
+        case 10:
+          if (r.wire === WIRE_BYTES) {
+            m.installedVersion = r.string();
           } else r.skip();
           break;
         default:

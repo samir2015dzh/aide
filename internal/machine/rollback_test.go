@@ -14,7 +14,7 @@ import (
 )
 
 func (h *harness) rollback(id string, turn uint32) (*sessionv1.Session, error) {
-	return h.s.Rollback(context.Background(), h.p, id, turn, 0)
+	return h.s.Rollback(context.Background(), h.p, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: turn})
 }
 
 // Rolling back puts the worktree and branch where the turn left them,
@@ -190,7 +190,7 @@ func TestRollbackSnapshotReadErrors(t *testing.T) {
 	// Cancelled: says nothing of the snapshot, which is there.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := h.s.Rollback(ctx, h.p, id, 1, 0)
+	_, err := h.s.Rollback(ctx, h.p, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: 1})
 	check("cancelled", err, "checkpoint_read_canceled", connect.CodeCanceled)
 
 	// Not found: turn 2's snapshot commit is not in the repository.
@@ -235,13 +235,13 @@ func TestRollbackToAMessage(t *testing.T) {
 		return seqs
 	}
 	at := func(seq uint64) (*sessionv1.Session, error) {
-		return h.s.Rollback(context.Background(), h.p, id, 0, seq)
+		return h.s.Rollback(context.Background(), h.p, &sessionv1.RollbackSessionRequest{SessionId: id, MessageSeq: seq})
 	}
 	old := prompts()
 	if len(old) != 3 {
 		t.Fatalf("prompts: %v", old)
 	}
-	if _, err := h.s.Rollback(context.Background(), h.p, id, 1, old[1]); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := h.s.Rollback(context.Background(), h.p, &sessionv1.RollbackSessionRequest{SessionId: id, Turn: 1, MessageSeq: old[1]}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("a turn and a message: %v", err)
 	}
 	if _, err := at(old[1] - 1); reason.Of(err) != "target_missing" || connect.CodeOf(err) != connect.CodeFailedPrecondition {

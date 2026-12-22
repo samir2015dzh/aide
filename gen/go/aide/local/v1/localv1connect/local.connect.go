@@ -283,6 +283,9 @@ const (
 	// LocalServiceSetSessionPinnedProcedure is the fully-qualified name of the LocalService's
 	// SetSessionPinned RPC.
 	LocalServiceSetSessionPinnedProcedure = "/aide.local.v1.LocalService/SetSessionPinned"
+	// LocalServiceSetInterruptionDismissedProcedure is the fully-qualified name of the LocalService's
+	// SetInterruptionDismissed RPC.
+	LocalServiceSetInterruptionDismissedProcedure = "/aide.local.v1.LocalService/SetInterruptionDismissed"
 	// LocalServiceSetSessionDraftProcedure is the fully-qualified name of the LocalService's
 	// SetSessionDraft RPC.
 	LocalServiceSetSessionDraftProcedure = "/aide.local.v1.LocalService/SetSessionDraft"
@@ -303,6 +306,9 @@ const (
 	// LocalServiceRollbackSessionProcedure is the fully-qualified name of the LocalService's
 	// RollbackSession RPC.
 	LocalServiceRollbackSessionProcedure = "/aide.local.v1.LocalService/RollbackSession"
+	// LocalServicePreviewSessionRollbackProcedure is the fully-qualified name of the LocalService's
+	// PreviewSessionRollback RPC.
+	LocalServicePreviewSessionRollbackProcedure = "/aide.local.v1.LocalService/PreviewSessionRollback"
 	// LocalServiceForkSessionProcedure is the fully-qualified name of the LocalService's ForkSession
 	// RPC.
 	LocalServiceForkSessionProcedure = "/aide.local.v1.LocalService/ForkSession"
@@ -782,6 +788,9 @@ type LocalServiceClient interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
+	// the session's machine (工单 #306).
+	SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error)
 	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #296).
 	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
@@ -795,6 +804,8 @@ type LocalServiceClient interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+	PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error)
 	// aide.session.v1.SessionService.ForkSession, as the owner: the new
 	// session, on the source session's machine.
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
@@ -1526,6 +1537,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
 			connect.WithClientOptions(opts...),
 		),
+		setInterruptionDismissed: connect.NewClient[v12.SetInterruptionDismissedRequest, v1.SessionResponse](
+			httpClient,
+			baseURL+LocalServiceSetInterruptionDismissedProcedure,
+			connect.WithSchema(localServiceMethods.ByName("SetInterruptionDismissed")),
+			connect.WithClientOptions(opts...),
+		),
 		setSessionDraft: connect.NewClient[v12.SetSessionDraftRequest, v1.SessionResponse](
 			httpClient,
 			baseURL+LocalServiceSetSessionDraftProcedure,
@@ -1566,6 +1583,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+LocalServiceRollbackSessionProcedure,
 			connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
+			connect.WithClientOptions(opts...),
+		),
+		previewSessionRollback: connect.NewClient[v12.PreviewRollbackRequest, v12.RollbackPreview](
+			httpClient,
+			baseURL+LocalServicePreviewSessionRollbackProcedure,
+			connect.WithSchema(localServiceMethods.ByName("PreviewSessionRollback")),
 			connect.WithClientOptions(opts...),
 		),
 		forkSession: connect.NewClient[v1.ForkSessionRequest, v1.SessionResponse](
@@ -2231,6 +2254,7 @@ type localServiceClient struct {
 	renameSession                  *connect.Client[v1.RenameSessionRequest, v1.SessionResponse]
 	markSessionSeen                *connect.Client[v12.MarkSessionSeenRequest, v1.SessionResponse]
 	setSessionPinned               *connect.Client[v12.SetSessionPinnedRequest, v1.SessionResponse]
+	setInterruptionDismissed       *connect.Client[v12.SetInterruptionDismissedRequest, v1.SessionResponse]
 	setSessionDraft                *connect.Client[v12.SetSessionDraftRequest, v1.SessionResponse]
 	answerQuestion                 *connect.Client[v1.AnswerQuestionRequest, v1.AnswerQuestionResponse]
 	getDiff                        *connect.Client[v1.GetDiffRequest, v12.GetDiffResponse]
@@ -2238,6 +2262,7 @@ type localServiceClient struct {
 	getSessionPullRequest          *connect.Client[v12.GetSessionPullRequestRequest, v12.SessionPullRequest]
 	pushSession                    *connect.Client[v1.PushSessionRequest, v12.PushSessionResponse]
 	rollbackSession                *connect.Client[v1.RollbackSessionRequest, v1.SessionResponse]
+	previewSessionRollback         *connect.Client[v12.PreviewRollbackRequest, v12.RollbackPreview]
 	forkSession                    *connect.Client[v1.ForkSessionRequest, v1.SessionResponse]
 	listSessionCheckpoints         *connect.Client[v12.ListCheckpointsRequest, v12.ListCheckpointsResponse]
 	clearSessionCheckpoints        *connect.Client[v12.ClearCheckpointsRequest, v12.ClearCheckpointsResponse]
@@ -3111,6 +3136,15 @@ func (c *localServiceClient) SetSessionPinned(ctx context.Context, req *v12.SetS
 	return nil, err
 }
 
+// SetInterruptionDismissed calls aide.local.v1.LocalService.SetInterruptionDismissed.
+func (c *localServiceClient) SetInterruptionDismissed(ctx context.Context, req *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error) {
+	response, err := c.setInterruptionDismissed.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // SetSessionDraft calls aide.local.v1.LocalService.SetSessionDraft.
 func (c *localServiceClient) SetSessionDraft(ctx context.Context, req *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
 	response, err := c.setSessionDraft.CallUnary(ctx, connect.NewRequest(req))
@@ -3168,6 +3202,15 @@ func (c *localServiceClient) PushSession(ctx context.Context, req *v1.PushSessio
 // RollbackSession calls aide.local.v1.LocalService.RollbackSession.
 func (c *localServiceClient) RollbackSession(ctx context.Context, req *v1.RollbackSessionRequest) (*v1.SessionResponse, error) {
 	response, err := c.rollbackSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PreviewSessionRollback calls aide.local.v1.LocalService.PreviewSessionRollback.
+func (c *localServiceClient) PreviewSessionRollback(ctx context.Context, req *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error) {
+	response, err := c.previewSessionRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4265,6 +4308,9 @@ type LocalServiceHandler interface {
 	// SetSessionPinned: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #295).
 	SetSessionPinned(context.Context, *v12.SetSessionPinnedRequest) (*v1.SessionResponse, error)
+	// SetInterruptionDismissed: aide.session.v1.SessionService's, forwarded to
+	// the session's machine (工单 #306).
+	SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error)
 	// SetSessionDraft: aide.session.v1.SessionService's, forwarded to the
 	// session's machine (工单 #296).
 	SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error)
@@ -4278,6 +4324,8 @@ type LocalServiceHandler interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+	PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error)
 	// aide.session.v1.SessionService.ForkSession, as the owner: the new
 	// session, on the source session's machine.
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
@@ -5005,6 +5053,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("SetSessionPinned")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServiceSetInterruptionDismissedHandler := connect.NewUnaryHandlerSimple(
+		LocalServiceSetInterruptionDismissedProcedure,
+		svc.SetInterruptionDismissed,
+		connect.WithSchema(localServiceMethods.ByName("SetInterruptionDismissed")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceSetSessionDraftHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceSetSessionDraftProcedure,
 		svc.SetSessionDraft,
@@ -5045,6 +5099,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		LocalServiceRollbackSessionProcedure,
 		svc.RollbackSession,
 		connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localServicePreviewSessionRollbackHandler := connect.NewUnaryHandlerSimple(
+		LocalServicePreviewSessionRollbackProcedure,
+		svc.PreviewSessionRollback,
+		connect.WithSchema(localServiceMethods.ByName("PreviewSessionRollback")),
 		connect.WithHandlerOptions(opts...),
 	)
 	localServiceForkSessionHandler := connect.NewUnaryHandlerSimple(
@@ -5795,6 +5855,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServiceMarkSessionSeenHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionPinnedProcedure:
 			localServiceSetSessionPinnedHandler.ServeHTTP(w, r)
+		case LocalServiceSetInterruptionDismissedProcedure:
+			localServiceSetInterruptionDismissedHandler.ServeHTTP(w, r)
 		case LocalServiceSetSessionDraftProcedure:
 			localServiceSetSessionDraftHandler.ServeHTTP(w, r)
 		case LocalServiceAnswerQuestionProcedure:
@@ -5809,6 +5871,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServicePushSessionHandler.ServeHTTP(w, r)
 		case LocalServiceRollbackSessionProcedure:
 			localServiceRollbackSessionHandler.ServeHTTP(w, r)
+		case LocalServicePreviewSessionRollbackProcedure:
+			localServicePreviewSessionRollbackHandler.ServeHTTP(w, r)
 		case LocalServiceForkSessionProcedure:
 			localServiceForkSessionHandler.ServeHTTP(w, r)
 		case LocalServiceListSessionCheckpointsProcedure:
@@ -6360,6 +6424,10 @@ func (UnimplementedLocalServiceHandler) SetSessionPinned(context.Context, *v12.S
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionPinned is not implemented"))
 }
 
+func (UnimplementedLocalServiceHandler) SetInterruptionDismissed(context.Context, *v12.SetInterruptionDismissedRequest) (*v1.SessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetInterruptionDismissed is not implemented"))
+}
+
 func (UnimplementedLocalServiceHandler) SetSessionDraft(context.Context, *v12.SetSessionDraftRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.SetSessionDraft is not implemented"))
 }
@@ -6386,6 +6454,10 @@ func (UnimplementedLocalServiceHandler) PushSession(context.Context, *v1.PushSes
 
 func (UnimplementedLocalServiceHandler) RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RollbackSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.PreviewSessionRollback is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error) {

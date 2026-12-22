@@ -238,7 +238,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
         model.opened()
     }
     val doorbells by model.doorbells.collectAsState()
-    val needs = world.buckets.needsYou.size + doorbells.count
+    val needs = world.asking.size + world.silentBridges.size + doorbells.count
     val updates = io.aide.android.model.pendingUpdates(world.machines).size
     // A tab picked from the side bar while pages show over the tabs: the pages go, as a tab tapped would show it.
     fun pickTab(to: Tab) {
@@ -365,7 +365,7 @@ private fun Home(model: AppModel, snackbar: SnackbarHostState) {
             saved.SaveableStateProvider("tab:$currentTab") {
             CompositionLocalProvider(LocalRisen provides risen) {
             when (currentTab) {
-                Tab.Home -> SessionsTab(model) { stack.add(Route.Session(it)) }
+                Tab.Home -> SessionsTab(model, openBot = { stack.add(Route.Bot(it)) }) { stack.add(Route.Session(it)) }
                 Tab.Bots -> BotsTab(model, openRoom = { stack.add(Route.Room(it.hostMachineId, it.roomId)) }, newRoom = { stack.add(Route.NewRoom) }) { stack.add(Route.Bot(it)) }
                 Tab.Devices -> DevicesTab(model, openSettings = { stack.add(Route.BotSettings(it)) }) { stack.add(Route.Session(it)) }
                 Tab.Settings -> SettingsTab(model)
