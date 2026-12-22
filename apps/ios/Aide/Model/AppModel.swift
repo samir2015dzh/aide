@@ -242,6 +242,8 @@ private func reasonWords(_ e: ApiError) -> String? {
     case "not_set_up": return t("Aide is not set up yet.", "Aide 还没有设置好。")
     case "signed_out": return t("This account is signed out on this device: sign in again.", "这台设备上的账号已经登出：请重新登录。")
     case "no_relay": return t("No server (relay) is set up yet.", "还没有配置服务器（中继）。")
+    case "relay_busy": return t("The server (relay) has too many connections open for this device: quit Aide and open it again, then retry.", "这台设备在服务器（中继）上打开的连接太多了：退出 Aide 再打开，然后重试。")
+    case "relay_too_big": return t("This is too large for the server (relay): make it shorter, then try again.", "内容太大，服务器（中继）不收：删短一些再试。")
     case "machine_older": return t("Aide on that machine is older and doesn't know this yet: update it there, then try again.", "那台机器上的 Aide 版本较旧，还不认识这个操作：请更新后再试。")
     case "no_host_online": return t("No machine of yours is online to keep the conversation: start Aide on one.", "没有在线的机器能负责这场对话：先在一台机器上打开 Aide。")
     case "no_room_host_online": return t("No machine of yours is online to keep the room: start Aide on one.", "没有在线的机器能负责这个房间：先在一台机器上打开 Aide。")

@@ -17,6 +17,7 @@ import (
 
 	identityv1 "github.com/samir2015dzh/aide/gen/go/aide/identity/v1"
 	relayv1 "github.com/samir2015dzh/aide/gen/go/aide/relay/v1"
+	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/pkg/identity"
 	"github.com/samir2015dzh/aide/pkg/transport"
 )
@@ -33,6 +34,7 @@ type lanMachine struct {
 	sessions  []*yamux.Session // the relay's, to end with it
 	tunnels   atomic.Int32     // tunnels the relay spliced to it
 	accepts   atomic.Int32     // connections taken on its network address
+	refuse    atomic.Bool      // the relay takes no tunnel to it
 }
 
 func newLANMachine(t *testing.T) *lanMachine {
@@ -128,6 +130,10 @@ func newLANMachine(t *testing.T) *lanMachine {
 					st.Close()
 					return
 				}
+				if m.refuse.Load() {
+					transport.Refuse(st, &h, transport.ReasonBusy, "too many open")
+					return
+				}
 				m.tunnels.Add(1)
 				serveMachine(st)
 			}()
@@ -209,5 +215,25 @@ func TestMachinesOnlyThroughRelay(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := m.accepts.Load(); got != 1 { // the test's own dial just above
 		t.Fatalf("connections on the machine's network address = %d, want only the test's own", got)
+	}
+}
+
+// Why the relay takes no tunnel reaches the caller as the relay gave it, with
+// the reason the apps have words for (工单 #309).
+func TestRelayRefusalReachesCaller(t *testing.T) {
+	m := newLANMachine(t)
+	c, err := m.dialer.Connect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	m.refuse.Store(true)
+	_, err = c.Machine(t.Context(), m.machineID)
+	if ce, key := reason.With(err); key != transport.ReasonBusy || ce.Message() != "too many open" {
+		t.Fatalf("refused: %v", err)
+	}
+	m.refuse.Store(false)
+	if _, err := c.Machine(t.Context(), m.machineID); err != nil {
+		t.Fatalf("asked again once it takes them: %v", err)
 	}
 }

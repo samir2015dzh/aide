@@ -156,6 +156,7 @@ export class StreamHeader {
   subjectId: string = "";
   tunnelId: string = "";
   traceId: string = "";
+  takesRefusal: boolean = false;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -165,6 +166,7 @@ export class StreamHeader {
     if (!(this.subjectId === "")) w.bytes(4, utf8(this.subjectId), true);
     if (!(this.tunnelId === "")) w.bytes(5, utf8(this.tunnelId), true);
     if (!(this.traceId === "")) w.bytes(6, utf8(this.traceId), true);
+    if (!(!this.takesRefusal)) w.tagged(7, WIRE_VARINT).varint(this.takesRefusal ? 1 : 0);
     return w.finish();
   }
 
@@ -201,6 +203,11 @@ export class StreamHeader {
         case 6:
           if (r.wire === WIRE_BYTES) {
             m.traceId = r.string();
+          } else r.skip();
+          break;
+        case 7:
+          if (r.wire === WIRE_VARINT) {
+            m.takesRefusal = r.varint() !== 0;
           } else r.skip();
           break;
         default:

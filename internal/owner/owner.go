@@ -1328,7 +1328,7 @@ func (o *Owner) admin(ctx context.Context, machineID string, build func(*identit
 	}
 	n, err := c.Machine(ctx, machineID)
 	if err != nil {
-		return "", connect.NewError(connect.CodeUnavailable, err)
+		return "", unreached(err, err)
 	}
 	res, err := n.Admin.ApplyAdminCommand(ctx, req)
 	if err != nil {
@@ -1346,9 +1346,18 @@ func (o *Owner) machineClient(ctx context.Context, machineID string) (*peer.Mach
 	}
 	n, err := c.Machine(ctx, machineID)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable, err)
+		return nil, unreached(err, err)
 	}
 	return n, nil
+}
+
+// unreached answers a call for a machine that could not be reached (err):
+// with the reason the relay gave, as it gave it (工单 #309), else saying why.
+func unreached(err, why error) error {
+	if ce, _ := reason.With(err); ce != nil {
+		return ce
+	}
+	return connect.NewError(connect.CodeUnavailable, why)
 }
 
 // RecheckAgents has a machine check its coding agents now (Check Again)
@@ -3274,7 +3283,7 @@ func (o *Owner) sessionMachine(ctx context.Context, sessionID string) (*peer.Mac
 			}
 			pn, err := c.Machine(ctx, n.MachineId)
 			if err != nil {
-				return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s is unreachable: %w", n.MachineName, err))
+				return nil, unreached(err, fmt.Errorf("%s is unreachable: %w", n.MachineName, err))
 			}
 			return pn, nil
 		}

@@ -21,6 +21,7 @@ import (
 	sessionv1 "github.com/samir2015dzh/aide/gen/go/aide/session/v1"
 	"github.com/samir2015dzh/aide/internal/machine"
 	"github.com/samir2015dzh/aide/internal/peer"
+	"github.com/samir2015dzh/aide/internal/reason"
 	"github.com/samir2015dzh/aide/pkg/metrics"
 )
 
@@ -681,6 +682,9 @@ func (r *replica) follow(s *sources, id string, f *feed, started chan struct{}) 
 	}
 	r.mu.Lock()
 	f.ready, f.running, f.conn, f.err = false, false, nil, err.Error()
+	if ce, _ := reason.With(err); ce != nil {
+		f.err = ce.Message() // without the ids and codes around it (Android has words for the relay's, by its beginning)
+	}
 	if errors.As(err, new(noRelay)) {
 		f.err = "" // not the machine's doing: it is being connected to, as the relay is
 	}
