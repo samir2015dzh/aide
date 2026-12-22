@@ -410,3 +410,24 @@ func TestSteersAreRecordedInOrder(t *testing.T) {
 		t.Fatalf("recorded %q\ngot      %q", users[1:], p.got)
 	}
 }
+
+// Interrupting is neither way (工单 #302): the turn ends and what waited for
+// the next one is not sent, as before there was a choice, said in the
+// conversation and gone from what waits.
+func TestInterruptDropsWhatWaits(t *testing.T) {
+	h := ownerHarness(t, nil)
+	id := ownerTurn(h, "fake", "sleep 10s\nsay first")
+	h.sendAs(id, "say A", queueMode)
+	if _, err := h.s.Interrupt(context.Background(), h.p, id); err != nil {
+		t.Fatal(err)
+	}
+	if sess := h.wait(id, idle); len(sess.QueuedMessages) != 0 {
+		t.Fatalf("still waiting: %q", queuedText(sess))
+	}
+	h.waitFor(id, "the dropped message told", func(e *sessionv1.SessionEvent) bool {
+		return strings.Contains(e.GetError().GetMessage(), "not delivered")
+	})
+	if got := h.routes(id); got != "" {
+		t.Fatalf("user messages %q", got)
+	}
+}
