@@ -86,6 +86,9 @@ const (
 	// SessionServiceRollbackSessionProcedure is the fully-qualified name of the SessionService's
 	// RollbackSession RPC.
 	SessionServiceRollbackSessionProcedure = "/aide.session.v1.SessionService/RollbackSession"
+	// SessionServicePreviewRollbackProcedure is the fully-qualified name of the SessionService's
+	// PreviewRollback RPC.
+	SessionServicePreviewRollbackProcedure = "/aide.session.v1.SessionService/PreviewRollback"
 	// SessionServiceForkSessionProcedure is the fully-qualified name of the SessionService's
 	// ForkSession RPC.
 	SessionServiceForkSessionProcedure = "/aide.session.v1.SessionService/ForkSession"
@@ -209,6 +212,10 @@ type SessionServiceClient interface {
 	// a RolledBack event. In-place sessions have no snapshots and are
 	// refused (FAILED_PRECONDITION), as is a session with a turn running.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error)
+	// PreviewRollback says what RollbackSession to the same target would do to
+	// the session's files, read from its worktree as it stands (工单 #310). It
+	// changes nothing, and is refused where the rollback would be.
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.RollbackPreview, error)
 	// ForkSession starts a new session from where an earlier turn of a
 	// worktree session left it: the new session's worktree starts at that
 	// turn's snapshot commit, its first turn is a fresh agent conversation
@@ -433,6 +440,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("RollbackSession")),
 			connect.WithClientOptions(opts...),
 		),
+		previewRollback: connect.NewClient[v1.PreviewRollbackRequest, v1.RollbackPreview](
+			httpClient,
+			baseURL+SessionServicePreviewRollbackProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("PreviewRollback")),
+			connect.WithClientOptions(opts...),
+		),
 		forkSession: connect.NewClient[v1.ForkSessionRequest, v1.Session](
 			httpClient,
 			baseURL+SessionServiceForkSessionProcedure,
@@ -582,6 +595,7 @@ type sessionServiceClient struct {
 	readToolOutput        *connect.Client[v1.ReadToolOutputRequest, v1.ToolOutputChunk]
 	pushSession           *connect.Client[v1.PushSessionRequest, v1.PushSessionResponse]
 	rollbackSession       *connect.Client[v1.RollbackSessionRequest, v1.Session]
+	previewRollback       *connect.Client[v1.PreviewRollbackRequest, v1.RollbackPreview]
 	forkSession           *connect.Client[v1.ForkSessionRequest, v1.Session]
 	listCheckpoints       *connect.Client[v1.ListCheckpointsRequest, v1.ListCheckpointsResponse]
 	clearCheckpoints      *connect.Client[v1.ClearCheckpointsRequest, v1.ClearCheckpointsResponse]
@@ -749,6 +763,15 @@ func (c *sessionServiceClient) PushSession(ctx context.Context, req *v1.PushSess
 // RollbackSession calls aide.session.v1.SessionService.RollbackSession.
 func (c *sessionServiceClient) RollbackSession(ctx context.Context, req *v1.RollbackSessionRequest) (*v1.Session, error) {
 	response, err := c.rollbackSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PreviewRollback calls aide.session.v1.SessionService.PreviewRollback.
+func (c *sessionServiceClient) PreviewRollback(ctx context.Context, req *v1.PreviewRollbackRequest) (*v1.RollbackPreview, error) {
+	response, err := c.previewRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -1002,6 +1025,10 @@ type SessionServiceHandler interface {
 	// a RolledBack event. In-place sessions have no snapshots and are
 	// refused (FAILED_PRECONDITION), as is a session with a turn running.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error)
+	// PreviewRollback says what RollbackSession to the same target would do to
+	// the session's files, read from its worktree as it stands (工单 #310). It
+	// changes nothing, and is refused where the rollback would be.
+	PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.RollbackPreview, error)
 	// ForkSession starts a new session from where an earlier turn of a
 	// worktree session left it: the new session's worktree starts at that
 	// turn's snapshot commit, its first turn is a fresh agent conversation
@@ -1222,6 +1249,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("RollbackSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServicePreviewRollbackHandler := connect.NewUnaryHandlerSimple(
+		SessionServicePreviewRollbackProcedure,
+		svc.PreviewRollback,
+		connect.WithSchema(sessionServiceMethods.ByName("PreviewRollback")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceForkSessionHandler := connect.NewUnaryHandlerSimple(
 		SessionServiceForkSessionProcedure,
 		svc.ForkSession,
@@ -1386,6 +1419,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServicePushSessionHandler.ServeHTTP(w, r)
 		case SessionServiceRollbackSessionProcedure:
 			sessionServiceRollbackSessionHandler.ServeHTTP(w, r)
+		case SessionServicePreviewRollbackProcedure:
+			sessionServicePreviewRollbackHandler.ServeHTTP(w, r)
 		case SessionServiceForkSessionProcedure:
 			sessionServiceForkSessionHandler.ServeHTTP(w, r)
 		case SessionServiceListCheckpointsProcedure:
@@ -1507,6 +1542,10 @@ func (UnimplementedSessionServiceHandler) PushSession(context.Context, *v1.PushS
 
 func (UnimplementedSessionServiceHandler) RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.Session, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.RollbackSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) PreviewRollback(context.Context, *v1.PreviewRollbackRequest) (*v1.RollbackPreview, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.session.v1.SessionService.PreviewRollback is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.Session, error) {

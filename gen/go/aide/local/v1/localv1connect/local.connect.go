@@ -303,6 +303,9 @@ const (
 	// LocalServiceRollbackSessionProcedure is the fully-qualified name of the LocalService's
 	// RollbackSession RPC.
 	LocalServiceRollbackSessionProcedure = "/aide.local.v1.LocalService/RollbackSession"
+	// LocalServicePreviewSessionRollbackProcedure is the fully-qualified name of the LocalService's
+	// PreviewSessionRollback RPC.
+	LocalServicePreviewSessionRollbackProcedure = "/aide.local.v1.LocalService/PreviewSessionRollback"
 	// LocalServiceForkSessionProcedure is the fully-qualified name of the LocalService's ForkSession
 	// RPC.
 	LocalServiceForkSessionProcedure = "/aide.local.v1.LocalService/ForkSession"
@@ -795,6 +798,8 @@ type LocalServiceClient interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+	PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error)
 	// aide.session.v1.SessionService.ForkSession, as the owner: the new
 	// session, on the source session's machine.
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
@@ -1568,6 +1573,12 @@ func NewLocalServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
 			connect.WithClientOptions(opts...),
 		),
+		previewSessionRollback: connect.NewClient[v12.PreviewRollbackRequest, v12.RollbackPreview](
+			httpClient,
+			baseURL+LocalServicePreviewSessionRollbackProcedure,
+			connect.WithSchema(localServiceMethods.ByName("PreviewSessionRollback")),
+			connect.WithClientOptions(opts...),
+		),
 		forkSession: connect.NewClient[v1.ForkSessionRequest, v1.SessionResponse](
 			httpClient,
 			baseURL+LocalServiceForkSessionProcedure,
@@ -2238,6 +2249,7 @@ type localServiceClient struct {
 	getSessionPullRequest          *connect.Client[v12.GetSessionPullRequestRequest, v12.SessionPullRequest]
 	pushSession                    *connect.Client[v1.PushSessionRequest, v12.PushSessionResponse]
 	rollbackSession                *connect.Client[v1.RollbackSessionRequest, v1.SessionResponse]
+	previewSessionRollback         *connect.Client[v12.PreviewRollbackRequest, v12.RollbackPreview]
 	forkSession                    *connect.Client[v1.ForkSessionRequest, v1.SessionResponse]
 	listSessionCheckpoints         *connect.Client[v12.ListCheckpointsRequest, v12.ListCheckpointsResponse]
 	clearSessionCheckpoints        *connect.Client[v12.ClearCheckpointsRequest, v12.ClearCheckpointsResponse]
@@ -3168,6 +3180,15 @@ func (c *localServiceClient) PushSession(ctx context.Context, req *v1.PushSessio
 // RollbackSession calls aide.local.v1.LocalService.RollbackSession.
 func (c *localServiceClient) RollbackSession(ctx context.Context, req *v1.RollbackSessionRequest) (*v1.SessionResponse, error) {
 	response, err := c.rollbackSession.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// PreviewSessionRollback calls aide.local.v1.LocalService.PreviewSessionRollback.
+func (c *localServiceClient) PreviewSessionRollback(ctx context.Context, req *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error) {
+	response, err := c.previewSessionRollback.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -4278,6 +4299,8 @@ type LocalServiceHandler interface {
 	PushSession(context.Context, *v1.PushSessionRequest) (*v12.PushSessionResponse, error)
 	// aide.session.v1.SessionService.RollbackSession, as the owner.
 	RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error)
+	// aide.session.v1.SessionService.PreviewRollback, as the owner (工单 #310).
+	PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error)
 	// aide.session.v1.SessionService.ForkSession, as the owner: the new
 	// session, on the source session's machine.
 	ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error)
@@ -5047,6 +5070,12 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(localServiceMethods.ByName("RollbackSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localServicePreviewSessionRollbackHandler := connect.NewUnaryHandlerSimple(
+		LocalServicePreviewSessionRollbackProcedure,
+		svc.PreviewSessionRollback,
+		connect.WithSchema(localServiceMethods.ByName("PreviewSessionRollback")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localServiceForkSessionHandler := connect.NewUnaryHandlerSimple(
 		LocalServiceForkSessionProcedure,
 		svc.ForkSession,
@@ -5809,6 +5838,8 @@ func NewLocalServiceHandler(svc LocalServiceHandler, opts ...connect.HandlerOpti
 			localServicePushSessionHandler.ServeHTTP(w, r)
 		case LocalServiceRollbackSessionProcedure:
 			localServiceRollbackSessionHandler.ServeHTTP(w, r)
+		case LocalServicePreviewSessionRollbackProcedure:
+			localServicePreviewSessionRollbackHandler.ServeHTTP(w, r)
 		case LocalServiceForkSessionProcedure:
 			localServiceForkSessionHandler.ServeHTTP(w, r)
 		case LocalServiceListSessionCheckpointsProcedure:
@@ -6386,6 +6417,10 @@ func (UnimplementedLocalServiceHandler) PushSession(context.Context, *v1.PushSes
 
 func (UnimplementedLocalServiceHandler) RollbackSession(context.Context, *v1.RollbackSessionRequest) (*v1.SessionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.RollbackSession is not implemented"))
+}
+
+func (UnimplementedLocalServiceHandler) PreviewSessionRollback(context.Context, *v12.PreviewRollbackRequest) (*v12.RollbackPreview, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("aide.local.v1.LocalService.PreviewSessionRollback is not implemented"))
 }
 
 func (UnimplementedLocalServiceHandler) ForkSession(context.Context, *v1.ForkSessionRequest) (*v1.SessionResponse, error) {
