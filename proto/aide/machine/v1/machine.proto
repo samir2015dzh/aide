@@ -641,6 +641,8 @@ message AgentCapabilities {
   bool usage = 6;
   bool fork = 7;
   bool rollback = 8;
+  // Its sessions take a message into a running turn; the session's own steer
+  // says it of one (工单 #302).
   bool steer = 9;
   bool resume = 10;
   bool images = 11;

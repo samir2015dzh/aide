@@ -1427,6 +1427,7 @@ export class SendMessageRequest {
   attachments: Attachment[] = [];
   clientMessageId: string = "";
   clientSeq: number = 0;
+  mode: number = 0;
 
   encode(): Uint8Array {
     const w = new ProtoWriter();
@@ -1435,6 +1436,7 @@ export class SendMessageRequest {
     for (const x of this.attachments) w.message(3, x.encode());
     if (!(this.clientMessageId === "")) w.bytes(4, utf8(this.clientMessageId), true);
     if (!(this.clientSeq === 0)) w.tagged(5, WIRE_VARINT).varint(this.clientSeq);
+    if (!(this.mode === 0)) w.tagged(6, WIRE_VARINT).int64(this.mode);
     return w.finish();
   }
 
@@ -1465,6 +1467,11 @@ export class SendMessageRequest {
         case 5:
           if (r.wire === WIRE_VARINT) {
             m.clientSeq = r.varint();
+          } else r.skip();
+          break;
+        case 6:
+          if (r.wire === WIRE_VARINT) {
+            m.mode = r.int64();
           } else r.skip();
           break;
         default:

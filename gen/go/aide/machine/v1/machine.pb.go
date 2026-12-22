@@ -3723,10 +3723,12 @@ type AgentCapabilities struct {
 	Usage                bool                   `protobuf:"varint,6,opt,name=usage,proto3" json:"usage,omitempty"`
 	Fork                 bool                   `protobuf:"varint,7,opt,name=fork,proto3" json:"fork,omitempty"`
 	Rollback             bool                   `protobuf:"varint,8,opt,name=rollback,proto3" json:"rollback,omitempty"`
-	Steer                bool                   `protobuf:"varint,9,opt,name=steer,proto3" json:"steer,omitempty"`
-	Resume               bool                   `protobuf:"varint,10,opt,name=resume,proto3" json:"resume,omitempty"`
-	Images               bool                   `protobuf:"varint,11,opt,name=images,proto3" json:"images,omitempty"`
-	Audio                bool                   `protobuf:"varint,12,opt,name=audio,proto3" json:"audio,omitempty"`
+	// Its sessions take a message into a running turn; the session's own steer
+	// says it of one (工单 #302).
+	Steer  bool `protobuf:"varint,9,opt,name=steer,proto3" json:"steer,omitempty"`
+	Resume bool `protobuf:"varint,10,opt,name=resume,proto3" json:"resume,omitempty"`
+	Images bool `protobuf:"varint,11,opt,name=images,proto3" json:"images,omitempty"`
+	Audio  bool `protobuf:"varint,12,opt,name=audio,proto3" json:"audio,omitempty"`
 	// Signing it out and in afresh from Aide (工单 #238, StartAgentLogin's
 	// relogin): Claude Code's `claude auth logout`; an ACP agent signed in
 	// from Aide whose server offers ACP's logout (its initialize's

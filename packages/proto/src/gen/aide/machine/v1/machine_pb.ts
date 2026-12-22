@@ -1676,6 +1676,9 @@ export type AgentCapabilities = Message<"aide.machine.v1.AgentCapabilities"> & {
   rollback: boolean;
 
   /**
+   * Its sessions take a message into a running turn; the session's own steer
+   * says it of one (工单 #302).
+   *
    * @generated from field: bool steer = 9;
    */
   steer: boolean;

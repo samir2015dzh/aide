@@ -789,6 +789,64 @@ message Session {
   // (SetSessionDraft, 工单 #296): unset when none was ever kept, text ""
   // once it went or was cleared. Only the owner reads it.
   SessionDraft draft = 56;
+  // While its turn runs, whether a message of the owner's can go into that
+  // turn (工单 #302): as this session's agent takes it, not its kind (a DSH
+  // session does only when DSH Desktop runs it). Unspecified while no turn
+  // runs, and from machines that do not know SendMessageRequest.mode: the
+  // apps offer no choice then.
+  SteerSupport steer = 57;
+  // The messages waiting for the next turn, in the order the agent will be
+  // given them (工单 #302). One is gone from here once its turn records it
+  // (UserMessage).
+  repeated QueuedMessage queued_messages = 58;
+}
+
+// SteerSupport is whether a message sent while a turn runs can go into it.
+enum SteerSupport {
+  STEER_SUPPORT_UNSPECIFIED = 0;
+  STEER_SUPPORT_YES = 1;
+  // The agent takes input only between turns.
+  STEER_SUPPORT_AGENT_CANNOT = 2;
+  // Someone else asked for the turn (one of the owner's agents): the
+  // owner's message waits for a turn of its own.
+  STEER_SUPPORT_OTHERS_TURN = 3;
+}
+
+// SendMode is where a message sent while a turn runs is to go (工单 #302).
+// With no turn running it starts one, whatever the mode.
+enum SendMode {
+  // As machines did before they knew the choice: into the running turn when
+  // the agent takes it, else the next turn; the answer, while it asks.
+  SEND_MODE_UNSPECIFIED = 0;
+  // Into the running turn. When that fails it waits for the next turn, and
+  // the session says so (MESSAGE_ROUTE_STEER_FAILED).
+  SEND_MODE_STEER = 1;
+  // The next turn, never the running one.
+  SEND_MODE_QUEUE = 2;
+}
+
+// MessageRoute is how a message sent while a turn ran reached the agent
+// (工单 #302).
+enum MessageRoute {
+  // Sent with no turn running, or recorded by an older machine.
+  MESSAGE_ROUTE_UNSPECIFIED = 0;
+  // Into the turn that was running.
+  MESSAGE_ROUTE_STEERED = 1;
+  // It waited for a turn after the one that was running.
+  MESSAGE_ROUTE_QUEUED = 2;
+  // It was to go into the running turn and could not: a turn after it.
+  MESSAGE_ROUTE_STEER_FAILED = 3;
+}
+
+// QueuedMessage is a message waiting for the next turn (工单 #302).
+message QueuedMessage {
+  // As UserMessage's, the text cut to 4000 bytes.
+  string text = 1;
+  repeated AttachmentInfo attachments = 2;
+  string from = 3;
+  string from_name = 4;
+  repeated string client_message_ids = 5;
+  MessageRoute route = 6;
 }
 
 // SessionDraft is a message the owner is writing to a session, kept by its
@@ -1156,6 +1214,8 @@ message UserMessage {
   repeated string client_message_ids = 5;
   // Cross-machine or cross-session forwarding provenance (工单 #263).
   ForwardedInfo forwarded = 6;
+  // How it reached the agent, when it was sent while a turn ran (工单 #302).
+  MessageRoute route = 7;
 }
 
 message AgentMessage {
@@ -1284,6 +1344,11 @@ message SendMessageRequest {
   // When forwarded is set and expect_reply is false, record the forwarded message
   // in the session history without triggering an agent turn (工单 #263).
   optional bool expect_reply = 7;
+  // Into the running turn, or the next one (工单 #302). What became of it is
+  // in the answered session's queued_messages, and on its UserMessage. Not
+  // to be offered for a session whose steer is unspecified: its machine
+  // would not know it.
+  SendMode mode = 8;
 }
 
 message SendMessageResponse {
