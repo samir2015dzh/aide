@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 		fmt.Println("child", c.Process.Pid)
 		time.Sleep(time.Hour)
 		os.Exit(0)
-	case os.Getenv("AIDE_TEST_TREE") == "child":
+	case os.Getenv("AIDE_TEST_TREE") == "child", os.Getenv("AIDE_TEST_APP") == "1":
 		time.Sleep(time.Hour)
 		os.Exit(0)
 	}

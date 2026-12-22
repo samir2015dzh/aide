@@ -30,6 +30,9 @@ func (n *Machine) dshNative(ctx context.Context, spec provider.StartSpec) (*acp.
 		return nil, nil
 	}
 	if err := dshReady(ctx, home); err != nil {
+		if errors.Is(err, dshnative.ErrBridgeNotRunning) {
+			err = &dshnative.OfflineError{Why: n.dshWhyOffline(home)} // as every page says it (工单 #307)
+		}
 		return nil, fmt.Errorf("DSH sessions run in DSH Desktop, and it can't take this one: %w", err)
 	}
 	exe, err := os.Executable()

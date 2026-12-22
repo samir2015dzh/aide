@@ -169,7 +169,7 @@ func DialBridge(ctx context.Context, home string) (*Bridge, error) {
 	if err := c.call(ctx, "hello", nil, &c.Hello); err != nil {
 		conn.Close()
 		var be *BridgeError
-		if errors.As(err, &be) {
+		if errors.As(err, &be) && be.Code != "timeout" { // silent is not a refusal (工单 #307)
 			return nil, &IncompatibleError{Reason: "the Aide plugin refused: " + be.Message}
 		}
 		return nil, fmt.Errorf("%w (%v)", ErrBridgeNotRunning, err)
