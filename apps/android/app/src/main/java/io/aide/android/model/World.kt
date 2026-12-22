@@ -114,6 +114,9 @@ data class World(
     /** 未完成 (工单 #306), from the sessions as last known: one whose machine went offline stays. */
     val interruptions: List<Interruption> by lazy { interruptions(sessions.values) }
 
+    /** Machines whose DSH plugin does not come up (工单 #307): 需要你处理 lists and counts them beside its sessions. */
+    val silentBridges: List<Machine> by lazy { bridgesSilent(machines) }
+
     /** One bot's tasks (工单 #97, #102): the buckets every task is put in, of its sessions alone (botSessions, as its face reads them), so both say a task the same. */
     fun bucketsOf(b: Bot): Buckets = Buckets.of(botSessions(b, sessions.values).map { shown(it) })
 }

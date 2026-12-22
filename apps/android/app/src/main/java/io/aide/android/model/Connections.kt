@@ -116,6 +116,16 @@ fun bridgeSilentText(b: DSHBridge?): String {
     }
 }
 
+/**
+ * The machines whose DSH plugin does not come up in an open DSH Desktop (工单 #307), as the desktop's bridgesSilent: no task
+ * for DSH goes out until it is installed again, so 需要你处理 lists it (所有者 2026-12-22), without a notification. Not where
+ * the owner paused or hid DSH, or the machine can't be reached.
+ */
+fun bridgesSilent(machines: List<Machine>): List<Machine> = machines.filter { m ->
+    val dsh = m.status?.agents?.firstOrNull { it.name == "deepseek" }
+    (m.online || m.local) && m.unreachable.isEmpty() && dsh != null && dsh.available && !dsh.hidden && dsh.pause == null && bridgeView(dsh.dshBridge) == BridgeView.SILENT
+}
+
 private fun bridgeInstallView(b: DSHBridge?): BridgeView = if (b != null && b.state != "DSH_BRIDGE_STATE_RUNNING" && b.install?.state in setOf("DSH_BRIDGE_INSTALL_STATE_RUNNING", "DSH_BRIDGE_INSTALL_STATE_FAILED", "DSH_BRIDGE_INSTALL_STATE_RESTART")) {
     when (b.install?.state) {
         "DSH_BRIDGE_INSTALL_STATE_RUNNING" -> BridgeView.INSTALLING

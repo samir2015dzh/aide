@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.aide.android.api.Answer
+import io.aide.android.api.Machine
 import io.aide.android.api.Question
 import io.aide.android.api.QuestionItem
 import io.aide.android.api.Session
@@ -76,6 +77,7 @@ import io.aide.android.model.AppModel
 import io.aide.android.model.SessionLink
 import io.aide.android.model.World
 import io.aide.android.model.agentTitle
+import io.aide.android.model.bridgeSilentText
 import io.aide.android.model.displayTitle
 import io.aide.android.model.isLive
 import io.aide.android.model.needsYou
@@ -98,7 +100,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 /** Every machine's sessions: those that need you, those at work, the rest. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun SessionsTab(model: AppModel, open: (String) -> Unit) {
+fun SessionsTab(model: AppModel, openBot: (String) -> Unit = {}, open: (String) -> Unit) {
     val world by model.world.collectAsState()
     val link by model.link.collectAsState()
     val personas by model.personas.collectAsState()
@@ -111,6 +113,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
     // Pinned ones (工单 #295) first, in a section of their own above the others, which show the rest; the tiles count all.
     // 未完成 (工单 #306), from what is last known: those are said there, not under 需要你处理 or 最近 again.
     val unfinished = onMachine(world.interruptions, { it.session.machineId }, picked, ids)
+    // DSH's plugin not coming up on a machine (工单 #307, 所有者 2026-12-22): first under 需要你处理, and counted with it.
+    val bridges = onMachine(world.silentBridges, { it.machineId }, picked, ids)
+    val needs = b.needsYou.size + bridges.size
     val acts by model.interruptionActs.collectAsState()
     var showAllUnfinished by rememberSaveable { mutableStateOf(false) }
     val broken = unfinished.mapTo(HashSet()) { it.session.sessionId }
@@ -139,7 +144,8 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
         CompositionLocalProvider(LocalScrolling provides list.isScrollInProgress) {
         val pinnedStart = 1
         val needsStart = pinnedStart + (if (pinned.isEmpty()) 0 else 1 + pinned.size)
-        val unfinishedStart = needsStart + (if (rest.needsYou.isEmpty()) 0 else 1 + rest.needsYou.size)
+        val needsRows = bridges.size + rest.needsYou.size
+        val unfinishedStart = needsStart + (if (needsRows == 0) 0 else 1 + needsRows)
         val unseenStart = unfinishedStart + unfinishedItems(unfinished.size, showAllUnfinished)
         val inProgStart = unseenStart + (if (rest.unseen.isEmpty()) 0 else 1 + rest.unseen.size)
         // A tile whose sessions are all pinned goes to the pinned section.
@@ -153,9 +159,9 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 SectionHeader(t("Overview", "概览"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile(
-                        t("Need you", "需要你处理"), "${b.needsYou.size}", Modifier.weight(1f).riseIn("tile-needs", 1),
-                        tone = if (b.needsYou.isEmpty()) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
-                        onClick = if (b.needsYou.isNotEmpty()) ({ scope.launch { list.animateScrollToItem(if (rest.needsYou.isEmpty() && unfinished.isNotEmpty()) unfinishedStart else to(rest.needsYou, needsStart)) } }) else null,
+                        t("Need you", "需要你处理"), "$needs", Modifier.weight(1f).riseIn("tile-needs", 1),
+                        tone = if (needs == 0) Tone.Quiet else Tone.Warn, icon = AideIcons.Question,
+                        onClick = if (needs > 0) ({ scope.launch { list.animateScrollToItem(if (needsRows > 0) needsStart else if (unfinished.isNotEmpty()) unfinishedStart else pinnedStart) } }) else null,
                     )
                     StatTile(
                         t("At work", "进行中"), "${b.inProgress.size}", Modifier.weight(1f).riseIn("tile-work", 2),
@@ -173,7 +179,7 @@ fun SessionsTab(model: AppModel, open: (String) -> Unit) {
                 BulkBar(model, b.unseen + b.recent)
             } }
             section(t("Pinned", "已置顶"), pinned, world, open, Tone.Quiet, model::archiveFromList, quick, pin = model::togglePinned)
-            section(t("Needs You", "需要你处理"), rest.needsYou, world, open, Tone.Warn, model::archiveFromList, quick, pin = model::togglePinned)
+            section(t("Needs You", "需要你处理"), rest.needsYou, world, open, Tone.Warn, model::archiveFromList, quick, pin = model::togglePinned, total = needsRows, bridges = bridges, openBot = openBot)
             unfinishedSection(unfinished, world, acts, model, showAllUnfinished, { showAllUnfinished = it }, open)
             section(t("New Results", "有新结果未看"), rest.unseen, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
             section(t("In Progress", "进行中"), rest.inProgress, world, open, Tone.Live, model::archiveFromList, pin = model::togglePinned)
@@ -293,9 +299,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(
     quickAnswer: ((Session, QuestionItem, String) -> Job)? = null,
     total: Int = sessions.size,
     pin: ((Session) -> Unit)? = null,
+    bridges: List<Machine> = emptyList(),
+    openBot: (String) -> Unit = {},
 ) {
-    if (sessions.isEmpty()) return
+    if (sessions.isEmpty() && bridges.isEmpty()) return
     item(key = "h-$title", contentType = "heading") { SectionHeader(title, count = total, tone = tone) }
+    items(bridges, key = { "bridge-${it.machineId}" }, contentType = { "bridge" }) { m ->
+        Box(Modifier.padding(bottom = 8.dp)) {
+            DoorbellCard(
+                title = t("DSH’s Aide plugin on ${m.machineName} is not up", "${m.machineName} 上 DSH 的 Aide 插件没上线"),
+                detail = bridgeSilentText(m.status?.agents?.firstOrNull { it.name == "deepseek" }?.dshBridge),
+                bad = false, action = t("Install it again", "去重新安装"), busy = false, lines = Int.MAX_VALUE,
+            ) { openBot("m:${m.machineId}/deepseek") }
+        }
+    }
     itemsIndexed(sessions, key = { _, s -> s.sessionId }, contentType = { _, _ -> "session" }) { i, s ->
         Column(Modifier.animateItem(fadeInSpec = tween(Motion.Medium), placementSpec = Motion.spring(IntOffset.VisibilityThreshold), fadeOutSpec = tween(Motion.Short)).groupRow(i, sessions.size, inset = 68.dp)) {
             SessionRow(s, rowWords(s, world), archive?.let { a -> { a(s) } }, quickAnswer?.let { qa -> { item, label -> qa(s, item, label) } }, pin?.let { p -> { p(s) } }) { open(s.sessionId) }

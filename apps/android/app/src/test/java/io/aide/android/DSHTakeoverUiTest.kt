@@ -184,6 +184,28 @@ class DSHTakeoverUiTest {
         }
     }
 
+    /** 所有者 2026-12-22: Home lists it under 需要你处理, counted with it, on every machine filter it belongs to; the button opens DSH's page. */
+    @Test fun aSilentPluginNeedsTheOwnerOnHome() {
+        fun dsh(offline: String, pause: io.aide.android.api.AgentPause? = null) = MachineStatus(agents = listOf(AgentStatus("deepseek", available = true, loggedIn = true, pause = pause, dshBridge = DSHBridge("DSH_BRIDGE_STATE_NOT_RUNNING", latestVersion = "0.7.0", offline = offline, installedVersion = "0.3.0"))))
+        val (m1, m2) = world.value.machines
+        val silent = m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_SILENT"))
+        world.value = world.value.copy(machines = listOf(silent, m2))
+        assertEquals(listOf("m1"), world.value.silentBridges.map { it.machineId })
+        for (other in listOf(m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_DSH_CLOSED")), m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_RESTART")), m1.copy(status = dsh("DSH_BRIDGE_OFFLINE_SILENT", io.aide.android.api.AgentPause())), silent.copy(online = false)))
+            assertEquals(emptyList<Machine>(), world.value.copy(machines = listOf(other, m2)).silentBridges)
+        // Never a notification, not even as it comes about while the phone looks.
+        val notices = io.aide.android.push.LiveNotices()
+        notices.look(world.value.copy(machines = listOf(m1, m2)), Instant.now().minusSeconds(120))
+        assertEquals(emptyList<Any>(), notices.look(world.value).show)
+        var opened = ""
+        show { io.aide.android.ui.SessionsTab(model, openBot = { opened = it }) {} }
+        rule.onNodeWithText("workstation 上 DSH 的 Aide 插件没上线").assertExists()
+        rule.onNodeWithText("装的是 0.3.0，配套的是 0.7.0，可能太旧", substring = true).assertExists()
+        rule.onAllNodesWithText("需要你处理").assertCountEquals(2) // the tile and the section
+        rule.onNodeWithText("去重新安装").performClick()
+        assertEquals("m:m1/deepseek", opened)
+    }
+
     private companion object {
         const val RUNS = """{"state":"DSH_BRIDGE_STATE_RUNNING","version":"0.3.1","latestVersion":"0.3.1"}"""
         const val SILENT = ""","offline":"DSH_BRIDGE_OFFLINE_SILENT""""

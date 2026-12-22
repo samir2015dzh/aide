@@ -238,6 +238,10 @@ profile in `installed_version` (`dshnative.WhyOffline`):
 | `SILENT` | DSH Desktop has run longer than that and the plugin is silent | 插件没上线: maybe too old (both versions); restarting does not help; 重新安装／更新插件 |
 | `UNKNOWN` | Whether DSH Desktop runs can't be told | Open it if it is closed; else reinstall |
 
+`SILENT` is also listed, and counted, under 需要你处理 on the desktop overview
+and the phone’s Home, leading to DSH’s page; it never sends a notification
+(所有者 2026-12-22).
+
 The process is looked for by DSH Desktop's program name, without its helper
 processes or the CLI Aide runs from it (`provider.RunningApp`). On Linux
 one not found is unknown, not closed; there a plugin put in within 10

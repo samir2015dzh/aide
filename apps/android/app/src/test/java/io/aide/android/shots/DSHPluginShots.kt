@@ -89,6 +89,8 @@ class DSHPluginShots {
 
     @Test fun page() = model(SILENT, "0.3.0").let { m -> shot("307-android-bot-silent", "重新安装") { BotPage(m, "m:m1/deepseek", {}, {}) {} } }
 
+    @Test fun home() = model(SILENT, "0.3.0").let { m -> shot("307-android-home-silent", "去重新安装") { io.aide.android.ui.SessionsTab(m) {} } }
+
     @Test fun settings() = model(SILENT, "0.3.0").let { m -> shot("307-android-settings-silent", "重新安装") { BotSettingsPage(m, "m:m1/deepseek", edit = {}) {} } }
 
     @Test fun session() = model(SILENT, "0.3.0").let { m -> shot("307-android-session-silent", "重新安装", "脚本没问题") { DSHSessionPage(m, entry) {} } }
