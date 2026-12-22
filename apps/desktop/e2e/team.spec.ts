@@ -60,7 +60,7 @@ test("The overview: what waits is listed and one click answers a simple question
   const needs = page.getByRole("region", { name: "需要你处理" });
   const question = needs.getByRole("listitem").filter({ hasText: "选颜色" });
   await expect(question).toContainText("bot → Gemini · demo · 选哪个颜色");
-  await expect(needs.getByRole("listitem").filter({ hasText: "限流" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "未完成" }).getByRole("listitem").filter({ hasText: "限流" })).toBeVisible();
   await expect(page.getByRole("region", { name: "最近完成" })).toContainText("写 hello");
   await snap(page, "team-work");
 

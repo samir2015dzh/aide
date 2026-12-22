@@ -39,9 +39,9 @@ test("a missing key is said in words with what to do; DSH's own message only und
   await expect(card.locator(".qf-raw")).toHaveText(`${noKey} (code -32603)`);
   await snap(page, "batchj-105-nokey-details");
 
-  // The overview's 需要你处理 says the same words, not the message.
+  // The overview's 未完成 says the same words, not the message.
   await navTo(page, /^概览/);
-  const needs = page.getByRole("region", { name: "需要你处理" });
+  const needs = page.getByRole("region", { name: "未完成" });
   await expect(needs).toContainText("DSH 还没配 DeepSeek 的密钥");
   await expect(needs).not.toContainText("DEEPSEEK_API_KEY");
   await expect(needs).not.toContainText("tool registry");

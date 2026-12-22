@@ -329,3 +329,16 @@ button.lm-node.more:hover{color:var(--accent-t)}
 .ov-upd-b:disabled{opacity:.7;cursor:default}
 /* 首次读完前（工单 #291 #40） */
 .ov-loading{padding:28px 16px;text-align:center;color:var(--l2);font-size:13px}
+
+/* 「未完成」（工单 #306）：原因一枚小签，颜色按状态说法（出错红、额度用完橙、自己停的灰）；离开的行淡出（LEAVE_MS）。 */
+.uf-acts{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.arow.uf{animation:fadein var(--duration-fast) var(--ease-fluent)}
+.arow.uf.leaving{animation:fade-out .14s var(--ease-in) forwards;pointer-events:none}
+.uf-pick{flex:none;width:20px;display:inline-flex}
+.uf-why{display:inline-block;margin-right:7px;padding:0 7px;border-radius:var(--radius-pill);font-style:normal;font-size:11px;font-weight:600;line-height:16px;background:var(--fill2);color:var(--l1)}
+.uf-why:is(.exited,.network,.failed){background:var(--red-bg);color:var(--red-t)}
+.uf-why:is(.quota,.unfinished){background:var(--orange-bg);color:var(--orange-t)}
+.arow .at .uf-err{color:var(--red-t)}
+.uf-wait{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--l2)}
+.uf-more{align-self:stretch;padding:var(--sp-2) var(--sp-3);border:0;border-top:1px solid var(--sep);background:none;color:var(--accent-t);font-size:12px;font-weight:600;text-align:center}
+.uf-more:hover{background:var(--fill)}

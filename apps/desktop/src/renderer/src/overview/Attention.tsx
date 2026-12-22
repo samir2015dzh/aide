@@ -1,15 +1,14 @@
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Client } from "@aide/proto/local";
 import {
-  agoText, bridgeReminders, codingAgentTitle, dateOf, displayTitle, failureLine, isArchivable, pendingQuestion, retryableFailure, silentBurnsOf, teamState,
+  agoText, bridgeReminders, codingAgentTitle, dateOf, displayTitle, pendingQuestion, silentBurnsOf, teamState,
 } from "@aide/core";
 import { i18n } from "../../../shared/i18n";
-import { local } from "../api";
 import { useBurns } from "./burns";
 import { opensActivityMonitor, problemBody, problemsOf, problemTitle, severe } from "../health";
 import { Icon } from "../icons";
-import { archive, senderLine } from "../Sidebar";
+import { senderLine } from "../Sidebar";
 import { useStore, type Store } from "../store";
 import { QuickAnswer } from "../team";
 import { problemText, unwell } from "../doorbells";
@@ -27,9 +26,9 @@ export function expiringClients(st: Store, now: Date): Client[] {
 }
 
 /**
- * What waits on the owner, as "Needs You" lists it: silent quota burns, machines kept from working, sessions that ask
- * or whose turn failed, grants about to expire (a machine only, its own health and sessions). Its count is the
- * overview's tile and the sidebar's mark (工单 #193): one number for one list.
+ * What waits on the owner: silent quota burns, machines kept from working, sessions that ask, grants about to expire
+ * (a machine only, its own health and sessions), as "Needs You" lists it, and the sessions whose turn failed, which
+ * 「未完成」 lists right under it (工单 #306). Its count is the overview's tile and the sidebar's mark (工单 #193).
  */
 export function needsYou(st: Store, now: Date) {
   const burns = silentBurnsOf(st.machines);
@@ -58,8 +57,7 @@ export function needsYou(st: Store, now: Date) {
 /**
  * "Needs You": what waits on the owner. Silent quota burns and machines kept
  * from working first; then the sessions that ask a question, answered here
- * when one click can (docs/her-team.md §14.4), and those whose turn failed;
- * then grants about to expire.
+ * when one click can (docs/her-team.md §14.4); then grants about to expire.
  * A machine only has only its own health here.
  */
 export function Attention({ now }: { now: Date }) {
@@ -73,23 +71,12 @@ export function Attention({ now }: { now: Date }) {
     return c ? agentName(c.label) : clientId;
   };
   const who = (clientId: string, name: string) => (name ? `${agentOf(clientId)} · ${name}` : agentOf(clientId));
-  // A failed session being retried or archived: its buttons wait for the answer, so a second click sends nothing.
-  // inflight is checked at the click, before React shows busy.
-  const inflight = useRef(new Set<string>());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const once = (id: string, action: () => Promise<unknown>) => {
-    if (inflight.current.has(id)) return;
-    inflight.current.add(id);
-    setBusy(new Set(inflight.current));
-    void action().finally(() => {
-      inflight.current.delete(id);
-      setBusy(new Set(inflight.current));
-    });
-  };
-  if (count === 0 && burnRows.length === 0) return null;
+  // Those that failed are in 「未完成」 below (工单 #306): said once, there.
+  const listed = count - failed.length;
+  if (listed === 0 && burnRows.length === 0) return null;
   return (
     <section id="ov-attention" aria-label={t("attention.title")}>
-      <div className="sec-h">{t("attention.title")}<span className="n">{count}</span></div>
+      <div className="sec-h">{t("attention.title")}<span className="n">{listed}</span></div>
       <div className="card attn" role="list">
         {burnRows.map((row) => {
           const { key, alert, text } = row;
@@ -190,37 +177,6 @@ export function Attention({ now }: { now: Date }) {
           return (
             <Row key={s.sessionId} icon="q" tint="y" title={displayTitle(s)} detail={words ? `${senderLine(st, s)} · ${words}` : senderLine(st, s)} wrap>
               <QuickAnswer s={s} />
-              <button className="btn" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
-            </Row>
-          );
-        })}
-        {failed.map((s) => {
-          const canRetry = s.createdBy === "owner" && (!s.progress?.lastFailure || retryableFailure(s.progress.lastFailure.kind));
-          const pending = busy.has(s.sessionId);
-          return (
-            <Row key={s.sessionId} icon="alert" tint="r" title={displayTitle(s)} detail={`${senderLine(st, s)} · ${failureLine(s) || i18n.t("common:team.lastTurnFailed")}`}>
-              {canRetry && (
-                <button
-                  className="btn soft-accent"
-                  disabled={pending}
-                  onClick={() =>
-                    once(s.sessionId, () =>
-                      st.run(
-                        () => local.sendMessage({ sessionId: s.sessionId, text: t("attention.retryPrompt"), attachments: [] }),
-                        t("attention.retried", { title: displayTitle(s) }),
-                      ),
-                    )
-                  }
-                >
-                  <Icon name="retry" className="sm" />
-                  {t("attention.retry")}
-                </button>
-              )}
-              {isArchivable(s) && (
-                <button className="btn" disabled={pending} onClick={() => once(s.sessionId, () => archive(st, s))}>
-                  {t("attention.archive")}
-                </button>
-              )}
               <button className="btn" onClick={() => st.select(s.sessionId)}>{t("attention.open")}</button>
             </Row>
           );

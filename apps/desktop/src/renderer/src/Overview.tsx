@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { Attention } from "./overview/Attention";
 import { LinkMap } from "./overview/Map";
 import { Tiles } from "./overview/Tiles";
+import { Unfinished } from "./overview/Unfinished";
 import { Updates } from "./overview/Updates";
 import { dayText, Usage, useUsage } from "./overview/Usage";
 import { Working } from "./overview/Working";
@@ -39,6 +40,7 @@ export function Overview() {
               <Tiles now={now} />
               {st.sessionsUnreachable.length > 0 && <Unreachable now={now} />}
               <Attention now={now} />
+              <Unfinished now={now} />
               <section aria-label={t("map.title")}>
                 <LinkMap pick={pick} onPick={setPick} now={now} />
               </section>
